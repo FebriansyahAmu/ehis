@@ -3,6 +3,7 @@
 // pergerakan terkini. ACTOR-LESS (read murni) → boleh dipanggil langsung di Server Component.
 
 import * as defaultDal from "@/lib/dal/inventory/stockDal";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type {
   InvBerandaDTO, InvMonitoringDTO, StokStatus, InvStockAlertRow, InvExpiringRow,
 } from "@/lib/schemas/inventory/dashboard";
@@ -24,6 +25,11 @@ function sev(s: StokStatus): number {
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
+/** Selisih hari kalender dua tanggal "YYYY-MM-DD" (a − b). */
+function selisihHari(a: string, b: string): number {
+  const utc = (ymd: string) => Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)));
+  return Math.round((utc(a) - utc(b)) / DAY);
+}
 
 interface ItemSnap { kode: string; nama: string; kategori: string; satuan: string; harga: number }
 
@@ -43,19 +49,24 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
     const [balances, batches, recent] = await Promise.all([
       dal.listAllBalances(),
       dal.listExpiringBatches(cutoff),
-      dal.listRecentMovements(6),
+      dal.listRecentMovements(8),
     ]);
 
     const obatIds = new Set<string>(), bmhpIds = new Set<string>(), locIds = new Set<string>();
     const collect = (j: string, id: string) => (j === "Obat" ? obatIds : bmhpIds).add(id);
     for (const b of balances) { collect(b.itemJenis, b.itemId); locIds.add(b.locationId); }
     for (const b of batches) { collect(b.itemJenis, b.itemId); locIds.add(b.locationId); }
-    for (const m of recent) collect(m.itemJenis, m.itemId);
+    for (const m of recent) {
+      collect(m.itemJenis, m.itemId);
+      if (m.fromLocationId) locIds.add(m.fromLocationId);
+      if (m.toLocationId) locIds.add(m.toLocationId);
+    }
     const [items, locs] = await Promise.all([loadItems([...obatIds], [...bmhpIds]), dal.findLocationNames([...locIds])]);
     const lName = new Map(locs.map((l) => [l.id, l.nama]));
 
     let nilai = 0;
     const lowStock: InvStockAlertRow[] = [];
+    const reorderStatus = { habis: 0, kritis: 0, rendah: 0 };
     for (const b of balances) {
       const it = items.get(`${b.itemJenis}:${b.itemId}`);
       if (!it) continue;
@@ -63,6 +74,9 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
       const status = stokStatus(b.qtyOnHand, b.reorderPoint, b.max);
       if (ALERT.has(status)) {
         lowStock.push({ itemJenis: b.itemJenis, itemId: b.itemId, nama: it.nama, satuan: it.satuan, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, reorderPoint: b.reorderPoint, status });
+        if (status === "Habis") reorderStatus.habis++;
+        else if (status === "Kritis") reorderStatus.kritis++;
+        else reorderStatus.rendah++;
       }
     }
     lowStock.sort((a, z) => sev(a.status) - sev(z.status));
@@ -71,13 +85,42 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
       const it = items.get(`${b.itemJenis}:${b.itemId}`);
       return { id: b.id, itemId: b.itemId, nama: it?.nama ?? "—", satuan: it?.satuan ?? "—", batchNo: b.batchNo, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, expiryDate: b.expiryDate ? isoDate(b.expiryDate) : "" };
     });
+    // Rentang sisa hari kalender di zona RS (bukan selisih jam) — batch ED "hari ini" = 0 hari.
+    const hariIni = rsDayKey(new Date());
+    const expiringRentang = { lewat: 0, d30: 0, d90: 0 };
+    for (const e of expiring) {
+      if (!e.expiryDate) continue;
+      const sisa = selisihHari(e.expiryDate, hariIni);
+      if (sisa < 0) expiringRentang.lewat++;
+      else if (sisa <= 30) expiringRentang.d30++;
+      else expiringRentang.d90++;
+    }
     const recentRows = recent.map((m) => {
       const it = items.get(`${m.itemJenis}:${m.itemId}`);
-      return { id: m.id, jenis: m.jenis, itemId: m.itemId, nama: it?.nama ?? "—", refNo: m.refNo, qty: m.qty, waktu: m.createdAt.toISOString() };
+      return {
+        id: m.id,
+        jenis: m.jenis,
+        itemId: m.itemId,
+        nama: it?.nama ?? "—",
+        satuan: it?.satuan ?? "—",
+        refType: m.refType,
+        refNo: m.refNo,
+        qty: m.qty,
+        dari: m.fromLocationId ? (lName.get(m.fromLocationId) ?? null) : null,
+        ke: m.toLocationId ? (lName.get(m.toLocationId) ?? null) : null,
+        petugas: m.petugas,
+        waktu: m.createdAt.toISOString(),
+      };
     });
 
     const skuSet = new Set(balances.map((b) => `${b.itemJenis}:${b.itemId}`));
-    return { kpi: { sku: skuSet.size, nilai, reorder: lowStock.length, expiring: expiring.length }, lowStock: lowStock.slice(0, 7), expiring: expiring.slice(0, 6), recent: recentRows };
+    // Potongan daftar cukup lebar agar saringan status/rentang di Beranda bermakna; totalnya di `kpi`.
+    return {
+      kpi: { sku: skuSet.size, nilai, reorder: lowStock.length, expiring: expiring.length, reorderStatus, expiringRentang },
+      lowStock: lowStock.slice(0, 20),
+      expiring: expiring.slice(0, 20),
+      recent: recentRows,
+    };
   }
 
   async function monitoring(): Promise<InvMonitoringDTO> {

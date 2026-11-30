@@ -30,8 +30,16 @@ export interface InvMovementRow {
   jenis: "IN" | "OUT" | "TRANSFER" | "ADJUST" | "OPNAME";
   itemId: string;
   nama: string;
+  satuan: string;
+  /** Jenis dokumen sumber: GRN | TRF | DST | OPN | ADJ | lainnya (mis. dispensing). */
+  refType: string | null;
   refNo: string | null;
+  /** IN/OUT/TRANSFER = magnitudo positif; ADJUST/OPNAME = delta bertanda. */
   qty: number;
+  /** Nama lokasi asal / tujuan (null bila tak relevan untuk jenisnya). */
+  dari: string | null;
+  ke: string | null;
+  petugas: string;
   waktu: string; // ISO
 }
 
@@ -52,7 +60,16 @@ export interface InvLocationValueRow {
 
 // ── Beranda overview ──
 export interface InvBerandaDTO {
-  kpi: { sku: number; nilai: number; reorder: number; expiring: number };
+  kpi: {
+    sku: number;
+    nilai: number;
+    reorder: number;
+    expiring: number;
+    /** Rincian `reorder` per status — TOTAL (bukan hanya potongan daftar `lowStock`). */
+    reorderStatus: { habis: number; kritis: number; rendah: number };
+    /** Rincian `expiring` per sisa hari kalender (zona RS): sudah lewat · 0–30 · 31–90. */
+    expiringRentang: { lewat: number; d30: number; d90: number };
+  };
   lowStock: InvStockAlertRow[];
   expiring: InvExpiringRow[];
   recent: InvMovementRow[];

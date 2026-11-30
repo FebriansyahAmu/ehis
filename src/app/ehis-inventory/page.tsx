@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import InventoryBeranda from "@/components/inventory/InventoryBeranda";
+import InventoryBeranda from "@/components/inventory/beranda/InventoryBeranda";
 
 export const metadata: Metadata = { title: "Beranda — EHIS Inventory" };
 
