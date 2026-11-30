@@ -1,7 +1,7 @@
 "use client";
 
-// Panel daftar dokumen per tab Pengiriman (generik untuk Penerimaan & Transfer): ubin status
-// (Menunggu posting · Diposting · Dibatalkan) = saringan sekaligus ringkasan, cari, tabel, dan
+// Panel daftar dokumen inventory (generik: Penerimaan, Transfer, Distribusi — teks lewat prop): ubin
+// status (menunggu · selesai · dibatalkan) = saringan sekaligus ringkasan, cari, tabel, dan
 // "Muat dokumen lebih lama" (cursor). Angka ubin dihitung dari dokumen yang sudah dimuat — bila
 // masih ada halaman lain, keterangannya menyebut itu.
 // Komponen shadcn: Card · Button · Input (KolomSaring) · Skeleton · Empty.
@@ -19,13 +19,28 @@ import { cn } from "@/lib/ui/utils";
 import { angka } from "../beranda/berandaShared";
 import { HREF_BARU, cocokStatus, type DocStatus, type JenisDok, type SaringStatus } from "./pengirimanShared";
 
-const UBIN: { k: Exclude<SaringStatus, "semua">; label: string; tone: "amber" | "emerald" | "rose" }[] = [
-  { k: "menunggu", label: "Menunggu posting", tone: "amber" },
-  { k: "Selesai", label: "Diposting", tone: "emerald" },
-  { k: "Dibatalkan", label: "Dibatalkan", tone: "rose" },
+type KunciUbin = Exclude<SaringStatus, "semua">;
+const UBIN: { k: KunciUbin; tone: "amber" | "emerald" | "rose" }[] = [
+  { k: "menunggu", tone: "amber" },
+  { k: "Selesai", tone: "emerald" },
+  { k: "Dibatalkan", tone: "rose" },
 ];
 
-const TEKS: Record<JenisDok, { judul: string; deskripsi: string; cari: string; kosong: string; kosongKet: string; baru: string; menunggu: string }> = {
+export interface TeksPanel {
+  judul: string;
+  deskripsi: string;
+  cari: string;
+  kosong: string;
+  kosongKet: string;
+  baru: string;
+  hrefBaru: string;
+  /** Label & keterangan tiap ubin status. */
+  ubin: Record<KunciUbin, { label: string; ket: string }>;
+}
+
+const BATAL = { label: "Dibatalkan", ket: "Tanpa dampak stok" };
+
+export const TEKS_PENGIRIMAN: Record<JenisDok, TeksPanel> = {
   penerimaan: {
     judul: "Penerimaan dari rekanan",
     deskripsi: "Draf penerimaan belum menambah stok sampai diposting",
@@ -33,7 +48,8 @@ const TEKS: Record<JenisDok, { judul: string; deskripsi: string; cari: string; k
     kosong: "Belum ada penerimaan",
     kosongKet: "Catat barang yang datang dari rekanan sesuai surat jalan.",
     baru: "Penerimaan baru",
-    menunggu: "Stok belum bertambah",
+    hrefBaru: HREF_BARU.penerimaan,
+    ubin: { menunggu: { label: "Menunggu posting", ket: "Stok belum bertambah" }, Selesai: { label: "Diposting", ket: "Stok sudah diperbarui" }, Dibatalkan: BATAL },
   },
   transfer: {
     judul: "Transfer antar lokasi",
@@ -42,12 +58,13 @@ const TEKS: Record<JenisDok, { judul: string; deskripsi: string; cari: string; k
     kosong: "Belum ada transfer",
     kosongKet: "Pindahkan stok antar gudang dan depo farmasi.",
     baru: "Transfer baru",
-    menunggu: "Stok sumber direservasi",
+    hrefBaru: HREF_BARU.transfer,
+    ubin: { menunggu: { label: "Menunggu posting", ket: "Stok sumber direservasi" }, Selesai: { label: "Diposting", ket: "Stok sudah diperbarui" }, Dibatalkan: BATAL },
   },
 };
 
 export default function PanelDokumen<T extends { id: string; status: DocStatus }>({
-  jenis,
+  teks,
   ikon,
   siap,
   items,
@@ -59,7 +76,7 @@ export default function PanelDokumen<T extends { id: string; status: DocStatus }
   tabel,
   bolehBuat,
 }: {
-  jenis: JenisDok;
+  teks: TeksPanel;
   ikon: LucideIcon;
   siap: boolean;
   items: readonly T[];
@@ -72,7 +89,6 @@ export default function PanelDokumen<T extends { id: string; status: DocStatus }
   bolehBuat: boolean;
 }) {
   const id = useId();
-  const teks = TEKS[jenis];
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<SaringStatus>("semua");
 
@@ -96,7 +112,7 @@ export default function PanelDokumen<T extends { id: string; status: DocStatus }
           <KosongData ikon={ikon} judul={teks.kosong} deskripsi={teks.kosongKet}>
             {bolehBuat && (
               <Button asChild size="xs">
-                <Link href={HREF_BARU[jenis]}>
+                <Link href={teks.hrefBaru}>
                   <Plus aria-hidden="true" />
                   {teks.baru}
                 </Link>
@@ -125,14 +141,12 @@ export default function PanelDokumen<T extends { id: string; status: DocStatus }
                   >
                     <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT[u.tone])} />
-                      <span className="truncate">{u.label}</span>
+                      <span className="truncate">{teks.ubin[u.k].label}</span>
                     </span>
                     <span className={cn("text-sm font-semibold tabular-nums", n === 0 && "text-muted-foreground", u.k === "menunggu" && n > 0 && "text-amber-800")}>
                       {angka(n)}
                     </span>
-                    <span className="hidden truncate text-[11px] text-muted-foreground sm:block">
-                      {u.k === "menunggu" ? teks.menunggu : u.k === "Selesai" ? "Stok sudah diperbarui" : "Tanpa dampak stok"}
-                    </span>
+                    <span className="hidden truncate text-[11px] text-muted-foreground sm:block">{teks.ubin[u.k].ket}</span>
                   </button>
                 );
               })}

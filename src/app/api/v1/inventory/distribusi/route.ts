@@ -1,6 +1,7 @@
 // REST: /api/v1/inventory/distribusi — Distribusi/amprahan (DistribusiRequest).
 //   GET  ?status=&fromLocationId=&toLocationId=&cursor=&limit= → list
-//   POST { fromLocationId, toLocationId, pemohon, lines[] }     → buat draft (reservasi sumber)
+//   POST { fromLocationId, toLocationId, lines[], tanggal? }     → buat draft (reservasi sumber);
+//        pemohon diturunkan server dari pegawai akun login
 // RBAC: `inventory.distribusi` (read / create). Route tipis.
 
 import { route, paginated, reply } from "@/lib/http/route";

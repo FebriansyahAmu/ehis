@@ -4,6 +4,7 @@
 // detail (aria-haspopup="dialog"); klik area baris lain juga membuka (peningkat mouse — keyboard
 // memakai tombolnya). Draf diberi penanda titik amber agar yang menunggu posting cepat terlihat.
 // Wadah sempit (container query @max-3xl): header disembunyikan, baris jadi kartu berlabel.
+// Potongan tabel (kerangka, sel, nomor dokumen, klik baris) diekspor untuk tabel Distribusi.
 // Komponen shadcn: Badge (BadgeNada).
 
 import { useId, type MouseEvent, type ReactNode } from "react";
@@ -15,17 +16,17 @@ import { cn } from "@/lib/ui/utils";
 import { angka, fmtTanggal, rp } from "../beranda/berandaShared";
 import { STATUS_DOK, masihDraf, nilaiPenerimaan, ringkasBaris, type DocStatus } from "./pengirimanShared";
 
-const SEL = cn(
+export const SEL = cn(
   "border-b border-slate-100 px-3 py-2.5 align-middle group-last:border-b-0",
   "@max-3xl:border-0 @max-3xl:p-0 @max-3xl:before:mb-0.5 @max-3xl:before:block @max-3xl:before:text-[11px] @max-3xl:before:text-muted-foreground @max-3xl:before:content-[attr(data-label)]",
 );
-const TH = "border-b border-slate-100 px-3 py-2 text-[11px] font-medium whitespace-nowrap text-muted-foreground";
-const BARIS = cn(
+export const TH = "border-b border-slate-100 px-3 py-2 text-[11px] font-medium whitespace-nowrap text-muted-foreground";
+export const BARIS = cn(
   "group cursor-pointer transition-colors hover:bg-slate-50/80",
   "@max-3xl:grid @max-3xl:grid-cols-2 @max-3xl:gap-x-3 @max-3xl:gap-y-2.5 @max-3xl:rounded-xl @max-3xl:bg-slate-50 @max-3xl:p-3",
 );
 
-function Kerangka({ caption, kolom, children }: { caption: string; kolom: readonly { label: string; kanan?: boolean }[]; children: ReactNode }) {
+export function Kerangka({ caption, kolom, children }: { caption: string; kolom: readonly { label: string; kanan?: boolean }[]; children: ReactNode }) {
   const id = useId();
   return (
     <div className="@container">
@@ -55,7 +56,7 @@ function Kerangka({ caption, kolom, children }: { caption: string; kolom: readon
   );
 }
 
-function NoDokumen({ no, status, onBuka }: { no: string; status: DocStatus; onBuka: () => void }) {
+export function NoDokumen({ no, status, onBuka }: { no: string; status: DocStatus; onBuka: () => void }) {
   return (
     <span className="flex items-center gap-1.5">
       {masihDraf(status) && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
@@ -71,7 +72,7 @@ function NoDokumen({ no, status, onBuka }: { no: string; status: DocStatus; onBu
   );
 }
 
-const klikBaris = (buka: () => void) => (e: MouseEvent<HTMLTableRowElement>) => {
+export const klikBaris = (buka: () => void) => (e: MouseEvent<HTMLTableRowElement>) => {
   if ((e.target as HTMLElement).closest("a, button")) return;
   buka();
 };

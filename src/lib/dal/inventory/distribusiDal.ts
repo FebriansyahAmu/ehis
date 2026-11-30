@@ -53,8 +53,19 @@ export function list(p: ListParams, tx?: Tx) {
   });
 }
 
-export function updateHeader(id: string, data: { status: DistribusiStatus; petugas?: string; postedAt?: Date }, tx?: Tx) {
-  return db(tx).distribusiRequest.update({ where: { id }, data });
+/**
+ * Transisi status TERJAGA: UPDATE … WHERE status IN (`dari`). Hasil 0 = status sudah diubah proses
+ * lain (diproses/dibatalkan paralel) — pemanggil menolak, sehingga reservasi tak dilepas dua kali
+ * dan stok tak dipindah dua kali.
+ */
+export async function transitionStatus(
+  id: string,
+  dari: DistribusiStatus[],
+  data: { status: DistribusiStatus; petugas?: string; postedAt?: Date },
+  tx?: Tx,
+): Promise<number> {
+  const r = await db(tx).distribusiRequest.updateMany({ where: { id, deletedAt: null, status: { in: dari } }, data });
+  return r.count;
 }
 
 /** Set qty yang benar-benar dikeluarkan untuk satu baris (saat fulfill). */

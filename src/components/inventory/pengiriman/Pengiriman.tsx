@@ -25,7 +25,7 @@ import { listTransfers } from "@/lib/api/inventory/transfer";
 import { cn } from "@/lib/ui/utils";
 import { angka, fmtJamSaja } from "../beranda/berandaShared";
 import DetailDokumen, { type Dokumen } from "./DetailDokumen";
-import PanelDokumen from "./PanelDokumen";
+import PanelDokumen, { TEKS_PENGIRIMAN } from "./PanelDokumen";
 import { TabelPenerimaan, TabelTransfer } from "./TabelDokumen";
 import { useDaftarDokumen } from "./useDaftarDokumen";
 import { HREF_BARU, cocokPenerimaan, cocokTransfer, isJenisDok, masihDraf, type JenisDok } from "./pengirimanShared";
@@ -174,7 +174,7 @@ export default function Pengiriman({ tabAwal, dokAwal }: { tabAwal?: string; dok
 
         <TabsContent value="penerimaan" forceMount className="data-[state=inactive]:hidden">
           <PanelDokumen
-            jenis="penerimaan"
+            teks={TEKS_PENGIRIMAN.penerimaan}
             ikon={Inbox}
             siap={tunda && penerimaan.items !== null}
             items={penerimaan.items ?? []}
@@ -189,7 +189,7 @@ export default function Pengiriman({ tabAwal, dokAwal }: { tabAwal?: string; dok
         </TabsContent>
         <TabsContent value="transfer" forceMount className="data-[state=inactive]:hidden">
           <PanelDokumen
-            jenis="transfer"
+            teks={TEKS_PENGIRIMAN.transfer}
             ikon={ArrowRightLeft}
             siap={tunda && transfer.items !== null}
             items={transfer.items ?? []}

@@ -4,7 +4,7 @@
 // • Penerimaan: semua barang yang terdaftar di lokasi tujuan (termasuk stok 0); barang yang sama
 //   boleh ditambah lebih dari sekali (beda batch/ED dalam satu surat jalan) → lencana jumlah baris.
 // • Transfer: stok TERSEDIA di lokasi sumber (saldo − reservasi); satu baris per barang (FEFO saat
-//   posting), barang tanpa stok tersedia tidak bisa dipilih.
+//   posting), barang tanpa stok tersedia tidak bisa dipilih. Dipakai juga form Distribusi.
 // Cari nama/kode; Enter = tambah kode yang cocok persis (alur pemindai barcode) atau satu-satunya
 // hasil. Daftar dibatasi agar tetap ringan — persempit dengan pencarian.
 // Komponen shadcn: Input · Button · Badge (BadgeNada) · Skeleton.
@@ -33,6 +33,8 @@ export default function KatalogBarang({
   onUlang,
   dipilih,
   onTambah,
+  catatan,
+  petunjuk,
 }: {
   mode: "penerimaan" | "transfer";
   /** null = lokasi belum dipilih. */
@@ -44,6 +46,10 @@ export default function KatalogBarang({
   /** Kunci barang → jumlah baris di dokumen. */
   dipilih: ReadonlyMap<string, number>;
   onTambah: (r: InvStockRowDTO) => void;
+  /** Catatan sorotan per kunci barang (mis. "perlu di Depo IGD"), tampil amber di bawah nama. */
+  catatan?: ReadonlyMap<string, string>;
+  /** Pengganti petunjuk saat lokasi belum dipilih. */
+  petunjuk?: string;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -74,7 +80,7 @@ export default function KatalogBarang({
       {!lokasiNama ? (
         <p className="flex flex-col items-center gap-1.5 px-4 py-10 text-center text-xs text-muted-foreground">
           <MapPin aria-hidden="true" className="size-5 text-slate-400" />
-          {mode === "penerimaan" ? "Pilih lokasi tujuan untuk menampilkan barangnya." : "Pilih lokasi sumber untuk menampilkan stok yang bisa dipindahkan."}
+          {petunjuk ?? (mode === "penerimaan" ? "Pilih lokasi tujuan untuk menampilkan barangnya." : "Pilih lokasi sumber untuk menampilkan stok yang bisa dipindahkan.")}
         </p>
       ) : galat ? (
         <GalatSederhana judul="Katalog gagal dimuat" pesan={galat} onUlang={onUlang} />
@@ -131,7 +137,7 @@ export default function KatalogBarang({
           ) : tampil.length === 0 ? (
             <p className="px-2 py-8 text-center text-xs text-muted-foreground">Tidak ada barang yang cocok.</p>
           ) : (
-            <ul className="relative -mx-1 flex max-h-[26rem] flex-col gap-1 overflow-y-auto px-1 py-0.5">
+            <ul className="relative -mx-1 flex max-h-104 flex-col gap-1 overflow-y-auto px-1 py-0.5">
               {tampil.map((r) => {
                 const kunci = kunciBarang(r);
                 const n = dipilih.get(kunci) ?? 0;
@@ -155,6 +161,7 @@ export default function KatalogBarang({
                         <span className="truncate text-[11px] text-muted-foreground tabular-nums">
                           {r.kode} · {r.kategori}
                         </span>
+                        {catatan?.get(kunci) && <span className="truncate text-[11px] font-medium text-amber-800 tabular-nums">{catatan.get(kunci)}</span>}
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-0.5 text-[11px] tabular-nums">
                         {mode === "transfer" ? (

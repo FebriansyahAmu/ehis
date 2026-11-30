@@ -1,6 +1,6 @@
 "use client";
 
-// Potongan bersama form Penerimaan & Transfer: pemuat daftar lokasi + katalog per lokasi (data
+// Potongan bersama form Penerimaan, Transfer & Distribusi: pemuat daftar lokasi + katalog per lokasi (data
 // terakhir lokasi yang sama dipertahankan saat galat), penjaga keluar (beforeunload selama ada
 // isian belum disimpan), kepala halaman dengan tombol Kembali yang bertanya dulu bila ada isian,
 // dan bilah aksi lengket di bawah.
@@ -86,6 +86,7 @@ export function KepalaForm({
   judul,
   deskripsi,
   hrefKembali,
+  labelKembali = "Pengiriman",
   kotor,
 }: {
   judulId: string;
@@ -93,6 +94,8 @@ export function KepalaForm({
   judul: string;
   deskripsi: string;
   hrefKembali: string;
+  /** Nama halaman daftar yang dituju tombol Kembali. */
+  labelKembali?: string;
   kotor: boolean;
 }) {
   const router = useRouter();
@@ -102,13 +105,13 @@ export function KepalaForm({
       {kotor ? (
         <Button type="button" variant="ghost" size="xs" onClick={() => setTanya(true)}>
           <ArrowLeft aria-hidden="true" />
-          Pengiriman
+          {labelKembali}
         </Button>
       ) : (
         <Button asChild variant="ghost" size="xs">
           <Link href={hrefKembali}>
             <ArrowLeft aria-hidden="true" />
-            Pengiriman
+            {labelKembali}
           </Link>
         </Button>
       )}
