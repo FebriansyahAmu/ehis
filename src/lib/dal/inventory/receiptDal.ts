@@ -60,6 +60,16 @@ export function updateStatus(id: string, data: { status: GRStatus; postedAt?: Da
   return db(tx).goodsReceipt.update({ where: { id }, data });
 }
 
+/**
+ * Transisi status TERJAGA: hanya berhasil bila status saat ini ∈ `dari` (UPDATE … WHERE status IN …).
+ * Baris terkunci sampai commit → transaksi paralel (posting ganda, posting vs batal) menunggu lalu
+ * mendapat 0 baris. Kembalikan jumlah baris yang berubah (0/1).
+ */
+export async function transitionStatus(id: string, dari: GRStatus[], data: { status: GRStatus; postedAt?: Date }, tx?: Tx): Promise<number> {
+  const r = await db(tx).goodsReceipt.updateMany({ where: { id, deletedAt: null, status: { in: dari } }, data });
+  return r.count;
+}
+
 // ── Joins untuk enrich ──
 export function findVendorsByIds(ids: string[], tx?: Tx) {
   return db(tx).vendor.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true } });

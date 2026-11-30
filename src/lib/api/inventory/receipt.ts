@@ -1,5 +1,5 @@
 // API inventory/receipt (browser) — Penerimaan (GoodsReceipt). Tipe DI-REUSE dari schema server.
-// Endpoint: /api/v1/inventory/receipts (+ /:id, /:id/post).
+// Endpoint: /api/v1/inventory/receipts (+ /:id, /:id/post, /:id/cancel).
 
 import { api } from "@/lib/api/client";
 import type {
@@ -38,5 +38,11 @@ export async function createReceipt(input: CreateGoodsReceiptInput, signal?: Abo
 /** POST /inventory/receipts/:id/post — posting → stok bertambah (movement IN). */
 export async function postReceipt(id: string, signal?: AbortSignal): Promise<GoodsReceiptDTO> {
   const { data } = await api.post<GoodsReceiptDTO>(`/inventory/receipts/${encodeURIComponent(id)}/post`, {}, { signal });
+  return data;
+}
+
+/** POST /inventory/receipts/:id/cancel — batalkan draf (stok tidak berubah). */
+export async function cancelReceipt(id: string, signal?: AbortSignal): Promise<GoodsReceiptDTO> {
+  const { data } = await api.post<GoodsReceiptDTO>(`/inventory/receipts/${encodeURIComponent(id)}/cancel`, {}, { signal });
   return data;
 }

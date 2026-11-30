@@ -161,7 +161,7 @@ export default function PanelKedaluwarsa({
                   role="region"
                   tabIndex={0}
                   aria-labelledby={`${id}-caption`}
-                  className="max-h-[min(40rem,70dvh)] overflow-auto rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                  className="relative max-h-[min(40rem,70dvh)] overflow-auto rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                 >
                   <table className="w-full border-separate border-spacing-0 text-left text-xs @max-3xl:block">
                     <caption id={`${id}-caption`} className="sr-only">

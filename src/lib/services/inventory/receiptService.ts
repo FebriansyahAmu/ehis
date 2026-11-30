@@ -1,6 +1,7 @@
 // receiptService — Inventory Penerimaan (GoodsReceipt). Create = Draft (belum pengaruhi stok).
-// `post` = transisi → posting movement IN per baris (stok BERTAMBAH via movementService, batch+saldo)
-// dalam SATU transaksi, lalu status Selesai. DTO diperkaya nama vendor/lokasi/item.
+// `post` = klaim status Selesai (transisi terjaga) → movement IN per baris (stok BERTAMBAH via
+// movementService, batch+saldo) dalam SATU transaksi. `cancel` = draf → Dibatalkan (tanpa sentuh
+// stok). DTO diperkaya nama vendor/lokasi/item.
 
 import { transaction } from "@/lib/db/prisma";
 import * as receiptDal from "@/lib/dal/inventory/receiptDal";
@@ -15,6 +16,8 @@ import type {
 } from "@/lib/schemas/inventory/receipt";
 
 const nu = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
+/** Status yang masih boleh diposting / dibatalkan. */
+const AKTIF: GRStatus[] = ["Draft", "Diproses"];
 
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -122,13 +125,17 @@ export function makeReceiptService() {
     return dto;
   }
 
-  /** Posting penerimaan: stok BERTAMBAH (movement IN per baris) + status Selesai. Idempoten via status. */
+  /**
+   * Posting penerimaan: stok BERTAMBAH (movement IN per baris) + status Selesai. Status diklaim
+   * lebih dulu lewat transisi terjaga (baris terkunci sampai commit) → posting ganda paralel atau
+   * posting vs batal ditolak, stok tidak bertambah dua kali.
+   */
   async function post(id: string, actor: Actor): Promise<GoodsReceiptDTO> {
     const updated = await transaction(async (tx) => {
+      const n = await receiptDal.transitionStatus(id, AKTIF, { status: "Selesai", postedAt: new Date() }, tx);
       const r = await receiptDal.findById(id, tx);
       if (!r) throw Errors.notFound("Penerimaan tidak ditemukan");
-      if (r.status === "Selesai") throw Errors.conflict("Penerimaan sudah diposting");
-      if (r.status === "Dibatalkan") throw Errors.conflict("Penerimaan sudah dibatalkan");
+      if (n === 0) throw Errors.conflict(r.status === "Selesai" ? "Penerimaan sudah diposting" : "Penerimaan sudah dibatalkan");
 
       const ctx = { petugas: r.petugas, actorId: actor.userId, refType: "GRN", refNo: r.noDokumen, refId: r.id };
       for (const l of r.items) {
@@ -137,14 +144,26 @@ export function makeReceiptService() {
           ctx, tx,
         );
       }
-      await receiptDal.updateStatus(r.id, { status: "Selesai", postedAt: new Date() }, tx);
       return receiptDal.findById(r.id, tx);
     });
     const [dto] = await enrichMany([updated as ReceiptEntity]);
     return dto;
   }
 
-  return { list, get, create, post };
+  /** Batalkan draf penerimaan (belum memengaruhi stok) → Dibatalkan. Sudah dibatalkan = idempoten. */
+  async function cancel(id: string, _actor: Actor): Promise<GoodsReceiptDTO> {
+    const updated = await transaction(async (tx) => {
+      const n = await receiptDal.transitionStatus(id, AKTIF, { status: "Dibatalkan" }, tx);
+      const r = await receiptDal.findById(id, tx);
+      if (!r) throw Errors.notFound("Penerimaan tidak ditemukan");
+      if (n === 0 && r.status === "Selesai") throw Errors.conflict("Penerimaan sudah diposting — tak bisa dibatalkan");
+      return r;
+    });
+    const [dto] = await enrichMany([updated]);
+    return dto;
+  }
+
+  return { list, get, create, post, cancel };
 }
 
 export const receiptService = makeReceiptService();

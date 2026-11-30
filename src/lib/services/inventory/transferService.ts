@@ -16,6 +16,9 @@ import type {
   CreateStockTransferInput, StockTransferQuery, StockTransferDTO, DocStatus,
 } from "@/lib/schemas/inventory/transfer";
 
+/** Status yang masih boleh diposting / dibatalkan. */
+const AKTIF: TransferStatus[] = ["Draft", "Diproses"];
+
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -102,10 +105,12 @@ export function makeTransferService() {
   /** Posting: lepas reservasi + movement TRANSFER (sumber − / tujuan +) per baris → Selesai. */
   async function post(id: string, actor: Actor): Promise<StockTransferDTO> {
     const updated = await transaction(async (tx) => {
+      // Klaim status lebih dulu (transisi terjaga): posting/pembatalan paralel menunggu lalu ditolak,
+      // sehingga reservasi tidak dilepas dan stok tidak dipindah dua kali.
+      const n = await transferDal.transitionStatus(id, AKTIF, { status: "Selesai", postedAt: new Date() }, tx);
       const r = await transferDal.findById(id, tx);
       if (!r) throw Errors.notFound("Transfer tidak ditemukan");
-      if (r.status === "Selesai") throw Errors.conflict("Transfer sudah diposting");
-      if (r.status === "Dibatalkan") throw Errors.conflict("Transfer sudah dibatalkan");
+      if (n === 0) throw Errors.conflict(r.status === "Selesai" ? "Transfer sudah diposting" : "Transfer sudah dibatalkan");
 
       const ctx = { petugas: r.petugas, actorId: actor.userId, refType: "TRF", refNo: r.noDokumen, refId: r.id };
       for (const l of r.items) {
@@ -115,7 +120,6 @@ export function makeTransferService() {
           ctx, tx,
         );
       }
-      await transferDal.updateStatus(r.id, { status: "Selesai", postedAt: new Date() }, tx);
       return transferDal.findById(r.id, tx);
     });
     const [dto] = await enrichMany([updated as TransferEntity]);
@@ -125,14 +129,16 @@ export function makeTransferService() {
   /** Batalkan draft: lepas reservasi → Dibatalkan (stok kembali tersedia). */
   async function cancel(id: string, _actor: Actor): Promise<StockTransferDTO> {
     const updated = await transaction(async (tx) => {
+      const n = await transferDal.transitionStatus(id, AKTIF, { status: "Dibatalkan" }, tx);
       const r = await transferDal.findById(id, tx);
       if (!r) throw Errors.notFound("Transfer tidak ditemukan");
-      if (r.status === "Selesai") throw Errors.conflict("Transfer sudah diposting — tak bisa dibatalkan");
-      if (r.status === "Dibatalkan") return r;
+      if (n === 0) {
+        if (r.status === "Selesai") throw Errors.conflict("Transfer sudah diposting — tak bisa dibatalkan");
+        return r; // sudah Dibatalkan → idempoten, reservasi tidak dilepas lagi
+      }
       for (const l of r.items) {
         await stockDal.releaseReserve({ itemJenis: l.itemJenis, itemId: l.itemId, locationId: r.fromLocationId }, l.qty, tx);
       }
-      await transferDal.updateStatus(r.id, { status: "Dibatalkan" }, tx);
       return transferDal.findById(r.id, tx);
     });
     const [dto] = await enrichMany([updated as TransferEntity]);
