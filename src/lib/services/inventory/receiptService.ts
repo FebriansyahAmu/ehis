@@ -98,6 +98,9 @@ export function makeReceiptService() {
 
   async function create(input: CreateGoodsReceiptInput, actor: Actor): Promise<GoodsReceiptDTO> {
     const petugas = (await receiptDal.findPegawaiNama(actor.pegawaiId))?.namaLengkap ?? "Petugas Gudang";
+    const vendor = await receiptDal.findVendorHidup(input.vendorId);
+    if (!vendor) throw Errors.validation("Rekanan tidak ditemukan");
+    if (vendor.status !== "Aktif") throw Errors.validation(`Rekanan ${vendor.nama} nonaktif — aktifkan dulu di menu Rekanan`);
     const row = await transaction(async (tx) => {
       const noDokumen = await nextDocNo("GRN", tx);
       const header = {

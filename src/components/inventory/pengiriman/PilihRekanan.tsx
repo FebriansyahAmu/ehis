@@ -1,10 +1,11 @@
 "use client";
 
 // Pilihan rekanan (PBF / distributor / manufaktur) aktif sebagai daftar radio yang bisa dicari —
-// bukan dropdown. Rekanan terpilih selalu tampil walau tidak cocok dengan pencarian.
+// bukan dropdown. Rekanan terpilih selalu tampil walau tidak cocok dengan pencarian. `onMuat`
+// menerima daftar rekanan aktif setelah dimuat (mis. memeriksa rekanan pra-pilih dari URL).
 // Komponen shadcn: RadioGroup · Label · Input · Skeleton · Alert (GalatSederhana).
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Building2, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -22,14 +23,20 @@ export default function PilihRekanan({
   value,
   onChange,
   galat,
+  onMuat,
 }: {
   /** id fieldset — dipakai pemanggil untuk memindah fokus saat validasi gagal. */
   id: string;
   value: string;
   onChange: (id: string, nama: string) => void;
   galat?: string | null;
+  onMuat?: (aktif: VendorDTO[]) => void;
 }) {
   const uid = useId();
+  const onMuatRef = useRef(onMuat);
+  useEffect(() => {
+    onMuatRef.current = onMuat;
+  });
   const [coba, setCoba] = useState(0);
   const [hasil, setHasil] = useState<{ ok: true; list: VendorDTO[] } | { ok: false; pesan: string } | null>(null);
   const [q, setQ] = useState("");
@@ -38,7 +45,10 @@ export default function PilihRekanan({
     const ac = new AbortController();
     fetchAllVendors(ac.signal)
       .then((list) => {
-        if (!ac.signal.aborted) setHasil({ ok: true, list: list.filter((v) => v.status === "Aktif") });
+        if (ac.signal.aborted) return;
+        const aktif = list.filter((v) => v.status === "Aktif");
+        setHasil({ ok: true, list: aktif });
+        onMuatRef.current?.(aktif);
       })
       .catch((e: unknown) => {
         if (!ac.signal.aborted) setHasil({ ok: false, pesan: pesanGalat(e) });
@@ -64,7 +74,7 @@ export default function PilihRekanan({
           <Building2 aria-hidden="true" className="size-4 shrink-0" />
           <span>
             Belum ada rekanan aktif.{" "}
-            <Link href="/ehis-inventory/rekanan" className="font-medium text-emerald-800 underline-offset-2 hover:underline">
+            <Link href="/ehis-inventory/rekanan?rekanan=baru" className="font-medium text-emerald-800 underline-offset-2 hover:underline">
               Tambahkan di menu Rekanan
             </Link>
             .

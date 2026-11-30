@@ -1,5 +1,5 @@
 // REST: /api/v1/inventory/vendors/:id — rekanan tunggal.
-//   PATCH  → ubah · DELETE → soft-delete.
+//   PATCH  → ubah (termasuk aktif/nonaktif) · DELETE → soft-delete (409 bila sudah dipakai penerimaan).
 // RBAC: `inventory.rekanan` (update / delete). Route tipis.
 
 import { route, reply } from "@/lib/http/route";

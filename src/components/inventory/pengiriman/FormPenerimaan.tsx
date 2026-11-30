@@ -7,6 +7,7 @@
 // Barang yang sama boleh beberapa baris (beda batch/ED). Validasi: galat format tampil saat keluar
 // dari isian; galat wajib tampil setelah mencoba menyimpan, fokus dipindah ke isian pertama yang
 // salah. Enter di isian tidak mengirim form (hindari simpan tak sengaja saat mengetik).
+// `?rekanan=<id>` (dari panel Rekanan) memilih rekanan lebih dulu; diabaikan bila nonaktif/tak ada.
 // Komponen shadcn: Card · Button · Input · RadioGroup · Dialog · Spinner.
 
 import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -53,7 +54,7 @@ function tahanEnter(e: KeyboardEvent<HTMLFormElement>) {
   if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
 }
 
-export default function FormPenerimaan() {
+export default function FormPenerimaan({ rekananAwal }: { rekananAwal?: string }) {
   const id = useId();
   const router = useRouter();
   const can = useCan();
@@ -61,7 +62,7 @@ export default function FormPenerimaan() {
   const { session } = useSession();
   const petugas = session?.namaTampil?.trim() || "—";
 
-  const [vendorId, setVendorId] = useState("");
+  const [vendorId, setVendorId] = useState(rekananAwal ?? "");
   const [vendorNama, setVendorNama] = useState("");
   const [tujuanId, setTujuanId] = useState("");
   const [tanggal, setTanggal] = useState("");
@@ -79,7 +80,7 @@ export default function FormPenerimaan() {
   const katalog = useKatalog(tujuanId);
   const tujuan = lokasi?.find((l) => l.id === tujuanId) ?? null;
 
-  const kotor = !tersimpan && (baris.length > 0 || vendorId !== "" || noSj.trim() !== "" || noPo.trim() !== "");
+  const kotor = !tersimpan && (baris.length > 0 || vendorId !== (rekananAwal ?? "") || noSj.trim() !== "" || noPo.trim() !== "");
   useTahanKeluar(kotor);
 
   const dipilih = useMemo(() => {
@@ -183,6 +184,14 @@ export default function FormPenerimaan() {
                   setVendorNama(n);
                 }}
                 galat={coba ? galat.vendor : null}
+                onMuat={(aktif) => {
+                  if (!vendorId) return;
+                  const v = aktif.find((x) => x.id === vendorId);
+                  if (!v) {
+                    setVendorId("");
+                    setVendorNama("");
+                  } else if (!vendorNama) setVendorNama(v.nama);
+                }}
               />
               <PilihLokasi
                 id={`${id}-tujuan`}

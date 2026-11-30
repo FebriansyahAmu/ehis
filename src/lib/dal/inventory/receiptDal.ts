@@ -71,6 +71,10 @@ export async function transitionStatus(id: string, dari: GRStatus[], data: { sta
 }
 
 // ── Joins untuk enrich ──
+/** Rekanan yang belum dihapus (untuk validasi penerimaan baru). */
+export function findVendorHidup(id: string, tx?: Tx) {
+  return db(tx).vendor.findFirst({ where: { id, deletedAt: null }, select: { nama: true, status: true } });
+}
 export function findVendorsByIds(ids: string[], tx?: Tx) {
   return db(tx).vendor.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true } });
 }
