@@ -1,4 +1,4 @@
-// FH6 — Sinkron penunjang 1 kunjungan ke SatuSehat. Dipanggil di fase 2 encounterSyncService.
+// FH6 — Sinkron penunjang (Lab/Rad) 1 kunjungan ke SatuSehat. Dipanggil di fase 2 encounterSyncService.
 //   Lab : ServiceRequest per item tes → (bila hasil TERVALIDASI) Observation per parameter → DiagnosticReport per tes.
 //   Rad : ServiceRequest per item pemeriksaan → (bila ekspertise TERVALIDASI) Observation temuan → DiagnosticReport per order.
 //
@@ -15,19 +15,34 @@ import {
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import * as src from "@/lib/dal/fhir/diagnosticSourceDal";
 import * as clinicalSrc from "@/lib/dal/fhir/clinicalSourceDal";
-import { upsertClinicalResource, type UpsertResult } from "./resourceUpsert";
+import type { UpsertResult } from "./resourceUpsert";
+import type { ResourceSink, SubmitArgs } from "./resourceSink";
 import type { ClinicalSyncOutcome, SyncRef } from "./clinicalSyncService";
-import type { FhirRequestAudit } from "./transport";
 
 type Ref = { ihsId: string; nama: string };
 type Outcome = Omit<ClinicalSyncOutcome, "conditionsOk">;
+
+/**
+ * Pengaman: hasil Lab lama sempat tersimpan dengan `labTestId`/`labParameterId` NULL (FHIR-GAP FG-58,
+ * sudah diperbaiki + backfill) — id tersedia di `rowKey` = "<labTestId>:<labParameterId>".
+ */
+function withIds<V extends { labTestId: string | null; labParameterId: string | null; rowKey: string }>(v: V): V {
+  if (v.labTestId && v.labParameterId) return v;
+  const [rkTest, rkParam] = v.rowKey.split(":");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return {
+    ...v,
+    labTestId: v.labTestId ?? (uuid.test(rkTest ?? "") ? rkTest : null),
+    labParameterId: v.labParameterId ?? (uuid.test(rkParam ?? "") ? rkParam : null),
+  };
+}
 
 const loincOf = (x: { loincCode: string | null; loincDisplay: string | null; nama: string } | undefined): Loinc | null =>
   x?.loincCode?.trim() ? { code: x.loincCode.trim(), display: x.loincDisplay?.trim() || x.nama } : null;
 
 export async function syncDiagnostic(
   kunjunganId: string,
-  ctx: { env: SatuSehatMode; refs: DiagRefs; audit: Pick<FhirRequestAudit, "actor" | "actorRole"> },
+  ctx: { env: SatuSehatMode; refs: DiagRefs; sink: ResourceSink },
 ): Promise<Outcome> {
   const out: Outcome = { refs: [], failures: [], notes: [] };
   const [lab, rad] = await Promise.all([src.listLab(kunjunganId), src.listRad(kunjunganId)]);
@@ -35,19 +50,22 @@ export async function syncDiagnostic(
 
   // ── Referensi master & practitioner ──
   const labTestIds = [...new Set(lab.flatMap((o) => o.items.map((i) => i.labTestId)).filter((x): x is string => !!x))];
-  const paramIds = [...new Set(lab.flatMap((o) => o.results[0]?.values.map((v) => v.labParameterId) ?? []).filter((x): x is string => !!x))];
   const radIds = [...new Set(rad.flatMap((o) => o.items.map((i) => i.radCatalogId)).filter((x): x is string => !!x))];
   const validatorUserIds = [...new Set([...lab, ...rad].map((o) => o.results[0]?.validatorUserId).filter((x): x is string => !!x))];
 
   const [tests, params, radCat, userPeg, diagnosa] = await Promise.all([
     src.listLabTestLoinc(labTestIds),
-    src.listLabParameterLoinc(paramIds),
+    src.listLabParametersByTest(labTestIds),
     src.listRadCatalogLoinc(radIds),
     src.listUserPegawai(validatorUserIds),
     clinicalSrc.listDiagnosa(kunjunganId),
   ]);
   const testById = new Map(tests.map((t) => [t.id, t]));
   const paramById = new Map(params.map((p) => [p.id, p]));
+  const paramByName = new Map(params.map((p) => [`${p.testId}|${p.nama.trim().toLowerCase()}`, p]));
+  const paramOf = (v: { labParameterId: string | null; labTestId: string | null; nama: string }) =>
+    (v.labParameterId ? paramById.get(v.labParameterId) : undefined)
+    ?? (v.labTestId ? paramByName.get(`${v.labTestId}|${v.nama.trim().toLowerCase()}`) : undefined);
   const radById = new Map(radCat.map((c) => [c.id, c]));
   const pegawaiOfUser = new Map(userPeg.map((u) => [u.id, u.pegawaiId]));
 
@@ -77,8 +95,8 @@ export async function syncDiagnostic(
     out.failures.push({ resourceType, localId, message: r.error.message, retryable: r.error.retryable });
     return undefined;
   };
-  const send = (localType: string, localId: string, resource: Parameters<typeof upsertClinicalResource>[0]["resource"], deleted: boolean) =>
-    upsertClinicalResource({ env: ctx.env, localType, localId, resource, audit: ctx.audit, allowCreate: !deleted });
+  const send = (localType: string, localId: string, resource: SubmitArgs["resource"], deleted: boolean) =>
+    ctx.sink.submit({ localType, localId, resource, allowCreate: !deleted });
 
   // ── Lab ──
   for (const o of lab) {
@@ -101,8 +119,8 @@ export async function syncDiagnostic(
       const performer = pracOf(result.authorPegawaiId);
       const obsIhs: string[] = [];
       let tanpaLoinc = 0;
-      for (const v of result.values.filter((x) => x.labTestId === it.labTestId && x.nilai?.trim())) {
-        const p = v.labParameterId ? paramById.get(v.labParameterId) : undefined;
+      for (const v of result.values.map(withIds).filter((x) => x.labTestId === it.labTestId && x.nilai?.trim())) {
+        const p = paramOf(v);
         const pl = loincOf(p);
         if (!pl) {
           tanpaLoinc++;
