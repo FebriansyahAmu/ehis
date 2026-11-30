@@ -46,6 +46,7 @@ Laptop dev: RAM 7,7 GB (bebas sering < 1 GB saat VS Code + browser terbuka). Pem
 - **V4** Vitest maksimal 2 worker ([vitest.config.ts](../vitest.config.ts)).
 - **V5** Yang belum terverifikasi (belum dibuka di browser, belum diuji sandbox, tsc tertunda) dicatat di file GAP area terkait — bukan dipaksa dijalankan.
 - **V6** [.vscode/settings.json](../.vscode/settings.json) mengecualikan `src/generated`, `.next`, `node_modules`, `.codenpm` dari watcher & pencarian; ESLint extension lint saat simpan.
+- **V7** **Versi npm lokal = versi npm di CI.** CI memakai Node 24 terbaru (2026-11: v24.22.3 → **npm 11.19.1**). npm lama (mis. 11.6.2) tidak mendeteksi entri lockfile yang hilang untuk paket opsional platform lain (binding `wasm32-wasi` rolldown/tailwind), lalu `npm ci` di CI gagal dengan `Missing: <paket>@<versi> from lock file` + `Run "npm help ci"`. Naikkan npm lokal (`npm install -g npm@11.19.1`, atau Node 24.22.x) sebelum mengubah dependensi; sesudah `npm install <paket>` jalankan `npm install --package-lock-only` dan commit `package-lock.json` bersama `package.json`. Kasus 2026-11-30: diperbaiki di branch `fix/ci-lockfile`.
 
 ---
 
