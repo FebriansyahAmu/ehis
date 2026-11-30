@@ -59,7 +59,7 @@ export default function RingkasanStok({
       utama: true,
       nilai: kpi ? rpRingkas(kpi.nilai) : "—",
       ket: kpi ? <>Seluruh lokasi<span className="hidden sm:inline"> · {rp(kpi.nilai)}</span></> : "Belum dimuat",
-      href: "/ehis-inventory/monitoring",
+      href: "/ehis-inventory/monitoring?tampil=nilai",
       boleh: boleh.monitoring,
     },
     {
@@ -79,7 +79,7 @@ export default function RingkasanStok({
             "Semua stok di atas titik pesan ulang",
           )
         : "Belum dimuat",
-      href: "/ehis-inventory/monitoring",
+      href: "/ehis-inventory/monitoring?tampil=pesan",
       boleh: boleh.monitoring,
     },
     {
@@ -99,7 +99,7 @@ export default function RingkasanStok({
             "Tidak ada batch ED ≤ 90 hari",
           )
         : "Belum dimuat",
-      href: "/ehis-inventory/monitoring",
+      href: "/ehis-inventory/monitoring?tampil=ed",
       boleh: boleh.monitoring,
     },
     {

@@ -6,22 +6,30 @@ export type StokStatus = "Aman" | "Rendah" | "Kritis" | "Habis" | "Berlebih";
 export interface InvStockAlertRow {
   itemJenis: "Obat" | "BMHP";
   itemId: string;
+  kode: string;
   nama: string;
   satuan: string;
+  locationId: string;
   locationNama: string;
   qty: number;
   reorderPoint: number;
+  /** Batas maksimum kebijakan stok (0 = belum diatur) — dasar saran pesan "isi sampai maksimum". */
+  max: number;
   status: StokStatus;
 }
 
 export interface InvExpiringRow {
   id: string;
   itemId: string;
+  kode: string;
   nama: string;
   satuan: string;
   batchNo: string;
+  locationId: string;
   locationNama: string;
   qty: number;
+  /** Nilai batch = qty × harga satuan master (nilai yang berisiko hilang bila kedaluwarsa). */
+  nilai: number;
   expiryDate: string; // YYYY-MM-DD
 }
 
@@ -46,10 +54,16 @@ export interface InvMovementRow {
 export interface InvMoverRow {
   itemJenis: "Obat" | "BMHP";
   itemId: string;
+  kode: string;
   nama: string;
   kategori: string;
   satuan: string;
+  /** Σ qty keluar + transfer dalam periode `moversHari`. */
   qty: number;
+  /** Jumlah baris pergerakan (keluar + transfer) dalam periode. */
+  transaksi: number;
+  /** Saldo saat ini, dijumlah lintas lokasi. */
+  stok: number;
 }
 
 export interface InvLocationValueRow {
@@ -82,4 +96,6 @@ export interface InvMonitoringDTO {
   expiry: InvExpiringRow[];
   valueByLocation: InvLocationValueRow[];
   movers: InvMoverRow[];
+  /** Panjang periode `movers` (hari ke belakang dari sekarang). */
+  moversHari: number;
 }

@@ -1,6 +1,6 @@
 // dashboardService — agregat read-only Inventory: Beranda (`overview`) + Monitoring (`monitoring`).
-// Saldo (proyeksi) di-join snapshot katalog master → nilai stok, reorder, kedaluwarsa (FEFO), movers,
-// pergerakan terkini. ACTOR-LESS (read murni) → boleh dipanggil langsung di Server Component.
+// Saldo (proyeksi) di-join snapshot katalog master → nilai stok, reorder, kedaluwarsa (FEFO), movers
+// (30 hari terakhir), pergerakan terkini. ACTOR-LESS (read murni) → boleh dipanggil langsung di Server Component.
 
 import * as defaultDal from "@/lib/dal/inventory/stockDal";
 import { rsDayKey } from "@/lib/time/rsTime";
@@ -11,6 +11,8 @@ import type {
 type Dal = typeof defaultDal;
 const DAY = 86_400_000;
 const ALERT = new Set<StokStatus>(["Habis", "Kritis", "Rendah"]);
+/** Periode "barang paling bergerak" di Monitoring (hari ke belakang). */
+const MOVERS_HARI = 30;
 
 function stokStatus(qty: number, reorderPoint: number, max: number): StokStatus {
   if (qty <= 0) return "Habis";
@@ -32,6 +34,23 @@ function selisihHari(a: string, b: string): number {
 }
 
 interface ItemSnap { kode: string; nama: string; kategori: string; satuan: string; harga: number }
+
+type BalanceRow = Awaited<ReturnType<Dal["listAllBalances"]>>[number];
+type BatchRow = Awaited<ReturnType<Dal["listExpiringBatches"]>>[number];
+
+function toAlertRow(b: BalanceRow, it: ItemSnap, locationNama: string, status: StokStatus): InvStockAlertRow {
+  return {
+    itemJenis: b.itemJenis, itemId: b.itemId, kode: it.kode, nama: it.nama, satuan: it.satuan,
+    locationId: b.locationId, locationNama, qty: b.qtyOnHand, reorderPoint: b.reorderPoint, max: b.max, status,
+  };
+}
+function toExpiringRow(b: BatchRow, it: ItemSnap | undefined, locationNama: string): InvExpiringRow {
+  return {
+    id: b.id, itemId: b.itemId, kode: it?.kode ?? "", nama: it?.nama ?? "—", satuan: it?.satuan ?? "—", batchNo: b.batchNo,
+    locationId: b.locationId, locationNama, qty: b.qtyOnHand, nilai: b.qtyOnHand * (it?.harga ?? 0),
+    expiryDate: b.expiryDate ? isoDate(b.expiryDate) : "",
+  };
+}
 
 export function makeDashboardService(deps: { dal?: Dal } = {}) {
   const dal = deps.dal ?? defaultDal;
@@ -73,7 +92,7 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
       nilai += b.qtyOnHand * it.harga;
       const status = stokStatus(b.qtyOnHand, b.reorderPoint, b.max);
       if (ALERT.has(status)) {
-        lowStock.push({ itemJenis: b.itemJenis, itemId: b.itemId, nama: it.nama, satuan: it.satuan, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, reorderPoint: b.reorderPoint, status });
+        lowStock.push(toAlertRow(b, it, lName.get(b.locationId) ?? b.locationId, status));
         if (status === "Habis") reorderStatus.habis++;
         else if (status === "Kritis") reorderStatus.kritis++;
         else reorderStatus.rendah++;
@@ -81,10 +100,7 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
     }
     lowStock.sort((a, z) => sev(a.status) - sev(z.status));
 
-    const expiring: InvExpiringRow[] = batches.map((b) => {
-      const it = items.get(`${b.itemJenis}:${b.itemId}`);
-      return { id: b.id, itemId: b.itemId, nama: it?.nama ?? "—", satuan: it?.satuan ?? "—", batchNo: b.batchNo, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, expiryDate: b.expiryDate ? isoDate(b.expiryDate) : "" };
-    });
+    const expiring = batches.map((b) => toExpiringRow(b, items.get(`${b.itemJenis}:${b.itemId}`), lName.get(b.locationId) ?? b.locationId));
     // Rentang sisa hari kalender di zona RS (bukan selisih jam) — batch ED "hari ini" = 0 hari.
     const hariIni = rsDayKey(new Date());
     const expiringRentang = { lewat: 0, d30: 0, d90: 0 };
@@ -124,11 +140,12 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
   }
 
   async function monitoring(): Promise<InvMonitoringDTO> {
-    const cutoff = new Date(Date.now() + 120 * DAY);
+    const now = Date.now();
+    const cutoff = new Date(now + 120 * DAY);
     const [balances, batches, moversRaw] = await Promise.all([
       dal.listAllBalances(),
       dal.listExpiringBatches(cutoff),
-      dal.topMovers(6),
+      dal.topMovers(10, new Date(now - MOVERS_HARI * DAY)),
     ]);
 
     const obatIds = new Set<string>(), bmhpIds = new Set<string>(), locIds = new Set<string>();
@@ -142,33 +159,40 @@ export function makeDashboardService(deps: { dal?: Dal } = {}) {
     let nilaiTotal = 0, habis = 0;
     const reorder: InvStockAlertRow[] = [];
     const locVal = new Map<string, number>();
+    const stokItem = new Map<string, number>();
     for (const b of balances) {
-      const it = items.get(`${b.itemJenis}:${b.itemId}`);
+      const key = `${b.itemJenis}:${b.itemId}`;
+      stokItem.set(key, (stokItem.get(key) ?? 0) + b.qtyOnHand);
+      const it = items.get(key);
       if (!it) continue;
       const val = b.qtyOnHand * it.harga;
       nilaiTotal += val;
       locVal.set(b.locationId, (locVal.get(b.locationId) ?? 0) + val);
       if (b.qtyOnHand <= 0) habis++;
       const status = stokStatus(b.qtyOnHand, b.reorderPoint, b.max);
-      if (ALERT.has(status)) {
-        reorder.push({ itemJenis: b.itemJenis, itemId: b.itemId, nama: it.nama, satuan: it.satuan, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, reorderPoint: b.reorderPoint, status });
-      }
+      if (ALERT.has(status)) reorder.push(toAlertRow(b, it, lName.get(b.locationId) ?? b.locationId, status));
     }
-    reorder.sort((a, z) => sev(a.status) - sev(z.status));
+    // Paling parah dulu; dalam status yang sama, cakupan stok (qty / ROP) terkecil dulu.
+    const cakupan = (r: InvStockAlertRow) => r.qty / Math.max(1, r.reorderPoint);
+    reorder.sort((a, z) => sev(a.status) - sev(z.status) || cakupan(a) - cakupan(z));
 
-    const expiry: InvExpiringRow[] = batches.map((b) => {
-      const it = items.get(`${b.itemJenis}:${b.itemId}`);
-      return { id: b.id, itemId: b.itemId, nama: it?.nama ?? "—", satuan: it?.satuan ?? "—", batchNo: b.batchNo, locationNama: lName.get(b.locationId) ?? b.locationId, qty: b.qtyOnHand, expiryDate: b.expiryDate ? isoDate(b.expiryDate) : "" };
-    });
+    const expiry = batches.map((b) => toExpiringRow(b, items.get(`${b.itemJenis}:${b.itemId}`), lName.get(b.locationId) ?? b.locationId));
     const valueByLocation = [...locVal.entries()]
       .map(([locationId, nilai]) => ({ locationId, locationNama: lName.get(locationId) ?? locationId, nilai }))
       .sort((a, z) => z.nilai - a.nilai);
     const movers = moversRaw.map((m) => {
-      const it = items.get(`${m.itemJenis}:${m.itemId}`);
-      return { itemJenis: m.itemJenis, itemId: m.itemId, nama: it?.nama ?? "—", kategori: it?.kategori ?? "—", satuan: it?.satuan ?? "—", qty: m._sum.qty ?? 0 };
+      const key = `${m.itemJenis}:${m.itemId}`;
+      const it = items.get(key);
+      return {
+        itemJenis: m.itemJenis, itemId: m.itemId, kode: it?.kode ?? "", nama: it?.nama ?? "—", kategori: it?.kategori ?? "—",
+        satuan: it?.satuan ?? "—", qty: m._sum.qty ?? 0, transaksi: m._count._all, stok: stokItem.get(key) ?? 0,
+      };
     });
 
-    return { kpi: { nilaiTotal, reorder: reorder.length, expiring: expiry.length, habis }, reorder, expiry, valueByLocation, movers };
+    return {
+      kpi: { nilaiTotal, reorder: reorder.length, expiring: expiry.length, habis },
+      reorder, expiry, valueByLocation, movers, moversHari: MOVERS_HARI,
+    };
   }
 
   return { overview, monitoring };

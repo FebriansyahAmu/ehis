@@ -100,7 +100,7 @@ export default function KartuReorder({
             </p>
             {bolehMonitoring && (
               <Button asChild variant="ghost" size="xs" className="text-emerald-800 hover:text-emerald-900">
-                <Link href="/ehis-inventory/monitoring">
+                <Link href="/ehis-inventory/monitoring?tampil=pesan">
                   Buka monitoring
                   <ArrowUpRight aria-hidden="true" />
                 </Link>

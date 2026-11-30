@@ -64,7 +64,7 @@ const TIPE_LOKASI: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", 
 const PEMICU =
   "h-8 w-full justify-start rounded-lg border-0 bg-slate-100 px-2.5 text-xs shadow-none focus-visible:bg-white focus-visible:ring-ring/40 sm:w-64 [&>svg:last-child]:ml-auto";
 
-export default function DaftarBarang({ lokasiAwal }: { lokasiAwal?: string }) {
+export default function DaftarBarang({ lokasiAwal, cariAwal }: { lokasiAwal?: string; cariAwal?: string }) {
   const id = useId();
   const tunda = useSkeletonDelay(300);
   const can = useCan();
@@ -77,7 +77,7 @@ export default function DaftarBarang({ lokasiAwal }: { lokasiAwal?: string }) {
   const [muat, setMuat] = useState(0);
   const [stok, setStok] = useState<HasilStok | null>(null);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(cariAwal ?? "");
   const [jenis, setJenis] = useState<SaringJenis>("semua");
   const [status, setStatus] = useState<SaringStatus>("semua");
   const [urutan, setUrutan] = useState<Urutan>({ kolom: "status", arah: "ascending" });
@@ -183,6 +183,13 @@ export default function DaftarBarang({ lokasiAwal }: { lokasiAwal?: string }) {
   const gantiCari = (v: string) => {
     setQ(v);
     setHalaman(0);
+    // `?cari=` hanya isian awal (tautan dari Monitoring); dibuang begitu pencarian diubah agar
+    // muat ulang halaman tidak mengembalikan kata kunci lama.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("cari")) {
+      url.searchParams.delete("cari");
+      window.history.replaceState(null, "", url);
+    }
   };
   const gantiJenis = (v: SaringJenis) => {
     setJenis(v);
