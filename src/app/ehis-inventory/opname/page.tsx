@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import StokOpname from "@/components/inventory/StokOpname";
+import StokOpname from "@/components/inventory/opname/StokOpname";
 
 export const metadata: Metadata = { title: "Stok Opname — EHIS Inventory" };
 
