@@ -5,13 +5,14 @@
 //   Angka yang belum lengkap tidak dikirim — petunjuk meminta 8 digit RM / 16 digit NIK. Enter dengan
 //   satu hasil → langsung ke dasbor; NIK tak ditemukan → tawarkan "Daftarkan pasien baru" (NIK terisi).
 //   "/" memfokuskan kolom cari dari mana saja.
-// • Ubin Semua · Sedang dilayani · Perlu dilengkapi · Terdaftar hari ini = saringan (angka dari
-//   GET /patients/ringkasan); saring penjamin primer; urut terbaru / nama. Semua di server + cursor
+// • Tombol status Semua · Sedang dilayani · Perlu dilengkapi · Terdaftar hari ini = saringan + angka
+//   (GET /patients/ringkasan); saring penjamin primer; urut terbaru / nama. Semua di server + cursor
 //   "Muat lagi" (dulu: 50 pasien pertama lalu disaring di browser → pasien lama tak bisa dicari).
 // • Klik baris → pratinjau (Sheet) untuk verifikasi identitas; "Buka" → dasbor pasien.
 // • Galat muat → data terakhir tetap + "Coba lagi"; muat ulang lewat tombol atau otomatis saat tab
 //   terlihat lagi > 1 menit; daftar & angka dimuat ulang sesudah modal Pasien Baru ditutup.
-// Komponen shadcn: Card · Button · Input · Sheet (PratinjauPasien) · Dialog (PasienBaruModal) · Skeleton · Empty · Alert.
+// • Semua tombol ukuran xs (24 px); di layar sentuh area sentuhnya diperluas ke 44 px (SENTUH).
+// Komponen shadcn: Card · Button · Input · Tooltip · Sheet (PratinjauPasien) · Dialog (PasienBaruModal) · Skeleton · Empty · Alert.
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -19,8 +20,8 @@ import { RotateCw, Search, UserPlus, UserRoundSearch, Users, X } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan } from "@/components/auth/Can";
 import { useSkeletonDelay } from "@/components/master/shared";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
@@ -28,6 +29,7 @@ import { KARTU, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
+import { SENTUH, SENTUH_IKON } from "@/components/registration/pasien-baru/pasienBaruShared";
 import {
   getPatientRingkasan,
   searchPatients,
@@ -235,59 +237,18 @@ export default function PasienListPage() {
               </>
             )}
           </span>
-          <Button variant="secondary" size="xs" onClick={muatUlang} aria-disabled={memuat} className="bg-white shadow-xs aria-disabled:cursor-wait aria-disabled:opacity-60">
+          <Button variant="secondary" size="xs" onClick={muatUlang} aria-disabled={memuat} className={cn("bg-white shadow-xs aria-disabled:cursor-wait aria-disabled:opacity-60", SENTUH)}>
             <RotateCw aria-hidden="true" className={cn(memuat && "animate-spin motion-reduce:animate-none")} />
             Muat ulang<span className="sr-only"> daftar pasien</span>
           </Button>
           {bolehBuat && (
-            <Button size="sm" onClick={() => bukaBaru()} aria-haspopup="dialog">
+            <Button size="xs" onClick={() => bukaBaru()} aria-haspopup="dialog" className={SENTUH}>
               <UserPlus aria-hidden="true" />
               Pasien baru
             </Button>
           )}
         </div>
       </header>
-
-      <div role="group" aria-label="Saring status pasien" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {UBIN.map((u) => {
-          const n = nilaiUbin(u.k);
-          const aktif = saring === u.k;
-          return (
-            <button
-              key={u.k}
-              type="button"
-              aria-pressed={aktif}
-              onClick={() => setSaring(aktif && u.k !== "semua" ? "semua" : u.k)}
-              className={cn(
-                "relative flex min-w-0 flex-col items-start gap-0.5 rounded-xl bg-white px-3.5 py-3 text-left shadow-xs transition-colors outline-none hover:bg-slate-50",
-                "focus-visible:ring-2 focus-visible:ring-emerald-600",
-                "after:absolute after:inset-x-3.5 after:bottom-0 after:border-b-2 after:border-transparent",
-                "aria-pressed:bg-emerald-50/70 aria-pressed:after:border-emerald-600",
-              )}
-            >
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT[u.tone])} />
-                <span className="truncate">{u.label}</span>
-              </span>
-              {n === null ? (
-                <Skeleton aria-hidden="true" className="my-0.5 h-5 w-12" />
-              ) : (
-                <span
-                  className={cn(
-                    "text-lg/tight font-semibold tabular-nums",
-                    n === 0 && "text-muted-foreground",
-                    u.k === "dilayani" && n > 0 && "text-emerald-800",
-                    u.k === "lengkapi" && n > 0 && "text-amber-800",
-                  )}
-                >
-                  {angka(n)}
-                </span>
-              )}
-              <span className="truncate text-[11px] text-muted-foreground">{u.ket}</span>
-            </button>
-          );
-        })}
-      </div>
 
       {hal?.galat && (
         <GalatSederhana
@@ -338,6 +299,7 @@ export default function PasienListPage() {
                         kolomCari.current?.focus();
                       }}
                       aria-label="Kosongkan pencarian"
+                      className={SENTUH_IKON}
                     >
                       <X aria-hidden="true" />
                     </Button>
@@ -349,25 +311,73 @@ export default function PasienListPage() {
               </p>
             </form>
 
-            <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5", eksak && "opacity-50")} inert={eksak}>
-              <SegmenFilter
-                label="Saring penjamin"
-                opsi={[
-                  { value: "semua" as const, label: "Semua penjamin" },
-                  ...URUTAN_PENJAMIN.map((pj) => ({ value: pj, label: pj, jumlah: tampilJumlah && ringkasan ? ringkasan.penjamin[pj] : undefined })),
-                ]}
-                value={penjamin}
-                onChange={setPenjamin}
-              />
-              <SegmenFilter
-                label="Urutkan pasien"
-                opsi={[
-                  { value: "terbaru" as const, label: "Terbaru didaftarkan" },
-                  { value: "nama" as const, label: "Nama A–Z" },
-                ]}
-                value={urut}
-                onChange={setUrut}
-              />
+            {/* Cari persis (NIK / No. RM) mengabaikan saringan → status, penjamin, urut diredupkan & inert. */}
+            <div className={cn("flex flex-col gap-2", eksak && "opacity-50")} inert={eksak}>
+              <TooltipProvider delayDuration={300}>
+                <div role="group" aria-label="Saring status pasien" className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-5">
+                  {UBIN.map((u) => {
+                    const n = nilaiUbin(u.k);
+                    const aktif = saring === u.k;
+                    return (
+                      <Tooltip key={u.k}>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            aria-pressed={aktif}
+                            onClick={() => setSaring(aktif && u.k !== "semua" ? "semua" : u.k)}
+                            className={cn(
+                              "h-7 gap-1.5 bg-slate-100 px-2.5 font-normal text-slate-700 hover:bg-slate-200/70",
+                              "aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900 aria-pressed:ring-1 aria-pressed:ring-emerald-300",
+                              "focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1",
+                              SENTUH,
+                            )}
+                          >
+                            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT[u.tone])} />
+                            {u.label}
+                            {n === null ? (
+                              <span aria-hidden="true" className="inline-block h-3 w-6 animate-pulse rounded-sm bg-slate-200 motion-reduce:animate-none" />
+                            ) : (
+                              <span
+                                className={cn(
+                                  "font-semibold tabular-nums",
+                                  n === 0 ? "text-muted-foreground" : u.k === "dilayani" ? "text-emerald-800" : u.k === "lengkapi" ? "text-amber-800" : "text-foreground",
+                                )}
+                              >
+                                {angka(n)}
+                              </span>
+                            )}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" className="text-[11px]">
+                          {u.ket}
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              </TooltipProvider>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                <SegmenFilter
+                  label="Saring penjamin"
+                  opsi={[
+                    { value: "semua" as const, label: "Semua penjamin" },
+                    ...URUTAN_PENJAMIN.map((pj) => ({ value: pj, label: pj, jumlah: tampilJumlah && ringkasan ? ringkasan.penjamin[pj] : undefined })),
+                  ]}
+                  value={penjamin}
+                  onChange={setPenjamin}
+                />
+                <SegmenFilter
+                  label="Urutkan pasien"
+                  opsi={[
+                    { value: "terbaru" as const, label: "Terbaru didaftarkan" },
+                    { value: "nama" as const, label: "Nama A–Z" },
+                  ]}
+                  value={urut}
+                  onChange={setUrut}
+                />
+              </div>
             </div>
           </search>
 
@@ -383,7 +393,7 @@ export default function PasienListPage() {
             eksak && jenis === "nik" ? (
               <KosongData ikon={UserRoundSearch} judul="NIK belum terdaftar" deskripsi="Pastikan NIK sesuai KTP. Bila benar pasien baru, daftarkan dengan NIK ini.">
                 {bolehBuat && (
-                  <Button size="sm" onClick={() => bukaBaru({ nik: q })} aria-haspopup="dialog">
+                  <Button size="xs" onClick={() => bukaBaru({ nik: q })} aria-haspopup="dialog" className={SENTUH}>
                     <UserPlus aria-hidden="true" />
                     Daftarkan pasien baru
                   </Button>
@@ -392,7 +402,7 @@ export default function PasienListPage() {
             ) : !adaSaring && ringkasan?.total === 0 ? (
               <KosongData ikon={Users} judul="Belum ada pasien" deskripsi="Pasien yang didaftarkan di loket, kiosk, atau Mobile JKN akan tampil di sini.">
                 {bolehBuat && (
-                  <Button size="sm" onClick={() => bukaBaru()} aria-haspopup="dialog">
+                  <Button size="xs" onClick={() => bukaBaru()} aria-haspopup="dialog" className={SENTUH}>
                     <UserPlus aria-hidden="true" />
                     Pasien baru
                   </Button>
@@ -412,7 +422,7 @@ export default function PasienListPage() {
 
           {siap && hal?.cursor && !eksak && rows.length > 0 && (
             <div className="flex justify-center px-4">
-              <Button variant="secondary" size="xs" onClick={muatLagi} aria-disabled={lebihSibuk || memuat} className="aria-disabled:cursor-wait aria-disabled:opacity-60">
+              <Button variant="secondary" size="xs" onClick={muatLagi} aria-disabled={lebihSibuk || memuat} className={cn("aria-disabled:cursor-wait aria-disabled:opacity-60", SENTUH)}>
                 {lebihSibuk && <Spinner aria-hidden="true" className="size-3" />}
                 {lebihSibuk ? "Memuat…" : `Muat ${PER_HALAMAN} pasien lagi`}
               </Button>

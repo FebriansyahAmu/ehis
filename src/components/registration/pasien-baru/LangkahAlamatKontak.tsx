@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { WilayahCascade, type WilayahValue } from "@/components/shared/inputs/WilayahCascade";
 import { cn } from "@/lib/ui/utils";
 import type { PropsLangkah } from "./LangkahIdentitas";
-import { Bagian, MEDAN_INPUT, Medan, PilihanRadio, type Ch } from "./pasienBaruShared";
+import { Bagian, MEDAN_INPUT, Medan, PilihanRadio, SENTUH, type Ch } from "./pasienBaruShared";
 import { HUBUNGAN, TINGKAT_ALERGI, formatUmur, keTeksTanggal, type FormState } from "./pasienBaruTypes";
 
 const NADA_ALERGI: Record<string, string> = {
@@ -244,7 +244,7 @@ export function LangkahKontak({ d, ch, galat, idm, onKe }: PropsLangkah & { onKe
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <PilihanRadio id={idm("alergiTingkat")} label="Tingkat" opsi={TINGKAT_ALERGI} value={d.alergiTingkat} onChange={(v) => ch("alergiTingkat", v)} bolehKosong />
-          <Button type="button" variant="secondary" size="xs" onClick={tambahAlergi}>
+          <Button type="button" variant="secondary" size="xs" onClick={tambahAlergi} className={SENTUH}>
             <Plus aria-hidden="true" />
             Tambah alergi
           </Button>
@@ -255,7 +255,7 @@ export function LangkahKontak({ d, ch, galat, idm, onKe }: PropsLangkah & { onKe
         {d.alergi.length > 0 ? (
           <ul aria-label="Alergi yang akan dicatat" className="flex flex-wrap gap-1.5">
             {d.alergi.map((a) => (
-              <li key={a.nama} className={cn("flex items-center gap-1.5 rounded-lg py-1 pr-1 pl-2.5 text-[11px]", NADA_ALERGI[a.tingkat] ?? "bg-rose-50 text-rose-900")}>
+              <li key={a.nama} className={cn("flex items-center gap-1.5 rounded-lg py-0.5 pr-0.5 pl-2.5 text-[11px]", NADA_ALERGI[a.tingkat] ?? "bg-rose-50 text-rose-900")}>
                 <span className="font-semibold">{a.nama}</span>
                 {a.reaksi && <span className="opacity-80">· {a.reaksi}</span>}
                 {a.tingkat && <span className="font-medium">({a.tingkat})</span>}
@@ -268,7 +268,7 @@ export function LangkahKontak({ d, ch, galat, idm, onKe }: PropsLangkah & { onKe
                     setPesanAlergi(`${a.nama} dihapus`);
                   }}
                   aria-label={`Hapus alergi ${a.nama}`}
-                  className="size-5 hover:bg-white/70"
+                  className="hover:bg-white/70"
                 >
                   <X aria-hidden="true" />
                 </Button>

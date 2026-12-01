@@ -17,6 +17,7 @@ import { DOT } from "@/components/bpjs/shared/badge";
 import type { PatientListItemDTO } from "@/lib/api/patients";
 import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import {
   PENJAMIN,
   STATUS_KUNJUNGAN,
@@ -42,8 +43,9 @@ const BARIS = cn(
   "group cursor-pointer transition-colors hover:bg-slate-50/80",
   "@max-4xl:grid @max-4xl:grid-cols-2 @max-4xl:gap-x-3 @max-4xl:gap-y-2.5 @max-4xl:rounded-xl @max-4xl:bg-slate-50 @max-4xl:p-3",
 );
-const TAUTAN =
-  "w-fit rounded-sm text-left outline-none hover:text-emerald-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
+/** Nama pasien = Button shadcn varian link (bukan tombol kotak) — nama panjang boleh membungkus. */
+const TAUTAN_NAMA =
+  "h-auto min-h-6 w-fit justify-start p-0 text-left text-xs font-semibold whitespace-normal text-foreground hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1";
 
 const klikBaris = (buka: () => void) => (e: MouseEvent<HTMLTableRowElement>) => {
   if ((e.target as HTMLElement).closest("a, button")) return;
@@ -163,9 +165,9 @@ export default function TabelPasien({
                         {dilayani && <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />}
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
-                        <button type="button" onClick={() => onPratinjau(p)} aria-haspopup="dialog" className={cn(TAUTAN, "text-xs font-semibold")}>
+                        <Button type="button" variant="link" size="xs" onClick={() => onPratinjau(p)} aria-haspopup="dialog" className={TAUTAN_NAMA}>
                           {namaTampil(p)}
-                        </button>
+                        </Button>
                         <span className="text-[11px] text-muted-foreground tabular-nums">
                           RM {p.noRm}
                           {dilayani && <span className="sr-only">, sedang dilayani</span>}
@@ -198,7 +200,7 @@ export default function TabelPasien({
                     {baru ? <span className="font-medium text-sky-800">Hari ini</span> : fmtTanggalKalender(localYmd(p.createdAt))}
                   </td>
                   <td className={cn(SEL, "text-right @max-4xl:col-span-2 @max-4xl:before:hidden @max-4xl:text-left")}>
-                    <Button asChild variant="outline" size="xs" className="bg-white">
+                    <Button asChild variant="outline" size="xs" className={cn("bg-white", SENTUH)}>
                       <Link href={hrefPasien(p.id)}>
                         Buka<span className="sr-only"> dasbor {namaTampil(p)}</span>
                         <ArrowRight aria-hidden="true" />

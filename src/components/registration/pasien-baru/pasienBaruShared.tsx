@@ -3,20 +3,30 @@
 // Potongan form Pendaftaran Pasien Baru (dipakai keempat langkah):
 // • Medan — label di atas kontrol + petunjuk tetap + galat; aria-invalid/aria-describedby hanya
 //   selama galat tampil (validasi saat Lanjut/Simpan, galat hilang begitu isian diubah).
-// • PilihanRadio — pilihan ≤ ~10 opsi yang SELALU terlihat (chip / kartu), Radix RadioGroup: satu
-//   tab-stop, panah untuk berpindah — pengganti dropdown bawaan.
+// • PilihanRadio — pilihan ≤ ~10 opsi yang SELALU terlihat (tombol kecil chip / ikon), shadcn
+//   RadioGroup: satu tab-stop, panah untuk berpindah — pengganti dropdown bawaan.
 // • InputTanggalLahir — tanggal lahir DIKETIK (DD/MM/YYYY, papan angka) — bukan date picker; dibaca
 //   saat keluar isian / Enter, pratinjau tanggal + umur selama mengetik.
-// Komponen shadcn: Input · Label (gaya) + Radix RadioGroup.
+// Komponen shadcn: Input · Button (buttonVariants) · RadioGroup.
 
 import { useState, type ReactNode } from "react";
 import { Check, type LucideIcon } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { cn } from "@/lib/ui/utils";
 import { formatUmur, keTeksTanggal, uraiTanggalLahir, type AlergiItem, type FormState, type Medan as NamaMedan } from "./pasienBaruTypes";
 
 export type Ch = (field: NamaMedan, value: string | string[] | AlergiItem[]) => void;
+
+/**
+ * Tombol kecil (xs, 24 px) di layar sentuh: area sentuh diperluas ke ≥ 44 px tinggi lewat
+ * pseudo-elemen — tampilan tetap kecil. Pakai pada tombol yang tidak bertumpuk rapat.
+ */
+export const SENTUH = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-2.5";
+/** Sama untuk tombol ikon (24×24) → 44×44. */
+export const SENTUH_IKON = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5";
 
 /** Isian teks: font ≥ 16px di ponsel (cegah zoom iOS), latar abu → putih saat fokus. */
 export const MEDAN_INPUT =
@@ -92,8 +102,9 @@ export interface OpsiRadio {
 }
 
 /**
- * Grup radio yang selalu terlihat. `chip` = tombol kecil berjejer (golongan darah, agama, …);
- * `kartu` = kartu dengan ikon + keterangan (jenis pendaftaran, jenis kelamin). Nilai kosong boleh
+ * Grup radio yang selalu terlihat (shadcn RadioGroup) — tiap opsi bergaya tombol kecil
+ * (`buttonVariants` xs, tinggi 28 px). `chip` = teks saja (golongan darah, agama, …);
+ * `ikon` = ikon + label + keterangan singkat (jenis pendaftaran, jenis kelamin). Nilai kosong boleh
  * (belum dipilih). Galat ditautkan ke radiogroup lewat aria-describedby.
  */
 export function PilihanRadio({
@@ -106,7 +117,6 @@ export function PilihanRadio({
   galat,
   hint,
   varian = "chip",
-  kolom,
   nada = "emerald",
   bolehKosong = false,
 }: {
@@ -118,9 +128,7 @@ export function PilihanRadio({
   wajib?: boolean;
   galat?: string;
   hint?: string;
-  varian?: "chip" | "kartu";
-  /** Kelas grid kartu (mis. "sm:grid-cols-3"). */
-  kolom?: string;
+  varian?: "chip" | "ikon";
   /** Nada terpilih — amber untuk pilihan "tak dikenal". */
   nada?: "emerald" | "amber";
   /** Isian opsional → tombol "Kosongkan" (radio tak bisa dibatalkan sendiri). */
@@ -138,14 +146,15 @@ export function PilihanRadio({
           </span>
         )}
       </legend>
-      <RadioGroupPrimitive.Root
+      <RadioGroup
         value={value}
         onValueChange={onChange}
         aria-labelledby={idLegend}
         aria-required={wajib || undefined}
         aria-invalid={galat ? true : undefined}
         aria-describedby={gabung(hint && `${id}-hint`, galat && `${id}-galat`)}
-        className={cn(varian === "chip" ? "flex flex-wrap gap-1.5" : cn("grid gap-2", kolom))}
+        // Di layar sentuh area sentuh tiap opsi diperluas → jarak antarbaris ikut dilebarkan agar tak bertumpuk.
+        className="flex flex-wrap gap-1.5 pointer-coarse:gap-x-2 pointer-coarse:gap-y-4"
       >
         {daftar.map((o) => {
           const Ikon = o.ikon;
@@ -154,10 +163,12 @@ export function PilihanRadio({
               key={o.value}
               value={o.value}
               className={cn(
-                "group/opsi relative outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1",
-                varian === "chip"
-                  ? "inline-flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs text-slate-700 hover:bg-slate-200/70"
-                  : "flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-left ring-1 ring-transparent hover:bg-slate-100",
+                buttonVariants({ variant: "secondary", size: "xs" }),
+                // has-[>svg]: ikon Check selalu ada (tersembunyi) → jangan biarkan padding xs-ber-ikon menyempit.
+                "group/opsi relative h-7 bg-slate-100 px-2.5 font-normal text-slate-700 hover:bg-slate-200/70 has-[>svg]:px-2.5",
+                "focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1",
+                "pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1 pointer-coarse:before:-inset-y-2",
+                varian === "ikon" && "h-auto min-h-7 py-1 text-left whitespace-normal",
                 nada === "amber"
                   ? "data-[state=checked]:bg-amber-50 data-[state=checked]:text-amber-900 data-[state=checked]:ring-1 data-[state=checked]:ring-amber-300"
                   : "data-[state=checked]:bg-emerald-50 data-[state=checked]:text-emerald-900 data-[state=checked]:ring-1 data-[state=checked]:ring-emerald-300",
@@ -171,33 +182,26 @@ export function PilihanRadio({
                 </>
               ) : (
                 <>
-                  {Ikon && (
-                    <span
-                      aria-hidden="true"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 shadow-xs group-data-[state=checked]/opsi:text-current"
-                    >
-                      <Ikon className="size-3.5" />
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-xs font-semibold">{o.label}</span>
-                    {o.ket && <span className="text-[11px]/snug text-muted-foreground">{o.ket}</span>}
-                  </span>
-                  <Check aria-hidden="true" className="invisible mt-0.5 size-3.5 shrink-0 group-data-[state=checked]/opsi:visible" />
+                  {Ikon && <Ikon aria-hidden="true" className="size-3.5 text-slate-500 group-data-[state=checked]/opsi:text-current" />}
+                  <span className="font-medium">{o.label}</span>
+                  {o.ket && <span className="text-[11px] text-muted-foreground group-data-[state=checked]/opsi:text-current/80">· {o.ket}</span>}
+                  <Check aria-hidden="true" className="hidden size-3 group-data-[state=checked]/opsi:block" />
                 </>
               )}
             </RadioGroupPrimitive.Item>
           );
         })}
-      </RadioGroupPrimitive.Root>
+      </RadioGroup>
       {bolehKosong && value && (
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="xs"
           onClick={() => onChange("")}
-          className="w-fit rounded-sm text-[11px] text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-emerald-600"
+          className="h-6 w-fit px-0 text-[11px] font-normal text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
           Kosongkan pilihan<span className="sr-only"> {label.toLowerCase()}</span>
-        </button>
+        </Button>
       )}
       {hint && (
         <p id={`${id}-hint`} className="text-[11px] text-muted-foreground">

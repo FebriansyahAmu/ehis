@@ -20,6 +20,7 @@ import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { getPatient, type PatientDTO, type PatientListItemDTO } from "@/lib/api/patients";
 import { listKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { cn } from "@/lib/ui/utils";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { AvatarPasien, PenandaPasien } from "./TabelPasien";
 import {
   GOL_DARAH,
@@ -125,7 +126,7 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
                 sebelum mendaftarkan kunjungan baru.
               </p>
             </div>
-            <Button asChild variant="secondary" size="xs" className="shrink-0 bg-white">
+            <Button asChild variant="secondary" size="xs" className={cn("shrink-0 bg-white", SENTUH)}>
               <Link href={hrefKunjungan(p.id, aktif.id)}>Buka kunjungan</Link>
             </Button>
           </div>
@@ -289,10 +290,10 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
       </div>
 
       <SheetFooter className="flex-row items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-        <Button type="button" variant="ghost" size="xs" onClick={onTutup} className="mr-auto">
+        <Button type="button" variant="ghost" size="xs" onClick={onTutup} className={cn("mr-auto", SENTUH)}>
           Tutup
         </Button>
-        <Button asChild size="sm">
+        <Button asChild size="xs" className={SENTUH}>
           <Link href={hrefPasien(p.id)}>
             Buka dasbor pasien
             <ArrowRight aria-hidden="true" />

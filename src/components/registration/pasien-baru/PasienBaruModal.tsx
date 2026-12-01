@@ -28,7 +28,7 @@ import type { PatientMaster } from "@/lib/data";
 import { LangkahAlamat, LangkahKontak } from "./LangkahAlamatKontak";
 import { LangkahIdentitas, LangkahSosial } from "./LangkahIdentitas";
 import { formToRegisterInput } from "./pasienBaruApi";
-import type { Ch } from "./pasienBaruShared";
+import { SENTUH, type Ch } from "./pasienBaruShared";
 import {
   INITIAL_FORM,
   JUMLAH_LANGKAH,
@@ -341,16 +341,18 @@ export function PasienBaruModal({
                   return (
                     <li key={s.n} aria-current={kini ? "step" : undefined} className="min-w-0">
                       {selesai ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           onClick={() => !submitting && keLangkah(s.n)}
-                          className="flex w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-emerald-600"
+                          className={cn("h-7 w-full min-w-0 justify-start gap-1.5 px-1.5 font-normal hover:bg-slate-100", SENTUH)}
                         >
                           {isi}
                           <span className="sr-only">, kembali ke langkah ini</span>
-                        </button>
+                        </Button>
                       ) : (
-                        <span className="flex min-w-0 items-center gap-1.5 px-1.5 py-1">{isi}</span>
+                        <span className="flex h-7 min-w-0 items-center gap-1.5 px-1.5">{isi}</span>
                       )}
                     </li>
                   );
@@ -388,23 +390,23 @@ export function PasienBaruModal({
                 </p>
               )}
               <div className="flex items-center gap-2">
-                <Button type="button" variant="ghost" size="xs" onClick={mintaTutup} aria-disabled={submitting} className="mr-auto aria-disabled:opacity-50">
+                <Button type="button" variant="ghost" size="xs" onClick={mintaTutup} aria-disabled={submitting} className={cn("mr-auto aria-disabled:opacity-50", SENTUH)}>
                   Batal
                 </Button>
                 {step > 1 && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => !submitting && keLangkah(step - 1)} aria-disabled={submitting} className="aria-disabled:opacity-50">
+                  <Button type="button" variant="outline" size="xs" onClick={() => !submitting && keLangkah(step - 1)} aria-disabled={submitting} className={cn("aria-disabled:opacity-50", SENTUH)}>
                     <ArrowLeft aria-hidden="true" />
                     Kembali
                   </Button>
                 )}
                 {step < JUMLAH_LANGKAH ? (
-                  <Button type="submit" size="sm">
+                  <Button type="submit" size="xs" className={SENTUH}>
                     Lanjut
                     <ArrowRight aria-hidden="true" />
                   </Button>
                 ) : (
-                  <Button type="submit" size="sm" aria-disabled={submitting} className="aria-disabled:cursor-wait aria-disabled:opacity-70">
-                    {submitting ? <Spinner aria-hidden="true" className="size-3.5" /> : <Save aria-hidden="true" />}
+                  <Button type="submit" size="xs" aria-disabled={submitting} className={cn("aria-disabled:cursor-wait aria-disabled:opacity-70", SENTUH)}>
+                    {submitting ? <Spinner aria-hidden="true" className="size-3" /> : <Save aria-hidden="true" />}
                     {submitting ? "Menyimpan…" : "Simpan & terbitkan No. RM"}
                   </Button>
                 )}
@@ -425,17 +427,17 @@ export function PasienBaruModal({
               <DialogDescription className="text-xs/relaxed">Data pasien yang sudah diketik belum disimpan dan akan hilang.</DialogDescription>
             </DialogHeader>
             <DialogFooter className="flex-row justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setTanyaBuang(false)} autoFocus>
+              <Button type="button" variant="ghost" size="xs" onClick={() => setTanyaBuang(false)} autoFocus className={SENTUH}>
                 Lanjut mengisi
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="xs"
                 onClick={() => {
                   setTanyaBuang(false);
                   onClose();
                 }}
-                className="bg-amber-600 text-white hover:bg-amber-700"
+                className={cn("bg-amber-600 text-white hover:bg-amber-700", SENTUH)}
               >
                 Buang isian
               </Button>
@@ -478,18 +480,18 @@ function HasilDaftar({ hasil, onLagi, onTutup }: { hasil: RegisterResult; onLagi
           {p.tanggalLahir ? ` · lahir ${keTeksTanggal(p.tanggalLahir)}` : ""}
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button asChild size="sm">
+      <div className="flex flex-wrap items-center justify-center gap-2 pointer-coarse:gap-y-5">
+        <Button asChild size="xs" className={SENTUH}>
           <Link href={`/ehis-registration/pasien/${p.id}`}>
             Buka dasbor pasien
             <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onLagi}>
+        <Button type="button" variant="outline" size="xs" onClick={onLagi} className={SENTUH}>
           <UserPlus aria-hidden="true" />
           Daftarkan pasien lain
         </Button>
-        <Button type="button" variant="ghost" size="xs" onClick={onTutup}>
+        <Button type="button" variant="ghost" size="xs" onClick={onTutup} className={SENTUH}>
           Tutup
         </Button>
       </div>

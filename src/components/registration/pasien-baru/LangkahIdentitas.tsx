@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { searchPatients, type PatientDTO } from "@/lib/api/patients";
 import { cn } from "@/lib/ui/utils";
-import { Bagian, InputTanggalLahir, MEDAN_INPUT, Medan, PilihanRadio, type Ch } from "./pasienBaruShared";
+import { Bagian, InputTanggalLahir, MEDAN_INPUT, Medan, PilihanRadio, SENTUH, type Ch } from "./pasienBaruShared";
 import {
   AGAMA_OPT,
   GOL_DARAH,
@@ -112,8 +112,7 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
           opsi={MODE}
           value={d.identitas}
           onChange={(v) => pilihMode(v as IdentitasMode)}
-          varian="kartu"
-          kolom="sm:grid-cols-3"
+          varian="ikon"
           nada={anon ? "amber" : "emerald"}
         />
         {anon && (
@@ -229,7 +228,7 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
                     <span className="font-semibold">NIK ini sudah terdaftar</span> atas nama {cek.pasien.nama} ·{" "}
                     <span className="tabular-nums">RM {cek.pasien.noRm}</span>. Gunakan data yang ada — menyimpan form ini tidak akan membuat RM baru.
                   </p>
-                  <Button asChild variant="secondary" size="xs" className="bg-white">
+                  <Button asChild variant="secondary" size="xs" className={cn("bg-white", SENTUH)}>
                     <Link href={`/ehis-registration/pasien/${cek.pasien.id}`}>
                       Buka pasien
                       <ArrowRight aria-hidden="true" />
@@ -252,7 +251,7 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
                       ch("tanggalLahir", saran.tanggalLahir);
                       pilihGender(saran.gender);
                     }}
-                    className="text-emerald-800 hover:bg-emerald-50"
+                    className={cn("text-emerald-800 hover:bg-emerald-50", SENTUH)}
                   >
                     Isi dari NIK
                   </Button>
@@ -363,8 +362,7 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
           onChange={pilihGender}
           wajib
           galat={galat("gender")}
-          varian="kartu"
-          kolom="grid-cols-2"
+          varian="ikon"
         />
       </Bagian>
     </div>
