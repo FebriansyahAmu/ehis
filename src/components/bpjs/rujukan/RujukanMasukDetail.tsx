@@ -4,9 +4,9 @@
 // tujuan, bilah masa berlaku (<progress>), poli & diagnosa, PEMAKAIAN UNTUK SEP (V-Claim
 // Jumlah SEP per Rujukan — dulu tak ditampilkan; status "Used/Aktif" di mock bukan data V-Claim),
 // keluhan/catatan perujuk, dan peserta. Status memuat jumlah SEP diturunkan dari kunci data.
-// Komponen shadcn: Card · Badge · Item · Skeleton.
+// `aksi` (opsional) tampil di kaki kartu. Komponen shadcn: Card · Badge · Item · Skeleton.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ArrowDown, ArrowRight, CircleAlert, FileCheck2, FilePlus2, Stethoscope } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -99,7 +99,7 @@ function PemakaianSep({ rujukan, kedaluwarsa }: { rujukan: RujukanRecord; kedalu
   );
 }
 
-export default function RujukanMasukDetail({ rujukan }: { rujukan: RujukanRecord }) {
+export default function RujukanMasukDetail({ rujukan, aksi }: { rujukan: RujukanRecord; aksi?: ReactNode }) {
   const berlaku = statusBerlaku(rujukan.masaBerlaku.from, rujukan.masaBerlaku.to);
   const jp = jenisPelayanan(rujukan.jnsPelayanan);
   const p = rujukan.peserta;
@@ -227,6 +227,8 @@ export default function RujukanMasukDetail({ rujukan }: { rujukan: RujukanRecord
             </BadgeNada>
           </div>
         </Item>
+
+        {aksi && <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-slate-100 pt-3">{aksi}</div>}
       </Card>
     </motion.div>
   );

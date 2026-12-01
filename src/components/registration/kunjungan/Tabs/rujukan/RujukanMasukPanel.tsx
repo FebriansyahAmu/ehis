@@ -1,409 +1,218 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
-import {
-  AlertTriangle, CalendarClock, CheckCircle2, FileX, RefreshCw,
-  ScanSearch, Search, ShieldCheck,
-} from "lucide-react";
-import { RujukanCard } from "./RujukanCard";
-import {
-  type BpjsRujukanItem, type FetchState, type RujukanStatus,
-  getIcdName, getRujukanStatus, getDaysRemaining, fmtDate,
-  MOCK_RUJUKAN,
-} from "./rujukanTypes";
+// Rujukan masuk (FKTP / FKRTL → RS ini) — dipakai tab Surat Rujukan (tautkan ke SEP kunjungan)
+// dan langkah Rujukan modal Daftar Kunjungan (pilih untuk SEP baru). Data = V-Claim lewat
+// cariRujukanMasuk (sama dengan halaman Rujukan BPJS; dulu mock lokal yang selalu mengembalikan
+// peserta yang sama). No. kartu pasien → dicari OTOMATIS saat panel dibuka; petugas tetap bisa
+// mengetik No. rujukan dari surat. Hasil + detail = komponen hub BPJS (RujukanMasukHasil), aksi
+// "Pakai" di kaki detail — nonaktif untuk rujukan kedaluwarsa / belum berlaku, dengan alasan.
 
-// ─── Status chip config ───────────────────────────────────────
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, CreditCard, FileText, FlaskConical, Link2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import RujukanMasukHasil from "@/components/bpjs/rujukan/RujukanMasukHasil";
+import { cariRujukanMasuk } from "@/components/bpjs/rujukan/cariRujukanMasuk";
+import { PANJANG_KARTU, SAMPLE_CARI, modeDari, statusBerlaku, validasiCari, type HasilMasuk } from "@/components/bpjs/rujukan/rujukanShared";
+import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import type { RujukanRecord } from "@/lib/bpjs/bpjsShared";
+import { cn } from "@/lib/ui/utils";
 
-const STATUS_CHIP: Record<RujukanStatus, { chip: string; dot: string }> = {
-  Aktif:           { chip: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" },
-  Kadaluarsa:      { chip: "bg-rose-50 text-rose-700 ring-rose-200",          dot: "bg-rose-500" },
-  "Belum Berlaku": { chip: "bg-amber-50 text-amber-700 ring-amber-200",       dot: "bg-amber-500" },
-};
+const KARTU_RE = /^\d{13}$/;
 
-// ─── Search hero ──────────────────────────────────────────────
-
-function SearchHero({
-  noBpjs, state, count, onFetch,
+export function RujukanMasukPanel({
+  noKartu,
+  terpilih = null,
+  labelPilih = "Pakai untuk SEP",
+  labelTerpilih = "Dipilih",
+  onPick,
+  terkunci = null,
 }: {
-  noBpjs:  string;
-  state:   FetchState;
-  count:   number;
-  onFetch: () => void;
+  /** No. kartu BPJS pasien — 13 digit → dicari otomatis. */
+  noKartu: string;
+  /** No. rujukan yang sedang tertaut / dipilih. */
+  terpilih?: string | null;
+  labelPilih?: string;
+  labelTerpilih?: string;
+  /** Tanpa onPick → hanya lihat (tanpa tombol aksi). */
+  onPick?: (r: RujukanRecord) => void;
+  /** Alasan aksi dinonaktifkan (kunjungan dibatalkan / tanpa izin). */
+  terkunci?: string | null;
 }) {
-  const loading = state === "loading";
-  const done    = state === "success";
-  const CTA     = loading ? RefreshCw : done ? RefreshCw : Search;
+  const id = useId();
+  const awal = KARTU_RE.test(noKartu.trim()) ? noKartu.trim() : "";
+  const [q, setQ] = useState(awal);
+  const [salah, setSalah] = useState<string | null>(null);
+  const [hasil, setHasil] = useState<HasilMasuk>(() => (awal ? { status: "loading", q: awal, mode: "kartu" } : { status: "idle" }));
+  const [dilihat, setDilihat] = useState<string | null>(null);
+  const [nomor, setNomor] = useState(0);
+  const req = useRef(0);
+  const disentuh = useRef(false); // petugas sudah mencari sendiri → jangan timpa dengan cari otomatis
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Cari otomatis rujukan milik kartu pasien. setState hanya di callback async.
+  useEffect(() => {
+    if (!awal || disentuh.current) return;
+    const rid = ++req.current;
+    let batal = false;
+    void cariRujukanMasuk(awal).then((h) => {
+      if (batal || rid !== req.current || disentuh.current) return;
+      setQ(awal);
+      setHasil({ status: "done", q: awal, ...h });
+    });
+    return () => {
+      batal = true;
+    };
+  }, [awal]);
+
+  async function cari(kata: string) {
+    disentuh.current = true;
+    const rid = ++req.current;
+    setHasil({ status: "loading", q: kata, mode: modeDari(kata) });
+    setDilihat(null);
+    setNomor((n) => n + 1);
+    const h = await cariRujukanMasuk(kata);
+    if (rid !== req.current) return; // sudah disusul pencarian lain
+    setHasil({ status: "done", q: kata, ...h });
+  }
+
+  function kirim(e: FormEvent) {
+    e.preventDefault();
+    const kata = q.trim();
+    const g = validasiCari(kata);
+    setSalah(g);
+    if (g) {
+      inputRef.current?.focus();
+      return;
+    }
+    if (hasil.status === "loading" && hasil.q === kata) return;
+    void cari(kata);
+  }
+
+  const kata = q.trim();
+  const mode = kata ? modeDari(kata) : null;
+  const IkonMode = mode === "kartu" ? CreditCard : FileText;
+  const sibuk = hasil.status === "loading";
+
+  function aksi(r: RujukanRecord) {
+    if (terpilih === r.noRujukan) {
+      return (
+        <BadgeNada tone="emerald" titik>
+          {labelTerpilih}
+        </BadgeNada>
+      );
+    }
+    if (!onPick) return null;
+    const b = statusBerlaku(r.masaBerlaku.from, r.masaBerlaku.to);
+    const tidakBerlaku = b.tone === "rose" || b.label === "Belum berlaku";
+    const alasan = terkunci ?? (tidakBerlaku ? `Rujukan ${b.label.toLowerCase()} — tidak bisa dipakai untuk SEP.` : null);
+    return (
+      <>
+        {alasan && (
+          <p id={`${id}-alasan`} className="mr-auto text-[11px] text-muted-foreground">
+            {alasan}
+          </p>
+        )}
+        <Button type="button" size="xs" onClick={() => onPick(r)} disabled={!!alasan} aria-describedby={alasan ? `${id}-alasan` : undefined} className={SENTUH}>
+          <Link2 aria-hidden="true" />
+          {terpilih ? "Ganti dengan rujukan ini" : labelPilih}
+        </Button>
+      </>
+    );
+  }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-sky-100 bg-linear-to-br from-sky-50 via-white to-white shadow-sm">
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        {/* Subject */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-sky-100">
-            <ScanSearch size={20} className="text-sky-600" />
+    <div className="flex flex-col gap-3">
+      <Card className={cn(KARTU, "gap-1.5 p-4")}>
+        <form role="search" aria-label="Cari rujukan masuk" noValidate onSubmit={kirim} className="flex flex-col gap-1">
+          <label htmlFor={`${id}-q`} className="text-[11px] font-medium text-slate-600">
+            No. kartu BPJS atau No. rujukan
+          </label>
+          <div className="relative">
+            <IkonMode aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={inputRef}
+              id={`${id}-q`}
+              value={q}
+              onChange={(e) => {
+                const v = e.target.value.replace(/\s+/g, "");
+                setQ(v);
+                if (salah && !validasiCari(v.trim())) setSalah(null);
+              }}
+              placeholder="mis. 0001234567892 atau No. surat rujukan"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              enterKeyHint="search"
+              maxLength={40}
+              aria-invalid={salah ? true : undefined}
+              aria-describedby={salah ? `${id}-hint ${id}-err` : `${id}-hint`}
+              className="h-9 rounded-lg border-0 bg-slate-100 pr-24 pl-9 text-base tracking-wide shadow-none tabular-nums placeholder:tracking-normal placeholder:text-muted-foreground/70 focus-visible:bg-white focus-visible:ring-ring/40 md:text-sm aria-invalid:bg-rose-50 aria-invalid:ring-1 aria-invalid:ring-rose-300"
+            />
+            <Button type="submit" size="xs" aria-disabled={sibuk} className={cn(SENTUH, "absolute top-1/2 right-1.5 -translate-y-1/2 aria-disabled:cursor-wait")}>
+              {sibuk ? <Spinner aria-hidden="true" className="size-3" /> : <Search aria-hidden="true" />}
+              {sibuk ? "Mencari…" : "Cari"}
+            </Button>
           </div>
-          <div className="min-w-0">
-            <p className="text-[13px] font-bold text-slate-800">Cari Rujukan Peserta</p>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-              <ShieldCheck size={11} className="shrink-0 text-sky-400" />
-              <span className="text-slate-400">No. BPJS</span>
-              <span className="truncate font-mono font-bold text-slate-700">{noBpjs}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* CTA — enlarged, interactive */}
-        <button
-          type="button"
-          onClick={onFetch}
-          disabled={loading}
-          className={cn(
-            "group flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-sky-200/70 transition active:scale-[0.97] disabled:opacity-60",
-            "bg-sky-600 hover:bg-sky-700 sm:w-auto w-full",
+          <p id={`${id}-hint`} className="text-[11px] text-muted-foreground tabular-nums">
+            {mode === "kartu"
+              ? `Dibaca sebagai No. kartu · ${kata.length}/${PANJANG_KARTU} digit · FKTP dan rumah sakit dicari sekaligus`
+              : mode === "rujukan"
+                ? "Dibaca sebagai No. rujukan · FKTP dan rumah sakit dicari sekaligus"
+                : "Rujukan dari FKTP (puskesmas/klinik) dan rumah sakit lain dicari sekaligus"}
+          </p>
+          {salah && (
+            <p id={`${id}-err`} className="text-[11px] text-rose-700">
+              {salah}
+            </p>
           )}
-        >
-          <CTA size={14} className={cn("transition-transform", loading && "animate-spin", !loading && "group-hover:scale-110")} />
-          {loading ? "Mencari…" : done ? "Perbarui Data" : "Cari Rujukan"}
-        </button>
-      </div>
+        </form>
 
-      {/* Result meta strip */}
-      <AnimatePresence>
-        {done && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden border-t border-sky-100 bg-white/70"
-          >
-            <div className="flex items-center gap-2 px-4 py-2 text-[10.5px]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 font-bold text-sky-700">
-                {count} rujukan
-              </span>
-              <span className="text-slate-400">ditemukan untuk peserta ini · sumber FKTP via BPJS</span>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="link" size="xs" className="group h-6 w-fit px-0 text-[11px] font-normal text-muted-foreground hover:text-foreground">
+              <FlaskConical aria-hidden="true" />
+              Data uji (mock)
+              <ChevronDown aria-hidden="true" className="transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-wrap gap-1.5 pt-1">
+            {SAMPLE_CARI.map((s) => (
+              <Button
+                key={s.value}
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={() => {
+                  setQ(s.value);
+                  setSalah(null);
+                  void cari(s.value);
+                }}
+                className="max-w-full bg-slate-100 font-normal text-slate-700 hover:bg-emerald-50"
+              >
+                {s.label}
+                <span className="truncate text-muted-foreground">· {s.hint}</span>
+              </Button>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
 
-// ─── List item (enlarged) ─────────────────────────────────────
-
-function RujukanListItem({
-  rujukan, selected, onClick,
-}: {
-  rujukan:  BpjsRujukanItem;
-  selected: boolean;
-  onClick:  () => void;
-}) {
-  const status = getRujukanStatus(rujukan.tglrujukan_awal, rujukan.tglrujukan_berakhir);
-  const cfg    = STATUS_CHIP[status];
-  const days   = getDaysRemaining(rujukan.tglrujukan_berakhir);
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "w-full rounded-xl border p-3 text-left transition-all duration-150",
-        selected
-          ? "border-sky-300 bg-sky-50 shadow-sm ring-1 ring-sky-200"
-          : "border-slate-200 bg-white hover:border-sky-200 hover:bg-sky-50/40",
-      )}
-    >
-      {/* Row 1 — no. rujukan + status */}
-      <div className="flex items-center gap-2">
-        <span className={cn("h-2 w-2 shrink-0 rounded-full", cfg.dot)} />
-        <span className="flex-1 truncate font-mono text-[11px] font-bold tracking-wide text-slate-800">
-          {rujukan.norujukan}
-        </span>
-        {selected ? (
-          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="shrink-0">
-            <CheckCircle2 size={14} className="text-sky-500" />
-          </motion.span>
-        ) : (
-          <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide ring-1", cfg.chip)}>
-            {status}
-          </span>
-        )}
-      </div>
-
-      {/* Row 2 — diagnosa */}
-      <div className="mt-1.5 flex items-center gap-1.5 pl-4">
-        <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sky-700">
-          {rujukan.diagppk}
-        </span>
-        <span className="truncate text-[10.5px] text-slate-500">{getIcdName(rujukan.diagppk)}</span>
-      </div>
-
-      {/* Row 3 — validity */}
-      <div className="mt-1.5 flex items-center gap-1.5 pl-4 text-[9.5px] text-slate-400">
-        <CalendarClock size={10} className="shrink-0" />
-        <span>{fmtDate(rujukan.tglrujukan_awal)} — {fmtDate(rujukan.tglrujukan_berakhir)}</span>
-        {status === "Aktif" && days >= 0 && (
-          <span className="ml-auto shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[8.5px] font-bold text-emerald-600 ring-1 ring-emerald-100">
-            {days} hari lagi
-          </span>
-        )}
-      </div>
-    </button>
-  );
-}
-
-// ─── List states ──────────────────────────────────────────────
-
-function SkeletonItem() {
-  return (
-    <div className="rounded-xl border border-slate-100 p-3">
-      <div className="flex items-center gap-2">
-        <div className="h-2 w-2 rounded-full bg-slate-100" />
-        <div className="h-2.5 w-36 animate-pulse rounded bg-slate-100" />
-      </div>
-      <div className="mt-2 ml-4 h-2.5 w-24 animate-pulse rounded bg-slate-100" />
-      <div className="mt-1.5 ml-4 h-2 w-32 animate-pulse rounded bg-slate-100" />
-    </div>
-  );
-}
-
-function EmptyListState() {
-  return (
-    <div className="flex flex-col items-center gap-2 py-14 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100">
-        <FileX size={18} className="text-slate-400" />
-      </div>
-      <div>
-        <p className="text-[11px] font-semibold text-slate-500">Tidak ada rujukan</p>
-        <p className="mt-0.5 text-[10px] text-slate-400">Pasien datang tanpa rujukan FKTP aktif</p>
-      </div>
-    </div>
-  );
-}
-
-function IdleState() {
-  return (
-    <div className="flex flex-col items-center gap-2 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-50">
-        <Search size={20} className="text-sky-400" />
-      </div>
-      <div>
-        <p className="text-[11.5px] font-semibold text-slate-500">Belum ada pencarian</p>
-        <p className="mt-0.5 text-[10px] text-slate-400">
-          Klik <span className="font-semibold text-sky-500">Cari Rujukan</span> untuk memuat data dari BPJS
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-2 py-14 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50">
-        <AlertTriangle size={18} className="text-rose-500" />
-      </div>
-      <p className="text-[11px] font-semibold text-rose-600">Gagal memuat rujukan</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-bold text-white transition hover:bg-rose-700"
-      >
-        Coba lagi
-      </button>
-    </div>
-  );
-}
-
-// ─── Detail: select prompt ────────────────────────────────────
-
-function SelectPrompt() {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
-        <ScanSearch size={20} className="text-slate-400" />
-      </div>
-      <div>
-        <p className="text-[11.5px] font-semibold text-slate-500">Pilih rujukan dari daftar</p>
-        <p className="mt-0.5 text-[10px] text-slate-400">Klik salah satu item untuk melihat detail lengkap</p>
-      </div>
-    </div>
-  );
-}
-
-// ─── Detail: pilih footer ─────────────────────────────────────
-
-function PilihRujukanFooter({
-  rujukan, picked, onPilih,
-}: {
-  rujukan: BpjsRujukanItem;
-  picked:  boolean;
-  onPilih: () => void;
-}) {
-  const status  = getRujukanStatus(rujukan.tglrujukan_awal, rujukan.tglrujukan_berakhir);
-  const isAktif = status === "Aktif";
-
-  return (
-    <div className="border-t border-slate-100 px-4 py-3">
-      <AnimatePresence mode="wait">
-        {picked ? (
-          <motion.div
-            key="picked"
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5"
-          >
-            <CheckCircle2 size={14} className="shrink-0 text-emerald-500" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-emerald-700">Dipilih untuk SEP Rawat Jalan</p>
-              <p className="truncate font-mono text-[9.5px] text-emerald-500">{rujukan.norujukan}</p>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.button
-            key="btn"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            type="button"
-            onClick={onPilih}
-            disabled={!isAktif}
-            title={!isAktif ? `Rujukan ${status} — tidak dapat dipilih` : undefined}
-            className={cn(
-              "w-full rounded-xl py-2.5 text-[12px] font-bold transition active:scale-[0.98]",
-              isAktif
-                ? "bg-sky-600 text-white shadow-sm shadow-sky-200/70 hover:bg-sky-700"
-                : "cursor-not-allowed bg-slate-100 text-slate-400",
-            )}
-          >
-            {isAktif ? "Pilih Rujukan untuk SEP Rawat Jalan" : `Tidak Dapat Dipilih — ${status}`}
-          </motion.button>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// ─── RujukanMasukPanel ────────────────────────────────────────
-
-export function RujukanMasukPanel({ noBpjs, onPick }: { noBpjs: string; onPick?: (r: BpjsRujukanItem) => void }) {
-  const [fetchState,  setFetchState]  = useState<FetchState>("idle");
-  const [rujukanList, setRujukanList] = useState<BpjsRujukanItem[]>([]);
-  const [selectedId,  setSelectedId]  = useState<string | null>(null);
-  const [pickedId,    setPickedId]    = useState<string | null>(null);
-
-  const selectedRujukan = rujukanList.find((r) => r.idrujukan === selectedId) ?? null;
-
-  const handleFetch = () => {
-    setFetchState("loading");
-    setSelectedId(null);
-    setPickedId(null);
-    setTimeout(() => {
-      if (MOCK_RUJUKAN.length > 0) {
-        setRujukanList(MOCK_RUJUKAN);
-        setFetchState("success");
-      } else {
-        setFetchState("empty");
-      }
-    }, 1200);
-  };
-
-  const handleSelect = (id: string) => setSelectedId((cur) => (cur === id ? null : id));
-
-  return (
-    <div className="space-y-3">
-      {/* Prominent search zone */}
-      <SearchHero noBpjs={noBpjs} state={fetchState} count={rujukanList.length} onFetch={handleFetch} />
-
-      {/* Results */}
-      <AnimatePresence mode="wait">
-        {fetchState === "idle" && (
-          <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50">
-            <IdleState />
-          </motion.div>
-        )}
-
-        {fetchState === "loading" && (
-          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="space-y-2 rounded-2xl border border-slate-100 p-2">
-            <SkeletonItem />
-            <SkeletonItem />
-          </motion.div>
-        )}
-
-        {fetchState === "empty" && (
-          <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="rounded-2xl border border-slate-200 bg-white">
-            <EmptyListState />
-          </motion.div>
-        )}
-
-        {fetchState === "error" && (
-          <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="rounded-2xl border border-slate-200 bg-white">
-            <ErrorState onRetry={handleFetch} />
-          </motion.div>
-        )}
-
-        {fetchState === "success" && (
-          <motion.div
-            key="success"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="grid gap-3 lg:grid-cols-[minmax(0,20rem)_1fr]"
-          >
-            {/* List */}
-            <div className="space-y-2">
-              {rujukanList.map((r, i) => (
-                <motion.div
-                  key={r.idrujukan}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.06 }}
-                >
-                  <RujukanListItem
-                    rujukan={r}
-                    selected={selectedId === r.idrujukan}
-                    onClick={() => handleSelect(r.idrujukan)}
-                  />
-                </motion.div>
-              ))}
-            </div>
-
-            {/* Detail */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              <AnimatePresence mode="wait">
-                {!selectedRujukan ? (
-                  <motion.div key="prompt" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
-                    <SelectPrompt />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key={selectedRujukan.idrujukan}
-                    initial={{ opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex flex-col"
-                  >
-                    <div className="p-4">
-                      <RujukanCard rujukan={selectedRujukan} delay={0} />
-                    </div>
-                    <PilihRujukanFooter
-                      rujukan={selectedRujukan}
-                      picked={pickedId === selectedRujukan.idrujukan}
-                      onPilih={() => { setPickedId(selectedRujukan.idrujukan); onPick?.(selectedRujukan); }}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RujukanMasukHasil
+        key={nomor}
+        hasil={hasil}
+        terpilih={dilihat}
+        onPilih={setDilihat}
+        onUlang={() => {
+          if (hasil.status !== "idle") void cari(hasil.q);
+        }}
+        aksiDetail={aksi}
+      />
     </div>
   );
 }

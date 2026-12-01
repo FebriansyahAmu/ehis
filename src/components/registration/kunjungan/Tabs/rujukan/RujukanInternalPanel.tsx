@@ -1,228 +1,248 @@
 "use client";
 
-// Rujukan Internal — peserta dengan SEP aktif dirujuk ke poli/spesialis LAIN di dalam RS yang
-// sama (tanpa rujukan FKTP baru). Menghasilkan No. Rujukan Internal yang tertaut ke SEP aktif.
-// Selaras BPJS "Rujuk Internal" (V-Claim). Mock/FE — sumber asal diturunkan dari kunjungan berjalan.
+// Rujukan internal — peserta dengan SEP aktif dirujuk ke poli lain di RS yang sama. SIMULASI:
+// belum tersimpan ke server & tidak dikirim ke V-Claim (dulu tampil "berhasil" dengan nomor
+// buatan tanpa keterangan) — kini diberi label jelas dan nomornya berawalan SIM. Poli tujuan =
+// master Location Rawat_Jalan (cadangan: daftar SMF) sebagai chip radio + saring bila banyak,
+// tanpa dropdown. Diagnosa = PilihDiagnosa (saran dari diagnosa klinis kunjungan).
+// Komponen shadcn: Card · RadioGroup (PilihanRadio) · Input · Textarea · Button · Badge.
 
-import { useState } from "react";
-import { AnimatePresence } from "framer-motion";
-import { ArrowRight, Building2, FileText, Stethoscope, TriangleAlert, User, Waypoints } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowRight, FlaskConical, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { PilihanRadio, SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { listRuanganByType } from "@/lib/api/ruangan";
+import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import type { KunjunganRecord } from "@/lib/data";
-import { Select } from "@/components/shared/inputs/Select";
-import { DiagnosaCombobox } from "./DiagnosaCombobox";
-import {
-  Badge, SectionLabel, FieldCard, ReadinessBanner,
-  RujukanConfirmPanel, RujukanSuccessState,
-} from "./rujukanFormShared";
-import { KODE_RS, SMF_LIST, type IcdOption } from "./rujukanTypes";
+import type { PermintaanKonfirmasi } from "./KonfirmasiRujukan";
+import { PilihDiagnosa } from "./PilihDiagnosa";
+import { SMF_LIST, type IcdOption } from "./rujukanTypes";
+import type { DxRef } from "./useRujukanLink";
 
-// ─── SEP asal card ────────────────────────────────────────────
+const MAKS_CATATAN = 300;
 
-function SepAsalCard({ noSEP, poliAsal }: { noSEP: string | null; poliAsal: string }) {
-  if (!noSEP) {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
-        <TriangleAlert size={13} className="mt-px shrink-0 text-amber-600" />
-        <p className="text-[10.5px] leading-relaxed text-amber-700">
-          Belum ada SEP aktif pada kunjungan ini. Terbitkan SEP di tab <strong>SEP</strong> lebih dulu sebelum membuat rujukan internal.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
-      <div className="flex items-center gap-1.5">
-        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-100 ring-1 ring-sky-200">
-          <FileText size={10} className="text-sky-600" />
-        </span>
-        <span className="font-mono text-[11px] font-bold text-slate-700">{noSEP}</span>
-        <span className="ml-auto rounded-full bg-sky-100 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-sky-700 ring-1 ring-sky-200">
-          SEP Aktif
-        </span>
-      </div>
-      <div className="mt-2 flex items-center gap-1.5 pl-6.5 text-[10px] text-slate-500">
-        <Building2 size={10} className="shrink-0 text-slate-400" />
-        <span>Poli asal:</span>
-        <span className="font-semibold text-slate-700">{poliAsal}</span>
-      </div>
-    </div>
-  );
+interface Tercatat {
+  no: string;
+  tujuan: string;
+  diagnosa: IcdOption;
+  waktu: string;
 }
 
-// ─── Unit asal info ───────────────────────────────────────────
-
-function AsalInfoBar({ poliAsal, dokter }: { poliAsal: string; dokter: string }) {
-  return (
-    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <Building2 size={12} className="shrink-0 text-sky-400" />
-        <span className="text-[10.5px] text-slate-400">Poli / SMF Asal</span>
-        <span className="ml-auto text-[10.5px] font-semibold text-slate-700">{poliAsal}</span>
-      </div>
-      <div className="h-px bg-slate-200" />
-      <div className="flex items-center gap-2">
-        <User size={12} className="shrink-0 text-sky-400" />
-        <span className="text-[10.5px] text-slate-400">DPJP Asal</span>
-        <span className="ml-auto truncate text-[10.5px] font-semibold text-slate-600">{dokter}</span>
-      </div>
-    </div>
-  );
+function noSimulasi(urut: number): string {
+  const d = new Date();
+  const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  return `SIM-INT-${ymd}-${String(urut).padStart(3, "0")}`;
 }
 
-// ─── RujukanInternalPanel ─────────────────────────────────────
+export function RujukanInternalPanel({
+  kunjungan,
+  noSep,
+  primaryDx,
+  terkunci,
+  onMinta,
+}: {
+  kunjungan: KunjunganRecord;
+  noSep: string | null;
+  primaryDx: DxRef;
+  terkunci: string | null;
+  onMinta: (p: PermintaanKonfirmasi) => void;
+}) {
+  const id = useId();
+  const poliAsal = kunjungan.poli || "—";
+  const [poliMaster, setPoliMaster] = useState<string[] | null>(null);
+  const [saring, setSaring] = useState("");
+  const [tujuan, setTujuan] = useState("");
+  const [diagnosa, setDiagnosa] = useState<IcdOption | null>(null);
+  const [catatan, setCatatan] = useState("");
+  const [galat, setGalat] = useState<{ tujuan?: string; dx?: string }>({});
+  const [tercatat, setTercatat] = useState<Tercatat[]>([]);
 
-export function RujukanInternalPanel({ kunjungan }: { kunjungan: KunjunganRecord }) {
-  const [smfTujuan, setSmfTujuan] = useState("");
-  const [diagnosa,  setDiagnosa]  = useState<IcdOption | null>(null);
-  const [catatan,   setCatatan]   = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const [submitted,  setSubmitted]  = useState(false);
-  const [noRujukan,  setNoRujukan]  = useState("");
+  useEffect(() => {
+    const ac = new AbortController();
+    listRuanganByType("Rawat_Jalan", ac.signal)
+      .then((rows) => setPoliMaster([...new Set(rows.map((r) => r.name))]))
+      .catch(() => {
+        if (!ac.signal.aborted) setPoliMaster([]);
+      });
+    return () => ac.abort();
+  }, []);
 
-  const noSEP    = kunjungan.noSEP ?? null;
-  const poliAsal = kunjungan.poli ?? "—";
-  const dokter   = kunjungan.dokter ?? "—";
+  const semuaPoli = useMemo(() => {
+    const sumber = poliMaster && poliMaster.length > 0 ? poliMaster : SMF_LIST;
+    return sumber.filter((p) => p !== kunjungan.poli).sort((a, b) => a.localeCompare(b, "id"));
+  }, [poliMaster, kunjungan.poli]);
+  const s = saring.trim().toLowerCase();
+  const poliTampil = s ? semuaPoli.filter((p) => p.toLowerCase().includes(s) || p === tujuan) : semuaPoli;
 
-  const tujuanReady = smfTujuan !== "";
-  const dxReady     = diagnosa !== null;
-  const canSubmit   = tujuanReady && dxReady;
+  const alasanKunci = terkunci ?? (!noSep ? "Terbitkan SEP kunjungan ini dulu — rujukan internal tertaut pada SEP aktif." : null);
 
-  const handleConfirm = () => {
-    const ts = Date.now().toString().slice(-6);
-    const d  = new Date();
-    const yy = String(d.getFullYear()).slice(2);
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    setNoRujukan(`${KODE_RS}${dd}${mm}${yy}I${ts}`);
-    setConfirming(false);
-    setSubmitted(true);
-  };
-
-  const handleReset = () => {
-    setSmfTujuan("");
-    setDiagnosa(null);
-    setCatatan("");
-    setConfirming(false);
-    setSubmitted(false);
-    setNoRujukan("");
-  };
-
-  if (submitted) {
-    return (
-      <RujukanSuccessState
-        title="Rujukan Internal Berhasil Dibuat"
-        noRujukan={noRujukan}
-        pickedLabel="Tercatat pada SEP aktif — dirujuk ke poli tujuan"
-        onReset={handleReset}
-      />
-    );
+  function ajukan() {
+    const g: { tujuan?: string; dx?: string } = {};
+    if (!tujuan) g.tujuan = "Pilih poli tujuan.";
+    if (!diagnosa) g.dx = "Pilih diagnosa (ICD-10).";
+    setGalat(g);
+    if (g.tujuan) {
+      document.getElementById(`${id}-tujuan`)?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+      return;
+    }
+    if (g.dx || !diagnosa) {
+      document.getElementById(`${id}-dx`)?.focus();
+      return;
+    }
+    const no = noSimulasi(tercatat.length + 1);
+    const dx = diagnosa;
+    onMinta({
+      judul: "Catat rujukan internal?",
+      deskripsi: "Pasien dirujuk ke poli lain di rumah sakit ini, tertaut pada SEP aktif.",
+      baris: [
+        ["SEP", noSep ?? "—"],
+        ["Dari poli", poliAsal],
+        ["Ke poli", tujuan],
+        ["Diagnosa", `${dx.code} · ${dx.name}`],
+        ...(catatan.trim() ? ([["Catatan", catatan.trim()]] as const) : []),
+      ],
+      dampak: (
+        <>
+          <span className="font-semibold">Mode simulasi.</span> Rujukan internal belum disimpan ke server dan tidak dikirim ke V-Claim; catatan hilang saat
+          halaman dimuat ulang.
+        </>
+      ),
+      nada: "amber",
+      labelAksi: "Catat (simulasi)",
+      jalankan: async () => {
+        setTercatat((t) => [{ no, tujuan, diagnosa: dx, waktu: new Date().toISOString() }, ...t]);
+        setTujuan("");
+        setDiagnosa(null);
+        setCatatan("");
+        setSaring("");
+      },
+      sesudah: () => toast.success("Rujukan internal dicatat (simulasi)", `${no} · ke ${tujuan}`),
+    });
   }
 
   return (
-    <div className="space-y-4">
-      {/* Readiness overview */}
-      <ReadinessBanner
-        reqs={[{ ok: tujuanReady, label: "Poli Tujuan" }, { ok: dxReady, label: "Diagnosa" }]}
-        readyLabel="Siap membuat rujukan internal"
-        pendingLabel="Lengkapi data wajib terlebih dahulu"
-      />
-
-      {/* Alur asal → tujuan */}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
-        <Waypoints size={14} className="shrink-0 text-sky-500" />
-        <span className="truncate rounded-md bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-600">{poliAsal}</span>
-        <ArrowRight size={13} className="shrink-0 text-slate-400" />
-        <span className={smfTujuan
-          ? "truncate rounded-md bg-emerald-50 px-2 py-1 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200"
-          : "truncate rounded-md border border-dashed border-slate-300 px-2 py-1 text-[10.5px] font-medium text-slate-400"}>
-          {smfTujuan || "Pilih poli tujuan…"}
+    <Card className={cn(KARTU, "gap-4 p-4")}>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+        <span className="text-[11px] text-muted-foreground">Dari</span>
+        <span className="rounded-md bg-white px-2 py-0.5 font-medium shadow-xs">{poliAsal}</span>
+        <ArrowRight aria-hidden="true" className="size-3.5 text-slate-400" />
+        <span className="sr-only">ke</span>
+        <span className={cn("rounded-md px-2 py-0.5 font-medium", tujuan ? "bg-emerald-100 text-emerald-900" : "border border-dashed border-slate-300 text-muted-foreground")}>
+          {tujuan || "Poli tujuan"}
         </span>
+        <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">SEP {noSep ?? "belum terbit"}</span>
+        <BadgeNada tone="amber" className="gap-1">
+          <FlaskConical aria-hidden="true" className="size-3" />
+          Simulasi
+        </BadgeNada>
       </div>
 
-      {/* Two-column layout */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* ── Left: sumber (asal) ── */}
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <SectionLabel badge={<Badge tone="sumber">Sumber</Badge>} hint="SEP kunjungan berjalan" done={!!noSEP}>
-              SEP Aktif
-            </SectionLabel>
-            <SepAsalCard noSEP={noSEP} poliAsal={poliAsal} />
-          </div>
-
-          <div className="space-y-1.5">
-            <SectionLabel badge={<Badge tone="otomatis">Otomatis</Badge>}>Unit Asal</SectionLabel>
-            <AsalInfoBar poliAsal={poliAsal} dokter={dokter} />
-          </div>
-        </div>
-
-        {/* ── Right: tujuan rujukan ── */}
-        <div className="space-y-4">
-          <FieldCard label="Poli / SMF Tujuan" hint="dalam RS yang sama" badge={<Badge tone="wajib">Wajib</Badge>} done={tujuanReady}>
-            <Select
-              value={smfTujuan}
-              onChange={setSmfTujuan}
-              options={SMF_LIST}
-              icon={Stethoscope}
-              placeholder="Pilih poli / SMF tujuan…"
+      <div className="flex flex-col gap-1.5">
+        {semuaPoli.length > 12 && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={`${id}-saring`} className="sr-only">
+              Saring poli tujuan
+            </label>
+            <Input
+              id={`${id}-saring`}
+              type="search"
+              value={saring}
+              onChange={(e) => setSaring(e.target.value)}
+              placeholder="Saring poli…"
+              autoComplete="off"
+              className="h-8 max-w-64 rounded-lg border-0 bg-slate-100 text-base shadow-none focus-visible:bg-white md:text-xs"
             />
-          </FieldCard>
-
-          <FieldCard label="Diagnosa" hint="ICD-10" badge={<Badge tone="wajib">Wajib</Badge>} done={dxReady}>
-            <DiagnosaCombobox value={diagnosa} onChange={setDiagnosa} />
-          </FieldCard>
-
-          <FieldCard label="Catatan Rujukan" badge={<Badge tone="opsional">Opsional</Badge>} done={catatan.trim().length > 0}>
-            <textarea
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              rows={2}
-              placeholder="Alasan konsultasi / keterangan untuk poli tujuan…"
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-800 placeholder:text-slate-300 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-100"
-            />
-          </FieldCard>
-        </div>
-      </div>
-
-      {/* Submit */}
-      <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-        <div className="text-[10px] text-slate-400">
-          {!tujuanReady && "Pilih poli / SMF tujuan terlebih dahulu"}
-          {tujuanReady && !dxReady && "Diagnosa ICD-10 wajib diisi"}
-          {canSubmit && "Semua syarat terpenuhi — siap dibuat"}
-        </div>
-        <button
-          type="button"
-          disabled={!canSubmit}
-          onClick={() => setConfirming(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-sky-200/70 transition hover:bg-sky-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
-        >
-          <Waypoints size={13} />
-          Buat Rujukan Internal
-        </button>
-      </div>
-
-      {/* Confirm panel (inline) */}
-      <AnimatePresence>
-        {confirming && diagnosa && (
-          <RujukanConfirmPanel
-            key="confirm"
-            title="Konfirmasi Rujukan Internal"
-            subtitle="Rujukan internal akan dibuat dan tertaut ke SEP aktif peserta"
-            rows={[
-              ["Kode RS",     KODE_RS],
-              ["No. SEP",     noSEP ?? "—"],
-              ["Poli Asal",   poliAsal],
-              ["Poli Tujuan", smfTujuan],
-              ["Diagnosa",    `${diagnosa.code} — ${diagnosa.name}`],
-            ]}
-            warning={<>Poli tujuan harus <strong>berbeda</strong> dari poli asal dan berada di <strong>RS yang sama</strong>. Rujukan internal tercatat pada SEP aktif peserta.</>}
-            confirmLabel="Ya, Buat Rujukan"
-            onConfirm={handleConfirm}
-            onCancel={() => setConfirming(false)}
-          />
+          </div>
         )}
-      </AnimatePresence>
-    </div>
+        <PilihanRadio
+          id={`${id}-tujuan`}
+          label={poliMaster === null ? "Poli tujuan (memuat daftar poli…)" : "Poli tujuan"}
+          opsi={poliTampil}
+          value={tujuan}
+          onChange={(v) => {
+            setTujuan(v);
+            if (v) setGalat((g) => ({ ...g, tujuan: undefined }));
+          }}
+          wajib
+          galat={galat.tujuan}
+          hint={poliMaster !== null && poliMaster.length === 0 ? "Master poli kosong / tak terjangkau — memakai daftar SMF cadangan." : undefined}
+        />
+        {s && poliTampil.length === 0 && <p className="text-[11px] text-muted-foreground">Tidak ada poli yang cocok dengan “{saring}”.</p>}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-dx`} className="text-[11px] font-medium text-slate-600">
+            Diagnosa<span aria-hidden="true" className="ml-0.5 text-rose-600">*</span>
+          </label>
+          <PilihDiagnosa
+            id={`${id}-dx`}
+            value={diagnosa}
+            onChange={(v) => {
+              setDiagnosa(v);
+              if (v) setGalat((g) => ({ ...g, dx: undefined }));
+            }}
+            saran={primaryDx.kode ? [{ opsi: { code: primaryDx.kode, name: primaryDx.nama ?? primaryDx.kode }, sumber: "kunjungan ini" }] : []}
+            invalid={!!galat.dx}
+            describedBy={galat.dx ? `${id}-dx-err` : undefined}
+          />
+          {galat.dx && (
+            <p id={`${id}-dx-err`} className="text-[11px] text-rose-700">
+              {galat.dx}
+            </p>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-catatan`} className="text-[11px] font-medium text-slate-600">
+            Alasan / pesan untuk poli tujuan
+          </label>
+          <Textarea
+            id={`${id}-catatan`}
+            value={catatan}
+            onChange={(e) => setCatatan(e.target.value.slice(0, MAKS_CATATAN))}
+            rows={2}
+            placeholder="mis. Konsul jantung pra-operasi"
+            aria-describedby={`${id}-catatan-n`}
+            className="min-h-9 resize-none rounded-lg border-0 bg-slate-100 text-base shadow-none focus-visible:bg-white md:text-xs"
+          />
+          <p id={`${id}-catatan-n`} className="text-right text-[11px] text-muted-foreground tabular-nums">
+            {catatan.length}/{MAKS_CATATAN}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-slate-100 pt-3">
+        {alasanKunci && <p className="mr-auto text-[11px] text-muted-foreground">{alasanKunci}</p>}
+        <Button type="button" size="xs" onClick={ajukan} disabled={!!alasanKunci} className={SENTUH}>
+          <Send aria-hidden="true" />
+          Catat rujukan internal
+        </Button>
+      </div>
+
+      {tercatat.length > 0 && (
+        <section aria-labelledby={`${id}-riwayat`} className="flex flex-col gap-1.5">
+          <h4 id={`${id}-riwayat`} className="text-[11px] font-medium text-slate-600">
+            Dicatat di sesi ini (simulasi)
+          </h4>
+          <ul className="flex flex-col gap-1">
+            {tercatat.map((t) => (
+              <li key={t.no} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-amber-50/60 px-3 py-1.5 text-xs">
+                <span className="font-semibold tabular-nums">{t.no}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className="font-medium">{t.tujuan}</span>
+                <span className="text-[11px] text-muted-foreground">
+                  · <span className="tabular-nums">{t.diagnosa.code}</span> {t.diagnosa.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </Card>
   );
 }

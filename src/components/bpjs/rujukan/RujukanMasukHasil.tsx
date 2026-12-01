@@ -3,10 +3,11 @@
 // Hasil cari rujukan masuk. Satu hasil → langsung detail. Banyak hasil (cari per No. kartu) →
 // daftar rujukan terbaru dulu yang bisa disaring per asal (Semua/FKTP/FKRTL, tombol aria-pressed),
 // baris terpilih `aria-current` + latar emerald, detail di bawahnya. Bila salah satu asal gagal
-// dimuat, hasil asal lain tetap tampil + catatan "coba lagi". Komponen shadcn: Item · Badge ·
-// Button · Empty · Skeleton · Card.
+// dimuat, hasil asal lain tetap tampil + catatan "coba lagi". `aksiDetail` (opsional) = tombol aksi
+// di kaki detail — dipakai tab Surat Rujukan registrasi ("Pakai untuk SEP"). Komponen shadcn:
+// Item · Badge · Button · Empty · Skeleton · Card.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Inbox, RotateCcw, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -76,11 +77,14 @@ export default function RujukanMasukHasil({
   terpilih,
   onPilih,
   onUlang,
+  aksiDetail,
 }: {
   hasil: HasilMasuk;
   terpilih: string | null;
   onPilih: (noRujukan: string) => void;
   onUlang: () => void;
+  /** Aksi di kaki kartu detail untuk rujukan yang sedang dilihat. */
+  aksiDetail?: (r: RujukanRecord) => ReactNode;
 }) {
   const [asal, setAsal] = useState<Asal | "semua">("semua");
 
@@ -179,7 +183,7 @@ export default function RujukanMasukHasil({
         </Card>
       )}
 
-      {dipilih && <RujukanMasukDetail rujukan={dipilih} />}
+      {dipilih && <RujukanMasukDetail rujukan={dipilih} aksi={aksiDetail?.(dipilih)} />}
     </div>
   );
 }

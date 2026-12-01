@@ -23,6 +23,8 @@ export type Ch = (field: NamaMedan, value: string | string[] | AlergiItem[]) => 
 /**
  * Tombol kecil (xs, 24 px) di layar sentuh: area sentuh diperluas ke ≥ 44 px tinggi lewat
  * pseudo-elemen — tampilan tetap kecil. Pakai pada tombol yang tidak bertumpuk rapat.
+ * Berisi `relative`: pada tombol ber-`absolute`/`fixed`, taruh SENTUH PALING DEPAN di `cn()` —
+ * tailwind-merge memenangkan kelas posisi terakhir, jadi SENTUH di belakang menimpa `absolute`.
  */
 export const SENTUH = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-2.5";
 /** Sama untuk tombol ikon (24×24) → 44×44. */

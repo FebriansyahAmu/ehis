@@ -3,11 +3,12 @@
 // Hook konsistensi Rujukan ⇄ SEP untuk tab Surat Rujukan (gerbang B). Membaca rujukan + SEP
 // terbaru kunjungan (getKunjungan) + diagnosa klinis terkini (getDiagnosaUtama), lalu menyediakan
 // `link()` yang meng-upsert bpjs.Rujukan + menyinkronkan SEP.diagAwal. Sumber kebenaran = server;
-// tab TIDAK menyimpan store tandingan (hindari drift).
+// tab TIDAK menyimpan store tandingan (hindari drift). Galat muat ditampilkan (dulu ditelan diam).
 
 import { useCallback, useEffect, useState } from "react";
 import { getKunjungan, getDiagnosaUtama, linkKunjunganRujukan } from "@/lib/api/kunjungan";
 import type { RujukanDTO, SepDTO, LinkRujukanInput } from "@/lib/schemas/kunjungan";
+import { pesanGalat } from "@/components/shared/GalatMuat";
 
 /** Payload tautan rujukan (subset RujukanInput) — dipakai sub-panel Rujukan Masuk / Kontrol. */
 export interface RujukanLinkPayload {
@@ -25,12 +26,14 @@ export interface RujukanLinkPayload {
 export interface DxRef { kode: string | null; nama: string | null }
 
 export interface RujukanLinkState {
+  /** Muat pertama belum selesai. */
   loading: boolean;
   rujukan: RujukanDTO | null;
   sep: SepDTO | null;
   primaryDx: DxRef;
-  linking: boolean;
-  err: string | null;
+  /** Galat memuat status (data terakhir tetap ditampilkan). */
+  galatMuat: string | null;
+  /** Simpan tautan + sinkronkan SEP. Gagal → melempar Error berisi pesan siap tampil. */
   link: (payload: RujukanLinkPayload) => Promise<void>;
   refetch: () => void;
 }
@@ -40,8 +43,7 @@ export function useRujukanLink(kunjunganId: string, enabled: boolean): RujukanLi
   const [rujukan, setRujukan]     = useState<RujukanDTO | null>(null);
   const [sep, setSep]             = useState<SepDTO | null>(null);
   const [primaryDx, setPrimaryDx] = useState<DxRef>({ kode: null, nama: null });
-  const [linking, setLinking]     = useState(false);
-  const [err, setErr]             = useState<string | null>(null);
+  const [galatMuat, setGalatMuat] = useState<string | null>(null);
   const [tick, setTick]           = useState(0);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
@@ -51,7 +53,6 @@ export function useRujukanLink(kunjunganId: string, enabled: boolean): RujukanLi
     if (!enabled) return;
     const ac = new AbortController();
     (async () => {
-      setLoading(true);
       try {
         const [k, dx] = await Promise.all([
           getKunjungan(kunjunganId, ac.signal),
@@ -60,8 +61,9 @@ export function useRujukanLink(kunjunganId: string, enabled: boolean): RujukanLi
         setRujukan(k.rujukan);
         setSep(k.sep);
         setPrimaryDx(dx);
-      } catch {
-        /* biarkan state sebelumnya — panel tampil pesan bila perlu */
+        setGalatMuat(null);
+      } catch (e) {
+        if (!ac.signal.aborted) setGalatMuat(pesanGalat(e));
       } finally {
         if (!ac.signal.aborted) setLoading(false);
       }
@@ -69,19 +71,16 @@ export function useRujukanLink(kunjunganId: string, enabled: boolean): RujukanLi
     return () => ac.abort();
   }, [kunjunganId, enabled, tick]);
 
+  // Melempar galat (pesan siap tampil) → dialog konfirmasi tetap terbuka & menampilkannya.
   const link = useCallback(async (payload: RujukanLinkPayload) => {
-    setLinking(true);
-    setErr(null);
+    const body: LinkRujukanInput = { ...payload, syncSep: true };
     try {
-      const body: LinkRujukanInput = { ...payload, syncSep: true };
       await linkKunjunganRujukan(kunjunganId, body);
-      refetch();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Gagal menautkan rujukan ke SEP.");
-    } finally {
-      setLinking(false);
+      throw new Error(pesanGalat(e));
     }
+    refetch(); // API client sudah emit recordBus "order" (header SEP / billing ikut segar)
   }, [kunjunganId, refetch]);
 
-  return { loading, rujukan, sep, primaryDx, linking, err, link, refetch };
+  return { loading, rujukan, sep, primaryDx, galatMuat, link, refetch };
 }

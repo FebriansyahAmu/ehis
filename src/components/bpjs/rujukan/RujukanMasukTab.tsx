@@ -1,34 +1,16 @@
 "use client";
 
 // Tab Rujukan masuk: kiri = form cari (satu kolom No. rujukan / No. kartu), kanan = hasil + detail.
-// FKTP dan FKRTL dipanggil PARALEL (dua endpoint V-Claim terpisah) lalu digabung; "tidak
-// ditemukan" (201) di satu asal itu normal, galat lain dicatat per asal tanpa menyembunyikan hasil
-// asal lainnya. Respons basi diabaikan; ringkasan diumumkan lewat role="status".
+// FKTP dan FKRTL dicari PARALEL lewat cariRujukanMasuk (dipakai juga tab Surat Rujukan registrasi).
+// Respons basi diabaikan; ringkasan diumumkan lewat role="status".
 
 import { useCallback, useId, useRef, useState } from "react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getRujukan, listRujukanByPeserta } from "@/lib/bpjs/vClaimRujukan";
-import type { BPJSError, RujukanRecord } from "@/lib/bpjs/bpjsShared";
 import CariRujukanMasukForm from "./CariRujukanMasukForm";
 import RujukanMasukHasil from "./RujukanMasukHasil";
+import { cariRujukanMasuk } from "./cariRujukanMasuk";
 import { KARTU } from "./rujukanUi";
-import { GALAT_KONEKSI, labelGalat, modeDari, urutTerbaru, type Asal, type HasilMasuk, type ModeCari } from "./rujukanShared";
-
-type HasilAsal = { asal: Asal; list: RujukanRecord[] } | { asal: Asal; error: BPJSError };
-
-async function cariDiAsal(q: string, mode: ModeCari, asal: Asal): Promise<HasilAsal> {
-  try {
-    const res = mode === "rujukan" ? await getRujukan(q, asal) : await listRujukanByPeserta(q, asal);
-    if (res.ok) {
-      const v = res.value.response;
-      return { asal, list: Array.isArray(v) ? v : v ? [v] : [] };
-    }
-    if (res.error.type === "BPJSMetaError" && res.error.code === "201") return { asal, list: [] };
-    return { asal, error: res.error };
-  } catch {
-    return { asal, error: GALAT_KONEKSI };
-  }
-}
+import { labelGalat, modeDari, type HasilMasuk } from "./rujukanShared";
 
 function ringkas(h: HasilMasuk): string {
   if (h.status !== "done") return "";
@@ -52,10 +34,8 @@ export default function RujukanMasukTab() {
     setHasil({ status: "loading", q: kata, mode });
     setTerpilih(null);
     setNomor((n) => n + 1);
-    const semua = await Promise.all((["FKTP", "FKRTL"] as const).map((a) => cariDiAsal(kata, mode, a)));
+    const { list, gagal } = await cariRujukanMasuk(kata);
     if (rid !== req.current) return; // sudah disusul pencarian lain
-    const list = urutTerbaru(semua.flatMap((h) => ("list" in h ? h.list : [])));
-    const gagal = semua.flatMap((h) => ("error" in h ? [{ asal: h.asal, error: h.error }] : []));
     setHasil({ status: "done", q: kata, mode, list, gagal });
   }, []);
 

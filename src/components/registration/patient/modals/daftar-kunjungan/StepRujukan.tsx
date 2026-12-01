@@ -5,11 +5,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowDownToLine, Building2, Check, CheckCircle2, FileText, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RujukanMasukPanel } from "@/components/registration/kunjungan/Tabs/rujukan/RujukanMasukPanel";
-import { DiagnosaCombobox } from "@/components/registration/kunjungan/Tabs/rujukan/DiagnosaCombobox";
+import { PilihDiagnosa } from "@/components/registration/kunjungan/Tabs/rujukan/PilihDiagnosa";
 import {
   MOCK_SEP_RANAP, getIcdName, fmtDate,
-  type BpjsRujukanItem, type IcdOption,
+  type IcdOption,
 } from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
+import type { RujukanRecord } from "@/lib/bpjs/bpjsShared";
 import { listKunjungan, getDiagnosaUtama, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { RujukanPick } from "./config";
 
@@ -37,11 +38,11 @@ export function StepRujukan({
     setRujukan({ source: m, noRujukan: "", diagnosa: null });
   }
 
-  function pickMasuk(r: BpjsRujukanItem) {
+  function pickMasuk(r: RujukanRecord) {
     setRujukan({
       source: "masuk",
-      noRujukan: r.norujukan,
-      diagnosa: { code: r.diagppk, name: getIcdName(r.diagppk) },
+      noRujukan: r.noRujukan,
+      diagnosa: { code: r.diagnosa.kode, name: r.diagnosa.nama },
     });
   }
 
@@ -109,7 +110,13 @@ export function StepRujukan({
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
         >
           {mode === "masuk" ? (
-            <RujukanMasukPanel noBpjs={noBpjs} onPick={pickMasuk} />
+            <RujukanMasukPanel
+              noKartu={noBpjs}
+              terpilih={picked ? rujukan.noRujukan : null}
+              labelPilih="Gunakan untuk SEP"
+              labelTerpilih="Dipilih untuk SEP"
+              onPick={pickMasuk}
+            />
           ) : (
             <KontrolPicker patientId={patientId} rujukan={rujukan} setRujukan={setRujukan} />
           )}
@@ -289,7 +296,7 @@ function KontrolPicker({
         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
           Diagnosa <span className="font-normal normal-case text-slate-300">— ICD-10, wajib</span>
         </p>
-        <DiagnosaCombobox value={diagnosa} onChange={setDiagnosa} />
+        <PilihDiagnosa value={diagnosa} onChange={setDiagnosa} saran={ranapDx ? [{ opsi: ranapDx, sumber: "rawat inap" }] : []} />
       </div>
 
       {/* Commit */}
