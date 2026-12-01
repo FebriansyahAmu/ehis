@@ -7,6 +7,7 @@ import * as defaultDal from "@/lib/dal/patientDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   RegisterPatientInput,
@@ -14,6 +15,8 @@ import type {
   SearchQuery,
   AddressInput,
   PatientDTO,
+  PatientListItemDTO,
+  PatientRingkasanDTO,
   UpdatePenjaminInput,
 } from "@/lib/schemas/patient";
 import type {
@@ -304,24 +307,76 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return toDTO(updated);
   }
 
-  /** Cari/list pasien. NIK/RM = exact (1 hasil); nama/umum = trigram + cursor. */
-  async function searchPatient(query: SearchQuery): Promise<{ items: PatientDTO[]; cursor: string | null }> {
+  /** Awal hari ini zona RS (batas "terdaftar hari ini"). */
+  function awalHariIni(): Date {
+    return rsStartOfDay(rsDayKey(clock.now())) ?? clock.now();
+  }
+
+  /** Lampirkan ringkasan kunjungan (terakhir + jumlah aktif/total) — 2 query untuk satu halaman. */
+  async function denganKunjungan(items: PatientDTO[]): Promise<PatientListItemDTO[]> {
+    if (items.length === 0) return items;
+    const ids = items.map((p) => p.id);
+    const [terakhir, jumlah] = await Promise.all([dal.kunjunganTerakhir(ids), dal.hitungKunjungan(ids)]);
+    const akhir = new Map(terakhir.map((r) => [r.patient_id, r]));
+    const hitung = new Map(jumlah.map((r) => [r.patient_id, r]));
+    return items.map((p) => {
+      const k = akhir.get(p.id);
+      const n = hitung.get(p.id);
+      return {
+        ...p,
+        kunjungan: {
+          terakhir: k ? { id: k.id, unit: k.unit, status: k.status, waktu: k.waktu.toISOString(), poli: k.poli } : null,
+          aktif: n?.aktif ?? 0,
+          total: n?.total ?? 0,
+        },
+      };
+    });
+  }
+
+  /**
+   * Cari/list pasien. NIK/RM = exact (1 hasil, saringan diabaikan); nama/umum = contains + saringan
+   * (penjamin primer, kunjungan aktif, data perlu dilengkapi, terdaftar hari ini) + urutan + cursor.
+   */
+  async function searchPatient(query: SearchQuery): Promise<{ items: PatientListItemDTO[]; cursor: string | null }> {
     const q = query.q?.trim();
+    const sertai = (items: PatientDTO[]) => (query.ringkas ? denganKunjungan(items) : Promise.resolve(items));
 
     const byNik = query.by === "nik" || (!query.by && !!q && NIK_PATTERN.test(q));
     if (byNik && q) {
       const found = await dal.findByNikHash(hashPii(q));
-      return { items: found ? [toDTO(found)] : [], cursor: null };
+      return { items: await sertai(found ? [toDTO(found)] : []), cursor: null };
     }
 
     const byRm = query.by === "rm" || (!query.by && !!q && RM_PATTERN.test(q));
     if (byRm && q) {
       const found = await dal.findByNoRm(q);
-      return { items: found ? [toDTO(found)] : [], cursor: null };
+      return { items: await sertai(found ? [toDTO(found)] : []), cursor: null };
     }
 
-    const { items, nextCursor } = await dal.searchByNama({ q, cursor: query.cursor, limit: query.limit });
-    return { items: items.map(toDTO), cursor: nextCursor };
+    const { items, nextCursor } = await dal.searchByNama({
+      q,
+      cursor: query.cursor,
+      limit: query.limit,
+      urut: query.urut,
+      saring: { penjamin: query.penjamin, saring: query.saring, sejak: query.saring === "hariIni" ? awalHariIni() : undefined },
+    });
+    return { items: await sertai(items.map(toDTO)), cursor: nextCursor };
+  }
+
+  /** Angka ubin halaman Pasien. Umum = sisa (termasuk pasien tanpa penjamin primer). */
+  async function ringkasanDaftar(): Promise<PatientRingkasanDTO> {
+    const s = await dal.statistikDaftar(awalHariIni());
+    const per = (tipe: string[]) => s.perTipe.filter((r) => tipe.includes(r.tipe)).reduce((a, r) => a + r.jumlah, 0);
+    const bpjs = per(["BPJS_Non_PBI", "BPJS_PBI"]);
+    const asuransi = per(["Asuransi"]);
+    const jamkesda = per(["Jamkesda"]);
+    return {
+      total: s.total,
+      dilayani: s.dilayani,
+      lengkapi: s.lengkapi,
+      hariIni: s.hariIni,
+      penjamin: { BPJS: bpjs, Umum: Math.max(0, s.total - bpjs - asuransi - jamkesda), Asuransi: asuransi, Jamkesda: jamkesda },
+    };
   }
 
   /** Ambil 1 pasien (redirect bila merged = fase later). */
@@ -352,7 +407,7 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     };
   }
 
-  return { registerPatient, completePatient, searchPatient, getPatient, revealNoKartu, updatePenjamin };
+  return { registerPatient, completePatient, searchPatient, ringkasanDaftar, getPatient, revealNoKartu, updatePenjamin };
 }
 
 /** Nama penjamin default bila operator tak isi nama. */
