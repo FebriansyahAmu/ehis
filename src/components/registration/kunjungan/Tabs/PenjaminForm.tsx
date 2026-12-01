@@ -1,53 +1,56 @@
 "use client";
 
-// Tab "Ubah Penjamin" — 2 langkah + bilah aksi lengket:
-//   Ringkasan  "Saat ini → Akan menjadi" (amber = perubahan belum disimpan).
-//   Langkah 1  pilih jenis (radio native ber-fieldset).
-//   Langkah 2  BPJS: cek kepesertaan → kartu peserta → Terbitkan SEP (modal adaptif per unit).
-//              Non-BPJS: isian ringkas → Simpan (changePenjamin, issueSep=false).
-// Panel tiap jenis tetap terpasang (atribut `hidden`) → isian & hasil cek tidak hilang saat berpindah.
-// Sesudah simpan/terbit SEP → `onSaved(patch)` memperbarui data kunjungan di KunjunganTabs (tab
-// Ringkasan ikut berubah) tanpa memuat ulang halaman.
+// Tab "Ubah Penjamin" (detail kunjungan) — shadcn, 2 kolom berdasar lebar wadah (container query):
+//   Kiri  · Jenis penjamin (RadioGroup kartu) → rincian per jenis:
+//           BPJS: cek kepesertaan → kartu peserta → "Isi data SEP" (dialog TerbitSepDialog) atau
+//                 "Simpan tanpa SEP" · Umum / BPJS Ketenagakerjaan / Asuransi: isian ringkas.
+//         · Bilah aksi lengket (xs): status perubahan + Kembalikan + aksi utama.
+//   Kanan · Ringkasan "Saat ini → Akan menjadi" (amber = belum disimpan) + apa yang ikut berubah.
+// Semua penyimpanan lewat dialog konfirmasi (KonfirmasiRujukan) — SEP lewat dialog bertahap.
+// Kunjungan dibatalkan / tanpa izin `registration.kunjungan:update` → hanya-baca. Pasien demo (id
+// non-UUID) → simpan disimulasikan lokal, SEP tidak bisa diterbitkan.
+// Sesudah simpan / SEP terbit → `onSaved(patch)` memperbarui data kunjungan di KunjunganTabs.
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { MotionConfig } from "framer-motion";
-import {
-  ArrowRight, BadgeCheck, Ban, Check, CircleDashed, CreditCard, FileCheck, Hash, Loader2, Search, Undo2,
-} from "lucide-react";
-import { cn } from "@/lib/ui/utils";
-import type { KunjunganRecord, PatientMaster } from "@/lib/data";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, Check, FileCheck, Lock, Printer, ShieldCheck, TriangleAlert, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { SepPrintModal } from "@/components/registration/patient/modals/daftar-kunjungan/SepCetak";
+import { useSession } from "@/contexts/SessionContext";
+import type { KunjunganRecord, PatientMaster } from "@/lib/data";
 import { changePenjamin, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import { dtoDetailToKunjunganRecord } from "../../patient/kunjunganRiwayatApi";
 import type { KunjunganTabId } from "../KunjunganTabs";
-import { UbahPenjaminSepModal } from "./sep/UbahPenjaminSepModal";
 import type { BpjsData } from "./sep/sepTypes";
+import { Bagian, Catatan } from "./kecelakaan/kecelakaanShared";
+import { KonfirmasiRujukan, type PermintaanKonfirmasi } from "./rujukan/KonfirmasiRujukan";
 import {
-  NONBPJS_TIPE, groupDigits, isFullNoKartu, optOf, savedLabel, typeOf, type PenjaminType,
+  NAKER_NAMA, NONBPJS_TIPE, groupDigits, isFullNoKartu, optOf, savedLabel, typeOf, type PenjaminType,
 } from "./penjamin/penjaminConfig";
-import { Callout, DetailChip, StepTitle } from "./penjamin/penjaminUi";
-import { PenjaminCompare, type CompareSide } from "./penjamin/PenjaminCompare";
-import { PenjaminTypePicker } from "./penjamin/PenjaminTypePicker";
-import { BpjsKepesertaanPanel } from "./penjamin/BpjsKepesertaanPanel";
-import { AsuransiPanel, NakerPanel, UmumPanel } from "./penjamin/NonBpjsPanels";
+import { PilihJenisPenjamin } from "./penjamin/PilihJenisPenjamin";
+import { CekKepesertaan } from "./penjamin/CekKepesertaan";
+import { IsianAsuransi, IsianNaker, IsianUmum } from "./penjamin/IsianNonBpjs";
+import { Rincian, RingkasanPenjamin, type SisiPenjamin } from "./penjamin/RingkasanPenjamin";
+import { TerbitSepDialog } from "./penjamin/terbitSep/TerbitSepDialog";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NAKER_NAMA = "BPJS Ketenagakerjaan";
 
 /** Field kunjungan yang berubah sesudah penjamin disimpan / SEP terbit. */
 export type PenjaminPatch = Pick<KunjunganRecord, "penjamin" | "noPenjamin" | "noSEP">;
 
-const STEP2: Record<PenjaminType, { title: string; desc: string }> = {
-  "bpjs-jkn": { title: "Cek kepesertaan JKN", desc: "Verifikasi status peserta sebelum SEP diterbitkan." },
-  umum: { title: "Konfirmasi tarif umum", desc: "Pasien membayar sendiri sesuai tarif umum RS." },
-  "bpjs-naker": { title: "Data BPJS Ketenagakerjaan", desc: "Penjamin untuk kecelakaan kerja / penyakit akibat kerja." },
-  asuransi: { title: "Data asuransi", desc: "Asuransi swasta atau jaminan perusahaan." },
+const RINCIAN: Record<PenjaminType, { judul: string; ket: string }> = {
+  "bpjs-jkn": { judul: "Kepesertaan JKN", ket: "Verifikasi status peserta sebelum SEP diterbitkan." },
+  umum: { judul: "Tarif umum", ket: "Pasien membayar sendiri sesuai tarif umum RS." },
+  "bpjs-naker": { judul: "BPJS Ketenagakerjaan", ket: "Penjamin kecelakaan kerja / penyakit akibat kerja." },
+  asuransi: { judul: "Data asuransi", ket: "Asuransi swasta atau jaminan perusahaan." },
 };
 
-const PRIMARY = "h-10 min-w-40 flex-1 rounded-xl px-5 font-semibold text-white sm:flex-none";
+const pesanGalat = (err: unknown) =>
+  err instanceof ApiError ? err.message : "Gagal menyimpan. Periksa koneksi lalu coba lagi.";
 
 export function PenjaminForm({
   kunjungan, patient, onSaved, onNavigate,
@@ -59,339 +62,429 @@ export function PenjaminForm({
   /** Pindah tab (Update SEP / Data Kecelakaan). */
   onNavigate?: (tab: KunjunganTabId) => void;
 }) {
-  const currentType = useMemo(() => typeOf(kunjungan.penjamin), [kunjungan.penjamin]);
-  const isDbKunjungan = UUID_RE.test(kunjungan.id);
-  const locked = kunjungan.status === "Dibatalkan";
-  const formId = useId();
-  const step2Id = useId();
+  const id = useId();
+  const formId = `${id}-form`;
+  const { can, loading: sesiMemuat } = useSession();
+  const currentType = typeOf(kunjungan.penjamin);
+  const isDb = UUID_RE.test(kunjungan.id);
+  const terkunci =
+    kunjungan.status === "Dibatalkan" ? "Kunjungan dibatalkan — penjamin tidak dapat diubah."
+    : !sesiMemuat && !can("registration.kunjungan", "update") ? "Akun Anda tidak berwenang mengubah penjamin kunjungan — hanya dapat melihat."
+    : null;
 
   // No. Kartu BPJS PENUH (un-mask) dari jaminan pasien tersimpan → isi awal pencarian kepesertaan.
-  const [prefilledNoKartu, setPrefilledNoKartu] = useState<string | undefined>(undefined);
+  const [noKartuDb, setNoKartuDb] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!UUID_RE.test(patient.id)) return;
     const ac = new AbortController();
     getPatientNoKartu(patient.id, ac.signal)
-      .then(({ noKartu }) => { if (noKartu) setPrefilledNoKartu(noKartu); })
-      .catch(() => { /* fallback ke nomor kunjungan/masked */ });
+      .then(({ noKartu }) => { if (noKartu) setNoKartuDb(noKartu); })
+      .catch(() => { /* cadangan: nomor kunjungan / termasker */ });
     return () => ac.abort();
   }, [patient.id]);
-  const savedNoKartu = kunjungan.noPenjamin || prefilledNoKartu || patient.penjamin.nomor || "";
+  const savedNoKartu = kunjungan.noPenjamin || noKartuDb || patient.penjamin.nomor || "";
 
   // Isian non-BPJS: isi awal dari jaminan tersimpan pasien (bila tipenya Asuransi).
-  const savedAsuransi = patient.penjamin.tipe === "Asuransi" ? patient.penjamin : null;
-  const savedIsNaker = !!savedAsuransi && /ketenagakerjaan|naker/i.test(savedAsuransi.nama);
+  const [awal, setAwal] = useState(() => {
+    const a = patient.penjamin.tipe === "Asuransi" ? patient.penjamin : null;
+    const naker = !!a && /ketenagakerjaan|naker/i.test(a.nama);
+    return {
+      nama: a && !naker ? a.nama : "",
+      polis: a && !naker ? (a.noPolis ?? "") : "",
+      kpj: naker ? (a?.noPolis ?? "") : "",
+    };
+  });
 
   const [selected, setSelected] = useState<PenjaminType>(currentType);
-  const [bpjsResult, setBpjsResult] = useState<BpjsData | null>(null);
+  const [peserta, setPeserta] = useState<BpjsData | null>(null);
+  const [pesanCek, setPesanCek] = useState<string | null>(null);
   const [sepOpen, setSepOpen] = useState(false);
-  const [nudge, setNudge] = useState(false);
-  const [asuransiNama, setAsuransiNama] = useState(savedAsuransi && !savedIsNaker ? savedAsuransi.nama : "");
-  const [polis, setPolis] = useState(savedAsuransi && !savedIsNaker ? (savedAsuransi.noPolis ?? "") : "");
-  const [kpj, setKpj] = useState(savedIsNaker ? (savedAsuransi?.noPolis ?? "") : "");
-  const [namaError, setNamaError] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [asuransiNama, setAsuransiNama] = useState(awal.nama);
+  const [polis, setPolis] = useState(awal.polis);
+  const [kpj, setKpj] = useState(awal.kpj);
+  const [coba, setCoba] = useState(false);
+  const [minta, setMinta] = useState<PermintaanKonfirmasi | null>(null);
+  const [hasil, setHasil] = useState<KunjunganDTO | null>(null);
+  const [cetak, setCetak] = useState(false);
 
-  const searchRef = useRef<HTMLInputElement>(null);
+  const cariRef = useRef<HTMLInputElement>(null);
   const namaRef = useRef<HTMLInputElement>(null);
-  const issuedRef = useRef<KunjunganDTO | null>(null);
-  const savedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
 
   const isBpjs = selected === "bpjs-jkn";
   const changed = selected !== currentType;
-  const saving = saveState === "saving";
+  const galatNama = coba && selected === "asuransi" && !asuransiNama.trim() ? "Isi nama asuransi sebelum menyimpan." : undefined;
+  const dataBerubah =
+    (selected === "asuransi" && (asuransiNama.trim() !== awal.nama || polis.trim() !== awal.polis)) ||
+    (selected === "bpjs-naker" && kpj.trim() !== awal.kpj);
+  const berubah = changed || dataBerubah;
 
-  const choose = (t: PenjaminType) => {
+  const pilih = (t: PenjaminType) => {
     setSelected(t);
-    setNudge(false);
-    setNamaError(null);
-    if (saveState === "saved") setSaveState("idle");
+    setPesanCek(null);
+    setCoba(false);
   };
 
-  const applyPatch = (patch: PenjaminPatch) => {
+  const kembalikan = () => {
+    pilih(currentType);
+    setAsuransiNama(awal.nama);
+    setPolis(awal.polis);
+    setKpj(awal.kpj);
+  };
+
+  const terapkan = (patch: PenjaminPatch) => {
     if (onSaved) onSaved(patch);
     else window.location.reload();
   };
 
-  const flashSaved = () => {
-    setSaveState("saved");
-    window.clearTimeout(savedTimer.current);
-    savedTimer.current = window.setTimeout(() => setSaveState("idle"), 2400);
-  };
-
-  // ── Simpan non-BPJS ──
-  const save = async (e: FormEvent<HTMLFormElement>) => {
+  // ── Simpan non-BPJS (lewat konfirmasi) ──
+  const ajukan = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (saving || locked || selected === "bpjs-jkn") return;
+    if (terkunci || isBpjs || !berubah) return;
     if (selected === "asuransi" && !asuransiNama.trim()) {
-      setNamaError("Isi nama asuransi sebelum menyimpan.");
+      setCoba(true);
       namaRef.current?.focus();
       return;
     }
     const t = selected;
     const nomor = t === "asuransi" ? polis.trim() : t === "bpjs-naker" ? kpj.trim() : "";
-    const patch: PenjaminPatch = { penjamin: savedLabel(t, asuransiNama), noPenjamin: nomor || undefined };
-    setSaveState("saving");
-
-    // Kunjungan demo (id non-UUID) → simulasi lokal, tanpa API.
-    if (!isDbKunjungan) {
-      await new Promise((r) => setTimeout(r, 600));
-      applyPatch(patch);
-      toast.success("Penjamin diperbarui", `${patch.penjamin} (demo — tidak disimpan ke server)`);
-      flashSaved();
-      return;
-    }
-    try {
-      await changePenjamin(kunjungan.id, {
-        penjaminTipe: NONBPJS_TIPE[t],
-        issueSep: false,
-        penjaminNama: t === "bpjs-naker" ? NAKER_NAMA : t === "asuransi" ? asuransiNama.trim() : undefined,
-        noPolis: nomor || undefined,
-      });
-      applyPatch(patch);
-      toast.success("Penjamin diperbarui", patch.penjamin);
-      flashSaved();
-    } catch (err) {
-      setSaveState("idle");
-      toast.error("Gagal ubah penjamin", err instanceof ApiError ? err.message : "Periksa koneksi lalu coba lagi.");
-    }
+    const label = savedLabel(t, asuransiNama);
+    const patch: PenjaminPatch = { penjamin: label, noPenjamin: nomor || undefined };
+    const dampak = [
+      changed && "Tagihan kunjungan ini memakai penjamin baru.",
+      t !== "umum" && "Nama & nomor disimpan sebagai jaminan utama pasien.",
+      changed && kunjungan.noSEP && `SEP ${kunjungan.noSEP} tidak dibatalkan otomatis — batalkan terpisah bila tidak dipakai.`,
+      !isDb && "Pasien demo — perubahan hanya di layar ini, tidak tersimpan ke server.",
+    ].filter(Boolean).join(" ");
+    setMinta({
+      judul: changed ? `Ganti penjamin ke ${optOf(t).label}?` : "Perbarui data penjamin?",
+      deskripsi: `Kunjungan ${kunjungan.noKunjungan} · ${patient.name}`,
+      baris: [
+        ["Saat ini", kunjungan.penjamin?.trim() || optOf(currentType).label],
+        ["Menjadi", label],
+        ...(nomor ? [[t === "bpjs-naker" ? "No. KPJ" : "No. polis", nomor] as const] : []),
+      ],
+      dampak,
+      nada: changed ? "amber" : "emerald",
+      labelAksi: "Simpan penjamin",
+      ikonAksi: Check,
+      jalankan: async () => {
+        if (!isDb) {
+          await new Promise((r) => setTimeout(r, 400));
+          return;
+        }
+        try {
+          await changePenjamin(kunjungan.id, {
+            penjaminTipe: NONBPJS_TIPE[t],
+            issueSep: false,
+            penjaminNama: t === "bpjs-naker" ? NAKER_NAMA : t === "asuransi" ? asuransiNama.trim() : undefined,
+            noPolis: nomor || undefined,
+          });
+        } catch (err) {
+          throw new Error(pesanGalat(err));
+        }
+      },
+      sesudah: () => {
+        toast.success("Penjamin diperbarui", isDb ? label : `${label} (demo — tidak disimpan)`);
+        setAwal({ nama: asuransiNama.trim(), polis: polis.trim(), kpj: kpj.trim() });
+        setCoba(false);
+        terapkan(patch);
+      },
+    });
   };
 
-  // ── BPJS: buka modal SEP (atau arahkan ke cek kepesertaan dulu) ──
-  const openSep = () => {
-    if (!bpjsResult) {
-      setNudge(true);
-      requestAnimationFrame(() => searchRef.current?.focus());
-      return;
-    }
-    setSepOpen(true);
+  // ── BPJS ──
+  const mintaCekDulu = () => {
+    setPesanCek("Cek kepesertaan dulu sebelum mengisi data SEP.");
+    requestAnimationFrame(() => cariRef.current?.focus());
   };
 
-  const closeSep = () => {
-    setSepOpen(false);
-    const dto = issuedRef.current;
-    issuedRef.current = null;
-    if (!dto) return;
+  const bukaSep = () => (peserta ? setSepOpen(true) : mintaCekDulu());
+
+  const simpanTanpaSep = () => {
+    if (!peserta) return mintaCekDulu();
+    const tipe = peserta.jenis === "PBI" ? "BPJS_PBI" : "BPJS_Non_PBI";
+    setMinta({
+      judul: "Ganti ke BPJS tanpa menerbitkan SEP?",
+      deskripsi: `Kunjungan ${kunjungan.noKunjungan} · ${patient.name}`,
+      baris: [
+        ["Saat ini", kunjungan.penjamin?.trim() || optOf(currentType).label],
+        ["Menjadi", `BPJS ${peserta.jenis}`],
+        ["No. kartu", <span key="k" className="tabular-nums">{groupDigits(peserta.noKartu)}</span>],
+      ],
+      dampak: kunjungan.noSEP
+        ? `SEP ${kunjungan.noSEP} tetap dipakai. Kartu ini menjadi jaminan utama pasien.`
+        : "SEP belum terbit — terbitkan nanti dari tab ini. Kartu ini menjadi jaminan utama pasien.",
+      nada: "amber",
+      labelAksi: "Simpan tanpa SEP",
+      ikonAksi: Check,
+      jalankan: async () => {
+        try {
+          const { kunjungan: dto } = await changePenjamin(kunjungan.id, { penjaminTipe: tipe, issueSep: false, noKartu: peserta.noKartu });
+          const r = dtoDetailToKunjunganRecord(dto);
+          terapkan({ penjamin: r.penjamin, noPenjamin: r.noPenjamin, noSEP: r.noSEP });
+        } catch (err) {
+          throw new Error(pesanGalat(err));
+        }
+      },
+      sesudah: () => toast.success("Penjamin diperbarui", `BPJS ${peserta.jenis} — SEP belum diterbitkan`),
+    });
+  };
+
+  const sepTerbit = (dto: KunjunganDTO) => {
+    setHasil(dto);
+    setPeserta(null);
     const r = dtoDetailToKunjunganRecord(dto);
-    setBpjsResult(null);
-    applyPatch({ penjamin: r.penjamin, noPenjamin: r.noPenjamin, noSEP: r.noSEP });
+    terapkan({ penjamin: r.penjamin, noPenjamin: r.noPenjamin, noSEP: r.noSEP });
   };
 
   // ── Ringkasan ──
-  const current: CompareSide = {
+  const current: SisiPenjamin = {
     type: currentType,
     label: kunjungan.penjamin?.trim() || optOf(currentType).label,
-    details: (
+    rincian: (
       <>
         {currentType === "bpjs-jkn" && savedNoKartu && (
-          <DetailChip icon={CreditCard} mono>{isFullNoKartu(savedNoKartu) ? groupDigits(savedNoKartu) : savedNoKartu}</DetailChip>
+          <Rincian>{isFullNoKartu(savedNoKartu) ? groupDigits(savedNoKartu) : savedNoKartu}</Rincian>
         )}
-        {kunjungan.noSEP ? (
-          <DetailChip icon={FileCheck} tone="ok" mono>SEP {kunjungan.noSEP}</DetailChip>
-        ) : currentType === "bpjs-jkn" ? (
-          <DetailChip icon={CircleDashed} tone="muted">Belum ada SEP</DetailChip>
-        ) : null}
+        {kunjungan.noSEP ? <Rincian nada="emerald">SEP {kunjungan.noSEP}</Rincian>
+          : currentType === "bpjs-jkn" ? <Rincian>Belum ada SEP</Rincian> : null}
       </>
     ),
   };
 
-  const next: CompareSide | null = !changed ? null : {
+  const next: SisiPenjamin | null = !berubah ? null : {
     type: selected,
     label:
-      selected === "bpjs-jkn" ? (bpjsResult ? `BPJS ${bpjsResult.jenis}` : "BPJS / JKN")
-      : selected === "asuransi" ? (asuransiNama.trim() || "Asuransi Lainnya")
+      selected === "bpjs-jkn" ? (peserta ? `BPJS ${peserta.jenis}` : "BPJS / JKN")
+      : selected === "asuransi" ? (asuransiNama.trim() ? `Asuransi · ${asuransiNama.trim()}` : "Asuransi lain")
       : optOf(selected).label,
-    details:
+    rincian:
       selected === "bpjs-jkn" ? (
-        bpjsResult ? (
+        peserta ? (
           <>
-            <DetailChip icon={BadgeCheck} tone="ok">Peserta {bpjsResult.status.toLowerCase()} · {bpjsResult.kelas}</DetailChip>
-            <DetailChip icon={CreditCard} mono>{groupDigits(bpjsResult.noKartu)}</DetailChip>
+            <Rincian nada="emerald">Peserta {peserta.status.toLowerCase()} · {peserta.kelas}</Rincian>
+            <Rincian>{groupDigits(peserta.noKartu)}</Rincian>
           </>
-        ) : (
-          <DetailChip icon={Search} tone="muted">Menunggu cek kepesertaan</DetailChip>
-        )
+        ) : <Rincian>Menunggu cek kepesertaan</Rincian>
       ) : selected === "umum" ? (
-        <DetailChip>Tarif umum · bayar di Kasir</DetailChip>
+        <Rincian>Tarif umum · bayar di Kasir</Rincian>
       ) : selected === "bpjs-naker" ? (
-        kpj.trim() ? <DetailChip icon={Hash} mono>KPJ {kpj.trim()}</DetailChip> : <DetailChip tone="muted">No. KPJ belum diisi</DetailChip>
+        kpj.trim() ? <Rincian>KPJ {kpj.trim()}</Rincian> : <Rincian>No. KPJ belum diisi</Rincian>
       ) : (
         <>
-          {!asuransiNama.trim() && <DetailChip tone="warn">Nama asuransi wajib diisi</DetailChip>}
-          {polis.trim() ? <DetailChip icon={Hash} mono>Polis {polis.trim()}</DetailChip> : <DetailChip tone="muted">No. polis belum diisi</DetailChip>}
+          {!asuransiNama.trim() && <Rincian nada="amber">Nama asuransi wajib diisi</Rincian>}
+          {polis.trim() ? <Rincian>Polis {polis.trim()}</Rincian> : <Rincian>No. polis belum diisi</Rincian>}
         </>
       ),
   };
 
-  // ── Teks bilah aksi ──
-  const fromLabel = current.label;
-  const summary = isBpjs
-    ? bpjsResult
-      ? <>Peserta <b className="font-semibold text-slate-900">{bpjsResult.nama}</b> terverifikasi — lanjutkan penerbitan SEP.</>
+  const dampak: string[] = [];
+  if (changed) dampak.push("Tagihan kunjungan ini memakai penjamin baru.");
+  if (isBpjs) {
+    dampak.push("Kartu peserta menjadi jaminan utama pasien.");
+    dampak.push(kunjungan.noSEP ? `SEP ${kunjungan.noSEP} digantikan bila SEP baru diterbitkan.` : "SEP diterbitkan lewat dialog Data SEP.");
+  } else if (selected === "umum") {
+    if (changed) dampak.push("Pembayaran memakai tarif umum di Kasir.");
+  } else if (berubah) {
+    dampak.push("Nama & nomor disimpan sebagai jaminan utama pasien.");
+  }
+  if (!isBpjs && changed && kunjungan.noSEP) dampak.push(`SEP ${kunjungan.noSEP} tidak dibatalkan otomatis.`);
+
+  // ── Bilah aksi ──
+  const status = isBpjs
+    ? peserta
+      ? { teks: `Peserta ${peserta.nama} terverifikasi — lanjutkan ke data SEP.`, nada: "emerald" as const }
       : changed
-        ? <><b className="font-semibold text-slate-900">{fromLabel}</b> → <b className="font-semibold text-slate-900">BPJS / JKN</b> · cek kepesertaan dulu.</>
-        : <>Cek kepesertaan untuk menerbitkan SEP kunjungan ini.</>
-    : saveState === "saved"
-      ? <>Penjamin tersimpan.</>
-      : changed
-        ? <>Perubahan: <b className="font-semibold text-slate-900">{fromLabel}</b> → <b className="font-semibold text-slate-900">{next?.label}</b></>
-        : <>Jenis sama — simpan untuk memperbarui data penjamin.</>;
-  const dot = saveState === "saved" || (isBpjs && bpjsResult) ? "bg-emerald-500" : changed ? "bg-amber-500" : "bg-slate-300";
+        ? { teks: `${current.label} → BPJS / JKN · cek kepesertaan dulu.`, nada: "amber" as const }
+        : { teks: "Cek kepesertaan untuk menerbitkan SEP kunjungan ini.", nada: "slate" as const }
+    : berubah
+      ? { teks: `Perubahan: ${current.label} → ${next?.label}`, nada: "amber" as const }
+      : { teks: "Belum ada perubahan.", nada: "slate" as const };
+  const titik = { emerald: "bg-emerald-500", amber: "bg-amber-500", slate: "bg-slate-300" }[status.nada];
 
   const opt = optOf(selected);
-  const OptIcon = opt.icon;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="flex w-full flex-col gap-5">
-        {/* ── Judul ── */}
-        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900">Ubah Penjamin</h2>
-            <p className="mt-0.5 m-xs text-slate-500">
-              Ganti penjamin kunjungan <span className="font-mono font-medium text-slate-700">{kunjungan.noKunjungan}</span> — berlaku
-              untuk tagihan kunjungan ini.
-            </p>
-          </div>
-        </header>
+    <div data-accent="emerald" className="@container flex w-full flex-col gap-4 text-foreground">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-slate-900">Ubah Penjamin</h2>
+          <p className="text-xs text-muted-foreground">
+            Ganti penjamin kunjungan <span className="font-medium text-slate-700 tabular-nums">{kunjungan.noKunjungan}</span> —
+            berlaku untuk tagihan kunjungan ini.
+          </p>
+        </div>
+      </header>
 
-        {locked && (
-          <Callout tone="danger" icon={Ban} title="Kunjungan dibatalkan">
-            Penjamin kunjungan yang sudah dibatalkan tidak dapat diubah.
-          </Callout>
-        )}
+      {terkunci && <Catatan nada="amber" ikon={Lock}>{terkunci}</Catatan>}
 
-        <PenjaminCompare current={current} next={next} />
-
-        <PenjaminTypePicker value={selected} current={currentType} onChange={choose} disabled={locked || saving} />
-
-        {/* ── Langkah 2 ── */}
-        <section aria-labelledby={step2Id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <h3 id={step2Id} className="min-w-0">
-              <StepTitle n={2} title={STEP2[selected].title} desc={STEP2[selected].desc} done={isBpjs && !!bpjsResult} />
-            </h3>
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 m-tiny font-semibold", opt.accent.tile)}>
-              <OptIcon className="size-3.5" aria-hidden="true" />
-              {opt.label}
-            </span>
-          </div>
-
-          {isBpjs && kunjungan.noSEP && (
-            <Callout
-              tone="warning"
-              title={`Kunjungan ini sudah punya SEP ${kunjungan.noSEP}`}
-              className="mb-4"
-              action={onNavigate && (
-                <Button type="button" variant="outline" size="sm" onClick={() => onNavigate("update-sep")} className="border-amber-300 bg-white text-amber-900 hover:bg-amber-100">
-                  Buka Update SEP
-                  <ArrowRight aria-hidden="true" />
+      {hasil && (
+        hasil.sepError ? (
+          <Catatan
+            nada="amber"
+            ikon={TriangleAlert}
+            judul="Penjamin diganti ke BPJS — SEP belum terbit"
+            aksi={
+              <Button type="button" variant="ghost" size="xs" onClick={() => setHasil(null)} className={cn(SENTUH, "shrink-0")}>
+                <X aria-hidden="true" />
+                <span className="sr-only">Tutup pemberitahuan</span>
+              </Button>
+            }
+          >
+            BPJS {hasil.sepError.code}: {hasil.sepError.message}. Perbaiki datanya lalu terbitkan lagi dari tab ini.
+          </Catatan>
+        ) : hasil.sep?.noSep ? (
+          <Catatan
+            nada="emerald"
+            ikon={FileCheck}
+            judul={`SEP ${hasil.sep.noSep} terbit`}
+            aksi={
+              <div className="flex shrink-0 flex-wrap items-center gap-1">
+                <Button type="button" variant="outline" size="xs" onClick={() => setCetak(true)} className={cn(SENTUH, "bg-white")}>
+                  <Printer aria-hidden="true" />
+                  Cetak SEP
                 </Button>
+                <Button type="button" variant="ghost" size="xs" onClick={() => setHasil(null)} className={SENTUH}>
+                  <X aria-hidden="true" />
+                  <span className="sr-only">Tutup pemberitahuan</span>
+                </Button>
+              </div>
+            }
+          >
+            Penjamin kunjungan kini BPJS dan SEP tersimpan. Koreksi data SEP berikutnya lewat tab Update SEP.
+          </Catatan>
+        ) : null
+      )}
+
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_18rem] @6xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <fieldset disabled={!!terkunci} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <legend className="sr-only">Penjamin kunjungan</legend>
+
+            <Bagian id={`${id}-jenis`} ikon={ShieldCheck} judul="Jenis penjamin" ket="Jenis yang dipilih menentukan data yang perlu dilengkapi." nada="emerald">
+              <PilihJenisPenjamin idLabel={`${id}-jenis`} value={selected} current={currentType} onChange={pilih} disabled={!!terkunci} />
+            </Bagian>
+
+            <Bagian id={`${id}-rincian`} ikon={opt.icon} judul={RINCIAN[selected].judul} ket={RINCIAN[selected].ket}>
+              {isBpjs && kunjungan.noSEP && (
+                <Catatan
+                  nada="amber"
+                  judul={`Kunjungan ini sudah punya SEP ${kunjungan.noSEP}`}
+                  aksi={onNavigate && (
+                    <Button type="button" variant="outline" size="xs" onClick={() => onNavigate("update-sep")} className={cn(SENTUH, "shrink-0 bg-white")}>
+                      Update SEP
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
+                  )}
+                >
+                  Menerbitkan SEP baru menggantikan SEP tersebut. Hanya ingin mengoreksi data SEP? Gunakan Update SEP.
+                </Catatan>
               )}
-            >
-              Menerbitkan SEP baru akan menggantikan SEP tersebut. Hanya ingin mengoreksi data SEP? Gunakan Update SEP.
-            </Callout>
-          )}
-          {!isBpjs && changed && kunjungan.noSEP && (
-            <Callout tone="warning" title={`SEP ${kunjungan.noSEP} tidak dibatalkan otomatis`} className="mb-4">
-              Mengganti penjamin tidak membatalkan SEP. Batalkan SEP secara terpisah bila tidak dipakai lagi.
-            </Callout>
-          )}
+              {isBpjs && !isDb && (
+                <Catatan nada="slate">Pasien demo — kepesertaan bisa dicoba, tetapi SEP tidak dapat diterbitkan ke server.</Catatan>
+              )}
+              {!isBpjs && changed && kunjungan.noSEP && (
+                <Catatan nada="amber" judul={`SEP ${kunjungan.noSEP} tidak dibatalkan otomatis`}>
+                  Mengganti penjamin tidak membatalkan SEP. Batalkan SEP secara terpisah bila tidak dipakai lagi.
+                </Catatan>
+              )}
 
-          <div hidden={!isBpjs} className="motion-safe:animate-[fade-in_0.2s_ease_backwards]">
-            <BpjsKepesertaanPanel
-              // Remount saat No. Kartu penuh dari DB tiba (async) → field pencarian terisi nomor tersimpan.
-              key={prefilledNoKartu ? "prefilled" : "default"}
-              defaultNoKartu={prefilledNoKartu || kunjungan.noPenjamin || patient.penjamin.nomor || ""}
-              patientName={patient.name}
-              savedNoKartu={savedNoKartu}
-              result={bpjsResult}
-              onResult={setBpjsResult}
-              inputRef={searchRef}
-              nudge={nudge}
-              onNudgeClear={() => setNudge(false)}
-              disabled={locked}
-            />
-          </div>
+              <div hidden={!isBpjs}>
+                <CekKepesertaan
+                  // Remount saat No. Kartu penuh dari DB tiba (async) → isian pencarian terisi nomor tersimpan.
+                  key={noKartuDb ? "db" : "awal"}
+                  defaultNoKartu={noKartuDb || kunjungan.noPenjamin || patient.penjamin.nomor || ""}
+                  patientName={patient.name}
+                  savedNoKartu={savedNoKartu}
+                  result={peserta}
+                  onResult={setPeserta}
+                  inputRef={cariRef}
+                  pesanLuar={pesanCek}
+                  onPesanLuarClear={() => setPesanCek(null)}
+                  disabled={!!terkunci}
+                />
+              </div>
 
-          <form id={formId} hidden={isBpjs} noValidate onSubmit={save} aria-labelledby={step2Id}>
-            <div hidden={selected !== "umum"} className="motion-safe:animate-[fade-in_0.2s_ease_backwards]">
-              <UmumPanel />
-            </div>
-            <div hidden={selected !== "bpjs-naker"} className="motion-safe:animate-[fade-in_0.2s_ease_backwards]">
-              <NakerPanel
-                kpj={kpj}
-                onKpj={setKpj}
-                onOpenKecelakaan={onNavigate && (() => onNavigate("kecelakaan"))}
-                disabled={locked || saving}
-              />
-            </div>
-            <div hidden={selected !== "asuransi"} className="motion-safe:animate-[fade-in_0.2s_ease_backwards]">
-              <AsuransiPanel
-                nama={asuransiNama}
-                onNama={(v) => { setAsuransiNama(v); if (namaError) setNamaError(null); }}
-                polis={polis}
-                onPolis={setPolis}
-                error={namaError}
-                namaRef={namaRef}
-                disabled={locked || saving}
-              />
-            </div>
-          </form>
-        </section>
+              <form id={formId} hidden={isBpjs} noValidate onSubmit={ajukan} aria-labelledby={`${id}-rincian`}>
+                <div hidden={selected !== "umum"}>
+                  <IsianUmum />
+                </div>
+                <div hidden={selected !== "bpjs-naker"}>
+                  <IsianNaker id={`${id}-naker`} kpj={kpj} onKpj={setKpj} onBukaKecelakaan={onNavigate && (() => onNavigate("kecelakaan"))} />
+                </div>
+                <div hidden={selected !== "asuransi"}>
+                  <IsianAsuransi
+                    id={`${id}-asuransi`}
+                    nama={asuransiNama}
+                    onNama={setAsuransiNama}
+                    polis={polis}
+                    onPolis={setPolis}
+                    galat={galatNama}
+                    namaRef={namaRef}
+                  />
+                </div>
+              </form>
+            </Bagian>
+          </fieldset>
 
-        {/* ── Bilah aksi lengket ── */}
-        {!locked && (
-          <div className="sticky bottom-3 z-10 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-lg shadow-slate-900/10 backdrop-blur supports-backdrop-filter:bg-white/80 sm:pl-4">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="flex min-w-0 items-start gap-2 px-1 m-xs leading-snug text-slate-600 sm:items-center sm:px-0">
-                <span aria-hidden="true" className={cn("mt-1 size-2 shrink-0 rounded-full transition-colors sm:mt-0", dot)} />
-                <span className="min-w-0">{summary}</span>
+          {!terkunci && (
+            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-white/95 px-3 py-2.5 shadow-md ring-1 ring-slate-200 backdrop-blur supports-backdrop-filter:bg-white/80">
+              <p role="status" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+                <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", titik)} />
+                <span className={cn("min-w-0", status.nada === "amber" ? "font-medium text-amber-900" : status.nada === "emerald" ? "text-emerald-900" : "text-muted-foreground")}>
+                  {status.teks}
+                </span>
               </p>
-              <div className="flex items-center gap-2 sm:shrink-0">
-                {changed && (
-                  <Button type="button" variant="ghost" onClick={() => choose(currentType)} disabled={saving} className="h-10 rounded-xl text-slate-700">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {berubah && (
+                  <Button type="button" variant="ghost" size="xs" onClick={kembalikan} className={SENTUH}>
                     <Undo2 aria-hidden="true" />
                     Kembalikan
                   </Button>
                 )}
                 {isBpjs ? (
-                  <Button type="button" onClick={openSep} className={cn(PRIMARY, "bg-sky-600 hover:bg-sky-700 focus-visible:ring-sky-500/40")}>
-                    <FileCheck aria-hidden="true" />
-                    Terbitkan SEP
-                  </Button>
-                ) : (
-                  <Button
-                    type="submit"
-                    form={formId}
-                    disabled={saving}
-                    className={cn(
-                      PRIMARY,
-                      saveState === "saved"
-                        ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500/40"
-                        : "bg-sky-600 hover:bg-sky-700 focus-visible:ring-sky-500/40",
+                  <>
+                    {peserta && isDb && (
+                      <Button type="button" variant="outline" size="xs" onClick={simpanTanpaSep} className={SENTUH}>
+                        Simpan tanpa SEP
+                      </Button>
                     )}
-                  >
-                    {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
-                    {saving ? "Menyimpan…" : saveState === "saved" ? "Tersimpan" : "Simpan penjamin"}
+                    <Button type="button" size="xs" onClick={bukaSep} disabled={!isDb} className={SENTUH}>
+                      <FileCheck aria-hidden="true" />
+                      {peserta ? "Isi data SEP" : "Terbitkan SEP"}
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="submit" form={formId} size="xs" disabled={!berubah} className={SENTUH}>
+                    <Check aria-hidden="true" />
+                    Simpan penjamin
                   </Button>
                 )}
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* ── Modal penerbitan SEP ── */}
-        {sepOpen && bpjsResult && (
-          <UbahPenjaminSepModal
-            patient={patient}
-            kunjungan={kunjungan}
-            bpjsData={bpjsResult}
-            onIssued={(dto) => { issuedRef.current = dto; }}
-            onClose={closeSep}
-          />
-        )}
+        <aside aria-label="Ringkasan penjamin" className="flex min-w-0 flex-col gap-4">
+          <RingkasanPenjamin current={current} next={next} dampak={dampak} />
+        </aside>
       </div>
-    </MotionConfig>
+
+      <KonfirmasiRujukan permintaan={minta} onTutup={() => setMinta(null)} />
+
+      {peserta && isDb && (
+        <TerbitSepDialog
+          key={peserta.noKartu}
+          open={sepOpen}
+          onOpenChange={setSepOpen}
+          patient={patient}
+          kunjungan={kunjungan}
+          peserta={peserta}
+          onTerbit={sepTerbit}
+        />
+      )}
+
+      {cetak && hasil && <SepPrintModal kunjungan={hasil} onClose={() => setCetak(false)} />}
+    </div>
   );
 }

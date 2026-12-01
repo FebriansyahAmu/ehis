@@ -29,7 +29,7 @@ function Diubah({ ya }: { ya: boolean }) {
   return ya ? <BadgeNada tone="amber" titik>Diubah</BadgeNada> : null;
 }
 
-function BarisSakelar({
+export function BarisSakelar({
   id, label, ket, checked, onChange,
 }: {
   id: string;

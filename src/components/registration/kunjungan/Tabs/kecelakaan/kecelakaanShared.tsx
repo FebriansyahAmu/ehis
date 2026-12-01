@@ -114,7 +114,7 @@ export interface Pintasan {
  * tak sah → pesan galat + nilai dikosongkan. Pintasan mengisi nilai langsung.
  */
 export function InputDiketik({
-  id, label, value, onChange, urai, keTeks, placeholder, contoh, pratinjau, pintasan = [], lebar = "sm:w-36",
+  id, label, value, onChange, urai, keTeks, placeholder, contoh, pratinjau, pintasan = [], lebar = "sm:w-36", wajib = false, galatLuar,
 }: {
   id: string;
   label: string;
@@ -129,6 +129,10 @@ export function InputDiketik({
   pratinjau?: (v: string) => string;
   pintasan?: Pintasan[];
   lebar?: string;
+  /** Tanda wajib (bintang) di label. */
+  wajib?: boolean;
+  /** Galat validasi dari induk (mis. "Isi tanggal rujukan.") — ditautkan ke isian. */
+  galatLuar?: string;
 }) {
   const [teks, setTeks] = useState(() => keTeks(value));
   const [lalu, setLalu] = useState(value);
@@ -162,10 +166,15 @@ export function InputDiketik({
   const idHint = `${id}-hint`;
   const idGalat = `${id}-galat`;
   const sah = value && pratinjau ? pratinjau(value) : null;
+  // Galat urai (format salah) didahulukan; galat induk (mis. wajib) tampil bila format sudah benar.
+  const pesan = galat ?? galatLuar ?? null;
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-[11px] font-medium text-slate-600">{label}</label>
+      <label htmlFor={id} className="text-[11px] font-medium text-slate-600">
+        {label}
+        {wajib && <span aria-hidden="true" className="ml-0.5 text-rose-600">*</span>}
+      </label>
       <div className="flex flex-wrap items-center gap-1.5">
         <Input
           id={id}
@@ -177,8 +186,9 @@ export function InputDiketik({
           value={teks}
           placeholder={placeholder}
           maxLength={10}
-          aria-invalid={galat ? true : undefined}
-          aria-describedby={gabung(idHint, galat && idGalat)}
+          aria-invalid={pesan ? true : undefined}
+          aria-required={wajib || undefined}
+          aria-describedby={gabung(idHint, pesan && idGalat)}
           onChange={(e) => {
             setTeks(e.target.value);
             if (galat) setGalat(null);
@@ -208,8 +218,8 @@ export function InputDiketik({
       <p id={idHint} className={cn("text-[11px] tabular-nums", sah ? "font-medium text-emerald-800" : "text-muted-foreground")}>
         {sah ?? contoh}
       </p>
-      {galat && (
-        <p id={idGalat} className="text-[11px] text-rose-700">{galat}</p>
+      {pesan && (
+        <p id={idGalat} className="text-[11px] text-rose-700">{pesan}</p>
       )}
     </div>
   );
