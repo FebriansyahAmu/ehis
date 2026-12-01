@@ -18,6 +18,7 @@ import { FhirShell, KpiCard, SectionCard, Pill, Button, EmptyState, SkeletonRows
 import { ALL_META, GROUPS, metaOf, groupTone } from "./resourceCatalog";
 import { IdChip, ResourceDrawer } from "./resourceUi";
 import { fmtDateTime, fmtRelative } from "./resourceTime";
+import { SendLogPanel } from "../log/SendLogPanel";
 import { Button as UiButton } from "@/components/ui/button";
 
 const PAGE_SIZE = 24;
@@ -108,8 +109,7 @@ export default function FhirResources() {
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-800">{m.label}</p>
-                      <p className="truncate font-mono text-[10.5px] text-slate-400">{m.type}</p>
+                      <p className="truncate font-mono text-sm font-bold text-slate-800">{m.label}</p>
                       <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">{m.desc}</p>
                     </div>
                     <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
@@ -270,6 +270,9 @@ export function ResourceDetailDrawer({ id, onClose }: { id: string | null; onClo
         { label: "Sinkron terakhir", value: fmtDateTime(d.lastSyncAt) },
         { label: "Hash payload", value: d.hash ? <code className="font-mono text-[11px]">{d.hash.slice(0, 16)}…</code> : "— (belum diselaraskan)" },
       ] : []}
+      logPanel={d ? (
+        <SendLogPanel key={d.id} target={{ localType: d.localType, localId: d.localId, kunjunganId: d.kunjunganId }} />
+      ) : null}
       footer={d?.kunjunganId ? (
         <UiButton asChild size="sm" className="text-xs font-semibold">
           <Link href={`/ehis-fhir/kunjungan/${d.kunjunganId}`}>

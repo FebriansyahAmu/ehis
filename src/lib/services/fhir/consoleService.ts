@@ -13,7 +13,9 @@ import * as encounterSrc from "@/lib/dal/fhir/encounterSourceDal";
 import type { Actor } from "@/lib/auth/actor";
 import { auditActorOf } from "./audit";
 import { previewEncounter } from "./encounterSyncService";
+import { pendingDependencies } from "./encounterItemService";
 import { previewMaster } from "./onboardingService";
+import { identityView } from "./prerequisiteService";
 import type {
   EncounterDetailDTO, EncounterPageDTO, PayloadStatus, ResourceDetailDTO, ResourcePageDTO,
   ResourceRowDTO, ResourceSummaryDTO,
@@ -52,10 +54,9 @@ export async function getResource(id: string, actor: Actor): Promise<ResourceDet
 
 async function payloadOf(row: MapRow, actor: Actor): Promise<Pick<ResourceDetailDTO, "payload" | "payloadStatus" | "payloadNote">> {
   if (row.localType === "Patient" || row.localType === "Practitioner") {
-    return {
-      payload: null, payloadStatus: null,
-      payloadNote: "Resolve-only — RS tidak mengirim resource ini; IHS id diambil dari SatuSehat berdasarkan NIK.",
-    };
+    // Resolve-only: tidak dikirim. Payload = representasi profil SATUSEHAT dari data lokal (NIK dimasker).
+    const v = await identityView(row.localType, row.localId, row.ihsId);
+    return { payload: v.resource, payloadStatus: null, payloadNote: v.note };
   }
   if (row.localType === "Organization" || row.localType === "Location") {
     const r = await previewMaster(row.localType, row.localId);
@@ -81,11 +82,13 @@ async function payloadOf(row: MapRow, actor: Actor): Promise<Pick<ResourceDetail
 async function toRows(rows: MapRow[]): Promise<ResourceRowDTO[]> {
   const byType = new Map<string, string[]>();
   for (const r of rows) if (!r.kunjunganId) byType.set(r.localType, [...(byType.get(r.localType) ?? []), r.localId]);
+  // Label per tipe + label kunjungan diambil PARALEL (sebelumnya berurutan: N+1 round-trip).
+  const [perType, kl] = await Promise.all([
+    Promise.all([...byType].map(async ([type, ids]) => [type, await consoleDal.labelsFor(type, ids)] as const)),
+    consoleDal.kunjunganLabels([...new Set(rows.flatMap((r) => (r.kunjunganId ? [r.kunjunganId] : [])))]),
+  ]);
   const labels = new Map<string, { label: string; sub?: string }>();
-  for (const [type, ids] of byType) {
-    for (const [id, l] of await consoleDal.labelsFor(type, ids)) labels.set(`${type}|${id}`, l);
-  }
-  const kl = await consoleDal.kunjunganLabels([...new Set(rows.flatMap((r) => (r.kunjunganId ? [r.kunjunganId] : [])))]);
+  for (const [type, m] of perType) for (const [id, l] of m) labels.set(`${type}|${id}`, l);
 
   return rows.map((r) => {
     const k = r.kunjunganId ? kl.get(r.kunjunganId) : undefined;
@@ -143,6 +146,7 @@ export async function getEncounter(kunjunganId: string, actor: Actor): Promise<E
 
   return {
     mode: env,
+    syncMode: getSatuSehatConfig().syncMode,
     kunjungan: {
       id: k.id, noKunjungan: k.noKunjungan, unit: k.unit, status: k.status,
       waktuKunjungan: k.waktuKunjungan.toISOString(), dilayaniAt: iso(k.dilayaniAt), selesaiAt: iso(k.selesaiAt),
@@ -163,6 +167,7 @@ export async function getEncounter(kunjunganId: string, actor: Actor): Promise<E
     resources: plan.items.map((i) => ({
       localType: i.localType, localId: i.localId, resourceType: i.resourceType, status: i.status,
       ihsId: i.ihsId, versionId: i.versionId, lastSyncAt: iso(i.lastSyncAt), payload: i.resource,
+      dependsOn: pendingDependencies(i),
     })),
     orphans,
     jobs: jobs.map((j) => ({ ...j, createdAt: j.createdAt.toISOString(), updatedAt: j.updatedAt.toISOString() })),

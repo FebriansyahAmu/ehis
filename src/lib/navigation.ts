@@ -389,6 +389,13 @@ export const masterNav: readonly NavGroup[] = [
       { label: "Wilayah Kemendagri", href: "/ehis-master/wilayah", icon: MapPinned, perm: "master.konfigurasi" },
     ],
   },
+  {
+    label: "Keamanan & Audit",
+    items: [
+      // Log akses BACA rekam medis (PRD Kepatuhan E5 · FR-5.1). Unit RM / DPO / Admin.
+      { label: "Jejak Akses RM", href: "/ehis-master/jejak-akses", icon: History, perm: "audit.akses" },
+    ],
+  },
 ] as const;
 
 export const registrationNav: readonly NavGroup[] = [
@@ -580,7 +587,8 @@ export const fhirNav: readonly NavGroup[] = [
   {
     label: "Sinkronisasi",
     items: [
-      { label: "Onboarding", href: "/ehis-fhir/onboarding", icon: Building2, perm: "fhir.sync" },
+      // Playbook SATUSEHAT "Orientasi/Onboarding/Prerequisites" — 5 langkah (Autentikasi → Patient).
+      { label: "Prerequisites", href: "/ehis-fhir/onboarding", icon: Building2, perm: "fhir.sync" },
       { label: "Antrean Kirim", href: "/ehis-fhir/antrean", icon: ListChecks, perm: "fhir.sync" },
       { label: "Pasien & NIK", href: "/ehis-fhir/pasien", icon: UserCheck, perm: "fhir.sync" },
     ],

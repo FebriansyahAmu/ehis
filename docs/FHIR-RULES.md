@@ -112,6 +112,10 @@ Swap mock→real = ganti isi connector (`SATUSEHAT_MODE`) → **Route & FE tak b
   dan id mock palsu → selalu baca/tulis dengan env aktif. Kolom denormalisasi di tabel domain
   (`Pasien.idSatusehat`, `Dokter.ihsPractitionerId`) **hanya diisi id produksi**. Kunjungan/klinis: cek ResourceMap
   sebelum POST; sudah ada → **PUT by id** (upsert), belum → POST create lalu simpan `ihsId`.
+- **Encounter juga resolve-first (2026-11-21, FG-32):** belum ada di ResourceMap → `GET Encounter?identifier=
+  http://sys-ids.kemkes.go.id/encounter/{orgId}|{noKunjungan}` dulu (didukung Sandbox); ketemu → petakan lalu PUT.
+  Cari gagal → batalkan POST. Respons Bundle: `location` SatuSehat = URL **absolut** → baca via
+  `parseEntryResponse` (fhirShared), jangan `split("/")`.
 - Header `Idempotency-Key` (sudah didukung `route()`) untuk aksi kirim.
 - **Mengapa:** double-create Encounter/Condition = data ganda di SatuSehat + audit kacau.
 
@@ -156,12 +160,27 @@ Swap mock→real = ganti isi connector (`SATUSEHAT_MODE`) → **Route & FE tak b
 ## R14 — Jangan log payload sensitif
 
 - Jangan `console.log` request/response FHIR mentah berisi PII (nama/NIK/alamat/klinis). Audit pakai **hash**.
+- **Satu-satunya tempat isi request/response disimpan = log pengiriman** (`fhir.fhir_audit_payload`, 2026-11-21),
+  ditulis otomatis oleh `auditedFhirCall` — JANGAN menyimpan payload di tempat lain (sync_log, console, file). Syarat
+  yang dijaga di sana: NIK/KK/paspor dimasker **sebelum** disimpan (juga di URL pencarian ter-encode) · body
+  dienkripsi AES-256-GCM (`encryptPii`) · target `oauth` tak pernah dicatat isinya · dipangkas setelah
+  `SATUSEHAT_LOG_BODY_DAYS` (default 90; 0 = mati) sementara baris audit tetap 5 thn · dibaca hanya via
+  `GET /fhir/log/:id` (RBAC `fhir.sync:read` + dicatat di log akses rekam medis).
+- Service baru yang memanggil `fhirRequest` WAJIB menyertakan tautan data (`localType`/`localId`, klinis +
+  `kunjunganId`; Bundle + `localRefs` berurutan) agar riwayatnya muncul di tab **Log pengiriman** konsol.
 
-## R15 — Resolve-first onboarding (Patient/Practitioner GET-only)
+## R15 — Resolve-first onboarding (Practitioner GET-only · Patient GET lalu POST bila tak ada)
 
 - **Patient**: resolve IHS via `GET /Patient?identifier=https://fhir.kemkes.go.id/id/nik|<nik>` → Bundle;
   IHS = `Patient.id` + identifier `.../id/ihs-number`. Simpan ke `pendaftaran.Pasien.idSatusehat` **dan**
   `ResourceMap`. **RS tidak "membuat" master pasien membuta** — resolve dulu.
+- **Patient belum terdaftar** (Playbook MPI "Pasien dengan NIK", langkah 2): bila GET by NIK kosong, RS **wajib**
+  `POST /Patient` — elemen wajib identifier NIK · name · birthDate · gender · address + extension
+  `administrativeCode` (kode Kemendagri datar: provinsi 2 · kota 4 · kecamatan 6 · kelurahan 10 digit); opsional
+  tempat lahir · No. KK · telecom. SatuSehat mencocokkan dengan KTP di Dukcapil (nama TANPA gelar, alamat KTP).
+  Implementasi `registerPatient` **selalu GET dulu di request yang sama** (sudah ada → petakan tanpa POST; 409 →
+  GET ulang), cek kelengkapan sebelum memanggil, dan **dipicu operator** (`fhir.sync:create`) — worker
+  Encounter tetap GET-only (tak membuat data MPI tanpa pemeriksaan). Bayi baru lahir (`nik-ibu`) belum (FG-20).
 - **Practitioner**: **GET-only** (RS tak create nakes) — resolve by NIK nakes, simpan IHS.
 - **Organization/Location**: search dulu (by name/identifier), create/PUT bila belum ada, simpan IHS.
 
@@ -338,6 +357,9 @@ registrasi/aksi → resolvePatientIhs(nik)
   else → GET /Patient?identifier=<nik-system>|<nik>
     Bundle.total>0 → simpan idSatusehat + ResourceMap → return ihsId
     total=0 → PatientNotFound (belum terdaftar SatuSehat / NIK salah)
+      operator "Daftarkan" (registerPatient) → cek elemen wajib → GET ulang → masih kosong → POST /Patient
+        2xx → simpan id (Pasien.idSatusehat hanya prod) + ResourceMap
+        4xx → OperationOutcome per elemen (mis. tak cocok Dukcapil) → peta tidak berubah
 ```
 
 **3) Encounter bundle (R4/R16)**
