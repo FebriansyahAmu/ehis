@@ -62,7 +62,8 @@ let failed = false;
 
 // ── 2. ESLint file berubah ──────────────────────────────────
 console.log("\n▶ ESLint (file berubah, cache)");
-if (run("node_modules/eslint/bin/eslint.js", ["--cache", "--cache-location", ".eslintcache", ...lintable]) !== 0) failed = true;
+// --pass-on-unpruned-suppressions: galat baseline (eslint-suppressions.json) yang sudah diperbaiki tak menggagalkan.
+if (run("node_modules/eslint/bin/eslint.js", ["--cache", "--cache-location", ".eslintcache", "--pass-on-unpruned-suppressions", ...lintable]) !== 0) failed = true;
 
 // ── 3. Typecheck terbatas (graf file berubah) ───────────────
 const TSC_HEAP_MB = 1024;

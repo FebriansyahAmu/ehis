@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint --cache --cache-location .eslintcache",
+    "lint": "eslint --cache --cache-location .eslintcache --pass-on-unpruned-suppressions",
     "typecheck": "node --max-old-space-size=2048 node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

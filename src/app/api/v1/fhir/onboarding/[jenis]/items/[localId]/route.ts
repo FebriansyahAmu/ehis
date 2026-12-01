@@ -11,6 +11,6 @@ export const GET = route({
   action: "read",
   scopeKunjungan: false,
   params: PrereqItemParams,
-  aksesLog: (d) => (d.jenis === "patient" ? { patientId: d.localId, domain: "fhir-prerequisites" } : null),
   handler: ({ params }) => getItem(params.jenis, params.localId),
+  aksesLog: (d) => (d.jenis === "patient" ? { patientId: d.localId, domain: "fhir-prerequisites" } : null),
 });

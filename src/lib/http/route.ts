@@ -82,7 +82,9 @@ interface RouteConfig<B, Q, P, R> {
   allowWhenLocked?: boolean;
   /** Log akses BACA rekam medis (PRD E5 · FR-5.1). GET ber-scopeKunjungan dicatat OTOMATIS.
    *  Rute GET lain yang menampilkan data pasien (detail pasien, order Lab/Rad/Farmasi) memasang
-   *  ini: kembalikan subjek dari hasil handler (kunjunganId cukup — pasien/unit diturunkan). */
+   *  ini: kembalikan subjek dari hasil handler (kunjunganId cukup — pasien/unit diturunkan).
+   *  Tulis SESUDAH `handler` di objek konfigurasi: TypeScript menyimpulkan tipe hasil `R` dari kiri
+   *  ke kanan, jadi bila `aksesLog` di depan, parameter `data` bertipe `unknown` (galat tsc di CI). */
   aksesLog?: (data: Unreply<R>, params: P) => (AksesSubject & { domain?: string }) | null;
   handler: (args: HandlerArgs<B, Q, P>) => Promise<R> | R;
 }

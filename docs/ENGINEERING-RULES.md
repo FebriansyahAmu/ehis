@@ -42,7 +42,7 @@ Laptop dev: RAM 7,7 GB (bebas sering < 1 GB saat VS Code + browser terbuka). Pem
 **Aturan pendukung**
 - **V1** Satu proses berat pada satu waktu. Jangan jalankan dev server + tsc/lint bersamaan.
 - **V2** `next build` **tidak** dijalankan di laptop. `npm run typecheck` (tsc penuh) hanya bila RAM bebas ≥ 2 GB dan tak ada proses berat lain — normalnya serahkan ke CI.
-- **V3** Lint tak pernah menyentuh `src/generated/**` (sudah di-ignore di [eslint.config.mjs](../eslint.config.mjs)).
+- **V3** Lint tak pernah menyentuh `src/generated/**` (sudah di-ignore di [eslint.config.mjs](../eslint.config.mjs)). **Baseline lint** `eslint-suppressions.json` (2026-12-01) membekukan galat lama — **jangan menambah entri** untuk galat baru (perbaiki galatnya); galat lama dilunasi saat file disentuh, lalu `npx eslint --prune-suppressions`.
 - **V4** Vitest maksimal 2 worker ([vitest.config.ts](../vitest.config.ts)).
 - **V5** Yang belum terverifikasi (belum dibuka di browser, belum diuji sandbox, tsc tertunda) dicatat di file GAP area terkait — bukan dipaksa dijalankan.
 - **V6** [.vscode/settings.json](../.vscode/settings.json) mengecualikan `src/generated`, `.next`, `node_modules`, `.codenpm` dari watcher & pencarian; ESLint extension lint saat simpan.

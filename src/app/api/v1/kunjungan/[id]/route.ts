@@ -8,7 +8,7 @@ export const GET = route({
   resource: "registration.kunjungan",
   action: "read",
   params: IdParam,
+  handler: ({ params, actor }) => kunjunganService.getKunjungan(params.id, actor),
   // Dibuka saat registrasi & resolver rekam medis IGD/RI/RJ memuat kunjungan → log akses RM.
   aksesLog: (k) => ({ kunjunganId: k.id }),
-  handler: ({ params, actor }) => kunjunganService.getKunjungan(params.id, actor),
 });

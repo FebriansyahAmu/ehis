@@ -12,9 +12,9 @@ export const GET = route({
   scopeKunjungan: false,
   params: SendLogIdParam,
   query: SendLogDetailQuery,
+  handler: ({ params, query }) => getDetail(params.id, query),
   aksesLog: (d) =>
     d.kunjunganId ? { kunjunganId: d.kunjunganId, domain: "fhir-log" }
     : d.localType === "Patient" && d.localId ? { patientId: d.localId, domain: "fhir-log" }
     : null,
-  handler: ({ params, query }) => getDetail(params.id, query),
 });
