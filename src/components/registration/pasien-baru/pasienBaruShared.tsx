@@ -81,7 +81,8 @@ export function Medan({
           </span>
         )}
       </label>
-      {children(gabung(hint && idHint, galat && idGalat), galat ? true : undefined)}
+      {/* `hint` = ReactNode (bisa 0/0n) → pakai ternary, bukan `&&`, agar hanya string/undefined masuk gabung(). */}
+      {children(gabung(hint ? idHint : undefined, galat ? idGalat : undefined), galat ? true : undefined)}
       {hint && (
         <p id={idHint} className="text-[11px] text-muted-foreground">
           {hint}
