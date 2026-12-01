@@ -1,201 +1,166 @@
 /**
- * Beranda Billing — aggregator + types untuk dashboard landing /ehis-billing.
+ * Beranda Billing — agregasi murni + format + definisi menu untuk landing /ehis-billing.
  *
- * DATA NYATA (tanpa mock): angka & daftar diturunkan dari proyeksi billing + pembayaran
- * + shift NYATA yang di-fetch di `BerandaBillingPage`, lalu di-agregat oleh fungsi murni
- * di sini (menerima input, tidak membaca store):
- *   - `getBillingStats(input)`        — 5 KPI (tagihan hari ini · outstanding · klaim penjamin · pendapatan · shift)
- *   - `getBillingQuickNavGroups(stats)` — denormalisasi nav cards per grup (badge dari stats)
- *   - `getPasienSiapBayar(rows)`      — kunjungan outstanding (sort sisa desc)
+ * DATA NYATA (tanpa mock): angka & daftar diturunkan dari proyeksi billing + pembayaran + shift
+ * yang di-fetch di `BerandaBillingPage`, lalu diagregasi oleh fungsi murni di sini (menerima
+ * input, tidak membaca store):
+ *   - `getBillingStats(input)`      — 5 angka ringkasan (pendapatan · tertunggak · penjamin · hari ini · shift)
+ *   - `getPasienSiapBayar(rows)`    — kunjungan bersisa, urut sisa terbesar
+ *   - `komposisiMetode(summary)`    — porsi pendapatan hari ini per metode bayar
  *
- * Panel Klaim Hari Ini = feed aktivitas E-Klaim (belum ada backend → empty state);
- * Pembayaran Terbaru = feed pembayaran NYATA lintas counter (RecentPaymentDTO, prop-driven).
+ * Panel klaim = feed aktivitas E-Klaim (belum ada backend → keadaan kosong, tipe disiapkan).
  */
 
-import {
-  Receipt, Wallet, ShieldCheck, RotateCcw,
-  PiggyBank, Layers, Banknote, ListChecks,
-  LineChart, AlertCircle, FileBarChart,
-  type LucideIcon,
-} from "lucide-react";
+import { Banknote, PiggyBank, Receipt, ShieldCheck, type LucideIcon } from "lucide-react";
+import type { BadgeTone } from "@/components/bpjs/shared/badge";
+import { METODE_ORDER, type MetodeBayar } from "@/components/billing/invoice/invoiceShared";
+import { localYmd } from "@/lib/time/localTime";
+import type { PaymentSummaryDTO } from "@/lib/api/billing/invoice";
+import type { PenjaminTipeRow, TagihanRow } from "@/lib/billing/tagihanBoardMock";
 
-import type { TagihanRow } from "@/lib/billing/tagihanBoardMock";
+// ── Format ───────────────────────────────────────────────
 
-// ── Helpers ──────────────────────────────────────────────
+const RP = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
+const RP_RINGKAS = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+/** Rupiah penuh: "Rp 1.250.000" (nol tetap "Rp 0", bukan tanda pisah). */
+export function rp(n: number): string {
+  return RP.format(n);
+}
+
+/** Rupiah ringkas untuk angka besar: "Rp 12,4 jt"; di bawah sejuta tetap penuh. */
+export function rpRingkas(n: number): string {
+  return Math.abs(n) < 1_000_000 ? RP.format(n) : RP_RINGKAS.format(n);
+}
+
+const JAM = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" });
+const TGL_JAM = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Jam bila hari yang sama ("14.05"), selain itu tanggal + jam ("29 Nov 14.05"). */
+export function fmtWaktu(iso: string, sekarang: Date): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return localYmd(d) === localYmd(sekarang) ? JAM.format(d) : TGL_JAM.format(d);
+}
+
+export function fmtJamSaja(d: Date): string {
+  return JAM.format(d);
+}
+
+/** Inisial nama (maks 2 huruf) untuk avatar. */
+export function inisial(nama: string): string {
+  const kata = nama.replace(/[^\p{L}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (kata.length === 0) return "?";
+  return (kata[0][0] + (kata.length > 1 ? kata[kata.length - 1][0] : "")).toUpperCase();
+}
+
+// ── Ringkasan ────────────────────────────────────────────
 
 /** Sisa tagihan baris (proyeksi) = total − dibayar, tak negatif. */
 function rowSisa(r: TagihanRow): number {
   return Math.max(0, r.total - r.dibayar);
 }
 
-// ── Public stats ─────────────────────────────────────────
-
 export interface BillingStats {
-  tagihanHariIni:    { count: number; total: number };
-  outstanding:       { count: number; total: number };
-  klaimPending:      { count: number; total: number };
-  pendapatanHariIni: { count: number; total: number };
-  shiftAktif:        { count: number; counters: number };
+  tagihanHariIni: { count: number; total: number };
+  outstanding: { count: number; total: number };
+  klaimPending: { count: number; total: number };
+  pendapatanHariIni: { count: number; total: number; refund: number };
+  shiftAktif: { count: number; counters: number };
 }
 
-/** Input agregasi KPI dari sumber NYATA (di-fetch di page). */
+/** Input agregasi dari sumber NYATA (di-fetch di page). */
 export interface BillingStatsInput {
-  /** Baris tagihan kunjungan (proyeksi billing) → mapProjectionRow. */
   rows: TagihanRow[];
-  /** Pendapatan hari ini (ringkasan pembayaran NYATA by date). */
-  pendapatan: { count: number; total: number };
-  /** Shift kasir Open (papan shift NYATA). */
+  summary: PaymentSummaryDTO | null;
   openShifts: { counter: string }[];
 }
 
 export function getBillingStats(input: BillingStatsInput): BillingStats {
-  const today = todayISO();
+  // Catatan: "hari ini" = tanggal UTC, selaras dengan filter server `created_at::date` di
+  // ringkasan pembayaran (lihat TECH_DEBT — zona RS belum dipakai di kedua sisi).
+  const today = new Date().toISOString().slice(0, 10);
   const todayRows = input.rows.filter((r) => r.tanggalISO.startsWith(today));
-  // Outstanding = tagihan belum lunas (ada sisa) & bukan Draft (belum ada charge).
+  // Tertunggak = ada sisa & bukan Draft (belum ada charge).
   const outstandingRows = input.rows.filter((r) => rowSisa(r) > 0 && r.status !== "Draft");
-  // Klaim penjamin pending = tagihan outstanding milik penjamin (bukan Umum) → menunggu klaim/settle.
+  // Tagihan penjamin = tertunggak milik penjamin (bukan Umum) → menunggu klaim/settle.
   const klaimPendingRows = outstandingRows.filter((r) => r.penjamin.tipe !== "umum");
-  const uniqCounters = new Set(input.openShifts.map((s) => s.counter)).size;
+  const s = input.summary;
 
   return {
-    tagihanHariIni: {
-      count: todayRows.length,
-      total: todayRows.reduce((a, r) => a + r.total, 0),
-    },
-    outstanding: {
-      count: outstandingRows.length,
-      total: outstandingRows.reduce((a, r) => a + rowSisa(r), 0),
-    },
-    klaimPending: {
-      count: klaimPendingRows.length,
-      total: klaimPendingRows.reduce((a, r) => a + rowSisa(r), 0),
-    },
-    pendapatanHariIni: input.pendapatan,
+    tagihanHariIni: { count: todayRows.length, total: todayRows.reduce((a, r) => a + r.total, 0) },
+    outstanding: { count: outstandingRows.length, total: outstandingRows.reduce((a, r) => a + rowSisa(r), 0) },
+    klaimPending: { count: klaimPendingRows.length, total: klaimPendingRows.reduce((a, r) => a + rowSisa(r), 0) },
+    pendapatanHariIni: s
+      ? { count: s.totalTransaksi, total: s.totalMasuk - s.totalRefund, refund: s.totalRefund }
+      : { count: 0, total: 0, refund: 0 },
     shiftAktif: {
       count: input.openShifts.length,
-      counters: uniqCounters,
+      counters: new Set(input.openShifts.map((x) => x.counter)).size,
     },
   };
 }
 
-// ── Quick-nav grouped structure ──────────────────────────
-
-export type QuickNavTone =
-  | "amber" | "emerald" | "sky" | "rose"
-  | "violet" | "pink" | "slate" | "teal" | "indigo";
-
-export interface QuickNavItem {
-  label:    string;
-  href:     string;
-  icon:     LucideIcon;
-  /** Sub-label muted di bawah judul nav card. */
-  subLabel: string;
-  /** Badge counter mono di kanan (string supaya bisa "Rp 2.4jt" atau "12"). */
-  badge:    string;
-  /** Disabled jika route belum dibangun — abu-abu + cursor-not-allowed. */
-  disabled?: boolean;
-}
-
-export interface QuickNavGroup {
-  label: string;
-  tone: QuickNavTone;
-  desc: string;
-  items: QuickNavItem[];
-}
-
-export function getBillingQuickNavGroups(stats: BillingStats): QuickNavGroup[] {
-  return [
-    {
-      label: "Transaksi",
-      tone: "amber",
-      desc: "Worklist tagihan, pembayaran, dan klaim",
-      items: [
-        { label: "Tagihan",       href: "/ehis-billing/tagihan",     icon: Receipt,     subLabel: "Tagihan pasien dari order klinis (nyata)", badge: "Nyata" },
-        { label: "Pembayaran",    href: "/ehis-billing/pembayaran",  icon: Wallet,      subLabel: "Counter kasir + Quick Bayar + Deposit", badge: `${stats.shiftAktif.count} shift` },
-        { label: "Klaim Penjamin",href: "/ehis-eklaim",              icon: ShieldCheck, subLabel: "BPJS · Asuransi · Jamkesda (E-Klaim)",   badge: "Modul Lain", disabled: true },
-        { label: "Refund",        href: "/ehis-billing/refund",      icon: RotateCcw,   subLabel: "Pengembalian dana ke pasien",          badge: "Soon",       disabled: true },
-      ],
-    },
-    {
-      label: "Operasional",
-      tone: "emerald",
-      desc: "Tutup kas, deposit, adjustment",
-      items: [
-        { label: "Kasir Shift",    href: "/ehis-billing/pembayaran",         icon: Layers,    subLabel: "Buka · Tutup · Setoran ke keuangan",     badge: `${stats.shiftAktif.count} buka` },
-        { label: "Deposit Awal",   href: "/ehis-billing/pembayaran?tab=deposit", icon: PiggyBank, subLabel: "Penerimaan deposit untuk admisi",     badge: "Aktif" },
-        { label: "Adjustment",     href: "/ehis-billing/adjustment",         icon: Banknote,  subLabel: "Diskon · Pembebasan · Write-off (BL5)", badge: "Soon",   disabled: true },
-      ],
-    },
-    {
-      label: "Laporan",
-      tone: "sky",
-      desc: "Analitik pendapatan, outstanding, dan klaim",
-      items: [
-        { label: "Pendapatan",      href: "/ehis-billing/report/pendapatan", icon: LineChart,    subLabel: "Harian · Bulanan · Per Unit",       badge: "Soon", disabled: true },
-        { label: "Outstanding",     href: "/ehis-billing/report/outstanding",icon: AlertCircle,  subLabel: "Aging piutang per penjamin",       badge: "Soon", disabled: true },
-        { label: "Pendapatan Dokter", href: "/ehis-billing/report/dokter",   icon: ListChecks,   subLabel: "Recap jasa pelayanan per DPJP",     badge: "Soon", disabled: true },
-        { label: "Recap Klaim",     href: "/ehis-eklaim/report",             icon: FileBarChart, subLabel: "Approval rate · INA-CBG margin",    badge: "Soon", disabled: true },
-      ],
-    },
-  ];
-}
-
-// ── Tone palette (purge-safe static) ─────────────────────
-
-export const TONE_PALETTE: Record<QuickNavTone, {
-  ring: string;
-  iconBg: string;
-  iconText: string;
-  dot: string;
-  cardHover: string;
-  badgeBg: string;
-  badgeText: string;
-  bar: string;
-}> = {
-  amber:   { ring: "ring-amber-100",   iconBg: "bg-amber-50",   iconText: "text-amber-600",   dot: "bg-amber-500",   cardHover: "hover:border-amber-300",   badgeBg: "bg-amber-50",   badgeText: "text-amber-700",   bar: "bg-amber-500"   },
-  emerald: { ring: "ring-emerald-100", iconBg: "bg-emerald-50", iconText: "text-emerald-600", dot: "bg-emerald-500", cardHover: "hover:border-emerald-300", badgeBg: "bg-emerald-50", badgeText: "text-emerald-700", bar: "bg-emerald-500" },
-  sky:     { ring: "ring-sky-100",     iconBg: "bg-sky-50",     iconText: "text-sky-600",     dot: "bg-sky-500",     cardHover: "hover:border-sky-300",     badgeBg: "bg-sky-50",     badgeText: "text-sky-700",     bar: "bg-sky-500"     },
-  rose:    { ring: "ring-rose-100",    iconBg: "bg-rose-50",    iconText: "text-rose-600",    dot: "bg-rose-500",    cardHover: "hover:border-rose-300",    badgeBg: "bg-rose-50",    badgeText: "text-rose-700",    bar: "bg-rose-500"    },
-  violet:  { ring: "ring-violet-100",  iconBg: "bg-violet-50",  iconText: "text-violet-600",  dot: "bg-violet-500",  cardHover: "hover:border-violet-300",  badgeBg: "bg-violet-50",  badgeText: "text-violet-700",  bar: "bg-violet-500"  },
-  pink:    { ring: "ring-pink-100",    iconBg: "bg-pink-50",    iconText: "text-pink-600",    dot: "bg-pink-500",    cardHover: "hover:border-pink-300",    badgeBg: "bg-pink-50",    badgeText: "text-pink-700",    bar: "bg-pink-500"    },
-  slate:   { ring: "ring-slate-100",   iconBg: "bg-slate-100",  iconText: "text-slate-600",   dot: "bg-slate-500",   cardHover: "hover:border-slate-300",   badgeBg: "bg-slate-100",  badgeText: "text-slate-700",   bar: "bg-slate-500"   },
-  teal:    { ring: "ring-teal-100",    iconBg: "bg-teal-50",    iconText: "text-teal-600",    dot: "bg-teal-500",    cardHover: "hover:border-teal-300",    badgeBg: "bg-teal-50",    badgeText: "text-teal-700",    bar: "bg-teal-500"    },
-  indigo:  { ring: "ring-indigo-100",  iconBg: "bg-indigo-50",  iconText: "text-indigo-600",  dot: "bg-indigo-500",  cardHover: "hover:border-indigo-300",  badgeBg: "bg-indigo-50",  badgeText: "text-indigo-700",  bar: "bg-indigo-500"  },
-};
-
-// ── Pasien Siap Bayar ────────────────────────────────────
+// ── Siap dibayar ─────────────────────────────────────────
 
 export interface PasienSiapBayarEntry {
   row: TagihanRow;
   sisaNominal: number;
-  /** Persen sisa relatif ke total (0-100). */
-  sisaPct: number;
 }
 
-/**
- * Pasien yang sudah dapat tagihan tapi belum lunas, urut sisa terbesar dulu.
- * Exclude Draft (belum ada charge). Sumber = baris proyeksi billing NYATA.
- */
-export function getPasienSiapBayar(rows: TagihanRow[], limit = 6): PasienSiapBayarEntry[] {
+/** Kunjungan bertagihan yang belum lunas (tanpa Draft), urut sisa terbesar dulu. */
+export function getPasienSiapBayar(rows: TagihanRow[]): PasienSiapBayarEntry[] {
   return rows
     .filter((r) => rowSisa(r) > 0 && r.status !== "Draft")
-    .map((r) => {
-      const s = rowSisa(r);
-      return { row: r, sisaNominal: s, sisaPct: r.total > 0 ? Math.round((s / r.total) * 100) : 0 };
-    })
-    .sort((a, b) => b.sisaNominal - a.sisaNominal)
-    .slice(0, limit);
+    .map((r) => ({ row: r, sisaNominal: rowSisa(r) }))
+    .sort((a, b) => b.sisaNominal - a.sisaNominal);
 }
 
-// ── Klaim Hari Ini (feed aktivitas E-Klaim) ──────────────
-//
-// Belum ada backend E-Klaim → panel menerima `entries` (prop). Tanpa data nyata =
-// empty state. Tipe + config dipertahankan agar siap saat modul E-Klaim di-backend-kan.
+export type SaringPenjamin = "semua" | "umum" | "penjamin";
 
-export type KlaimActivityKind =
-  | "Submitted" | "Approved" | "Rejected" | "Paid";
+export function cocokPenjamin(tipe: PenjaminTipeRow, saring: SaringPenjamin): boolean {
+  if (saring === "semua") return true;
+  return saring === "umum" ? tipe === "umum" : tipe !== "umum";
+}
+
+export const PENJAMIN_TIPE_CFG: Record<PenjaminTipeRow, { label: string; tone: BadgeTone }> = {
+  bpjs: { label: "BPJS", tone: "emerald" },
+  asuransi: { label: "Asuransi", tone: "sky" },
+  jamkesda: { label: "Jamkesda", tone: "amber" },
+  umum: { label: "Umum", tone: "slate" },
+};
+
+// ── Komposisi metode bayar ───────────────────────────────
+
+export interface PotonganMetode {
+  metode: MetodeBayar;
+  nominal: number;
+  /** Persen dari total masuk (0–100, dibulatkan 1 desimal). */
+  persen: number;
+}
+
+/** Porsi pemasukan hari ini per metode (hanya metode bernominal), urutan baku metode. */
+export function komposisiMetode(s: PaymentSummaryDTO | null): PotonganMetode[] {
+  if (!s) return [];
+  const total = METODE_ORDER.reduce((a, m) => a + Math.max(0, s.byMetode[m] ?? 0), 0);
+  if (total <= 0) return [];
+  return METODE_ORDER.filter((m) => (s.byMetode[m] ?? 0) > 0).map((m) => ({
+    metode: m,
+    nominal: s.byMetode[m],
+    persen: Math.round((s.byMetode[m] / total) * 1000) / 10,
+  }));
+}
+
+// ── Klaim (feed aktivitas E-Klaim) ───────────────────────
+//
+// Belum ada backend E-Klaim → panel menerima `entries` (prop) dan saat ini selalu kosong.
+
+export type KlaimActivityKind = "Submitted" | "Approved" | "Rejected" | "Paid";
 
 export interface KlaimActivityEntry {
   id: string;
@@ -206,39 +171,78 @@ export interface KlaimActivityEntry {
   penjaminTipe: "bpjs" | "asuransi" | "jamkesda";
   nominal: number;
   kind: KlaimActivityKind;
-  /** Detik relatif sekarang (negatif = lampau). */
-  agoSec: number;
+  /** Waktu kejadian (ISO). */
+  waktuISO: string;
   actor: string;
 }
 
-export const KLAIM_KIND_CFG: Record<KlaimActivityKind, { label: string; tone: QuickNavTone; verb: string }> = {
-  Submitted: { label: "Submitted", tone: "sky",     verb: "dikirim"     },
-  Approved:  { label: "Approved",  tone: "emerald", verb: "disetujui"   },
-  Rejected:  { label: "Rejected",  tone: "rose",    verb: "ditolak"     },
-  Paid:      { label: "Paid",      tone: "teal",    verb: "dibayar"     },
+export const KLAIM_KIND_CFG: Record<KlaimActivityKind, { label: string; tone: BadgeTone }> = {
+  Submitted: { label: "Dikirim", tone: "sky" },
+  Approved: { label: "Disetujui", tone: "emerald" },
+  Rejected: { label: "Ditolak", tone: "rose" },
+  Paid: { label: "Dibayar", tone: "teal" },
 };
 
-export const PENJAMIN_TIPE_CFG: Record<"bpjs" | "asuransi" | "jamkesda" | "umum", { label: string; tone: QuickNavTone }> = {
-  bpjs:     { label: "BPJS",     tone: "emerald" },
-  asuransi: { label: "Asuransi", tone: "sky"     },
-  jamkesda: { label: "Jamkesda", tone: "amber"   },
-  umum:     { label: "Umum",     tone: "slate"   },
-};
+// ── Menu ─────────────────────────────────────────────────
 
-// ── Format helpers ──────────────────────────────────────
-
-/** Format "X menit lalu" / "X jam lalu" / "X hari lalu". */
-export function fmtAgo(sec: number): string {
-  const abs = Math.abs(sec);
-  if (abs < 60) return `${abs}d lalu`;
-  if (abs < 3600) return `${Math.round(abs / 60)} mnt lalu`;
-  if (abs < 86400) return `${Math.round(abs / 3600)} jam lalu`;
-  return `${Math.round(abs / 86400)} hari lalu`;
+export interface MenuItemBilling {
+  label: string;
+  ket: string;
+  href: string;
+  icon: LucideIcon;
+  /** Izin minimal halaman tujuan (sama dengan guard server). */
+  izin: { resource: string; action: string };
 }
 
-/** Format jam HH:mm (waktu lokal) dari ISO datetime. */
-export function fmtJam(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+export const MENU_BILLING: { grup: string; item: MenuItemBilling[] }[] = [
+  {
+    grup: "Transaksi",
+    item: [
+      {
+        label: "Tagihan",
+        ket: "Worklist tagihan kunjungan — rincian, penyesuaian, refund",
+        href: "/ehis-billing/tagihan",
+        icon: Receipt,
+        izin: { resource: "billing.invoice", action: "read" },
+      },
+      {
+        label: "Kasir",
+        ket: "Quick bayar, shift, setoran kas",
+        href: "/ehis-billing/pembayaran",
+        icon: Banknote,
+        izin: { resource: "billing.kasir", action: "read" },
+      },
+      {
+        label: "Deposit awal",
+        ket: "Deposit admisi rawat inap",
+        href: "/ehis-billing/pembayaran?tab=deposit",
+        icon: PiggyBank,
+        izin: { resource: "billing.kasir", action: "read" },
+      },
+    ],
+  },
+  {
+    grup: "Klaim",
+    item: [
+      {
+        label: "E-Klaim",
+        ket: "Klaim BPJS, asuransi, dan Jamkesda",
+        href: "/ehis-eklaim",
+        icon: ShieldCheck,
+        izin: { resource: "billing.klaim", action: "read" },
+      },
+    ],
+  },
+];
+
+/** Halaman yang belum dibangun — ditampilkan sebagai teks, bukan tautan. */
+export const MENU_SEGERA = ["Laporan pendapatan", "Aging piutang", "Jasa pelayanan dokter", "Rekap klaim"] as const;
+
+/** Deep-link Kasir: Quick Bayar dengan tagihan kunjungan terpilih. */
+export function hrefBayar(kunjunganId: string): string {
+  return `/ehis-billing/pembayaran?tab=quick&invoice=${encodeURIComponent(kunjunganId)}`;
+}
+
+export function hrefTagihan(kunjunganId: string): string {
+  return `/ehis-billing/tagihan/kunjungan/${encodeURIComponent(kunjunganId)}`;
 }
