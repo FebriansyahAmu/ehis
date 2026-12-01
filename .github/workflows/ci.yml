@@ -51,9 +51,29 @@ jobs:
 
       # Lint & Test tetap jalan walau Typecheck gagal — satu run menunjukkan SEMUA masalah, bukan
       # hanya yang pertama. Tetap dilewati bila langkah persiapan (install/generate) gagal.
+      # Baseline lint (fitur bawaan ESLint ≥ 9.24): galat yang SUDAH ada dicatat di eslint-suppressions.json
+      # → tidak menggagalkan CI; galat BARU tetap gagal. Galat lama yang diperbaiki tidak membuat merah
+      # (--pass-on-unpruned-suppressions); rapikan berkala dengan `npx eslint --prune-suppressions`.
       - name: Lint
+        id: lint
         if: ${{ !cancelled() && steps.siap.outcome == 'success' }}
-        run: npx eslint
+        run: npx eslint --pass-on-unpruned-suppressions
+
+      # SEKALI JALAN: bila baseline belum ada di repo, buat dari galat yang ada sekarang lalu unggah
+      # sebagai artefak "eslint-suppressions" → unduh dari halaman run, taruh di root repo, commit.
+      # Begitu file ada di repo, kedua langkah ini tidak jalan lagi.
+      - name: Buat baseline lint (sekali)
+        id: baseline
+        if: ${{ !cancelled() && steps.lint.outcome == 'failure' && hashFiles('eslint-suppressions.json') == '' }}
+        run: npx eslint --suppress-all --quiet
+
+      - name: Unggah baseline lint
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eslint-suppressions
+          path: eslint-suppressions.json
+          retention-days: 7
 
       - name: Unit test
         if: ${{ !cancelled() && steps.siap.outcome == 'success' }}
