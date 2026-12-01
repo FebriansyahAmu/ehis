@@ -4,7 +4,7 @@
 // Sibuk per item (bukan global) → dobel klik diabaikan. Server mengunci per kunjungan, jadi kirim
 // item lain saat satu item masih berjalan ditolak 409 (dilaporkan sebagai gagal, data aman).
 //
-// Notifikasi: kartu → toast (aria-live di ToastViewport). Drawer = dialog MODAL → area di luarnya
+// Notifikasi: kartu → toast (aria-live di Toaster global, ui/sonner). Drawer = dialog MODAL → area di luarnya
 // inert bagi pembaca layar, jadi hasil dari drawer ditampilkan INLINE (`inline: true`), bukan toast.
 
 import { useCallback, useRef, useState } from "react";

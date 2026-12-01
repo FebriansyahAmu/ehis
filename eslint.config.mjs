@@ -5,6 +5,25 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Toast global satu pintu: <Toaster /> (ui/sonner) dipasang sekali di root layout, modul
+  // memanggil fasad `toast` dari @/lib/ui/toastStore — bukan pustaka `sonner` langsung.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/ui/sonner.tsx", "src/lib/ui/toastStore.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "sonner",
+              message: 'Pakai `import { toast } from "@/lib/ui/toastStore"` (Toaster global sudah dipasang di root layout).',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -14,13 +14,13 @@ import {
   ORDERS_MOCK, FILTER_OPTS, TODAY_LABEL,
   groupByDate, matchesSearch, mergeDbOrders,
   type Order, type OrderType, type OrderStatus,
-  type FilterValue, type ConfirmTarget, type ToastData,
+  type FilterValue, type ConfirmTarget,
   type DaftarOrderPatient,
 } from "./daftarOrder/daftarOrderShared";
 import { OrderRow } from "./daftarOrder/OrderRow";
 import { ActiveBanner, StatCard } from "./daftarOrder/OrderStats";
 import { OrderCostSummary } from "./daftarOrder/OrderCostSummary";
-import { ConfirmCancelDialog, CancelToast } from "./daftarOrder/CancelDialog";
+import { ConfirmCancelDialog } from "./daftarOrder/CancelDialog";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,7 +88,6 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
   const [filter, setFilter]               = useState<FilterValue>("Semua");
   const [query, setQuery]                 = useState("");
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
-  const [toastData, setToastData]         = useState<ToastData | null>(null);
 
   // Ambil order Resep + Lab + BMHP + Radiologi dari DB (kunjungan UUID). Gabung + urut terbaru.
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -114,13 +113,6 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
     void load(ac.signal);
     return () => ac.abort();
   }, [isPersisted, load]);
-
-  // Auto-dismiss toast lokal (mock) after 3.5 s
-  useEffect(() => {
-    if (!toastData) return;
-    const t = setTimeout(() => setToastData(null), 3500);
-    return () => clearTimeout(t);
-  }, [toastData]);
 
   function handleRequestCancel(id: string, noOrder: string, type: OrderType, itemCount: number) {
     setConfirmTarget({ id, noOrder, type, itemCount });
@@ -151,7 +143,7 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
     setOrders((prev) =>
       prev.map((o) => (o.id === target.id ? { ...o, status: "Dibatalkan" as OrderStatus } : o)),
     );
-    setToastData({ uid: Date.now(), noOrder: target.noOrder, type: target.type });
+    toast.success("Order dibatalkan", target.noOrder);
   }
 
   const byType   = (type: OrderType) => orders.filter((o) => o.type === type);
@@ -282,13 +274,6 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
             onConfirm={handleConfirmCancel}
             onClose={() => setConfirmTarget(null)}
           />
-        )}
-      </AnimatePresence>
-
-      {/* Cancel toast (mock) */}
-      <AnimatePresence>
-        {toastData && (
-          <CancelToast data={toastData} onClose={() => setToastData(null)} />
         )}
       </AnimatePresence>
 

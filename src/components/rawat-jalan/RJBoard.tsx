@@ -2,9 +2,10 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Users, ChevronLeft, ChevronRight, CheckCircle2, CalendarDays, X } from "lucide-react";
+import { Search, Users, ChevronLeft, ChevronRight, CalendarDays, X } from "lucide-react";
 import type { RJPatient, RJPoli } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { toast } from "@/lib/ui/toastStore";
 import { Select, DatePicker, type SelectOption } from "@/components/shared/inputs";
 import { ORDER_CFG, type RJOrderStatus } from "@/lib/rawat-jalan/rjQueueStore";
 import { PENJAMIN_CFG } from "./rjShared";
@@ -32,11 +33,6 @@ const DATE_PRESETS: DatePreset[] = ["Semua", "Hari Ini", "3 Hari", "7 Hari", "Ku
 const DATE_PRESET_LABEL: Record<DatePreset, string> = {
   Semua: "Semua", "Hari Ini": "Hari Ini", "3 Hari": "3 Hari", "7 Hari": "7 Hari", Kustom: "Rentang",
 };
-
-interface Toast {
-  id: number;
-  text: string;
-}
 
 // ── Main ──────────────────────────────────────────────────
 
@@ -76,7 +72,6 @@ export default function RJBoard({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
-  const [toast, setToast] = useState<Toast | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RJPatient | null>(null); // konfirmasi batal kunjungan
   const [canceling, setCanceling] = useState(false);
 
@@ -84,12 +79,6 @@ export default function RJBoard({
   const filterKey = `${statusFilter}|${poliFilter}|${dokterFilter}|${penjaminFilter}|${search}|${datePreset}|${dateFrom}|${dateTo}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) { setPrevFilterKey(filterKey); setPage(1); }
-
-  const showToast = (text: string) => {
-    const id = Date.now();
-    setToast({ id, text });
-    setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 2400);
-  };
 
   // Worklist mengecualikan Order_Masuk (ada di sub-menu Order Masuk sendiri). Tab Order Masuk
   // (statusLock) hanya menampilkan status yang dilock → panel poli/dokter/empty akurat.
@@ -175,7 +164,8 @@ export default function RJBoard({
   // ── Aksi worklist → transisi server ──────────────────────
   const runApi = async (p: RJPatient, action: BoardApiAction, okMsg: string) => {
     const r = await onApiAction(p, action);
-    showToast(r.ok ? okMsg : (r.message ?? "Gagal memproses aksi"));
+    if (r.ok) toast.success(okMsg);
+    else toast.error("Aksi gagal", r.message ?? "Gagal memproses aksi");
   };
   const handlePanggil = (p: RJPatient) => void runApi(p, "call", `Memanggil ${p.name} ke ${p.dokter}`);
   const handlePanggilUlang = (p: RJPatient) => void runApi(p, "recall", `Panggil ulang ${p.name}`);
@@ -187,7 +177,8 @@ export default function RJBoard({
     const p = cancelTarget;
     setCanceling(true);
     const r = await onApiAction(p, "cancel");
-    showToast(r.ok ? `Kunjungan ${p.name} dikembalikan ke admisi` : (r.message ?? "Gagal membatalkan kunjungan"));
+    if (r.ok) toast.success(`Kunjungan ${p.name} dikembalikan ke admisi`);
+    else toast.error("Gagal membatalkan kunjungan", r.message);
     setCanceling(false);
     setCancelTarget(null);
   };
@@ -413,21 +404,6 @@ export default function RJBoard({
           </div>
         )}
       </div>
-
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl"
-          >
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" /> {toast.text}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Konfirmasi batalkan kunjungan (portal → di luar Link kartu) */}
       <RJCancelDialog

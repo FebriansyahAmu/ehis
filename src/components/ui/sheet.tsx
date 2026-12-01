@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "@/lib/ui/utils"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
+import { dariToaster } from "@/components/ui/sonner"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -48,6 +49,7 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
@@ -70,6 +72,11 @@ function SheetContent({
             "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className
         )}
+        // Menekan toast global (tutup/sorot) bukan "klik di luar" → sheet & isiannya tetap.
+        onInteractOutside={(e) => {
+          onInteractOutside?.(e)
+          if (dariToaster(e.target)) e.preventDefault()
+        }}
         {...props}
       >
         {children}

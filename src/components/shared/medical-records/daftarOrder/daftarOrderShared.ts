@@ -44,12 +44,6 @@ export interface ConfirmTarget {
   itemCount: number;
 }
 
-export interface ToastData {
-  uid: number;
-  noOrder: string;
-  type: OrderType;
-}
-
 export interface DaftarOrderPatient {
   noRM: string;
   name: string;

@@ -3,7 +3,7 @@
 // Kirim 1 data Prerequisites ke SatuSehat + notifikasi hasil. Dipakai daftar data & drawer detail.
 // Status sibuk per item (bukan global) → item lain tetap bisa dikirim; dobel klik diabaikan.
 //
-// Notifikasi: daftar → toast (aria-live di ToastViewport). Drawer = dialog MODAL → area di luarnya
+// Notifikasi: daftar → toast (aria-live di Toaster global, ui/sonner). Drawer = dialog MODAL → area di luarnya
 // inert bagi pembaca layar, jadi hasil ditampilkan INLINE di dalam drawer (`mode: "inline"`), bukan toast.
 
 import { useCallback, useRef, useState } from "react";

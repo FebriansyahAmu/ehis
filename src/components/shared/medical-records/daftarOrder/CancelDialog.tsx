@@ -1,9 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Ban, X, CheckCircle2 } from "lucide-react";
+import { Ban, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { TYPE_CFG, type ConfirmTarget, type ToastData } from "./daftarOrderShared";
+import { TYPE_CFG, type ConfirmTarget } from "./daftarOrderShared";
 import { TypeBadge } from "./OrderRow";
 
 // ── Confirm cancel dialog ─────────────────────────────────
@@ -97,56 +97,5 @@ export function ConfirmCancelDialog({ target, onConfirm, onClose }: ConfirmCance
         </div>
       </motion.div>
     </div>
-  );
-}
-
-// ── Cancel toast ──────────────────────────────────────────
-
-interface CancelToastProps {
-  data: ToastData;
-  onClose: () => void;
-}
-
-export function CancelToast({ data, onClose }: CancelToastProps) {
-  return (
-    <motion.div
-      key={data.uid}
-      className="fixed bottom-5 right-4 z-50 w-72 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200 sm:right-6 sm:w-80"
-      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 12, scale: 0.97 }}
-      transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-    >
-      <div className="flex items-start gap-3 px-4 py-3.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 ring-1 ring-emerald-200">
-          <CheckCircle2 size={15} className="text-emerald-600" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-slate-800">Order Berhasil Dibatalkan</p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <TypeBadge type={data.type} />
-            <span className="font-mono text-[10px] text-slate-500">{data.noOrder}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="shrink-0 rounded-md p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-          aria-label="Tutup notifikasi"
-        >
-          <X size={13} />
-        </button>
-      </div>
-
-      {/* Auto-dismiss progress bar */}
-      <div className="h-0.5 w-full bg-slate-100">
-        <motion.div
-          className="h-full bg-emerald-400"
-          initial={{ width: "100%" }}
-          animate={{ width: "0%" }}
-          transition={{ duration: 3.5, ease: "linear" }}
-        />
-      </div>
-    </motion.div>
   );
 }
