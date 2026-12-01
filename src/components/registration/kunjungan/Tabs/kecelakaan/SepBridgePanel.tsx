@@ -102,7 +102,7 @@ export function SepBridgePanel({
             checked={draft.suplesi}
             onCheckedChange={(v) => setDraft((d) => ({ ...d, suplesi: v }))}
             aria-describedby={`${id}-suplesi-ket`}
-            className="mt-0.5 data-[state=unchecked]:bg-slate-400"
+            className="mt-0.5 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1 data-[state=unchecked]:bg-slate-500"
           />
           <div className="min-w-0">
             <label htmlFor={`${id}-suplesi`} className="text-xs font-medium text-slate-900">Perawatan lanjutan (suplesi)</label>

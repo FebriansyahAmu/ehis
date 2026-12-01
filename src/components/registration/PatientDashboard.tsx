@@ -436,7 +436,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
                     </button>
                   )}
                 </div>
-                <div className="max-h-64 overflow-y-auto">
+                <div className="relative max-h-64 overflow-y-auto">
                   {searchResults.length === 0 ? (
                     <p className="py-5 text-center text-xs text-slate-400">Tidak ada hasil.</p>
                   ) : (
@@ -493,7 +493,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
       )}
 
       {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="relative flex-1 overflow-y-auto">
         <div className="space-y-5 p-4 sm:p-6">
           <PatientHero
             patient={patientView}

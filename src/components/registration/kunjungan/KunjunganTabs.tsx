@@ -110,7 +110,7 @@ function PanelBody({ id, kunjungan, icdCodes, patient, navigate, patchKunjungan 
     case "kecelakaan":
       return <KecelakaanForm kunjungan={kunjungan} patient={patient} onNavigate={navigate} />;
     case "update-sep":
-      return <UpdateSEPForm kunjungan={kunjungan} />;
+      return <UpdateSEPForm kunjungan={kunjungan} onNavigate={navigate} />;
     case "cetak":
       return <CetakTab kunjungan={kunjungan} patient={patient} />;
     case "batal":
@@ -160,7 +160,7 @@ export default function KunjunganTabs({
       activationMode="manual"
       className="flex min-h-0 flex-1 flex-col md:flex-row"
     >
-      <div className="shrink-0 border-b border-slate-200 bg-white md:w-56 md:overflow-y-auto md:border-r md:border-b-0">
+      <div className="relative shrink-0 border-b border-slate-200 bg-white md:w-56 md:overflow-y-auto md:border-r md:border-b-0">
         <TabsPrimitive.List
           aria-label="Bagian detail kunjungan"
           className="flex snap-x snap-proximity scroll-px-2 gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:thin] md:flex-col md:gap-0.5 md:overflow-x-visible md:px-2 md:py-3"
@@ -201,7 +201,7 @@ export default function KunjunganTabs({
         </TabsPrimitive.List>
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
         {ALL_TABS.map((t) => (
           <TabsPrimitive.Content
             key={t.id}
