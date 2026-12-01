@@ -39,15 +39,24 @@ jobs:
         run: npx prisma generate
 
       - name: Next typegen (route types + next-env.d.ts)
+        id: siap
         run: npx next typegen
 
+      # Klien Prisma hasil generate = ±17 MB sumber .ts (bukan .d.ts → skipLibCheck tak melewatinya),
+      # sehingga tsc butuh heap > 4 GB: dengan 4 GB proses crash (exit 134, heap habis) dan Lint/Test
+      # tak pernah jalan. Runner ubuntu-latest repo publik punya RAM 16 GB → 8 GB cukup lega.
+      # --extendedDiagnostics mencetak "Memory used" di akhir log untuk memantau sisa ruang.
       - name: Typecheck
-        run: node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit
+        run: node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit --extendedDiagnostics
 
+      # Lint & Test tetap jalan walau Typecheck gagal — satu run menunjukkan SEMUA masalah, bukan
+      # hanya yang pertama. Tetap dilewati bila langkah persiapan (install/generate) gagal.
       - name: Lint
+        if: ${{ !cancelled() && steps.siap.outcome == 'success' }}
         run: npx eslint
 
       - name: Unit test
+        if: ${{ !cancelled() && steps.siap.outcome == 'success' }}
         run: npx vitest run
 
   audit:
