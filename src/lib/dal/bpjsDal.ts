@@ -97,6 +97,33 @@ export function findSepByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).sEP.findFirst({ where: { kunjunganId, deletedAt: null } });
 }
 
+/** Tulis field SEP yang boleh diubah lewat V-Claim `SEP/2.0/update` (tab Update SEP).
+ *  Optimistic concurrency: hanya baris dengan `version` yang sama yang ditulis (+1). 0 = konflik. */
+export async function updateSepFields(
+  sepId: string,
+  version: number,
+  data: {
+    naikKelas: boolean;
+    klsRawatNaik: string | null;
+    pembiayaan: string | null;
+    penanggungJawab: string | null;
+    diagAwal: string;
+    poliEksekutif: boolean;
+    dpjpLayan: string | null;
+    noTelp: string;
+    catatan: string | null;
+    cob: boolean;
+    katarak: boolean;
+  },
+  tx?: Tx,
+): Promise<number> {
+  const res = await db(tx).sEP.updateMany({
+    where: { id: sepId, version, deletedAt: null },
+    data: { ...data, version: { increment: 1 } },
+  });
+  return res.count;
+}
+
 /** Tautkan/segarkan rujukan pada SEP aktif yang ADA + sinkronkan diagAwal (tab Surat Rujukan).
  *  Menjaga SEP tetap sesuai rujukan & diagnosa. `diagAwal` di-update hanya bila disertakan
  *  (undefined = biarkan; null/string = set). Update by id (SEP aktif tunggal per kunjungan). */

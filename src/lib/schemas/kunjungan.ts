@@ -269,18 +269,28 @@ export interface SepDTO {
   noMr: string | null;
   naikKelas: boolean;
   klsRawatNaik: string | null;
+  pembiayaan: string | null; // naik kelas: 1 Pribadi · 2 Pemberi kerja · 3 Asuransi tambahan
+  penanggungJawab: string | null;
   tujuanKunj: string;
   poliTujuan: string | null;
   diagAwal: string | null;
   poliEksekutif: boolean;
   dpjpLayan: string | null;
   lakaLantas: string;
+  penjamin: string | null; // badan penjamin kecelakaan ("1" JR · "2" BPJS TK · "1,2")
+  noLp: string | null;
+  tglKejadian: string | null; // ISO date
+  suplesi: boolean;
+  noSepSuplesi: string | null;
   cob: boolean;
   katarak: boolean;
+  skdpNoSurat: string | null;
   noTelp: string | null;
   catatan: string | null;
   userPembuat: string | null;
+  version: number; // optimistic concurrency — PATCH /kunjungan/:id/sep
   createdAt: string;
+  updatedAt: string;
 }
 
 // Item worklist (ringan) — SEP cuma ringkasan (badge), rujukan tak dimuat.

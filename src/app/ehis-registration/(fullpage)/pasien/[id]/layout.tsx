@@ -6,7 +6,11 @@ import { SessionProvider } from "@/contexts/SessionContext";
 export default function PatientDashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
-      <div className="flex h-screen flex-col overflow-hidden bg-white">
+      {/* `relative` = containing block utk elemen absolute (teks `sr-only`, input radio/switch
+          tersembunyi milik Radix di dalam <form>) yang berada di kotak gulir tanpa posisi. Tanpa
+          ini mereka lolos ke dokumen, memperpanjang tinggi halaman, dan latar body yang gelap
+          terlihat di bawah shell saat digulir. */}
+      <div className="relative flex h-screen flex-col overflow-hidden bg-white">
         {children}
       </div>
     </SessionProvider>
