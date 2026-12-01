@@ -18,7 +18,8 @@ export const CreateDistribusiInput = z
     tanggal: z.string().regex(ISO_DATE).optional(),
     fromLocationId: z.string().uuid("Lokasi sumber tidak valid"),
     toLocationId: z.string().uuid("Lokasi tujuan tidak valid"),
-    pemohon: z.string().trim().min(1, "Pemohon wajib diisi").max(120),
+    /** Diabaikan bila akun login tertaut pegawai — pemohon diturunkan server (anti-spoof). */
+    pemohon: z.string().trim().min(1).max(120).optional(),
     lines: z.array(DistribusiLineInput).min(1, "Minimal 1 baris barang"),
   })
   .refine((v) => v.fromLocationId !== v.toLocationId, { message: "Sumber & tujuan tidak boleh sama", path: ["toLocationId"] });

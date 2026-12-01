@@ -199,7 +199,7 @@ Per sub-domain, layering **Route → Service → DAL → Prisma** (API-RULES):
 - [x] **INV1-RBAC** — `inventory.*` ke `rbacShared.ts` + `gen-rbac-seed.mjs` + delta migration seed (BE0b).
 - [x] **INV9 — Backend** (§4/§7): schema `inventory` + migration drift-safe + layering Route/Service/DAL + seed; swap FE mock→API (`@/lib/api/inventory/*`) — 7 menu (Beranda·Daftar Barang·Opname·Penerimaan·Transfer·Distribusi·Rekanan·Monitoring).
 - [ ] **INV10 — Integrasi** (§9): dispensing Farmasi → OUT; billing; (BPJS Aplicares = bed≠stok, abaikan). _follow-up._
-- [ ] **Follow-up**: Vendor edit/delete UI · partial-fulfill distribusi · distribusi ke unit klinis (OUT) · role `Logistik` dedikasi · picker `bmhp-tersedia` per-lokasi.
+- [ ] **Follow-up**: ~~Vendor edit/delete UI~~ ✅ 2026-11-30 (redesign Rekanan) · partial-fulfill distribusi · distribusi ke unit klinis (OUT) · role `Logistik` dedikasi · picker `bmhp-tersedia` per-lokasi.
 - [ ] Docs: arsip ke [.claude/DONE.md](.claude/DONE.md).
 
 ---

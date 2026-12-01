@@ -43,6 +43,29 @@ export function findById(id: string, tx?: Tx) {
 export function update(id: string, data: VendorPatch, tx?: Tx) {
   return db(tx).vendor.update({ where: { id }, data });
 }
+/** Rekanan hidup bernama sama (abaikan huruf besar/kecil), selain `kecuali`. */
+export function findByNama(nama: string, kecuali?: string, tx?: Tx) {
+  return db(tx).vendor.findFirst({
+    where: { ...ALIVE, nama: { equals: nama, mode: "insensitive" }, ...(kecuali ? { id: { not: kecuali } } : {}) },
+    select: { id: true, kode: true },
+  });
+}
+
+/** Ringkasan penerimaan TERPOSTING per rekanan: jumlah + tanggal terakhir. */
+export function statistikPenerimaan(vendorIds: string[], tx?: Tx) {
+  return db(tx).goodsReceipt.groupBy({
+    by: ["vendorId"],
+    where: { vendorId: { in: vendorIds }, deletedAt: null, status: "Selesai" },
+    _count: { _all: true },
+    _max: { tanggal: true },
+  });
+}
+
+/** Semua penerimaan (status apa pun, belum dihapus) yang memakai rekanan ini. */
+export function countPenerimaan(vendorId: string, tx?: Tx) {
+  return db(tx).goodsReceipt.count({ where: { vendorId, deletedAt: null } });
+}
+
 export async function softDelete(id: string, tx?: Tx) {
   const r = await db(tx).vendor.updateMany({
     where: { id, ...ALIVE },

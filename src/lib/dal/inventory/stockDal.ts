@@ -184,12 +184,13 @@ export function listExpiringBatches(cutoff: Date, tx?: Tx) {
 export function listRecentMovements(limit: number, tx?: Tx) {
   return db(tx).stockMovement.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: limit });
 }
-/** Barang paling bergerak = Σ qty movement OUT+TRANSFER, per item, desc. */
-export function topMovers(limit: number, tx?: Tx) {
+/** Barang paling bergerak = Σ qty movement OUT+TRANSFER sejak `since`, per item, desc (+ jumlah baris). */
+export function topMovers(limit: number, since: Date, tx?: Tx) {
   return db(tx).stockMovement.groupBy({
     by: ["itemJenis", "itemId"],
-    where: { jenis: { in: ["OUT", "TRANSFER"] } },
+    where: { jenis: { in: ["OUT", "TRANSFER"] }, createdAt: { gte: since } },
     _sum: { qty: true },
+    _count: { _all: true },
     orderBy: { _sum: { qty: "desc" } },
     take: limit,
   });

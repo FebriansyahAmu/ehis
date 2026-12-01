@@ -1,5 +1,7 @@
-// Zod input + DTO — Inventory Rekanan (Vendor/PBF/Distributor). DTO = FE `Vendor` (mirror penuh).
-// Kode auto `VND-<NNN>` (global) di Service. Enum FE-facing (jenis/status) = native enum DB.
+// Zod input + DTO — Inventory Rekanan (Vendor/PBF/Distributor). DTO = FE `Vendor` (+ ringkasan
+// penerimaan di daftar). Kode auto `VND-<NNN>` (global) di Service. Enum FE-facing (jenis/status) =
+// native enum DB. Tanpa .transform (zod v4: transform membuat kunci wajib di tipe keluaran yang
+// dipakai klien) — normalisasi ""/null → null dilakukan Service.
 
 import { z } from "zod";
 import type { Vendor } from "@/lib/inventory/inventoryMock";
@@ -7,33 +9,48 @@ import type { Vendor } from "@/lib/inventory/inventoryMock";
 export const VendorJenisEnum = z.enum(["PBF", "Distributor", "Manufaktur"]);
 export const VendorStatusEnum = z.enum(["Aktif", "Non_Aktif"]);
 
-// Optional string — kunci object BENAR-BENAR opsional (tanpa .transform agar tak jadi required key).
-const optStr = z.string().trim().min(1).optional();
+const TELP = /^[0-9+()\-.\s]+$/;
+const nama = z.string().trim().min(1, "Nama rekanan wajib diisi").max(200, "Nama rekanan maksimal 200 karakter");
+const kontakNama = z.string().trim().min(1, "Nama kontak wajib diisi").max(120, "Nama kontak maksimal 120 karakter");
+const telp = z
+  .string()
+  .trim()
+  .min(6, "Nomor telepon terlalu pendek")
+  .max(40, "Nomor telepon maksimal 40 karakter")
+  .regex(TELP, "Nomor telepon hanya boleh berisi angka, spasi, +, -, dan ( )");
+/** Opsional & bisa DIKOSONGKAN: "" / null = hapus nilai. */
+const izinPbf = z.string().trim().max(80, "No. izin maksimal 80 karakter").nullable().optional();
+const email = z
+  .union([z.literal(""), z.string().trim().max(120, "Email maksimal 120 karakter").email("Format email tidak valid")])
+  .nullable()
+  .optional();
+const alamat = z.string().trim().max(300, "Alamat maksimal 300 karakter").optional();
+const leadTimeHari = z.number().int().min(0).max(365, "Waktu kirim maksimal 365 hari").optional();
 
 // ── Create (POST /inventory/vendors) ──
 export const CreateVendorInput = z.object({
-  nama: z.string().trim().min(1, "Nama rekanan wajib").max(200),
+  nama,
   jenis: VendorJenisEnum,
-  izinPbf: optStr,
-  kontakNama: z.string().trim().min(1, "Nama kontak wajib").max(120),
-  telp: z.string().trim().min(1, "Telepon wajib").max(40),
-  email: optStr,
-  alamat: z.string().trim().max(300).optional().transform((v) => v ?? ""),
-  leadTimeHari: z.number().int().min(0).max(365).optional(),
+  izinPbf,
+  kontakNama,
+  telp,
+  email,
+  alamat,
+  leadTimeHari,
   status: VendorStatusEnum.optional(),
 });
 export type CreateVendorInput = z.infer<typeof CreateVendorInput>;
 
 // ── Update (PATCH /inventory/vendors/:id) — parsial ──
 export const UpdateVendorInput = z.object({
-  nama: z.string().trim().min(1).max(200).optional(),
+  nama: nama.optional(),
   jenis: VendorJenisEnum.optional(),
-  izinPbf: optStr,
-  kontakNama: z.string().trim().min(1).max(120).optional(),
-  telp: z.string().trim().min(1).max(40).optional(),
-  email: optStr,
-  alamat: z.string().trim().max(300).optional(),
-  leadTimeHari: z.number().int().min(0).max(365).optional(),
+  izinPbf,
+  kontakNama: kontakNama.optional(),
+  telp: telp.optional(),
+  email,
+  alamat,
+  leadTimeHari,
   status: VendorStatusEnum.optional(),
 });
 export type UpdateVendorInput = z.infer<typeof UpdateVendorInput>;
@@ -51,5 +68,8 @@ export type VendorQuery = z.infer<typeof VendorQuery>;
 export const IdParam = z.object({ id: z.string().uuid("ID tidak valid") });
 export type IdParam = z.infer<typeof IdParam>;
 
-// ── DTO (response) = FE Vendor (mirror penuh) ──
-export type VendorDTO = Vendor;
+// ── DTO (response) = FE Vendor + ringkasan penerimaan (hanya di daftar) ──
+export interface VendorDTO extends Vendor {
+  /** Penerimaan TERPOSTING dari rekanan ini: jumlah + tanggal terakhir ("YYYY-MM-DD"). */
+  penerimaan?: { diposting: number; terakhir: string | null };
+}
