@@ -143,7 +143,7 @@ render **hanya bila pasien JKN**; relabel "Penetapan Penjaminan — dugaan KK-PA
 `penjamin`; copy jelaskan SEP = jejak penetapan penjamin (PMK 141/2018), penjamin utama BPJS TK via e-PLKK.
 
 **Fase D — (opsional) Cetak Form 3 KK1** — modal cetak A4 untuk tombol "Buat Laporan BPJS Naker", mirror
-[SuratJRModal.tsx](../src/components/registration/kunjungan/Tabs/kecelakaan/SuratJRModal.tsx).
+SuratJRModal. *(Redesign 2026-12-01: kedua surat kini di [SuratKecelakaanSheets.tsx](../src/components/registration/kunjungan/Tabs/kecelakaan/SuratKecelakaanSheets.tsx), dipratinjau lewat Dialog shadcn [CetakSuratDialog.tsx](../src/components/registration/kunjungan/Tabs/kecelakaan/CetakSuratDialog.tsx) — KOP dari Profil RS + identitas pasien terisi.)*
 
 ## 8. Gap (1:1)
 

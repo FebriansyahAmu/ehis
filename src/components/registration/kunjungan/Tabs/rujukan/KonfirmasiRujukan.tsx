@@ -5,9 +5,10 @@
 // internal. Isi = ringkasan baris + catatan dampak (apa yang berubah di SEP). Saat menyimpan:
 // Esc / klik luar / tutup dinonaktifkan; gagal → pesan di dialog, dialog tetap terbuka.
 // Fokus awal ke tombol aksi (petugas baru saja menekan "Pakai…" — dialog = tinjauan terakhir).
+// Dipakai juga tab Data Kecelakaan (sinkron jaminan ke SEP · buang perubahan).
 
 import { useState, type ReactNode } from "react";
-import { Check, Link2, TriangleAlert } from "lucide-react";
+import { Check, Link2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -24,6 +25,9 @@ export interface PermintaanKonfirmasi {
   /** amber = ada yang diganti/ditimpa; emerald = penautan biasa. */
   nada?: "emerald" | "amber";
   labelAksi: string;
+  /** Ikon tombol aksi (bawaan: Link2) & teks selama berjalan (bawaan: "Menyimpan…"). */
+  ikonAksi?: LucideIcon;
+  labelSibuk?: string;
   /** Dijalankan saat dikonfirmasi; melempar Error berisi pesan siap tampil bila gagal. */
   jalankan: () => Promise<void>;
   /** Dipanggil sesudah berhasil (mis. toast). */
@@ -60,6 +64,7 @@ export function KonfirmasiRujukan({ permintaan, onTutup }: { permintaan: Permint
 
   const amber = p?.nada === "amber";
   const Ikon = amber ? TriangleAlert : Link2;
+  const IkonAksi = p?.ikonAksi ?? Link2;
 
   return (
     <Dialog open={permintaan !== null} onOpenChange={(o) => !o && !sibuk && onTutup()}>
@@ -85,14 +90,16 @@ export function KonfirmasiRujukan({ permintaan, onTutup }: { permintaan: Permint
               <DialogDescription className="text-xs/relaxed">{p.deskripsi}</DialogDescription>
             </DialogHeader>
 
-            <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs">
-              {p.baris.map(([label, nilai]) => (
-                <div key={label} className="contents">
-                  <dt className="text-[11px] text-muted-foreground">{label}</dt>
-                  <dd className="min-w-0 font-medium wrap-break-word tabular-nums">{nilai}</dd>
-                </div>
-              ))}
-            </dl>
+            {p.baris.length > 0 && (
+              <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs">
+                {p.baris.map(([label, nilai]) => (
+                  <div key={label} className="contents">
+                    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 font-medium wrap-break-word tabular-nums">{nilai}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
 
             {p.dampak && (
               <div
@@ -122,8 +129,8 @@ export function KonfirmasiRujukan({ permintaan, onTutup }: { permintaan: Permint
                 Batal
               </Button>
               <Button type="button" size="xs" onClick={konfirmasi} aria-disabled={sibuk} autoFocus className="aria-disabled:cursor-wait aria-disabled:opacity-70">
-                {sibuk ? <Spinner aria-hidden="true" className="size-3" /> : <Link2 aria-hidden="true" />}
-                {sibuk ? "Menyimpan…" : p.labelAksi}
+                {sibuk ? <Spinner aria-hidden="true" className="size-3" /> : <IkonAksi aria-hidden="true" />}
+                {sibuk ? (p.labelSibuk ?? "Menyimpan…") : p.labelAksi}
               </Button>
             </DialogFooter>
           </>
