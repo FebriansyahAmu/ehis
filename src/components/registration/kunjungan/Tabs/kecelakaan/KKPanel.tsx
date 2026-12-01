@@ -1,439 +1,245 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
+// Kecelakaan Kerja (JKK · BPJS Ketenagakerjaan) — PP 82/2019 · Permenaker 5/2021 jo 1/2025.
+// Penjamin utama = BPJS TK lewat e-PLKK (BPJS TK tidak menerbitkan SEP); SEP KK-PAK hanya jejak
+// PENETAPAN penjamin (PMK 141/2018, bukan CoB) bila pasien juga peserta JKN. Kejadian saat dinas /
+// berangkat-pulang kerja yang berupa kecelakaan lalu lintas → KLL_KK (Jasa Raharja + BPJS TK).
+// Lihat docs/KECELAKAAN-KERJA-JKK.md.
+
+import { useEffect, useState } from "react";
+import { Building2, Car, FileClock, HardHat, Hospital, Route, ShieldCheck, Signpost, Timer, TriangleAlert } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { MEDAN_INPUT, PilihanRadio } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { cn } from "@/lib/ui/utils";
+import { Bagian, Catatan, DaftarKendaraan, PilihanStatus, type Nada } from "./kecelakaanShared";
 import {
-  Building2, ShieldCheck, HardHat, Signpost, FileClock, Car, Plus,
-  Info, AlertTriangle, CheckCircle2, Landmark, Route, Timer,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Select } from "@/components/shared/inputs/Select";
-import { SectionCard, ChipRow, KendaraanCard, lbl, inp } from "./kecelakaanShared";
-import type { KecelakaanDraft, KendaraanItem, StatusLaporanKk, StatusPenjaminanKk } from "./kecelakaanTypes";
-import {
-  JENIS_PEKERJAAN, MEKANISME_KK, LINGKUP_KERJA_OPTS, STATUS_LAPORAN_KK_CONFIG, STATUS_PENJAMINAN_KK_CONFIG,
+  JENIS_PEKERJAAN, LINGKUP_KERJA_OPTS, MAKS, MEKANISME_KK, PENJAMIN_LABEL, STATUS_LAPORAN_KK, STATUS_PENJAMINAN_KK,
+  deriveLaka, type KecelakaanDraft, type LingkupKerja, type SetDraft,
 } from "./kecelakaanTypes";
+import { batasLaporKk, sekarang, type NadaBatas } from "./kecelakaanWaktu";
 
-// ─── Helpers ──────────────────────────────────────────────────
+const NADA_BATAS: Record<NadaBatas, Nada> = { kosong: "slate", aman: "emerald", segera: "amber", lewat: "rose" };
 
-// Badan penyelenggara penjamin kecelakaan — HARUS selaras server deriveLaka (kecelakaanService).
-// KK murni → BPJS TK ("2"). PP/dinas berunsur lalu lintas (ada kendaraan) → JR + BPJS TK ("1,2").
-function badanDisplay(lingkup: string, kendaraanCount: number): { label: string; kode: string; jr: boolean } {
-  const laluLintas = (lingkup === "pp" || lingkup === "dinas") && kendaraanCount > 0;
-  return laluLintas
-    ? { label: "Jasa Raharja + BPJS Ketenagakerjaan", kode: "1,2", jr: true }
-    : { label: "BPJS Ketenagakerjaan (JKK)", kode: "2", jr: false };
+/** Jam dinding sekarang, diperbarui tiap menit (hitung mundur batas lapor). */
+function useJamBerjalan() {
+  const [kini, setKini] = useState(sekarang);
+  useEffect(() => {
+    const t = setInterval(() => setKini(sekarang()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return kini;
 }
 
-// Batas Laporan Tahap I (KK1) = kejadian + 2×24 jam (Permenaker 5/2021 jo 1/2025).
-type DeadlineTone = "none" | "ok" | "warn" | "over";
-function deadlineInfo(tanggal: string, waktu: string): { text: string; tone: DeadlineTone } {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
-    return { text: "Tetapkan tanggal kejadian untuk menghitung batas 2×24 jam.", tone: "none" };
-  }
-  const jam = /^\d{2}:\d{2}$/.test(waktu) ? waktu : "00:00";
-  const kejadian = new Date(`${tanggal}T${jam}:00`);
-  if (Number.isNaN(kejadian.getTime())) return { text: "Tanggal kejadian tidak valid.", tone: "none" };
-  const deadline = new Date(kejadian.getTime() + 48 * 3600 * 1000);
-  const fmt = deadline.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
-  const ms = deadline.getTime() - Date.now();
-  if (ms <= 0) return { text: `Batas lapor TERLEWAT — jatuh tempo ${fmt}.`, tone: "over" };
-  const jamSisa = Math.floor(ms / 3_600_000);
-  const menit = Math.floor((ms % 3_600_000) / 60_000);
-  return {
-    text: `Sisa ${jamSisa} jam ${menit} mnt — batas ${fmt}.`,
-    tone: jamSisa < 12 ? "warn" : "ok",
-  };
-}
-
-const DEADLINE_TONE: Record<DeadlineTone, string> = {
-  none: "border-slate-100 bg-slate-50 text-slate-500",
-  ok:   "border-emerald-100 bg-emerald-50 text-emerald-700",
-  warn: "border-amber-100 bg-amber-50 text-amber-700",
-  over: "border-rose-100 bg-rose-50 text-rose-700",
-};
-
-// ─── Sub: Lingkup selector ────────────────────────────────────
-
-function LingkupSelector({
-  value, onChange,
+function Teks({
+  id, label, value, onChange, placeholder, maxLength, angka = false, className,
 }: {
+  id: string;
+  label: string;
   value: string;
-  onChange: (v: KecelakaanDraft["lingkupKerja"]) => void;
+  onChange: (v: string) => void;
+  placeholder: string;
+  maxLength: number;
+  angka?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {LINGKUP_KERJA_OPTS.map((opt) => {
-        const active = value === opt.value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            className={cn(
-              "flex flex-col gap-0.5 rounded-xl border p-2.5 text-left transition-all active:scale-[0.97]",
-              active
-                ? "border-emerald-500 bg-emerald-500 text-white shadow-sm shadow-emerald-200"
-                : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/40",
-            )}
-          >
-            <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
-            <span className={cn("text-[9px] leading-tight", active ? "opacity-80" : "text-slate-400")}>
-              {opt.sub}
-            </span>
-          </button>
-        );
-      })}
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={id} className="text-[11px] font-medium text-slate-600">{label}</label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        autoComplete="off"
+        spellCheck={angka ? false : undefined}
+        inputMode={angka ? "numeric" : undefined}
+        className={cn(MEDAN_INPUT, angka && "tabular-nums")}
+      />
     </div>
   );
 }
 
-// ─── KKPanel ──────────────────────────────────────────────────
+export function KKPanel({ idDasar: id, draft, setDraft }: { idDasar: string; draft: KecelakaanDraft; setDraft: SetDraft }) {
+  const kini = useJamBerjalan();
+  const set = <K extends keyof KecelakaanDraft>(k: K, v: KecelakaanDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
-export function KKPanel({
-  draft,
-  setDraft,
-}: {
-  draft:    KecelakaanDraft;
-  setDraft: React.Dispatch<React.SetStateAction<KecelakaanDraft>>;
-}) {
-  const addKendaraan = () =>
-    setDraft((d) => ({ ...d, kendaraan: [...d.kendaraan, { jenis: "", noPol: "", peran: "Korban" }] }));
-  const updateKendaraan = (i: number, patch: Partial<KendaraanItem>) =>
-    setDraft((d) => ({ ...d, kendaraan: d.kendaraan.map((k, idx) => (idx === i ? { ...k, ...patch } : k)) }));
-  const removeKendaraan = (i: number) =>
-    setDraft((d) => ({ ...d, kendaraan: d.kendaraan.filter((_, idx) => idx !== i) }));
-
-  const lkStatuses: StatusLaporanKk[] = ["belum", "proses", "terkirim"];
-  const penjaminanStatuses: StatusPenjaminanKk[] = ["menunggu", "dijamin", "ditolak"];
-  const badan = badanDisplay(draft.lingkupKerja, draft.kendaraan.length);
   const perjalanan = draft.lingkupKerja === "pp" || draft.lingkupKerja === "dinas";
-  const deadline = deadlineInfo(draft.tanggal, draft.waktu);
+  const laka = deriveLaka("kerja", draft.lingkupKerja, draft.kendaraan.length);
+  const kllKk = laka.lakaLantas === "KLL_KK";
+  const batas = batasLaporKk(draft.tanggal, draft.waktu, kini);
+  const laporSelesai = draft.statusLaporanKk === "terkirim";
 
   return (
-    <div className="space-y-3">
-      {/* ── Widget JKK ── */}
-      <div className="relative overflow-hidden rounded-2xl border border-emerald-200 bg-linear-to-br from-emerald-50 via-emerald-50/40 to-white p-4">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/30 blur-2xl" aria-hidden="true" />
-        <div className="relative flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-emerald-200">
-            <HardHat size={19} className="text-emerald-600" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[12.5px] font-bold text-emerald-900">Dijamin BPJS Ketenagakerjaan — JKK</p>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[8.5px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
-                PP 82/2019 · Permenaker 5/2021 jo 1/2025
-              </span>
-            </div>
+    <div className="flex flex-col gap-4">
+      <Catatan nada="emerald" ikon={HardHat} judul="Penjamin utama: BPJS Ketenagakerjaan (JKK)">
+        Biaya medis di PLKK sesuai kebutuhan medis tanpa batas nominal; hak klaim daluwarsa 5 tahun (PP 82/2019).
+        BPJS TK tidak menerbitkan SEP — SEP hanya jejak penetapan penjamin bila pasien juga peserta JKN.
+      </Catatan>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              {([
-                ["Tanpa Batas", "Biaya medis di PLKK (sesuai kebutuhan medis)"],
-                ["5 Tahun", "Daluwarsa hak klaim (Pasal 26 PP 82/2019)"],
-              ] as [string, string][]).map(([val, cap]) => (
-                <div key={cap} className="rounded-xl border border-emerald-100 bg-white/70 px-3 py-2">
-                  <p className="text-[14px] font-bold text-emerald-700">{val}</p>
-                  <p className="text-[9px] leading-tight text-emerald-600/80">{cap}</p>
-                </div>
-              ))}
-            </div>
-
-            <p className="mt-2.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-emerald-700">
-              <Info size={11} className="mt-0.5 shrink-0" />
-              Penjamin utama = <span className="font-semibold">BPJS TK via e-PLKK</span> (BPJS TK tak menerbitkan SEP).
-              SEP hanya <span className="font-semibold">jejak penetapan penjamin</span> (PMK 141/2018) bila pasien juga peserta JKN.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Baris 1: Data Perusahaan | Lingkup + Badan Penjamin ── */}
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        {/* Data Perusahaan */}
-        <SectionCard icon={Building2} title="Data Perusahaan & Peserta" accent="emerald">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <p className={lbl}>Nama Perusahaan Pemberi Kerja</p>
-              <input
-                className={inp}
-                placeholder="PT / CV / UD / Perorangan…"
-                value={draft.namaPerusahaan}
-                onChange={(e) => setDraft((d) => ({ ...d, namaPerusahaan: e.target.value }))}
-              />
-            </div>
-            <div>
-              <p className={lbl}>NPP <span className="font-normal normal-case text-slate-300">— No. Pendaftaran Perusahaan</span></p>
-              <input
-                className={cn(inp, "font-mono tracking-wide")}
-                placeholder="No. Pendaftaran Perusahaan"
-                value={draft.npp}
-                onChange={(e) => setDraft((d) => ({ ...d, npp: e.target.value }))}
-              />
-            </div>
-            <div>
-              <p className={lbl}>No. KPJ <span className="font-normal normal-case text-slate-300">— Kartu Peserta</span></p>
-              <input
-                className={cn(inp, "font-mono tracking-wide")}
-                placeholder="No. Kartu Peserta BPJS TK"
-                value={draft.noKpj}
-                onChange={(e) => setDraft((d) => ({ ...d, noKpj: e.target.value }))}
-              />
-            </div>
-            <div className="col-span-2">
-              <p className={lbl}>Jenis Pekerjaan</p>
-              <Select
-                value={draft.jenisPekerjaan}
-                onChange={(v) => setDraft((d) => ({ ...d, jenisPekerjaan: v }))}
-                options={[...JENIS_PEKERJAAN]}
-                icon={HardHat}
-                placeholder="Pilih jenis pekerjaan…"
-              />
-            </div>
-            <div className="col-span-2">
-              <p className={lbl}>Lokasi / Area Kejadian (di Tempat Kerja)</p>
-              <input
-                className={inp}
-                placeholder="Area produksi / divisi / lokasi proyek…"
-                value={draft.lokasiKerja}
-                onChange={(e) => setDraft((d) => ({ ...d, lokasiKerja: e.target.value }))}
-              />
-            </div>
-          </div>
-        </SectionCard>
-
-        {/* Lingkup + Badan Penjamin */}
-        <SectionCard icon={Signpost} title="Lingkup Kejadian" accent="emerald">
-          <LingkupSelector
-            value={draft.lingkupKerja}
-            onChange={(v) => setDraft((d) => ({ ...d, lingkupKerja: v }))}
+      <Bagian id={`${id}-prsh`} ikon={Building2} judul="Perusahaan & peserta" nada="emerald">
+        <Teks
+          id={`${id}-prsh-nama`}
+          label="Nama perusahaan pemberi kerja"
+          value={draft.namaPerusahaan}
+          onChange={(v) => set("namaPerusahaan", v)}
+          placeholder="PT / CV / UD / perorangan"
+          maxLength={MAKS.namaPerusahaan}
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Teks
+            id={`${id}-npp`}
+            label="NPP (No. pendaftaran perusahaan)"
+            value={draft.npp}
+            onChange={(v) => set("npp", v)}
+            placeholder="mis. 12345678"
+            maxLength={MAKS.npp}
+            angka
           />
-
-          <AnimatePresence>
-            {perjalanan && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18 }} className="overflow-hidden"
-              >
-                <div className="flex items-start gap-2 rounded-lg border border-sky-100 bg-sky-50 p-2.5">
-                  <Route size={12} className="mt-0.5 shrink-0 text-sky-500" />
-                  <p className="text-[9.5px] leading-relaxed text-sky-700">
-                    Kejadian di perjalanan? Bila berupa <span className="font-semibold">kecelakaan lalu lintas</span>, tambahkan
-                    kendaraan di bawah → kasus menjadi <span className="font-semibold">KLL + KK</span> (Jasa Raharja menanggung
-                    lebih dulu ≤Rp20 jt, sisanya BPJS TK).
-                  </p>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Badan penyelenggara (derivasi) */}
-          <div>
-            <p className={lbl}><ShieldCheck size={10} /> Badan Penjamin Kecelakaan</p>
-            <div className={cn(
-              "flex items-center gap-2 rounded-xl border px-3 py-2",
-              badan.jr ? "border-amber-200 bg-amber-50/70" : "border-emerald-200 bg-emerald-50/70",
-            )}>
-              <span className={cn(
-                "flex h-6 w-6 items-center justify-center rounded-lg text-white",
-                badan.jr ? "bg-amber-500" : "bg-emerald-600",
-              )}>
-                <ShieldCheck size={12} />
-              </span>
-              <div className="min-w-0">
-                <p className={cn("text-[11px] font-bold", badan.jr ? "text-amber-800" : "text-emerald-800")}>{badan.label}</p>
-                <p className={cn("text-[9px]", badan.jr ? "text-amber-600" : "text-emerald-600")}>
-                  {badan.jr ? "Kode SEP penjamin 1,2 (KLL_KK)" : "Kode SEP penjamin 2 · lakaLantas KK"}
-                </p>
-              </div>
-              <span className={cn(
-                "ml-auto rounded-full bg-white px-2 py-0.5 text-[8.5px] font-bold uppercase tracking-wide ring-1",
-                badan.jr ? "text-amber-600 ring-amber-200" : "text-emerald-600 ring-emerald-200",
-              )}>
-                Otomatis
-              </span>
-            </div>
-          </div>
-        </SectionCard>
-      </div>
-
-      {/* ── Baris 2: Mekanisme + PLKK | Pelaporan Tahap I ── */}
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        <div className="space-y-3">
-          {/* Mekanisme */}
-          <SectionCard icon={AlertTriangle} title="Mekanisme Kecelakaan Kerja" accent="emerald">
-            <div>
-              <p className={lbl}>Jenis / Mekanisme</p>
-              <Select
-                value={draft.mekanismeTrauma}
-                onChange={(v) => setDraft((d) => ({ ...d, mekanismeTrauma: v }))}
-                options={[...MEKANISME_KK]}
-                placeholder="Pilih mekanisme…"
-              />
-            </div>
-          </SectionCard>
-
-          {/* PLKK */}
-          <SectionCard icon={Landmark} title="Fasilitas PLKK" accent="emerald">
-            <div className="grid grid-cols-2 gap-2">
-              {([
-                [true,  "PLKK (Direct-bill)", "Ditagih langsung ke BPJS TK"],
-                [false, "Non-PLKK (Reimburse)", "Bayar dulu → klaim ulang"],
-              ] as [boolean, string, string][]).map(([val, label, sub]) => {
-                const active = draft.isPlkk === val;
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => setDraft((d) => ({ ...d, isPlkk: val }))}
-                    className={cn(
-                      "flex flex-col gap-0.5 rounded-xl border p-2.5 text-left transition active:scale-[0.97]",
-                      active
-                        ? (val ? "border-emerald-500 bg-emerald-500 text-white" : "border-amber-500 bg-amber-500 text-white")
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
-                    )}
-                  >
-                    <span className="text-[11px] font-bold leading-tight">{label}</span>
-                    <span className={cn("text-[9px] leading-tight", active ? "opacity-80" : "text-slate-400")}>{sub}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className={cn(
-              "flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[9.5px] leading-relaxed",
-              draft.isPlkk ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-amber-100 bg-amber-50 text-amber-700",
-            )}>
-              <Info size={11} className="mt-0.5 shrink-0" />
-              {draft.isPlkk
-                ? "RS adalah PLKK — biaya perawatan ditagih langsung ke BPJS TK; pasien tidak membayar."
-                : "RS bukan PLKK — pasien/pemberi kerja bayar dulu lalu reimburse. Simpan kuitansi & dokumen medis."}
-            </p>
-          </SectionCard>
+          <Teks
+            id={`${id}-kpj`}
+            label="No. KPJ (kartu peserta BPJS TK)"
+            value={draft.noKpj}
+            onChange={(v) => set("noKpj", v)}
+            placeholder="mis. 21012345678"
+            maxLength={MAKS.noKpj}
+            angka
+          />
         </div>
+        <PilihanRadio
+          id={`${id}-pekerjaan`}
+          label="Jenis pekerjaan"
+          opsi={JENIS_PEKERJAAN}
+          value={draft.jenisPekerjaan}
+          onChange={(v) => set("jenisPekerjaan", v)}
+          bolehKosong
+        />
+        <Teks
+          id={`${id}-area`}
+          label="Unit / area kerja"
+          value={draft.lokasiKerja}
+          onChange={(v) => set("lokasiKerja", v)}
+          placeholder="Divisi, area produksi, atau lokasi proyek"
+          maxLength={MAKS.lokasiKerja}
+        />
+      </Bagian>
 
-        <div className="space-y-3">
-        {/* Pelaporan Tahap I (KK1) */}
-        <SectionCard icon={FileClock} title="Laporan Tahap I (Form KK1)" accent="emerald">
-          <div>
-            <p className={lbl}>Status Pelaporan</p>
-            <ChipRow
-              options={lkStatuses}
-              config={STATUS_LAPORAN_KK_CONFIG}
-              value={draft.statusLaporanKk}
-              onChange={(v) => setDraft((d) => ({ ...d, statusLaporanKk: v }))}
-            />
-          </div>
-
-          {/* Deadline 2×24 jam */}
-          <div className={cn("flex items-start gap-2 rounded-lg border px-2.5 py-2", DEADLINE_TONE[deadline.tone])}>
-            <Timer size={12} className="mt-0.5 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wide">Batas Lapor 2×24 Jam</p>
-              <p className="text-[10px] leading-relaxed">{deadline.text}</p>
-            </div>
-          </div>
-
-          <p className="flex items-start gap-1.5 text-[9.5px] leading-relaxed text-slate-500">
-            <Info size={11} className="mt-0.5 shrink-0 text-slate-400" />
-            Pemberi kerja <span className="font-semibold">wajib lapor ke BPJS Ketenagakerjaan &amp; Disnaker</span> maks 2×24 jam
-            sejak kejadian (Permenaker 1/2025). Tahap II (KK2/KK3) menyusul setelah pasien dinyatakan sembuh.
-          </p>
-        </SectionCard>
-
-        {/* Penjaminan JKK (e-PLKK) — hasil penetapan BPJS TK (bukan CoB) */}
-        <SectionCard icon={ShieldCheck} title="Penjaminan JKK (e-PLKK)" accent="emerald">
-          <div>
-            <p className={lbl}>Status Penetapan</p>
-            <ChipRow
-              options={penjaminanStatuses}
-              config={STATUS_PENJAMINAN_KK_CONFIG}
-              value={draft.statusPenjaminanKk}
-              onChange={(v) => setDraft((d) => ({ ...d, statusPenjaminanKk: v }))}
-            />
-          </div>
-
-          <AnimatePresence>
-            {draft.statusPenjaminanKk === "dijamin" && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18 }} className="overflow-hidden"
-              >
-                <div className="pt-0.5">
-                  <p className={lbl}>No. Jaminan / Kasus e-PLKK</p>
-                  <input
-                    className={cn(inp, "font-mono tracking-wide")}
-                    placeholder="No. jaminan dari e-PLKK BPJS TK…"
-                    value={draft.noJaminanKk}
-                    onChange={(e) => setDraft((d) => ({ ...d, noJaminanKk: e.target.value }))}
-                  />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {draft.statusPenjaminanKk === "ditolak" ? (
-            <p className="flex items-start gap-1.5 rounded-lg border border-rose-100 bg-rose-50 px-2.5 py-2 text-[9.5px] leading-relaxed text-rose-700">
-              <AlertTriangle size={11} className="mt-0.5 shrink-0" />
-              Ditetapkan <span className="font-semibold">bukan KK</span> → jatuh ke jalur JKN (SEP BPJS Kesehatan jadi penjamin). Pastikan SEP aktif.
+      <Bagian id={`${id}-lingkup`} ikon={Signpost} judul="Lingkup kejadian" nada="emerald">
+        <PilihanRadio
+          id={`${id}-lingkup-pilih`}
+          label="Di mana kecelakaan terjadi"
+          opsi={LINGKUP_KERJA_OPTS}
+          value={draft.lingkupKerja}
+          onChange={(v) => set("lingkupKerja", v as LingkupKerja)}
+          varian="ikon"
+          bolehKosong
+        />
+        <div className={cn("flex items-center gap-2 rounded-lg px-3 py-2 ring-1 ring-inset", kllKk ? "bg-amber-50 ring-amber-200" : "bg-emerald-50 ring-emerald-200")}>
+          <ShieldCheck aria-hidden="true" className={cn("size-4 shrink-0", kllKk ? "text-amber-700" : "text-emerald-700")} />
+          <div className="min-w-0 flex-1">
+            <p className={cn("text-xs font-semibold", kllKk ? "text-amber-900" : "text-emerald-900")}>
+              {PENJAMIN_LABEL[laka.penjamin ?? "2"]}
             </p>
-          ) : (
-            <p className="flex items-start gap-1.5 text-[9.5px] leading-relaxed text-slate-500">
-              <Info size={11} className="mt-0.5 shrink-0 text-slate-400" />
-              Penetapan dilakukan <span className="font-semibold">BPJS TK via e-PLKK/eRSTC</span> — RS melapor &amp; merawat. Dijamin → unlimited direct-bill; ditolak → fallback JKN.
+            <p className="text-[11px] text-slate-600">
+              {kllKk ? "Jasa Raharja menanggung lebih dulu (≤ Rp20 jt), sisanya BPJS TK." : "Ditentukan otomatis dari lingkup & kendaraan."}
             </p>
-          )}
-        </SectionCard>
+          </div>
         </div>
-      </div>
+      </Bagian>
 
-      {/* ── Kendaraan terlibat (hanya saat PP/dinas → deteksi KLL_KK) ── */}
-      <AnimatePresence>
-        {perjalanan && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }} className="overflow-hidden"
-          >
-            <SectionCard
-              icon={Car}
-              title="Kendaraan Terlibat"
-              accent="amber"
-              right={
-                <button
-                  type="button"
-                  onClick={addKendaraan}
-                  className="flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-sky-700 active:scale-95"
-                >
-                  <Plus size={11} /> Tambah
-                </button>
-              }
-            >
-              {draft.kendaraan.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={addKendaraan}
-                  className="flex w-full flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 py-6 text-center transition hover:border-sky-300 hover:bg-sky-50/40"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100">
-                    <Car size={16} className="text-slate-400" />
-                  </span>
-                  <p className="text-[10.5px] font-semibold text-slate-500">Tanpa kendaraan (bukan KLL)</p>
-                  <p className="text-[9px] text-slate-400">Tambahkan bila kejadian berupa kecelakaan lalu lintas → KLL_KK</p>
-                </button>
-              ) : (
-                <div className="space-y-2">
-                  <AnimatePresence initial={false}>
-                    {draft.kendaraan.map((k, i) => (
-                      <KendaraanCard key={i} item={k} index={i} onUpdate={updateKendaraan} onRemove={removeKendaraan} />
-                    ))}
-                  </AnimatePresence>
-                  <p className="flex items-center gap-1.5 text-[9.5px] font-semibold text-amber-600">
-                    <CheckCircle2 size={11} /> Terdeteksi KLL_KK — Jasa Raharja + BPJS TK menanggung berjenjang.
-                  </p>
-                </div>
-              )}
-            </SectionCard>
-          </motion.div>
+      {perjalanan && (
+        <Bagian
+          id={`${id}-kend`}
+          ikon={Car}
+          judul="Kendaraan terlibat"
+          nada="amber"
+          ket="Isi bila kejadian di perjalanan berupa kecelakaan lalu lintas."
+        >
+          <DaftarKendaraan
+            items={draft.kendaraan}
+            onChange={(k) => set("kendaraan", k)}
+            kosongJudul="Tanpa kendaraan — bukan kecelakaan lalu lintas"
+            kosongKet="Tambahkan kendaraan bila ada → kasus menjadi KLL + kecelakaan kerja (Jasa Raharja ikut menanggung)."
+          />
+        </Bagian>
+      )}
+
+      <Bagian id={`${id}-mek`} ikon={Route} judul="Mekanisme kecelakaan kerja" nada="emerald">
+        <PilihanRadio
+          id={`${id}-mekanisme`}
+          label="Penyebab cedera"
+          opsi={MEKANISME_KK}
+          value={draft.mekanismeTrauma}
+          onChange={(v) => set("mekanismeTrauma", v)}
+          bolehKosong
+        />
+      </Bagian>
+
+      <Bagian id={`${id}-plkk`} ikon={Hospital} judul="Fasilitas PLKK" nada="emerald">
+        <PilihanRadio
+          id={`${id}-plkk-pilih`}
+          label="Status rumah sakit untuk kasus ini"
+          opsi={[
+            { value: "ya", label: "PLKK", ket: "ditagih langsung ke BPJS TK" },
+            { value: "tidak", label: "Bukan PLKK", ket: "bayar dulu, lalu klaim ganti" },
+          ]}
+          value={draft.isPlkk ? "ya" : "tidak"}
+          onChange={(v) => set("isPlkk", v === "ya")}
+          varian="ikon"
+          nada={draft.isPlkk ? "emerald" : "amber"}
+        />
+        {!draft.isPlkk && (
+          <Catatan nada="amber">Simpan kuitansi dan dokumen medis — pasien/pemberi kerja mengajukan penggantian ke BPJS TK.</Catatan>
         )}
-      </AnimatePresence>
+      </Bagian>
+
+      <Bagian id={`${id}-kk1`} ikon={FileClock} judul="Laporan tahap I (Form KK1)" nada="emerald">
+        <PilihanStatus
+          id={`${id}-statuskk1`}
+          label="Status pelaporan ke BPJS TK & Disnaker"
+          opsi={STATUS_LAPORAN_KK}
+          value={draft.statusLaporanKk}
+          onChange={(v) => set("statusLaporanKk", v)}
+        />
+        {laporSelesai ? (
+          <Catatan nada="emerald" ikon={Timer}>Laporan tahap I sudah terkirim. Tahap II (KK2/KK3) menyusul setelah pasien sembuh.</Catatan>
+        ) : (
+          <Catatan nada={NADA_BATAS[batas.nada]} ikon={batas.nada === "lewat" ? TriangleAlert : Timer} judul={batas.judul}>
+            {batas.ket} Pemberi kerja wajib melapor ke BPJS TK & Disnaker maks 2×24 jam sejak kejadian.
+          </Catatan>
+        )}
+      </Bagian>
+
+      <Bagian id={`${id}-penetapan`} ikon={ShieldCheck} judul="Penetapan penjaminan JKK (e-PLKK)" nada="emerald">
+        <PilihanStatus
+          id={`${id}-statuspenetapan`}
+          label="Hasil penetapan BPJS TK"
+          opsi={STATUS_PENJAMINAN_KK}
+          value={draft.statusPenjaminanKk}
+          onChange={(v) => set("statusPenjaminanKk", v)}
+        />
+        {draft.statusPenjaminanKk === "dijamin" && (
+          <Teks
+            id={`${id}-nojaminan`}
+            label="No. jaminan / kasus e-PLKK"
+            value={draft.noJaminanKk}
+            onChange={(v) => set("noJaminanKk", v)}
+            placeholder="Nomor dari e-PLKK"
+            maxLength={MAKS.noJaminanKk}
+            angka
+            className="sm:max-w-xs"
+          />
+        )}
+        {draft.statusPenjaminanKk === "ditolak" ? (
+          <Catatan nada="rose" ikon={TriangleAlert}>
+            Ditetapkan bukan kecelakaan kerja → penjamin beralih ke JKN. Pastikan SEP BPJS Kesehatan aktif.
+          </Catatan>
+        ) : (
+          <p className="text-[11px] text-muted-foreground">
+            Penetapan dilakukan BPJS TK lewat e-PLKK; rumah sakit melapor & merawat.
+          </p>
+        )}
+      </Bagian>
     </div>
   );
 }

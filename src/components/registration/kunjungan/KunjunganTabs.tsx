@@ -108,7 +108,7 @@ function PanelBody({ id, kunjungan, icdCodes, patient, navigate, patchKunjungan 
     case "rujukan":
       return <RujukanForm kunjungan={kunjungan} patient={patient} onNavigate={navigate} />;
     case "kecelakaan":
-      return <KecelakaanForm kunjungan={kunjungan} />;
+      return <KecelakaanForm kunjungan={kunjungan} patient={patient} onNavigate={navigate} />;
     case "update-sep":
       return <UpdateSEPForm kunjungan={kunjungan} />;
     case "cetak":
