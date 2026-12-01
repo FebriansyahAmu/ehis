@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Clock, RefreshCw, Save, AlertTriangle } from "lucide-react";
+import { toast } from "@/lib/ui/toastStore";
 import { editTaskWaktu, resendTask } from "@/lib/antrean/antreanStore";
 import { TASK_LABEL, type AntreanRecord, type TaskLog } from "@/lib/antrean/types";
 import { KirimBadge, toLocalInput } from "./monitoringShared";
@@ -13,12 +14,10 @@ export function TaskEditModal({
   rec,
   task,
   onClose,
-  onToast,
 }: {
   rec: AntreanRecord;
   task: TaskLog;
   onClose: () => void;
-  onToast: (msg: string) => void;
 }) {
   const [val, setVal] = useState(toLocalInput(task.waktu));
   const [err, setErr] = useState<string | null>(null);
@@ -28,13 +27,13 @@ export function TaskEditModal({
     if (Number.isNaN(ms)) { setErr("Format waktu tidak valid"); return; }
     const r = editTaskWaktu(rec.kodebooking, task.taskid, ms);
     if (!r.ok) { setErr(r.error ?? "Gagal menyimpan"); return; }
-    onToast(`Waktu task ${task.taskid} diperbarui`);
+    toast.success(`Waktu task ${task.taskid} diperbarui`);
     onClose();
   };
 
   const handleResend = () => {
     resendTask(rec.kodebooking, task.taskid);
-    onToast(`Task ${task.taskid} dikirim ulang ke BPJS`);
+    toast.success(`Task ${task.taskid} dikirim ulang ke BPJS`);
     onClose();
   };
 

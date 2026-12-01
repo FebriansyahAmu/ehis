@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import ToastViewport from "@/components/ui/ToastViewport";
+import { Toaster } from "@/components/ui/sonner";
 
 // Font global = Geist Sans + Geist Mono (keluarga yang dipakai situs shadcn/ui), satu keluarga
 // untuk teks DAN judul. Font variabel → satu berkas untuk semua ketebalan. next/font meng-host
@@ -32,7 +32,7 @@ export default function RootLayout({
     <html lang="id" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-50">
         {children}
-        <ToastViewport />
+        <Toaster />
       </body>
     </html>
   );

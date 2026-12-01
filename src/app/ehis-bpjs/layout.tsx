@@ -1,5 +1,4 @@
 import ModuleLayout from "@/components/layout/ModuleLayout";
-import BPJSToastContainer from "@/components/bpjs/shared/BPJSToast";
 import { requireModule } from "@/lib/auth/requireModule";
 
 export default async function EhisBpjsLayout({
@@ -11,7 +10,6 @@ export default async function EhisBpjsLayout({
   return (
     <ModuleLayout moduleKey="bpjs">
       {children}
-      <BPJSToastContainer />
     </ModuleLayout>
   );
 }

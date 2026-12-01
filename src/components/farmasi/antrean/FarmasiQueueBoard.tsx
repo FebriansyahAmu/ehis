@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Search, Pill, Clock3, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "@/lib/ui/toastStore";
 import { seedAntrean } from "@/lib/antrean/antreanStore";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import {
@@ -21,26 +21,15 @@ type FilterKey = "Semua" | FarmasiQueueStatus;
 
 const FILTERS: FilterKey[] = ["Semua", ...FARMASI_QUEUE_SEQUENCE];
 
-interface Toast {
-  msg: string;
-  tone: "sky" | "amber" | "emerald";
-}
-
 export default function FarmasiQueueBoard() {
   const queue = useFarmasiQueue();
   const [filter, setFilter] = useState<FilterKey>("Semua");
   const [query, setQuery] = useState("");
-  const [toast, setToast] = useState<Toast | null>(null);
 
   // Seed contoh saat store antrean kosong → worklist punya data untuk demo.
   useEffect(() => {
     seedAntrean(buildSeedAntrean());
   }, []);
-
-  function flash(msg: string, tone: Toast["tone"]) {
-    setToast({ msg, tone });
-    setTimeout(() => setToast(null), 2600);
-  }
 
   const counts = useMemo(() => {
     const c: Record<FilterKey, number> = {
@@ -71,11 +60,11 @@ export default function FarmasiQueueBoard() {
   // ── Handlers ─────────────────────────────────────────────
   function handlePanggil(e: FarmasiQueueEntry) {
     panggilFarmasi(e.kodebooking);
-    flash(`Memanggil ${e.nama} (${e.nomorAntrean}) ke loket farmasi`, "sky");
+    toast.success(`Memanggil ${e.nama} (${e.nomorAntrean}) ke loket farmasi`);
   }
   function handlePanggilUlang(e: FarmasiQueueEntry) {
     const n = panggilUlangFarmasi(e.kodebooking);
-    flash(`Panggil ulang ${e.nomorAntrean} — pemanggilan ke-${n + 1}`, "amber");
+    toast.success(`Panggil ulang ${e.nomorAntrean}`, `Pemanggilan ke-${n + 1}`);
   }
 
   const aktif = counts.Menunggu_Farmasi + counts.Dipanggil + counts.Disiapkan;
@@ -162,25 +151,6 @@ export default function FarmasiQueueBoard() {
         <span className="font-semibold text-slate-500">Diserahkan (Task 7)</span> mengikuti telaah & serah terima di tab{" "}
         <span className="font-semibold text-slate-500">Worklist Order</span>. Timeline task di <span className="font-semibold text-slate-500">Antrian · Monitoring</span>.
       </p>
-
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className={cn(
-              "fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg",
-              toast.tone === "sky" && "bg-sky-600",
-              toast.tone === "amber" && "bg-amber-500",
-              toast.tone === "emerald" && "bg-emerald-600",
-            )}
-          >
-            {toast.msg}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

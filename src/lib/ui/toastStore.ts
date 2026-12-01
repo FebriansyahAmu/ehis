@@ -1,59 +1,37 @@
-// Toast store global EHIS (top-right). Pola useSyncExternalStore — konsisten dgn
-// bpjsToastStore. Dipakai lintas modul: `toast.success(title, message)`.
-// Aman: hanya tampung string (React auto-escape); auto-dismiss + cleanup timer.
+// Toast global EHIS — fasad tipis di atas Sonner (primitif toast shadcn/ui). <Toaster /> dipasang
+// SEKALI di root layout (src/app/layout.tsx); semua modul cukup memanggil:
+//
+//   toast.success("Data tersimpan", "No. RM 26060001")   // judul + pesan opsional
+//
+// Kenapa fasad, bukan `import { toast } from "sonner"` di tiap modul: durasi, gaya & bahasa
+// seragam di satu tempat, dan pustaka bisa diganti tanpa menyentuh 120+ pemanggil. Impor
+// `sonner` langsung dijaga ESLint (no-restricted-imports). Aman: judul/pesan = string (React
+// meng-escape); toast hanya untuk umpan balik pelengkap — galat yang harus diperbaiki pengguna
+// tetap ditampilkan di formulir/dialognya.
+
+import { toast as sonner } from "sonner";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
-export interface ToastItem {
-  id: string;
-  type: ToastType;
-  title: string;
-  message?: string;
-  durationMs?: number;
-}
+// Galat diberi waktu baca lebih lama. Timer berhenti saat toast disorot / tab tersembunyi.
+const DURASI_MS: Record<ToastType, number> = {
+  success: 4000,
+  info: 4000,
+  warning: 5000,
+  error: 6000,
+};
 
-type Listener = () => void;
-
-let toasts: ToastItem[] = [];
-const listeners = new Set<Listener>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-let seq = 1;
-
-function notify(): void {
-  listeners.forEach((l) => l());
-}
-
-export function getToasts(): ToastItem[] {
-  return toasts;
-}
-
-export function subscribeToasts(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function dismissToast(id: string): void {
-  const t = timers.get(id);
-  if (t) {
-    clearTimeout(t);
-    timers.delete(id);
-  }
-  toasts = toasts.filter((x) => x.id !== id);
-  notify();
-}
-
-export function pushToast(item: Omit<ToastItem, "id">): string {
-  const id = `toast-${seq++}`;
-  toasts = [...toasts, { ...item, id }].slice(-4); // simpan 4 terbaru
-  notify();
-  const duration = item.durationMs ?? 4000;
-  timers.set(id, setTimeout(() => dismissToast(id), duration));
-  return id;
+function tampil(type: ToastType, title: string, message?: string): string | number {
+  return sonner[type](title, { description: message, duration: DURASI_MS[type] });
 }
 
 export const toast = {
-  success: (title: string, message?: string) => pushToast({ type: "success", title, message }),
-  error: (title: string, message?: string) => pushToast({ type: "error", title, message, durationMs: 6000 }),
-  warning: (title: string, message?: string) => pushToast({ type: "warning", title, message }),
-  info: (title: string, message?: string) => pushToast({ type: "info", title, message }),
+  success: (title: string, message?: string) => tampil("success", title, message),
+  error: (title: string, message?: string) => tampil("error", title, message),
+  warning: (title: string, message?: string) => tampil("warning", title, message),
+  info: (title: string, message?: string) => tampil("info", title, message),
+  /** Tutup satu toast (id dari pemanggilan di atas) atau semuanya. */
+  dismiss: (id?: string | number) => {
+    sonner.dismiss(id);
+  },
 };

@@ -1045,7 +1045,7 @@ Aligned 1:1 dengan [RencanaKontrol-Contracts.md](contracts/RencanaKontrol-Contra
 
 ### BP8.3 Error Recovery + Retry ✅ (2026-05-30)
 
-- [x] **Global toast notification** — `bpjsToastStore.ts` (pushToast/dismissToast/bpjsToast.{success/error/warning/info}) + `BPJSToast.tsx` (fixed bottom-right stack max 3, AnimatePresence spring entrance) — mounted via `src/app/ehis-bpjs/layout.tsx`
+- [x] **Global toast notification** — `bpjsToastStore.ts` (pushToast/dismissToast/bpjsToast.{success/error/warning/info}) + `BPJSToast.tsx` (fixed bottom-right stack max 3, AnimatePresence spring entrance) — mounted via `src/app/ehis-bpjs/layout.tsx` · **dihapus 2026-12-01** (tak pernah dipanggil; digantikan Toaster global Sonner `ui/sonner` + `toast` dari `@/lib/ui/toastStore`)
 - [x] **Retry button** per failed call — AuditDetailModal retry button jika retryable → `bpjsToast.info("Retry dikirim", "idempotencyKey: …")`
 - [x] **Idempotency check** — idempotencyKey ditampilkan di Detail modal + "Retry #N" badge. Retry handler menggunakan same key untuk hindari duplicate
 

@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { MapPin, Pencil, X, Save, Trash2, CheckCircle2 } from "lucide-react";
+import { MapPin, Pencil, X, Save, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   SEV,
@@ -303,33 +303,6 @@ export function DetailPanel({
         <p className="mt-2 text-[9px] text-slate-400">
           {MODEL_LABEL[anotasi.mode]} · {anotasi.region} · {anotasi.createdAt}
         </p>
-      </div>
-    </motion.div>
-  );
-}
-
-// ── Toast simpan ──────────────────────────────────────────
-
-export function SaveToast({ onDismiss }: { onDismiss: () => void }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
-      transition={{ duration: 0.2 }}
-      className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2"
-    >
-      <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 shadow-lg">
-        <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-        <p className="text-xs font-semibold text-emerald-800">
-          Penandaan gambar berhasil disimpan
-        </p>
-        <button
-          onClick={onDismiss}
-          className="ml-2 text-emerald-400 hover:text-emerald-600"
-        >
-          <X size={11} />
-        </button>
       </div>
     </motion.div>
   );

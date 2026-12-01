@@ -4,8 +4,8 @@
 // pengiriman outbox BPJS + koreksi/re-send + KPI compliance.
 
 import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Activity, Search, CheckCircle2, AlertTriangle, Clock3, Gauge, Send } from "lucide-react";
+import { motion } from "framer-motion";
+import { Activity, Search, CheckCircle2, AlertTriangle, Clock3, Gauge } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSkeletonDelay } from "@/components/master/shared";
 import { useAntreanStore, seedAntrean } from "@/lib/antrean/antreanStore";
@@ -19,10 +19,6 @@ import { KIRIM_META, fmtDur } from "./monitoringShared";
 interface EditTarget {
   rec: AntreanRecord;
   task: TaskLog;
-}
-interface Toast {
-  id: number;
-  text: string;
 }
 
 const FILTERS = [
@@ -39,7 +35,6 @@ export function MonitoringPage() {
   const [filter, setFilter] = useState<string>("semua");
   const [query, setQuery] = useState("");
   const [edit, setEdit] = useState<EditTarget | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
     seedAntrean(buildSeedAntrean());
@@ -88,12 +83,6 @@ export function MonitoringPage() {
       return true;
     });
   }, [list, filter, query]);
-
-  const showToast = (text: string) => {
-    const id = Date.now();
-    setToast({ id, text });
-    setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 2600);
-  };
 
   if (!loaded) return <Skeleton />;
 
@@ -156,22 +145,8 @@ export function MonitoringPage() {
       )}
 
       {edit && (
-        <TaskEditModal rec={edit.rec} task={edit.task} onClose={() => setEdit(null)} onToast={showToast} />
+        <TaskEditModal rec={edit.rec} task={edit.task} onClose={() => setEdit(null)} />
       )}
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 m-sm font-semibold text-white shadow-xl"
-          >
-            <Send className="h-4 w-4 text-sky-400" /> {toast.text}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
