@@ -7,15 +7,31 @@ import type {
   CompletePatientInput,
   UpdatePenjaminInput,
   PatientDTO,
+  PatientListItemDTO,
+  PatientKunjunganRingkasDTO,
+  PatientRingkasanDTO,
 } from "@/lib/schemas/patient";
 
-export type { PatientDTO, RegisterPatientInput, CompletePatientInput, UpdatePenjaminInput };
+export type {
+  PatientDTO,
+  PatientListItemDTO,
+  PatientKunjunganRingkasDTO,
+  PatientRingkasanDTO,
+  RegisterPatientInput,
+  CompletePatientInput,
+  UpdatePenjaminInput,
+};
 
 export interface SearchPatientsParams {
   q?: string;
   by?: "nik" | "rm" | "nama";
   cursor?: string;
   limit?: number;
+  penjamin?: "BPJS" | "Umum" | "Asuransi" | "Jamkesda";
+  saring?: "dilayani" | "lengkapi" | "hariIni";
+  urut?: "terbaru" | "nama";
+  /** "1" → tiap pasien disertai ringkasan kunjungan. */
+  ringkas?: "1";
 }
 
 export interface RegisterResult {
@@ -36,10 +52,16 @@ export async function registerPatient(input: RegisterPatientInput, signal?: Abor
 export async function searchPatients(
   params: SearchPatientsParams,
   signal?: AbortSignal,
-): Promise<{ items: PatientDTO[]; cursor: string | null }> {
-  const { data, meta } = await api.get<PatientDTO[]>("/patients", { query: { ...params }, signal });
+): Promise<{ items: PatientListItemDTO[]; cursor: string | null }> {
+  const { data, meta } = await api.get<PatientListItemDTO[]>("/patients", { query: { ...params }, signal });
   const cursor = (meta as { cursor?: string | null } | undefined)?.cursor ?? null;
   return { items: data, cursor };
+}
+
+/** GET /patients/ringkasan — angka ubin halaman Pasien. */
+export async function getPatientRingkasan(signal?: AbortSignal): Promise<PatientRingkasanDTO> {
+  const { data } = await api.get<PatientRingkasanDTO>("/patients/ringkasan", { signal });
+  return data;
 }
 
 /** GET /patients/:id. */

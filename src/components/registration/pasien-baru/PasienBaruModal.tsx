@@ -1,16 +1,47 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { Check, Loader2, ChevronRight, ChevronLeft, User, MapPin, Phone } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { type FormState, type Errors, INITIAL_FORM, validateStep } from "./pasienBaruTypes";
-import type { Ch } from "./pasienBaruShared";
-import { StepContent } from "./PasienBaruSteps";
-import { formToRegisterInput } from "./pasienBaruApi";
-import { registerPatient } from "@/lib/api/patients";
+// Modal Pendaftaran Pasien Baru — Dialog shadcn, 4 langkah (Identitas · Data sosial · Alamat · Kontak).
+// • Stepper <ol> dengan aria-current="step" + <progress>; langkah yang sudah dilewati bisa diklik
+//   untuk kembali (isian tetap). Pindah langkah → fokus ke judul langkah (tabindex=-1).
+// • Validasi per langkah saat Lanjut / Simpan → fokus ke isian salah pertama; galat hilang saat
+//   isian diubah. Galat Zod server dipasang di isiannya dan berpindah ke langkahnya.
+// • Klik di luar tidak menutup; Esc / tombol tutup saat isian berubah → konfirmasi buang perubahan;
+//   selama menyimpan dialog terkunci. Isian tak memakai autofill peramban (yang mengisi = petugas).
+// • Hasil: "Pasien terdaftar" (201) atau "Sudah terdaftar" (200 dedup NIK/paspor — RM lama dipakai),
+//   No. RM + salin + Buka dasbor. Mode jembatan antrean (`onSuccess`) melewati layar hasil.
+// API props TETAP (dipakai Beranda Registrasi, daftar Pasien, Antrean).
+// Komponen shadcn: Dialog · Button · Spinner (+ Input/Textarea/Radix RadioGroup di langkah).
+
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Save, Trash2, UserPlus, UserRoundCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { Meter } from "@/components/bpjs/shared/vclaimUi";
+import CopyValueButton from "@/components/shared/CopyValueButton";
+import { registerPatient, type RegisterResult } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import type { PatientMaster } from "@/lib/data";
+import { LangkahAlamat, LangkahKontak } from "./LangkahAlamatKontak";
+import { LangkahIdentitas, LangkahSosial } from "./LangkahIdentitas";
+import { formToRegisterInput } from "./pasienBaruApi";
+import { SENTUH, type Ch } from "./pasienBaruShared";
+import {
+  INITIAL_FORM,
+  JUMLAH_LANGKAH,
+  LANGKAH,
+  MEDAN_LANGKAH,
+  formatUmur,
+  keTeksTanggal,
+  langkahMedan,
+  validateStep,
+  type Errors,
+  type FormState,
+  type Medan,
+} from "./pasienBaruTypes";
 
 /** ANT4 — prefill dari antrean walk-in (NIK/nama dari kiosk) + penjamin. */
 export interface PasienBaruPrefill {
@@ -26,148 +57,46 @@ function buildInitial(prefill?: PasienBaruPrefill): FormState {
   if (!prefill) return INITIAL_FORM;
   return {
     ...INITIAL_FORM,
-    nik: prefill.nik ?? "",
+    nik: (prefill.nik ?? "").replace(/\D/g, "").slice(0, 16),
     namaLengkap: (prefill.nama ?? "").toUpperCase(),
-    tanggalLahir: prefill.tglLahir ?? "",
+    tanggalLahir: /^\d{4}-\d{2}-\d{2}$/.test(prefill.tglLahir ?? "") ? (prefill.tglLahir as string) : "",
     noHp: prefill.noHp ?? "",
     gender: prefill.gender ?? "",
   };
 }
 
-const STEPS = [
-  { n: 1, label: "Identitas Diri", sub: "Data diri & demografi",  icon: User   },
-  { n: 2, label: "Alamat",         sub: "Identitas & domisili",   icon: MapPin },
-  { n: 3, label: "Kontak",         sub: "Kontak & darurat",       icon: Phone  },
-] as const;
+/** Path galat Zod server (segmen pertama) → medan form. */
+const MEDAN_SERVER: Record<string, Medan> = {
+  nik: "nik",
+  noKK: "noKK",
+  noPaspor: "noPaspor",
+  nama: "namaLengkap",
+  gelarDepan: "gelarDepan",
+  gelarBelakang: "gelarBelakang",
+  namaIbu: "namaIbu",
+  gender: "gender",
+  tempatLahir: "tempatLahir",
+  tanggalLahir: "tanggalLahir",
+  kewarganegaraan: "kewarganegaraan",
+  statusPerkawinan: "statusPerkawinan",
+  agama: "agama",
+  noHp: "noHp",
+  email: "email",
+  alamatKtp: "alamat",
+  alamatDomisili: "alamatDomisili",
+  kontakDarurat: "kontakDaruratNoHp",
+};
 
-// ── Mobile stepper bar ────────────────────────────────────────────────────────
-function MobileStepper({ current }: { current: number }) {
-  return (
-    <div className="flex shrink-0 items-center border-b border-slate-100 px-5 py-3 md:hidden">
-      {STEPS.map((s, i) => {
-        const done   = s.n < current;
-        const active = s.n === current;
-        const Icon   = s.icon;
-        return (
-          <div key={s.n} className="flex flex-1 items-center">
-            <div className="flex flex-col items-center gap-1">
-              <div className={cn(
-                "flex h-7 w-7 items-center justify-center rounded-xl transition-all duration-300",
-                done   ? "bg-emerald-500 text-white"
-                : active ? "bg-sky-600 text-white ring-4 ring-sky-100"
-                         : "bg-slate-100 text-slate-400",
-              )}>
-                {done ? <Check size={12} strokeWidth={2.5} /> : <Icon size={12} />}
-              </div>
-              <p className={cn(
-                "text-[9px] font-bold",
-                active ? "text-sky-600" : done ? "text-emerald-600" : "text-slate-400",
-              )}>
-                {s.label.split(" ")[0]}
-              </p>
-            </div>
-            {i < STEPS.length - 1 && (
-              <div className={cn(
-                "mx-2 mb-4 h-0.5 flex-1 rounded-full transition-all duration-500",
-                done ? "bg-emerald-300" : "bg-slate-200",
-              )} />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+const inisial = (nama: string) =>
+  nama
+    .replace(/^(TN|NY)\.\s*/i, "")
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((k) => k[0])
+    .join("")
+    .toUpperCase();
 
-// ── Sidebar step button ────────────────────────────────────────────────────────
-function StepButton({ s, step, onClick }: {
-  s: typeof STEPS[number]; step: number; onClick: () => void;
-}) {
-  const isDone   = s.n < step;
-  const isActive = s.n === step;
-  const SIcon    = s.icon;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!isDone && !isActive}
-      className={cn(
-        "flex items-start gap-2.5 rounded-xl p-3 text-left transition-all duration-150",
-        isActive  ? "bg-sky-600 shadow-sm shadow-sky-200/50"
-        : isDone  ? "cursor-pointer hover:bg-white hover:shadow-sm"
-                  : "cursor-default pointer-events-none opacity-40",
-      )}
-    >
-      <div className={cn(
-        "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition",
-        isActive ? "bg-white/20" : isDone ? "bg-emerald-100" : "bg-slate-100",
-      )}>
-        {isDone
-          ? <Check size={11} className="text-emerald-600" strokeWidth={2.5} />
-          : <SIcon size={12} className={isActive ? "text-white" : "text-slate-400"} />
-        }
-      </div>
-      <div className="min-w-0">
-        <p className={cn(
-          "text-[11px] font-bold leading-tight",
-          isActive ? "text-white" : isDone ? "text-slate-700" : "text-slate-400",
-        )}>
-          {s.label}
-        </p>
-        <p className={cn(
-          "mt-0.5 text-[10px] leading-tight",
-          isActive ? "text-sky-200" : "text-slate-400",
-        )}>
-          {s.sub}
-        </p>
-      </div>
-      {isActive && <span className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/50" />}
-    </button>
-  );
-}
-
-// ── Success state ─────────────────────────────────────────────────────────────
-function SuccessState({ rm, name, onClose, onNew }: {
-  rm: string; name: string; onClose: () => void; onNew: () => void;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-12 text-center">
-      <div className="relative">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 ring-8 ring-emerald-50">
-          <Check size={32} className="text-emerald-600" strokeWidth={2.5} />
-        </div>
-        <div className="absolute -right-1 -top-1 h-5 w-5 animate-bounce rounded-full bg-emerald-400 ring-2 ring-white" />
-      </div>
-      <div>
-        <p className="text-lg font-black text-slate-900">Pasien Berhasil Didaftarkan!</p>
-        {name && <p className="mt-1 text-sm font-semibold text-slate-600">{name}</p>}
-        <p className="mt-1 text-sm text-slate-400">Nomor Rekam Medis telah diterbitkan secara otomatis.</p>
-        <div className="mt-6 inline-block rounded-2xl bg-linear-to-br from-sky-50 to-sky-100/80 px-10 py-5 ring-1 ring-sky-200">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-sky-400">
-            Nomor Rekam Medis
-          </p>
-          <p className="mt-2 font-mono text-3xl font-black tracking-wide text-sky-700">{rm}</p>
-        </div>
-      </div>
-      <div className="flex gap-2.5">
-        <button
-          onClick={onClose}
-          className="rounded-xl border border-slate-200 px-6 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-        >
-          Tutup
-        </button>
-        <button
-          onClick={onNew}
-          className="rounded-xl bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98]"
-        >
-          Daftarkan Pasien Lain
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ── PasienBaruModal ───────────────────────────────────────────────────────────
 export function PasienBaruModal({
   open,
   onClose,
@@ -180,304 +109,391 @@ export function PasienBaruModal({
   /** ANT4 — bila diberikan: skip layar sukses, teruskan noRM ke pemanggil (bridge). */
   onSuccess?: (noRM: string) => void;
 }) {
-  const [step,        setStep]        = useState(1);
-  const [form,        setForm]        = useState<FormState>(INITIAL_FORM);
-  const [errors,      setErrors]      = useState<Errors>({});
-  const [submitting,  setSubmitting]  = useState(false);
-  const [done,        setDone]        = useState(false);
-  const [generatedRM, setGeneratedRM] = useState("");
+  const id = useId();
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [awal, setAwal] = useState<FormState>(INITIAL_FORM);
+  const [errors, setErrors] = useState<Errors>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [hasil, setHasil] = useState<RegisterResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
+  const [tanyaBuang, setTanyaBuang] = useState(false);
+  const [bukaLalu, setBukaLalu] = useState(false);
+  const judulRef = useRef<HTMLHeadingElement>(null);
+  const pindahLangkah = useRef(false);
   const submitAbort = useRef<AbortController | null>(null);
 
-  function handleBackdropClick(ev: React.MouseEvent<HTMLDivElement>) {
-    if (ev.target !== ev.currentTarget || submitting) return;
-    modalRef.current?.animate(
-      [
-        { transform: "translateX(0)" },
-        { transform: "translateX(-12px)" },
-        { transform: "translateX(12px)" },
-        { transform: "translateX(-8px)" },
-        { transform: "translateX(8px)" },
-        { transform: "translateX(-4px)" },
-        { transform: "translateX(4px)" },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 400, easing: "ease-in-out" },
-    );
+  // Reset/seed form setiap kali dialog DIBUKA (transisi open false → true).
+  if (open !== bukaLalu) {
+    setBukaLalu(open);
+    if (open) {
+      const mulai = buildInitial(prefill);
+      setStep(1);
+      setForm(mulai);
+      setAwal(mulai);
+      setErrors({});
+      setHasil(null);
+      setSubmitError(null);
+      setTanyaBuang(false);
+    }
   }
 
-  useEffect(() => {
-    // Reset/seed form tiap kali modal dibuka (sinkron ke prop `open` + prefill antrean).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (open) { setStep(1); setForm(buildInitial(prefill)); setErrors({}); setDone(false); setGeneratedRM(""); setSubmitError(null); }
-  }, [open, prefill]);
-
-  // Batalkan request submit yang masih in-flight saat unmount (anti memory leak).
   useEffect(() => () => submitAbort.current?.abort(), []);
 
+  // Pindah langkah → fokus ke judul langkah (bukan saat dialog pertama dibuka).
   useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [open]);
+    if (!pindahLangkah.current) return;
+    pindahLangkah.current = false;
+    judulRef.current?.focus();
+  }, [step]);
 
-  const onChange = useCallback<Ch>((field, value) => {
-    setForm((p) => ({ ...p, [field]: value } as FormState));
-    setErrors((p) => { const n = { ...p }; delete n[field as string]; return n; });
-  }, []);
+  const idm = (m: Medan) => `${id}-${m}`;
+  const galat = (m: Medan) => errors[m];
+  const kotor = !hasil && JSON.stringify(form) !== JSON.stringify(awal);
 
-  function goToStep(n: number) {
-    if (n >= step) return;
+  const ch: Ch = (field, value) => {
+    setForm((p) => ({ ...p, [field]: value }) as FormState);
+    setErrors((p) => {
+      if (!p[field] && !(field === "kota" && p.provinsi) && !(field === "provinsi" && p.kota)) return p;
+      const n = { ...p };
+      delete n[field];
+      if (field === "provinsi" || field === "kota") {
+        delete n.provinsi;
+        delete n.kota;
+      }
+      return n;
+    });
+    if (submitError) setSubmitError(null);
+  };
+
+  const keLangkah = (n: number) => {
+    pindahLangkah.current = true;
     setStep(n);
-    setErrors({});
+  };
+
+  function fokusSalah(langkah: number, e: Errors) {
+    const pertama = MEDAN_LANGKAH[langkah].find((m) => e[m]);
+    if (!pertama) return;
+    requestAnimationFrame(() => {
+      const target = pertama === "kota" ? idm("provinsi") : idm(pertama);
+      const el = document.getElementById(target);
+      const radio = el?.tagName === "FIELDSET" ? (el.querySelector<HTMLElement>('[role="radio"][data-state="checked"]') ?? el.querySelector<HTMLElement>('[role="radio"]')) : null;
+      const fokus = radio ?? el;
+      fokus?.focus({ preventScroll: true });
+      const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      fokus?.scrollIntoView({ block: "center", behavior: kurangiGerak ? "auto" : "smooth" });
+    });
   }
 
-  function handleNext() {
+  function lanjut() {
     const e = validateStep(step, form);
-    if (Object.keys(e).length) { setErrors(e); return; }
+    if (Object.keys(e).length) {
+      setErrors(e);
+      fokusSalah(step, e);
+      return;
+    }
     setErrors({});
-    setStep((s) => s + 1);
+    keLangkah(step + 1);
   }
 
-  function handleBack() {
-    setStep((s) => s - 1);
-    setErrors({});
-  }
-
-  async function handleSubmit() {
-    const e = validateStep(step, form);
-    if (Object.keys(e).length) { setErrors(e); return; }
+  async function simpan() {
+    if (submitting) return;
+    // Periksa semua langkah (langkah sebelumnya bisa berubah lewat "Ubah" di ringkasan).
+    for (let n = 1; n <= JUMLAH_LANGKAH; n++) {
+      const e = validateStep(n, form);
+      if (Object.keys(e).length) {
+        setErrors(e);
+        if (n !== step) keLangkah(n);
+        fokusSalah(n, e);
+        return;
+      }
+    }
     setSubmitError(null);
     setSubmitting(true);
     const controller = new AbortController();
     submitAbort.current = controller;
     try {
       // POST /api/v1/patients (dedup-first di server) → { patient, message, created }.
-      const { patient, message } = await registerPatient(formToRegisterInput(form, prefill), controller.signal);
-      toast.success(message ?? "Pasien berhasil didaftarkan", `No. RM ${patient.noRm}`);
+      const r = await registerPatient(formToRegisterInput(form, prefill), controller.signal);
+      toast.success(r.message ?? "Pasien berhasil didaftarkan", `No. RM ${r.patient.noRm}`);
       if (onSuccess) {
-        // Mode bridge (ANT4): teruskan ke pemanggil (navigasi + daftar kunjungan).
-        onSuccess(patient.noRm);
+        onSuccess(r.patient.noRm); // mode jembatan (ANT4): pemanggil yang menavigasi
         return;
       }
-      setGeneratedRM(patient.noRm);
-      setDone(true);
+      setHasil(r);
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return; // dibatalkan, abaikan
-      setSubmitError(err instanceof ApiError ? err.message : "Gagal menyimpan pasien. Silakan coba lagi.");
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      const e: Errors = {};
+      if (err instanceof ApiError) {
+        for (const f of err.fieldErrors()) {
+          const m = f.path ? MEDAN_SERVER[f.path.split(".")[0]] : undefined;
+          if (m && !e[m]) e[m] = f.message;
+        }
+      }
+      const pertama = (Object.keys(e) as Medan[])[0];
+      if (pertama) {
+        const n = langkahMedan(pertama) ?? step;
+        setErrors(e);
+        if (n !== step) keLangkah(n);
+        fokusSalah(n, e);
+      }
+      setSubmitError(err instanceof ApiError ? err.message : "Gagal menyimpan pasien. Periksa koneksi lalu coba lagi.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  function handleNew() {
-    setStep(1); setForm(INITIAL_FORM); setErrors({}); setDone(false); setGeneratedRM(""); setSubmitError(null);
+  function kirim(e: FormEvent) {
+    e.preventDefault();
+    if (step < JUMLAH_LANGKAH) lanjut();
+    else void simpan();
   }
 
-  const initials = form.namaLengkap.trim()
-    ? form.namaLengkap.trim().split(/\s+/).slice(0, 2).map((w) => w[0].toUpperCase()).join("")
-    : null;
+  function mintaTutup() {
+    if (submitting) return;
+    if (kotor) setTanyaBuang(true);
+    else onClose();
+  }
 
-  const progressPct = done ? 100 : (step / STEPS.length) * 100;
+  function daftarLagi() {
+    setStep(1);
+    setForm(INITIAL_FORM);
+    setAwal(INITIAL_FORM);
+    setErrors({});
+    setHasil(null);
+    setSubmitError(null);
+  }
+
+  const L = LANGKAH[step - 1];
+  const nama = form.namaLengkap.trim();
+  const meta = [
+    form.gender === "P" ? "Perempuan" : form.gender === "L" ? "Laki-laki" : null,
+    form.tanggalLahir ? formatUmur(form.tanggalLahir) : form.perkiraanUmur ? `± ${form.perkiraanUmur} tahun` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Form pendaftaran pasien baru"
-      onClick={handleBackdropClick}
-      className={cn(
-        "fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-6",
-        "bg-black/40 backdrop-blur-sm transition-all duration-200",
-        open ? "opacity-100" : "pointer-events-none opacity-0",
-      )}
-    >
-      <div
-        ref={modalRef}
-        className={cn(
-          "flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl",
-          "max-h-[95vh] sm:max-h-[90vh] transition-all duration-300",
-          open ? "translate-y-0 scale-100 opacity-100" : "translate-y-8 scale-95 opacity-0",
-        )}
+    <Dialog open={open} onOpenChange={(o) => !o && mintaTutup()}>
+      <DialogContent
+        data-accent="emerald"
+        showCloseButton={!submitting}
+        onInteractOutside={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          document.getElementById(idm(prefill?.nik ? "namaLengkap" : "nik"))?.focus();
+        }}
+        className="flex h-dvh max-h-dvh w-full max-w-full flex-col gap-0 overflow-hidden rounded-none border-0 bg-slate-50 p-0 text-foreground sm:h-[min(92dvh,54rem)] sm:max-w-3xl sm:rounded-2xl"
       >
-
-        {/* ── Animated progress bar ─────────────────────────────────────── */}
-        <div className="h-1 w-full bg-slate-100">
-          <div
-            className="h-full rounded-r-full bg-linear-to-r from-sky-500 to-sky-600 transition-all duration-500 ease-out"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        {/* ── Header ───────────────────────────────────────────────────── */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">Pendaftaran Pasien Baru</h2>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              {done ? "Pendaftaran berhasil diselesaikan" : "Lengkapi seluruh data pasien dengan benar"}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {!done && (
-              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
-                Langkah {step} dari {STEPS.length}
-              </span>
+        <DialogHeader className="gap-3 border-b border-slate-200/70 bg-white px-5 pt-4 pb-3 text-left sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pr-8">
+            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <UserPlus className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1 basis-48">
+              <DialogTitle className="text-sm font-semibold">Pendaftaran pasien baru</DialogTitle>
+              <DialogDescription className="text-xs">
+                {hasil ? "Pendaftaran selesai" : "Nomor rekam medis dibuat otomatis saat disimpan. Isian bertanda * wajib."}
+              </DialogDescription>
+            </div>
+            {!hasil && nama && (
+              <div className="flex max-w-full items-center gap-2 rounded-xl bg-slate-50 py-1 pr-3 pl-1">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
+                    form.gender === "P" ? "bg-rose-50 text-rose-800" : form.gender === "L" ? "bg-sky-50 text-sky-800" : "bg-slate-200 text-slate-600",
+                  )}
+                >
+                  {inisial(nama) || "?"}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="max-w-48 truncate text-[11px] font-semibold">{nama}</span>
+                  {meta && <span className="text-[10.5px] text-muted-foreground tabular-nums">{meta}</span>}
+                </span>
+              </div>
             )}
           </div>
-        </div>
 
-        {/* ── Body ─────────────────────────────────────────────────────── */}
-        {done ? (
-          <SuccessState
-            rm={generatedRM}
-            name={form.namaLengkap.trim()}
-            onClose={onClose}
-            onNew={handleNew}
-          />
-        ) : (
-          <div className="flex flex-1 overflow-hidden" style={{ minHeight: 460 }}>
-
-            {/* ── Left sidebar (desktop) ───────────────────────────────── */}
-            <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-100 bg-slate-50/80 md:flex">
-
-              {/* Patient avatar */}
-              <div className="flex flex-col items-center gap-2.5 border-b border-slate-100 px-4 py-5">
-                <div className={cn(
-                  "flex h-14 w-14 items-center justify-center rounded-full text-lg font-black shadow-sm ring-4 ring-white transition-colors duration-300",
-                  form.gender === "L" ? "bg-sky-100 text-sky-700"
-                  : form.gender === "P" ? "bg-pink-100 text-pink-700"
-                  : "bg-sky-50 text-sky-300",
-                )}>
-                  {initials ?? <User size={22} strokeWidth={1.5} />}
-                </div>
-                <div className="text-center">
-                  {form.namaLengkap.trim() ? (
+          {!hasil && (
+            <nav aria-label="Langkah pendaftaran" className="flex flex-col gap-2">
+              <ol className="grid grid-cols-4 gap-1.5">
+                {LANGKAH.map((s) => {
+                  const selesai = s.n < step;
+                  const kini = s.n === step;
+                  const isi = (
                     <>
-                      <p className="text-[11px] font-bold leading-tight text-slate-800">
-                        {form.namaLengkap.trim().split(/\s+/).slice(0, 3).join(" ")}
-                      </p>
-                      {form.nik.length >= 6 && (
-                        <p className="mt-0.5 font-mono text-[9px] text-slate-400">
-                          {form.nik.slice(0, 6)}••••••••••
-                        </p>
-                      )}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
+                          kini ? "bg-emerald-600 text-white" : selesai ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500",
+                        )}
+                      >
+                        {selesai ? <Check className="size-3" /> : s.n}
+                      </span>
+                      <span className={cn("truncate text-[11px]", kini ? "font-semibold text-foreground" : "text-muted-foreground", !kini && "max-sm:sr-only")}>
+                        {s.label}
+                        {selesai && <span className="sr-only"> (selesai)</span>}
+                      </span>
                     </>
-                  ) : (
-                    <p className="text-[11px] italic text-slate-400">Pasien Baru</p>
-                  )}
-                  {form.gender && (
-                    <span className={cn(
-                      "mt-1.5 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold",
-                      form.gender === "L" ? "bg-sky-100 text-sky-600" : "bg-pink-100 text-pink-600",
-                    )}>
-                      {form.gender === "L" ? "Laki-laki" : "Perempuan"}
-                    </span>
-                  )}
-                </div>
+                  );
+                  return (
+                    <li key={s.n} aria-current={kini ? "step" : undefined} className="min-w-0">
+                      {selesai ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => !submitting && keLangkah(s.n)}
+                          className={cn("h-7 w-full min-w-0 justify-start gap-1.5 px-1.5 font-normal hover:bg-slate-100", SENTUH)}
+                        >
+                          {isi}
+                          <span className="sr-only">, kembali ke langkah ini</span>
+                        </Button>
+                      ) : (
+                        <span className="flex h-7 min-w-0 items-center gap-1.5 px-1.5">{isi}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              <Meter value={step} max={JUMLAH_LANGKAH} tone="emerald" label={`Langkah ${step} dari ${JUMLAH_LANGKAH}`} />
+            </nav>
+          )}
+        </DialogHeader>
+
+        {hasil ? (
+          <HasilDaftar hasil={hasil} onLagi={daftarLagi} onTutup={onClose} />
+        ) : (
+          <form id={`${id}-form`} noValidate onSubmit={kirim} aria-labelledby={`${id}-judul-langkah`} className="flex min-h-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+              <div className="mb-3 flex items-baseline justify-between gap-2 px-1">
+                <h3 id={`${id}-judul-langkah`} ref={judulRef} tabIndex={-1} className="rounded-sm text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+                  {L.label}
+                </h3>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  Langkah {step} dari {JUMLAH_LANGKAH} · {L.ket}
+                </span>
               </div>
-
-              {/* Step nav */}
-              <nav className="flex flex-col gap-1 p-3">
-                {STEPS.map((s) => (
-                  <StepButton key={s.n} s={s} step={step} onClick={() => goToStep(s.n)} />
-                ))}
-              </nav>
-
-              {/* Progress dots */}
-              <div className="mt-auto flex items-center justify-center gap-1.5 px-4 pb-5">
-                {STEPS.map((s) => (
-                  <button
-                    key={s.n}
-                    type="button"
-                    onClick={() => goToStep(s.n)}
-                    className={cn(
-                      "h-1.5 rounded-full transition-all duration-200",
-                      s.n === step ? "w-5 bg-sky-500"
-                      : s.n < step ? "w-1.5 cursor-pointer bg-emerald-400 hover:bg-emerald-500"
-                                   : "w-1.5 cursor-default bg-slate-300",
-                    )}
-                  />
-                ))}
-                <span className="ml-1 text-[10px] text-slate-400">{step}/{STEPS.length}</span>
-              </div>
-            </aside>
-
-            {/* ── Right content area ───────────────────────────────────── */}
-            <div className="flex flex-1 flex-col overflow-hidden">
-              <MobileStepper current={step} />
-
-              {/* Step mini-header */}
-              <div className="shrink-0 border-b border-slate-100 px-5 py-3 sm:px-6">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white shadow-sm">
-                    {(() => { const S = STEPS[step - 1].icon; return <S size={15} />; })()}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">{STEPS[step - 1].label}</p>
-                    <p className="text-[10px] text-slate-400">{STEPS[step - 1].sub}</p>
-                  </div>
-                  <span className="ml-auto rounded-xl bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-sky-600">
-                    {step}&thinsp;/&thinsp;{STEPS.length}
-                  </span>
-                </div>
-              </div>
-
-              {/* Scrollable form area */}
-              <div className="flex-1 overflow-y-auto bg-slate-50/40 px-5 py-5 sm:px-6">
-                <StepContent step={step} data={form} errors={errors} onChange={onChange} />
-              </div>
+              {step === 1 && <LangkahIdentitas d={form} ch={ch} galat={galat} idm={idm} />}
+              {step === 2 && <LangkahSosial d={form} ch={ch} galat={galat} idm={idm} />}
+              {step === 3 && <LangkahAlamat d={form} ch={ch} galat={galat} idm={idm} />}
+              {step === 4 && <LangkahKontak d={form} ch={ch} galat={galat} idm={idm} onKe={keLangkah} />}
             </div>
-          </div>
+
+            <DialogFooter className="flex-col gap-2 border-t border-slate-200/70 bg-white px-5 py-3 sm:flex-col sm:px-6">
+              {submitError && (
+                <p role="alert" className="flex items-start gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-900">
+                  <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                  {submitError}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="xs" onClick={mintaTutup} aria-disabled={submitting} className={cn("mr-auto aria-disabled:opacity-50", SENTUH)}>
+                  Batal
+                </Button>
+                {step > 1 && (
+                  <Button type="button" variant="outline" size="xs" onClick={() => !submitting && keLangkah(step - 1)} aria-disabled={submitting} className={cn("aria-disabled:opacity-50", SENTUH)}>
+                    <ArrowLeft aria-hidden="true" />
+                    Kembali
+                  </Button>
+                )}
+                {step < JUMLAH_LANGKAH ? (
+                  <Button type="submit" size="xs" className={SENTUH}>
+                    Lanjut
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
+                ) : (
+                  <Button type="submit" size="xs" aria-disabled={submitting} className={cn("aria-disabled:cursor-wait aria-disabled:opacity-70", SENTUH)}>
+                    {submitting ? <Spinner aria-hidden="true" className="size-3" /> : <Save aria-hidden="true" />}
+                    {submitting ? "Menyimpan…" : "Simpan & terbitkan No. RM"}
+                  </Button>
+                )}
+              </div>
+            </DialogFooter>
+          </form>
         )}
 
-        {/* ── Footer (hidden on success) ────────────────────────────────── */}
-        {!done && (
-          <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-3.5 sm:px-6">
-            {submitError && (
-              <div role="alert" className="mb-2.5 rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200">
-                {submitError}
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-            <button
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 active:scale-[0.98]"
-            >
-              Batal
-            </button>
-            <div className="flex items-center gap-2">
-              {step > 1 && (
-                <button
-                  onClick={handleBack}
-                  disabled={submitting}
-                  className="flex items-center gap-1 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40 active:scale-[0.98]"
-                >
-                  <ChevronLeft size={13} /> Kembali
-                </button>
-              )}
-              {step < STEPS.length ? (
-                <button
-                  onClick={handleNext}
-                  className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.98]"
-                >
-                  Lanjut <ChevronRight size={13} />
-                </button>
-              ) : (
-                <button
-                  onClick={handleSubmit}
-                  disabled={submitting}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-70 active:scale-[0.98]"
-                >
-                  {submitting
-                    ? <><Loader2 size={13} className="animate-spin" /> Menyimpan…</>
-                    : <><Check size={13} strokeWidth={2.5} /> Simpan Pasien</>}
-                </button>
-              )}
-            </div>
-            </div>
-          </div>
-        )}
+        <Dialog open={tanyaBuang} onOpenChange={(o) => !o && setTanyaBuang(false)}>
+          <DialogContent data-accent="emerald" className="max-w-sm gap-3 border-0 p-5 sm:max-w-sm" showCloseButton={false}>
+            <DialogHeader className="gap-1.5 text-left">
+              <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+                <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <Trash2 className="size-3.5" />
+                </span>
+                Buang isian pendaftaran?
+              </DialogTitle>
+              <DialogDescription className="text-xs/relaxed">Data pasien yang sudah diketik belum disimpan dan akan hilang.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="flex-row justify-end gap-2">
+              <Button type="button" variant="ghost" size="xs" onClick={() => setTanyaBuang(false)} autoFocus className={SENTUH}>
+                Lanjut mengisi
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => {
+                  setTanyaBuang(false);
+                  onClose();
+                }}
+                className={cn("bg-amber-600 text-white hover:bg-amber-700", SENTUH)}
+              >
+                Buang isian
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HasilDaftar({ hasil, onLagi, onTutup }: { hasil: RegisterResult; onLagi: () => void; onTutup: () => void }) {
+  const p = hasil.patient;
+  const baru = hasil.created;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-10 text-center">
+      <span
+        aria-hidden="true"
+        className={cn("flex size-14 items-center justify-center rounded-full ring-8", baru ? "bg-emerald-100 text-emerald-700 ring-emerald-50" : "bg-amber-100 text-amber-700 ring-amber-50")}
+      >
+        {baru ? <Check className="size-7" strokeWidth={2.5} /> : <UserRoundCheck className="size-7" />}
+      </span>
+      <div role="status" className="flex flex-col gap-1">
+        <p className="text-base font-semibold">{baru ? "Pasien terdaftar" : "Pasien sudah terdaftar sebelumnya"}</p>
+        <p className="max-w-md text-xs/relaxed text-muted-foreground">
+          {baru
+            ? "Nomor rekam medis berikut berlaku seumur hidup untuk pasien ini."
+            : "NIK / paspor ini sudah punya rekam medis — data lama dipakai, tidak dibuat nomor ganda. Periksa dan perbarui datanya di dasbor bila perlu."}
+        </p>
+      </div>
+      <div className={cn("flex flex-col items-center gap-1 rounded-2xl px-8 py-4", baru ? "bg-white shadow-xs" : "bg-amber-50")}>
+        <span className="text-[11px] text-muted-foreground">Nomor rekam medis</span>
+        <span className="flex items-center gap-1.5">
+          <span className="text-3xl font-semibold tracking-wide text-emerald-800 tabular-nums">{p.noRm}</span>
+          <CopyValueButton value={p.noRm} label="No. RM" />
+        </span>
+        <span className="text-xs font-medium">{p.nama}</span>
+        <span className="text-[11px] text-muted-foreground tabular-nums">
+          {p.gender === "P" ? "Perempuan" : "Laki-laki"}
+          {p.tanggalLahir ? ` · lahir ${keTeksTanggal(p.tanggalLahir)}` : ""}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2 pointer-coarse:gap-y-5">
+        <Button asChild size="xs" className={SENTUH}>
+          <Link href={`/ehis-registration/pasien/${p.id}`}>
+            Buka dasbor pasien
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+        <Button type="button" variant="outline" size="xs" onClick={onLagi} className={SENTUH}>
+          <UserPlus aria-hidden="true" />
+          Daftarkan pasien lain
+        </Button>
+        <Button type="button" variant="ghost" size="xs" onClick={onTutup} className={SENTUH}>
+          Tutup
+        </Button>
       </div>
     </div>
   );

@@ -144,6 +144,14 @@ export const SearchQuery = z.object({
   by: z.enum(["nik", "rm", "nama"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  // ── Saringan daftar pasien (halaman Pasien registrasi). Diabaikan pada cari NIK/RM persis. ──
+  /** Penjamin PRIMER pasien. BPJS = PBI + Non-PBI; Umum = tanpa penjamin primer non-Umum. */
+  penjamin: z.enum(["BPJS", "Umum", "Asuransi", "Jamkesda"]).optional(),
+  /** dilayani = punya kunjungan aktif · lengkapi = data draf / pasien tak dikenal · hariIni = terdaftar hari ini (zona RS). */
+  saring: z.enum(["dilayani", "lengkapi", "hariIni"]).optional(),
+  urut: z.enum(["terbaru", "nama"]).default("terbaru"),
+  /** "1" → tiap pasien disertai ringkasan kunjungan (terakhir + jumlah aktif/total). */
+  ringkas: z.literal("1").optional(),
 });
 
 export const IdParam = z.object({ id: z.string().uuid("ID tidak valid") });
@@ -223,4 +231,25 @@ export interface PatientDTO {
   penjamin: PatientPenjaminDTO[];
   alergiAwal: { nama: string; reaksi: string | null; tingkat: string | null }[];
   kontakDarurat: { nama: string; hubungan: string; noHp: string; alamat: string | null }[];
+}
+
+/** Ringkasan kunjungan per pasien untuk daftar pasien (`?ringkas=1`). */
+export interface PatientKunjunganRingkasDTO {
+  terakhir: { id: string; unit: string; status: string; waktu: string; poli: string | null } | null;
+  /** Kunjungan berstatus Registered / Queued / InService. */
+  aktif: number;
+  total: number;
+}
+
+export interface PatientListItemDTO extends PatientDTO {
+  kunjungan?: PatientKunjunganRingkasDTO;
+}
+
+/** GET /patients/ringkasan — angka ubin halaman Pasien. */
+export interface PatientRingkasanDTO {
+  total: number;
+  dilayani: number;
+  lengkapi: number;
+  hariIni: number;
+  penjamin: { BPJS: number; Umum: number; Asuransi: number; Jamkesda: number };
 }

@@ -3,6 +3,7 @@
 // PII sudah ter-enkripsi oleh Service SEBELUM sampai sini (DAL tak tahu crypto).
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { KunjunganStatus, Prisma } from "@/generated/prisma/client";
 
 type Gender = "L" | "P";
 type GolonganDarah = "A" | "B" | "AB" | "O" | "TidakDiketahui";
@@ -126,24 +127,100 @@ export function findByPasporHash(pasporHash: string, tx?: Tx) {
 }
 
 /** Search nama (trigram ILIKE) + list. Cursor by id (orderBy createdAt,id desc). */
+/** Saringan daftar pasien (nilai sudah divalidasi Zod; batas hari dihitung Service). */
+export interface SaringPasien {
+  penjamin?: "BPJS" | "Umum" | "Asuransi" | "Jamkesda";
+  saring?: "dilayani" | "lengkapi" | "hariIni";
+  /** Awal hari ini zona RS — wajib bila saring = hariIni. */
+  sejak?: Date;
+}
+
+const STATUS_AKTIF: KunjunganStatus[] = ["Registered", "Queued", "InService"];
+const TIPE_PENJAMIN: Record<"BPJS" | "Asuransi" | "Jamkesda", TipePenjamin[]> = {
+  BPJS: ["BPJS_Non_PBI", "BPJS_PBI"],
+  Asuransi: ["Asuransi"],
+  Jamkesda: ["Jamkesda"],
+};
+
+function whereSaring(f: SaringPasien): Prisma.PasienWhereInput[] {
+  const and: Prisma.PasienWhereInput[] = [];
+  if (f.penjamin === "Umum") {
+    // Umum = tak punya penjamin PRIMER selain Umum (termasuk pasien tanpa baris penjamin).
+    and.push({ NOT: { penjamin: { some: { deletedAt: null, isPrimer: true, tipe: { not: "Umum" } } } } });
+  } else if (f.penjamin) {
+    and.push({ penjamin: { some: { deletedAt: null, isPrimer: true, tipe: { in: TIPE_PENJAMIN[f.penjamin] } } } });
+  }
+  if (f.saring === "dilayani") and.push({ kunjungan: { some: { deletedAt: null, status: { in: STATUS_AKTIF } } } });
+  else if (f.saring === "lengkapi") and.push({ OR: [{ dataLengkap: false }, { isAnonim: true }] });
+  else if (f.saring === "hariIni" && f.sejak) and.push({ createdAt: { gte: f.sejak } });
+  return and;
+}
+
 export async function searchByNama(
-  params: { q?: string; cursor?: string; limit: number },
+  params: { q?: string; cursor?: string; limit: number; urut?: "terbaru" | "nama"; saring?: SaringPasien },
   tx?: Tx,
 ) {
-  const { q, cursor, limit } = params;
+  const { q, cursor, limit, urut = "terbaru", saring = {} } = params;
   const rows = await db(tx).pasien.findMany({
     where: {
       deletedAt: null,
       ...(q ? { nama: { contains: q, mode: "insensitive" as const } } : {}),
+      AND: whereSaring(saring),
     },
     include: detailInclude,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: urut === "nama" ? [{ nama: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
     take: limit + 1, // +1 → deteksi halaman berikutnya
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
   const hasMore = rows.length > limit;
   const items = hasMore ? rows.slice(0, limit) : rows;
   return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+}
+
+export interface KunjunganTerakhirRow {
+  patient_id: string;
+  id: string;
+  unit: string;
+  status: string;
+  waktu: Date;
+  poli: string | null;
+}
+
+/** Kunjungan terakhir (waktu kunjungan terbaru) per pasien — satu baris per pasien (DISTINCT ON). */
+export function kunjunganTerakhir(patientIds: string[]) {
+  return db().$queryRaw<KunjunganTerakhirRow[]>`
+    SELECT DISTINCT ON (patient_id) patient_id, id, unit::text AS unit, status::text AS status,
+           waktu_kunjungan AS waktu, poli
+      FROM encounter.kunjungan
+     WHERE patient_id = ANY(${patientIds}::uuid[]) AND deleted_at IS NULL
+     ORDER BY patient_id, waktu_kunjungan DESC, id DESC`;
+}
+
+/** Jumlah kunjungan total & aktif per pasien. */
+export function hitungKunjungan(patientIds: string[]) {
+  return db().$queryRaw<{ patient_id: string; total: number; aktif: number }[]>`
+    SELECT patient_id, COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE status IN ('Registered', 'Queued', 'InService'))::int AS aktif
+      FROM encounter.kunjungan
+     WHERE patient_id = ANY(${patientIds}::uuid[]) AND deleted_at IS NULL
+     GROUP BY patient_id`;
+}
+
+/** Angka ubin halaman Pasien (pasien hidup saja). */
+export async function statistikDaftar(sejak: Date) {
+  const hidup: Prisma.PasienWhereInput = { deletedAt: null };
+  const [total, dilayani, lengkapi, hariIni, perTipe] = await Promise.all([
+    db().pasien.count({ where: hidup }),
+    db().pasien.count({ where: { ...hidup, AND: whereSaring({ saring: "dilayani" }) } }),
+    db().pasien.count({ where: { ...hidup, AND: whereSaring({ saring: "lengkapi" }) } }),
+    db().pasien.count({ where: { ...hidup, createdAt: { gte: sejak } } }),
+    db().pasienPenjamin.groupBy({
+      by: ["tipe"],
+      where: { deletedAt: null, isPrimer: true, pasien: { deletedAt: null } },
+      _count: { _all: true },
+    }),
+  ]);
+  return { total, dilayani, lengkapi, hariIni, perTipe: perTipe.map((r) => ({ tipe: r.tipe as TipePenjamin, jumlah: r._count._all })) };
 }
 
 // ── Update (version guard — optimistic concurrency, FLOWS §7) ─────────────────
