@@ -1,63 +1,51 @@
-// Konfigurasi & tipe lokal wizard "Pendaftaran Kunjungan Baru".
-// Step SEP mengadopsi flow dari components/registration/kunjungan/Tabs/sep.
+// Konfigurasi & tipe dialog "Daftarkan kunjungan" (dasbor pasien registrasi).
+//
+// Komposisi warna: aksen dialog = emerald (pilihan terpilih, tombol utama, langkah aktif). Unit hanya
+// memberi warna kotak ikon yang lembut (rose IGD · sky rawat jalan · emerald rawat inap) sebagai
+// penanda identitas. Semantik lintas langkah: amber = perlu perhatian, rose = galat, emerald = beres.
 
-import { AlertCircle, Stethoscope, BedDouble } from "lucide-react";
+import { AlertCircle, BedDouble, Stethoscope, type LucideIcon } from "lucide-react";
 import type { TipePenjamin } from "@/lib/data";
 import type { IcdOption } from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
+import type { PenjaminType } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
 
 export type UnitDaftar = "IGD" | "Rawat Jalan" | "Rawat Inap";
-export type CaraMasuk = "Datang Sendiri" | "Rujukan Puskesmas" | "Rujukan RS" | "Transfer Internal";
 export type TriaseLevel = 1 | 2 | 3 | 4;
 
-// `code` = label prioritas P1..P4 (header box landscape) · `name` = kategori singkat · `label` =
-// teks penuh (dipakai di Review). `dot` = warna indikator level pada box landscape.
-export const TRIASE_CFG: Record<
-  TriaseLevel,
-  { code: string; name: string; label: string; dot: string; idle: string; active: string }
-> = {
-  1: { code: "P1", name: "Resusitasi",  label: "P1 — Resusitasi",  dot: "bg-rose-500",   idle: "border-rose-200 bg-rose-50 text-rose-700",     active: "border-rose-600 bg-rose-600 text-white" },
-  2: { code: "P2", name: "Emergent",    label: "P2 — Emergent",    dot: "bg-orange-500", idle: "border-orange-200 bg-orange-50 text-orange-700", active: "border-orange-500 bg-orange-500 text-white" },
-  3: { code: "P3", name: "Urgent",      label: "P3 — Urgent",      dot: "bg-yellow-500", idle: "border-yellow-200 bg-yellow-50 text-yellow-700", active: "border-yellow-500 bg-yellow-500 text-white" },
-  4: { code: "P4", name: "Semi-Urgent", label: "P4 — Semi-Urgent", dot: "bg-green-500",  idle: "border-green-200 bg-green-50 text-green-700",   active: "border-green-500 bg-green-500 text-white" },
+export interface UnitOpt {
+  id: UnitDaftar;
+  label: string;
+  sub: string;
+  icon: LucideIcon;
+  /** Kotak ikon (latar + warna ikon). */
+  ikon: string;
+}
+
+export const UNIT_OPTS: readonly UnitOpt[] = [
+  { id: "Rawat Jalan", label: "Rawat jalan", sub: "Poliklinik & konsultasi", icon: Stethoscope, ikon: "bg-sky-50 text-sky-700" },
+  { id: "IGD", label: "IGD", sub: "Gawat darurat", icon: AlertCircle, ikon: "bg-rose-50 text-rose-700" },
+  { id: "Rawat Inap", label: "Rawat inap", sub: "Bangsal · reservasi bed", icon: BedDouble, ikon: "bg-emerald-50 text-emerald-700" },
+];
+
+/** Triase IGD (P1–P4). `pilih` = gaya terpilih (latar + teks + cincin); `titik` = penanda warna. */
+export const TRIASE_OPTS: readonly { value: TriaseLevel; kode: string; nama: string; titik: string; pilih: string }[] = [
+  { value: 1, kode: "P1", nama: "Resusitasi", titik: "bg-rose-500", pilih: "data-[state=checked]:bg-rose-50 data-[state=checked]:text-rose-900 data-[state=checked]:ring-rose-400" },
+  { value: 2, kode: "P2", nama: "Emergensi", titik: "bg-orange-500", pilih: "data-[state=checked]:bg-orange-50 data-[state=checked]:text-orange-900 data-[state=checked]:ring-orange-400" },
+  { value: 3, kode: "P3", nama: "Urgen", titik: "bg-amber-400", pilih: "data-[state=checked]:bg-amber-50 data-[state=checked]:text-amber-900 data-[state=checked]:ring-amber-400" },
+  { value: 4, kode: "P4", nama: "Semi-urgen", titik: "bg-emerald-500", pilih: "data-[state=checked]:bg-emerald-50 data-[state=checked]:text-emerald-900 data-[state=checked]:ring-emerald-400" },
+];
+
+export const triaseLabel = (t: TriaseLevel | null) => {
+  const o = TRIASE_OPTS.find((x) => x.value === t);
+  return o ? `${o.kode} · ${o.nama}` : "";
 };
 
-export const UNIT_DAFTAR_CFG: {
-  id: UnitDaftar;
-  icon: typeof AlertCircle;
-  label: string;
-  desc: string;
-  idle: string;
-  active: string;
-  dot: string;
-}[] = [
-  {
-    id: "IGD",
-    icon: AlertCircle,
-    label: "IGD",
-    desc: "Kegawatdaruratan",
-    idle: "border-slate-100 hover:border-rose-200 hover:bg-rose-50/40",
-    active: "border-rose-300 bg-rose-50 ring-2 ring-rose-100",
-    dot: "bg-rose-500",
-  },
-  {
-    id: "Rawat Jalan",
-    icon: Stethoscope,
-    label: "Rawat Jalan",
-    desc: "Poli & konsultasi",
-    idle: "border-slate-100 hover:border-sky-200 hover:bg-sky-50/40",
-    active: "border-sky-300 bg-sky-50 ring-2 ring-sky-100",
-    dot: "bg-sky-500",
-  },
-  {
-    id: "Rawat Inap",
-    icon: BedDouble,
-    label: "Rawat Inap",
-    desc: "Rawat di ruangan",
-    idle: "border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/40",
-    active: "border-emerald-300 bg-emerald-50 ring-2 ring-emerald-100",
-    dot: "bg-emerald-500",
-  },
-];
+/** Cara masuk per unit — disimpan sebagai teks `kunjungan.caraMasuk` (tampil di riwayat dasbor). */
+export const CARA_MASUK: Record<UnitDaftar, readonly string[]> = {
+  "Rawat Jalan": ["Datang sendiri", "Rujukan FKTP", "Rujukan RS lain", "Kontrol ulang"],
+  IGD: ["Datang sendiri", "Diantar ambulans", "Rujukan FKTP", "Rujukan RS lain"],
+  "Rawat Inap": ["Dari IGD", "Dari poli", "Terencana (elektif)"],
+};
 
 export const isBpjs = (t: TipePenjamin): boolean => t === "BPJS_Non_PBI" || t === "BPJS_PBI";
 
@@ -65,89 +53,76 @@ export const isBpjs = (t: TipePenjamin): boolean => t === "BPJS_Non_PBI" || t ==
 export const HAK_TO_RIKELAS: Record<string, "Kelas_1" | "Kelas_2" | "Kelas_3"> = {
   "1": "Kelas_1", "2": "Kelas_2", "3": "Kelas_3",
 };
-// Label tampilan RIKelas (dipakai dialog konfirmasi kelas + titipan).
+
 export const RIKELAS_LABEL: Record<string, string> = {
   VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
   ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
 };
 
-// Kategori penjamin di level UI (3 opsi). PBI/Non-PBI ditentukan dari hasil
-// verifikasi kepesertaan, bukan dipilih manual. `tipe` = representatif untuk styling.
-export type PenjaminKategori = "Umum" | "BPJS" | "Asuransi";
-
-export const PENJAMIN_KATEGORI_OPTS: { value: PenjaminKategori; label: string; tipe: TipePenjamin }[] = [
-  { value: "Umum", label: "Umum / Mandiri", tipe: "Umum" },
-  { value: "BPJS", label: "BPJS / JKN", tipe: "BPJS_Non_PBI" },
-  { value: "Asuransi", label: "Asuransi Lainnya", tipe: "Asuransi" },
-];
-
-export function kategoriOf(t: TipePenjamin): PenjaminKategori {
-  if (isBpjs(t)) return "BPJS";
-  if (t === "Asuransi" || t === "Jamkesda") return "Asuransi";
-  return "Umum";
-}
-
-/** No. SEP dummy untuk pasien BPJS (mock — backend terbitkan via V-Claim). */
-export function genSEP(): string {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  return `SEP-${ymd}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
-}
-
 // ── State form ──────────────────────────────────────────────
 export interface KunjunganForm {
   unit: UnitDaftar;
+  /** Tanggal pelayanan = hari ini (terkunci — SEP tidak boleh mundur tanggal). */
   tanggal: string;
+  /** Jam dinding RS "HH:mm" (server mengubahnya ke instan via RS_TIMEZONE). */
   jam: string;
-  caraMasuk: CaraMasuk;
-  /** DPJP teks-bebas (unit non-IGD). IGD memakai dpjpId/dpjpNama dari dokter ter-assign ruangan. */
-  dokter: string;
+  caraMasuk: string;
   keluhan: string;
-  /** Level triase IGD — opsional (boleh `null`; triase dapat ditentukan perawat IGD nanti). */
+  /** Triase IGD — opsional (boleh ditentukan perawat IGD saat penilaian). */
   triase: TriaseLevel | null;
-  /** Poli Tujuan (Rawat Jalan) — NAMA poli (kontrak `kunjungan.poli`, dibaca worklist). */
+  /** Poli tujuan (RJ) — NAMA poli (kontrak `kunjungan.poli`, dibaca worklist). */
   poli: string;
-  /** Master Location id poli terpilih (Rawat_Jalan) — transient: untuk memuat dokter ter-assign
-   *  poli (tidak dikirim ke server; DPJP dikirim via dpjpId). */
+  /** Location id poli terpilih (RJ) → `ruanganId` + roster dokter poli. */
   poliRuanganId: string;
-  /** Paket Layanan terpilih (Rawat Jalan, opsional) — master.PaketLayanan id → Kunjungan.paketLayananId
-   *  → billing proyeksikan charge bundel. Kosong = tanpa paket. */
+  /** Paket layanan (RJ, opsional) → Kunjungan.paketLayananId. */
   paketId?: string;
-  asalMasuk: string;
-  kelasRawat: string;
-  /** Kelas KAMAR aktual dari ruangan RI terpilih (RIKelas: "Kelas_3"/"VIP"/"ICU"…). Placement fisik
-   *  → jadi `kunjungan.kelas`. Diisi saat pilih ruangan (StepKunjunganRi). */
+  /** Nama paket terpilih — hanya untuk ringkasan (tidak dikirim). */
+  paketNama?: string;
+  /** Kelas KAMAR ruangan RI terpilih (RIKelas) → `kunjungan.kelas`. */
   kelasKamar: string;
-  // ── IGD: ruangan layanan + DPJP ter-assign ruangan (master) ──
-  /** Ruangan IGD terpilih (master Location id) → persist Kunjungan.ruanganId. */
+  /** Ruangan IGD / bangsal RI (master Location id). */
   ruanganId: string;
   ruanganNama: string;
-  /** DPJP terpilih (master Dokter id) → persist Kunjungan.dpjpId. */
+  /** DPJP (master Dokter id) — dokter yang ditugaskan ke ruangan/poli terpilih. */
   dpjpId: string;
   dpjpNama: string;
-  // ── Rawat Inap: bed yang di-reserve saat daftar (ruanganId/ruanganNama dipakai bersama IGD) ──
-  /** Bed terpilih (master Bed id) → reserve Kunjungan.bedId. */
+  /** Bed RI yang direservasi saat daftar (master Bed id). */
   bedId: string;
   bedNama: string;
 }
 
 export interface PenjaminForm {
+  /** Pilihan UI (4 jenis, sama dengan tab Ubah Penjamin). */
+  jenis: PenjaminType;
+  /** Enum kanonik yang dikirim ke server. */
   tipe: TipePenjamin;
+  /** Asuransi: nama asuransi. */
   nama: string;
-  nomor: string;
+  /** Hak kelas BPJS ("1"/"2"/"3") — dari hasil cek kepesertaan. */
   kelas: "" | "1" | "2" | "3";
   noPolis: string;
+  /** BPJS Ketenagakerjaan: No. KPJ (disimpan sebagai No. polis). */
+  kpj: string;
 }
 
-/** DPJP yang DITETAPKAN SPRI (admisi RI dari worklist) — untuk peringatan bila operator
- * memilih DPJP berbeda saat pendaftaran Rawat Inap. */
+/** Data SPRI (admisi RI dari worklist) — prefill SEP + peringatan DPJP berbeda. */
 export interface SpriDpjpHint {
   nama: string;
   smf?: string | null;
+  noReferensi?: string | null;
+  diagKode?: string | null;
+  diagNama?: string | null;
 }
 
-export type WizardStepId = "kunjungan" | "penjamin" | "rujukan" | "sep" | "review";
-export interface WizardStep { id: WizardStepId; label: string }
+export type LangkahDaftar = "kunjungan" | "penjamin" | "rujukan" | "sep" | "periksa";
+
+export const LANGKAH_LABEL: Record<LangkahDaftar, string> = {
+  kunjungan: "Kunjungan",
+  penjamin: "Penjamin",
+  rujukan: "Rujukan",
+  sep: "Data SEP",
+  periksa: "Periksa & daftarkan",
+};
 
 // Rujukan untuk SEP Rawat Jalan BPJS. `noRujukan` + `diagnosa` = data inti.
 // source "masuk" = rujukan FKTP via BPJS · "kontrol" = kontrol pasca ranap (No. SEP terakhir).
@@ -155,10 +130,14 @@ export interface RujukanPick {
   source: "masuk" | "kontrol";
   noRujukan: string;
   diagnosa: IcdOption | null;
+  /** Dari rujukan V-Claim terpilih → prefill data SEP (bebas diubah sesudahnya). */
+  tglRujukan?: string;
+  ppkRujukan?: string;
+  asalRujukan?: "1" | "2";
 }
 
-// ── Style tokens bersama antar-step ─────────────────────────
-export const inputCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none transition hover:border-slate-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100";
-export const labelCls =
-  "mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400";
+/** Keputusan kelas RI saat kamar ≠ hak kelas BPJS. */
+export interface KelasDecision {
+  titipan: boolean;
+  alasan?: string;
+}

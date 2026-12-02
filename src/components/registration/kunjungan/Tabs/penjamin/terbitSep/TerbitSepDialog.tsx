@@ -23,7 +23,7 @@ import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { StepRujukan } from "@/components/registration/patient/modals/daftar-kunjungan/StepRujukan";
 import type { RujukanPick } from "@/components/registration/patient/modals/daftar-kunjungan/config";
-import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/SkdpPickerModal";
+import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/skdpTypes";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
 import { changePenjamin, type KunjunganDTO } from "@/lib/api/kunjungan";
@@ -187,8 +187,10 @@ export function TerbitSepDialog({
       setDraft((d) => ({
         ...d,
         noRujukan: rujukan.noRujukan,
-        asalRujukan: rujukan.source === "kontrol" ? "2" : d.asalRujukan,
-        ppkRujukan: rujukan.source === "kontrol" ? d.ppkPelayanan : d.ppkRujukan,
+        // Rujukan masuk V-Claim membawa tanggal, PPK & asal perujuk → isian SEP terisi sendiri.
+        asalRujukan: rujukan.source === "kontrol" ? "2" : rujukan.asalRujukan ?? d.asalRujukan,
+        ppkRujukan: rujukan.source === "kontrol" ? d.ppkPelayanan : rujukan.ppkRujukan || d.ppkRujukan,
+        tglRujukan: rujukan.tglRujukan || d.tglRujukan,
         poliTujuan: kunjungan.poli ?? d.poliTujuan,
       }));
       if (rujukan.diagnosa && (!diag || diag.code === kodeAwal)) ubahDiag(rujukan.diagnosa);

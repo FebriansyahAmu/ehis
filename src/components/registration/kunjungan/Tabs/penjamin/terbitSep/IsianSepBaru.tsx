@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MEDAN_INPUT, Medan, PilihanRadio, SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
-import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/SkdpPickerModal";
+import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/skdpTypes";
 import type { DpjpTersediaDTO } from "@/lib/schemas/bpjs/dpjpMapping";
 import { cn } from "@/lib/ui/utils";
 import type { SepDraft } from "../../sep/sepTypes";

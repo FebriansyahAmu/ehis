@@ -1,27 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowDownToLine, Building2, Check, CheckCircle2, FileText, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+// Langkah Rujukan (SEP rawat jalan BPJS) — dipakai dialog "Daftarkan kunjungan" dan dialog
+// "Terbitkan SEP" (tab Ubah Penjamin). Dua sumber, dipilih lewat radio terlihat:
+//   • Rujukan masuk — RujukanMasukPanel (V-Claim, dicari otomatis dari No. kartu); memilih rujukan
+//     membawa No. rujukan + diagnosa + tanggal + PPK perujuk ke data SEP.
+//   • Kontrol pasca rawat inap — kartu radio SEP rawat inap pasien (terbaru dulu, jarak hari sejak
+//     pulang; > 30 hari disorot amber) atau ketik No. SEP lain; diagnosa dari episode ranap.
+// Pilihan langsung tersimpan ke induk begitu lengkap (tanpa tombol "Gunakan" tambahan).
+
+import { useEffect, useId, useState } from "react";
+import { ArrowDownToLine, Building2, CircleCheck, FileText } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { MEDAN_INPUT, Medan, PilihanRadio } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { RujukanMasukPanel } from "@/components/registration/kunjungan/Tabs/rujukan/RujukanMasukPanel";
 import { PilihDiagnosa } from "@/components/registration/kunjungan/Tabs/rujukan/PilihDiagnosa";
-import {
-  MOCK_SEP_RANAP, getIcdName, fmtDate,
-  type IcdOption,
-} from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
+import { MOCK_SEP_RANAP, getIcdName, type IcdOption } from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
+import { Catatan } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
+import { fmtTanggalPanjang } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanWaktu";
 import type { RujukanRecord } from "@/lib/bpjs/bpjsShared";
 import { listKunjungan, getDiagnosaUtama, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import { localYmd } from "@/lib/time/localTime";
+import { cn } from "@/lib/ui/utils";
+import { KartuOpsi, TandaPilih } from "./daftarShared";
 import type { RujukanPick } from "./config";
 
-type Mode = "masuk" | "kontrol";
-
-const MODE_TABS: { id: Mode; label: string; icon: typeof ArrowDownToLine; desc: string }[] = [
-  { id: "masuk", label: "Rujukan Masuk", icon: ArrowDownToLine, desc: "Cari rujukan FKTP via no. BPJS" },
-  { id: "kontrol", label: "Kontrol Pasca Ranap", icon: Building2, desc: "Pakai No. SEP rawat inap terakhir" },
-];
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const SUMBER_OPTS = [
+  { value: "masuk", label: "Rujukan masuk", ket: "dari FKTP / RS lain", ikon: ArrowDownToLine },
+  { value: "kontrol", label: "Kontrol pasca rawat inap", ket: "No. SEP ranap", ikon: Building2 },
+];
 
 export function StepRujukan({
   patientId, noBpjs, rujukan, setRujukan,
@@ -31,290 +41,215 @@ export function StepRujukan({
   rujukan: RujukanPick;
   setRujukan: React.Dispatch<React.SetStateAction<RujukanPick>>;
 }) {
-  const [mode, setMode] = useState<Mode>(rujukan.source);
+  const b = useId();
+  const lengkap = rujukan.noRujukan.length > 0 && rujukan.diagnosa !== null;
 
-  function changeMode(m: Mode) {
-    setMode(m);
-    setRujukan({ source: m, noRujukan: "", diagnosa: null });
-  }
+  const gantiSumber = (v: string) => setRujukan({ source: v as RujukanPick["source"], noRujukan: "", diagnosa: null });
 
-  function pickMasuk(r: RujukanRecord) {
+  const pilihMasuk = (r: RujukanRecord) =>
     setRujukan({
       source: "masuk",
       noRujukan: r.noRujukan,
       diagnosa: { code: r.diagnosa.kode, name: r.diagnosa.nama },
+      tglRujukan: r.tglRujukan?.slice(0, 10) || undefined,
+      ppkRujukan: r.ppkAsal?.kode || undefined,
+      asalRujukan: r.asalRujukan === "FKRTL" ? "2" : "1",
     });
-  }
-
-  const picked = rujukan.noRujukan.length > 0 && rujukan.source === mode;
 
   return (
-    <div className="space-y-4">
-      {/* Mode toggle */}
-      <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
-        {MODE_TABS.map((t) => {
-          const isActive = mode === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => changeMode(t.id)}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold transition-all duration-150",
-                isActive ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700",
-              )}
-            >
-              <t.icon size={12} className={isActive ? "text-sky-500" : "text-slate-400"} />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-      <p className="-mt-2 px-1 text-[10px] text-slate-400">{MODE_TABS.find((t) => t.id === mode)?.desc}</p>
+    <div className="flex flex-col gap-3">
+      <PilihanRadio id={`${b}-sumber`} label="Dasar rujukan" opsi={SUMBER_OPTS} value={rujukan.source} onChange={gantiSumber} varian="ikon" />
 
-      {/* Selected summary — data inti: no. rujukan + diagnosa */}
-      <AnimatePresence>
-        {picked && rujukan.diagnosa && (
-          <motion.div
-            initial={{ opacity: 0, y: -4, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-              <CheckCircle2 size={16} className="shrink-0 text-emerald-500" />
-              <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-1">
-                <div>
-                  <p className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-600">No. Rujukan</p>
-                  <p className="truncate font-mono text-[11px] font-bold text-slate-700">{rujukan.noRujukan}</p>
-                </div>
-                <div>
-                  <p className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-600">Diagnosa</p>
-                  <p className="truncate text-[11px] font-semibold text-slate-700">
-                    {rujukan.diagnosa.code} — {rujukan.diagnosa.name}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {lengkap && (
+        <Catatan nada="emerald" ikon={CircleCheck} peran="status" judul="Rujukan dipakai untuk SEP">
+          <span className="tabular-nums">{rujukan.noRujukan}</span>
+          {rujukan.diagnosa && <> · {rujukan.diagnosa.code} {rujukan.diagnosa.name !== rujukan.diagnosa.code ? rujukan.diagnosa.name : ""}</>}
+        </Catatan>
+      )}
 
-      {/* Mode content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={mode}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {mode === "masuk" ? (
-            <RujukanMasukPanel
-              noKartu={noBpjs}
-              terpilih={picked ? rujukan.noRujukan : null}
-              labelPilih="Gunakan untuk SEP"
-              labelTerpilih="Dipilih untuk SEP"
-              onPick={pickMasuk}
-            />
-          ) : (
-            <KontrolPicker patientId={patientId} rujukan={rujukan} setRujukan={setRujukan} />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      {rujukan.source === "masuk" ? (
+        <RujukanMasukPanel
+          noKartu={noBpjs}
+          terpilih={rujukan.noRujukan || null}
+          labelPilih="Pakai untuk SEP"
+          labelTerpilih="Dipakai"
+          onPick={pilihMasuk}
+        />
+      ) : (
+        <KontrolPascaRanap b={b} patientId={patientId} rujukan={rujukan} setRujukan={setRujukan} />
+      )}
     </div>
   );
 }
 
-// ── Kontrol pasca ranap — SEP + diagnosa dari kunjungan Rawat Inap terakhir pasien ─────────
-// Untuk pasien JKN kontrol pasca ranap: No. SEP rawat inap terakhir dipakai sebagai No. Rujukan,
-// diagnosa masuk dari episode ranap tsb di-prefill. Sumber = worklist kunjungan pasien (lintas
-// unit, pola PatientDashboard) → tanpa endpoint baru. Pasien demo (non-UUID) pakai contoh mock.
+// ── Kontrol pasca rawat inap ─────────────────────────────────────────────────
 
-interface LastRanap {
-  id: string; // kunjungan RI — untuk tarik diagnosa UTAMA (primer) episode ranap
-  noSEP: string;
-  tglKeluarLabel: string;
-  kelasLabel: string;
+interface Ranap {
+  id: string;
+  noSep: string;
+  pulang: string | null;
+  kelas: string;
 }
 
-const fmtKelas = (k: string | null): string => (k ? k.replace(/_/g, " ") : "—");
+const LAIN = "__lain";
 
-// Demo (pasien non-UUID): contoh MOCK_SEP_RANAP agar alur tetap bisa dicoba tanpa data DB.
-const MOCK_LAST: LastRanap = {
-  id: "demo",
-  noSEP: MOCK_SEP_RANAP.noSEP,
-  tglKeluarLabel: MOCK_SEP_RANAP.tglKeluar,
-  kelasLabel: MOCK_SEP_RANAP.kelas,
-};
-const MOCK_DX: IcdOption = { code: MOCK_SEP_RANAP.diagnosa, name: getIcdName(MOCK_SEP_RANAP.diagnosa) };
-
-/** Kunjungan Rawat Inap terakhir yang punya SEP (discharge/terbaru dulu). */
-function pickLastRanap(items: KunjunganListItemDTO[]): LastRanap | null {
-  const k = items
-    .filter((it) => it.unit === "RawatInap" && it.sep?.noSep)
-    .sort((a, b) => {
-      const ta = new Date(a.selesaiAt ?? a.waktuKunjungan).getTime();
-      const tb = new Date(b.selesaiAt ?? b.waktuKunjungan).getTime();
-      return tb - ta;
-    })[0];
-  if (!k) return null;
-  return {
-    id: k.id,
-    noSEP: k.sep!.noSep!,
-    tglKeluarLabel: k.selesaiAt ? fmtDate(k.selesaiAt) : "—",
-    kelasLabel: fmtKelas(k.kelas),
-  };
+function daftarRanap(items: KunjunganListItemDTO[]): Ranap[] {
+  return items
+    .filter((k) => k.unit === "RawatInap" && k.sep?.noSep)
+    .sort((a, b) => (b.selesaiAt ?? b.waktuKunjungan).localeCompare(a.selesaiAt ?? a.waktuKunjungan))
+    .map((k) => ({
+      id: k.id,
+      noSep: k.sep!.noSep!,
+      pulang: k.selesaiAt ? localYmd(new Date(k.selesaiAt)) : null,
+      kelas: k.kelas ? k.kelas.replace(/_/g, " ") : "—",
+    }));
 }
 
-function KontrolPicker({
-  patientId, rujukan, setRujukan,
+const DEMO: Ranap[] = [{ id: "demo", noSep: MOCK_SEP_RANAP.noSEP, pulang: null, kelas: MOCK_SEP_RANAP.kelas }];
+
+function hariSejak(ymd: string): number {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const [y2, m2, d2] = localYmd(new Date()).split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y, m - 1, d)) / 86_400_000);
+}
+
+function KontrolPascaRanap({
+  b, patientId, rujukan, setRujukan,
 }: {
+  b: string;
   patientId: string;
   rujukan: RujukanPick;
   setRujukan: React.Dispatch<React.SetStateAction<RujukanPick>>;
 }) {
   const demo = !UUID_RE.test(patientId);
+  const [daftar, setDaftar] = useState<Ranap[] | null>(demo ? DEMO : null);
+  const [gagal, setGagal] = useState(false);
+  const [pilih, setPilih] = useState<string>(rujukan.source === "kontrol" && rujukan.noRujukan ? rujukan.noRujukan : "");
+  const [lain, setLain] = useState("");
+  const [diag, setDiag] = useState<IcdOption | null>(rujukan.source === "kontrol" ? rujukan.diagnosa : null);
+  const [saran, setSaran] = useState<IcdOption | null>(
+    demo ? { code: MOCK_SEP_RANAP.diagnosa, name: getIcdName(MOCK_SEP_RANAP.diagnosa) } : null,
+  );
 
-  const [loading, setLoading] = useState(!demo);
-  const [last, setLast] = useState<LastRanap | null>(demo ? MOCK_LAST : null);
-  const [ranapDx, setRanapDx] = useState<IcdOption | null>(demo ? MOCK_DX : null);
-  const [manual, setManual] = useState(false);
-  const [noSEP, setNoSEP] = useState("");
-  const [diagnosa, setDiagnosa] = useState<IcdOption | null>(demo ? MOCK_DX : null);
-  const prefilled = useRef(demo); // demo sudah ter-prefill dari mock
-
-  // Tarik SEP + diagnosa UTAMA (primer) dari kunjungan Rawat Inap terakhir pasien (JKN kontrol
-  // pasca ranap). `loading` awal = !demo; semua setState di callback async (hindari
-  // set-state-in-effect). Operator tetap bisa mengganti manual via master ICD di bawah.
   useEffect(() => {
     if (demo) return;
     const ac = new AbortController();
-    (async () => {
-      try {
-        const { items } = await listKunjungan({ patientId, limit: 50 }, ac.signal);
-        const found = pickLastRanap(items);
-        setLast(found);
-        if (found) {
-          const dx = await getDiagnosaUtama(found.id, ac.signal).catch(() => null);
-          if (dx?.kode) {
-            const opt: IcdOption = { code: dx.kode, name: dx.nama ?? dx.kode };
-            setRanapDx(opt);
-            if (!prefilled.current) { setDiagnosa(opt); prefilled.current = true; }
-          }
-        }
-      } catch {
-        /* biarkan kosong → input manual */
-      } finally {
-        setLoading(false);
-      }
-    })();
+    listKunjungan({ patientId, limit: 50 }, ac.signal)
+      .then(({ items }) => setDaftar(daftarRanap(items)))
+      .catch((e) => { if (!(e instanceof DOMException && e.name === "AbortError")) setGagal(true); });
     return () => ac.abort();
   }, [patientId, demo]);
 
-  const effectiveSEP = manual ? noSEP.trim() : (last?.noSEP ?? "");
-  const ready = effectiveSEP.length >= 10 && diagnosa !== null;
-  const committed = rujukan.source === "kontrol" && rujukan.noRujukan.length > 0;
-  const showManual = manual || (!loading && !last);
+  // Simpan ke induk bila lengkap; tidak lengkap → kosongkan agar validasi langkah menangkapnya.
+  const terapkan = (noSep: string, dx: IcdOption | null) =>
+    setRujukan({ source: "kontrol", noRujukan: noSep.trim().length >= 10 && dx ? noSep.trim() : "", diagnosa: dx });
 
-  function gunakan() {
-    if (!ready || !diagnosa) return;
-    setRujukan({ source: "kontrol", noRujukan: effectiveSEP, diagnosa });
-  }
+  const pilihSep = async (v: string) => {
+    setPilih(v);
+    const noSep = v === LAIN ? lain : v;
+    terapkan(noSep, diag);
+    const r = daftar?.find((x) => x.noSep === v);
+    if (!r || r.id === "demo") {
+      if (r && saran && !diag) { setDiag(saran); terapkan(noSep, saran); }
+      return;
+    }
+    // Diagnosa utama episode ranap → saran + isi bila diagnosa masih kosong.
+    const dx = await getDiagnosaUtama(r.id).catch(() => null);
+    if (!dx?.kode) return;
+    const opsi = { code: dx.kode, name: dx.nama ?? dx.kode };
+    setSaran(opsi);
+    if (!diag) {
+      setDiag(opsi);
+      terapkan(noSep, opsi);
+    }
+  };
+
+  const noSepAktif = pilih === LAIN ? lain : pilih;
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      {/* SEP rawat inap terakhir */}
-      <div className="space-y-1.5">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          SEP Rawat Inap Terakhir <span className="font-normal normal-case text-slate-300">— jadi No. Rujukan kontrol</span>
-        </p>
-
-        {loading ? (
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-[11px] text-slate-400">
-            <Loader2 size={13} className="animate-spin" /> Menarik SEP rawat inap terakhir…
+    <div className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200/70 ring-inset">
+      <fieldset id={`${b}-sep`} className="flex min-w-0 flex-col gap-1.5">
+        <legend id={`${b}-sep-legend`} className="mb-1 text-[11px] font-medium text-slate-600">
+          SEP rawat inap <span className="font-normal text-muted-foreground">— menjadi No. rujukan kontrol</span>
+        </legend>
+        {daftar === null && !gagal ? (
+          <div aria-busy="true" aria-label="Memuat SEP rawat inap" className="grid gap-2 @md:grid-cols-2">
+            <Skeleton className="h-14 rounded-lg" />
+            <Skeleton className="h-14 rounded-lg" />
           </div>
-        ) : showManual ? (
-          <div className="space-y-1.5">
-            {!last && (
-              <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-medium text-amber-700">
-                <FileText size={11} className="mt-px shrink-0" />
-                Tidak ada SEP rawat inap terakhir untuk pasien ini — masukkan No. SEP manual.
-              </p>
-            )}
-            <input
-              type="text"
-              value={noSEP}
-              onChange={(e) => setNoSEP(e.target.value)}
-              placeholder="Masukkan No. SEP rawat inap…"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[12px] text-slate-800 placeholder:text-slate-300 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-100"
-            />
-            {last && (
-              <button type="button" onClick={() => { setManual(false); setNoSEP(""); }}
-                className="text-[9.5px] text-slate-400 underline underline-offset-2 hover:text-slate-600">
-                Gunakan SEP terakhir
-              </button>
-            )}
-          </div>
-        ) : last ? (
-          // Kartu SEP ranap terakhir — aksen hijau (data ditarik dari episode rawat inap).
-          <div className="relative overflow-hidden rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50/40 p-3 shadow-sm ring-1 ring-emerald-100">
-            <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-emerald-200/25 blur-2xl" aria-hidden="true" />
-            <div className="relative flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 ring-1 ring-emerald-200">
-                  <FileText size={11} className="text-emerald-600" />
-                </span>
-                <span className="font-mono text-[11px] font-bold text-emerald-800">{last.noSEP}</span>
-              </div>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
-                Rawat Inap Terakhir
+        ) : (
+          <RadioGroup value={pilih} onValueChange={pilihSep} aria-labelledby={`${b}-sep-legend`} className="grid gap-2 @md:grid-cols-2">
+            {(daftar ?? []).map((r) => {
+              const hari = r.pulang ? hariSejak(r.pulang) : null;
+              const lama = hari !== null && hari > 30;
+              return (
+                <KartuOpsi key={r.id} value={r.noSep}>
+                  <FileText aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-slate-400 group-data-[state=checked]/opsi:text-emerald-700" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-medium text-slate-900 tabular-nums">{r.noSep}</span>
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      {r.kelas}
+                      {r.pulang ? ` · pulang ${fmtTanggalPanjang(r.pulang)}` : r.id === "demo" ? " · contoh" : ""}
+                    </span>
+                    {hari !== null && (
+                      <span className={cn("mt-0.5 block text-[11px] tabular-nums", lama ? "font-medium text-amber-800" : "text-emerald-800")}>
+                        {hari} hari sejak pulang{lama ? " — lewat 30 hari, periksa ketentuan kontrol" : ""}
+                      </span>
+                    )}
+                  </span>
+                  <TandaPilih />
+                </KartuOpsi>
+              );
+            })}
+            <KartuOpsi value={LAIN}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium text-slate-900">No. SEP lain</span>
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">Ketik nomor SEP rawat inap secara manual</span>
               </span>
-            </div>
-            <div className="relative mt-2 grid grid-cols-3 gap-x-3">
-              {([
-                ["Diagnosa Primer", ranapDx ? `${ranapDx.code} — ${ranapDx.name}` : "—"],
-                ["Tgl Keluar", last.tglKeluarLabel],
-                ["Kelas", last.kelasLabel],
-              ] as [string, string][]).map(([k, v]) => (
-                <div key={k}>
-                  <p className="text-[8px] font-bold uppercase tracking-wide text-emerald-600/70">{k}</p>
-                  <p className="truncate text-[10px] font-medium text-emerald-900">{v}</p>
-                </div>
-              ))}
-            </div>
-            <button type="button" onClick={() => setManual(true)}
-              className="relative mt-2 text-[9.5px] text-emerald-600/80 underline underline-offset-2 hover:text-emerald-700">
-              Input No. SEP lain
-            </button>
-          </div>
-        ) : null}
-      </div>
+              <TandaPilih />
+            </KartuOpsi>
+          </RadioGroup>
+        )}
+        {gagal && <p className="text-[11px] text-rose-700">Riwayat rawat inap gagal dimuat — ketik No. SEP manual.</p>}
+        {daftar !== null && daftar.length === 0 && (
+          <p className="text-[11px] text-muted-foreground">Pasien belum punya SEP rawat inap di sistem — ketik No. SEP manual.</p>
+        )}
+      </fieldset>
 
-      {/* Diagnosa */}
-      <div className="space-y-1.5">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Diagnosa <span className="font-normal normal-case text-slate-300">— ICD-10, wajib</span>
-        </p>
-        <PilihDiagnosa value={diagnosa} onChange={setDiagnosa} saran={ranapDx ? [{ opsi: ranapDx, sumber: "rawat inap" }] : []} />
-      </div>
-
-      {/* Commit */}
-      <div className="flex items-center justify-between gap-3 pt-0.5">
-        <span className="text-[10px] text-slate-300">
-          {!ready ? "Pilih No. SEP & diagnosa" : committed ? "Tersimpan sebagai rujukan" : ""}
-        </span>
-        <button
-          type="button"
-          onClick={gunakan}
-          disabled={!ready}
-          className={cn(
-            "flex items-center gap-1.5 rounded-lg px-4 py-2 text-[11px] font-bold transition active:scale-95",
-            ready ? "bg-emerald-600 text-white hover:bg-emerald-700" : "cursor-not-allowed bg-slate-100 text-slate-400",
+      {pilih === LAIN && (
+        <Medan id={`${b}-lain`} label="No. SEP rawat inap" hint="19 karakter, mis. 0107R0011225V000123." className="@lg:max-w-xs">
+          {(desc) => (
+            <Input
+              id={`${b}-lain`}
+              value={lain}
+              onChange={(e) => {
+                const v = e.target.value.trim().toUpperCase();
+                setLain(v);
+                terapkan(v, diag);
+              }}
+              maxLength={19}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={desc}
+              className={cn(MEDAN_INPUT, "tabular-nums")}
+            />
           )}
-        >
-          {committed ? <><Check size={12} /> Digunakan</> : "Gunakan sebagai Rujukan"}
-        </button>
+        </Medan>
+      )}
+
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={`${b}-dx`} className="text-[11px] font-medium text-slate-600">
+          Diagnosa (ICD-10)<span aria-hidden="true" className="ml-0.5 text-rose-600">*</span>
+        </label>
+        <PilihDiagnosa
+          id={`${b}-dx`}
+          value={diag}
+          onChange={(v) => {
+            setDiag(v);
+            terapkan(noSepAktif, v);
+          }}
+          saran={saran ? [{ opsi: saran, sumber: "rawat inap" }] : []}
+        />
       </div>
     </div>
   );
