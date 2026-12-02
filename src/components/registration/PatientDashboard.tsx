@@ -1,115 +1,103 @@
 "use client";
 
-import { useState, useRef, useMemo, useEffect, useCallback } from "react";
-import Link from "next/link";
+// Dasbor pasien registrasi (/ehis-registration/pasien/[id]) — shadcn, container query.
+//   Bilah atas  · breadcrumb + tab pasien yang dibuka + "Buka pasien lain" (cari server).
+//   Identitas   · nama, nomor penting, ALERGI disorot, Daftar kunjungan, kunjungan aktif, ubin
+//                 ringkasan (membuka tab terkait).
+//   Utama       · Tabs: Riwayat (perjalanan kunjungan) · Jadwal kontrol (API pasien) · Tagihan
+//                 (proyeksi billing, tautan ke Billing) · Jaminan (penjamin + SEP terbaru).
+//   Samping     · Profil (data diri, kontak, alamat, kontak darurat) + Ubah data (dialog → PATCH
+//                 /patients/:id dengan penjaga versi).
+// Data: pasien DB (UUID) — riwayat, tagihan, jadwal dimuat per pasien; nama DPJP & ruangan
+// diresolusi dari master; SPRI dari worklist admisi. Pasien demo memakai data contoh.
+// Deep-link: ?daftar=rj&kodebooking=… (respon antrean) · ?daftar=ranap&spri=… (admisi dari SPRI).
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight, X, Plus, Search } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { useSession } from "@/contexts/SessionContext";
 import type { PatientMaster } from "@/lib/data";
-import { patientMasterData } from "@/lib/data";
 import { listKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
-import { getPatient } from "@/lib/api/patients";
+import { getPatient, type PatientDTO, type PatientListItemDTO } from "@/lib/api/patients";
 import { getDokter } from "@/lib/api/dokter";
 import { getTree } from "@/lib/api/ruangan";
 import { consumeSpri, listSpri, type SpriDTO } from "@/lib/api/spri/spri";
-import { toast } from "@/lib/ui/toastStore";
+import { listJadwalKontrolByPatient, type JadwalKontrolDTO } from "@/lib/api/jadwalKontrol/jadwalKontrol";
+import { listPatientBilling } from "@/lib/api/billing/projection";
+import { pesanGalat } from "@/components/shared/GalatMuat";
 import { ApiError } from "@/lib/api/client";
+import { localYmd } from "@/lib/time/localTime";
+import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import { dtoToKunjunganRecord } from "./patient/kunjunganRiwayatApi";
 import { dtoToBillingRecord } from "./patient/patientBillingApi";
-import { listPatientBilling } from "@/lib/api/billing/projection";
 import { dtoToPatientMaster } from "./pasien-list/pasienListApi";
-
-// id pasien DB = UUID; pasien demo/mock = "RM-..." → hanya UUID yang punya riwayat di API.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-import { parseIndoDate, type JadwalItem } from "./patient/config";
-import { PatientHero } from "./patient/PatientHero";
-import { PatientLeftPanel } from "./patient/PatientLeftPanel";
-import { PatientRightPanel } from "./patient/PatientRightPanel";
-import { EditDataModal } from "./patient/modals/EditDataModal";
-import { EditKontakModal } from "./patient/modals/EditKontakModal";
-import { RiwayatKunjunganModal } from "./patient/modals/RiwayatKunjunganModal";
-import { TambahJadwalModal } from "./patient/modals/TambahJadwalModal";
+import { parseIndoDate } from "./patient/config";
 import { DaftarKunjunganModal } from "./patient/modals/DaftarKunjunganModal";
-import { InfoDetailModal } from "./patient/modals/InfoDetailModal";
+import { BilahPasien } from "./patient/dasbor/BilahPasien";
+import { KartuIdentitas, type RingkasanDasbor } from "./patient/dasbor/KartuIdentitas";
+import { KartuProfil } from "./patient/dasbor/KartuProfil";
+import { PanelRiwayat } from "./patient/dasbor/PanelRiwayat";
+import { PanelJadwal, type ItemJadwal, type StatusJadwal } from "./patient/dasbor/PanelJadwal";
+import { PanelTagihan } from "./patient/dasbor/PanelTagihan";
+import { PanelJaminan } from "./patient/dasbor/PanelJaminan";
+import { UbahDataDialog } from "./patient/dasbor/UbahDataDialog";
+import { UUID_RE, fmtTanggal, idTabPasien, type TabDasbor } from "./patient/dasbor/dasborShared";
+
+const TRIGGER = cn(
+  "h-8 flex-none gap-1.5 rounded-md px-2.5 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+  "data-[state=active]:text-emerald-800 after:border-b-2 after:border-emerald-600 after:bg-transparent",
+  "focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1",
+);
+
+function Hitung({ n, nada = "slate" }: { n: number; nada?: "slate" | "rose" | "emerald" }) {
+  if (!n) return null;
+  return (
+    <span
+      className={cn(
+        "rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
+        nada === "rose" ? "bg-rose-100 text-rose-800" : nada === "emerald" ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600",
+      )}
+    >
+      {n}
+    </span>
+  );
+}
+
+/** Status jadwal dari tanggal kalender (YYYY-MM-DD) relatif hari ini. */
+function statusTanggal(ymd: string, hariIni: string): StatusJadwal {
+  return ymd === hariIni ? "hariIni" : ymd > hariIni ? "mendatang" : "lewat";
+}
+
+const DEMO_STATUS: Record<string, StatusJadwal> = { Selesai: "selesai", Batal: "batal", "Tidak Hadir": "tidakHadir" };
 
 export default function PatientDashboard({ patient: init }: { patient: PatientMaster }) {
-  // ── Multi-tab state ────────────────────────────────────────
+  const idDasar = useId();
+  const panelId = `${idDasar}-panel`;
+  const { can, loading: sesiMemuat } = useSession();
+
+  // ── Tab pasien yang dibuka ──
   const [tabs, setTabs] = useState<PatientMaster[]>([init]);
   const [activeId, setActiveId] = useState(init.id);
-  const [showSearch, setShowSearch] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  // SPRI worklist (terbit, belum dikonsumsi) → keterangan "SPRI Diterbitkan" di node Riwayat.
-  // Key by kunjunganId (IGD asal) + riKunjunganId (RI hasil). Lintas-pasien (filter di node by id).
-  const [spriByKunjungan, setSpriByKunjungan] = useState<Record<string, SpriDTO>>({});
-  // Nama DPJP per id (master Dokter.id → namaTampil). Riwayat dari API hanya bawa dpjpId;
-  // nama diresolusi lazy + dedup (global lintas-tab — id dokter sama di mana pun).
-  const [dokterNama, setDokterNama] = useState<Record<string, string>>({});
-  const resolvedDpjp = useRef<Set<string>>(new Set());
-  // Nama ruangan/lokasi perawatan per id (master Location.id → name). Tree global → fetch sekali.
-  const [ruanganNama, setRuanganNama] = useState<Record<string, string>>({});
-
   const patient = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  const [tab, setTab] = useState<TabDasbor>("riwayat");
 
-  function setPatient(value: PatientMaster | ((prev: PatientMaster) => PatientMaster)) {
-    setTabs((prev) =>
-      prev.map((t) =>
-        t.id === activeId ? (typeof value === "function" ? value(t) : value) : t,
-      ),
-    );
-  }
-
-  function switchTab(id: string) {
-    setActiveId(id);
-    setEditData(false);
-    setEditKontak(false);
-    setRiwayat(false);
-    setInfoLengkap(false);
-    setShowSearch(false);
-    setShowTambahJadwal(false);
-  }
-
-  function openPatient(p: PatientMaster) {
-    if (!tabs.some((t) => t.id === p.id)) setTabs((prev) => [...prev, p]);
-    switchTab(p.id);
-    setSearchQuery("");
-  }
-
-  function closeTab(id: string, e: React.MouseEvent) {
-    e.stopPropagation();
+  const bukaPasien = (dto: PatientListItemDTO) => {
+    if (!tabs.some((t) => t.id === dto.id)) setTabs((prev) => [...prev, dtoToPatientMaster(dto)]);
+    setActiveId(dto.id);
+  };
+  const tutupTab = (id: string) => {
     if (tabs.length <= 1) return;
-    const idx = tabs.findIndex((t) => t.id === id);
-    const remaining = tabs.filter((t) => t.id !== id);
-    setTabs(remaining);
-    if (activeId === id) setActiveId(remaining[Math.max(0, idx - 1)].id);
-  }
+    const i = tabs.findIndex((t) => t.id === id);
+    const sisa = tabs.filter((t) => t.id !== id);
+    setTabs(sisa);
+    if (activeId === id) setActiveId(sisa[Math.max(0, i - 1)].id);
+  };
 
-  const allPatients = useMemo(() => Object.values(patientMasterData), []);
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = q
-      ? allPatients.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.noRM.toLowerCase().includes(q) ||
-            p.nik.includes(q),
-        )
-      : allPatients;
-    return list.slice(0, 6);
-  }, [searchQuery, allPatients]);
-
-  // ── Per-patient modal state ────────────────────────────────
-  const [showEditData, setEditData] = useState(false);
-  const [showEditKontak, setEditKontak] = useState(false);
-  const [showRiwayat, setRiwayat] = useState(false);
-  const [showDaftarKunjungan, setDaftarKunjungan] = useState(false);
-  const [showTambahJadwal, setShowTambahJadwal] = useState(false);
-  const [showInfoLengkap, setInfoLengkap] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const photoRef = useRef<HTMLInputElement>(null);
-
-  // SPRI worklist (Terbit/MenungguRef, belum dikonsumsi) → keterangan "SPRI Diterbitkan" di
-  // node Riwayat. Map by kunjunganId (IGD asal) + riKunjunganId (RI hasil). Refetch pasca-admisi.
+  // ── SPRI (worklist admisi) → keterangan SPRI di riwayat. Key kunjunganId IGD asal + riKunjunganId. ──
+  const [spriByKunjungan, setSpriByKunjungan] = useState<Record<string, SpriDTO>>({});
   const loadSpri = useCallback(async (signal?: AbortSignal) => {
     try {
       const items = await listSpri({}, signal);
@@ -129,11 +117,9 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     return () => ac.abort();
   }, [loadSpri]);
 
-  // Auto-buka Daftar Kunjungan via deep-link (hanya sekali saat mount):
-  //  · ?daftar=rj&kodebooking=…  → Respon Kedatangan antrean (ANT4)
-  //  · ?daftar=ranap&spri=…      → Admisi Rawat Inap dari worklist SPRI (seed unit Rawat Inap;
-  //    konsumsi SPRI setelah kunjungan RI terdaftar)
+  // ── Deep-link Daftar Kunjungan (sekali saat mount) ──
   const searchParams = useSearchParams();
+  const [daftarBuka, setDaftarBuka] = useState(false);
   const [antreanKode, setAntreanKode] = useState<string | undefined>(undefined);
   const [ranapMode, setRanapMode] = useState(false);
   const [ranapSpriId, setRanapSpriId] = useState<string | undefined>(undefined);
@@ -141,32 +127,16 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     const daftar = searchParams.get("daftar");
     if (daftar === "rj") {
       setAntreanKode(searchParams.get("kodebooking") ?? undefined);
-      setDaftarKunjungan(true);
+      setDaftarBuka(true);
     } else if (daftar === "ranap") {
       setRanapMode(true);
       setRanapSpriId(searchParams.get("spri") ?? undefined);
-      setDaftarKunjungan(true);
+      setDaftarBuka(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Konsumsi SPRI setelah admisi Rawat Inap terdaftar → tautkan kunjungan RI + keluar worklist.
-  async function handleRanapRegistered(kunjungan: KunjunganDTO) {
-    await refreshPatientData(patient.id);
-    if (!ranapSpriId) return;
-    try {
-      await consumeSpri(ranapSpriId, kunjungan.id);
-      void loadSpri(); // segarkan keterangan SPRI (status berubah Dikonsumsi → keluar worklist)
-      toast.success("Admisi Rawat Inap dibuat", "SPRI ditandai dikonsumsi — keluar dari worklist admisi.");
-    } catch (e) {
-      toast.error("Gagal menautkan SPRI", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  // Riwayat kunjungan dari API (pasien DB). Sumber kebenaran = DB → REPLACE riwayat tab
-  // (idempoten). Tandai loaded SETELAH sukses, bukan sebelum: di React StrictMode (dev)
-  // effect jalan 2× + cleanup meng-abort; menandai di awal akan memblokir fetch run-2 →
-  // riwayat kosong. Guard post-sukses → run-1 ke-abort, run-2 tetap fetch & isi.
+  // ── Riwayat kunjungan (DB). Tandai sudah dimuat SETELAH sukses (StrictMode meng-abort run-1). ──
   const fetchedRiwayat = useRef<Set<string>>(new Set());
   useEffect(() => {
     const pid = patient.id;
@@ -174,18 +144,15 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     const ac = new AbortController();
     listKunjungan({ patientId: pid, limit: 50 }, ac.signal)
       .then(({ items }) => {
-        fetchedRiwayat.current.add(pid); // tandai HANYA setelah sukses
+        fetchedRiwayat.current.add(pid);
         const recs = items.map(dtoToKunjunganRecord);
-        setTabs((prev) =>
-          prev.map((t) => (t.id === pid ? { ...t, riwayatKunjungan: recs } : t)),
-        );
+        setTabs((prev) => prev.map((t) => (t.id === pid ? { ...t, riwayatKunjungan: recs } : t)));
       })
-      .catch(() => { /* abort/gagal: jangan tandai → boleh retry */ });
+      .catch(() => { /* abort/gagal: boleh coba lagi */ });
     return () => ac.abort();
   }, [patient.id]);
 
-  // Ringkasan tagihan per kunjungan (proyeksi billing NYATA) → kartu Tagihan. Gate
-  // registration.kunjungan:read (staf loket). Gagal/403 → billing tetap [] (kartu empty-state).
+  // ── Tagihan per kunjungan (proyeksi billing NYATA). Gagal/403 → kosong. ──
   const fetchedBilling = useRef<Set<string>>(new Set());
   useEffect(() => {
     const pid = patient.id;
@@ -193,49 +160,61 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     const ac = new AbortController();
     listPatientBilling(pid, ac.signal)
       .then((rows) => {
-        fetchedBilling.current.add(pid); // tandai HANYA setelah sukses
+        fetchedBilling.current.add(pid);
         const bills = rows.map(dtoToBillingRecord);
-        setTabs((prev) =>
-          prev.map((t) => (t.id === pid ? { ...t, billing: bills } : t)),
-        );
+        setTabs((prev) => prev.map((t) => (t.id === pid ? { ...t, billing: bills } : t)));
       })
-      .catch(() => { /* abort/gagal: jangan tandai → boleh retry */ });
+      .catch(() => { /* abort/gagal: boleh coba lagi */ });
     return () => ac.abort();
   }, [patient.id]);
 
-  // Resolusi nama DPJP untuk record riwayat (yang cuma punya dpjpId). Kumpulkan id unik
-  // yang belum diresolusi → fetch master Dokter (dedup via ref global). Pola sama
-  // KunjunganResolver. Gagal → lepas tanda agar boleh retry.
+  // ── Jadwal kontrol (DB): GET /patients/:id/jadwal-kontrol. setState hanya di callback async. ──
+  const [jadwalDb, setJadwalDb] = useState<Record<string, JadwalKontrolDTO[]>>({});
+  const [jadwalGalat, setJadwalGalat] = useState<Record<string, string>>({});
+  const [jadwalUlang, setJadwalUlang] = useState(0);
   useEffect(() => {
-    const ids = Array.from(
-      new Set(
-        patient.riwayatKunjungan
-          .map((k) => k.dpjpId)
-          .filter((id): id is string => !!id && UUID_RE.test(id) && !resolvedDpjp.current.has(id)),
-      ),
-    );
+    const pid = patient.id;
+    if (!UUID_RE.test(pid) || jadwalDb[pid] || jadwalGalat[pid]) return;
+    const ac = new AbortController();
+    listJadwalKontrolByPatient(pid, ac.signal)
+      .then((rows) => setJadwalDb((m) => ({ ...m, [pid]: rows })))
+      .catch((e) => {
+        if (!(e instanceof DOMException && e.name === "AbortError")) setJadwalGalat((m) => ({ ...m, [pid]: pesanGalat(e) }));
+      });
+    return () => ac.abort();
+    // jadwalDb/jadwalGalat dibaca sebagai penjaga, bukan pemicu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient.id, jadwalUlang]);
+
+  // ── Nama DPJP (master Dokter) untuk riwayat yang hanya membawa dpjpId — dedup global. ──
+  const [dokterNama, setDokterNama] = useState<Record<string, string>>({});
+  const resolvedDpjp = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = Array.from(new Set(
+      patient.riwayatKunjungan
+        .map((k) => k.dpjpId)
+        .filter((id): id is string => !!id && UUID_RE.test(id) && !resolvedDpjp.current.has(id)),
+    ));
     if (ids.length === 0) return;
     const ac = new AbortController();
     ids.forEach((id) => resolvedDpjp.current.add(id));
-    Promise.all(
-      ids.map(async (id) => {
-        try {
-          const d = await getDokter(id, ac.signal);
-          return [id, d.namaTampil] as const;
-        } catch {
-          resolvedDpjp.current.delete(id); // gagal → boleh retry
-          return null;
-        }
-      }),
-    ).then((pairs) => {
+    Promise.all(ids.map(async (id) => {
+      try {
+        const d = await getDokter(id, ac.signal);
+        return [id, d.namaTampil] as const;
+      } catch {
+        resolvedDpjp.current.delete(id);
+        return null;
+      }
+    })).then((pairs) => {
       const valid = pairs.filter((p): p is readonly [string, string] => p !== null);
       if (valid.length) setDokterNama((prev) => ({ ...prev, ...Object.fromEntries(valid) }));
     });
     return () => ac.abort();
   }, [patient.riwayatKunjungan]);
 
-  // Peta nama ruangan perawatan (master Location.id → name) — fetch tree SEKALI (global,
-  // tak per-pasien). Dipakai enrich `ruangan` di record riwayat (mis. "Bedah"/"Non Bedah").
+  // ── Nama ruangan (master Location) — tree sekali. ──
+  const [ruanganNama, setRuanganNama] = useState<Record<string, string>>({});
   useEffect(() => {
     const ac = new AbortController();
     getTree(ac.signal)
@@ -244,322 +223,225 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
         for (const n of nodes) if (n.type === "Location") map[n.id] = n.name;
         setRuanganNama(map);
       })
-      .catch(() => { /* abort/gagal → tanpa nama ruangan */ });
+      .catch(() => { /* tanpa nama ruangan */ });
     return () => ac.abort();
   }, []);
 
-  // Pasien dengan nama DPJP + ruangan terisi (dari peta) untuk panel tampilan. Enrich hanya
-  // field yang punya id-nya & sudah diresolusi → tak ganggu data mock (yang sudah lengkap).
-  const patientView = useMemo<PatientMaster>(() => {
-    if (Object.keys(dokterNama).length === 0 && Object.keys(ruanganNama).length === 0) return patient;
-    let changed = false;
+  const tampil = useMemo<PatientMaster>(() => {
+    if (!Object.keys(dokterNama).length && !Object.keys(ruanganNama).length) return patient;
+    let berubah = false;
     const recs = patient.riwayatKunjungan.map((k) => {
-      let next = k;
-      if (k.dpjpId && k.dokter === "—" && dokterNama[k.dpjpId]) {
-        next = { ...next, dokter: dokterNama[k.dpjpId] };
-      }
-      if (k.ruanganId && !k.ruangan && ruanganNama[k.ruanganId]) {
-        next = { ...next, ruangan: ruanganNama[k.ruanganId] };
-      }
-      if (next !== k) changed = true;
-      return next;
+      let n = k;
+      if (k.dpjpId && k.dokter === "—" && dokterNama[k.dpjpId]) n = { ...n, dokter: dokterNama[k.dpjpId] };
+      if (k.ruanganId && !k.ruangan && ruanganNama[k.ruanganId]) n = { ...n, ruangan: ruanganNama[k.ruanganId] };
+      if (n !== k) berubah = true;
+      return n;
     });
-    return changed ? { ...patient, riwayatKunjungan: recs } : patient;
+    return berubah ? { ...patient, riwayatKunjungan: recs } : patient;
   }, [patient, dokterNama, ruanganNama]);
 
-  // Refresh data DB pasien (penjamin + riwayat) — dipakai setelah daftar kunjungan.
-  // Jaminan aktif ikut kunjungan terakhir → ambil ulang penjamin primer + timeline.
-  async function refreshPatientData(id: string) {
+  // ── Segarkan penjamin + riwayat sesudah daftar kunjungan ──
+  async function segarkan(id: string) {
     if (!UUID_RE.test(id)) return;
     try {
-      const [dto, list] = await Promise.all([
-        getPatient(id),
-        listKunjungan({ patientId: id, limit: 50 }),
-      ]);
+      const [dto, list] = await Promise.all([getPatient(id), listKunjungan({ patientId: id, limit: 50 })]);
       const fresh = dtoToPatientMaster(dto);
       const recs = list.items.map(dtoToKunjunganRecord);
-      setTabs((prev) =>
-        prev.map((t) =>
-          t.id === id ? { ...t, penjamin: fresh.penjamin, riwayatKunjungan: recs } : t,
-        ),
-      );
+      setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, penjamin: fresh.penjamin, riwayatKunjungan: recs } : t)));
     } catch {
-      /* abaikan: pertahankan data lama bila refresh gagal */
+      /* pertahankan data lama */
     }
   }
 
-  // ── Derived data ───────────────────────────────────────────
-  const jadwalList = useMemo((): JadwalItem[] => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return patient.riwayatKunjungan
-      .filter((k) => k.jadwalKontrol)
-      .map((k) => ({ ...k.jadwalKontrol!, fromKunjungan: k.noKunjungan }))
-      .sort((a, b) => {
-        const da = parseIndoDate(a.tanggal);
-        const db = parseIndoDate(b.tanggal);
-        const aUp = da >= today;
-        const bUp = db >= today;
-        if (aUp !== bUp) return aUp ? -1 : 1;
-        return aUp ? da.getTime() - db.getTime() : db.getTime() - da.getTime();
-      });
-  }, [patient.riwayatKunjungan]);
+  async function ranapTerdaftar(kunjungan: KunjunganDTO) {
+    await segarkan(patient.id);
+    if (!ranapSpriId) return;
+    try {
+      await consumeSpri(ranapSpriId, kunjungan.id);
+      void loadSpri();
+      toast.success("Admisi rawat inap dibuat", "SPRI ditandai dikonsumsi — keluar dari worklist admisi.");
+    } catch (e) {
+      toast.error("Gagal menautkan SPRI", e instanceof ApiError ? e.message : undefined);
+    }
+  }
 
-  const upcomingCount = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return jadwalList.filter(
-      (j) => j.status === "Dijadwalkan" && parseIndoDate(j.tanggal) >= today,
-    ).length;
-  }, [jadwalList]);
-
-  // SPRI yang sedang diadmisi (deep-link ?spri=) → DPJP yang ditetapkan SPRI dipakai untuk
-  // peringatan bila operator memilih DPJP berbeda di modal.
   const ranapSpri = useMemo(
     () => (ranapSpriId ? Object.values(spriByKunjungan).find((s) => s.id === ranapSpriId) : undefined),
     [ranapSpriId, spriByKunjungan],
   );
 
-  function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    if (f) setPhotoPreview(URL.createObjectURL(f));
-  }
+  // ── Ubah data ──
+  const [ubahBuka, setUbahBuka] = useState(false);
+  const tersimpan = (dto: PatientDTO) => {
+    const baru = dtoToPatientMaster(dto);
+    setTabs((prev) => prev.map((t) => (t.id === dto.id ? { ...baru, riwayatKunjungan: t.riwayatKunjungan, billing: t.billing, kasir: t.kasir } : t)));
+  };
+
+  // ── Turunan ──
+  const isDb = UUID_RE.test(patient.id);
+  const hariIni = localYmd(new Date());
+  const jadwal = useMemo<ItemJadwal[]>(() => {
+    if (isDb) {
+      return [...(jadwalDb[patient.id] ?? [])]
+        .sort((a, b) => urutJadwal(a.tanggal.slice(0, 10), b.tanggal.slice(0, 10), hariIni))
+        .map((j) => ({
+          key: j.id,
+          tanggal: fmtTanggal(j.tanggal),
+          poli: j.poliNama,
+          dokter: j.dokterNama,
+          noSurat: j.noReferensi,
+          noSep: j.noSep || undefined,
+          catatan: j.catatan || undefined,
+          status: statusTanggal(j.tanggal.slice(0, 10), hariIni),
+        }));
+    }
+    return tampil.riwayatKunjungan
+      .filter((k) => k.jadwalKontrol)
+      .map((k) => {
+        const j = k.jadwalKontrol!;
+        const ymd = localYmd(parseIndoDate(j.tanggal));
+        const item: ItemJadwal = {
+          key: `${k.noKunjungan}-${j.tanggal}`,
+          tanggal: j.tanggal,
+          jam: j.jam,
+          poli: j.poli ?? j.unit,
+          dokter: j.dokter,
+          catatan: j.keterangan,
+          status: DEMO_STATUS[j.status] ?? statusTanggal(ymd, hariIni),
+        };
+        return { ymd, item };
+      })
+      .sort((a, b) => urutJadwal(a.ymd, b.ymd, hariIni))
+      .map((x) => x.item);
+  }, [isDb, jadwalDb, patient.id, tampil.riwayatKunjungan, hariIni]);
+
+  const ringkas = useMemo<RingkasanDasbor>(() => {
+    const atas = jadwal.filter((j) => j.status === "hariIni" || j.status === "mendatang");
+    const belum = tampil.billing.filter((b) => b.status !== "Lunas" && b.totalBiaya > b.dibayar);
+    return {
+      jadwalMendatang: atas.length,
+      jadwalBerikut: atas[0]?.tanggal ?? null,
+      tagihanSisa: belum.reduce((s, b) => s + (b.totalBiaya - b.dibayar), 0),
+      tagihanBelumLunas: belum.length,
+    };
+  }, [jadwal, tampil.billing]);
+
+  const bolehDaftar = !sesiMemuat && !can("registration.kunjungan", "create") ? "Akun Anda tidak berwenang mendaftarkan kunjungan." : null;
+  const alasanUbah = !isDb
+    ? "Pasien demo — data contoh tidak tersimpan di server."
+    : !sesiMemuat && !can("registration.pasien", "update") ? "Akun Anda tidak berwenang mengubah data pasien." : null;
+
+  const pilihTab = (t: TabDasbor) => {
+    setTab(t);
+    document.getElementById(panelId)?.scrollIntoView({ block: "nearest" });
+  };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
-      {/* ── Header: breadcrumb + tab bar ── */}
-      <header className="shrink-0 bg-white shadow-xs">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 border-b border-slate-100 px-4 py-1.5 text-xs text-slate-400">
-          <Link href="/ehis-registration" className="transition hover:text-slate-600">
-            Beranda
-          </Link>
-          <ChevronRight size={10} className="shrink-0" />
-          <span className="font-medium text-slate-600">Pasien</span>
-          <Link
-            href="/ehis-registration"
-            className="ml-auto flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-600"
-          >
-            <X size={12} />
-          </Link>
-        </div>
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-foreground">
+      <BilahPasien tabs={tabs} aktifId={activeId} onPilih={setActiveId} onTutup={tutupTab} onBuka={bukaPasien} />
 
-        {/* Tab bar */}
-        <div className="relative flex items-end border-b border-slate-200 bg-slate-50/60 px-3 pt-2">
-          {tabs.map((tab) => {
-            const isActive = tab.id === activeId;
-            const tabInitials = tab.name
-              .split(" ")
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join("")
-              .toUpperCase();
-            const hasActive = tab.riwayatKunjungan.some((k) => k.status === "Aktif");
-            return (
-              <button
-                key={tab.id}
-                onClick={() => switchTab(tab.id)}
-                className={cn(
-                  "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-lg border px-3 py-2 text-left transition",
-                  isActive
-                    ? "z-10 border-b-white border-slate-200 bg-white text-slate-800 shadow-xs"
-                    : "border-transparent bg-transparent text-slate-500 hover:bg-white/70 hover:text-slate-700",
-                )}
-                style={isActive ? { marginBottom: -1 } : undefined}
-              >
-                <div
-                  className={cn(
-                    "h-3.5 w-1 shrink-0 rounded-full",
-                    tab.gender === "L" ? "bg-sky-400" : "bg-pink-400",
-                  )}
-                />
-                <div
-                  className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-black",
-                    tab.gender === "L" ? "bg-sky-100 text-sky-700" : "bg-pink-100 text-pink-700",
-                  )}
-                >
-                  {tabInitials}
-                </div>
-                <div className="min-w-0">
-                  <p className="max-w-27.5 truncate text-[11px] font-semibold leading-tight">
-                    {tab.name.split(" ").slice(0, 2).join(" ")}
-                  </p>
-                  <p className="font-mono text-[9px] leading-tight opacity-50">{tab.noRM}</p>
-                </div>
-                {hasActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />}
-                {tabs.length > 1 && (
-                  <span
-                    role="button"
-                    onClick={(e) => closeTab(tab.id, e)}
-                    className="ml-0.5 flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 transition hover:bg-slate-200 group-hover:opacity-100"
-                  >
-                    <X size={9} />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-
-          {/* Search / add tab button */}
-          <div className="relative mb-0.5 ml-1 pb-1.5">
-            <button
-              onClick={() => { setShowSearch((v) => !v); setSearchQuery(""); }}
-              className={cn(
-                "flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition",
-                showSearch
-                  ? "border-teal-300 bg-teal-50 text-teal-700"
-                  : "border-dashed border-slate-300 bg-white text-slate-400 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-600",
-              )}
-            >
-              <Plus size={11} />
-              <span>Tambah Pasien</span>
-            </button>
-
-            {showSearch && (
-              <div className="absolute left-0 top-full z-50 mt-1 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-                <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">
-                  <Search size={13} className="shrink-0 text-slate-400" />
-                  <input
-                    autoFocus
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Nama, No. RM, atau NIK…"
-                    className="flex-1 bg-transparent text-xs text-slate-700 placeholder-slate-300 outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="cursor-pointer text-slate-300 hover:text-slate-500"
-                    >
-                      <X size={11} />
-                    </button>
-                  )}
-                </div>
-                <div className="relative max-h-64 overflow-y-auto">
-                  {searchResults.length === 0 ? (
-                    <p className="py-5 text-center text-xs text-slate-400">Tidak ada hasil.</p>
-                  ) : (
-                    <>
-                      {!searchQuery && (
-                        <p className="px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Semua Pasien
-                        </p>
-                      )}
-                      {searchResults.map((p) => {
-                        const pInitials = p.name.split(" ").slice(0, 2).map((n) => n[0]).join("").toUpperCase();
-                        const isOpen = tabs.some((t) => t.id === p.id);
-                        return (
-                          <button
-                            key={p.id}
-                            onClick={() => openPatient(p)}
-                            className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-slate-50"
-                          >
-                            <div
-                              className={cn(
-                                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black",
-                                p.gender === "L" ? "bg-sky-100 text-sky-700" : "bg-pink-100 text-pink-700",
-                              )}
-                            >
-                              {pInitials}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-slate-800 truncate">{p.name}</p>
-                              <p className="font-mono text-[10px] text-slate-400">{p.noRM} · {p.age} thn</p>
-                            </div>
-                            {isOpen ? (
-                              <span className="shrink-0 rounded-full bg-teal-100 px-1.5 py-0.5 text-[9px] font-bold text-teal-600">
-                                Terbuka
-                              </span>
-                            ) : (
-                              <Plus size={11} className="shrink-0 text-slate-300" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="flex-1 border-b border-slate-200" style={{ marginBottom: -1 }} />
-        </div>
-      </header>
-
-      {showSearch && (
-        <div className="fixed inset-0 z-40" onClick={() => setShowSearch(false)} />
-      )}
-
-      {/* ── Body ── */}
-      <div className="relative flex-1 overflow-y-auto">
-        <div className="space-y-5 p-4 sm:p-6">
-          <PatientHero
-            patient={patientView}
-            upcomingCount={upcomingCount}
-            photoPreview={photoPreview}
-            photoRef={photoRef}
-            onDaftarKunjungan={() => setDaftarKunjungan(true)}
+      <main className="@container relative min-h-0 flex-1 overflow-y-auto">
+        <div
+          role="tabpanel"
+          aria-labelledby={idTabPasien(patient.id)}
+          data-accent="emerald"
+          className="flex w-full flex-col gap-4 p-4 sm:p-6"
+        >
+          <KartuIdentitas
+            patient={tampil}
+            ringkas={ringkas}
+            tab={tab}
+            onTab={pilihTab}
+            panelId={panelId}
+            onDaftar={() => setDaftarBuka(true)}
+            bolehDaftar={bolehDaftar}
           />
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-            <div className="lg:col-span-2">
-              <PatientLeftPanel
-                patient={patientView}
-                photoRef={photoRef}
-                onInfoLengkap={() => setInfoLengkap(true)}
-              />
-            </div>
-            <div className="lg:col-span-3">
-              <PatientRightPanel
-                patient={patientView}
-                jadwalList={jadwalList}
-                upcomingCount={upcomingCount}
-                onLihatRiwayat={() => setRiwayat(true)}
-                onTambahJadwal={() => setShowTambahJadwal(true)}
-                spriByKunjungan={spriByKunjungan}
-              />
-            </div>
+
+          <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_21rem] @7xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <section id={panelId} aria-label="Aktivitas pasien" className="min-w-0 scroll-mt-4">
+              <Card className={cn(KARTU, "@container gap-0 rounded-xl shadow-xs")}>
+                <Tabs value={tab} onValueChange={(v) => setTab(v as TabDasbor)} className="gap-0">
+                  <div className="overflow-x-auto border-b border-slate-100 px-4 [scrollbar-width:none]">
+                    <TabsList variant="line" aria-label="Aktivitas pasien" className="h-auto w-max gap-1 p-0 py-1.5">
+                      <TabsTrigger value="riwayat" className={TRIGGER}>
+                        Riwayat <Hitung n={tampil.riwayatKunjungan.length} />
+                      </TabsTrigger>
+                      <TabsTrigger value="jadwal" className={TRIGGER}>
+                        Jadwal kontrol <Hitung n={ringkas.jadwalMendatang} nada="emerald" />
+                      </TabsTrigger>
+                      <TabsTrigger value="tagihan" className={TRIGGER}>
+                        Tagihan <Hitung n={ringkas.tagihanBelumLunas} nada="rose" />
+                      </TabsTrigger>
+                      <TabsTrigger value="jaminan" className={TRIGGER}>
+                        Jaminan
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
+                  <div className="p-4">
+                    <TabsContent value="riwayat">
+                      <PanelRiwayat idDasar={idDasar} kunjungan={tampil.riwayatKunjungan} spriByKunjungan={spriByKunjungan} />
+                    </TabsContent>
+                    <TabsContent value="jadwal">
+                      <PanelJadwal
+                        items={jadwal}
+                        memuat={isDb && !jadwalDb[patient.id] && !jadwalGalat[patient.id]}
+                        galat={isDb ? jadwalGalat[patient.id] ?? null : null}
+                        onUlang={() => {
+                          setJadwalGalat((m) => {
+                            const n = { ...m };
+                            delete n[patient.id];
+                            return n;
+                          });
+                          setJadwalUlang((n) => n + 1);
+                        }}
+                        demo={!isDb}
+                      />
+                    </TabsContent>
+                    <TabsContent value="tagihan">
+                      <PanelTagihan tagihan={tampil.billing} kunjungan={tampil.riwayatKunjungan} />
+                    </TabsContent>
+                    <TabsContent value="jaminan">
+                      <PanelJaminan patient={tampil} />
+                    </TabsContent>
+                  </div>
+                </Tabs>
+              </Card>
+            </section>
+
+            <aside aria-label="Profil pasien" className="min-w-0">
+              <KartuProfil patient={tampil} onUbah={() => setUbahBuka(true)} alasanTakBisaUbah={alasanUbah} />
+            </aside>
           </div>
         </div>
-      </div>
+      </main>
 
-      {/* ── Modals ── */}
-      {showEditData && (
-        <EditDataModal patient={patient} onClose={() => setEditData(false)} onSave={setPatient} />
+      {isDb && (
+        <UbahDataDialog open={ubahBuka} onOpenChange={setUbahBuka} patientId={patient.id} onTersimpan={tersimpan} />
       )}
-      {showEditKontak && (
-        <EditKontakModal patient={patient} onClose={() => setEditKontak(false)} onSave={setPatient} />
-      )}
-      {showInfoLengkap && (
-        <InfoDetailModal
-          patient={patient}
-          onClose={() => setInfoLengkap(false)}
-          onEditData={() => setEditData(true)}
-          onEditKontak={() => setEditKontak(true)}
-        />
-      )}
-      {showRiwayat && (
-        <RiwayatKunjunganModal kunjungan={patientView.riwayatKunjungan} onClose={() => setRiwayat(false)} />
-      )}
-      {showDaftarKunjungan && (
+
+      {daftarBuka && (
         <DaftarKunjunganModal
           patient={patient}
           kodebooking={antreanKode}
           initial={ranapMode ? { unit: "Rawat Inap", asalMasuk: "Dari IGD" } : undefined}
           spriDpjp={ranapMode && ranapSpri ? { nama: ranapSpri.dpjpNama, smf: ranapSpri.smfSpesialistik } : undefined}
           onClose={() => {
-            setDaftarKunjungan(false); setAntreanKode(undefined);
-            setRanapMode(false); setRanapSpriId(undefined);
+            setDaftarBuka(false);
+            setAntreanKode(undefined);
+            setRanapMode(false);
+            setRanapSpriId(undefined);
           }}
-          onRegistered={ranapMode ? handleRanapRegistered : () => refreshPatientData(patient.id)}
+          onRegistered={ranapMode ? ranapTerdaftar : () => segarkan(patient.id)}
         />
       )}
-      {showTambahJadwal && (
-        <TambahJadwalModal patient={patient} onClose={() => setShowTambahJadwal(false)} />
-      )}
-
-      <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
     </div>
   );
+}
+
+/** Mendatang (termasuk hari ini) dulu — terdekat lebih awal; sesudahnya yang lewat — terbaru dulu. */
+function urutJadwal(a: string, b: string, hariIni: string): number {
+  const aAtas = a >= hariIni;
+  const bAtas = b >= hariIni;
+  if (aAtas !== bAtas) return aAtas ? -1 : 1;
+  return aAtas ? a.localeCompare(b) : b.localeCompare(a);
 }
