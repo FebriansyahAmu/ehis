@@ -19,8 +19,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function ResolverLoading() {
   return (
-    <div className="flex h-screen items-center justify-center bg-slate-50">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-teal-500" />
+    <div role="status" aria-label="Memuat data pasien" className="flex h-screen items-center justify-center bg-slate-50">
+      <div className="size-8 animate-spin rounded-full border-2 border-slate-200 border-t-emerald-600 motion-reduce:animate-none" />
     </div>
   );
 }
