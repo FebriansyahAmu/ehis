@@ -1,490 +1,792 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Loader2, AlertTriangle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
-import { useSession } from "@/contexts/SessionContext";
-import type { PatientMaster } from "@/lib/data";
+// Dialog "Daftarkan kunjungan" (shadcn Dialog) dari dasbor pasien. Langkah adaptif:
+//   Kunjungan → Penjamin → Rujukan (BPJS rawat jalan) → Data SEP (BPJS & terbit sekarang) → Periksa.
+// • Penanda langkah = <ol> + aria-current="step"; langkah yang sudah dilewati bisa diklik kembali.
+//   Pindah langkah → fokus ke judul langkah; hanya langkah aktif yang dirender.
+// • Galat tampil sesudah Lanjut (dihitung saat render), fokus ke isian salah pertama.
+// • Kolom kanan (dialog lebar) = ringkasan langsung; baris ber-ikon status, bisa diklik ke langkahnya.
+// • Form SEP = komponen yang SAMA dengan dialog Terbitkan SEP (tab Ubah Penjamin) → satu sumber.
+// • Klik di luar tidak menutup; Esc/Tutup dengan isian berubah → bilah "Buang isian?" (bukan dialog
+//   kedua). Selama mengirim, tutup dikunci. SEP ditolak → kembali ke Data SEP + fokus isian penyebab,
+//   pilihan "Daftarkan tanpa SEP" (forceSep) atau perbaiki.
+// • Sesudah tersimpan → layar hasil di dialog yang sama (Cetak SEP · Buka kunjungan · Selesai).
+// Props tetap sama dengan modal lama (PatientDashboard tak perlu berubah selain `initial`).
+
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, CalendarPlus, Check, RotateCcw, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { Catatan } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
+import { IsianSepBaru, type SetSep } from "@/components/registration/kunjungan/Tabs/penjamin/terbitSep/IsianSepBaru";
+import {
+  MEDAN_TOLAK, URUTAN_MEDAN, ringkasanSep, validasiSep, type GalatSep,
+} from "@/components/registration/kunjungan/Tabs/penjamin/terbitSep/terbitSepTypes";
+import { groupDigits, optOf, type PenjaminType } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
+import { namaDpjp, useDpjpBpjs } from "@/components/registration/kunjungan/Tabs/updateSep/PilihDpjp";
+import { getIcdName, type IcdOption } from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
+import type { SaranDiagnosa } from "@/components/registration/kunjungan/Tabs/rujukan/PilihDiagnosa";
+import { fmtTanggalPanjang } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanWaktu";
+import { BLANK_DRAFT, type BpjsData, type SepDraft } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
+import type { DpjpTersediaDTO } from "@/lib/schemas/bpjs/dpjpMapping";
+import { useSessionOptional } from "@/contexts/SessionContext";
+import type { PatientMaster, TipePenjamin } from "@/lib/data";
 import { emitTask, setStatus } from "@/lib/antrean/antreanStore";
 import { registerKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
+import { localYmd } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
-import {
-  BLANK_DRAFT, SLIDE_VARIANTS,
-  type SepDraft, type BpjsData,
-} from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
-import { ModalShell } from "../primitives";
+import { cn } from "@/lib/ui/utils";
 import { PENJAMIN_CFG } from "../config";
-import { WizardStepper } from "./daftar-kunjungan/WizardStepper";
-import { StepKunjungan } from "./daftar-kunjungan/StepKunjungan";
-import { StepPenjamin } from "./daftar-kunjungan/StepPenjamin";
-import { StepRujukan } from "./daftar-kunjungan/StepRujukan";
-import { StepSEP } from "./daftar-kunjungan/StepSEP";
-import { StepReview } from "./daftar-kunjungan/StepReview";
-import { SuccessPanel } from "./daftar-kunjungan/SuccessPanel";
 import { SepPrintModal } from "./daftar-kunjungan/SepCetak";
 import { buildRegisterInput } from "./daftar-kunjungan/daftarKunjunganApi";
-import { KelasMismatchDialog, type KelasDecision } from "./daftar-kunjungan/KelasMismatchDialog";
-import { localYmd } from "@/lib/time/localTime";
+import { fokusIsian } from "./daftar-kunjungan/daftarShared";
+import { LangkahKunjungan } from "./daftar-kunjungan/LangkahKunjungan";
+import { LangkahPenjamin } from "./daftar-kunjungan/LangkahPenjamin";
+import { StepRujukan } from "./daftar-kunjungan/StepRujukan";
+import { LangkahPeriksa, type KelompokPeriksa } from "./daftar-kunjungan/LangkahPeriksa";
+import { RingkasanDaftar } from "./daftar-kunjungan/RingkasanDaftar";
+import { HasilDaftar } from "./daftar-kunjungan/HasilDaftar";
 import {
-  isBpjs, HAK_TO_RIKELAS,
-  type KunjunganForm, type PenjaminForm, type RujukanPick, type WizardStep, type SpriDpjpHint,
+  URUTAN_KUNJUNGAN, ringkasDaftar, rujukanLengkap, validasiKelas, validasiKunjungan, validasiPenjamin,
+  type GalatKunjungan, type GalatPenjamin,
+} from "./daftar-kunjungan/validasiDaftar";
+import {
+  CARA_MASUK, HAK_TO_RIKELAS, LANGKAH_LABEL, RIKELAS_LABEL, isBpjs, triaseLabel,
+  type KelasDecision, type KunjunganForm, type LangkahDaftar, type PenjaminForm, type RujukanPick, type SpriDpjpHint,
 } from "./daftar-kunjungan/config";
 
-// id pasien DB = UUID v7; pasien demo/seed = "RM-2025-..." → hanya UUID yang bisa ke API.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PPK_RS = "0107R001";
+const KLS_KODE: Record<string, "1" | "2" | "3"> = { "Kelas I": "1", "Kelas II": "2", "Kelas III": "3" };
+const SUMBER_LABEL: Record<RujukanPick["source"], string> = { masuk: "Rujukan masuk", kontrol: "Kontrol pasca rawat inap" };
 
-// Label field penyebab penolakan SEP (BpjsMetaError.field) → teks yang dikenali operator.
-const SEP_FIELD_LABEL: Record<string, string> = {
-  noTelp: "No. Telepon",
-  diagAwal: "Diagnosa Awal (ICD-10)",
-  skdpNoSurat: "No. Referensi SPRI",
-  noKartu: "No. Kartu BPJS",
-  ppkPelayanan: "Kode PPK Pelayanan",
-  tglSep: "Tanggal Pelayanan / SEP",
-};
+type Tolak = { code: string; message: string; field?: string };
+
+function jenisDariPasien(p: PatientMaster): PenjaminType {
+  const t = p.penjamin.tipe;
+  if (isBpjs(t)) return "bpjs-jkn";
+  if (t === "Umum") return "umum";
+  return /ketenagakerjaan|naker/i.test(p.penjamin.nama ?? "") ? "bpjs-naker" : "asuransi";
+}
+
+function penjaminAwal(p: PatientMaster): PenjaminForm {
+  const jenis = jenisDariPasien(p);
+  return {
+    jenis,
+    tipe: p.penjamin.tipe,
+    nama: jenis === "asuransi" ? (p.penjamin.nama ?? "") : "",
+    kelas: (p.penjamin.kelas ?? "") as PenjaminForm["kelas"],
+    noPolis: jenis === "asuransi" ? (p.penjamin.noPolis ?? "") : "",
+    kpj: jenis === "bpjs-naker" ? (p.penjamin.noPolis ?? "") : "",
+  };
+}
+
+/** Daftar DPJP BPJS hanya dimuat bila form SEP benar-benar tampil (bukan untuk pasien umum). */
+function DenganDpjp({ children }: { children: (daftar: DpjpTersediaDTO[] | null, galat: boolean) => ReactNode }) {
+  const { daftar, galat } = useDpjpBpjs();
+  return <>{children(daftar, galat)}</>;
+}
 
 export function DaftarKunjunganModal({
-  patient,
-  onClose,
-  kodebooking,
-  onRegistered,
-  initial,
-  spriDpjp,
+  patient, onClose, kodebooking, onRegistered, initial, spriDpjp: spri,
 }: {
   patient: PatientMaster;
   onClose: () => void;
-  /** ANT4 — bila dipicu dari Respon Kedatangan antrean: link + emit task 3. */
+  /** Dipicu dari Respon Kedatangan antrean → teruskan status booking. */
   kodebooking?: string;
-  /** Dipanggil setelah kunjungan tersimpan → dashboard refresh Riwayat + Jaminan. */
+  /** Sesudah kunjungan tersimpan → dasbor memuat ulang riwayat & jaminan. */
   onRegistered?: (kunjungan: KunjunganDTO) => void;
-  /** Seed awal form (mis. admisi dari SPRI → unit Rawat Inap). Default = Rawat Jalan. */
+  /** Isian awal (mis. admisi dari SPRI → unit Rawat Inap). Default = Rawat Jalan. */
   initial?: Partial<KunjunganForm>;
-  /** DPJP yang ditetapkan SPRI (admisi RI) → peringatan bila operator pilih DPJP berbeda. */
+  /** SPRI admisi RI → prefill SPRI & diagnosa SEP + peringatan DPJP berbeda. */
   spriDpjp?: SpriDpjpHint;
 }) {
-  // Tanggal & jam default sama-sama LOKAL (dulu tanggal UTC + jam lokal → 00:00–06:59 WIB
-  // tanggal default = kemarin). Server mengubah jam dinding ini ke instan via RS_TIMEZONE.
-  const today = localYmd(new Date());
-  const nowTime = new Date().toTimeString().slice(0, 5);
-  const { session } = useSession(); // sesi SSR-seed (ModuleLayout) → nama operator SEP = user login
+  const b = useId();
+  const sesi = useSessionOptional();
+  const isDb = UUID_RE.test(patient.id);
 
-  const operatorNama = session?.namaTampil ?? "Operator Loket";
-
-  const [form, setForm] = useState<KunjunganForm>({
-    unit: "Rawat Jalan", tanggal: today, jam: nowTime, caraMasuk: "Datang Sendiri",
-    dokter: "", keluhan: "", triase: null,
-    poli: "Poli Umum", poliRuanganId: "", asalMasuk: "Dari Poli", kelasRawat: "2", kelasKamar: "",
-    ruanganId: "", ruanganNama: "", dpjpId: "", dpjpNama: "",
-    bedId: "", bedNama: "",
-    ...initial,
+  // Tanggal & jam default LOKAL (jam dinding RS) — server mengubahnya ke instan via RS_TIMEZONE.
+  const [form, setForm] = useState<KunjunganForm>(() => {
+    const unit = initial?.unit ?? "Rawat Jalan";
+    const n = new Date();
+    return {
+      unit,
+      tanggal: localYmd(n),
+      jam: `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`,
+      caraMasuk: CARA_MASUK[unit][0],
+      keluhan: "",
+      triase: null,
+      poli: "",
+      poliRuanganId: "",
+      kelasKamar: "",
+      ruanganId: "",
+      ruanganNama: "",
+      dpjpId: "",
+      dpjpNama: "",
+      bedId: "",
+      bedNama: "",
+      ...initial,
+    };
   });
+  const ubah = (patch: Partial<KunjunganForm>) => setForm((f) => ({ ...f, ...patch }));
 
-  const [penjamin, setPenjamin] = useState<PenjaminForm>({
-    tipe: patient.penjamin.tipe,
-    nama: PENJAMIN_CFG[patient.penjamin.tipe].label,
-    nomor: patient.penjamin.nomor ?? "",
-    kelas: (patient.penjamin.kelas as PenjaminForm["kelas"]) ?? "",
-    noPolis: patient.penjamin.noPolis ?? "",
-  });
-
-  const [bpjsData, setBpjsData] = useState<BpjsData | null>(null);
-  // Terbitkan SEP saat pendaftaran (true) atau tangguhkan/buat nanti (false). Hanya relevan BPJS.
+  const [penjamin, setPenjamin] = useState<PenjaminForm>(() => penjaminAwal(patient));
+  const jenisAwal = useMemo(() => jenisDariPasien(patient), [patient]);
+  const [peserta, setPeserta] = useState<BpjsData | null>(null);
   const [terbitSep, setTerbitSep] = useState(true);
   const [rujukan, setRujukan] = useState<RujukanPick>({ source: "masuk", noRujukan: "", diagnosa: null });
-  const [sepDraft, setSepDraft] = useState<SepDraft>(() => ({
+  const [diag, setDiag] = useState<IcdOption | null>(
+    spri?.diagKode ? { code: spri.diagKode, name: spri.diagNama || getIcdName(spri.diagKode) } : null,
+  );
+  const [draft, setDraft] = useState<SepDraft>(() => ({
     ...BLANK_DRAFT,
     noMR: patient.noRM,
-    tglSep: today,
-    jnsPelayanan: "2",
-    ppkPelayanan: "0107R001",
-    // No. telepon dari data pasien (wajib utk SEP). Operator boleh ubah di form.
     noTelp: patient.noHp ?? "",
-    user: operatorNama, // nama user login (server tetap otoritatif saat terbit — anti-spoof)
+    ppkPelayanan: PPK_RS,
+    skdpNoSurat: spri?.noReferensi ?? "",
+    diagAwal: spri?.diagKode ?? "",
+    user: sesi?.session?.namaTampil ?? "Operator Loket",
   }));
+  const [kelasKep, setKelasKep] = useState<KelasDecision | null>(null);
 
-  const [stepIdx, setStepIdx] = useState(0);
-  const [dir, setDir] = useState(1);
-  const [done, setDone] = useState(false);
-  const [created, setCreated] = useState<KunjunganDTO | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  // SEP DITOLAK BPJS (data tak lengkap / peserta non-aktif) → tawarkan "Tetap daftarkan" / "Revisi".
-  const [sepReject, setSepReject] = useState<{ code: string; message: string; field?: string } | null>(null);
-  const [showPrint, setShowPrint] = useState(false);
-  // No. Kartu BPJS PENUH dari DB (un-mask) → prefill Verifikasi Kepesertaan (Step Penjamin).
-  // Ditarik saat modal buka (pasien DB) supaya operator tinggal "Cari Kepesertaan".
-  const [prefilledNoKartu, setPrefilledNoKartu] = useState<string | undefined>(undefined);
-  const submitAbort = useRef<AbortController | null>(null);
-
-  // Batalkan request in-flight saat unmount (anti memory leak / set-state-after-unmount).
-  useEffect(() => () => submitAbort.current?.abort(), []);
-
-  // Prefetch No. Kartu penuh (pasien DB) — sudah ter-insert saat daftar IGD/RJ/RI sebelumnya.
+  // No. kartu BPJS PENUH dari DB → isian cek kepesertaan terisi (pasien DB saja).
+  const [noKartuPenuh, setNoKartuPenuh] = useState<string | undefined>();
   useEffect(() => {
-    if (!UUID_RE.test(patient.id)) return;
+    if (!isDb) return;
     const ac = new AbortController();
     getPatientNoKartu(patient.id, ac.signal)
-      .then(({ noKartu }) => { if (noKartu) setPrefilledNoKartu(noKartu); })
-      .catch(() => { /* abaikan → fallback nomor masked dari DTO pasien */ });
+      .then(({ noKartu }) => { if (noKartu) setNoKartuPenuh(noKartu); })
+      .catch(() => { /* cadangan: nomor termasker dari DTO pasien */ });
     return () => ac.abort();
-  }, [patient.id]);
+  }, [patient.id, isDb]);
 
-  const bpjsFlow = isBpjs(penjamin.tipe);
-  const needsRujukan = bpjsFlow && form.unit === "Rawat Jalan";
-  const isDbPatient = UUID_RE.test(patient.id);
+  // ── Turunan ──
+  const bpjs = penjamin.jenis === "bpjs-jkn";
+  const perluRujukan = bpjs && form.unit === "Rawat Jalan";
+  const adaSep = bpjs && terbitSep;
+  const langkah = useMemo<LangkahDaftar[]>(
+    () => ["kunjungan", "penjamin", ...(perluRujukan ? (["rujukan"] as const) : []), ...(adaSep ? (["sep"] as const) : []), "periksa"],
+    [perluRujukan, adaSep],
+  );
+  const [idx, setIdx] = useState(0);
+  const i = Math.min(idx, langkah.length - 1);
+  const kini = langkah[i];
 
-  // ── Konfirmasi kelas RI (hanya BPJS): kamar terpilih ≠ hak kelas → dialog Titipan/Beda kelas ──
-  const hakRIKelas = bpjsFlow && penjamin.kelas ? HAK_TO_RIKELAS[penjamin.kelas] : "";
-  const kelasMismatch =
-    form.unit === "Rawat Inap" && !!hakRIKelas && !!form.kelasKamar && hakRIKelas !== form.kelasKamar;
-  const [kelasDialogOpen, setKelasDialogOpen] = useState(false);
-  const kelasAckRef = useRef(false);           // sudah dikonfirmasi → jangan tampilkan ulang
-  const kelasDecisionRef = useRef<KelasDecision | null>(null); // {titipan, alasan}
-  const pendingForceRef = useRef(false);        // nilai `force` yang tertunda saat dialog terbuka
-  // Reset konfirmasi bila kamar/hak kelas berubah → wajib konfirmasi ulang.
-  useEffect(() => { kelasAckRef.current = false; kelasDecisionRef.current = null; }, [form.kelasKamar, penjamin.kelas]);
+  const hakRI = bpjs && penjamin.kelas ? HAK_TO_RIKELAS[penjamin.kelas] : "";
+  const kelasBeda = form.unit === "Rawat Inap" && !!hakRI && !!form.kelasKamar && hakRI !== form.kelasKamar;
+  // Kamar / hak kelas berubah → keputusan kelas lama tidak berlaku lagi.
+  const kunciKelas = `${hakRI}|${form.kelasKamar}`;
+  const [kunciKelasLalu, setKunciKelasLalu] = useState(kunciKelas);
+  if (kunciKelas !== kunciKelasLalu) {
+    setKunciKelasLalu(kunciKelas);
+    setKelasKep(null);
+  }
 
-  const steps = useMemo<WizardStep[]>(() => {
-    const s: WizardStep[] = [
-      { id: "kunjungan", label: "Kunjungan" },
-      { id: "penjamin", label: "Penjamin" },
-    ];
-    if (needsRujukan) s.push({ id: "rujukan", label: "Rujukan" });
-    if (bpjsFlow) s.push({ id: "sep", label: "SEP" });
-    s.push({ id: "review", label: "Review" });
-    return s;
-  }, [bpjsFlow, needsRujukan]);
+  // ── Galat (tampil sesudah Lanjut) ──
+  const [coba, setCoba] = useState<Partial<Record<LangkahDaftar, boolean>>>({});
+  const galatK: GalatKunjungan = coba.kunjungan ? validasiKunjungan(form) : {};
+  const galatP: GalatPenjamin = coba.penjamin ? validasiPenjamin(penjamin, peserta) : {};
+  const galatS: GalatSep = coba.sep ? validasiSep(draft, form.unit) : {};
+  const galatKelas = coba.periksa ? validasiKelas(kelasBeda, kelasKep) : undefined;
+  const [pesanPeserta, setPesanPeserta] = useState<string | null>(null);
 
-  const safeIdx = Math.min(stepIdx, steps.length - 1);
-  const current = steps[safeIdx].id;
-  const isLast = safeIdx === steps.length - 1;
+  // ── Kirim ──
+  const [mengirim, setMengirim] = useState(false);
+  const [galatKirim, setGalatKirim] = useState<string | null>(null);
+  const [tolak, setTolak] = useState<Tolak | null>(null);
+  const [hasil, setHasil] = useState<KunjunganDTO | null>(null);
+  const [cetak, setCetak] = useState(false);
+  const [tanyaBuang, setTanyaBuang] = useState(false);
+  const kirimAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => kirimAbort.current?.abort(), []);
 
-  const canNext = useMemo(() => {
-    if (current === "penjamin") {
-      if (bpjsFlow) return !!bpjsData;
-      if (penjamin.tipe === "Asuransi" || penjamin.tipe === "Jamkesda") return penjamin.nama.trim().length > 0;
-    }
-    if (current === "rujukan") return rujukan.noRujukan.length > 0 && rujukan.diagnosa !== null;
-    return true;
-  }, [current, bpjsFlow, bpjsData, penjamin, rujukan]);
-
-  // Pesan validasi yang JELAS untuk tombol Lanjut yang ter-disable.
-  const nextHint = useMemo(() => {
-    if (canNext) return null;
-    if (current === "penjamin") {
-      return bpjsFlow
-        ? "Verifikasi kepesertaan BPJS dulu (cek No. Kartu / NIK)."
-        : "Lengkapi nama penjamin.";
-    }
-    if (current === "rujukan") return "Isi No. Rujukan dan pilih diagnosa (ICD-10).";
-    return "Lengkapi data yang diperlukan.";
-  }, [canNext, current, bpjsFlow]);
-
-  const goNext = () => {
-    if (!canNext) return;
-    setSubmitError(null);
-    setSepReject(null);
-    const target = Math.min(safeIdx + 1, steps.length - 1);
-    // Seed field SEP turunan-kunjungan saat masuk step SEP (lalu bebas diedit operator).
-    if (steps[target].id === "sep") {
-      const isRanap = form.unit === "Rawat Inap";
-      const isIgd = form.unit === "IGD";
-      // IGD & Rawat Inap = rujukan INTERNAL RS (bukan FKTP). IGD tetap SEP Rawat Jalan.
-      const internalRujukan = isRanap || isIgd;
-      setSepDraft((s) => ({
-        ...s,
-        jnsPelayanan: isRanap ? "1" : "2",
-        tglSep: form.tanggal,
-        noMR: patient.noRM,
-        // Rujukan & poli (Rawat Jalan BPJS) dari step Rujukan.
-        ...(needsRujukan
-          ? {
-              noRujukan: rujukan.noRujukan,
-              diagAwal: rujukan.diagnosa?.code ?? "",
-              asalRujukan: rujukan.source === "kontrol" ? ("2" as const) : ("1" as const),
-              tglRujukan: s.tglRujukan || form.tanggal,
-              poliTujuan: form.poli,
-            }
-          : {}),
-        // Rujukan INTERNAL (IGD gawat darurat / IGD → RI). t_sep tetap butuh blok rujukan, tapi
-        // asal = RS sendiri (Faskes 2), tgl = tgl sistem, PPK = faskes RS sendiri. No. rujukan
-        // auto-gen & diagAwal (diagnosa utama) diisi saat build payload — lihat TECH_DEBT.
-        ...(internalRujukan
-          ? {
-              asalRujukan: "2" as const,
-              tglRujukan: s.tglRujukan || form.tanggal,
-              ppkRujukan: s.ppkRujukan || s.ppkPelayanan,
-              // IGD gawat darurat → poli tujuan "IGD" (kode referensi BPJS); Rawat Inap = tanpa poli.
-              poliTujuan: isIgd ? "IGD" : "",
-            }
-          : {}),
-      }));
-    }
-    setDir(1);
-    setStepIdx(target);
+  // ── Fokus sesudah render ──
+  const judulRef = useRef<HTMLHeadingElement>(null);
+  const kartuRef = useRef<HTMLInputElement>(null);
+  const namaRef = useRef<HTMLInputElement>(null);
+  const fokusSetelah = useRef<string | null>(null);
+  const [detak, setDetak] = useState(0);
+  const fokusNanti = (t: string) => {
+    fokusSetelah.current = t;
+    setDetak((n) => n + 1);
   };
-  const goBack = () => { setSubmitError(null); setSepReject(null); setDir(-1); setStepIdx(Math.max(safeIdx - 1, 0)); };
+  useEffect(() => {
+    const t = fokusSetelah.current;
+    if (!t) return;
+    fokusSetelah.current = null;
+    requestAnimationFrame(() => {
+      if (t === "judul") judulRef.current?.focus();
+      else if (t === "kartu") kartuRef.current?.focus();
+      else if (t === "asuransi") namaRef.current?.focus();
+      else fokusIsian(t);
+    });
+  }, [detak, i]);
 
-  const sepStepIdx = steps.findIndex((s) => s.id === "sep");
-  const kunjStepIdx = steps.findIndex((s) => s.id === "kunjungan");
+  // Snapshot awal → deteksi isian berubah saat menutup.
+  const awal = useRef<string | null>(null);
+  const potret = () => JSON.stringify({ form, penjamin, peserta, rujukan, draft, diag, kelasKep });
+  useEffect(() => {
+    awal.current ??= potret();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  /** `force` true = "Tetap daftarkan walau SEP error" (kunjungan dibuat, SEP ditangguhkan). */
-  // Gate: konfirmasi kelas RI (BPJS) bila kamar ≠ hak → dialog Titipan/Beda kelas dulu.
-  async function handleDaftar(force = false) {
-    if (kelasMismatch && !kelasAckRef.current) {
-      pendingForceRef.current = force;
-      setKelasDialogOpen(true);
+  // ── Setter SEP + aturan turunan (sama dengan dialog Terbitkan SEP) ──
+  const setSep: SetSep = (k, v) =>
+    setDraft((d) => {
+      const n = { ...d, [k]: v } as SepDraft;
+      if (k === "naikKelas" && !v) Object.assign(n, { klsRawatNaik: "", pembiayaan: "", penanggungJawab: "" });
+      if (k === "pembiayaan") n.penanggungJawab = v === "1" ? "Pribadi" : d.penanggungJawab === "Pribadi" ? "" : d.penanggungJawab;
+      if (k === "tujuanKunj") {
+        n.flagProcedure = v === "1" ? d.flagProcedure || "0" : "";
+        n.kdPenunjang = v === "1" ? d.kdPenunjang : "";
+        n.assesmentPel = v === "1" ? "" : d.assesmentPel;
+      }
+      if (k === "lakaLantas" && v === "0") Object.assign(n, { noLP: "", tglKejadian: "", keteranganLaka: "", suplesi: "0", noSepSuplesi: "" });
+      if (k === "suplesi" && v === "0") n.noSepSuplesi = "";
+      return n;
+    });
+  const ubahDiag = (v: IcdOption | null) => {
+    setDiag(v);
+    setDraft((d) => ({ ...d, diagAwal: v?.code ?? "" }));
+  };
+
+  // ── Penjamin ──
+  const tipeDari = (j: PenjaminType, ps: BpjsData | null): TipePenjamin => {
+    if (j === "bpjs-jkn") return ps ? (ps.jenis === "PBI" ? "BPJS_PBI" : "BPJS_Non_PBI") : isBpjs(patient.penjamin.tipe) ? patient.penjamin.tipe : "BPJS_Non_PBI";
+    if (j === "umum") return "Umum";
+    if (j === "asuransi" && patient.penjamin.tipe === "Jamkesda") return "Jamkesda";
+    return "Asuransi";
+  };
+  const gantiJenis = (j: PenjaminType) => setPenjamin((p) => ({ ...p, jenis: j, tipe: tipeDari(j, peserta) }));
+  const onPeserta = (r: BpjsData | null) => {
+    setPeserta(r);
+    setPesanPeserta(null);
+    if (!r) return;
+    const kls = KLS_KODE[r.kelas] ?? "2";
+    setPenjamin((p) => ({ ...p, tipe: tipeDari("bpjs-jkn", r), kelas: kls }));
+    setDraft((d) => ({ ...d, noKartu: r.noKartu, namaPeserta: r.nama, klsRawatHak: kls, jenisPeserta: r.jenis }));
+  };
+
+  // ── Navigasi ──
+  const keLangkah = (target: LangkahDaftar, fokus = "judul") => {
+    const t = langkah.indexOf(target);
+    if (t < 0) return;
+    setGalatKirim(null);
+    setIdx(t);
+    fokusNanti(fokus);
+  };
+
+  /** Data SEP turunan kunjungan & rujukan — diisi tiap masuk langkah Data SEP (bebas diubah sesudahnya). */
+  const isiDraftSep = () => {
+    const rj = form.unit === "Rawat Jalan";
+    const ri = form.unit === "Rawat Inap";
+    setDraft((d) => ({
+      ...d,
+      jnsPelayanan: ri ? "1" : "2",
+      tglSep: form.tanggal,
+      noMR: patient.noRM,
+      poliTujuan: rj ? form.poli : form.unit === "IGD" ? "IGD" : "",
+      ...(ri ? {} : { naikKelas: false, klsRawatNaik: "", pembiayaan: "", penanggungJawab: "" }),
+      ...(rj
+        ? {
+            noRujukan: rujukan.noRujukan,
+            asalRujukan: rujukan.source === "kontrol" ? ("2" as const) : (rujukan.asalRujukan ?? d.asalRujukan),
+            ppkRujukan: rujukan.source === "kontrol" ? d.ppkPelayanan : rujukan.ppkRujukan || d.ppkRujukan,
+            tglRujukan: rujukan.tglRujukan || d.tglRujukan,
+          }
+        : { noRujukan: "", asalRujukan: "2" as const, tglRujukan: form.tanggal, ppkRujukan: PPK_RS }),
+    }));
+    if (rj && rujukan.diagnosa && (!diag || diag.code !== rujukan.diagnosa.code)) ubahDiag(rujukan.diagnosa);
+  };
+
+  const lanjut = () => {
+    setGalatKirim(null);
+    if (kini === "kunjungan") {
+      const g = validasiKunjungan(form);
+      const pertama = URUTAN_KUNJUNGAN.find((m) => g[m]);
+      if (pertama) {
+        setCoba((c) => ({ ...c, kunjungan: true }));
+        fokusNanti(`${b}-${pertama}`);
+        return;
+      }
+    }
+    if (kini === "penjamin") {
+      const g = validasiPenjamin(penjamin, peserta);
+      if (g.peserta || g.asuransi) {
+        setCoba((c) => ({ ...c, penjamin: true }));
+        fokusNanti(g.peserta ? "kartu" : "asuransi");
+        return;
+      }
+    }
+    if (kini === "rujukan" && !rujukanLengkap(rujukan)) {
+      setCoba((c) => ({ ...c, rujukan: true }));
+      fokusNanti("judul");
       return;
     }
-    return doSubmit(force);
-  }
+    if (kini === "sep") {
+      const g = validasiSep(draft, form.unit);
+      const pertama = URUTAN_MEDAN.find((m) => g[m]);
+      if (pertama) {
+        setCoba((c) => ({ ...c, sep: true }));
+        fokusNanti(`${b}s-${pertama}`);
+        return;
+      }
+    }
+    const berikut = langkah[i + 1];
+    if (berikut === "sep") isiDraftSep();
+    setIdx(i + 1);
+    fokusNanti("judul");
+  };
 
-  // Hasil dialog konfirmasi kelas → simpan keputusan (titipan/alasan) lalu lanjut submit.
-  function onKelasConfirm(d: KelasDecision) {
-    kelasAckRef.current = true;
-    kelasDecisionRef.current = d;
-    setKelasDialogOpen(false);
-    void doSubmit(pendingForceRef.current);
-  }
+  const kembali = () => {
+    setGalatKirim(null);
+    setIdx(Math.max(i - 1, 0));
+    fokusNanti("judul");
+  };
 
-  async function doSubmit(force = false) {
-    // Guard pre-submit dengan pesan jelas (hindari error server membingungkan).
-    if (!isDbPatient) {
-      setSubmitError("Pasien demo tidak dapat didaftarkan ke server. Gunakan pasien hasil pendaftaran.");
+  async function kirim(paksa = false) {
+    if (mengirim) return;
+    setGalatKirim(null);
+    if (!isDb) {
+      setGalatKirim("Pasien contoh tidak bisa didaftarkan ke server — gunakan pasien hasil pendaftaran.");
       return;
     }
-
-    setSubmitError(null);
-    setSepReject(null);
-    setSubmitting(true);
-    const controller = new AbortController();
-    submitAbort.current = controller;
+    if (validasiKelas(kelasBeda, kelasKep)) {
+      setCoba((c) => ({ ...c, periksa: true }));
+      fokusNanti(kelasKep?.titipan ? `${b}-alasanTitipan` : `${b}-kelas`);
+      return;
+    }
+    setMengirim(true);
+    const ac = new AbortController();
+    kirimAbort.current = ac;
     try {
       const input = buildRegisterInput({
-        patientId: patient.id, form, penjamin, rujukan, sepDraft,
-        issueSep: bpjsFlow && terbitSep, needsRujukan, noKartu: bpjsData?.noKartu, forceSep: force,
-        titipan: kelasDecisionRef.current?.titipan, titipanAlasan: kelasDecisionRef.current?.alasan,
+        patientId: patient.id,
+        form,
+        penjamin,
+        rujukan,
+        sepDraft: { ...draft, diagAwal: diag?.code ?? "" },
+        issueSep: adaSep,
+        needsRujukan: perluRujukan,
+        noKartu: bpjs ? peserta?.noKartu : undefined,
+        forceSep: paksa,
+        titipan: kelasBeda ? kelasKep?.titipan : undefined,
+        titipanAlasan: kelasBeda && kelasKep?.titipan ? kelasKep.alasan?.trim() : undefined,
       });
-      const { kunjungan, message } = await registerKunjungan(input, controller.signal);
-      if (kunjungan.sepError) {
-        toast.error("SEP belum terbit", `${kunjungan.sepError.message} — kunjungan tetap terdaftar`);
-      } else {
-        toast.success(
-          message ?? "Kunjungan terdaftar",
-          kunjungan.sep?.noSep ? `SEP ${kunjungan.sep.noSep} terbit` : `No. ${kunjungan.noKunjungan}`,
-        );
+      const { kunjungan, message } = await registerKunjungan(input, ac.signal);
+      if (kunjungan.sepError) toast.error("SEP belum terbit", `${kunjungan.sepError.message} — kunjungan tetap terdaftar.`);
+      else toast.success(message ?? "Kunjungan terdaftar", kunjungan.sep?.noSep ? `SEP ${kunjungan.sep.noSep} terbit` : `No. ${kunjungan.noKunjungan}`);
+      if (kodebooking) {
+        emitTask(kodebooking, 3);
+        setStatus(kodebooking, "MenungguPoli");
       }
-      // ANT4 (mock antrean — backend antrean belum ada): teruskan status booking.
-      if (kodebooking) { emitTask(kodebooking, 3); setStatus(kodebooking, "MenungguPoli"); }
-      setCreated(kunjungan);
-      setDone(true);
-      onRegistered?.(kunjungan); // dashboard refresh Riwayat + Jaminan (jaminan ikut kunjungan terakhir)
+      setTolak(null);
+      setTanyaBuang(false);
+      setHasil(kunjungan);
+      fokusNanti("judul");
+      onRegistered?.(kunjungan);
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return; // dibatalkan
+      if (err instanceof DOMException && err.name === "AbortError") return;
       if (err instanceof ApiError) {
-        // SEP DITOLAK BPJS → JANGAN tutup modal; arahkan ke step SEP + tawarkan pilihan.
-        const sr = (err.details as { sepReject?: { code: string; message: string; field?: string } } | undefined)?.sepReject;
+        const sr = (err.details as { sepReject?: Tolak } | undefined)?.sepReject;
         if (sr) {
-          setSepReject(sr);
-          if (sepStepIdx >= 0 && safeIdx !== sepStepIdx) { setDir(-1); setStepIdx(sepStepIdx); }
+          setTolak(sr);
           toast.error("SEP ditolak BPJS", sr.message);
+          const medan = sr.field ? MEDAN_TOLAK[sr.field]?.medan : undefined;
+          keLangkah("sep", medan ? `${b}s-${medan}` : "judul");
           return;
         }
         const fe = err.fieldErrors();
-        setSubmitError(fe.length ? `${err.message}: ${fe.map((f) => f.message).join(", ")}` : err.message);
-        toast.error("Gagal mendaftarkan kunjungan", err.message);
+        setGalatKirim(fe.length ? `${err.message}: ${fe.map((f) => f.message).join(", ")}` : err.message);
       } else {
-        setSubmitError("Gagal mendaftarkan kunjungan. Periksa koneksi lalu coba lagi.");
+        setGalatKirim("Gagal mendaftarkan kunjungan — periksa koneksi lalu coba lagi.");
       }
     } finally {
-      setSubmitting(false);
+      setMengirim(false);
     }
   }
 
-  const navBtn =
-    "flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 active:scale-95 disabled:opacity-40";
+  // ── Tutup ──
+  const tutup = () => {
+    if (mengirim) return;
+    if (hasil) return onClose();
+    if (i > 0 || (awal.current !== null && potret() !== awal.current)) {
+      setTanyaBuang(true);
+      return;
+    }
+    onClose();
+  };
+
+  // ── Ringkasan ──
+  const baris = ringkasDaftar({ form, penjamin, peserta, rujukan, perluRujukan, bpjs, terbitSep });
+  const draftEff = { ...draft, diagAwal: diag?.code ?? "" };
+
+  const kelompok: KelompokPeriksa[] = [];
+  if (kini === "periksa") {
+    const f = form;
+    kelompok.push({
+      judul: "Kunjungan",
+      langkah: "kunjungan",
+      baris: [
+        { label: "Unit", nilai: f.unit },
+        { label: "Waktu", nilai: `${fmtTanggalPanjang(f.tanggal)}, ${f.jam}` },
+        { label: "Cara masuk", nilai: f.caraMasuk || "—" },
+        ...(f.unit === "Rawat Jalan" ? [{ label: "Poli", nilai: f.poli || "—" }] : []),
+        ...(f.unit !== "Rawat Jalan" ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${RIKELAS_LABEL[f.kelasKamar] ?? f.kelasKamar}` : ""}` : "Ditentukan kemudian" }] : []),
+        ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama} (direservasi)` : "Belum direservasi" }] : []),
+        ...(f.unit === "IGD" ? [{ label: "Triase", nilai: triaseLabel(f.triase) || "Ditentukan perawat IGD" }] : []),
+        { label: "DPJP", nilai: f.dpjpNama || "Ditetapkan kemudian" },
+        ...(f.paketNama ? [{ label: "Paket", nilai: f.paketNama }] : []),
+        ...(f.keluhan.trim() ? [{ label: "Keluhan", nilai: f.keluhan.trim() }] : []),
+      ],
+    });
+    kelompok.push({
+      judul: "Penjamin",
+      langkah: "penjamin",
+      baris: [
+        { label: "Jenis", nilai: optOf(penjamin.jenis).label },
+        ...(bpjs && peserta
+          ? [
+              { label: "Peserta", nilai: peserta.nama },
+              { label: "No. kartu", nilai: groupDigits(peserta.noKartu) },
+              { label: "Hak kelas", nilai: `${peserta.jenis} · ${peserta.kelas}` },
+              { label: "Status", nilai: peserta.status === "Aktif" ? "Peserta aktif" : "Tidak aktif" },
+            ]
+          : []),
+        ...(penjamin.jenis === "asuransi" ? [{ label: "Asuransi", nilai: penjamin.nama || "—" }, { label: "No. polis", nilai: penjamin.noPolis || "—" }] : []),
+        ...(penjamin.jenis === "bpjs-naker" ? [{ label: "No. KPJ", nilai: penjamin.kpj || "—" }] : []),
+      ],
+    });
+    if (perluRujukan) {
+      kelompok.push({
+        judul: "Rujukan",
+        langkah: "rujukan",
+        baris: [
+          { label: "Sumber", nilai: SUMBER_LABEL[rujukan.source] },
+          { label: "No. rujukan", nilai: rujukan.noRujukan || "—" },
+          { label: "Diagnosa", nilai: rujukan.diagnosa ? `${rujukan.diagnosa.code} · ${rujukan.diagnosa.name}` : "—" },
+        ],
+      });
+    }
+  }
+
+  const saran: SaranDiagnosa[] = [];
+  if (rujukan.diagnosa) saran.push({ opsi: rujukan.diagnosa, sumber: "rujukan" });
+  if (spri?.diagKode && spri.diagKode !== rujukan.diagnosa?.code) {
+    saran.push({ opsi: { code: spri.diagKode, name: spri.diagNama || getIcdName(spri.diagKode) }, sumber: "SPRI" });
+  }
+
+  const jumlahGalat = kini === "kunjungan" ? Object.keys(galatK).length : kini === "sep" ? Object.keys(galatS).length : 0;
+  const labelKirim = adaSep ? "Daftarkan & terbitkan SEP" : "Daftarkan kunjungan";
+  const usia = Number.isFinite(patient.age) ? `${patient.age} th` : "";
+  const alergi = patient.alergi?.filter(Boolean) ?? [];
 
   return (
     <>
-      <ModalShell
-        title="Pendaftaran Kunjungan Baru"
-        subtitle={`${patient.name} · ${patient.noRM}`}
-        onClose={onClose}
-        size="2xl"
-      >
-        {done && created ? (
-          <SuccessPanel
-            created={created}
-            kodebooking={kodebooking}
-            onClose={onClose}
-            onCetakSep={() => setShowPrint(true)}
-          />
-        ) : (
-          <div className="flex flex-1 flex-col overflow-hidden" style={{ minHeight: 520 }}>
-            {/* Stepper */}
-            <div className="shrink-0 border-b border-slate-100 bg-slate-50/80 px-6 py-4">
-              <WizardStepper steps={steps} currentIdx={safeIdx} />
+      <Dialog open={!cetak} onOpenChange={(o) => { if (!o) tutup(); }}>
+        <DialogContent
+          data-accent="emerald"
+          showCloseButton={!mengirim}
+          onEscapeKeyDown={(e) => { if (mengirim) e.preventDefault(); }}
+          onInteractOutside={(e) => e.preventDefault()}
+          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        >
+          <DialogHeader className="gap-2 border-b border-slate-100 px-5 pt-5 pb-3 text-left">
+            <DialogTitle className="text-base">{hasil ? "Kunjungan terdaftar" : "Daftarkan kunjungan"}</DialogTitle>
+            <DialogDescription className="text-xs">
+              {patient.name} · <span className="tabular-nums">No. RM {patient.noRM}</span>
+              {usia && ` · ${usia}`} · {patient.gender === "P" ? "Perempuan" : "Laki-laki"}
+            </DialogDescription>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <BadgeNada tone="slate">Jaminan RM: {PENJAMIN_CFG[patient.penjamin.tipe]?.label ?? patient.penjamin.tipe}</BadgeNada>
+              {alergi.length > 0 && <BadgeNada tone="rose" titik>Alergi: {alergi.join(", ")}</BadgeNada>}
+              {spri?.noReferensi && <BadgeNada tone="emerald">SPRI <span className="tabular-nums">{spri.noReferensi}</span></BadgeNada>}
             </div>
-
-            {/* Step content */}
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              <AnimatePresence mode="wait" custom={dir}>
-                <motion.div
-                  key={current}
-                  custom={dir}
-                  variants={SLIDE_VARIANTS}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  {current === "kunjungan" && <StepKunjungan form={form} setForm={setForm} spriDpjp={spriDpjp} />}
-                  {current === "penjamin" && (
-                    <StepPenjamin
-                      patient={patient}
-                      penjamin={penjamin}
-                      setPenjamin={setPenjamin}
-                      bpjsData={bpjsData}
-                      setBpjsData={setBpjsData}
-                      setSepDraft={setSepDraft}
-                      prefilledNoKartu={prefilledNoKartu}
-                    />
-                  )}
-                  {current === "rujukan" && (
-                    <StepRujukan
-                      patientId={patient.id}
-                      noBpjs={penjamin.nomor || bpjsData?.noKartu || patient.penjamin.nomor || "—"}
-                      rujukan={rujukan}
-                      setRujukan={setRujukan}
-                    />
-                  )}
-                  {current === "sep" && (
-                    <StepSEP patientId={patient.id} draft={sepDraft} setDraft={setSepDraft} terbitSep={terbitSep} setTerbitSep={setTerbitSep} forceInternalRujukan={form.unit === "IGD"} />
-                  )}
-                  {current === "review" && (
-                    <StepReview form={form} penjamin={penjamin} isBpjsFlow={bpjsFlow} terbitSep={terbitSep} rujukan={needsRujukan ? rujukan : null} draft={sepDraft} />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-
-            {/* SEP ditolak BPJS → tetap daftarkan (tangguhkan SEP) ATAU revisi dulu */}
-            {sepReject && (
-              <div className="shrink-0 px-6 pt-1">
-                <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3">
-                  <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
-                      <AlertTriangle size={15} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-bold text-amber-800">SEP ditolak BPJS · kode {sepReject.code}</p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-amber-700">
-                        {sepReject.message}
-                        {sepReject.field && SEP_FIELD_LABEL[sepReject.field] && (
-                          <> — periksa <span className="font-semibold">{SEP_FIELD_LABEL[sepReject.field]}</span> di langkah SEP.</>
+            {!hasil && (
+              <nav aria-label="Langkah pendaftaran">
+                <ol className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {langkah.map((l, n) => {
+                    const selesai = n < i;
+                    const aktif = n === i;
+                    const isi = (
+                      <>
+                        {selesai ? <Check aria-hidden="true" className="size-3" /> : <span aria-hidden="true" className="tabular-nums">{n + 1}</span>}
+                        {LANGKAH_LABEL[l]}
+                        {selesai && <span className="sr-only"> (selesai)</span>}
+                      </>
+                    );
+                    const kelas = cn(
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]",
+                      aktif ? "bg-emerald-600 font-medium text-white" : selesai ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600",
+                    );
+                    return (
+                      <li key={l} aria-current={aktif ? "step" : undefined} className="flex items-center gap-1.5">
+                        {n > 0 && <span aria-hidden="true" className="h-px w-3 bg-slate-300" />}
+                        {selesai && !mengirim ? (
+                          <button type="button" onClick={() => keLangkah(l)} className={cn(kelas, SENTUH, "transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600")}>
+                            {isi}
+                          </button>
+                        ) : (
+                          <span className={kelas}>{isi}</span>
                         )}
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleDaftar(true)}
-                          disabled={submitting}
-                          className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-95 disabled:opacity-60"
-                        >
-                          {submitting ? <Loader2 size={12} className="animate-spin" /> : <CalendarPlus size={12} />}
-                          Tetap Daftarkan (SEP ditangguhkan)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setSepReject(null); if (sepStepIdx >= 0) { setDir(-1); setStepIdx(sepStepIdx); } }}
-                          disabled={submitting}
-                          className="cursor-pointer rounded-lg border border-amber-300 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-50 active:scale-95 disabled:opacity-60"
-                        >
-                          Revisi Dulu
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </nav>
             )}
+          </DialogHeader>
 
-            {/* Error & validation banners */}
-            {(submitError || (isLast && !isDbPatient)) && (
-              <div className="shrink-0 px-6">
-                <div role="alert" className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200">
-                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-                  <span>{submitError ?? "Pasien demo tidak dapat didaftarkan ke server."}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Footer nav */}
-            <div className="flex shrink-0 items-center gap-3 border-t border-slate-100 bg-slate-50/50 px-6 py-3.5">
-              {safeIdx > 0 ? (
-                <button type="button" onClick={goBack} disabled={submitting} className={cn(navBtn, "cursor-pointer")}>
-                  <ChevronLeft size={13} /> Kembali
-                </button>
-              ) : (
-                <button type="button" onClick={onClose} disabled={submitting} className={cn(navBtn, "cursor-pointer")}>
-                  Batal
-                </button>
-              )}
-              <span className="flex-1 text-center text-[10px] text-slate-400">
-                {!canNext && nextHint
-                  ? <span className="font-medium text-amber-600">{nextHint}</span>
-                  : `Langkah ${safeIdx + 1} dari ${steps.length}`}
-              </span>
-              {isLast ? (
-                <button
-                  type="button"
-                  onClick={() => handleDaftar()}
-                  disabled={submitting}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-70 active:scale-[0.98]"
-                >
-                  {submitting
-                    ? <><Loader2 size={13} className="animate-spin" /> Mendaftarkan…</>
-                    : <><CalendarPlus size={13} /> {bpjsFlow && terbitSep ? "Daftarkan & Terbitkan SEP" : "Daftarkan Kunjungan"}</>}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={goNext}
-                  disabled={!canNext}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-5 py-2 text-xs font-bold transition",
-                    canNext
-                      ? "cursor-pointer bg-sky-600 text-white shadow-sm shadow-sky-200/70 hover:bg-sky-700 active:scale-95"
-                      : "cursor-not-allowed bg-slate-100 text-slate-400",
+          <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/60">
+            <div className={cn("grid items-start gap-4 px-5 py-4", !hasil && "@4xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+              <div className="@container min-w-0">
+                <h3 ref={judulRef} tabIndex={-1} className={cn("mb-3 text-sm font-semibold text-slate-900 outline-none", hasil && "sr-only")}>
+                  {hasil ? "Hasil pendaftaran" : LANGKAH_LABEL[kini]}
+                  {!hasil && (
+                    <span className="ml-1.5 text-xs font-normal text-muted-foreground tabular-nums">
+                      · langkah {i + 1} dari {langkah.length}
+                    </span>
                   )}
-                >
-                  Lanjut <ChevronRight size={13} />
-                </button>
+                </h3>
+
+                {hasil ? (
+                  <HasilDaftar hasil={hasil} kodebooking={kodebooking} onCetak={() => setCetak(true)} onSelesai={onClose} />
+                ) : (
+                  <>
+                    {tolak && (
+                      <Catatan
+                        nada="amber"
+                        ikon={TriangleAlert}
+                        peran="alert"
+                        className="mb-3"
+                        judul={`SEP ditolak BPJS · kode ${tolak.code}`}
+                        aksi={
+                          <div className="flex shrink-0 flex-col gap-1">
+                            <Button type="button" size="xs" variant="outline" onClick={() => kirim(true)} disabled={mengirim} className={cn(SENTUH, "bg-white")}>
+                              Daftarkan tanpa SEP
+                            </Button>
+                            <Button type="button" size="xs" variant="ghost" onClick={() => setTolak(null)} disabled={mengirim} className={SENTUH}>
+                              Perbaiki dulu
+                            </Button>
+                          </div>
+                        }
+                      >
+                        {tolak.message}
+                        {tolak.field && MEDAN_TOLAK[tolak.field] && <> — periksa <span className="font-semibold">{MEDAN_TOLAK[tolak.field].label}</span>.</>}{" "}
+                        &ldquo;Daftarkan tanpa SEP&rdquo; tetap membuat kunjungan; SEP diterbitkan nanti.
+                      </Catatan>
+                    )}
+
+                    {galatKirim && (
+                      <Catatan
+                        nada="rose"
+                        ikon={TriangleAlert}
+                        peran="alert"
+                        className="mb-3"
+                        judul="Gagal mendaftarkan"
+                        aksi={
+                          isDb && (
+                            <Button type="button" size="xs" variant="outline" onClick={() => kirim()} disabled={mengirim} className={cn(SENTUH, "shrink-0 bg-white")}>
+                              <RotateCcw aria-hidden="true" />
+                              Coba lagi
+                            </Button>
+                          )
+                        }
+                      >
+                        {galatKirim}
+                      </Catatan>
+                    )}
+
+                    {kini === "kunjungan" && (
+                      <LangkahKunjungan
+                        b={b}
+                        form={form}
+                        ubah={ubah}
+                        galat={galatK}
+                        spri={spri}
+                        unitTerkunci={!!spri && initial?.unit === "Rawat Inap"}
+                      />
+                    )}
+
+                    {kini === "penjamin" && (
+                      <LangkahPenjamin
+                        b={b}
+                        patient={patient}
+                        unit={form.unit}
+                        penjamin={penjamin}
+                        jenisAwal={jenisAwal}
+                        onJenis={gantiJenis}
+                        ubah={(patch) => setPenjamin((p) => ({ ...p, ...patch }))}
+                        peserta={peserta}
+                        onPeserta={onPeserta}
+                        prefilledNoKartu={noKartuPenuh}
+                        kartuRef={kartuRef}
+                        namaRef={namaRef}
+                        galat={galatP}
+                        pesanPeserta={pesanPeserta}
+                        onPesanPesertaClear={() => setPesanPeserta(null)}
+                        terbitSep={terbitSep}
+                        onTerbitSep={setTerbitSep}
+                      />
+                    )}
+
+                    {kini === "rujukan" && (
+                      <div className="flex flex-col gap-3">
+                        {coba.rujukan && !rujukanLengkap(rujukan) && (
+                          <Catatan nada="rose" peran="alert">Pilih rujukan dan diagnosanya dulu sebelum lanjut.</Catatan>
+                        )}
+                        <StepRujukan
+                          patientId={patient.id}
+                          noBpjs={peserta?.noKartu || noKartuPenuh || patient.penjamin.nomor || "—"}
+                          rujukan={rujukan}
+                          setRujukan={setRujukan}
+                        />
+                      </div>
+                    )}
+
+                    {kini === "sep" && (
+                      <DenganDpjp>
+                        {(dpjp, dpjpGalat) => (
+                          <IsianSepBaru
+                            b={`${b}s`}
+                            unit={form.unit}
+                            draft={draft}
+                            set={setSep}
+                            galat={galatS}
+                            diag={diag}
+                            onDiag={ubahDiag}
+                            saran={saran}
+                            dpjp={dpjp}
+                            dpjpGalat={dpjpGalat}
+                            rujukanRingkas={perluRujukan ? { noRujukan: rujukan.noRujukan, sumber: SUMBER_LABEL[rujukan.source] } : null}
+                            onGantiRujukan={perluRujukan ? () => keLangkah("rujukan") : undefined}
+                            patientId={patient.id}
+                            noRM={patient.noRM}
+                            kunjunganId=""
+                            onPickSkdp={(p) => {
+                              if (!p) {
+                                setSep("skdpNoSurat", "");
+                                return;
+                              }
+                              setDraft((d) => ({
+                                ...d,
+                                skdpNoSurat: p.noReferensi ?? "",
+                                skdpKodeDPJP: p.kodeDokter ?? d.skdpKodeDPJP,
+                                ...(p.source === "kontrol" ? { ppkRujukan: d.ppkPelayanan, asalRujukan: "2" as const } : {}),
+                              }));
+                              if (p.diagAwalKode && !diag) ubahDiag({ code: p.diagAwalKode, name: p.diagAwalNama || getIcdName(p.diagAwalKode) });
+                            }}
+                          />
+                        )}
+                      </DenganDpjp>
+                    )}
+
+                    {kini === "periksa" &&
+                      (adaSep ? (
+                        <DenganDpjp>
+                          {(dpjp) => (
+                            <LangkahPeriksa
+                              b={b}
+                              demo={!isDb}
+                              kelompok={kelompok}
+                              onUbah={(l) => keLangkah(l)}
+                              kelas={kelasBeda ? { hak: hakRI, kamar: form.kelasKamar, value: kelasKep, onChange: setKelasKep, galat: galatKelas } : null}
+                              sep={{
+                                terbit: true,
+                                draft: draftEff,
+                                grup: ringkasanSep(draftEff, form.unit, {
+                                  diag,
+                                  namaDpjp: draft.dpjpLayan ? namaDpjp(dpjp, draft.dpjpLayan) : "",
+                                  noRujukan: rujukan.noRujukan,
+                                  sumberRujukan: SUMBER_LABEL[rujukan.source],
+                                }),
+                              }}
+                            />
+                          )}
+                        </DenganDpjp>
+                      ) : (
+                        <LangkahPeriksa
+                          b={b}
+                          demo={!isDb}
+                          kelompok={kelompok}
+                          onUbah={(l) => keLangkah(l)}
+                          kelas={kelasBeda ? { hak: hakRI, kamar: form.kelasKamar, value: kelasKep, onChange: setKelasKep, galat: galatKelas } : null}
+                          sep={bpjs ? { terbit: false, draft: draftEff, grup: [] } : null}
+                        />
+                      ))}
+                  </>
+                )}
+              </div>
+
+              {!hasil && (
+                <aside aria-label="Ringkasan pendaftaran" className="hidden @4xl:block @4xl:sticky @4xl:top-0">
+                  <RingkasanDaftar baris={baris} bisaKe={(l) => langkah.indexOf(l) >= 0 && langkah.indexOf(l) < i && !mengirim} onKe={(l) => keLangkah(l)} />
+                </aside>
               )}
             </div>
           </div>
-        )}
-      </ModalShell>
 
-      {showPrint && created && (
-        <SepPrintModal kunjungan={created} onClose={() => setShowPrint(false)} />
-      )}
+          {!hasil && (
+            <DialogFooter className="flex-row flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3 sm:justify-between">
+              {tanyaBuang ? (
+                <div role="alert" className="flex w-full flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 text-xs font-medium text-amber-900">Buang isian pendaftaran ini? Data yang sudah diisi akan hilang.</p>
+                  <div className="flex items-center gap-1.5">
+                    <Button type="button" size="xs" variant="outline" onClick={() => setTanyaBuang(false)} className={cn(SENTUH, "bg-white")} autoFocus>
+                      Lanjut mengisi
+                    </Button>
+                    <Button type="button" size="xs" variant="ghost" onClick={onClose} className={cn(SENTUH, "text-rose-700 hover:bg-rose-50 hover:text-rose-800")}>
+                      Buang & tutup
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="min-w-0 flex-1 text-[11px] text-muted-foreground">
+                    {jumlahGalat > 0 ? (
+                      <span className="font-medium text-rose-700">{jumlahGalat} isian perlu diperbaiki</span>
+                    ) : kini === "periksa" ? (
+                      "Periksa sekali lagi — data dikirim ke server saat ditekan."
+                    ) : (
+                      `Langkah ${i + 1} dari ${langkah.length}`
+                    )}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    {i > 0 ? (
+                      <Button type="button" variant="ghost" size="xs" onClick={kembali} disabled={mengirim} className={SENTUH}>
+                        <ArrowLeft aria-hidden="true" />
+                        Kembali
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="ghost" size="xs" onClick={tutup} disabled={mengirim} className={SENTUH}>
+                        Batal
+                      </Button>
+                    )}
+                    {kini === "periksa" ? (
+                      <Button type="button" size="xs" onClick={() => kirim()} disabled={mengirim} className={SENTUH}>
+                        {mengirim ? <Spinner /> : <CalendarPlus aria-hidden="true" />}
+                        {mengirim ? "Mendaftarkan…" : labelKirim}
+                      </Button>
+                    ) : (
+                      <Button type="button" size="xs" onClick={lanjut} className={SENTUH}>
+                        Lanjut
+                        <ArrowRight aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
 
-      <KelasMismatchDialog
-        open={kelasDialogOpen}
-        hakKelas={hakRIKelas}
-        kamarKelas={form.kelasKamar}
-        busy={submitting}
-        onConfirm={onKelasConfirm}
-        onCancel={() => {
-          setKelasDialogOpen(false);
-          // "Perbaiki Kamar" → kembali ke langkah Kunjungan untuk ganti ruangan/bed.
-          if (kunjStepIdx >= 0) { setDir(-1); setStepIdx(kunjStepIdx); }
-        }}
-      />
+      {cetak && hasil && <SepPrintModal kunjungan={hasil} onClose={() => setCetak(false)} />}
     </>
   );
 }

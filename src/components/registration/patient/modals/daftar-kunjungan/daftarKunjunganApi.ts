@@ -1,19 +1,15 @@
-// Adapter: state wizard "Pendaftaran Kunjungan Baru" → RegisterKunjunganInput (API).
-// Memetakan vocab kode UI (V-Claim "0/1/2", source "masuk/kontrol") → enum kanonik
-// schema server. Didukung backend: Rawat Jalan + IGD (Rawat Inap belum).
+// Adapter: state dialog "Daftarkan kunjungan" → RegisterKunjunganInput (API).
+// Memetakan vocab kode UI (V-Claim "0/1/2", source "masuk/kontrol") → enum kanonik schema server.
 
 import type { RegisterKunjunganInput, RujukanInput, SepInput } from "@/lib/schemas/kunjungan";
 import type { SepDraft } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
+import { NAKER_NAMA } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
 import { HAK_TO_RIKELAS, isBpjs, type KunjunganForm, type PenjaminForm, type RujukanPick } from "./config";
 
 const SUMBER_MAP = { masuk: "RujukanMasuk", kontrol: "KontrolPascaRanap" } as const;
 const JNS_MAP = { "1": "RawatInap", "2": "RawatJalan" } as const;
 const TUJUAN_MAP = { "0": "Normal", "1": "Prosedur", "2": "KonsulDokter" } as const;
 const LAKA_MAP = { "0": "BKLL", "1": "KLL_BKK", "2": "KLL_KK", "3": "KK" } as const;
-// Kelas rawat UI (KELAS_OPTS) → enum kanonik KelasRawat.
-const KELAS_MAP: Record<string, "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3"> = {
-  "1": "Kelas_1", "2": "Kelas_2", "3": "Kelas_3", vip: "VIP",
-};
 
 const flag = (v: string): boolean => v === "1";
 const orUndef = (v?: string): string | undefined => (v && v.trim() ? v : undefined);
@@ -27,7 +23,7 @@ export interface BuildRegisterArgs {
   /** Terbitkan SEP sekarang. Bila false (ditangguhkan), `sep` tak dikirim — kunjungan tetap terdaftar. */
   issueSep: boolean;
   needsRujukan: boolean;
-  /** No. Kartu hasil verifikasi kepesertaan BPJS di step Penjamin. */
+  /** No. Kartu hasil verifikasi kepesertaan BPJS di langkah Penjamin. */
   noKartu?: string;
   /** Tetap daftarkan walau SEP DITOLAK BPJS → kunjungan dibuat, SEP ditangguhkan. */
   forceSep?: boolean;
@@ -107,8 +103,8 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
     // Ruangan master: IGD bay/zona, RI bangsal, atau RJ = Poli Tujuan (Location poli).
     // RJ menyimpan poliRuanganId agar roster dokter bisa di-scope ke poli (SDM Assignment).
     ruanganId: isIgd || isRi ? orUndef(form.ruanganId) : orUndef(form.poliRuanganId),
-    // kelas KAMAR = ruangan terpilih (placement fisik); fallback button lama bila kamar kosong.
-    kelas: isRi ? ((form.kelasKamar || KELAS_MAP[form.kelasRawat] || undefined) as RegisterKunjunganInput["kelas"]) : undefined,
+    // kelas KAMAR = ruangan terpilih (placement fisik).
+    kelas: isRi ? ((form.kelasKamar || undefined) as RegisterKunjunganInput["kelas"]) : undefined,
     // hak kelas (basis tagihan TITIPAN) — hanya BPJS yang punya hak kelas.
     kelasHak: isRi && isBpjs(penjamin.tipe) && penjamin.kelas ? HAK_TO_RIKELAS[penjamin.kelas] : undefined,
     titipan: isRi ? (titipan ?? false) : undefined,
@@ -121,6 +117,9 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
     paketId: unit === "RawatJalan" ? orUndef(form.paketId) : undefined,
     // No. Kartu terverifikasi dikirim terpisah → penjamin tetap tersimpan walau SEP ditangguhkan.
     noKartu: orUndef(noKartu),
+    // Non-BPJS → jaminan pasien. BPJS TK dicatat sebagai Asuransi bernama tetap + No. KPJ (pola Ubah Penjamin).
+    penjaminNama: penjamin.jenis === "asuransi" ? orUndef(penjamin.nama) : penjamin.jenis === "bpjs-naker" ? NAKER_NAMA : undefined,
+    noPolis: penjamin.jenis === "asuransi" ? orUndef(penjamin.noPolis) : penjamin.jenis === "bpjs-naker" ? orUndef(penjamin.kpj) : undefined,
     rujukan: rujukanInput,
     sep: sepInput,
     forceSep: forceSep || undefined,

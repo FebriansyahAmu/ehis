@@ -310,6 +310,14 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           { setPrimary: true },
           tx,
         );
+      } else if ((input.penjaminTipe === "Asuransi" || input.penjaminTipe === "Jamkesda") && input.penjaminNama?.trim()) {
+        // Non-BPJS dari loket: nama penjamin + No. polis disimpan ke jaminan pasien (pola changePenjamin).
+        penjaminId = await patientDal.upsertPenjaminByTipe(
+          patient.id,
+          { tipe: input.penjaminTipe, nama: input.penjaminNama.trim(), noPolis: input.noPolis?.trim() || null },
+          { setPrimary: true },
+          tx,
+        );
       }
 
       const k = await dal.create(

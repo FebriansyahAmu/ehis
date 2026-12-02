@@ -105,6 +105,9 @@ export const RegisterKunjunganInput = z
     // No. Kartu BPJS terverifikasi di loket — dikirim terpisah dari SEP agar penjamin tetap
     // tersimpan walau penerbitan SEP ditangguhkan ("buat SEP nanti").
     noKartu: z.string().trim().max(40).optional(),
+    // Non-BPJS (Asuransi/Jamkesda) — nama penjamin + No. polis (BPJS TK: No. KPJ) → jaminan pasien.
+    penjaminNama: z.string().trim().max(120).optional(),
+    noPolis: z.string().trim().max(40).optional(),
     rujukan: RujukanInput.optional(),
     sep: SepInput.optional(),
     // Tetap daftarkan walau SEP DITOLAK BPJS (data tak lengkap / peserta non-aktif): kunjungan

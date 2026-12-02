@@ -423,8 +423,18 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
         <DaftarKunjunganModal
           patient={patient}
           kodebooking={antreanKode}
-          initial={ranapMode ? { unit: "Rawat Inap", asalMasuk: "Dari IGD" } : undefined}
-          spriDpjp={ranapMode && ranapSpri ? { nama: ranapSpri.dpjpNama, smf: ranapSpri.smfSpesialistik } : undefined}
+          initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : undefined}
+          spriDpjp={
+            ranapMode && ranapSpri
+              ? {
+                  nama: ranapSpri.dpjpNama,
+                  smf: ranapSpri.smfSpesialistik,
+                  noReferensi: ranapSpri.noReferensi,
+                  diagKode: ranapSpri.diagAwalKode,
+                  diagNama: ranapSpri.diagAwalNama,
+                }
+              : undefined
+          }
           onClose={() => {
             setDaftarBuka(false);
             setAntreanKode(undefined);

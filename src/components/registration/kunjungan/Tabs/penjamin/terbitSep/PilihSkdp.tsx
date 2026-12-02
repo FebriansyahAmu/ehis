@@ -16,7 +16,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { MEDAN_INPUT } from "@/components/registration/pasien-baru/pasienBaruShared";
-import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/SkdpPickerModal";
+import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/skdpTypes";
 import { listSpri, type SpriDTO } from "@/lib/api/spri/spri";
 import { listJadwalKontrolByPatient, type JadwalKontrolDTO } from "@/lib/api/jadwalKontrol/jadwalKontrol";
 import { cn } from "@/lib/ui/utils";
