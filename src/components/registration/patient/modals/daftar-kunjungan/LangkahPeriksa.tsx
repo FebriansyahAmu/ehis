@@ -16,13 +16,9 @@ import type { GrupPeriksa } from "@/components/registration/kunjungan/Tabs/penja
 import type { SepDraft } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
 import { cn } from "@/lib/ui/utils";
 import { TandaPilih } from "./daftarShared";
-import { RIKELAS_LABEL, type KelasDecision, type LangkahDaftar } from "./config";
+import { RIKELAS_LABEL, type KelasDecision, type KelompokPeriksa, type LangkahDaftar } from "./config";
 
-export interface KelompokPeriksa {
-  judul: string;
-  langkah: LangkahDaftar;
-  baris: { label: string; nilai: string }[];
-}
+export type { KelompokPeriksa };
 
 function Kelompok({ k, onUbah }: { k: KelompokPeriksa; onUbah: (l: LangkahDaftar) => void }) {
   return (

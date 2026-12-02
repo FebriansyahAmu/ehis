@@ -2,11 +2,11 @@
 // Galat dihitung saat render sesudah menekan Lanjut (tidak per ketikan); fokus ke isian salah pertama.
 
 import type { BpjsData } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
-import { optOf } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
+import { groupDigits, optOf } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
 import { fmtTanggalPanjang } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanWaktu";
 import {
-  RIKELAS_LABEL, triaseLabel,
-  type KelasDecision, type KunjunganForm, type LangkahDaftar, type PenjaminForm, type RujukanPick,
+  RIKELAS_LABEL, SUMBER_RUJUKAN_LABEL, triaseLabel,
+  type KelasDecision, type KelompokPeriksa, type KunjunganForm, type LangkahDaftar, type PenjaminForm, type RujukanPick,
 } from "./config";
 
 export type MedanKunjungan = "jam" | "poli" | "ruangan";
@@ -114,4 +114,66 @@ export function ringkasDaftar(ctx: {
     });
   }
   return rows;
+}
+
+// ── Ringkasan langkah Periksa (per kelompok + tombol Ubah ke langkahnya) ──
+
+export function susunPeriksa(ctx: {
+  form: KunjunganForm;
+  penjamin: PenjaminForm;
+  peserta: BpjsData | null;
+  rujukan: RujukanPick;
+  perluRujukan: boolean;
+  bpjs: boolean;
+}): KelompokPeriksa[] {
+  const { form: f, penjamin, peserta, rujukan, perluRujukan, bpjs } = ctx;
+  const kelompok: KelompokPeriksa[] = [
+    {
+      judul: "Kunjungan",
+      langkah: "kunjungan",
+      baris: [
+        { label: "Unit", nilai: f.unit },
+        { label: "Waktu", nilai: `${fmtTanggalPanjang(f.tanggal)}, ${f.jam}` },
+        { label: "Cara masuk", nilai: f.caraMasuk || "—" },
+        ...(f.unit === "Rawat Jalan" ? [{ label: "Poli", nilai: f.poli || "—" }] : []),
+        ...(f.unit !== "Rawat Jalan"
+          ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${RIKELAS_LABEL[f.kelasKamar] ?? f.kelasKamar}` : ""}` : "Ditentukan kemudian" }]
+          : []),
+        ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama} (direservasi)` : "Belum direservasi" }] : []),
+        ...(f.unit === "IGD" ? [{ label: "Triase", nilai: triaseLabel(f.triase) || "Ditentukan perawat IGD" }] : []),
+        { label: "DPJP", nilai: f.dpjpNama || "Ditetapkan kemudian" },
+        ...(f.paketNama ? [{ label: "Paket", nilai: f.paketNama }] : []),
+        ...(f.keluhan.trim() ? [{ label: "Keluhan", nilai: f.keluhan.trim() }] : []),
+      ],
+    },
+    {
+      judul: "Penjamin",
+      langkah: "penjamin",
+      baris: [
+        { label: "Jenis", nilai: optOf(penjamin.jenis).label },
+        ...(bpjs && peserta
+          ? [
+              { label: "Peserta", nilai: peserta.nama },
+              { label: "No. kartu", nilai: groupDigits(peserta.noKartu) },
+              { label: "Hak kelas", nilai: `${peserta.jenis} · ${peserta.kelas}` },
+              { label: "Status", nilai: peserta.status === "Aktif" ? "Peserta aktif" : "Tidak aktif" },
+            ]
+          : []),
+        ...(penjamin.jenis === "asuransi" ? [{ label: "Asuransi", nilai: penjamin.nama || "—" }, { label: "No. polis", nilai: penjamin.noPolis || "—" }] : []),
+        ...(penjamin.jenis === "bpjs-naker" ? [{ label: "No. KPJ", nilai: penjamin.kpj || "—" }] : []),
+      ],
+    },
+  ];
+  if (perluRujukan) {
+    kelompok.push({
+      judul: "Rujukan",
+      langkah: "rujukan",
+      baris: [
+        { label: "Sumber", nilai: SUMBER_RUJUKAN_LABEL[rujukan.source] },
+        { label: "No. rujukan", nilai: rujukan.noRujukan || "—" },
+        { label: "Diagnosa", nilai: rujukan.diagnosa ? `${rujukan.diagnosa.code} · ${rujukan.diagnosa.name}` : "—" },
+      ],
+    });
+  }
+  return kelompok;
 }

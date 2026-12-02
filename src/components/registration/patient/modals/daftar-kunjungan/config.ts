@@ -116,6 +116,13 @@ export interface SpriDpjpHint {
 
 export type LangkahDaftar = "kunjungan" | "penjamin" | "rujukan" | "sep" | "periksa";
 
+/** Satu kelompok ringkasan di langkah Periksa (tombol Ubah → `langkah`). */
+export interface KelompokPeriksa {
+  judul: string;
+  langkah: LangkahDaftar;
+  baris: { label: string; nilai: string }[];
+}
+
 export const LANGKAH_LABEL: Record<LangkahDaftar, string> = {
   kunjungan: "Kunjungan",
   penjamin: "Penjamin",
@@ -135,6 +142,11 @@ export interface RujukanPick {
   ppkRujukan?: string;
   asalRujukan?: "1" | "2";
 }
+
+export const SUMBER_RUJUKAN_LABEL: Record<RujukanPick["source"], string> = {
+  masuk: "Rujukan masuk",
+  kontrol: "Kontrol pasca rawat inap",
+};
 
 /** Keputusan kelas RI saat kamar ≠ hak kelas BPJS. */
 export interface KelasDecision {
