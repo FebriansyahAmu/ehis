@@ -27,6 +27,8 @@ export interface BuatKlaimData {
   patientId: string;
   jenisRawat: string;
   kelasHak: string;
+  /** Mode konektor saat dibuat (mock | dev | prod) — klaim hanya dikenal instance itu. */
+  mode: string;
   eklaimPatientId: string | null;
   eklaimAdmissionId: string | null;
   hospitalAdmissionId: string | null;

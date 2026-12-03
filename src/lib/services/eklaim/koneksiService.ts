@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
 import { decryptPii, encryptPii, hashPii } from "@/lib/crypto/pii";
 import { AppError, Errors, type ErrorCode } from "@/lib/errors/appError";
-import { getEklaimEnv, KUNCI_MOCK_HEX, type EklaimKoneksiConfig, type EklaimMode } from "@/lib/eklaim/server/config";
+import { gabungKoneksi, getEklaimEnv, type EklaimMode, type KoneksiEfektif } from "@/lib/eklaim/server/config";
 import { panggilEklaim, type HasilPanggil } from "@/lib/eklaim/server/client";
 import { labelMethod, METHOD } from "@/lib/eklaim/server/methods";
 import type { DataMethod, MethodKontrak, ResponsMethod } from "@/lib/eklaim/server/kontrak";
@@ -27,16 +27,11 @@ import type { GalatEklaimDTO, KoneksiDTO } from "@/lib/schemas/eklaim/klaim";
 import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 import { resolveActorNama } from "@/lib/services/actorName";
 
-export interface KoneksiAktif extends EklaimKoneksiConfig {
-  kodeTarif: string | null;
-  bulanWajibRme: string;
-  /** URL & kunci tersedia (mode mock selalu true — memakai kunci tiruan bila kosong). */
-  dikonfigurasi: boolean;
+export interface KoneksiAktif extends KoneksiEfektif {
   kunciDiubahAt: Date | null;
 }
 
 export async function resolveKoneksi(): Promise<KoneksiAktif> {
-  const env = getEklaimEnv();
   const row = await konfigurasiDal.get();
   let kunciDb: string | null = null;
   if (row?.kunciEnc) {
@@ -46,28 +41,52 @@ export async function resolveKoneksi(): Promise<KoneksiAktif> {
       kunciDb = null; // kunci DB rusak / kunci PII berganti → dianggap belum dikonfigurasi
     }
   }
-  const kunciHex = kunciDb ?? env.kunciHex ?? (env.mode === "mock" ? KUNCI_MOCK_HEX : "");
-  const baseUrl = row?.baseUrl ?? env.baseUrl;
-  return {
-    mode: env.mode,
-    baseUrl,
-    kunciHex,
-    timeoutMs: env.timeoutMs,
-    debug: env.debug,
-    kodeTarif: row?.kodeTarif ?? env.kodeTarif,
-    bulanWajibRme: row?.bulanWajibRme ?? env.bulanWajibRme,
-    dikonfigurasi: env.mode === "mock" || (Boolean(baseUrl) && /^[0-9a-f]{64}$/i.test(kunciHex)),
-    kunciDiubahAt: row?.kunciDiubahAt ?? null,
-  };
+  const tersimpan = row ? { baseUrl: row.baseUrl, kunciHex: kunciDb, kodeTarif: row.kodeTarif, bulanWajibRme: row.bulanWajibRme } : null;
+  return { ...gabungKoneksi(getEklaimEnv(), tersimpan), kunciDiubahAt: row?.kunciDiubahAt ?? null };
 }
 
 // ── Panggilan teraudit ──────────────────────────────────────
 
-export interface KonteksPanggil {
+interface KonteksDasar {
   actor: Actor;
   actorNama: string;
-  klaimId?: string | null;
-  noSep?: string | null;
+}
+
+/** Panggilan di luar klaim tersimpan (uji koneksi, referensi kode). */
+interface KonteksUmum extends KonteksDasar {
+  klaimId?: undefined;
+  noSep?: undefined;
+  klaimMode?: undefined;
+}
+
+/**
+ * Panggilan atas satu klaim. `klaimMode` WAJIB: klaim hanya dikenal instance E-Klaim tempat ia dibuat — klaim
+ * mode mock tidak ada di E-Klaim dev/prod, dan sebaliknya.
+ */
+interface KonteksKlaim extends KonteksDasar {
+  klaimId: string;
+  noSep: string;
+  klaimMode: EklaimMode;
+}
+
+export type KonteksPanggil = KonteksUmum | KonteksKlaim;
+
+/** Mode tersimpan di `eklaim.klaim.mode` → mode konektor ("uji" = nama lama mode dev). */
+export const modeKlaim = (m: string): EklaimMode => (m === "prod" ? "prod" : m === "dev" || m === "uji" ? "dev" : "mock");
+
+const LABEL_MODE: Record<EklaimMode, string> = { mock: "tiruan (mock)", dev: "dev", prod: "produksi" };
+
+function galatModeBeda(klaim: EklaimMode, konektor: EklaimMode): EklaimError {
+  const saran =
+    klaim === "mock"
+      ? "Hapus klaim tiruan ini (hanya di EHIS), lalu buat ulang dari daftar kandidat."
+      : "Proses klaim ini dari deployment yang tersambung ke instance tersebut.";
+  return {
+    jenis: "konfigurasi",
+    kode: "MODE",
+    kelas: "konfigurasi",
+    pesan: `Klaim ini dibuat saat konektor mode ${LABEL_MODE[klaim]}; E-Klaim mode ${LABEL_MODE[konektor]} tidak mengenalnya. ${saran}`,
+  };
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -81,7 +100,11 @@ export async function panggilTeraudit<M extends MethodKontrak>(
   koneksi?: KoneksiAktif,
 ): Promise<HasilPanggil<ResponsMethod<M>>> {
   const k = koneksi ?? (await resolveKoneksi());
-  const hasil: HasilPanggil<ResponsMethod<M>> = k.dikonfigurasi
+  // Klaim dari instance lain ditolak SEBELUM jaringan (tetap teraudit).
+  const modeLain = ctx.klaimMode !== undefined && ctx.klaimMode !== k.mode ? ctx.klaimMode : null;
+  const hasil: HasilPanggil<ResponsMethod<M>> = modeLain
+    ? { ok: false, error: galatModeBeda(modeLain, k.mode), percobaan: 0, durasiMs: 0 }
+    : k.dikonfigurasi
     ? await panggilEklaim(k, method, data, meta)
     : {
         ok: false,

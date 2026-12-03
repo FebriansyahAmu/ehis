@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:changed": "node scripts/check-changed.mjs",
-    "ui:add": "node scripts/shadcn-add.mjs"
+    "ui:add": "node scripts/shadcn-add.mjs",
+    "eklaim:uji-kontrak": "node --no-warnings scripts/eklaim-uji-kontrak.mts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",

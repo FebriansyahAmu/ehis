@@ -1,0 +1,392 @@
+/**
+ * Uji kontrak konektor E-Klaim terhadap instance E-Klaim DEV (EG-29 · PRD Q-E1).
+ *
+ * Menjalankan alur langkah 1 ruang kerja klaim lewat konektor yang SAMA dengan aplikasi
+ * (`panggilEklaim` + kontrak Zod + `gabungKoneksi`), memakai data pasien SINTETIS:
+ *
+ *   A baca    search_diagnosis · search_diagnosis/procedures_inagrouper · search_procedures
+ *   B cek     delete_claim SEP fiktif → NIK koder dikenal SEBELUM ada yang ditulis
+ *   C tulis   new_claim → set_claim_data → idrg_diagnosa_set → idrg_procedure_set
+ *   D baca    idrg_diagnosa_get · idrg_procedure_get · get_claim_data (dicocokkan dgn yang dikirim)
+ *   E bersih  delete_claim → delete_patient (selalu, juga saat langkah C/D gagal)
+ *
+ * Tiap respons sukses dicek: lolos kontrak Zod + daftar kunci yang belum dikenal kontrak (skema
+ * `.passthrough()` menerimanya diam-diam — inilah bahan memperketat kontrak bertanda [verifikasi]).
+ *
+ * Pengaman: mode prod DITOLAK (mock = latihan tanpa jaringan) · kunci, NIK koder & nomor kartu tidak
+ * pernah dicetak · berkas respons (--simpan) disamarkan · konfigurasi = env (loader Next.js) + baris
+ * `eklaim.konfigurasi`, persis seperti aplikasi.
+ *
+ *   npm run eklaim:uji-kontrak -- --baca-saja
+ *   npm run eklaim:uji-kontrak -- --koder <username> [--simpan <folder>] [--pertahankan]
+ *   npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomor_rm>]
+ *   npm run eklaim:uji-kontrak -- --koder <username> --ulang <nomor_rm_uji>   (pakai ulang data uji tertinggal)
+ * NIK koder bisa juga dari env EKLAIM_UJI_KODER_NIK (tidak dicetak).
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { pasangResolverTs } from "./lib/resolve-ts.mjs";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const { values: arg } = parseArgs({
+  options: {
+    "baca-saja": { type: "boolean", default: false },
+    koder: { type: "string" },
+    simpan: { type: "string" },
+    hapus: { type: "string" },
+    rm: { type: "string" },
+    ulang: { type: "string" },
+    pertahankan: { type: "boolean", default: false },
+    bantuan: { type: "boolean", short: "h", default: false },
+  },
+});
+
+createRequire(path.join(ROOT, "package.json"))("@next/env").loadEnvConfig(ROOT, true, { info: () => {}, error: console.error });
+pasangResolverTs(ROOT);
+
+const { getEklaimEnv, gabungKoneksi } = await import("@/lib/eklaim/server/config");
+const { panggilEklaim } = await import("@/lib/eklaim/server/client");
+const { KONTRAK, TarifRsWs } = await import("@/lib/eklaim/server/kontrak");
+const { METHOD } = await import("@/lib/eklaim/server/methods");
+const { ambilBlok, dekripsi, kunciDariHex } = await import("@/lib/eklaim/server/crypto");
+const { decryptPii } = await import("@/lib/crypto/pii");
+const { waktuWs } = await import("@/lib/services/eklaim/kesiapan");
+const pg = (await import("pg")).default;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- respons mentah E-Klaim: bentuknya justru yang diuji
+type Json = any;
+type Status = "lolos" | "gagal";
+interface Baris { no: string; langkah: string; status: Status; kode: string; ms: number; catatan: string[] }
+
+const laporan: Baris[] = [];
+let cfg: ReturnType<typeof gabungKoneksi>;
+let kunci: Buffer | null = null;
+
+// ── Tangkap respons mentah (tanpa mengubah konektor) ─────────
+let mentah: string | null = null;
+const fetchAsli = globalThis.fetch;
+globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+  const res = await fetchAsli(input, init);
+  mentah = await res.clone().text();
+  return res;
+}) as typeof fetch;
+
+function bacaMentah(): Json {
+  if (mentah === null || !kunci) return null;
+  try {
+    const blok = ambilBlok(mentah);
+    return JSON.parse(blok !== null ? dekripsi(blok, kunci) : mentah.trim());
+  } catch {
+    return { _bukanJson: mentah.slice(0, 200) };
+  }
+}
+
+// ── Bentuk & selisih kontrak ────────────────────────────────
+const def = (s: Json) => s?._zod?.def;
+function buka(s: Json): Json {
+  let d = def(s);
+  while (d && ["optional", "nullable", "default", "prefault", "catch", "readonly", "nonoptional"].includes(d.type)) {
+    s = d.innerType;
+    d = def(s);
+  }
+  // preprocess = pipe(transform → skema) · .transform() = pipe(skema → transform)
+  if (d?.type === "pipe") return buka(def(d.out)?.type === "transform" ? d.in : d.out);
+  return s;
+}
+
+/** Kunci respons yang tidak dideklarasikan kontrak (diterima diam-diam oleh `.passthrough()`). */
+function kunciLuarKontrak(skema: Json, nilai: Json, jalur = ""): string[] {
+  let d = def(buka(skema));
+  if (!d || nilai === null || typeof nilai !== "object") return [];
+  if (d.type === "union") {
+    // Pilih cabang yang sejenis dengan nilai (tuple/array vs objek).
+    const jenis = Array.isArray(nilai) ? ["tuple", "array"] : ["object"];
+    d = d.options.map((o: Json) => def(buka(o))).find((od: Json) => jenis.includes(od?.type));
+    if (!d) return [];
+  }
+  if (d.type === "array" && Array.isArray(nilai)) return nilai.length ? kunciLuarKontrak(d.element, nilai[0], `${jalur}[0]`) : [];
+  if (d.type !== "object" || Array.isArray(nilai)) return [];
+  return Object.entries(nilai).flatMap(([k, v]) => {
+    const p = jalur ? `${jalur}.${k}` : k;
+    return k in d.shape ? kunciLuarKontrak(d.shape[k], v, p) : [p];
+  });
+}
+
+function bentuk(v: Json, d = 0): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return v.length ? `[${bentuk(v[0], d + 1)}${v.length > 1 ? ` …×${v.length}` : ""}]` : "[]";
+  if (typeof v === "object") return d >= 3 ? "{…}" : `{${Object.entries(v).map(([k, x]) => `${k}:${bentuk(x, d + 1)}`).join(", ")}}`;
+  return typeof v;
+}
+
+const RAHASIA = /nik|kartu|coder_nm|nama_pasien/i;
+function samarkan(v: Json, k = ""): Json {
+  if (Array.isArray(v)) return v.map((x) => samarkan(x));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([kk, x]) => [kk, samarkan(x, kk)]));
+  if (v !== null && RAHASIA.test(k)) return "[disamarkan]";
+  if (typeof v === "string" && /^\d{16}$/.test(v)) return "[16 digit]";
+  return v;
+}
+
+// ── Pencatat langkah ────────────────────────────────────────
+function catat(b: Baris) {
+  laporan.push(b);
+  const tanda = b.status === "lolos" ? "✓" : "✗";
+  console.log(`${tanda} ${b.no.padEnd(3)} ${b.langkah.padEnd(38)} ${b.kode.padEnd(12)} ${String(b.ms).padStart(5)} ms`);
+  for (const c of b.catatan) console.log(`        ${c.length > 400 ? `${c.slice(0, 400)} …` : c}`);
+}
+
+function periksa(no: string, langkah: string, ok: boolean, catatan: string[]) {
+  catat({ no, langkah, status: ok ? "lolos" : "gagal", kode: ok ? "cocok" : "TIDAK COCOK", ms: 0, catatan });
+}
+
+async function panggil(no: string, langkah: string, method: Json, data: Json, meta: Record<string, string> = {}, harapGalat: string[] = []) {
+  mentah = null;
+  const h = await panggilEklaim(cfg, method, data, meta);
+  const json = bacaMentah();
+  const catatan: string[] = [];
+  if (h.ok) {
+    const luar = kunciLuarKontrak(KONTRAK[method as keyof typeof KONTRAK].respons, json);
+    if (luar.length) catatan.push(`kunci di luar kontrak: ${luar.join(", ")}`);
+  } else {
+    const asli = h.error.jenis === "bisnis" && h.error.pesanAsli && h.error.pesanAsli !== h.error.pesan ? ` — asli: "${h.error.pesanAsli}"` : "";
+    catatan.push(`${h.error.jenis}: ${h.error.pesan}${asli}`);
+  }
+  if (json) catatan.push(`bentuk: ${bentuk(json)}`);
+  if (arg.simpan) {
+    mkdirSync(arg.simpan, { recursive: true });
+    const isi = { method, meta, data: samarkan(data), ok: h.ok, kode: h.ok ? h.kode : h.error.kode, respons: samarkan(json) };
+    writeFileSync(path.join(arg.simpan, `${no}-${String(method)}.json`), `${JSON.stringify(isi, null, 2)}\n`);
+  }
+  const sesuaiHarapan = h.ok || harapGalat.includes(h.error.kode);
+  catat({ no, langkah, status: sesuaiHarapan ? "lolos" : "gagal", kode: h.ok ? h.kode : h.error.kode, ms: h.durasiMs, catatan });
+  // Mode mock tidak lewat fetch → tak ada respons mentah; pakai hasil parse konektor untuk cek isi.
+  return { h, json: json ?? (h.ok ? (h.respons as Json) : null) };
+}
+
+// ── Data uji sintetis ───────────────────────────────────────
+/** Identitas sintetis dari cap waktu, atau dari No. RM uji lama (`--ulang UJIyymmddhhmmss`) agar bisa dipakai ulang. */
+function identitasUji(t: Date, ulang?: string) {
+  const lama = ulang ? /^UJI(\d{2})(\d{2})(\d{2})(\d{6})$/.exec(ulang) : null;
+  if (ulang && !lama) throw new Error("--ulang harus No. RM uji berpola UJIyymmddhhmmss");
+  const [tgl, jam] = waktuWs(t).split(" ");
+  const [yy, m, d, hms] = lama ? lama.slice(1) : [tgl.slice(2, 4), tgl.slice(5, 7), tgl.slice(8, 10), jam.replaceAll(":", "")];
+  return {
+    nomor_sep: `9999R999${m}${yy}V${hms}`, // pola SEP 19 karakter, PPK fiktif 9999R999
+    nomor_rm: `UJI${yy}${m}${d}${hms}`,
+    nomor_kartu: `9999${d}${hms}0`,
+    nama_pasien: "PASIEN UJI KONTRAK EHIS",
+    tgl_lahir: "1985-06-15 00:00:00",
+    gender: "1" as const,
+  };
+}
+
+/** Kode pertama yang sah dari hasil pencarian (tuple `[deskripsi, kode]` atau objek iDRG). */
+function pilihKode(json: Json, pdx: boolean): string | null {
+  const data = json?.response?.data;
+  if (!Array.isArray(data)) return null;
+  for (const b of data) {
+    if (Array.isArray(b) && typeof b[1] === "string") return b[1];
+    if (b && typeof b === "object" && !Array.isArray(b)) {
+      const kode = b.code ?? b.kode;
+      if (!kode || String(b.validcode ?? "1") !== "1") continue;
+      if (pdx && b.accpdx !== undefined && String(b.accpdx).toUpperCase() !== "Y") continue;
+      return String(kode);
+    }
+  }
+  return null;
+}
+
+async function bersihkan(nomorSep: string, nomorRm: string | undefined, nik: string) {
+  const klaim = await panggil("E1", "Hapus klaim uji", METHOD.deleteClaim, { nomor_sep: nomorSep, coder_nik: nik }, {}, ["E2004"]);
+  const pasien = nomorRm ? await panggil("E2", "Hapus pasien uji", METHOD.deletePatient, { nomor_rm: nomorRm, coder_nik: nik }) : null;
+  if (!klaim.h.ok && klaim.h.error.kode !== "E2004" || (pasien && !pasien.h.ok)) {
+    const rm = nomorRm ? ` --rm ${nomorRm}` : "";
+    console.log(`\n  ⚠ Data uji TERTINGGAL di E-Klaim dev. Sesudah penyebabnya beres, jalankan:`);
+    console.log(`    npm run eklaim:uji-kontrak -- --koder ${arg.koder ?? "<username>"} --hapus ${nomorSep}${rm}`);
+  }
+}
+
+async function nikKoder(db: InstanceType<typeof pg.Client> | null): Promise<{ nik: string; sumber: string } | null> {
+  if (arg.koder) {
+    if (!db) throw new Error("DATABASE_URL kosong — NIK koder tidak bisa dibaca dari akun");
+    const r = await db.query(
+      "SELECT p.nik_enc FROM auth.users u JOIN master.pegawai p ON p.id = u.pegawai_id AND p.deleted_at IS NULL WHERE u.username = $1",
+      [arg.koder],
+    );
+    if (!r.rows[0]?.nik_enc) throw new Error(`Akun "${arg.koder}" tidak ada atau belum tertaut ke pegawai ber-NIK`);
+    const nik = decryptPii(r.rows[0].nik_enc).replace(/\D/g, "");
+    if (!/^\d{16}$/.test(nik)) throw new Error(`NIK pegawai akun "${arg.koder}" bukan 16 digit`);
+    return { nik, sumber: `pegawai akun "${arg.koder}"` };
+  }
+  const env = (process.env.EKLAIM_UJI_KODER_NIK ?? "").replace(/\D/g, "");
+  if (!env) return null;
+  if (!/^\d{16}$/.test(env)) throw new Error("EKLAIM_UJI_KODER_NIK bukan 16 digit");
+  return { nik: env, sumber: "env EKLAIM_UJI_KODER_NIK" };
+}
+
+function ringkas(): number {
+  const gagal = laporan.filter((b) => b.status === "gagal");
+  console.log(`\n${laporan.length - gagal.length}/${laporan.length} langkah lolos${gagal.length ? ` · gagal: ${gagal.map((b) => b.no).join(", ")}` : ""}`);
+  if (arg.simpan) console.log(`Respons tersamar disimpan di ${path.resolve(arg.simpan)}`);
+  return gagal.length ? 1 : 0;
+}
+
+// ── Alur ────────────────────────────────────────────────────
+async function main(): Promise<number> {
+  if (arg.bantuan) {
+    console.log("Lihat komentar di kepala scripts/eklaim-uji-kontrak.mts untuk cara pakai.");
+    return 0;
+  }
+  const env = getEklaimEnv();
+  if (env.mode === "prod") {
+    console.error("Ditolak: EKLAIM_MODE=prod. Uji kontrak hanya untuk instance E-Klaim dev (EKL-R7).");
+    return 2;
+  }
+
+  const db = process.env.DATABASE_URL ? new pg.Client({ connectionString: process.env.DATABASE_URL }) : null;
+  await db?.connect();
+  try {
+    const row = db ? (await db.query("SELECT base_url, kunci_enc, kode_tarif, bulan_wajib_rme FROM eklaim.konfigurasi WHERE id = 'eklaim'")).rows[0] : null;
+    let kunciDb: string | null = null;
+    try {
+      kunciDb = row?.kunci_enc ? decryptPii(row.kunci_enc) : null;
+    } catch {
+      kunciDb = null;
+    }
+    cfg = gabungKoneksi(env, row ? { baseUrl: row.base_url, kunciHex: kunciDb, kodeTarif: row.kode_tarif, bulanWajibRme: row.bulan_wajib_rme } : null);
+    const koder = await nikKoder(db);
+
+    console.log("— Konfigurasi —");
+    console.log(`mode        : ${cfg.mode}${cfg.mode === "mock" ? " (latihan — ws.php tiruan, tanpa jaringan)" : ""}`);
+    console.log(`ws.php      : ${cfg.baseUrl ?? "-"}${row?.base_url ? " (konfigurasi DB)" : ""}`);
+    console.log(`kunci       : ${kunciDb ? "konfigurasi DB" : env.kunciHex ? "env" : cfg.mode === "mock" ? "tiruan" : "KOSONG"}`);
+    console.log(`kode tarif  : ${cfg.kodeTarif ?? "(kosong — E-Klaim memakai kode bawaan instalasi)"}`);
+    console.log(`NIK koder   : ${koder ? `terbaca dari ${koder.sumber}` : "(tidak ada — hanya langkah baca)"}`);
+    if (!cfg.dikonfigurasi) {
+      console.error("\nBerhenti: URL ws.php atau kunci 64-hex belum ada.");
+      return 2;
+    }
+    kunci = kunciDariHex(cfg.kunciHex);
+    console.log("\n— A. Baca (tanpa efek) —");
+
+    await panggil("A1", "Amplop & kunci (search_diagnosis)", METHOD.searchDiagnosis, { keyword: "A09" });
+    const cariPdx = await panggil("A2", "Cari diagnosis iDRG (utama)", METHOD.searchDiagnosisInagrouper, { keyword: "A09" });
+    const cariSdx = await panggil("A3", "Cari diagnosis iDRG (sekunder)", METHOD.searchDiagnosisInagrouper, { keyword: "E86" });
+    const cariPx = await panggil("A4", "Cari prosedur iDRG", METHOD.searchProceduresInagrouper, { keyword: "87.44" });
+    await panggil("A5", "Cari prosedur INA-CBG", METHOD.searchProcedures, { keyword: "87.44" });
+    if (arg["baca-saja"]) return ringkas();
+
+    if (!koder) {
+      console.error("\nLangkah tulis butuh NIK koder: --koder <username> atau env EKLAIM_UJI_KODER_NIK.");
+      return ringkas() || 2;
+    }
+    if (arg.hapus) {
+      console.log("\n— E. Bersihkan klaim uji —");
+      await bersihkan(arg.hapus, arg.rm, koder.nik);
+      return ringkas();
+    }
+
+    const uji = identitasUji(new Date(), arg.ulang);
+    // Tidak ada method tanpa efek yang memeriksa NIK koder: delete_claim/set_claim_data memeriksa SEP LEBIH
+    // DULU (teruji dev 2026-12-04 — SEP fiktif dijawab E2004 walau NIK belum terdaftar). NIK baru terbukti di C2.
+    console.log(`\n— B. Data uji — SEP ${uji.nomor_sep} · RM ${uji.nomor_rm}`);
+    console.log("  NIK koder harus sudah terdaftar di E-Klaim (Setup → Pengguna); bila belum, C2 gagal E2006 dan data uji tertinggal.");
+
+    const pdx = pilihKode(cariPdx.json, true) ?? "A09.9";
+    const sdx = pilihKode(cariSdx.json, false) ?? "E86";
+    const px = pilihKode(cariPx.json, false) ?? "87.44";
+    const masuk = waktuWs(new Date(Date.now() - 26 * 3_600_000));
+    const pulang = waktuWs(new Date(Date.now() - 25 * 3_600_000));
+    const tarif = Object.fromEntries(Object.keys(TarifRsWs.shape).map((k) => [k, 0]));
+    Object.assign(tarif, { konsultasi: 150_000, laboratorium: 85_000, obat: 42_000 });
+    const dataKlaim = {
+      nomor_sep: uji.nomor_sep,
+      nomor_kartu: uji.nomor_kartu,
+      tgl_masuk: masuk,
+      tgl_pulang: pulang,
+      cara_masuk: "gp" as const,
+      jenis_rawat: "2" as const,
+      kelas_rawat: "3" as const,
+      upgrade_class_ind: "0" as const,
+      sistole: 120,
+      diastole: 80,
+      discharge_status: "1" as const,
+      tarif_rs: tarif,
+      nama_dokter: "dr. Uji Kontrak",
+      ...(cfg.kodeTarif ? { kode_tarif: cfg.kodeTarif } : {}),
+      payor_id: "3",
+      payor_cd: "JKN",
+      coder_nik: koder.nik,
+    };
+
+    let dibuat = false;
+    try {
+      console.log("\n— C. Tulis (langkah 1) —");
+      // SEP sudah jadi klaim (E2007 di dev; E2003 di katalog lama) → dipakai ulang, seperti adopsi buatKlaim.
+      const nc = await panggil("C1", "Buat klaim (new_claim)", METHOD.newClaim, {
+        nomor_kartu: uji.nomor_kartu,
+        nomor_sep: uji.nomor_sep,
+        nomor_rm: uji.nomor_rm,
+        nama_pasien: uji.nama_pasien,
+        tgl_lahir: uji.tgl_lahir,
+        gender: uji.gender,
+      }, {}, ["E2003", "E2007"]);
+      if (!nc.h.ok && nc.h.error.kelas !== "duplikat") return ringkas();
+      dibuat = true;
+      const sc = await panggil("C2", "Data klaim (set_claim_data)", METHOD.setClaimData, dataKlaim, { nomor_sep: uji.nomor_sep });
+      if (!sc.h.ok && ["E2005", "E2006"].includes(sc.h.error.kode)) {
+        console.log("  → NIK koder belum terdaftar di E-Klaim dev — koding tetap diuji (tidak memakai NIK); data klaim tidak tersimpan.");
+      }
+      await kodingDanBacaBalik();
+    } finally {
+      if (dibuat && arg.pertahankan) {
+        console.log(`\nKlaim uji DIPERTAHANKAN. Hapus nanti: npm run eklaim:uji-kontrak -- --koder ${arg.koder ?? "<username>"} --hapus ${uji.nomor_sep} --rm ${uji.nomor_rm}`);
+      } else if (dibuat) {
+        console.log("\n— E. Bersihkan —");
+        await bersihkan(uji.nomor_sep, uji.nomor_rm, koder.nik);
+      }
+    }
+    return ringkas();
+
+    async function kodingDanBacaBalik() {
+      const dxNotasi = `${pdx}#${sdx}`;
+      const pxNotasi = `${px}+2`;
+      const metaSep = { nomor_sep: uji.nomor_sep };
+      await panggil("C3", `Koding dx iDRG ${dxNotasi}`, METHOD.idrgDiagnosaSet, { diagnosa: dxNotasi }, metaSep);
+      await panggil("C4", `Koding px iDRG ${pxNotasi}`, METHOD.idrgProcedureSet, { procedure: pxNotasi }, metaSep);
+
+      console.log("\n— D. Baca balik —");
+      const dg = await panggil("D1", "Baca dx iDRG", METHOD.idrgDiagnosaGet, { nomor_sep: uji.nomor_sep });
+      const dxTerima = String(dg.json?.data?.string ?? "");
+      periksa("D1c", "dx tersimpan = dx dikirim", dxTerima === dxNotasi, [`kirim "${dxNotasi}" · terima "${dxTerima}"`]);
+      const pg2 = await panggil("D2", "Baca px iDRG", METHOD.idrgProcedureGet, { nomor_sep: uji.nomor_sep });
+      const pxTerima = String(pg2.json?.data?.string ?? "");
+      periksa("D2c", "px tersimpan = px dikirim", pxTerima === pxNotasi, [`kirim "${pxNotasi}" · terima "${pxTerima}"`]);
+
+      const cd = await panggil("D3", "Baca data klaim (get_claim_data)", METHOD.getClaimData, { nomor_sep: uji.nomor_sep });
+      const terima: Json = cd.json?.response?.data ?? {};
+      // get_claim_data mengembalikan tanggal `dd/mm/yyyy` tanpa jam → bandingkan dalam format itu.
+      const sebagaiTerima = (k: string, v: unknown) => (k.startsWith("tgl_") ? String(v).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$3/$2/$1") : String(v));
+      const beda = (["nomor_sep", "tgl_masuk", "tgl_pulang", "jenis_rawat", "kelas_rawat", "cara_masuk", "discharge_status", "nama_dokter"] as const)
+        .filter((k) => k in terima && String(terima[k]) !== sebagaiTerima(k, dataKlaim[k]))
+        .map((k) => `${k}: kirim "${dataKlaim[k]}" ≠ terima "${terima[k]}"`);
+      const tidakAda = ["tgl_masuk", "jenis_rawat", "kelas_rawat"].filter((k) => !(k in terima)).map((k) => `${k}: tidak ada di respons`);
+      const tarifBeda = terima.tarif_rs && typeof terima.tarif_rs === "object"
+        ? Object.entries(tarif).filter(([k, v]) => k in terima.tarif_rs && Number(terima.tarif_rs[k]) !== v).map(([k, v]) => `tarif_rs.${k}: kirim ${v} ≠ terima ${terima.tarif_rs[k]}`)
+        : ["tarif_rs: tidak ada / bukan objek di respons"];
+      const semua = [...beda, ...tidakAda, ...tarifBeda];
+      periksa("D3c", "data klaim tersimpan = dikirim", semua.length === 0, semua.length ? semua : ["8 isian + 18 tarif_rs sama"]);
+    }
+  } finally {
+    await db?.end();
+  }
+}
+
+process.exitCode = await main().catch((e: unknown) => {
+  console.error(`Galat: ${e instanceof Error ? e.message : String(e)}`);
+  return 2;
+});

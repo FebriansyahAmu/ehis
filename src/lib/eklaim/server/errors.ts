@@ -29,11 +29,12 @@ interface InfoGalat {
  * diterima dengan kelas "lain" dan pesan asli dari server.
  */
 export const KATALOG_GALAT: Readonly<Record<string, InfoGalat>> = {
-  E2003: { kelas: "duplikat", pesan: "Nomor SEP sudah terdaftar sebagai klaim di E-Klaim" },
+  E2003: { kelas: "duplikat", pesan: "Klaim duplikat di E-Klaim" }, // [verifikasi] SEP ganda ternyata E2007
   E2004: { kelas: "data", pesan: "Nomor SEP tidak ditemukan di E-Klaim" },
   E2005: { kelas: "data", pesan: "NIK koder kosong" },
   E2006: { kelas: "data", pesan: "NIK koder tidak terdaftar di E-Klaim — daftarkan NIK di aplikasi E-Klaim (Setup → Pengguna)" },
-  E2007: { kelas: "duplikat", pesan: "Klaim untuk pasien dan tanggal ini sudah ada di E-Klaim" },
+  // Teruji dev 2026-12-04: "Duplikasi nomor SEP" + duplicate[{nama_pasien, nomor_rm, tgl_masuk}].
+  E2007: { kelas: "duplikat", pesan: "Nomor SEP sudah terdaftar sebagai klaim di E-Klaim" },
   E2009: { kelas: "tahap", pesan: "Klaim sudah final di E-Klaim — buka final klaim dulu untuk mengubah" },
   E2011: { kelas: "tahap", pesan: "Klaim tidak bisa diubah pada tahap ini" },
   E2012: { kelas: "data", pesan: "Format tanggal tidak valid" },
@@ -42,6 +43,8 @@ export const KATALOG_GALAT: Readonly<Record<string, InfoGalat>> = {
   E2016: { kelas: "grouping", pesan: "Hasil grouping tidak valid" },
   E2017: { kelas: "grouping", pesan: "Klaim belum di-grouping" },
   E2029: { kelas: "transport", pesan: "E-Klaim gagal tersambung ke pusat data — pengiriman diulang nanti" },
+  // Teruji dev 2026-12-04: parameter wajib tidak ada di tempat yang dibaca E-Klaim (data vs metadata) = bug kontrak EHIS.
+  E2030: { kelas: "lain", pesan: "Parameter wajib tidak terkirim ke E-Klaim — kontrak EHIS perlu diperbaiki" },
   E2031: { kelas: "konfigurasi", pesan: "Kunci enkripsi EHIS tidak cocok dengan E-Klaim" },
   E2032: { kelas: "data", pesan: "Naik kelas lebih dari satu tingkat tidak diperbolehkan" },
   E2033: { kelas: "data", pesan: "Kode penjamin (payor) tidak valid" },
@@ -71,7 +74,7 @@ export type EklaimError =
       duplikat?: unknown[];
     }
   | { jenis: "transport"; kode: "TIMEOUT" | "JARINGAN" | "HTTP" | "CIRCUIT_OPEN"; kelas: "transport"; pesan: string }
-  | { jenis: "konfigurasi"; kode: "SIGNATURE_NOT_MATCH" | "KUNCI" | "URL" | "FORMAT"; kelas: "konfigurasi"; pesan: string }
+  | { jenis: "konfigurasi"; kode: "SIGNATURE_NOT_MATCH" | "KUNCI" | "URL" | "FORMAT" | "MODE"; kelas: "konfigurasi"; pesan: string }
   | {
       /** Respons sah secara kriptografi tetapi bentuknya tidak sesuai kontrak Zod (EKL-R6). */
       jenis: "kontrak";

@@ -10,6 +10,8 @@
 >
 > **Penanda `[verifikasi]`** = rincian yang belum dipastikan dari contoh respons resmi. Wajib dicocokkan dengan
 > instance E-Klaim uji sebelum kode ditulis (lihat [PRD Q-E1](PRD-EKLAIM-INTEGRASI.md#15-pertanyaan-terbuka)).
+> **Penanda `[teruji dev 2026-12-04]`** = sudah dicocokkan dengan instance E-Klaim uji lewat `npm run eklaim:uji-kontrak`
+> ([C-T8](#c-t8--uji-kontrak-terhadap-instance-dev)); respons mentah tersamarkan bisa disimpan ulang dengan `--simpan`.
 
 ---
 
@@ -62,10 +64,16 @@ Respons  : { metadata: { code, message, [error_no] }, response?: {...}, response
              response_inacbg?: {...}, data?: {...}, duplicate?: [...] }
 ```
 
-- `metadata.code = 200` → sukses. Selain itu → galat bisnis dengan `error_no` (`E20xx`).
+- `metadata.code = 200` → sukses. Selain itu → galat bisnis dengan `error_no` (`E20xx`). **[teruji dev 2026-12-04]**
+  `code` dikirim sebagai **angka**; sebagian method menggemakan `metadata.method`.
 - Galat bisnis = jalur normal: dipetakan ke `Result` bertipe, **tidak di-retry** (C-E1).
 - Beberapa method memakai kunci di `metadata` selain `method` (mis. `stage`, `grouper`, `nomor_sep` pada
-  `set_claim_data`, `nomor_rm` pada `update_patient`). Lokasi persis per method mengikuti tabel C-M.
+  `set_claim_data`, `nomor_rm` pada `update_patient`). Lokasi persis per method mengikuti tabel C-M dan
+  dipusatkan di `META_KUNCI` ([methods.ts](../src/lib/eklaim/server/methods.ts)); klien menolak panggilan yang
+  metadata wajibnya kosong **sebelum** menyentuh jaringan (galat `KONTRAK`).
+- **[teruji dev 2026-12-04]** `idrg_diagnosa_set` & `idrg_procedure_set` WAJIB `metadata.nomor_sep` — `nomor_sep`
+  di `data` diabaikan dan E-Klaim menjawab `E2030` "Parameter tidak lengkap, nomor_sep kosong". Varian INA-CBG
+  (`inacbg_*_set`) masih mengikuti manual (`data.nomor_sep`) **[verifikasi langkah 3]**.
 
 ### C-T5 — Notasi kode diagnosa & prosedur
 
@@ -87,6 +95,9 @@ lebih dari sekali. Tabel prosedur klinis saat ini justru unik per kode per kunju
   ([lib/time/rsTime.ts](../src/lib/time/rsTime.ts), env `RS_TIMEZONE`). Dilarang `toISOString().slice(...)`
   atau `getUTC*` (aturan Waktu di [CLAUDE.md](../CLAUDE.md)).
 - Arah balik (respons E-Klaim → EHIS) diparsing dengan `parseClientDateTime`.
+- **[teruji dev 2026-12-04]** `get_claim_data` mengembalikan tanggal `dd/mm/yyyy` **tanpa jam** (`tgl_masuk`,
+  `tgl_pulang`, `tgl_lahir`) — bukan format request. Pembanding/sinkron wajib menormalkan kedua bentuk; jam
+  masuk/pulang tidak bisa dibaca balik dari E-Klaim.
 
 ### C-T7 — Konfigurasi
 
@@ -118,7 +129,45 @@ retry/sirkuit, audit DB — hanya transport-nya diganti ws.php tiruan in-process
 ([mock/wsTiruan.ts](../src/lib/eklaim/server/mock/wsTiruan.ts)) yang meniru aturan & kode galat E-Klaim
 (E2003 duplikat, E2009 final, E2038 hapus, E2066 SITB, dst). Status tiruan disimpan di memori proses
 (hilang saat server dimulai ulang — klaim yang sudah ada di DB dibuat ulang sebagai kerangka saat dipanggil).
+Bentuk respons tiruan mengikuti hasil uji kontrak dev (C-T8): koding iDRG `{string, expanded[]}`, tanggal
+`dd/mm/yyyy`, status tahap di `grouper.response_*`, duplikat `E2007`.
 Beralih ke E-Klaim nyata = ubah `EKLAIM_MODE` + URL + kunci; tidak ada perubahan kode.
+
+**Mode klaim.** Klaim hanya dikenal instance E-Klaim tempat ia dibuat. `eklaim.klaim.mode` (`mock`/`dev`/`prod`,
+CHECK di DB, migrasi `20261204140000_eklaim_klaim_mode`) mencatat mode konektor saat `new_claim`.
+`panggilTeraudit` ([koneksiService.ts](../src/lib/services/eklaim/koneksiService.ts)) menolak setiap panggilan yang
+menyangkut klaim bila mode klaim ≠ mode konektor (galat konfigurasi `MODE`, tanpa jaringan, tetap diaudit).
+Tipe `KonteksPanggil` mewajibkan `klaimMode` setiap kali `klaimId` diisi, jadi guard tidak bisa terlewat.
+Klaim `mock` yang tersisa setelah pindah ke `dev`/`prod` boleh dihapus **di EHIS saja** pada tahap apa pun (alasan
+diberi akhiran "[klaim tiruan — dihapus di EHIS saja]"), lalu dibuat ulang di instance nyata.
+
+### C-T8 — Uji kontrak terhadap instance dev
+
+[scripts/eklaim-uji-kontrak.mts](../scripts/eklaim-uji-kontrak.mts) menjalankan konektor ASLI proyek (resolver
+`@/` → `src/` lewat `module.registerHooks`, env lewat `@next/env` seperti aplikasi, konfigurasi = env + baris
+`eklaim.konfigurasi` lewat `gabungKoneksi` yang sama dengan app) terhadap `ws.php` instance uji:
+
+```text
+npm run eklaim:uji-kontrak -- --baca-saja                      # fase A: cari kode (tanpa tulis)
+npm run eklaim:uji-kontrak -- --koder <username> [--simpan <folder>] [--pertahankan]
+npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomor_rm>]   # bersihkan sisa uji
+```
+
+| Fase | Isi |
+|---|---|
+| A | `search_diagnosis`, `search_diagnosis_inagrouper`, `search_procedures_inagrouper`, `search_procedures` |
+| C | `new_claim` (identitas sintetis: SEP `9999R999…`, RM `UJIyymmddhhmmss`) → `set_claim_data` (RJ, 3 kategori `tarif_rs`) → `idrg_diagnosa_set` / `idrg_procedure_set` |
+| D | baca balik (`idrg_*_get`, `get_claim_data`) dan bandingkan nilai per isian |
+| E | `delete_claim` + `delete_patient` (selalu, di `finally`; gagal → perintah `--hapus` dicetak) |
+
+Setiap langkah dicek dua kali: (1) skema Zod `KONTRAK`, (2) **kunci respons di luar skema** (walker `_zod.def`,
+karena `.passthrough()` menerima kunci asing tanpa suara). Pengaman: menolak mode `prod`; NIK koder dibaca dari
+`master.pegawai` (atau env `EKLAIM_UJI_KODER_NIK`) dan tidak pernah dicetak; berkas `--simpan` disamarkan (NIK,
+kartu, nama). Kode keluar: 0 lulus · 1 ada kegagalan · 2 konfigurasi.
+
+Hasil 2026-12-04: mode `mock` 17/17; instance dev 13/17. Empat langkah yang gagal semuanya `E2006`, karena NIK koder
+belum didaftarkan di E-Klaim dev (Setup → Pengguna). Temuan yang mengubah kode ada di penanda
+`[teruji dev 2026-12-04]` (C-T4, C-T6, C-M01, C-M05–08, C-M24, C-M28–31, C-E1).
 
 ---
 
@@ -126,14 +175,14 @@ Beralih ke E-Klaim nyata = ubah `EKLAIM_MODE` + URL + kunci; tidak ada perubahan
 
 Kolom **Pemicu EHIS** = aksi pengguna/sistem yang memanggil method. Kolom **Prasyarat** = tahap klaim minimum
 (lihat [C-SM](#7-mesin-status-klaim-c-sm)). Nama method dipusatkan di satu konstanta karena changelog manual
-menulis ejaan berbeda (`idrg_diagnose_set` vs halaman method `idrg_diagnosa_set`) — **[verifikasi]** ejaan kabel
-pada instance uji.
+menulis ejaan berbeda (`idrg_diagnose_set` vs halaman method `idrg_diagnosa_set`) — **[teruji dev 2026-12-04]**
+ejaan kabel = `idrg_diagnosa_set`/`idrg_diagnosa_get`/`idrg_procedure_set`/`idrg_procedure_get`.
 
 ### 2.1 Pasien & klaim dasar
 
 | ID | Method | Fungsi | Request utama | Respons utama | Pemicu EHIS | Prasyarat |
 |---|---|---|---|---|---|---|
-| C-M01 | `new_claim` | Buat klaim + daftarkan pasien bila belum ada | `nomor_kartu, nomor_sep, nomor_rm, nama_pasien, tgl_lahir, gender (1=L, 2=P)` | `patient_id, admission_id, hospital_admission_id`. Duplikat SEP → `E2003/E2007` + daftar `duplicate[]` | "Buat klaim" dari worklist | SEP terbit; kunjungan selesai |
+| C-M01 | `new_claim` | Buat klaim + daftarkan pasien bila belum ada | `nomor_kartu, nomor_sep, nomor_rm, nama_pasien, tgl_lahir, gender (1=L, 2=P)` | `patient_id, admission_id, hospital_admission_id`. Duplikat SEP → **[teruji dev 2026-12-04]** `E2007` "Duplikasi nomor SEP" + `duplicate[{nama_pasien, nomor_rm, tgl_masuk}]` **tanpa id** — adopsi membaca id dari `get_claim_data` dan ditolak (409) bila `nomor_rm` berbeda dari pasien EHIS. `E2003` tetap dikenali (manual) | "Buat klaim" dari worklist | SEP terbit; kunjungan selesai |
 | C-M02 | `update_patient` | Perbarui identitas pasien | `metadata.nomor_rm` + data identitas | ok | Data pasien berubah setelah klaim dibuat | Klaim ada |
 | C-M03 | `delete_patient` | Hapus pasien | `nomor_rm, coder_nik` | ok | Admin, jarang | Tanpa klaim aktif |
 | C-M04 | `set_claim_data` | Isi/ubah data klaim. **Inkremental**: field yang tidak dikirim tidak berubah | `metadata.nomor_sep` + ±60 field (C-D02). `coder_nik` & `payor_id` wajib | ok | Otomatis sesudah C-M01; ulang saat data sumber berubah | Klaim belum final |
@@ -142,10 +191,10 @@ pada instance uji.
 
 | ID | Method | Fungsi | Request | Respons | Pemicu | Prasyarat |
 |---|---|---|---|---|---|---|
-| C-M05 | `idrg_diagnosa_set` | Simpan diagnosa iDRG (ICD-10-IM) | `nomor_sep, diagnosa` (notasi C-T5) | ok + validitas per kode **[verifikasi]** | Koder simpan koding | iDRG belum final |
-| C-M06 | `idrg_diagnosa_get` | Baca diagnosa iDRG | `nomor_sep` | daftar kode | Tarik ulang/sinkron | Klaim ada |
-| C-M07 | `idrg_procedure_set` | Simpan prosedur iDRG (ICD-9-CM-IM) | `nomor_sep, procedure` | ok | Koder simpan koding | iDRG belum final |
-| C-M08 | `idrg_procedure_get` | Baca prosedur iDRG | `nomor_sep` | daftar kode | Sinkron | Klaim ada |
+| C-M05 | `idrg_diagnosa_set` | Simpan diagnosa iDRG (ICD-10-IM) | **`metadata.nomor_sep`** + `data.diagnosa` (notasi C-T5) **[teruji dev 2026-12-04]** | `data:{string, expanded[]}` (lihat C-M06) — validitas per kode di `expanded[].validcode` + `metadata` per baris | Koder simpan koding | iDRG belum final |
+| C-M06 | `idrg_diagnosa_get` | Baca diagnosa iDRG | `nomor_sep` | **[teruji dev 2026-12-04]** `data:{string:"A09.0#E86", expanded:[{code, display, no, validcode, multiplicity?, metadata{code,message}}]}` — `string` = notasi C-T5 apa adanya | Tarik ulang/sinkron | Klaim ada |
+| C-M07 | `idrg_procedure_set` | Simpan prosedur iDRG (ICD-9-CM-IM) | **`metadata.nomor_sep`** + `data.procedure` **[teruji dev 2026-12-04]** | idem C-M06 | Koder simpan koding | iDRG belum final |
+| C-M08 | `idrg_procedure_get` | Baca prosedur iDRG | `nomor_sep` | idem C-M06; `+N` disimpan apa adanya (`87.44+2`), `expanded[].multiplicity` = N **[teruji dev 2026-12-04]** | Sinkron | Klaim ada |
 | C-M09 | `grouper` stage 1, `grouper=idrg` | Grouping iDRG | `metadata{method:"grouper", stage:"1", grouper:"idrg"}`, `data{nomor_sep}` | `response_idrg`: `mdc_number, mdc_description, drg_code, drg_description, cost_weight, sub_acute_weight, chronic_weight, nbr, total_cost_weight, total_tarif, topup[], topup_options[], status_cd, script_version, logic_version` | Tombol "Grouping" | Diagnosa utama ada |
 | C-M10 | `grouper` stage 2, `grouper=idrg` | Pilih top-up iDRG | `data{nomor_sep, topup_codes}` — kode dari `topup_options`, gabung `#`; `#` saja = tolak semua | idem C-M09 | Hanya bila stage 1 memuat `topup_options` | Stage 1 sukses |
 | C-M11 | `idrg_grouper_final` | Kunci hasil iDRG | `nomor_sep` | ok | Koder "Final iDRG" | Hasil valid (MDC/DRG tidak diawali `36`) |
@@ -174,7 +223,7 @@ katalog 34 judul. **[verifikasi]** keberadaannya; bila ada, dipakai untuk sinkro
 | C-M21 | `reedit_claim` | Buka final klaim | `nomor_sep` | ok. `E2039` bila sudah terkirim | Revisi sebelum kirim | Klaim final, belum terkirim |
 | C-M22 | `send_claim` | Kirim kolektif per rentang | `start_dt, stop_dt, jenis_rawat (1 RI, 2 RJ, 3 semua), date_type (1 tgl pulang, 2 tgl grouping)` | daftar per SEP dengan status kirim ke pusat data Kemenkes & BPJS **[verifikasi nama field `kemkes_dc_status`/`bpjs_dc_status`]** | Kirim massal bulanan | Klaim final |
 | C-M23 | `send_claim_individual` | Kirim 1 klaim | `nomor_sep` | idem per SEP; `E2029` = E-Klaim gagal tersambung ke pusat data (info curl disertakan) | Kirim harian per klaim (disarankan) | Klaim final |
-| C-M24 | `get_claim_data` | Baca seluruh data klaim | `nomor_sep` | Data lengkap + hasil grouper + status final/kirim. Sejak 20260112 juga `alteplase`, `kantong_darah`, `apgar`, `persalinan` | Sinkron dua arah (EKL-FR-H1) | Klaim ada |
+| C-M24 | `get_claim_data` | Baca seluruh data klaim | `nomor_sep` | Data lengkap + hasil grouper + status final/kirim. Sejak 20260112 juga `alteplase`, `kantong_darah`, `apgar`, `persalinan`. **[teruji dev 2026-12-04]** tanggal `dd/mm/yyyy` (C-T6) · `jenis_rawat`/`kelas_rawat`/`gender`/`discharge_status` berupa angka · `diagnosa_inagrouper`/`procedure_inagrouper` = kode iDRG, `diagnosa`/`procedure` = kode INA-CBG · `tarif_rs` = objek per kategori · **status tahap di `grouper.response_idrg.status_cd` / `grouper.response_inacbg.status_cd`** (tidak ada `idrg_status_cd` di tingkat atas) · sebelum grouping `grouper = {response_idrg:{total_cost_weight, total_tarif, status_cd:"normal"}, response_inacbg:null, tarif_alt:null}` | Sinkron dua arah (EKL-FR-H1) | Klaim ada |
 | C-M25 | `get_claim_status` | Status klaim di BPJS | `nomor_sep` | Status verifikasi BPJS **[verifikasi struktur]** | Refresh status/monitoring | Klaim terkirim; **cons-id BPJS harus diisi di setup E-Klaim** |
 | C-M26 | `delete_claim` | Hapus klaim | `nomor_sep, coder_nik` | ok. `E2038` bila sudah diproses | Batalkan klaim salah buat | Belum final/terkirim |
 | C-M27 | `claim_print` | Cetak klaim | `nomor_sep` | PDF base64 | Unduh/cetak, berkas klaim | Klaim final |
@@ -183,9 +232,9 @@ katalog 34 judul. **[verifikasi]** keberadaannya; bila ada, dipakai untuk sinkro
 
 | ID | Method | Fungsi | Request | Respons | Pemicu |
 |---|---|---|---|---|---|
-| C-M28 | `search_diagnosis_inagrouper` | Cari ICD-10-IM (iDRG) | `keyword` | daftar kode + deskripsi + atribut validitas **[verifikasi]** | Picker koding iDRG (cache, C-A19) |
-| C-M29 | `search_procedures_inagrouper` | Cari ICD-9-CM-IM | `keyword` | idem | Picker prosedur iDRG |
-| C-M30 | `search_diagnosis` | Cari ICD-10 INA-CBG | `keyword` | daftar `[nama, kode]` **[verifikasi]** | Picker koding INA-CBG |
+| C-M28 | `search_diagnosis_inagrouper` | Cari ICD-10-IM (iDRG) | `keyword` | **[teruji dev 2026-12-04]** baris objek `{description, code, validcode, accpdx, code_asterisk, asterisk, im}` | Picker koding iDRG (cache, C-A19) |
+| C-M29 | `search_procedures_inagrouper` | Cari ICD-9-CM-IM | `keyword` | idem C-M28 **[teruji dev 2026-12-04]** | Picker prosedur iDRG |
+| C-M30 | `search_diagnosis` | Cari ICD-10 INA-CBG | `keyword` | **[teruji dev 2026-12-04]** baris tuple `[deskripsi, kode]` | Picker koding INA-CBG |
 | C-M31 | `search_procedures` | Cari ICD-9-CM INA-CBG | `keyword` | idem | Picker prosedur INA-CBG |
 | C-M32 | `generate_claim_number` | Nomor klaim non-SEP (COVID-19, KIPI, bayi baru lahir, co-insidense) | `payor_id` | nomor klaim | **Di luar lingkup tahap awal** |
 | C-M33 | `sitb_validate` | Validasi No. Register SITB | `nomor_sep, nomor_register_sitb` **[verifikasi nama field]** | status valid/tidak | Klaim ber-diagnosa TB A15–A19 |
@@ -349,15 +398,20 @@ Tabel lengkap `E2001`–`E2066` + `E2099` dimuat dari manual sebagai konstanta. 
 |---|---|---|
 | **Konfigurasi** | Tandai konektor bermasalah, beri tahu admin, hentikan antrean. Tidak retry | `E2031` kunci tidak cocok · `SIGNATURE_NOT_MATCH` · `E2014` kode tarif tidak valid |
 | **Transport** | Retry terbatas dengan jeda (≤2x), lalu antrean | Timeout/koneksi ke server E-Klaim · `E2029` E-Klaim gagal tersambung ke pusat data (pengiriman diulang nanti) |
-| **Duplikat** | Tawarkan **adopsi** klaim yang ada (`get_claim_data`) bila milik kunjungan yang sama; bila beda → blokir + tampilkan `duplicate[]` | `E2003` · `E2007` |
+| **Duplikat** | **Adopsi** klaim yang ada: id dibaca dari `get_claim_data` (`duplicate[]` tidak memuat id); bila `nomor_rm` beda dari pasien EHIS → blokir 409 | `E2007` "Duplikasi nomor SEP" **[teruji dev 2026-12-04]** · `E2003` (manual) |
 | **Data — perbaiki isian** | Kembalikan ke isian penyebab dengan pesan Bahasa Indonesia | `E2004` SEP tidak ditemukan · `E2005` NIK koder kosong · `E2006` NIK koder tidak terdaftar di E-Klaim · `E2012` tanggal tidak valid · `E2013` LOS ICU > LOS · `E2032` naik kelas > 1 tingkat · `E2033`/`E2051` payor tidak valid · `E2062` LOS naik kelas > LOS · `E2064` pembayar naik kelas kosong · `E2065` kelas 3 tidak boleh naik kelas |
 | **Status/tahap** | Sinkron dulu (`get_claim_data`), lalu tampilkan tahap sebenarnya | `E2009` klaim sudah final · `E2011` klaim tidak bisa diubah · `E2038` tidak bisa dihapus, sudah diproses · `E2039` tidak bisa re-edit, sudah terkirim |
 | **Grouping** | Tampilkan hasil + penjelasan; blokir final | `E2016` CBG tidak valid · `E2017` belum di-grouping · `E2063` final gagal, hasil grouper tidak valid · MDC/DRG `36…` (C-E2) · CBG `X…` |
 | **Kepatuhan program** | Arahkan ke validasi SITB | `E2066` TB tanpa validasi SITB |
 | **Koding INA-CBG** | Tandai kode IM yang harus diganti | `E2101` "IM tidak berlaku" (sesudah import) |
-| **Lain** | Catat, tampilkan pesan asli | `E2099` |
+| **Lain** | Catat, tampilkan pesan asli | `E2099` · `E2030` parameter wajib tidak terkirim (= bug kontrak EHIS, bukan isian pengguna) **[teruji dev 2026-12-04]** |
 
 Setiap galat dicatat di audit (C-S07) dengan `error_no`, tanpa isi payload.
+
+**[teruji dev 2026-12-04]** E-Klaim memeriksa keberadaan SEP **sebelum** NIK koder (`delete_claim` SEP fiktif →
+`E2004`, bukan `E2006`), jadi tidak bisa dipakai sebagai pra-cek NIK. `set_claim_data` yang gagal `E2006` tetap
+menyimpan sebagian isian (mis. `tgl_masuk`/`tgl_pulang`) — jangan menganggap galat = tidak ada perubahan; tarik ulang
+dengan `get_claim_data` sebelum mencoba lagi.
 
 ### C-E2 — Kode ungroupable iDRG & pra-cek lokal
 
@@ -433,6 +487,7 @@ Setiap aksi tulis memakai `expectedVersion` (optimistic concurrency) dan kunci p
 | Service | `src/lib/services/eklaim/` — klaimService (C-A01–04, C-A18) · klaimSinkronService (C-A05, C-A13, C-A15, C-A16) · koneksiService (C-A21/22 + panggilan teraudit) · episodeService (C-D08) · isianKlaim (C-D02/04/05/06) · tarifRs (C-D03) · kesiapan · kunciSep | ✅ |
 | Route BFF | C-A01–05, C-A13, C-A15 (+manual), C-A16, C-A18, C-A21, C-A22 | ✅ |
 | Ruang kerja langkah 1 (branch `feat/eklaim-be-ruang-kerja`) | **C-A06** `kodingService.simpanKodingIdrg` — validasi tiap kode ke referensi iDRG (kode tak dikenal → 422 `kodeTakDikenal`), cek versi + tahap (Draft/IdrgGrouped) di dalam kunci SEP, kirim `idrg_diagnosa_set`/`idrg_procedure_set` hanya untuk jenis yang berubah (notasi C-T5, daftar kosong = `#`), lalu cerminkan ke `eklaim.koding` (`klaimDal.gantiKoding`, `grupSetting` untuk kode prosedur kembar, `imTidakBerlaku` dari referensi); koding berubah → tahap Draft (hasil grouping gugur, `ringkasGrouping` menyembunyikan run basi). Diagnosa berhasil tapi prosedur gagal → diagnosa dicerminkan tanpa menaikkan versi, Simpan ulang aman. **C-A19** `referensiService.cariKode` — cache 24 jam in-process (maks 1.500 kata cari / 20.000 kode, permintaan sama digabung), baris `validcode=0` dibuang, `im=1` → `berlakuInacbg=false`, urut kode persis → awalan → kata deskripsi, maks 30. FE: tab iDRG bisa mengubah & menyimpan koding di sumber server; padanan IM saran RME dicari lewat C-A19 (`usePadananIm`); grouping/final iDRG terkunci dengan catatan | ✅ |
+| Uji kontrak dev (branch `feat/eklaim-uji-kontrak-dev`, 2026-12-04) | `npm run eklaim:uji-kontrak` (C-T8). Perbaikan dari hasilnya: `idrg_*_set` mengirim `nomor_sep` di metadata (sebelumnya E2030 → koding gagal di instance nyata) · `KodeIdrgRespons` `{string, expanded[]}` · `DataKlaimWs` mengikuti bentuk nyata (grouper `response_inacbg` null sebelum grouping — dulu membuat "Tarik" gagal validasi) · `tahapEklaim` membaca status dari `grouper.response_*` (IdrgFinal/InacbgFinal tak pernah terdeteksi) · adopsi duplikat `E2007` membaca id dari `get_claim_data` + tolak bila No. RM beda · klien menolak `META_KUNCI` kosong sebelum jaringan · **mode klaim** (C-T7) · ws.php tiruan disamakan dengan bentuk nyata | ✅ |
 | Belum | C-A07/C-A08 grouping + final/re-edit iDRG (langkah 2) · C-A09–C-A11 INA-CBG (langkah 3) · C-A12 final klaim (langkah 4) · C-A14 kolektif + antrean · C-A17 cetak · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
 
 Klien browser [api/eklaim/klaim.ts](../src/lib/api/eklaim/klaim.ts) memanggil BFF untuk semua fungsi Board, koding iDRG,
@@ -449,7 +504,7 @@ untuk header, append-only untuk riwayat.
 
 | ID | Tabel | Isi pokok | Catatan |
 |---|---|---|---|
-| C-S01 | `klaim` | `id`, `noSep` (unik), `kunjunganUtamaId`, `patientId`, `payorId`, `jenisRawat`, `tahap` (C-SM), `statusBpjs`, `statusBayar`, `eklaimPatientId`, `eklaimAdmissionId`, `hospitalAdmissionId`, `idrgFinalAt`, `inacbgFinalAt`, `finalAt`, `finalBy`, `terkirimKemkesAt`, `terkirimBpjsAt`, `dataHash`, `basi` (bool + alasan), `lastPulledAt`, `version` | 1 baris per SEP. `basi=true` bila sumber EHIS berubah setelah data dikirim |
+| C-S01 | `klaim` | `id`, `noSep` (unik), `kunjunganUtamaId`, `patientId`, `payorId`, `jenisRawat`, `tahap` (C-SM), `statusBpjs`, `statusBayar`, `eklaimPatientId`, `eklaimAdmissionId`, `hospitalAdmissionId`, `idrgFinalAt`, `inacbgFinalAt`, `finalAt`, `finalBy`, `terkirimKemkesAt`, `terkirimBpjsAt`, `dataHash`, `basi` (bool + alasan), `lastPulledAt`, `mode` (`mock`/`dev`/`prod`, migrasi `20261204140000`), `version` | 1 baris per SEP. `basi=true` bila sumber EHIS berubah setelah data dikirim. `mode` = instance E-Klaim tempat klaim dibuat; panggilan ditolak bila beda dengan mode konektor (C-T7) |
 | C-S02 | `klaim_kunjungan` | `klaimId`, `kunjunganId`, `peran` (`utama`/`pra_admisi`) | Episode IGD→RI (C-D08). Unik `kunjunganId` aktif |
 | C-S03 | `koding` | `klaimId`, `sistem` (`idrg`/`inacbg`), `jenis` (`dx`/`px`), `urutan`, `kode`, `deskripsi` (snapshot), `jumlah`, `grupSetting`, `sumberTabel`+`sumberId`, `imTidakBerlaku`, `authorPegawaiId`, timestamps, `deletedAt` | Kode sama boleh berulang (setting berbeda) |
 | C-S04 | `grouping_run` | `klaimId`, `sistem`, `stage`, `pilihan` (topup/special CMG), `kodeHasil` (DRG/CBG), `mdc`, `costWeight`, `tarif` (Int Rp), `statusCd`, `respons` JSONB (tanpa PII), `logicVersion`, `scriptVersion`, `oleh`, `at` | Append-only. Sumber angka analitik iDRG vs INA-CBG |

@@ -17,6 +17,7 @@ import "server-only";
  */
 
 import { AmplopRespons, KONTRAK, type DataMethod, type MethodKontrak, type ResponsMethod } from "./kontrak";
+import { META_KUNCI } from "./methods";
 import { ambilBlok, dekripsi, enkripsi, EklaimCryptoError, kunciDariHex } from "./crypto";
 import { bolehRetry, galatBisnis, type EklaimError } from "./errors";
 import { catatGagalTransport, catatSukses, sirkuitMengizinkan } from "./circuit";
@@ -119,6 +120,10 @@ export async function panggilEklaim<M extends MethodKontrak>(
   const req = KONTRAK[method].data.safeParse(data);
   if (!req.success) {
     return { ok: false, error: { jenis: "kontrak", kode: "KONTRAK", kelas: "lain", pesan: `Data ${method} tidak lolos kontrak — ${ringkasIsu(req.error.issues)}` }, ...selesai(0) };
+  }
+  const metaKurang = (META_KUNCI[method] ?? []).filter((k) => !meta[k]?.trim());
+  if (metaKurang.length) {
+    return { ok: false, error: { jenis: "kontrak", kode: "KONTRAK", kelas: "lain", pesan: `Metadata ${method} wajib berisi ${metaKurang.join(", ")}` }, ...selesai(0) };
   }
 
   let kunci: Buffer;

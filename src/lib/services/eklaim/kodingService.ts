@@ -27,7 +27,7 @@ import type { SimpanKodingInputParsed } from "@/lib/schemas/eklaim/klaimInput";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { indeksTahap, tahapDari } from "./klaimMapper";
 import { detailDto, muatKlaim } from "./klaimService";
-import { galatDto, galatKeAppError, panggilTeraudit, type KonteksPanggil } from "./koneksiService";
+import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { resolveKode } from "./referensiService";
 
@@ -126,7 +126,7 @@ export async function simpanKodingIdrg(id: string, input: SimpanKodingInputParse
         };
       });
 
-    const pc: KonteksPanggil = { actor, actorNama, klaimId: k.id, noSep: k.noSep };
+    const pc: KonteksPanggil = { actor, actorNama, klaimId: k.id, noSep: k.noSep, klaimMode: modeKlaim(k.mode) };
     const ubahDx = berubah("dx");
     const ubahPx = berubah("px");
 
@@ -143,14 +143,14 @@ export async function simpanKodingIdrg(id: string, input: SimpanKodingInputParse
 
     // E-Klaim dulu, di luar transaksi DB (EKL-R4). Diagnosa → prosedur (urutan manual E-Klaim).
     if (ubahDx) {
-      const h = await panggilTeraudit(pc, METHOD.idrgDiagnosaSet, { nomor_sep: k.noSep, diagnosa: notasi(kode.dx, "dx") });
+      const h = await panggilTeraudit(pc, METHOD.idrgDiagnosaSet, { diagnosa: notasi(kode.dx, "dx") }, { nomor_sep: k.noSep });
       if (!h.ok) {
         await klaimDal.updateSistem(k.id, { galat: galatDto(h.error, METHOD.idrgDiagnosaSet) });
         throw galatKeAppError(h.error, METHOD.idrgDiagnosaSet);
       }
     }
     if (ubahPx) {
-      const h = await panggilTeraudit(pc, METHOD.idrgProcedureSet, { nomor_sep: k.noSep, procedure: notasi(kode.px, "px") });
+      const h = await panggilTeraudit(pc, METHOD.idrgProcedureSet, { procedure: notasi(kode.px, "px") }, { nomor_sep: k.noSep });
       if (!h.ok) {
         // Diagnosa sudah tersimpan di E-Klaim (bila berubah) — DB harus mengikuti sebelum galat dilempar.
         if (!ubahDx) {

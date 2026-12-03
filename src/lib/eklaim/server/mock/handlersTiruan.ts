@@ -35,6 +35,36 @@ const galat = (errorNo: string, message: string, tambahan: Jawaban = {}): Jawaba
 
 const teks = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 
+/** `YYYY-MM-DD …` → `dd/mm/yyyy` — format tanggal `get_claim_data` E-Klaim (teruji dev 2026-12-04). */
+const tglTampil = (v: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(teks(v));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+};
+const angkaAtauNull = (v: unknown) => (teks(v) === "" ? null : Number(teks(v)));
+
+/**
+ * `data` koding iDRG seperti E-Klaim dev: notasi tersimpan + rincian per kode (teruji 2026-12-04). Tiruan
+ * menyimpan daftar terurai, jadi kode beruntun digabung lagi jadi `kode+n` (`86.22+2` vs `86.22#86.22` tak dibedakan).
+ */
+function dataKode(daftar: string[]): Jawaban {
+  const grup: { code: string; n: number }[] = [];
+  for (const code of daftar) {
+    const akhir = grup.at(-1);
+    if (akhir?.code === code) akhir.n += 1;
+    else grup.push({ code, n: 1 });
+  }
+  return {
+    string: grup.map((g) => (g.n > 1 ? `${g.code}+${g.n}` : g.code)).join("#"),
+    expanded: grup.map((g, i) => ({
+      code: g.code,
+      no: String(i + 1),
+      validcode: "1",
+      ...(g.n > 1 ? { multiplicity: g.n } : {}),
+      metadata: { code: "200", message: "Ok" },
+    })),
+  };
+}
+
 // ── Turunan isian ───────────────────────────────────────────
 
 const jenisRawatDari = (k: KlaimTiruan): JenisRawat => (k.data.jenis_rawat === "1" ? "RI" : "RJ");
@@ -136,8 +166,9 @@ function newClaim(d: Data): Jawaban {
     gender: (teks(d.gender) === "2" ? "2" : "1") as "1" | "2",
   };
   if (ada && !ada.dibuatKerangka) {
-    return galat("E2003", "Duplikasi nomor SEP", {
-      duplicate: [{ nomor_sep: ada.nomorSep, patient_id: ada.patientId, admission_id: ada.admissionId, hospital_admission_id: ada.hospitalAdmissionId }],
+    // Bentuk E-Klaim dev (teruji 2026-12-04): E2007, daftar duplikat TANPA id klaim.
+    return galat("E2007", "Duplikasi nomor SEP", {
+      duplicate: [{ nama_pasien: ada.namaPasien, nomor_rm: ada.nomorRm, tgl_masuk: teks(ada.data.tgl_masuk) }],
     });
   }
   const k = ada ? Object.assign(ada, identitas, { dibuatKerangka: false }) : klaimBaru(identitas);
@@ -163,8 +194,10 @@ function setClaimData(d: Data): Jawaban {
   return ok();
 }
 
-function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px"): Jawaban {
-  const k = klaimAtauKerangka(teks(d.nomor_sep));
+/** `nomorSep` = dari metadata untuk iDRG (teruji dev 2026-12-04), dari data untuk INA-CBG (verifikasi langkah 3). */
+function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px", nomorSep: unknown): Jawaban {
+  if (!teks(nomorSep)) return galat("E2030", "Parameter tidak lengkap, nomor_sep kosong");
+  const k = klaimAtauKerangka(teks(nomorSep));
   if (k.klaimStatus === "final") return galat("E2009", "Klaim sudah final");
   const notasi = teks(jenis === "dx" ? d.diagnosa : d.procedure);
   if (sistem === "idrg") {
@@ -172,7 +205,7 @@ function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px"): Jawaba
     if (jenis === "dx") k.idrgDx = terapkanNotasi(k.idrgDx, notasi);
     else k.idrgPx = terapkanNotasi(k.idrgPx, notasi);
     k.idrg = null;
-    return ok();
+    return ok({ data: dataKode(jenis === "dx" ? k.idrgDx : k.idrgPx) });
   }
   if (!k.inacbgDiimpor) return galat("E2011", "Koding iDRG belum diimpor ke INA-CBG");
   if (k.inacbgStatus === "final") return galat("E2011", "INA-CBG sudah final");
@@ -188,7 +221,7 @@ function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px"): Jawaba
 function getKode(d: Data, jenis: "dx" | "px"): Jawaban {
   const k = klaimAtauKerangka(teks(d.nomor_sep));
   const daftar = jenis === "dx" ? k.idrgDx : k.idrgPx;
-  return ok({ response: { data: daftar.map((code, i) => ({ no: i + 1, code })) } });
+  return ok({ data: dataKode(daftar) });
 }
 
 function grouper(d: Data, m: Meta): Jawaban {
@@ -340,19 +373,28 @@ function getClaimData(d: Data): Jawaban {
         patient_id: k.patientId,
         admission_id: k.admissionId,
         hospital_admission_id: k.hospitalAdmissionId,
-        tgl_masuk: teks(k.data.tgl_masuk) || null,
-        tgl_pulang: teks(k.data.tgl_pulang) || null,
-        jenis_rawat: teks(k.data.jenis_rawat) || null,
-        kelas_rawat: teks(k.data.kelas_rawat) || null,
+        tgl_masuk: tglTampil(k.data.tgl_masuk),
+        tgl_pulang: tglTampil(k.data.tgl_pulang),
+        jenis_rawat: angkaAtauNull(k.data.jenis_rawat),
+        kelas_rawat: angkaAtauNull(k.data.kelas_rawat),
+        cara_masuk: teks(k.data.cara_masuk) || null,
+        discharge_status: angkaAtauNull(k.data.discharge_status),
+        nama_dokter: teks(k.data.nama_dokter),
+        kode_tarif: teks(k.data.kode_tarif),
+        tarif_rs: k.data.tarif_rs ?? null,
+        diagnosa_inagrouper: dataKode(k.idrgDx).string,
+        procedure_inagrouper: dataKode(k.idrgPx).string,
+        diagnosa: k.inacbgDx.join("#"),
+        procedure: k.inacbgPx.join("#"),
         klaim_status_cd: k.klaimStatus,
-        idrg_status_cd: k.idrgStatus,
-        inacbg_status_cd: k.inacbgStatus,
         kemenkes_dc_status_cd: k.kemkesTerkirim ? "sent" : "unsent",
         bpjs_dc_status_cd: k.bpjsTerkirim ? "sent" : "unsent",
         coder_nm: k.coderNik ? "Koder (tiruan)" : null,
+        // Status iDRG/INA-CBG hanya di sini (bukan tingkat atas); sebelum grouping response_inacbg = null.
         grouper: {
-          ...(k.idrg ? { response_idrg: responsIdrg(k.idrg, k.idrgStatus) } : {}),
-          ...(k.inacbg ? { response_inacbg: responsInacbg(k.inacbg, k, k.inacbgStatus) } : {}),
+          response_idrg: k.idrg ? responsIdrg(k.idrg, k.idrgStatus) : { total_cost_weight: "0", total_tarif: "0", status_cd: k.idrgStatus },
+          response_inacbg: k.inacbg ? responsInacbg(k.inacbg, k, k.inacbgStatus) : null,
+          tarif_alt: null,
         },
       },
     },
@@ -456,9 +498,9 @@ export function layaniTiruan(method: string, data: Data, meta: Meta): Jawaban {
     case METHOD.setClaimData:
       return setClaimData(data);
     case METHOD.idrgDiagnosaSet:
-      return setKode(data, "idrg", "dx");
+      return setKode(data, "idrg", "dx", meta.nomor_sep);
     case METHOD.idrgProcedureSet:
-      return setKode(data, "idrg", "px");
+      return setKode(data, "idrg", "px", meta.nomor_sep);
     case METHOD.idrgDiagnosaGet:
       return getKode(data, "dx");
     case METHOD.idrgProcedureGet:
@@ -472,9 +514,9 @@ export function layaniTiruan(method: string, data: Data, meta: Meta): Jawaban {
     case METHOD.idrgToInacbgImport:
       return importInacbg(data);
     case METHOD.inacbgDiagnosaSet:
-      return setKode(data, "inacbg", "dx");
+      return setKode(data, "inacbg", "dx", data.nomor_sep);
     case METHOD.inacbgProcedureSet:
-      return setKode(data, "inacbg", "px");
+      return setKode(data, "inacbg", "px", data.nomor_sep);
     case METHOD.inacbgGrouperFinal:
       return inacbgFinal(data);
     case METHOD.inacbgGrouperReedit:

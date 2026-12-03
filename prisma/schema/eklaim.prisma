@@ -24,6 +24,9 @@ model Klaim {
   payorCd    String @default("JKN") @map("payor_cd")
   jenisRawat String @map("jenis_rawat")              // RI | RJ
   kelasHak   String @map("kelas_hak")                // "1" | "2" | "3"
+  // Mode konektor saat klaim dibuat (mock | dev | prod; CHECK di SQL). Klaim hanya dikenal instance E-Klaim
+  // tempat ia dibuat → Service menolak memproses klaim yang modenya ≠ mode konektor sekarang.
+  mode       String
 
   // Pipeline E-Klaim (C-SM): Draft → IdrgGrouped → IdrgFinal → InacbgKoding → InacbgGrouped →
   // InacbgFinal → Final → Terkirim. Divalidasi Zod/Service (TEXT pass-through).

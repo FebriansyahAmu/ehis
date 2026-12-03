@@ -73,6 +73,12 @@ Signature dibandingkan dengan waktu konstan. Respons di-parse Zod per method; be
   E-Klaim produksi menciptakan klaim nyata.
 - `?mode=debug` dan `enable_debug=1` **dilarang** di produksi (payload terkirim tanpa enkripsi).
 - Instance uji boleh di laptop pengembang (`http://localhost/E-Klaim/ws.php`, tersambung 2026-12-04) atau di mesin/VM lain.
+- **Klaim terikat ke instance tempat ia dibuat** (`eklaim.klaim.mode`). Panggilan untuk klaim yang mode-nya beda dari
+  mode konektor ditolak di `panggilTeraudit` (galat `MODE`, tanpa jaringan). Jangan "memindahkan" klaim antar
+  instance dengan mengubah kolom `mode`: hapus klaim tiruan di EHIS lalu buat ulang di instance tujuan.
+- **Setiap perubahan konektor/kontrak diuji ulang terhadap instance dev** dengan `npm run eklaim:uji-kontrak`
+  (bentuk respons diperiksa Zod + kunci asing yang lolos `.passthrough()`), lalu ws.php tiruan disamakan dengan
+  bentuk nyata. Mode `prod` ditolak skrip uji.
 
 ## EKL-R8 — Jaringan & rotasi kunci
 

@@ -14,8 +14,8 @@ export const METHOD = {
   deletePatient: "delete_patient", // C-M03
   setClaimData: "set_claim_data", // C-M04
   // 2.2 Koding & grouping iDRG
-  idrgDiagnosaSet: "idrg_diagnosa_set", // C-M05 [verifikasi ejaan]
-  idrgDiagnosaGet: "idrg_diagnosa_get", // C-M06 [verifikasi ejaan]
+  idrgDiagnosaSet: "idrg_diagnosa_set", // C-M05 [ejaan teruji dev 2026-12-04]
+  idrgDiagnosaGet: "idrg_diagnosa_get", // C-M06 [ejaan teruji dev 2026-12-04]
   idrgProcedureSet: "idrg_procedure_set", // C-M07
   idrgProcedureGet: "idrg_procedure_get", // C-M08
   grouper: "grouper", // C-M09/10/16/17 (stage & grouper di metadata)
@@ -50,13 +50,16 @@ export type MethodKunci = keyof typeof METHOD;
 export type MethodWs = (typeof METHOD)[MethodKunci];
 
 /**
- * Kunci yang dikirim di `metadata` (bukan `data`) per method (C-T4). Grouper membawa `stage` & `grouper`;
- * `set_claim_data` membawa `nomor_sep`; `update_patient` membawa `nomor_rm`.
+ * Kunci WAJIB di `metadata` (bukan `data`) per method (C-T4) — konektor menolak panggilan tanpa kunci ini
+ * sebelum menyentuh jaringan. Grouper membawa `stage` & `grouper`; `set_claim_data` & koding iDRG membawa
+ * `nomor_sep` (iDRG: teruji dev 2026-12-04, E2030 bila hanya di data); `update_patient` membawa `nomor_rm`.
  */
 export const META_KUNCI: Partial<Record<MethodWs, readonly string[]>> = {
   [METHOD.grouper]: ["stage", "grouper"],
   [METHOD.setClaimData]: ["nomor_sep"],
   [METHOD.updatePatient]: ["nomor_rm"],
+  [METHOD.idrgDiagnosaSet]: ["nomor_sep"],
+  [METHOD.idrgProcedureSet]: ["nomor_sep"],
 };
 
 /** Label audit yang membedakan grouper per sistem & stage (mis. "grouper · idrg · stage 1"). */

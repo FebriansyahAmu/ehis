@@ -50,7 +50,7 @@ import {
 import { bangunDataKlaim } from "./isianKlaim";
 import { hitungKesiapan, tenggatDari } from "./kesiapan";
 import { auditDto, groupingDto, indeksTahap, kirimDto, kodingDto, listItemDto, riwayatDto, tahapDari } from "./klaimMapper";
-import { galatDto, galatKeAppError, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
+import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { hitungTarifRs } from "./tarifRs";
 
@@ -229,18 +229,25 @@ export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<Klai
 
     const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: nik, koderNama: actorNama, kodeTarif: koneksi.kodeTarif, td });
     const klaimId = uuidv7();
-    const pc: KonteksPanggil = { actor, actorNama, klaimId, noSep };
+    const pc: KonteksPanggil = { actor, actorNama, klaimId, noSep, klaimMode: koneksi.mode };
 
-    // 1) new_claim — duplikat = klaim sudah ada di E-Klaim (mis. dibuat manual) → adopsi.
+    // 1) new_claim — duplikat = klaim sudah ada di E-Klaim (mis. dibuat manual) → adopsi, HANYA bila milik
+    //    pasien yang sama. E-Klaim dev (teruji 2026-12-04): E2007 "Duplikasi nomor SEP", `duplicate` =
+    //    [{nama_pasien, nomor_rm, tgl_masuk}] TANPA id → id & No. RM dibaca dari get_claim_data.
     let idEklaim: { patient: string | null; admission: string | null; hospital: string | null };
     const nc = await panggilTeraudit(pc, METHOD.newClaim, data.newClaim, {}, koneksi);
     if (nc.ok) {
       const r = nc.respons.response;
       idEklaim = { patient: r.patient_id, admission: r.admission_id, hospital: r.hospital_admission_id };
     } else if (nc.error.jenis === "bisnis" && nc.error.kelas === "duplikat") {
-      const dup = (nc.error.duplikat ?? []).find((d) => (d as Record<string, unknown>)?.nomor_sep === noSep) ?? nc.error.duplikat?.[0];
-      const d = (dup ?? {}) as Record<string, unknown>;
-      idEklaim = { patient: teksAtauNull(d.patient_id), admission: teksAtauNull(d.admission_id), hospital: teksAtauNull(d.hospital_admission_id) };
+      const gc = await panggilTeraudit(pc, METHOD.getClaimData, { nomor_sep: noSep }, {}, koneksi);
+      const ada = gc.ok ? gc.respons.response.data : null;
+      const dup = (nc.error.duplikat?.[0] ?? {}) as Record<string, unknown>;
+      const rmAda = teksAtauNull(ada?.nomor_rm) ?? teksAtauNull(dup.nomor_rm);
+      if (rmAda && rmAda !== data.newClaim.nomor_rm) {
+        throw Errors.conflict("No. SEP ini sudah dipakai klaim pasien lain di E-Klaim — periksa SEP sebelum membuat klaim");
+      }
+      idEklaim = { patient: teksAtauNull(ada?.patient_id), admission: teksAtauNull(ada?.admission_id), hospital: teksAtauNull(ada?.hospital_admission_id) };
     } else {
       throw galatKeAppError(nc.error, METHOD.newClaim);
     }
@@ -259,6 +266,7 @@ export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<Klai
           patientId: ep.utama.patientId,
           jenisRawat: jenisRawatDari(ep),
           kelasHak: kelasHakDari(ep),
+          mode: koneksi.mode,
           eklaimPatientId: idEklaim.patient,
           eklaimAdmissionId: idEklaim.admission,
           hospitalAdmissionId: idEklaim.hospital,
@@ -291,17 +299,27 @@ export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<Klai
 export async function hapusKlaim(id: string, input: HapusKlaimInput, actor: Actor): Promise<void> {
   const k = await muatKlaim(id);
   if (k.version !== input.expectedVersion) throw Errors.conflictVersion();
-  if (indeksTahap(tahapDari(k.tahap)) > indeksTahap("Draft")) {
+  const mode = modeKlaim(k.mode);
+  const koneksi = await resolveKoneksi();
+  // Klaim tiruan tidak pernah ada di E-Klaim nyata → dihapus di EHIS saja, tahap apa pun (re-edit pun ditolak
+  // penjaga mode, jadi syarat Draft tidak bisa dipenuhi). Klaim dev ⇄ prod tetap lewat panggilTeraudit (ditolak).
+  const tiruanSaja = mode === "mock" && koneksi.mode !== "mock";
+  if (!tiruanSaja && indeksTahap(tahapDari(k.tahap)) > indeksTahap("Draft")) {
     throw Errors.forbiddenState("Hanya klaim tahap Draft yang bisa dihapus — buka kunci (re-edit) grouping dulu");
   }
   await denganKunciSep(k.noSep, async () => {
-    const [nik, actorNama] = await Promise.all([wajibNikKoder(actor), resolveActorNama(actor)]);
-    const hasil = await panggilTeraudit({ actor, actorNama, klaimId: k.id, noSep: k.noSep }, METHOD.deleteClaim, { nomor_sep: k.noSep, coder_nik: nik });
-    if (!hasil.ok) {
-      await klaimDal.updateSistem(k.id, { galat: galatDto(hasil.error, METHOD.deleteClaim) });
-      throw galatKeAppError(hasil.error, METHOD.deleteClaim);
+    const actorNama = await resolveActorNama(actor);
+    if (!tiruanSaja) {
+      const nik = await wajibNikKoder(actor);
+      const pc: KonteksPanggil = { actor, actorNama, klaimId: k.id, noSep: k.noSep, klaimMode: mode };
+      const hasil = await panggilTeraudit(pc, METHOD.deleteClaim, { nomor_sep: k.noSep, coder_nik: nik }, {}, koneksi);
+      if (!hasil.ok) {
+        await klaimDal.updateSistem(k.id, { galat: galatDto(hasil.error, METHOD.deleteClaim) });
+        throw galatKeAppError(hasil.error, METHOD.deleteClaim);
+      }
     }
-    const ok = await klaimDal.softDelete(k.id, input.expectedVersion, input.alasan, actorNama);
+    const alasan = tiruanSaja ? `${input.alasan} [klaim tiruan — dihapus di EHIS saja]` : input.alasan;
+    const ok = await klaimDal.softDelete(k.id, input.expectedVersion, alasan, actorNama);
     if (!ok) throw Errors.conflictVersion();
   });
 }

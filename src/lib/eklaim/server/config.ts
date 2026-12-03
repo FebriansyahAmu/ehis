@@ -94,3 +94,37 @@ export interface EklaimKoneksiConfig {
   timeoutMs: number;
   debug: boolean;
 }
+
+/** Baris konfigurasi DB (C-S08) yang SUDAH didekripsi. `kunciHex` null = kosong atau tak bisa didekripsi. */
+export interface KonfigurasiTersimpan {
+  baseUrl: string | null;
+  kunciHex: string | null;
+  kodeTarif: string | null;
+  bulanWajibRme: string | null;
+}
+
+export interface KoneksiEfektif extends EklaimKoneksiConfig {
+  kodeTarif: string | null;
+  bulanWajibRme: string;
+  /** URL & kunci tersedia (mode mock selalu true — memakai kunci tiruan bila kosong). */
+  dikonfigurasi: boolean;
+}
+
+/**
+ * Gabung env + konfigurasi DB → koneksi efektif. DB menimpa env untuk URL/kunci/kode tarif; mode SELALU
+ * dari env (EKL-R7). Satu-satunya aturan gabung — dipakai Service aplikasi dan skrip uji kontrak.
+ */
+export function gabungKoneksi(env: EklaimEnv, db: KonfigurasiTersimpan | null): KoneksiEfektif {
+  const kunciHex = db?.kunciHex ?? env.kunciHex ?? (env.mode === "mock" ? KUNCI_MOCK_HEX : "");
+  const baseUrl = db?.baseUrl ?? env.baseUrl;
+  return {
+    mode: env.mode,
+    baseUrl,
+    kunciHex,
+    timeoutMs: env.timeoutMs,
+    debug: env.debug,
+    kodeTarif: db?.kodeTarif ?? env.kodeTarif,
+    bulanWajibRme: db?.bulanWajibRme ?? env.bulanWajibRme,
+    dikonfigurasi: env.mode === "mock" || (Boolean(baseUrl) && /^[0-9a-f]{64}$/i.test(kunciHex)),
+  };
+}

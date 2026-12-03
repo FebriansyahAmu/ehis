@@ -20,7 +20,7 @@ import type { CatatStatusBpjsInput, KlaimDetailDTO, KlaimTahap, StatusBpjs } fro
 import { muatKonteks } from "./episodeService";
 import { bangunDataKlaim } from "./isianKlaim";
 import { indeksTahap, tahapDari } from "./klaimMapper";
-import { galatDto, galatKeAppError, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
+import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { anggotaTarif, detailDto, episodeKlaim, muatKlaim, tdEpisode, wajibNikKoder } from "./klaimService";
 import { hitungTarifRs } from "./tarifRs";
@@ -30,7 +30,7 @@ function cekVersi(k: KlaimRow, expectedVersion: number) {
 }
 
 async function konteksPanggil(actor: Actor, k: KlaimRow): Promise<KonteksPanggil> {
-  return { actor, actorNama: await resolveActorNama(actor), klaimId: k.id, noSep: k.noSep };
+  return { actor, actorNama: await resolveActorNama(actor), klaimId: k.id, noSep: k.noSep, klaimMode: modeKlaim(k.mode) };
 }
 
 // ── C-A05 kirim ulang data ──────────────────────────────────
@@ -93,20 +93,24 @@ export async function kirimUlangData(id: string, expectedVersion: number, actor:
 const sent = (v: string | null | undefined) => (v ?? "").toLowerCase() === "sent";
 const final = (v: string | null | undefined) => (v ?? "").toLowerCase() === "final";
 
-/** Tahap menurut status E-Klaim (`get_claim_data`). */
+/**
+ * Tahap menurut status E-Klaim (`get_claim_data`). Status iDRG/INA-CBG dibaca dari `grouper.response_*.status_cd`
+ * (E-Klaim dev 5.10 tidak mengirim `idrg_status_cd`/`inacbg_status_cd` di tingkat atas — teruji 2026-12-04);
+ * tingkat atas tetap dibaca lebih dulu untuk versi yang mengirimnya.
+ */
 function tahapEklaim(d: {
   klaim_status_cd?: string | null;
   idrg_status_cd?: string | null;
   inacbg_status_cd?: string | null;
   kemenkes_dc_status_cd?: string | null;
   bpjs_dc_status_cd?: string | null;
-  grouper?: { response_idrg?: HasilIdrgWs; response_inacbg?: HasilInacbgWs } | null;
+  grouper?: { response_idrg?: HasilIdrgWs | null; response_inacbg?: HasilInacbgWs | null } | null;
 }): KlaimTahap {
   if (sent(d.bpjs_dc_status_cd) || sent(d.kemenkes_dc_status_cd)) return "Terkirim";
   if (final(d.klaim_status_cd)) return "Final";
-  if (final(d.inacbg_status_cd)) return "InacbgFinal";
+  if (final(d.inacbg_status_cd ?? d.grouper?.response_inacbg?.status_cd)) return "InacbgFinal";
   if (d.grouper?.response_inacbg?.cbg?.code) return "InacbgGrouped";
-  if (final(d.idrg_status_cd)) return "IdrgFinal";
+  if (final(d.idrg_status_cd ?? d.grouper?.response_idrg?.status_cd)) return "IdrgFinal";
   if (d.grouper?.response_idrg?.drg_code) return "IdrgGrouped";
   return "Draft";
 }

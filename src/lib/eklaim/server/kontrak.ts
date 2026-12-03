@@ -6,6 +6,8 @@
  * Field bertanda **[verifikasi]** belum dipastikan dari contoh respons resmi → skema TOLERAN
  * (`.passthrough()`, angka/teks dikoersi, field opsional) agar instance uji tidak langsung ditolak;
  * diperketat sesudah dicocokkan dengan E-Klaim uji (PRD Q-E1).
+ *
+ * **[teruji dev 2026-12-04]** = sudah dicocokkan dengan E-Klaim dev lewat `npm run eklaim:uji-kontrak`.
  */
 
 import { z } from "zod";
@@ -35,6 +37,8 @@ export const MetaRespons = z
     code: z.union([z.number(), z.string()]).transform((v) => String(v)),
     message: z.string().optional().default(""),
     error_no: z.string().optional(),
+    /** Gema nama method (dikirim sebagian method, mis. `idrg_diagnosa_get`). [teruji dev 2026-12-04] */
+    method: z.string().optional(),
   })
   .passthrough();
 
@@ -116,6 +120,13 @@ export const SetClaimDataData = z
 export type SetClaimDataData = z.infer<typeof SetClaimDataData>;
 
 const DenganSep = z.object({ nomor_sep: NoSep });
+/**
+ * C-M05/C-M07 — `nomor_sep` di METADATA, bukan data (E-Klaim dev menjawab E2030 "nomor_sep kosong" bila
+ * hanya di data). [teruji dev 2026-12-04] — wajib-meta dijaga `META_KUNCI` di konektor.
+ */
+const DiagnosaSetIdrg = z.object({ diagnosa: Notasi });
+const ProsedurSetIdrg = z.object({ procedure: Notasi });
+/** C-M14/C-M15 — masih `nomor_sep` di data. [verifikasi langkah 3: kemungkinan sama dengan iDRG] */
 const DiagnosaSet = DenganSep.extend({ diagnosa: Notasi });
 const ProsedurSet = DenganSep.extend({ procedure: Notasi });
 const GrouperData = DenganSep.extend({
@@ -197,10 +208,28 @@ export const GrouperRespons = AmplopRespons.extend({
   response_inacbg: HasilInacbgWs.optional(),
 });
 
-/** C-M06/C-M08 — daftar kode tersimpan. [verifikasi struktur] */
-export const KodeGetRespons = AmplopRespons.extend({
-  response: z.object({ data: z.array(z.unknown()).optional().default([]) }).passthrough().optional(),
-  data: z.unknown().optional(),
+/** Rincian per kode koding iDRG — validitas dinilai E-Klaim per kode. [teruji dev 2026-12-04] */
+export const KodeRincianWs = z
+  .object({
+    code: TeksLonggar,
+    display: TeksLonggar.optional(),
+    no: TeksLonggar.optional(),
+    /** "1" = kode sah dipakai; selain itu ditolak grouper. */
+    validcode: TeksLonggar.optional(),
+    /** Jumlah dari notasi `kode+n` (hanya prosedur). */
+    multiplicity: AngkaLonggar.optional(),
+    metadata: MetaRespons.optional(),
+  })
+  .passthrough();
+
+/**
+ * C-M05–C-M08 — set & get koding iDRG menjawab bentuk SAMA di `data` tingkat atas: `string` = notasi tersimpan
+ * C-T5 (`A09.0#E86`, `87.44+2` — jumlah tidak dipecah), `expanded` = rincian per kode. [teruji dev 2026-12-04]
+ */
+export const KodeIdrgRespons = AmplopRespons.extend({
+  data: z
+    .object({ string: z.string().optional().default(""), expanded: z.array(KodeRincianWs).optional().default([]) })
+    .passthrough(),
 });
 
 /** C-M22/C-M23 — status kirim per SEP. [verifikasi nama field `kemkes_dc_status`/`bpjs_dc_status`] */
@@ -220,7 +249,10 @@ export const KirimRespons = AmplopRespons.extend({
   response: z.object({ data: z.array(KirimItemWs).optional().default([]) }).passthrough().optional(),
 });
 
-/** C-M24 — seluruh data klaim + hasil grouper + status. [verifikasi struktur lengkap] */
+/**
+ * C-M24 — seluruh data klaim + hasil grouper + status. Tanggal dikembalikan `dd/mm/yyyy` (bukan format kirim
+ * C-T6), angka kode (`jenis_rawat`, `kelas_rawat`, `gender`, `discharge_status`) sebagai number. [teruji dev 2026-12-04]
+ */
 export const DataKlaimWs = z
   .object({
     nomor_sep: TeksLonggar.optional(),
@@ -234,6 +266,10 @@ export const DataKlaimWs = z
     kelas_rawat: TeksLonggar.optional(),
     /** normal | final */
     klaim_status_cd: TeksLonggar.optional(),
+    /**
+     * TIDAK dikirim E-Klaim dev 5.10 — status iDRG/INA-CBG ada di `grouper.response_*.status_cd`. Dipertahankan
+     * opsional untuk versi lain. [teruji dev 2026-12-04]
+     */
     idrg_status_cd: TeksLonggar.optional(),
     inacbg_status_cd: TeksLonggar.optional(),
     /** unsent | sent */
@@ -242,13 +278,32 @@ export const DataKlaimWs = z
     bpjs_klaim_status_cd: TeksLonggar.optional(),
     bpjs_klaim_status_nm: TeksLonggar.optional(),
     coder_nm: TeksLonggar.optional(),
+    // ── Isi lain yang dikirim E-Klaim dev 5.10 [teruji dev 2026-12-04] ──
+    kode_rs: TeksLonggar.optional(), kelas_rs: TeksLonggar.optional(), kode_tarif: TeksLonggar.optional(), payor_id: TeksLonggar.optional(), payor_nm: TeksLonggar.optional(), coder_nik: TeksLonggar.optional(),
+    nama_pasien: TeksLonggar.optional(), nomor_kartu: TeksLonggar.optional(), tgl_lahir: TeksLonggar.optional(), gender: TeksLonggar.optional(), umur_tahun: TeksLonggar.optional(), umur_hari: TeksLonggar.optional(),
+    cara_masuk: TeksLonggar.optional(), discharge_status: TeksLonggar.optional(), nama_dokter: TeksLonggar.optional(), berat_lahir: TeksLonggar.optional(), los: TeksLonggar.optional(),
+    adl_sub_acute: TeksLonggar.optional(), adl_chronic: TeksLonggar.optional(), sistole: TeksLonggar.optional(), diastole: TeksLonggar.optional(),
+    icu_indikator: TeksLonggar.optional(), icu_los: TeksLonggar.optional(), ventilator_hour: TeksLonggar.optional(),
+    ventilator: z.object({ use_ind: TeksLonggar.optional(), start_dttm: TeksLonggar.optional(), stop_dttm: TeksLonggar.optional() }).passthrough().nullish(),
+    upgrade_class_ind: TeksLonggar.optional(), upgrade_class_class: TeksLonggar.optional(), upgrade_class_los: TeksLonggar.optional(), upgrade_class_payor: TeksLonggar.optional(),
+    add_payment_pct: TeksLonggar.optional(), add_payment_amt: TeksLonggar.optional(), tarif_poli_eks: TeksLonggar.optional(),
+    dializer_single_use: TeksLonggar.optional(), alteplase_ind: TeksLonggar.optional(), kantong_darah: TeksLonggar.optional(),
+    tarif_rs: z.record(z.string(), AngkaLonggar).nullish(),
+    /** Koding tersimpan, notasi C-T5: `diagnosa`/`procedure` = INA-CBG · `*_inagrouper` = iDRG. */
+    diagnosa: TeksLonggar.optional(), procedure: TeksLonggar.optional(), diagnosa_inagrouper: TeksLonggar.optional(), procedure_inagrouper: TeksLonggar.optional(),
+    grouping_count: TeksLonggar.optional(), kemenkes_dc_sent_dttm: TeksLonggar.optional(), bpjs_dc_sent_dttm: TeksLonggar.optional(),
+    /**
+     * Sebelum grouping: `response_idrg` = `{total_cost_weight, total_tarif, status_cd}` (tanpa drg_code),
+     * `response_inacbg` = null, `tarif_alt` = null. [teruji dev 2026-12-04]
+     */
     grouper: z
       .object({
-        response_idrg: HasilIdrgWs.optional(),
-        response_inacbg: HasilInacbgWs.optional(),
+        response_idrg: HasilIdrgWs.nullish(),
+        response_inacbg: HasilInacbgWs.nullish(),
+        tarif_alt: z.array(z.unknown()).nullish(),
       })
       .passthrough()
-      .optional(),
+      .nullish(),
   })
   .passthrough();
 export type DataKlaimWs = z.infer<typeof DataKlaimWs>;
@@ -274,7 +329,7 @@ export const GetClaimStatusRespons = AmplopRespons.extend({
 /** C-M27 — PDF base64. */
 export const ClaimPrintRespons = AmplopRespons.extend({ data: z.string().min(1) });
 
-/** C-M28–31 — hasil pencarian kode: `[nama, kode]` (INA-CBG) atau objek (iDRG). [verifikasi] */
+/** C-M28–31 — hasil pencarian kode: `[nama, kode]` (INA-CBG) atau objek (iDRG). [teruji dev 2026-12-04] */
 const BarisKodeWs = z.union([
   z.tuple([z.string(), z.string()]).rest(z.unknown()),
   z
@@ -283,6 +338,7 @@ const BarisKodeWs = z.union([
       description: TeksLonggar.optional(),
       validcode: TeksLonggar.optional(),
       accpdx: TeksLonggar.optional(),
+      code_asterisk: TeksLonggar.optional(),
       asterisk: TeksLonggar.optional(),
       im: TeksLonggar.optional(),
     })
@@ -311,10 +367,10 @@ export const KONTRAK = {
   [METHOD.updatePatient]: { data: UpdatePatientData, respons: Ok },
   [METHOD.deletePatient]: { data: DeletePatientData, respons: Ok },
   [METHOD.setClaimData]: { data: SetClaimDataData, respons: Ok },
-  [METHOD.idrgDiagnosaSet]: { data: DiagnosaSet, respons: Ok },
-  [METHOD.idrgDiagnosaGet]: { data: DenganSep, respons: KodeGetRespons },
-  [METHOD.idrgProcedureSet]: { data: ProsedurSet, respons: Ok },
-  [METHOD.idrgProcedureGet]: { data: DenganSep, respons: KodeGetRespons },
+  [METHOD.idrgDiagnosaSet]: { data: DiagnosaSetIdrg, respons: KodeIdrgRespons },
+  [METHOD.idrgDiagnosaGet]: { data: DenganSep, respons: KodeIdrgRespons },
+  [METHOD.idrgProcedureSet]: { data: ProsedurSetIdrg, respons: KodeIdrgRespons },
+  [METHOD.idrgProcedureGet]: { data: DenganSep, respons: KodeIdrgRespons },
   [METHOD.grouper]: { data: GrouperData, respons: GrouperRespons },
   [METHOD.idrgGrouperFinal]: { data: DenganSep, respons: Ok },
   [METHOD.idrgGrouperReedit]: { data: DenganSep, respons: Ok },
