@@ -45,6 +45,8 @@ export interface BillingKunjunganRowDTO {
   penjaminTipe: string;
   kelas: string | null;
   total: number;            // Σ order (harga snapshot) + akomodasi RI (grand total, adjustment=0 s/d Slice 2d)
+  /** Tarif RS bruto = total sebelum diskon per-baris (baris void tetap dikeluarkan). Dipakai E-Klaim. */
+  bruto?: number;
   itemCount: number;        // jumlah baris order (tanpa akomodasi)
   dibayar: number;          // Σ payment non-void (0 bila belum ada invoice/bayar)
   sisa: number;             // max(0, total − dibayar)

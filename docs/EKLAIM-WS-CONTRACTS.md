@@ -99,6 +99,27 @@ lebih dari sekali. Tabel prosedur klinis saat ini justru unik per kode per kunju
 | Kode tarif default | `AP`…`RSAB` | Juga bisa diatur di aplikasi E-Klaim; dikirim per klaim (C-D02) |
 | Tanggal wajib "No RME, No Claim" | bulan layanan | Default `2027-06` (gerbang kepatuhan, PRD EKL-FR-F*) |
 
+Nama env yang dibaca [config.ts](../src/lib/eklaim/server/config.ts) (server-only; nilai konfigurasi DB C-S08
+menimpa env kecuali mode):
+
+| Env | Isi |
+|---|---|
+| `EKLAIM_MODE` | `mock` (bawaan) · `uji` · `prod`. Mode SELALU dari env — UI tidak bisa menaikkan VM uji jadi prod |
+| `EKLAIM_BASE_URL` | `http://<server-eklaim>/E-Klaim/ws.php` (prod: HTTPS atau alamat LAN RS) |
+| `EKLAIM_KEY` | 64 hex — bootstrap; sesudah disimpan lewat `PATCH /eklaim/konfigurasi` yang dipakai nilai DB |
+| `EKLAIM_TIMEOUT_MS` | bawaan 15000 |
+| `EKLAIM_KODE_TARIF` | kode tarif RS bawaan |
+| `EKLAIM_BULAN_WAJIB_RME` | `YYYY-MM`, bawaan `2027-06` |
+| `EKLAIM_DEBUG` | `true` = `?mode=debug` (tanpa enkripsi) — hanya mode `uji` |
+| `NEXT_PUBLIC_EKLAIM_SUMBER` | klien browser: `server` (bawaan, lewat BFF) · `contoh` (simulasi di memori browser, tanpa DB) |
+
+**Mode `mock`** tetap menjalankan pipeline penuh — enkripsi AES-256-CBC + HMAC, amplop, validasi Zod,
+retry/sirkuit, audit DB — hanya transport-nya diganti ws.php tiruan in-process
+([mock/wsTiruan.ts](../src/lib/eklaim/server/mock/wsTiruan.ts)) yang meniru aturan & kode galat E-Klaim
+(E2003 duplikat, E2009 final, E2038 hapus, E2066 SITB, dst). Status tiruan disimpan di memori proses
+(hilang saat server dimulai ulang — klaim yang sudah ada di DB dibuat ulang sebagai kerangka saat dipanggil).
+Beralih ke E-Klaim nyata = ubah `EKLAIM_MODE` + URL + kunci; tidak ada perubahan kode.
+
 ---
 
 ## 2. Katalog method (34)
@@ -389,22 +410,37 @@ Semua rute di `src/app/api/v1/eklaim/*`, pola `route()` ([API-RULES](API-RULES.m
 | C-A12 | `POST /eklaim/klaim/:id/final` · `/reedit` | `eklaim.final:update` | Final klaim (cek gerbang) / buka | C-M20, C-M21 |
 | C-A13 | `POST /eklaim/klaim/:id/kirim` | `eklaim.kirim:create` | Kirim individual | C-M23 |
 | C-A14 | `POST /eklaim/kirim-kolektif` `{dari, sampai, jenisRawat, dasarTanggal}` | `eklaim.kirim:create` | Kirim massal (lewat antrean) | C-M22 |
-| C-A15 | `POST /eklaim/klaim/:id/status` | `eklaim.monitor:read` | Segarkan status BPJS | C-M25 |
+| C-A15 | `POST /eklaim/klaim/:id/status` `{expectedVersion}` · `POST …/status/manual` `{status, keterangan, expectedVersion}` | segarkan `eklaim.monitor:read` · manual `eklaim.monitor:update` | Segarkan status BPJS lewat WS · catat manual hasil verifikator (EKL-FR-G1, keterangan wajib untuk Pending/Tidak layak/Dispute) | C-M25 · — |
 | C-A16 | `POST /eklaim/klaim/:id/tarik` | `eklaim.view:read` | Sinkron dari E-Klaim (adopsi suntingan di aplikasi E-Klaim) | C-M24, C-M06/08 |
 | C-A17 | `GET /eklaim/klaim/:id/cetak` | `eklaim.view:read` | PDF klaim (dicatat log akses) | C-M27 |
-| C-A18 | `DELETE /eklaim/klaim/:id` `{alasan}` | `eklaim.final:update` | Hapus klaim belum diproses | C-M26 |
+| C-A18 | `DELETE /eklaim/klaim/:id` `{alasan, expectedVersion}` | `eklaim.final:update` | Hapus klaim belum diproses (tahap Draft) | C-M26 |
 | C-A19 | `GET /eklaim/referensi/:sistem/:jenis?q=` | `eklaim.koding:read` | Cari kode (iDRG/INA-CBG × diagnosa/prosedur), cache 24 jam | C-M28–31 |
 | C-A20 | `POST /eklaim/klaim/:id/sitb` · `DELETE …/sitb` | `eklaim.koding:update` | Validasi/batal SITB | C-M33, C-M34 |
-| C-A21 | `GET /eklaim/koneksi` · `POST /eklaim/koneksi/uji` | `eklaim.konfigurasi:read` | Status konektor + uji panggilan baca | C-M30 (keyword uji) |
-| C-A22 | `PUT /eklaim/konfigurasi` | `eklaim.konfigurasi:update` | URL, kunci (tulis-saja), kode tarif, tanggal wajib | — |
+| C-A21 | `GET /eklaim/koneksi` · `POST /eklaim/koneksi/uji` | status `eklaim.view:read` (banner worklist; tanpa URL/kunci) · uji `eklaim.konfigurasi:read` | Status konektor + uji panggilan baca | C-M30 (`search_diagnosis` "A00") |
+| C-A22 | `GET` · `PATCH /eklaim/konfigurasi` | `eklaim.konfigurasi:read` · `:update` | URL, kunci (tulis-saja), kode tarif, bulan wajib RME. PATCH (bukan PUT): field absen = tidak diubah | — |
 | C-A23 | `GET/POST /eklaim/klaim/:id/catatan` · `PATCH/DELETE …/catatan/:catatanId` · `POST …/catatan/:catatanId/balasan` | baca `eklaim.view:read` · tulis `eklaim.catatan:create/update/delete` (baru — koder, verifikator internal, casemix) | Catatan (bisa disematkan) & komentar (bisa dibalas, ditandai selesai) internal RS. Teks polos 1–2000 karakter; ubah/hapus hanya penulis; `milikSaya` dihitung server. Tidak menaikkan `version` klaim | — (tidak dikirim ke E-Klaim) |
 
 Konvensi respons: DTO **tanpa** NIK, No. Kartu, atau isi payload mentah. Nomor kartu tampil termasker.
 Setiap aksi tulis memakai `expectedVersion` (optimistic concurrency) dan kunci per `noSep` (C-SM).
 
+### Status implementasi (2026-12-03, branch `feat/eklaim-be-board`)
+
+| Lapis | Berkas | Status |
+|---|---|---|
+| Konektor | `src/lib/eklaim/server/` — crypto · kontrak Zod 34 method · errors · circuit · client (retry ≤2, sirkuit 4 gagal/30 dtk) · `mock/` ws.php tiruan | ✅ |
+| Skema DB | `prisma/schema/eklaim.prisma` + migrasi `20261203120000_eklaim_init` · RBAC `20261203130000_rbac_eklaim` | ✅ (model Prisma: `EklaimAuditLog`, `EklaimKonfigurasi` — nama tabel tetap `audit_log`, `konfigurasi`) |
+| DAL | `src/lib/dal/eklaim/` — klaimDal · sumberDal (kunjungan/SEP/klinis lintas schema) · auditDal · konfigurasiDal | ✅ |
+| Service | `src/lib/services/eklaim/` — klaimService (C-A01–04, C-A18) · klaimSinkronService (C-A05, C-A13, C-A15, C-A16) · koneksiService (C-A21/22 + panggilan teraudit) · episodeService (C-D08) · isianKlaim (C-D02/04/05/06) · tarifRs (C-D03) · kesiapan · kunciSep | ✅ |
+| Route BFF | C-A01–05, C-A13, C-A15 (+manual), C-A16, C-A18, C-A21, C-A22 | ✅ |
+| Belum | C-A06–C-A12 (koding, grouping, final — ruang kerja) · C-A14 kolektif + antrean · C-A17 cetak · C-A19 referensi · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
+
+Klien browser [api/eklaim/klaim.ts](../src/lib/api/eklaim/klaim.ts) memanggil BFF untuk semua fungsi Board; fungsi
+ruang kerja yang belum punya backend menolak dengan pesan jelas di sumber `server` (ruang kerja tampil
+hanya-baca) dan tetap bisa dicoba penuh dengan `NEXT_PUBLIC_EKLAIM_SUMBER=contoh`.
+
 ---
 
-## 6. Skema DB `eklaim` (rancangan, belum migrasi)
+## 6. Skema DB `eklaim` (migrasi `20261203120000_eklaim_init`)
 
 Schema Postgres baru `eklaim`. Konvensi [BACKEND-FLOWS §9](BACKEND-FLOWS.md): uuid v7, `timestamptz`, soft-delete
 untuk header, append-only untuk riwayat.

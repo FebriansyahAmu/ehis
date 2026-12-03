@@ -467,6 +467,12 @@ export interface KlaimDetailDTO extends KlaimListItemDTO {
 // ── Koneksi (C-A21) ─────────────────────────────────────────
 
 export interface KoneksiDTO {
+  /**
+   * Asal data di browser: `server` = BFF EHIS → konektor (mode di bawah) · `contoh` = simulasi di memori
+   * browser (NEXT_PUBLIC_EKLAIM_SUMBER=contoh), tidak menyentuh database.
+   */
+  sumber: "server" | "contoh";
+  /** Mode konektor server: `mock` = ws.php tiruan di server (data EHIS nyata, tidak sampai ke E-Klaim). */
   mode: ModeKonektor;
   status: "tersambung" | "terputus" | "belum_dikonfigurasi";
   versiEklaim: string | null;

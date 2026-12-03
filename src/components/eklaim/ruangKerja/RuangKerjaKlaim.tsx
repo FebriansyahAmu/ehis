@@ -11,7 +11,8 @@
 //   mengikuti tahap klaim saat dibuka (tidak berpindah sendiri sesudah aksi). Lencana tab: titik amber = belum disimpan · angka rose = kode IM · centang = final.
 // • Tab yang pernah dibuka tetap terpasang (state dialog/proses tidak hilang), disembunyikan bila tidak aktif.
 // • Data klaim basi (data EHIS berubah) → banner + "Kirim ulang data" (final diblokir sampai dikirim ulang).
-// • Mode data contoh: semua aksi = simulasi di browser ini (tidak sampai E-Klaim/BPJS).
+// • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
+//   detail/tarif/kirim ulang data lewat BFF; koding, grouping, final, dan catatan hanya-baca sampai backend-nya ada.
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useCallback, useEffect, useState } from "react";
@@ -130,7 +131,8 @@ function Lencana({ tab, klaim, dirty, sisaIm, catatan }: { tab: TabKunci; klaim:
 
 export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?: string }) {
   const can = useCan();
-  const izinUbah = can("billing.klaim", "update");
+  const izinKoding = can("eklaim.koding", "update");
+  const izinCatatan = can("eklaim.catatan", "create");
 
   const [putaran, setPutaran] = useState(0);
   const [muat, setMuat] = useState<Muat | null>(null);
@@ -176,7 +178,10 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [adaPerubahan]);
 
-  const modeContoh = muat?.koneksi?.mode === "mock";
+  const modeContoh = muat?.koneksi?.sumber === "contoh";
+  // Sumber server: koding/grouping/final & catatan belum punya backend → hanya-baca (bukan simulasi diam-diam).
+  const rkServer = muat?.koneksi?.sumber === "server";
+  const izinUbah = izinKoding && !rkServer;
   const tab: TabKunci = tabPilih ?? muat?.tabMula ?? "idrg";
   const umumkan = useCallback((teks: string) => setUmum((p) => (p === teks ? `${teks} ` : teks)), []);
   const terapkan = useCallback((k: KlaimDetailDTO) => setMuat((p) => (p ? { ...p, klaim: k, galat: null, waktu: Date.now() } : p)), []);
@@ -258,7 +263,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   const temuan = idrg.draft.dx.length > 0 ? praCekIdrg({ dx: idrg.draft.dx.map((b) => b.kode), px: idrg.draft.px.map((b) => b.kode), gender: klaim.pasien.gender, umurTahun: klaim.pasien.umurTahun }) : [];
   const sisaIm = [...inacbg.draft.dx, ...inacbg.draft.px].filter((b) => b.tidakBerlakuInacbg).length;
   const galatLain = klaim.galat && klaim.galat.kelas !== "grouping" ? klaim.galat : null;
-  const bisaKirimUlang = izinUbah && [...TAHAP_KODING.idrg, ...TAHAP_REEDIT.idrg].includes(klaim.tahap);
+  const bisaKirimUlang = izinKoding && [...TAHAP_KODING.idrg, ...TAHAP_REEDIT.idrg].includes(klaim.tahap);
   const terpasang = (t: TabKunci) => t === tab || dikunjungi.has(t);
 
   const ringkasTarif = <RingkasanTarif klaim={klaim} onBuka={() => bukaTab("tarif")} />;
@@ -279,6 +284,17 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
             <RotateCcw aria-hidden="true" />
             Atur ulang data contoh
           </Button>
+        </div>
+      )}
+
+      {rkServer && (
+        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950">
+          <FlaskConical aria-hidden="true" className="size-3.5 shrink-0 text-sky-700" />
+          <p className="min-w-0 flex-1 basis-72">
+            <span className="font-semibold">Hanya-baca.</span> Data klaim, tarif RS, dan kirim ulang data sudah lewat server
+            {muat?.koneksi?.mode === "mock" ? " (konektor tiruan)" : ""}; koding, grouping, final, dan catatan lewat server
+            menyusul pada tahap berikutnya.
+          </p>
         </div>
       )}
 
@@ -370,7 +386,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
                   klaimId={klaim.id}
                   catatan={muat?.catatan ?? null}
                   galat={muat?.galatCatatan ?? null}
-                  izinTulis={izinUbah}
+                  izinTulis={izinCatatan && !rkServer}
                   onCatatan={aturCatatan}
                   onMuatUlang={ulang}
                   umumkan={umumkan}

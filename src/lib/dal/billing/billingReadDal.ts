@@ -53,9 +53,11 @@ export function aggregateOrderTotals() {
 
 /** Σ reduksi penyesuaian per-baris (item_adjustment) per kunjungan — board kurangi dari total. */
 export function aggregateItemAdjustment(kunjunganIds: string[]) {
-  if (kunjunganIds.length === 0) return Promise.resolve([] as { kid: string; reduksi: bigint }[]);
-  return db().$queryRaw<{ kid: string; reduksi: bigint }[]>`
-    SELECT i.kunjungan_id::text AS kid, COALESCE(SUM(a.reduksi), 0)::bigint AS reduksi
+  if (kunjunganIds.length === 0) return Promise.resolve([] as { kid: string; reduksi: bigint; reduksi_void: bigint }[]);
+  return db().$queryRaw<{ kid: string; reduksi: bigint; reduksi_void: bigint }[]>`
+    SELECT i.kunjungan_id::text AS kid,
+           COALESCE(SUM(a.reduksi), 0)::bigint AS reduksi,
+           COALESCE(SUM(a.reduksi) FILTER (WHERE a.jenis = 'void'), 0)::bigint AS reduksi_void
       FROM billing.item_adjustment a
       JOIN billing.invoice i ON i.id = a.invoice_id
       WHERE i.kunjungan_id = ANY(${kunjunganIds}::uuid[])

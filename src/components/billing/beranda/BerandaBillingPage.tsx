@@ -70,7 +70,7 @@ export default function BerandaBillingPage() {
   const bolehTagihan = can("billing.invoice", "read");
   const bolehKasir = can("billing.kasir", "read");
   const bolehBayar = can("billing.kasir", "create");
-  const bolehEklaim = can("billing.klaim", "read");
+  const bolehEklaim = can("eklaim.view", "read");
 
   const [muat, setMuat] = useState(0);
   const [data, setData] = useState<DataBeranda | null>(null);

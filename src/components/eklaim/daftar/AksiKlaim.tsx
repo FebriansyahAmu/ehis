@@ -28,10 +28,15 @@ import type { KlaimListItemDTO } from "@/lib/schemas/eklaim/klaim";
 
 export type JenisAksi = "kirim" | "status" | "kirim_ulang" | "tarik" | "hapus";
 
+/** Hak aksi per klaim — sama dengan gate RBAC route BFF (tarik cukup eklaim.view:read). */
 export interface IzinAksi {
-  /** billing.klaim:update — kirim ulang data, catat status BPJS, hapus. */
-  ubah: boolean;
-  /** billing.klaim:create — kirim ke pusat data (eklaim.kirim:create). */
+  /** eklaim.koding:update — kirim ulang data klaim. */
+  kirimUlang: boolean;
+  /** eklaim.monitor:update — catat status verifikasi BPJS. */
+  status: boolean;
+  /** eklaim.final:update — hapus klaim yang belum diproses. */
+  hapus: boolean;
+  /** eklaim.kirim:create — kirim ke pusat data. */
   kirim: boolean;
 }
 
@@ -49,10 +54,10 @@ type KlaimAksi = Pick<KlaimListItemDTO, "tahap" | "idrg" | "basi" | "statusBpjs"
 export function aksiUntuk(k: KlaimAksi, izin: IzinAksi): JenisAksi[] {
   const a: JenisAksi[] = [];
   if (izin.kirim && k.tahap === "Final") a.push("kirim");
-  if (izin.ubah && k.tahap === "Terkirim") a.push("status");
-  if (izin.ubah && k.tahap !== "Final" && k.tahap !== "Terkirim") a.push("kirim_ulang");
+  if (izin.status && k.tahap === "Terkirim") a.push("status");
+  if (izin.kirimUlang && k.tahap !== "Final" && k.tahap !== "Terkirim") a.push("kirim_ulang");
   a.push("tarik");
-  if (izin.ubah && k.tahap === "Draft" && !k.idrg) a.push("hapus");
+  if (izin.hapus && k.tahap === "Draft" && !k.idrg) a.push("hapus");
   return a;
 }
 

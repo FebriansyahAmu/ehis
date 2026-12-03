@@ -103,6 +103,7 @@ export function getKlaimContoh(id: string): KlaimDetailDTO {
 
 export function getKoneksiContoh(): KoneksiDTO {
   return {
+    sumber: "contoh",
     mode: "mock",
     status: "belum_dikonfigurasi",
     versiEklaim: null,

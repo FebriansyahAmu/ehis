@@ -12,8 +12,9 @@
 //   dihapus) dan membuka tab tempat kunjungan itu berada. `?penjamin=` (Master Penjamin) diabaikan.
 // • Galat muat: data terakhir tetap tampil + "Coba lagi"; muat ulang otomatis saat tab peramban kembali
 //   terlihat setelah > 1 menit. Waktu relatif disegarkan tiap menit.
-// • Mode data contoh (server E-Klaim belum dikonfigurasi): semua aksi berjalan sebagai simulasi di browser
-//   ini; "Atur ulang" mengembalikan data contoh ke awal.
+// • Data dari BFF /api/v1/eklaim/* (konektor mock/uji/prod di server). NEXT_PUBLIC_EKLAIM_SUMBER=contoh →
+//   simulasi di browser ini ("Atur ulang" mengembalikan data contoh ke awal). Konektor tiruan server diberi
+//   catatan tersendiri: data EHIS nyata, panggilan E-Klaim ditiru.
 // Komponen shadcn: Tabs · Button · Card · Badge · Dialog · Sheet · DropdownMenu.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -75,8 +76,13 @@ export default function DaftarKlaimPage({
 }) {
   const tunda = useSkeletonDelay(400);
   const can = useCan();
-  const bolehBuat = can("billing.klaim", "create");
-  const izin: IzinAksi = { ubah: can("billing.klaim", "update"), kirim: can("billing.klaim", "create") };
+  const bolehBuat = can("eklaim.koding", "create");
+  const izin: IzinAksi = {
+    kirimUlang: can("eklaim.koding", "update"),
+    status: can("eklaim.monitor", "update"),
+    hapus: can("eklaim.final", "update"),
+    kirim: can("eklaim.kirim", "create"),
+  };
 
   const kelompokValid = isKelompok(kelompokAwal) ? kelompokAwal : null;
   const [tab, setTab] = useState<TabDaftar>(isTab(tabAwal) ? tabAwal : kelompokValid && kelompokValid !== "semua" ? "klaim" : "kandidat");
@@ -241,7 +247,9 @@ export default function DaftarKlaimPage({
   const galat = hasil?.galat ?? null;
   const waktu = hasil?.waktu ?? 0;
   const sekarang = Math.max(tik, waktu);
-  const modeContoh = koneksi?.mode === "mock";
+  // Simulasi browser (tanpa database) ≠ konektor tiruan server (data EHIS nyata, ws.php ditiru di server).
+  const modeContoh = koneksi?.sumber === "contoh";
+  const konektorTiruan = koneksi?.sumber === "server" && koneksi.mode === "mock";
   const nTindakan = klaim ? klaim.filter(perluTindakan).length : 0;
   const qAwal = pasienAwal?.trim() ?? "";
 
@@ -289,6 +297,16 @@ export default function DaftarKlaimPage({
             <RotateCcw aria-hidden="true" />
             Atur ulang data contoh
           </Button>
+        </div>
+      )}
+
+      {konektorTiruan && (
+        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950">
+          <FlaskConical aria-hidden="true" className="size-3.5 shrink-0 text-sky-700" />
+          <p className="min-w-0 flex-1 basis-72">
+            <span className="font-semibold">Konektor tiruan.</span> Kunjungan, SEP, dan tagihan diambil dari EHIS dan klaim
+            tersimpan di database, tetapi panggilan ke E-Klaim dijawab server tiruan — belum sampai ke E-Klaim maupun BPJS.
+          </p>
         </div>
       )}
 

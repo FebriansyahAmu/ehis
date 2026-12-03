@@ -1,0 +1,224 @@
+import "server-only";
+
+/**
+ * Pembangun payload E-Klaim dari DB (EKL-R5) — `new_claim` (C-D01) dan `set_claim_data` (C-D02) —
+ * SEKALIGUS tampilan isian (`KelompokIsianDTO`) dari sumber yang sama, agar yang dilihat koder = yang
+ * dikirim. Aturan turunan: C-D04 cara masuk, C-D05 cara pulang, C-D06 kelas & naik kelas.
+ *
+ * Hash (deteksi basi, EKL-FR-B8) dihitung dari payload TANPA `coder_nik` — koder berbeda tidak membuat
+ * data basi. Snapshot (C-S05) tanpa identitas (nomor kartu, NIK koder).
+ */
+
+import { createHash } from "node:crypto";
+import { rsTimeZone } from "@/lib/time/rsTime";
+import type { NewClaimData, SetClaimDataData } from "@/lib/eklaim/server/kontrak";
+import type { IsianKlaimDTO, KelompokIsianDTO } from "@/lib/schemas/eklaim/klaim";
+import type { z } from "zod";
+import {
+  dpjpDari,
+  jenisRawatDari,
+  kelasHakDari,
+  masukDari,
+  noKartuDari,
+  pulangDari,
+  type Episode,
+  type KonteksEpisode,
+} from "./episodeService";
+import { lamaRawat, tanggalLahirWs, waktuWs } from "./kesiapan";
+import type { HasilTarifRs } from "./tarifRs";
+
+export interface DataKlaimDibangun {
+  newClaim: z.input<typeof NewClaimData>;
+  setClaimData: SetClaimDataData;
+  isian: KelompokIsianDTO[];
+  hash: string;
+  /** Payload tanpa identitas untuk `eklaim.data_snapshot`. */
+  snapshot: Record<string, unknown>;
+}
+
+function isian(
+  kunci: string,
+  label: string,
+  tampil: string,
+  asal: IsianKlaimDTO["asal"],
+  sumber: string,
+  extra: Partial<Pick<IsianKlaimDTO, "kode" | "gap" | "catatan">> = {},
+): IsianKlaimDTO {
+  return { kunci, label, tampil, asal, sumber, kode: extra.kode ?? null, gap: extra.gap ?? null, catatan: extra.catatan ?? null };
+}
+
+const fmtWaktu = () =>
+  new Intl.DateTimeFormat("id-ID", { timeZone: rsTimeZone(), day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+// C-D04
+function caraMasuk(ep: Episode): { kode: NonNullable<SetClaimDataData["cara_masuk"]>; label: string; sumber: string } | null {
+  if (ep.anggota.some((a) => a.k.unit === "IGD")) {
+    return { kode: "emd", label: "Dari IGD", sumber: ep.utama.unit === "IGD" ? "Kunjungan IGD" : "Episode IGD → rawat inap (SPRI)" };
+  }
+  const asal = (ep.utama.asalMasuk ?? "").toLowerCase();
+  if (ep.utama.unit === "RawatInap" && asal.includes("igd")) return { kode: "emd", label: "Dari IGD", sumber: "Asal masuk rawat inap" };
+  if (ep.utama.unit === "RawatInap" && asal.includes("poli")) return { kode: "outp", label: "Dari rawat jalan", sumber: "Asal masuk rawat inap" };
+  if (ep.utama.rujukan?.asalRujukan === "Faskes1") return { kode: "gp", label: "Rujukan FKTP", sumber: "Rujukan masuk BPJS" };
+  if (ep.utama.rujukan?.asalRujukan === "Faskes2") return { kode: "hosp-trans", label: "Rujukan RS lain", sumber: "Rujukan masuk BPJS" };
+  return null;
+}
+
+// C-D05
+const DISCHARGE: Record<string, [NonNullable<SetClaimDataData["discharge_status"]>, string]> = {
+  Pulang: ["1", "Atas persetujuan dokter"],
+  Rujuk: ["2", "Dirujuk"],
+  APS: ["3", "Atas permintaan sendiri"],
+  Meninggal: ["4", "Meninggal"],
+};
+
+// C-D06 — kode V-Claim `klsRawatNaik` / `pembiayaan` → kode E-Klaim.
+const KELAS_NAIK: Record<string, NonNullable<SetClaimDataData["upgrade_class_class"]>> = { "1": "vvip", "2": "vip", "3": "kelas_1", "4": "kelas_2" };
+const PEMBAYAR: Record<string, NonNullable<SetClaimDataData["upgrade_class_payor"]>> = { "1": "peserta", "2": "pemberi_kerja", "3": "asuransi_tambahan" };
+const LABEL_PEMBAYAR: Record<string, string> = { peserta: "peserta", pemberi_kerja: "pemberi kerja", asuransi_tambahan: "asuransi tambahan" };
+const INTENSIF = new Set(["ICU", "HCU"]);
+
+export function bangunDataKlaim(
+  ep: Episode,
+  ctx: KonteksEpisode,
+  tarif: HasilTarifRs,
+  opts: { coderNik: string; koderNama: string; kodeTarif: string | null; td: { sistole: number; diastole: number } | null },
+): DataKlaimDibangun {
+  const ri = jenisRawatDari(ep) === "RI";
+  const kelas = kelasHakDari(ep);
+  const masuk = masukDari(ep);
+  const pulang = pulangDari(ep, ctx);
+  const los = lamaRawat(masuk, pulang);
+  const dpjp = dpjpDari(ep, ctx);
+  const cm = caraMasuk(ep);
+  const disp = ctx.disposisi.get(ep.utama.id);
+  const dc = disp ? (DISCHARGE[disp.jenis] ?? (["5", "Lain-lain"] as const)) : null;
+  const noKartu = noKartuDari(ep);
+  const noSep = ep.sep.noSep ?? "";
+  const p = ep.utama.pasien;
+  const fmt = fmtWaktu();
+
+  const naikKelas = ri && ep.sep.naikKelas ? KELAS_NAIK[ep.sep.klsRawatNaik ?? ""] : undefined;
+  const pembayar = naikKelas ? PEMBAYAR[ep.sep.pembiayaan ?? ""] : undefined;
+  const icu = ri && INTENSIF.has(ep.utama.kelas ?? "");
+
+  const setClaimData: SetClaimDataData = {
+    nomor_sep: noSep,
+    nomor_kartu: noKartu,
+    tgl_masuk: waktuWs(masuk),
+    ...(pulang ? { tgl_pulang: waktuWs(pulang) } : {}),
+    cara_masuk: cm?.kode ?? "other",
+    jenis_rawat: ri ? "1" : "2",
+    kelas_rawat: kelas,
+    ...(ri ? { icu_indikator: icu ? "1" : "0", icu_los: String(icu ? los : 0) } : {}),
+    upgrade_class_ind: naikKelas ? "1" : "0",
+    ...(naikKelas ? { upgrade_class_class: naikKelas, upgrade_class_los: String(los), ...(pembayar ? { upgrade_class_payor: pembayar } : {}) } : {}),
+    ...(opts.td ? { sistole: opts.td.sistole, diastole: opts.td.diastole } : {}),
+    ...(dc ? { discharge_status: dc[0] } : {}),
+    tarif_rs: tarif.ws,
+    ...(dpjp ? { nama_dokter: dpjp } : {}),
+    ...(opts.kodeTarif ? { kode_tarif: opts.kodeTarif } : {}),
+    payor_id: "3",
+    payor_cd: "JKN",
+    coder_nik: opts.coderNik,
+  };
+
+  const newClaim: z.input<typeof NewClaimData> = {
+    nomor_kartu: noKartu,
+    nomor_sep: noSep,
+    nomor_rm: p.noRm,
+    nama_pasien: p.nama,
+    tgl_lahir: p.tanggalLahir ? tanggalLahirWs(p.tanggalLahir) : "",
+    gender: p.gender === "P" ? "2" : "1",
+  };
+
+  const { coder_nik: _nik, ...tanpaNik } = setClaimData;
+  void _nik;
+  const hash = createHash("sha256").update(JSON.stringify(tanpaNik), "utf8").digest("hex");
+  const { nomor_kartu: _kartu, ...snapshot } = tanpaNik;
+  void _kartu;
+
+  // ── Tampilan isian (sumber sama dengan payload) ──
+  const administrasi: IsianKlaimDTO[] = [
+    isian("nomor_sep", "No. SEP", noSep, "ehis", "SEP terbit"),
+    isian("nomor_kartu", "No. Kartu JKN", `${noKartu.slice(0, 4)}•••••${noKartu.slice(-4)}`, "ehis", "Penjamin BPJS pasien"),
+    isian("tgl_masuk", "Tanggal masuk", fmt.format(masuk), "ehis", "Kunjungan pertama episode (jam RS)"),
+    isian("tgl_pulang", "Tanggal pulang", pulang ? fmt.format(pulang) : "—", pulang ? "ehis" : "kosong", disp ? "Disposisi terakhir" : "Selesai kunjungan"),
+    isian("jenis_rawat", "Jenis rawat", ri ? "Rawat inap" : "Rawat jalan", "turunan", "Unit kunjungan utama", { kode: ri ? "1" : "2" }),
+    cm
+      ? isian("cara_masuk", "Cara masuk", cm.label, "turunan", cm.sumber, { kode: cm.kode })
+      : isian("cara_masuk", "Cara masuk", "Lainnya", "kosong", "Asal masuk tidak terpetakan", {
+          kode: "other",
+          gap: "EG-11",
+          catatan: 'Dikirim sebagai "other" sampai cara masuk dicatat sebagai pilihan baku saat pendaftaran.',
+        }),
+    dc
+      ? isian("discharge_status", "Cara pulang", dc[1], "turunan", `Disposisi terakhir · ${disp?.jenis.replace(/_/g, " ")}`, { kode: dc[0] })
+      : isian("discharge_status", "Cara pulang", "—", "kosong", "Disposisi belum dicatat"),
+    isian("nama_dokter", "DPJP", dpjp ?? "—", dpjp ? "ehis" : "kosong", "DPJP kunjungan utama"),
+    opts.kodeTarif
+      ? isian("kode_tarif", "Kode tarif RS", opts.kodeTarif, "konfigurasi", "Konfigurasi E-Klaim", { gap: "EG-19" })
+      : isian("kode_tarif", "Kode tarif RS", "—", "kosong", "Belum diatur di konfigurasi E-Klaim", {
+          gap: "EG-19",
+          catatan: "Isi kode tarif RS di konfigurasi E-Klaim; tanpa ini E-Klaim memakai kode bawaan instalasi.",
+        }),
+    isian("payor_id", "Penjamin", "JKN", "konstanta", "Klaim JKN reguler", { kode: "3" }),
+    isian("coder_nik", "NIK koder", `Akun ${opts.koderNama}`, "ehis", "NIK pegawai akun login (diambil server, tidak tampil)"),
+  ];
+
+  const kelasIsian: IsianKlaimDTO[] = [
+    isian(
+      "kelas_rawat",
+      "Kelas rawat (hak)",
+      ri ? `Kelas ${kelas}` : kelas === "1" ? "Poli eksekutif" : "Reguler",
+      "ehis",
+      ri ? "Hak kelas peserta di SEP" : "Jenis poli di SEP",
+      { kode: kelas, ...(ri && ep.utama.titipan ? { catatan: "Pasien titipan (kamar ≠ hak kelas) — bukan naik kelas, dikirim sesuai hak." } : {}) },
+    ),
+    naikKelas
+      ? isian(
+          "upgrade_class_ind",
+          "Naik kelas",
+          `${naikKelas.replace("_", " ")} · ${los} hari${pembayar ? ` · dibayar ${LABEL_PEMBAYAR[pembayar]}` : ""}`,
+          "turunan",
+          "SEP naik kelas",
+          { kode: "1", gap: "EG-09", catatan: "Hari di kelas naik diasumsikan = lama rawat sampai alokasi bed per kelas diturunkan." },
+        )
+      : isian(
+          "upgrade_class_ind",
+          "Naik kelas",
+          ri && ep.sep.naikKelas ? "Kode kelas naik tidak dikenal" : "Tidak",
+          ri ? (ep.sep.naikKelas ? "kosong" : "ehis") : "tidak_berlaku",
+          ri ? "SEP" : "Rawat jalan",
+          { kode: "0", ...(ri && ep.sep.naikKelas ? { gap: "EG-09" } : {}) },
+        ),
+    ri
+      ? isian("icu_los", "Hari rawat ICU", icu ? `${los} dari ${los} hari rawat` : "Tidak ada", "turunan", "Kelas kamar kunjungan rawat inap", {
+          kode: String(icu ? los : 0),
+          ...(icu ? { gap: "EG-10", catatan: "Seluruh lama rawat dihitung ICU sampai hari per ruangan diturunkan dari alokasi bed." } : {}),
+        })
+      : isian("icu_los", "Hari rawat ICU", "—", "tidak_berlaku", "Rawat jalan"),
+    icu
+      ? isian("ventilator_hour", "Jam ventilator", "—", "belum_didukung", "Log ventilator ICU belum ada", { gap: "EG-10" })
+      : isian("ventilator_hour", "Jam ventilator", ri ? "Tidak ada" : "—", ri ? "ehis" : "tidak_berlaku", ri ? "Tidak tercatat pemakaian" : "Rawat jalan"),
+  ];
+
+  const klinis: IsianKlaimDTO[] = [
+    opts.td
+      ? isian("sistole", "Tekanan darah", `${opts.td.sistole}/${opts.td.diastole} mmHg`, "turunan", "TTV terakhir episode", {
+          catatan: "Aturan pilih (saat masuk atau terakhir) menunggu keputusan casemix — PRD Q-E9.",
+        })
+      : isian("sistole", "Tekanan darah", "—", "kosong", "TTV belum dicatat"),
+  ];
+
+  return {
+    newClaim,
+    setClaimData,
+    isian: [
+      { judul: "Administrasi", isian: administrasi },
+      { judul: "Kelas & perawatan", isian: kelasIsian },
+      { judul: "Data klinis", isian: klinis },
+    ],
+    hash,
+    snapshot,
+  };
+}

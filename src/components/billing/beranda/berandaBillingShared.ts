@@ -229,7 +229,7 @@ export const MENU_BILLING: { grup: string; item: MenuItemBilling[] }[] = [
         ket: "Klaim BPJS, asuransi, dan Jamkesda",
         href: "/ehis-eklaim",
         icon: ShieldCheck,
-        izin: { resource: "billing.klaim", action: "read" },
+        izin: { resource: "eklaim.view", action: "read" },
       },
     ],
   },

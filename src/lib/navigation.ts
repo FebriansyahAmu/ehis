@@ -207,7 +207,8 @@ export const MODULES: readonly ModuleDescriptor[] = [
     href: "/ehis-eklaim",
     icon: ShieldCheck,
     accent: { bg: "bg-teal-50", text: "text-teal-600", ring: "ring-teal-100" },
-    perms: ["billing.klaim"],
+    // Gerbang modul sendiri (migrasi 20261203130000); dulu menumpang billing.klaim.
+    perms: ["eklaim.view"],
   },
   {
     key: "bpjs",
