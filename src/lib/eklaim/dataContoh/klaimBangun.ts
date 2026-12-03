@@ -484,14 +484,39 @@ export function jejakAudit(
   return hasil.reverse();
 }
 
-export function episodeTunggal(kunjunganId: string, unit: EpisodeKunjunganDTO["unit"], masukAt: string, keluarAt: string | null, ruangan: string): EpisodeKunjunganDTO[] {
+/** Anggota episode sebelum status Encounter SATUSEHAT-nya diketahui (diisi `denganEncounter`). */
+export type EpisodeSeed = Omit<EpisodeKunjunganDTO, "encounter">;
+
+export function episodeTunggal(kunjunganId: string, unit: EpisodeKunjunganDTO["unit"], masukAt: string, keluarAt: string | null, ruangan: string): EpisodeSeed[] {
   return [{ kunjunganId, unit, peran: "utama", masukAt, keluarAt, ruangan }];
 }
 
 /** Episode IGD → rawat inap (C-D08): IGD = pra-admisi, RI = utama. */
-export function episodeIgdRi(idIgd: string, idRi: string, igdMasuk: string, riMasuk: string, pulang: string | null, ruanganRi: string): EpisodeKunjunganDTO[] {
+export function episodeIgdRi(idIgd: string, idRi: string, igdMasuk: string, riMasuk: string, pulang: string | null, ruanganRi: string): EpisodeSeed[] {
   return [
     { kunjunganId: idIgd, unit: "IGD", peran: "pra_admisi", masukAt: igdMasuk, keluarAt: riMasuk, ruangan: "IGD" },
     { kunjunganId: idRi, unit: "RawatInap", peran: "utama", masukAt: riMasuk, keluarAt: pulang, ruangan: ruanganRi },
   ];
+}
+
+/** UUID tiruan yang stabil per kunjungan (bentuk Encounter.id SATUSEHAT) — data contoh, bukan ID asli. */
+export function encounterIdContoh(kunjunganId: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x1b873593;
+  for (const c of kunjunganId) {
+    h1 = Math.imul(h1 ^ c.charCodeAt(0), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c.charCodeAt(0), 0x5bd1e995) >>> 0;
+  }
+  const hex = (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).repeat(2);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** Lengkapi episode dengan status Encounter SATUSEHAT (terkirim = sesudah pasien keluar). */
+export function denganEncounter(episode: EpisodeSeed[], terkirim: boolean | undefined): EpisodeKunjunganDTO[] {
+  return episode.map((e) => ({
+    ...e,
+    encounter: terkirim
+      ? { id: encounterIdContoh(e.kunjunganId), status: "terkirim", terkirimAt: plusMenit(e.keluarAt ?? e.masukAt, 35) }
+      : { id: null, status: "belum", terkirimAt: null },
+  }));
 }

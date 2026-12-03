@@ -151,6 +151,7 @@ const METHOD_LABEL: Record<string, string> = {
   idrg_diagnosa_set: "Simpan diagnosa iDRG",
   idrg_procedure_set: "Simpan prosedur iDRG",
   idrg_grouper_final: "Final iDRG",
+  idrg_grouper_reedit: "Re-edit iDRG",
   idrg_to_inacbg_import: "Import iDRG ke INA-CBG",
   inacbg_diagnosa_set: "Simpan diagnosa INA-CBG",
   inacbg_procedure_set: "Simpan prosedur INA-CBG",

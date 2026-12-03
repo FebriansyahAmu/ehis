@@ -7,12 +7,14 @@
 //   • Kirim ulang data     — sebelum final; jadi aksi utama bila data EHIS berubah (basi, EKL-FR-B8).
 //   • Hapus klaim          — hanya klaim yang belum diproses (Draft, belum di-grouping — EKL-FR-E6).
 //   • Tarik dari E-Klaim   — selalu (sinkron baca, gerbang lihat).
+// "Buka ruang kerja koding" = tautan ke /ehis-eklaim/klaim/[id] (koding & grouping iDRG).
 // Menu = shadcn DropdownMenu (Radix: tombol pemicu biasa, panah atas/bawah, Esc menutup & fokus
 // kembali ke pemicu). Pemicu bernama "Aksi klaim <nama>" — tidak bergantung pada ikon.
 // Komponen shadcn: DropdownMenu · Button · Spinner.
 
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { ClipboardPen, CloudDownload, Eye, MoreHorizontal, RefreshCw, Send, Trash2 } from "lucide-react";
+import { ClipboardPen, CloudDownload, Eye, FileCode2, MoreHorizontal, RefreshCw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -102,6 +104,12 @@ export function MenuAksiKlaim({
         <DropdownMenuItem onSelect={onLihat} className="text-xs">
           <Eye aria-hidden="true" />
           Lihat ringkasan klaim
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="text-xs">
+          <Link href={`/ehis-eklaim/klaim/${encodeURIComponent(klaim.id)}`}>
+            <FileCode2 aria-hidden="true" />
+            Buka ruang kerja koding
+          </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {biasa.map((a) => {

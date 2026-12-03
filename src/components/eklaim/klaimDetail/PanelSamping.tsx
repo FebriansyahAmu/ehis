@@ -1,14 +1,16 @@
 "use client";
 
 // Kolom samping detail klaim: kesiapan final (gerbang EKL-FR-F2/F3 — tiap syarat dengan tautan
-// perbaikan), tenggat pengajuan bulan layanan, episode kunjungan (IGD → rawat inap = 1 SEP), dan status
-// pengiriman ke pusat data Kemenkes & BPJS.
+// perbaikan), tenggat pengajuan bulan layanan, episode kunjungan (IGD → rawat inap = 1 SEP) beserta
+// Encounter SATUSEHAT tiap kunjungan, dan status pengiriman ke pusat data Kemenkes & BPJS.
 // `polos` = tanpa kartu & judul h3 — dipakai di dalam Sheet pratinjau klaim (worklist), supaya tidak
 // ada kartu di dalam panel.
 // Komponen shadcn: Card · Badge · Button (DaftarSyarat).
 
 import { useId, type ReactNode } from "react";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import CopyValueButton from "@/components/shared/CopyValueButton";
 import type { EpisodeKunjunganDTO, KlaimDetailDTO } from "@/lib/schemas/eklaim/klaim";
 import { labelBulan, tglKalender, waktu } from "../shared/klaimLabel";
 import { BadgeNada, DaftarSyarat, KARTU, Tenggat } from "../shared/klaimUi";
@@ -73,6 +75,22 @@ export default function PanelSamping({ klaim, polos = false }: { klaim: KlaimDet
               <span className="text-[11px] text-muted-foreground tabular-nums">
                 {waktu(e.masukAt)} – {e.keluarAt ? waktu(e.keluarAt) : "masih dirawat"}
               </span>
+              {e.encounter.status === "terkirim" && e.encounter.id ? (
+                <span className="flex min-w-0 items-center gap-0.5 text-[11px] text-emerald-900">
+                  <span className="shrink-0 text-muted-foreground">Encounter</span>
+                  <span className="min-w-0 truncate font-medium tabular-nums" title={e.encounter.id}>
+                    {e.encounter.id}
+                  </span>
+                  <CopyValueButton value={e.encounter.id} label={`Encounter SATUSEHAT ${UNIT[e.unit]}`} />
+                </span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-amber-900">
+                  Encounter belum terkirim ke SATUSEHAT
+                  <Link href="/ehis-fhir/kunjungan" className="font-medium text-amber-950 underline-offset-2 hover:underline">
+                    Kirim<span className="sr-only"> Encounter {UNIT[e.unit]}</span>
+                  </Link>
+                </span>
+              )}
             </li>
           ))}
         </ol>

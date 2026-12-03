@@ -1,5 +1,5 @@
-// Store data contoh E-Klaim di memori browser — meniru perilaku BFF /api/v1/eklaim/* (C-A01–C-A05, C-A13,
-// C-A15 manual, C-A16, C-A18, C-A21) supaya alur tampilan bisa dicoba sebelum backend ada. Satu sumber per tab browser; muat ulang
+// Store data contoh E-Klaim di memori browser — meniru perilaku BFF /api/v1/eklaim/* (C-A01–C-A08, C-A13,
+// C-A15 manual, C-A16, C-A18, C-A19, C-A21) supaya alur tampilan bisa dicoba sebelum backend ada. Satu sumber per tab browser; muat ulang
 // halaman = kembali ke data awal. Galat dilempar sebagai ApiError dengan kode & pesan yang sama
 // dengan yang nanti dikirim server (C-E1), sehingga penanganan galat di UI tidak berubah.
 //
@@ -8,22 +8,35 @@
 import { ApiError } from "@/lib/api/client";
 import type {
   CatatStatusBpjsInput,
+  GroupingInput,
+  GroupingRunDTO,
   HapusKlaimInput,
   KandidatDTO,
   KandidatQuery,
   KlaimDetailDTO,
   KlaimListItemDTO,
   KlaimListQuery,
+  KlaimTahap,
+  KodeKodingInput,
+  KodingItemDTO,
   KoneksiDTO,
+  ReferensiKodeDTO,
+  ReferensiQuery,
+  SimpanKodingInput,
   TarifRsKunci,
+  VersiInput,
 } from "@/lib/schemas/eklaim/klaim";
+import { grouperIdrgContoh } from "./grouperContoh";
 import { BULAN_WAJIB_RME, dataKlaim, tarifRs } from "./klaimBangun";
 import { buatDataContoh } from "./klaimSeed";
+import { KLINIS_KANDIDAT, klinisDari } from "./klinisContoh";
+import { cariReferensiContoh, referensiKode } from "./referensiKodeContoh";
 
 const KODER_SESI = "Rina Kartika";
 
 let state: { kandidat: KandidatDTO[]; klaim: KlaimDetailDTO[] } | null = null;
 let nomorBaru = 300;
+let nomorItem = 0;
 
 function data() {
   state ??= buatDataContoh();
@@ -170,6 +183,7 @@ export function buatKlaimContoh(kunjunganId: string): KlaimDetailDTO {
       tensi: [120, 80],
     }),
     tarifRs: tr,
+    klinis: klinisDari(id, kand.episode, kand.dpjp, KLINIS_KANDIDAT[kand.kunjunganId] ?? { dx: [], px: [] }),
     koding: [],
     grouping: [],
     statusBpjsRiwayat: [],
@@ -284,6 +298,187 @@ export function hapusKlaimContoh(id: string, input: HapusKlaimInput): void {
   };
   d.klaim = d.klaim.filter((x) => x.id !== id);
   d.kandidat.push(kandidat);
+}
+
+// ── Koding & grouping iDRG (C-A06/C-A07/C-A08/C-A19) ───────
+
+const BISA_KODING_IDRG: readonly KlaimTahap[] = ["Draft", "IdrgGrouped"];
+const BISA_REEDIT_IDRG: readonly KlaimTahap[] = ["IdrgFinal", "InacbgKoding", "InacbgGrouped", "InacbgFinal"];
+
+/** C-A19 — cari kode (C-M28/C-M29; di server dicache 24 jam). */
+export function cariReferensiKodeContoh(q: ReferensiQuery): ReferensiKodeDTO[] {
+  return cariReferensiContoh(q);
+}
+
+const tandaKoding = (items: Pick<KodingItemDTO, "jenis" | "kode" | "jumlah">[]) => items.map((i) => `${i.jenis}:${i.kode}+${i.jumlah}`).join("#");
+
+const kodingIdrg = (k: KlaimDetailDTO, jenis: "dx" | "px") =>
+  k.koding.filter((i) => i.sistem === "idrg" && i.jenis === jenis).sort((a, b) => a.urutan - b.urutan);
+
+function tolakTahapIdrg(k: KlaimDetailDTO): never {
+  if (k.tahap === "Final" || k.tahap === "Terkirim") {
+    throw new ApiError("E2009", "Klaim sudah final — buka final klaim dulu untuk mengubah koding", 409);
+  }
+  throw new ApiError("E2009", "iDRG sudah final — re-edit iDRG dulu untuk mengubah koding atau grouping", 409);
+}
+
+/** C-A06 — simpan koding iDRG (idrg_diagnosa_set + idrg_procedure_set). Koding berubah → hasil grouping gugur. */
+export function simpanKodingIdrgContoh(id: string, input: SimpanKodingInput): KlaimDetailDTO {
+  const k = getKlaimContoh(id);
+  cekVersi(k, input.expectedVersion);
+  if (!BISA_KODING_IDRG.includes(k.tahap)) tolakTahapIdrg(k);
+
+  const periksa = (jenis: "dx" | "px", daftar: KodeKodingInput[]) =>
+    daftar.map((d) => {
+      const ref = referensiKode(jenis, d.kode);
+      if (!ref) throw new ApiError("VALIDATION_ERROR", `Kode ${d.kode} tidak ada di ${jenis === "dx" ? "ICD-10-IM" : "ICD-9-CM-IM"}`, 422);
+      const jumlah = jenis === "dx" ? 1 : Math.trunc(d.jumlah);
+      if (!(jumlah >= 1 && jumlah <= 99)) throw new ApiError("VALIDATION_ERROR", `Jumlah prosedur ${d.kode} harus 1–99`, 422);
+      return { ref, jumlah, sumberKlinis: d.sumberKlinis };
+    });
+  const dx = periksa("dx", input.diagnosa);
+  const px = periksa("px", input.prosedur);
+  const ganda = dx.find((d, i) => dx.findIndex((x) => x.ref.kode === d.ref.kode) !== i);
+  if (ganda) throw new ApiError("VALIDATION_ERROR", `Diagnosa ${ganda.ref.kode} tercatat dua kali`, 422);
+
+  const at = new Date().toISOString();
+  const lama = [...kodingIdrg(k, "dx"), ...kodingIdrg(k, "px")];
+  const baris = (jenis: "dx" | "px", daftar: typeof dx): KodingItemDTO[] =>
+    daftar.map((d, i) => {
+      const kembar = daftar.filter((x) => x.ref.kode === d.ref.kode);
+      return {
+        id: `${k.id}-idrg-${jenis}-n${++nomorItem}`,
+        sistem: "idrg",
+        jenis,
+        urutan: i + 1,
+        kode: d.ref.kode,
+        deskripsi: d.ref.deskripsi,
+        jumlah: d.jumlah,
+        grupSetting: kembar.length > 1 ? daftar.slice(0, i + 1).filter((x) => x.ref.kode === d.ref.kode).length : null,
+        imTidakBerlaku: false,
+        sumberKlinis: d.sumberKlinis,
+        oleh: lama.find((l) => l.jenis === jenis && l.kode === d.ref.kode)?.oleh ?? KODER_SESI,
+        at: lama.find((l) => l.jenis === jenis && l.kode === d.ref.kode)?.at ?? at,
+      };
+    });
+  const baru = [...baris("dx", dx), ...baris("px", px)];
+  const berubah = tandaKoding(lama) !== tandaKoding(baru);
+
+  k.koding = [...k.koding.filter((i) => i.sistem !== "idrg"), ...baru];
+  catat(k, "idrg_diagnosa_set", "ok");
+  catat(k, "idrg_procedure_set", "ok");
+  if (berubah && k.tahap === "IdrgGrouped") {
+    k.tahap = "Draft";
+    k.idrg = null;
+  }
+  k.koder = KODER_SESI;
+  k.updatedAt = at;
+  k.version += 1;
+  return k;
+}
+
+/** Run stage 1 terakhir iDRG (dasar stage 2). */
+const stage1Terakhir = (k: KlaimDetailDTO) => k.grouping.filter((r) => r.sistem === "idrg" && r.stage === 1).at(-1) ?? null;
+
+/** Opsi top-up stage 1 belum diputuskan (belum ada stage 2 sesudahnya). */
+export function topupMenunggu(k: KlaimDetailDTO): boolean {
+  const runs = k.grouping.filter((r) => r.sistem === "idrg");
+  const akhir = runs.at(-1);
+  return k.idrg !== null && akhir?.stage === 1 && akhir.opsi.length > 0;
+}
+
+/** C-A07 — grouping iDRG stage 1 (grouper) / stage 2 (pilih top-up; kosong = tolak semua). */
+export function groupingIdrgContoh(id: string, input: GroupingInput): KlaimDetailDTO {
+  const k = getKlaimContoh(id);
+  cekVersi(k, input.expectedVersion);
+  if (input.sistem !== "idrg") throw new ApiError("CONFLICT", "Grouping INA-CBG belum tersedia di simulasi ini", 409);
+  if (!BISA_KODING_IDRG.includes(k.tahap)) tolakTahapIdrg(k);
+  const dx = kodingIdrg(k, "dx");
+  const px = kodingIdrg(k, "px");
+  if (dx.length === 0) throw new ApiError("E2017", "Belum ada diagnosa iDRG — simpan koding dulu sebelum grouping", 422);
+  const at = new Date().toISOString();
+
+  if (input.stage === 1) {
+    const h = grouperIdrgContoh({
+      dx: dx.map((i) => i.kode),
+      px: px.map((i) => i.kode),
+      gender: k.pasien.gender,
+      umurTahun: k.pasien.umurTahun,
+      jenisRawat: k.jenisRawat,
+    });
+    const run: GroupingRunDTO = {
+      id: `${k.id}-idrg-run-${++nomorItem}`,
+      sistem: "idrg",
+      stage: 1,
+      ...h,
+      pilihan: [],
+      logicVersion: "iDRG 1.3",
+      oleh: KODER_SESI,
+      at,
+    };
+    k.grouping.push(run);
+    catat(k, "grouper · idrg · stage 1", "ok");
+    k.tahap = "IdrgGrouped";
+    k.idrg = { sistem: "idrg", kode: h.kode, deskripsi: h.deskripsi, tarif: h.tarif, final: false, valid: h.valid };
+    if (!h.valid) {
+      k.galat = { kode: h.kode, pesan: `Hasil iDRG tidak bisa di-grouping: ${h.deskripsi.replace(/^Ungroupable — /, "")}`, kelas: "grouping", method: "grouper · idrg · stage 1", at };
+    } else if (k.galat?.kelas === "grouping") {
+      k.galat = null;
+    }
+  } else {
+    const s1 = stage1Terakhir(k);
+    if (!k.idrg || !s1 || s1.opsi.length === 0) {
+      throw new ApiError("CONFLICT", "Tidak ada opsi top-up untuk dipilih — jalankan grouping stage 1 dulu", 409);
+    }
+    const asing = input.pilihan.find((p) => !s1.opsi.some((o) => o.kode === p));
+    if (asing) throw new ApiError("VALIDATION_ERROR", `Top-up ${asing} tidak ada di opsi hasil grouping`, 422);
+    const tambah = s1.opsi.filter((o) => input.pilihan.includes(o.kode)).reduce((a, o) => a + o.tarif, 0);
+    k.grouping.push({ ...s1, id: `${k.id}-idrg-run-${++nomorItem}`, stage: 2, pilihan: [...input.pilihan], tarif: s1.tarif + tambah, oleh: KODER_SESI, at });
+    catat(k, "grouper · idrg · stage 2", "ok");
+    k.idrg = { ...k.idrg, tarif: s1.tarif + tambah };
+  }
+  k.koder = KODER_SESI;
+  k.updatedAt = at;
+  k.version += 1;
+  return k;
+}
+
+/** C-A08 — final iDRG (idrg_grouper_final). */
+export function finalIdrgContoh(id: string, input: VersiInput): KlaimDetailDTO {
+  const k = getKlaimContoh(id);
+  cekVersi(k, input.expectedVersion);
+  if (k.tahap !== "IdrgGrouped" || !k.idrg) {
+    if (BISA_REEDIT_IDRG.includes(k.tahap) || k.tahap === "Final" || k.tahap === "Terkirim") throw new ApiError("E2009", "iDRG sudah final", 409);
+    throw new ApiError("E2017", "Klaim belum di-grouping iDRG", 422);
+  }
+  if (!k.idrg.valid) throw new ApiError("E2063", "Hasil iDRG tidak bisa di-grouping (36…) — perbaiki koding lalu grouping ulang", 422);
+  if (topupMenunggu(k)) throw new ApiError("VALIDATION_ERROR", "Putuskan opsi top-up dulu (pilih atau tolak semua)", 422);
+  if (k.basi.ya) throw new ApiError("CONFLICT", "Data EHIS berubah sesudah data klaim dikirim — kirim ulang data klaim dulu", 409);
+  const at = catat(k, "idrg_grouper_final", "ok");
+  k.tahap = "IdrgFinal";
+  k.idrg = { ...k.idrg, final: true };
+  k.updatedAt = at;
+  k.version += 1;
+  return k;
+}
+
+/** C-A08 — re-edit iDRG (idrg_grouper_reedit). Hasil INA-CBG yang sudah ada ikut gugur. */
+export function reeditIdrgContoh(id: string, input: VersiInput): KlaimDetailDTO {
+  const k = getKlaimContoh(id);
+  cekVersi(k, input.expectedVersion);
+  if (k.tahap === "Final" || k.tahap === "Terkirim") {
+    throw new ApiError("E2039", "Klaim sudah final — buka final klaim dulu sebelum re-edit iDRG", 409);
+  }
+  if (!BISA_REEDIT_IDRG.includes(k.tahap) || !k.idrg) throw new ApiError("CONFLICT", "iDRG belum final", 409);
+  const at = catat(k, "idrg_grouper_reedit", "ok");
+  k.koding = k.koding.filter((i) => i.sistem !== "inacbg");
+  k.inacbg = null;
+  if (k.galat?.kelas === "koding_inacbg") k.galat = null;
+  k.tahap = "IdrgGrouped";
+  k.idrg = { ...k.idrg, final: false };
+  k.updatedAt = at;
+  k.version += 1;
+  return k;
 }
 
 /** Kembalikan data contoh ke keadaan awal (tombol "Atur ulang" di mode data contoh). */

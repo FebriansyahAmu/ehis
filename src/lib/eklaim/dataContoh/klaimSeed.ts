@@ -18,10 +18,10 @@ import type {
   StatusBpjsRiwayatDTO,
   TarifRsDTO,
   TarifRsKunci,
-  EpisodeKunjunganDTO,
 } from "@/lib/schemas/eklaim/klaim";
 import {
   dataKlaim,
+  denganEncounter,
   episodeIgdRi,
   episodeTunggal,
   grouping,
@@ -35,11 +35,13 @@ import {
   ringkasHasil,
   tarifRs,
   tenggatDari,
+  type EpisodeSeed,
   type KodeSeed,
   type KondisiKesiapan,
   type SeedGrouping,
   type SeedIsian,
 } from "./klaimBangun";
+import { KLINIS_KLAIM, klinisDari, klinisDariKoding } from "./klinisContoh";
 
 const KODER_A = "Rina Kartika";
 const KODER_B = "Dimas Prakoso";
@@ -68,7 +70,7 @@ interface SeedKandidat {
   noSep: string;
   pasien: PasienRingkasDTO;
   jenisRawat: JenisRawat;
-  episode: EpisodeKunjunganDTO[];
+  episode: EpisodeSeed[];
   dpjp: string;
   kelasHak: KelasHak;
   tarif: number;
@@ -84,7 +86,7 @@ function kandidatDari(s: SeedKandidat): KandidatDTO {
     noSep: s.noSep,
     pasien: s.pasien,
     jenisRawat: s.jenisRawat,
-    episode: s.episode,
+    episode: denganEncounter(s.episode, s.kondisi.encounter),
     masukAt,
     pulangAt,
     dpjp: s.dpjp,
@@ -196,7 +198,7 @@ interface SeedKlaim {
   noSep: string;
   pasien: PasienRingkasDTO;
   jenisRawat: JenisRawat;
-  episode: EpisodeKunjunganDTO[];
+  episode: EpisodeSeed[];
   dpjp: string;
   kelasHak: KelasHak;
   isian: IsianSeed;
@@ -278,7 +280,7 @@ function klaimDari(s: SeedKlaim, nomor: number): KlaimDetailDTO {
     koder: s.koder,
     updatedAt,
     version: nomor + 1,
-    episode: s.episode,
+    episode: denganEncounter(s.episode, s.kondisi.encounter),
     kelasHak: s.kelasHak,
     kesiapan: kesiapan(s.kondisi, tenggat.bulanLayanan),
     dataKlaim: dataKlaim({
@@ -293,6 +295,9 @@ function klaimDari(s: SeedKlaim, nomor: number): KlaimDetailDTO {
       koder: s.koder,
     }),
     tarifRs: tr,
+    klinis: s.idrg
+      ? klinisDariKoding(s.id, s.episode, s.dpjp, s.idrg.dx, s.idrg.px)
+      : klinisDari(s.id, s.episode, s.dpjp, KLINIS_KLAIM[s.id] ?? { dx: [], px: [] }),
     koding: [...kodingIdrg, ...kodingInacbg],
     grouping: runs,
     statusBpjsRiwayat: riwayat,
@@ -534,7 +539,12 @@ function seedKlaim(): KlaimDetailDTO[] {
       mulai: hariLalu(6, 9),
       idrg: {
         dx: [["I25.1", "Penyakit jantung aterosklerotik"], ["E78.5", "Hiperlipidemia"]],
-        px: [["36.07", "Pemasangan stent arteri koroner drug-eluting"], ["00.45", "Pemasangan satu stent vaskular"], ["88.56", "Arteriografi koroner dua kateter"]],
+        px: [
+          ["36.07", "Pemasangan stent arteri koroner drug-eluting"],
+          ["00.45", "Pemasangan satu stent vaskular"],
+          ["37.22", "Kateterisasi jantung kiri"],
+          ["88.56", "Arteriografi koroner dua kateter"],
+        ],
         grouping: { kode: "0520131", deskripsi: "Prosedur kardiovaskular perkutan dengan stent, keparahan sedang", mdc: "05", costWeight: 4.86, tarif: 44_300_000 },
       },
       inacbg: {

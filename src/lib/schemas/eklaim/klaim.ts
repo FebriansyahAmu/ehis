@@ -50,6 +50,17 @@ export interface PasienRingkasDTO {
   noKartuMasked: string;
 }
 
+/**
+ * Encounter SATUSEHAT satu kunjungan (epik E1, gerbang EKL-FR-F3). Klaim JKN wajib bersumber dari RME
+ * yang terkirim ke SATUSEHAT — Encounter.id inilah penautnya. null = belum terkirim.
+ */
+export interface EncounterSatusehatDTO {
+  /** Encounter.id di SATUSEHAT (UUID). */
+  id: string | null;
+  status: "terkirim" | "belum";
+  terkirimAt: string | null;
+}
+
 /** Anggota episode klaim (C-D08): IGD yang lanjut rawat inap = 2 kunjungan, 1 SEP. */
 export interface EpisodeKunjunganDTO {
   kunjunganId: string;
@@ -58,6 +69,7 @@ export interface EpisodeKunjunganDTO {
   masukAt: string;
   keluarAt: string | null;
   ruangan: string | null;
+  encounter: EncounterSatusehatDTO;
 }
 
 /** Tenggat pengajuan per bulan layanan (EG-27 — angka pasti menunggu PRD Q-E13). */
@@ -319,6 +331,95 @@ export interface GroupingRunDTO {
   at: string;
 }
 
+// ── Diagnosa & prosedur klinis (C-D07) ──────────────────────
+
+/** Padanan kode IM dari pencarian E-Klaim (C-M28/29); null = tak ada padanan pasti → ditinjau koder. */
+export interface PadananImDTO {
+  kode: string;
+  deskripsi: string;
+  /** false = kode IM tak dikenal INA-CBG → dikoding ulang sesudah import (E2101). */
+  berlakuInacbg: boolean;
+}
+
+/** Diagnosa klinis RME (ICD-10 WHO) — ditulis DPJP/PPA, dikirim ke SATUSEHAT, TIDAK diubah koder. */
+export interface DiagnosaKlinisDTO {
+  id: string;
+  kunjunganId: string;
+  unit: UnitKunjungan;
+  kode: string;
+  nama: string;
+  tipe: "Utama" | "Sekunder" | "Komplikasi" | "Komorbid";
+  status: "Pasti" | "Dicurigai" | "Diferensial";
+  penulis: string;
+  at: string;
+  padananIm: PadananImDTO | null;
+}
+
+/** Prosedur klinis RME (ICD-9-CM). */
+export interface ProsedurKlinisDTO {
+  id: string;
+  kunjunganId: string;
+  unit: UnitKunjungan;
+  kode: string;
+  nama: string;
+  jumlah: number;
+  penulis: string;
+  at: string;
+  padananIm: PadananImDTO | null;
+}
+
+/** Sumber saran koding iDRG: seluruh diagnosa & prosedur klinis episode (Utama dulu). */
+export interface KlinisKlaimDTO {
+  diagnosa: DiagnosaKlinisDTO[];
+  prosedur: ProsedurKlinisDTO[];
+}
+
+// ── Koding, grouping, referensi (C-A06/C-A07/C-A08/C-A19) ───
+
+export interface KodeKodingInput {
+  kode: string;
+  /** Jumlah prosedur (`+N`); diagnosa selalu 1. */
+  jumlah: number;
+  /** Kode klinis asal, null bila ditambah koder. */
+  sumberKlinis: string | null;
+}
+
+/** C-A06 — urutan array = urutan kode (diagnosa pertama = diagnosa utama). */
+export interface SimpanKodingInput {
+  diagnosa: KodeKodingInput[];
+  prosedur: KodeKodingInput[];
+  expectedVersion: number;
+}
+
+/** C-A07 — stage 2 memakai `pilihan` (kosong = tolak semua opsi). */
+export interface GroupingInput {
+  sistem: "idrg" | "inacbg";
+  stage: 1 | 2;
+  pilihan: string[];
+  expectedVersion: number;
+}
+
+/** C-A08 — final / re-edit iDRG. */
+export interface VersiInput {
+  expectedVersion: number;
+}
+
+/** C-A19 — hasil pencarian kode (cache 24 jam di server). */
+export interface ReferensiKodeDTO {
+  sistem: "idrg" | "inacbg";
+  jenis: "dx" | "px";
+  kode: string;
+  deskripsi: string;
+  /** Kode IM yang tidak dikenal INA-CBG — harus diganti sesudah import (E2101). */
+  berlakuInacbg: boolean;
+}
+
+export interface ReferensiQuery {
+  sistem: "idrg" | "inacbg";
+  jenis: "dx" | "px";
+  q: string;
+}
+
 export interface StatusBpjsRiwayatDTO {
   status: StatusBpjs;
   keterangan: string | null;
@@ -352,6 +453,8 @@ export interface KlaimDetailDTO extends KlaimListItemDTO {
   kesiapan: KesiapanDTO;
   dataKlaim: KelompokIsianDTO[];
   tarifRs: TarifRsDTO;
+  /** Diagnosa & prosedur klinis episode — saran koding (C-D07). */
+  klinis: KlinisKlaimDTO;
   koding: KodingItemDTO[];
   grouping: GroupingRunDTO[];
   statusBpjsRiwayat: StatusBpjsRiwayatDTO[];

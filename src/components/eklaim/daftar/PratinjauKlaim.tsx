@@ -7,10 +7,12 @@
 // • Data dimuat ulang tiap kali daftar dimuat ulang (prop `versi`) — sesudah aksi, isi Sheet ikut segar;
 //   saat memuat ulang, isi lama tetap tampil (tanpa kedip).
 // • Kaki Sheet = aksi klaim (aturan sama dengan menu baris, lihat AksiKlaim) — aksi utama menonjol.
+//   "Ruang kerja" membuka halaman koding & grouping; jadi tombol utama selama tahap iDRG (Draft/grouped).
 // Komponen shadcn: Sheet · Button · Skeleton · Badge.
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { AlertTriangle, XCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, FileCode2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -120,6 +122,8 @@ export default function PratinjauKlaim({
   const aksi = klaim ? aksiUntuk(klaim, izin).filter((a) => a !== "hapus") : [];
   const utama = klaim ? aksiUtama(klaim, izin) : null;
   const riwayatTerakhir = klaim?.statusBpjsRiwayat.at(-1) ?? null;
+  // Tahap iDRG tanpa aksi mendesak lain → ruang kerja jadi tombol utama.
+  const kerjaUtama = klaim !== null && (klaim.tahap === "Draft" || klaim.tahap === "IdrgGrouped") && utama === null;
 
   const tombol = (a: JenisAksi, varian: "default" | "secondary" | "outline" = "outline") => {
     if (!klaim) return null;
@@ -243,12 +247,19 @@ export default function PratinjauKlaim({
           )}
         </div>
 
-        {klaim && aksi.length > 0 && (
+        {klaim && (
           <SheetFooter className="flex-row flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3">
             {aksi.includes("tarik") && (
               <span className="mr-auto">{tombol("tarik", "outline")}</span>
             )}
             {aksi.filter((a) => a !== "tarik" && a !== utama).map((a) => tombol(a, "outline"))}
+            <Button asChild size="xs" variant={kerjaUtama ? "default" : "outline"} className={cn(!kerjaUtama && "bg-white")}>
+              <Link href={`/ehis-eklaim/klaim/${encodeURIComponent(klaim.id)}`}>
+                <FileCode2 aria-hidden="true" />
+                {kerjaUtama ? "Koding & grouping" : "Ruang kerja"}
+                <span className="sr-only"> klaim {klaim.pasien.nama}</span>
+              </Link>
+            </Button>
             {utama && tombol(utama, "default")}
           </SheetFooter>
         )}
