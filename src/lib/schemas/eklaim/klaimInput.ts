@@ -27,8 +27,32 @@ export const KlaimListQuerySchema = z.object({
 export const BuatKlaimInput = z.object({ kunjunganId: Uuid });
 export type BuatKlaimInput = z.infer<typeof BuatKlaimInput>;
 
-/** C-A05 / C-A13 / C-A15-segarkan — aksi tulis dengan penjaga versi. */
+/** C-A05 / C-A08 / C-A13 / C-A15-segarkan — aksi tulis dengan penjaga versi. */
 export const VersiInputSchema = z.object({ expectedVersion: Versi });
+
+/** Kode opsi top-up / special CMG — `#` adalah pemisah notasi E-Klaim, jadi tidak boleh ada di dalam kode. */
+const KodeOpsi = z.string().trim().min(1).max(20).regex(/^[^#\s]+$/, "Kode opsi tidak valid");
+
+/**
+ * C-A07 `POST /eklaim/klaim/:id/grouping` — stage 1 menjalankan grouper; stage 2 memutuskan opsi dari stage 1
+ * (`pilihan` kosong = tolak semua, dikirim `#`).
+ */
+export const GroupingInputSchema = z
+  .object({
+    sistem: z.enum(["idrg", "inacbg"]),
+    stage: z.union([z.literal(1), z.literal(2)]),
+    pilihan: z.array(KodeOpsi).max(20, "Maksimal 20 opsi").default([]),
+    expectedVersion: Versi,
+  })
+  .superRefine((v, ctx) => {
+    if (v.stage === 1 && v.pilihan.length > 0) {
+      ctx.addIssue({ code: "custom", path: ["pilihan"], message: "Pilihan opsi hanya untuk stage 2" });
+    }
+    if (new Set(v.pilihan).size !== v.pilihan.length) {
+      ctx.addIssue({ code: "custom", path: ["pilihan"], message: "Opsi yang sama dipilih dua kali" });
+    }
+  });
+export type GroupingInputParsed = z.infer<typeof GroupingInputSchema>;
 
 const WAJIB_KETERANGAN = new Set(["Pending", "TidakLayak", "Dispute"]);
 

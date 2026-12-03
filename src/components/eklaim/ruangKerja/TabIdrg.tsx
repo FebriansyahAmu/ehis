@@ -8,7 +8,8 @@
 // • Ctrl/⌘+S menyimpan bila tab ini aktif dan ada perubahan (usePintasanSimpan).
 // • Hasil aksi: toast + pengumuman `role="status"` milik orkestrator + sorotan kartu hasil.
 // • Izin dipisah: `izinKoding` (simpan koding) · `kunciGrouping` (grouping/top-up/final/re-edit — null = boleh).
-//   Di sumber server fitur dibuka bertahap, jadi koding bisa disimpan sebelum grouping lewat server tersedia.
+//   Di sumber server grouping/final/re-edit iDRG lewat BFF (C-A07/C-A08); server menolak grouping sebelum data klaim
+//   pernah tersimpan di E-Klaim, dan final saat data klaim basi.
 
 import { useEffect, useState } from "react";
 import { groupingKlaim, simpanKodingIdrg } from "@/lib/api/eklaim/klaim";

@@ -1,0 +1,68 @@
+// Uji mapper hasil grouper E-Klaim → grouping_run (C-S04). Masukan di-parse lewat kontrak Zod yang sama dengan
+// konektor, jadi angka berupa string ("0.35") dan kunci kosong diuji seperti bentuk kabel aslinya.
+
+import { describe, expect, it } from "vitest";
+import { HasilIdrgWs, HasilInacbgWs } from "@/lib/eklaim/server/kontrak";
+import { idrgValid, inacbgValid, opsiDariWs, runIdrgDari, runInacbgDari } from "./groupingMapper";
+
+const idrg = (v: Record<string, unknown>) => {
+  const h = HasilIdrgWs.parse(v);
+  return { ...h, drg_code: h.drg_code ?? "" };
+};
+
+describe("runIdrgDari", () => {
+  it("stage 1: angka string → number, tarif dibulatkan, opsi top-up dipetakan", () => {
+    const run = runIdrgDari(
+      idrg({
+        mdc_number: "10",
+        drg_code: "1004121",
+        drg_description: "Gangguan endokrin",
+        cost_weight: "1.42",
+        total_cost_weight: "1.42",
+        total_tarif: "7450000.4",
+        topup_options: [{ code: "TU-DM01", description: "Luka kronis", tariff: "650000" }, { code: "", description: "kosong" }],
+        status_cd: "normal",
+        logic_version: "iDRG 1.3",
+      }),
+    );
+    expect(run).toMatchObject({ sistem: "idrg", stage: 1, kodeHasil: "1004121", mdc: "10", costWeight: 1.42, tarif: 7_450_000, valid: true, pilihan: [] });
+    expect(run.opsi).toEqual([{ kode: "TU-DM01", deskripsi: "Luka kronis", tarif: 650_000 }]);
+  });
+
+  it("stage 2 tanpa topup_options memakai opsi stage 1; pilihan dari `topup`", () => {
+    const opsiStage1 = [{ kode: "TU-DM01", deskripsi: "Luka kronis", tarif: 650_000 }];
+    const run = runIdrgDari(idrg({ drg_code: "1004121", total_tarif: 8_100_000, topup: [{ code: "TU-DM01" }] }), { stage: 2, opsiStage1 });
+    expect(run.stage).toBe(2);
+    expect(run.pilihan).toEqual(["TU-DM01"]);
+    expect(run.opsi).toEqual(opsiStage1);
+  });
+
+  it("kode berawalan 36 = tidak valid (ungroupable, C-E2)", () => {
+    expect(runIdrgDari(idrg({ drg_code: "3611199" })).valid).toBe(false);
+    expect(idrgValid("0510121")).toBe(true);
+  });
+
+  it("tanpa stage eksplisit: ada top-up terpilih → stage 2 (adopsi tarik)", () => {
+    expect(runIdrgDari(idrg({ drg_code: "0510121", topup: [{ code: "TU-JT01" }] })).stage).toBe(2);
+    expect(runIdrgDari(idrg({ drg_code: "0510121" })).stage).toBe(1);
+  });
+});
+
+describe("runInacbgDari", () => {
+  it("tarif = tarif CBG + special CMG terpilih; kode X = tidak valid", () => {
+    const h = HasilInacbgWs.parse({
+      cbg: { code: "K-1-17-I", description: "Prosedur apendiks", tariff: "7120000" },
+      special_cmg: [{ code: "SD01", tariff: 500_000 }],
+      inacbg_version: "5.10",
+    });
+    const run = runInacbgDari({ ...h, cbg: { ...h.cbg, code: h.cbg.code ?? "" } });
+    expect(run).toMatchObject({ sistem: "inacbg", stage: 2, tarif: 7_620_000, pilihan: ["SD01"], valid: true, logicVersion: "5.10" });
+    expect(inacbgValid("X-0-99-X")).toBe(false);
+  });
+});
+
+describe("opsiDariWs", () => {
+  it("membuang opsi tanpa kode dan memangkas spasi", () => {
+    expect(opsiDariWs([{ code: " A1 ", description: " Satu ", tariff: 10.6 }, { code: null }])).toEqual([{ kode: "A1", deskripsi: "Satu", tarif: 11 }]);
+  });
+});

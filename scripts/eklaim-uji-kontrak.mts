@@ -8,6 +8,8 @@
  *   B cek     delete_claim SEP fiktif → NIK koder dikenal SEBELUM ada yang ditulis
  *   C tulis   new_claim → set_claim_data → idrg_diagnosa_set → idrg_procedure_set
  *   D baca    idrg_diagnosa_get · idrg_procedure_get · get_claim_data (dicocokkan dgn yang dikirim)
+ *   G group   grouper iDRG stage 1 (→ stage 2 bila ada top-up) → idrg_grouper_final → get_claim_data (status
+ *             final) → idrg_grouper_reedit → get_claim_data (status normal) — langkah 2 ruang kerja
  *   E bersih  delete_claim → delete_patient (selalu, juga saat langkah C/D gagal)
  *
  * Tiap respons sukses dicek: lolos kontrak Zod + daftar kunci yang belum dikenal kontrak (skema
@@ -21,6 +23,7 @@
  *   npm run eklaim:uji-kontrak -- --koder <username> [--simpan <folder>] [--pertahankan]
  *   npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomor_rm>]
  *   npm run eklaim:uji-kontrak -- --koder <username> --ulang <nomor_rm_uji>   (pakai ulang data uji tertinggal)
+ *   tambah --tanpa-grouping untuk melewati fase G
  * NIK koder bisa juga dari env EKLAIM_UJI_KODER_NIK (tidak dicetak).
  */
 
@@ -40,6 +43,7 @@ const { values: arg } = parseArgs({
     rm: { type: "string" },
     ulang: { type: "string" },
     pertahankan: { type: "boolean", default: false },
+    "tanpa-grouping": { type: "boolean", default: false },
     bantuan: { type: "boolean", short: "h", default: false },
   },
 });
@@ -342,6 +346,7 @@ async function main(): Promise<number> {
         console.log("  → NIK koder belum terdaftar di E-Klaim dev — koding tetap diuji (tidak memakai NIK); data klaim tidak tersimpan.");
       }
       await kodingDanBacaBalik();
+      if (!arg["tanpa-grouping"]) await groupingIdrg();
     } finally {
       if (dibuat && arg.pertahankan) {
         console.log(`\nKlaim uji DIPERTAHANKAN. Hapus nanti: npm run eklaim:uji-kontrak -- --koder ${arg.koder ?? "<username>"} --hapus ${uji.nomor_sep} --rm ${uji.nomor_rm}`);
@@ -380,6 +385,37 @@ async function main(): Promise<number> {
         : ["tarif_rs: tidak ada / bukan objek di respons"];
       const semua = [...beda, ...tidakAda, ...tarifBeda];
       periksa("D3c", "data klaim tersimpan = dikirim", semua.length === 0, semua.length ? semua : ["8 isian + 18 tarif_rs sama"]);
+    }
+
+    /** Status tahap iDRG di get_claim_data (C-M24: `grouper.response_idrg.status_cd`). */
+    async function statusIdrg(no: string, langkah: string, harap: string) {
+      const cd = await panggil(no, langkah, METHOD.getClaimData, { nomor_sep: uji.nomor_sep });
+      const st = cd.json?.response?.data?.grouper?.response_idrg?.status_cd;
+      periksa(`${no}c`, `status iDRG = ${harap}`, String(st ?? "") === harap, [`terima "${st ?? "-"}"`]);
+    }
+
+    async function groupingIdrg() {
+      console.log("\n— G. Grouping iDRG (langkah 2) —");
+      const sep = { nomor_sep: uji.nomor_sep };
+      const g1 = await panggil("G1", "Grouping iDRG stage 1", METHOD.grouper, sep, { stage: "1", grouper: "idrg" });
+      if (!g1.h.ok) return;
+      // Letak hasil di amplop belum pasti (C-M09) — cari di tingkat atas lalu di `response`.
+      const r: Json = g1.json?.response_idrg ?? g1.json?.response?.response_idrg ?? {};
+      const drg = String(r.drg_code ?? "");
+      const opsi: string[] = Array.isArray(r.topup_options) ? r.topup_options.map((o: Json) => String(o?.code ?? "")).filter(Boolean) : [];
+      periksa("G1c", "hasil berisi drg_code", drg !== "", [
+        `drg ${drg || "-"} · mdc ${r.mdc_number ?? "-"} · cw ${r.cost_weight ?? "-"} · tarif ${r.total_tarif ?? "-"} · status ${r.status_cd ?? "-"} · top-up ${opsi.length}`,
+      ]);
+      if (opsi.length) {
+        await panggil("G2", `Grouping iDRG stage 2 (top-up ${opsi[0]})`, METHOD.grouper, { ...sep, topup_codes: opsi[0] }, { stage: "2", grouper: "idrg" });
+      }
+      // Hasil berawalan 36 = ungroupable (C-E2) → final memang harus ditolak.
+      const ungroupable = drg.startsWith("36");
+      const fin = await panggil("G3", `Final iDRG${ungroupable ? " (harap ditolak: 36…)" : ""}`, METHOD.idrgGrouperFinal, sep, {}, ungroupable ? ["E2063", "E2016"] : []);
+      if (!fin.h.ok) return;
+      await statusIdrg("G4", "Baca status sesudah final", "final");
+      await panggil("G5", "Buka final iDRG (reedit)", METHOD.idrgGrouperReedit, sep);
+      await statusIdrg("G6", "Baca status sesudah reedit", "normal");
     }
   } finally {
     await db?.end();

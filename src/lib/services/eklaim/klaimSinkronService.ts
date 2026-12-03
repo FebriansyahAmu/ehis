@@ -23,6 +23,7 @@ import { indeksTahap, tahapDari } from "./klaimMapper";
 import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { anggotaTarif, detailDto, episodeKlaim, muatKlaim, tdEpisode, wajibNikKoder } from "./klaimService";
+import { runIdrgDari, runInacbgDari } from "./groupingMapper";
 import { hitungTarifRs } from "./tarifRs";
 
 function cekVersi(k: KlaimRow, expectedVersion: number) {
@@ -115,105 +116,69 @@ function tahapEklaim(d: {
   return "Draft";
 }
 
+/**
+ * `get_claim_data` → adopsi tahap, hasil grouping & status kirim. TANPA kunci SEP: pemanggil sudah memegangnya
+ * (tarik manual C-A16, atau sinkron otomatis sesudah galat tahap — EKL-R11). Kembalikan true bila ada yang berubah.
+ */
+export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: Actor): Promise<boolean> {
+  let berubah = false;
+  const hasil = await panggilTeraudit(pc, METHOD.getClaimData, { nomor_sep: k.noSep });
+  if (!hasil.ok) {
+    await klaimDal.updateSistem(k.id, { galat: galatDto(hasil.error, METHOD.getClaimData) });
+    throw galatKeAppError(hasil.error, METHOD.getClaimData);
+  }
+  const d = hasil.respons.response.data;
+  const tahapBaru = tahapEklaim(d);
+  const runs = await klaimDal.listGrouping([k.id]);
+  const sekarang = new Date();
+  const terakhir = (s: "idrg" | "inacbg") => runs.filter((r) => r.sistem === s).at(-1);
+  const ditarik = { klaimId: k.id, respons: null, olehNama: "Ditarik dari E-Klaim", olehUserId: actor.userId };
+
+  await transaction(async (tx) => {
+    const idrg = d.grouper?.response_idrg;
+    if (idrg?.drg_code && idrg.drg_code !== terakhir("idrg")?.kodeHasil) {
+      berubah = true;
+      await klaimDal.insertGrouping({ ...ditarik, ...runIdrgDari({ ...idrg, drg_code: idrg.drg_code }) }, tx);
+    }
+    const cbg = d.grouper?.response_inacbg;
+    if (cbg?.cbg.code && cbg.cbg.code !== terakhir("inacbg")?.kodeHasil) {
+      berubah = true;
+      await klaimDal.insertGrouping({ ...ditarik, ...runInacbgDari({ ...cbg, cbg: { ...cbg.cbg, code: cbg.cbg.code } }) }, tx);
+    }
+    if (tahapBaru !== tahapDari(k.tahap)) berubah = true;
+    const terkirim = tahapBaru === "Terkirim";
+    const lewat = (t: KlaimTahap) => indeksTahap(tahapBaru) >= indeksTahap(t);
+    await klaimDal.updateSinkron(
+      k.id,
+      {
+        tahap: tahapBaru,
+        lastPulledAt: sekarang,
+        galat: null,
+        eklaimPatientId: d.patient_id ?? k.eklaimPatientId,
+        eklaimAdmissionId: d.admission_id ?? k.eklaimAdmissionId,
+        hospitalAdmissionId: d.hospital_admission_id ?? k.hospitalAdmissionId,
+        // Penanda waktu final diisi saat tahap terlampaui; dikosongkan bila E-Klaim sudah dibuka kembali.
+        idrgFinalAt: lewat("IdrgFinal") ? (k.idrgFinalAt ?? sekarang) : null,
+        inacbgFinalAt: lewat("InacbgFinal") ? (k.inacbgFinalAt ?? sekarang) : null,
+        finalAt: lewat("Final") ? (k.finalAt ?? sekarang) : null,
+        ...(terkirim
+          ? {
+              kirimStatus: "terkirim",
+              terkirimKemkesAt: sent(d.kemenkes_dc_status_cd) ? (k.terkirimKemkesAt ?? sekarang) : k.terkirimKemkesAt,
+              terkirimBpjsAt: sent(d.bpjs_dc_status_cd) ? (k.terkirimBpjsAt ?? sekarang) : k.terkirimBpjsAt,
+              statusBpjs: k.statusBpjs ?? "BelumDiverifikasi",
+            }
+          : {}),
+      },
+      tx,
+    );
+  });
+  return berubah;
+}
+
 export async function tarikDariEklaim(id: string, actor: Actor): Promise<{ klaim: KlaimDetailDTO; berubah: boolean }> {
   const k = await muatKlaim(id);
-  let berubah = false;
-  await denganKunciSep(k.noSep, async () => {
-    const pc = await konteksPanggil(actor, k);
-    const hasil = await panggilTeraudit(pc, METHOD.getClaimData, { nomor_sep: k.noSep });
-    if (!hasil.ok) {
-      await klaimDal.updateSistem(k.id, { galat: galatDto(hasil.error, METHOD.getClaimData) });
-      throw galatKeAppError(hasil.error, METHOD.getClaimData);
-    }
-    const d = hasil.respons.response.data;
-    const tahapBaru = tahapEklaim(d);
-    const runs = await klaimDal.listGrouping([k.id]);
-    const sekarang = new Date();
-    const terakhir = (s: "idrg" | "inacbg") => runs.filter((r) => r.sistem === s).at(-1);
-
-    await transaction(async (tx) => {
-      const idrg = d.grouper?.response_idrg;
-      if (idrg?.drg_code && idrg.drg_code !== terakhir("idrg")?.kodeHasil) {
-        berubah = true;
-        await klaimDal.insertGrouping(
-          {
-            klaimId: k.id,
-            sistem: "idrg",
-            stage: idrg.topup.length > 0 ? 2 : 1,
-            pilihan: idrg.topup.map((o) => o.code ?? "").filter(Boolean),
-            kodeHasil: idrg.drg_code,
-            deskripsi: idrg.drg_description ?? "",
-            mdc: idrg.mdc_number ?? null,
-            costWeight: idrg.cost_weight ?? null,
-            tarif: Math.round(idrg.total_tarif ?? 0),
-            valid: !idrg.drg_code.startsWith("36"),
-            opsi: idrg.topup_options.map((o) => ({ kode: o.code ?? "", deskripsi: o.description ?? "", tarif: Math.round(o.tariff ?? 0) })),
-            statusCd: idrg.status_cd ?? null,
-            respons: null,
-            logicVersion: idrg.logic_version ?? null,
-            scriptVersion: idrg.script_version ?? null,
-            olehNama: "Ditarik dari E-Klaim",
-            olehUserId: actor.userId,
-          },
-          tx,
-        );
-      }
-      const cbg = d.grouper?.response_inacbg;
-      if (cbg?.cbg.code && cbg.cbg.code !== terakhir("inacbg")?.kodeHasil) {
-        berubah = true;
-        const tambahan = cbg.special_cmg.reduce((s, o) => s + (o.tariff ?? 0), 0);
-        await klaimDal.insertGrouping(
-          {
-            klaimId: k.id,
-            sistem: "inacbg",
-            stage: cbg.special_cmg.length > 0 ? 2 : 1,
-            pilihan: cbg.special_cmg.map((o) => o.code ?? "").filter(Boolean),
-            kodeHasil: cbg.cbg.code,
-            deskripsi: cbg.cbg.description ?? "",
-            mdc: null,
-            costWeight: null,
-            tarif: Math.round((cbg.cbg.tariff ?? 0) + tambahan),
-            valid: !cbg.cbg.code.startsWith("X"),
-            opsi: cbg.special_cmg_option.map((o) => ({ kode: o.code ?? "", deskripsi: o.description ?? "", tarif: Math.round(o.tariff ?? 0) })),
-            statusCd: cbg.status_cd ?? null,
-            respons: null,
-            logicVersion: cbg.inacbg_version ?? null,
-            scriptVersion: null,
-            olehNama: "Ditarik dari E-Klaim",
-            olehUserId: actor.userId,
-          },
-          tx,
-        );
-      }
-      if (tahapBaru !== tahapDari(k.tahap)) berubah = true;
-      const terkirim = tahapBaru === "Terkirim";
-      const lewat = (t: KlaimTahap) => indeksTahap(tahapBaru) >= indeksTahap(t);
-      await klaimDal.updateSinkron(
-        k.id,
-        {
-          tahap: tahapBaru,
-          lastPulledAt: sekarang,
-          galat: null,
-          eklaimPatientId: d.patient_id ?? k.eklaimPatientId,
-          eklaimAdmissionId: d.admission_id ?? k.eklaimAdmissionId,
-          hospitalAdmissionId: d.hospital_admission_id ?? k.hospitalAdmissionId,
-          // Penanda waktu final diisi saat tahap terlampaui; dikosongkan bila E-Klaim sudah dibuka kembali.
-          idrgFinalAt: lewat("IdrgFinal") ? (k.idrgFinalAt ?? sekarang) : null,
-          inacbgFinalAt: lewat("InacbgFinal") ? (k.inacbgFinalAt ?? sekarang) : null,
-          finalAt: lewat("Final") ? (k.finalAt ?? sekarang) : null,
-          ...(terkirim
-            ? {
-                kirimStatus: "terkirim",
-                terkirimKemkesAt: sent(d.kemenkes_dc_status_cd) ? (k.terkirimKemkesAt ?? sekarang) : k.terkirimKemkesAt,
-                terkirimBpjsAt: sent(d.bpjs_dc_status_cd) ? (k.terkirimBpjsAt ?? sekarang) : k.terkirimBpjsAt,
-                statusBpjs: k.statusBpjs ?? "BelumDiverifikasi",
-              }
-            : {}),
-        },
-        tx,
-      );
-    });
-  });
+  const berubah = await denganKunciSep(k.noSep, async () => adopsiDariEklaim(k, await konteksPanggil(actor, k), actor));
   return { klaim: await detailDto(await muatKlaim(id), actor), berubah };
 }
 

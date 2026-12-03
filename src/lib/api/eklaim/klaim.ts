@@ -71,7 +71,7 @@ const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "catatan";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
-const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg"]);
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg"]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
 export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
@@ -175,23 +175,29 @@ export async function simpanKodingIdrg(id: string, input: SimpanKodingInput): Pr
   return data;
 }
 
-/** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). */
-export function groupingKlaim(id: string, input: GroupingInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Grouping");
-  const kerja = input.sistem === "inacbg" ? groupingInacbgContoh : groupingIdrgContoh;
-  return layani(() => kerja(id, input), undefined, input.stage === 1 ? 1400 : 800);
+/** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). INA-CBG lewat server menyusul. */
+export async function groupingKlaim(id: string, input: GroupingInput): Promise<KlaimDetailDTO> {
+  if (contoh) {
+    const kerja = input.sistem === "inacbg" ? groupingInacbgContoh : groupingIdrgContoh;
+    return layani(() => kerja(id, input), undefined, input.stage === 1 ? 1400 : 800);
+  }
+  if (input.sistem === "inacbg") return belumTersedia("Grouping INA-CBG");
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/grouping`, input);
+  return data;
 }
 
 /** C-A08 — final iDRG (`POST /eklaim/klaim/:id/idrg/final`). */
-export function finalIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Final iDRG");
-  return layani(() => finalIdrgContoh(id, input), undefined, 700);
+export async function finalIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => finalIdrgContoh(id, input), undefined, 700);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/idrg/final`, input);
+  return data;
 }
 
 /** C-A08 — buka kunci iDRG (`POST /eklaim/klaim/:id/idrg/reedit`). */
-export function reeditIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Buka kunci iDRG");
-  return layani(() => reeditIdrgContoh(id, input), undefined, 600);
+export async function reeditIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => reeditIdrgContoh(id, input), undefined, 600);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/idrg/reedit`, input);
+  return data;
 }
 
 /** C-A09 — import koding iDRG final ke INA-CBG (`POST /eklaim/klaim/:id/inacbg/import`). */
