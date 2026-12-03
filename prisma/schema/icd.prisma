@@ -1,5 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  MODUL: MASTER / Referensi — ICD-10 & ICD-9-CM  (Postgres schema "master")
+//  MODUL: MASTER / Referensi — ICD-10 & ICD-9-CM (WHO) + ICD-10 IM & ICD-9-CM IM (Kemenkes)
+//  (Postgres schema "master")
 //  FE: /ehis-master/icd · Mock/tipe FE: src/lib/master/icdMock.ts (IcdItem).
 //
 //  Inti = CODE · DISPLAY · VERSION (unduhan SatuSehat Kemenkes); atribut lain opsional
@@ -10,14 +11,23 @@
 //  (jarang di-edit konkuren) → TANPA optimistic-version (analog Bed leaf, API-RULES §6).
 //  Unik natural (jenis, kode) → dukung createMany skipDuplicates saat import.
 //
+//  ICD IM (Indonesian Modification, dasar koding iDRG) = jenis TERSENDIRI, bukan flag: kode
+//  IM banyak yang sama persis dengan WHO (A09, 89.52) sehingga harus hidup di jenis lain agar
+//  unik (jenis,kode) tetap berlaku. Berkas Kemenkes IM berkolom CODE · CODE2 · STR · SAB ·
+//  validcode · accpdx · asterisk · im → kode · kode2 · display · cs_version · 4 flag di bawah.
+//  Flag bernilai NULL untuk baris WHO (berkas SatuSehat tidak membawanya).
+//
 //  Catatan: kolom domain VERSION dinamai `cs_version` (CodeSystem version) supaya tak
 //  rancu dengan kolom `version` yang biasa dipakai untuk optimistic concurrency.
 // ════════════════════════════════════════════════════════════════════════════
 
-/// Jenis kode. FE "ICD-10"/"ICD-9" → ICD_10/ICD_9 (Prisma tak izinkan hyphen; map di Service).
+/// Jenis kode. FE "ICD-10"/"ICD-9"/"ICD-10-IM"/"ICD-9-IM" → ICD_10/ICD_9/ICD_10_IM/ICD_9_IM
+/// (Prisma tak izinkan hyphen; map di Service).
 enum IcdJenis {
   ICD_10
   ICD_9
+  ICD_10_IM
+  ICD_9_IM
 
   @@schema("master")
 }
@@ -27,7 +37,14 @@ model IcdCode {
   jenis     IcdJenis
   kode      String // CODE — kode ICD (A09, I21.0, 89.52)
   display   String // DISPLAY — teks tampilan resmi SatuSehat (FE: `nama`)
-  csVersion String   @map("cs_version") // VERSION — versi CodeSystem (mis. "2010")
+  csVersion String   @map("cs_version") // VERSION / SAB — versi CodeSystem (ICD10_2010, ICD10_2010_IM)
+  kode2     String? // CODE2 — kode tanpa titik (C431, 0001)
+
+  // Atribut berkas Kemenkes IM — NULL bila sumber tak membawanya (WHO/SatuSehat)
+  validCode Boolean? @map("valid_code") // validcode — true = boleh dipakai koding (bukan judul kategori)
+  accPdx    Boolean? @map("acc_pdx") // accpdx Y/N — boleh jadi diagnosa/prosedur UTAMA
+  asterisk  Boolean? // asterisk — kode manifestasi (*), tak boleh jadi diagnosa utama
+  im        Boolean? // im — kode tambahan/modifikasi khas Indonesia
 
   // Atribut tambahan — opsional (pengkayaan lokal di luar 3 inti)
   namaInggris String? @map("nama_inggris")

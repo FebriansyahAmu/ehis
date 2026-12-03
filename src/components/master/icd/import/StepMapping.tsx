@@ -3,20 +3,27 @@
 import { useMemo } from "react";
 import { ArrowRight, CheckCircle2, AlertTriangle, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { IcdJenis } from "@/lib/master/icdMock";
 import {
-  type ParsedFile, type ColumnMapping, type IcdField,
+  type ParsedFile, type ColumnMapping, type IcdField, type IcdFieldDef,
   ICD_FIELDS,
 } from "./importHelpers";
+import CatatanJenis, { type DeteksiJenis } from "./CatatanJenis";
 
 interface Props {
   parsed: ParsedFile;
   mapping: ColumnMapping;
   onMappingChange: (m: ColumnMapping) => void;
+  jenis: IcdJenis;
+  deteksi: DeteksiJenis | null;
+  onJenisChange: (j: IcdJenis) => void;
 }
+
+const GRUP_FIELD: IcdFieldDef["grup"][] = ["Inti", "Kemenkes IM", "Tambahan"];
 
 const PREVIEW_ROW_COUNT = 5;
 
-export default function StepMapping({ parsed, mapping, onMappingChange }: Props) {
+export default function StepMapping({ parsed, mapping, onMappingChange, jenis, deteksi, onJenisChange }: Props) {
   const previewRows = useMemo(
     () => parsed.rows.slice(0, PREVIEW_ROW_COUNT),
     [parsed.rows],
@@ -39,6 +46,8 @@ export default function StepMapping({ parsed, mapping, onMappingChange }: Props)
 
   return (
     <div className="flex flex-col gap-4">
+      <CatatanJenis deteksi={deteksi} jenis={jenis} onJenisChange={onJenisChange} />
+
       {/* File info */}
       <div className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 text-[11px]">
         <div className="flex items-center gap-2">
@@ -127,6 +136,7 @@ export default function StepMapping({ parsed, mapping, onMappingChange }: Props)
                     </td>
                     <td className="border-r border-slate-100 px-2 py-1.5">
                       <FieldSelect
+                        label={`Field tujuan kolom ${header}`}
                         value={currentField ?? null}
                         onChange={(v) => setColumn(idx, v)}
                         takenByOther={(f) => {
@@ -192,7 +202,9 @@ export default function StepMapping({ parsed, mapping, onMappingChange }: Props)
       <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
         <Info size={13} className="mt-0.5 shrink-0 text-slate-500" />
         <p className="text-[10.5px] text-slate-600">
-          Pastikan kolom <strong>Kode (CODE) · Display · Versi (VERSION)</strong> sudah ter-map sebelum lanjut ke preview validasi.
+          Pastikan kolom <strong>Kode (CODE)</strong> dan <strong>Display (DISPLAY/STR)</strong> sudah ter-map. Versi
+          (VERSION/SAB) yang kosong memakai versi default jenis; kolom Kemenkes IM (CODE2 · validcode · accpdx ·
+          asterisk · im) tersimpan bila ter-map.
         </p>
       </div>
     </div>
@@ -202,14 +214,16 @@ export default function StepMapping({ parsed, mapping, onMappingChange }: Props)
 // ── Field select dropdown ────────────────────────────────
 
 function FieldSelect({
-  value, onChange, takenByOther,
+  label, value, onChange, takenByOther,
 }: {
+  label: string;
   value: IcdField | null;
   onChange: (v: IcdField | null) => void;
   takenByOther: (f: IcdField) => boolean;
 }) {
   return (
     <select
+      aria-label={label}
       value={value ?? ""}
       onChange={(e) => {
         const v = e.target.value;
@@ -221,14 +235,18 @@ function FieldSelect({
       )}
     >
       <option value="">— Skip kolom ini —</option>
-      {ICD_FIELDS.map((f) => {
-        const taken = takenByOther(f.key);
-        return (
-          <option key={f.key} value={f.key} disabled={taken}>
-            {f.label}{f.required ? " *" : ""}{taken ? " (sudah dipakai)" : ""}
-          </option>
-        );
-      })}
+      {GRUP_FIELD.map((g) => (
+        <optgroup key={g} label={g}>
+          {ICD_FIELDS.filter((f) => f.grup === g).map((f) => {
+            const taken = takenByOther(f.key);
+            return (
+              <option key={f.key} value={f.key} disabled={taken}>
+                {f.label}{f.required ? " *" : ""}{taken ? " (sudah dipakai)" : ""}
+              </option>
+            );
+          })}
+        </optgroup>
+      ))}
     </select>
   );
 }

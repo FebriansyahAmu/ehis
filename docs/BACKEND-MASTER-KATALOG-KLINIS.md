@@ -167,13 +167,15 @@ Matriks Layanan Unit kini punya **tabel persist** (sebelumnya state-only). Join 
 
 ---
 
-## B. Sub-grup **Katalog Klinis — ICD-10 / ICD-9-CM** ✅
+## B. Sub-grup **Katalog Klinis — ICD-10 / ICD-9-CM (WHO) + ICD-10 IM / ICD-9-CM IM (Kemenkes)** ✅
 
 > Sudah backend + wired (2026-06-07). **Referensi besar** (ICD-10 ±15.000) → di-seed via **bulk import** Excel/CSV, bukan hardcode. Inti = `CODE · DISPLAY · VERSION` (unduhan SatuSehat).
+>
+> **ICD IM ✅ (2026-12-04, `feat/master-icd-im`, migrasi `20261204120000_icd_im`)** — ICD Indonesian Modification (dasar koding iDRG) = **jenis tersendiri** `ICD_10_IM`/`ICD_9_IM` (bukan flag: kode IM banyak yang sama dgn WHO → unik `(jenis,kode)` tetap berlaku). Berkas Kemenkes `CODE · CODE2 · STR · SAB · validcode · accpdx · asterisk · im` → `kode · kode2 · display · cs_version · valid_code · acc_pdx · asterisk · im` (kolom baru nullable; baris WHO = NULL). Import: auto-mapping header persis dulu (CODE2/validcode tak lagi tertangkap "code"), **jenis ditebak dari SAB** (`ICD10_2010_IM` → ICD-10 IM, target diganti otomatis + tombol kembalikan), flag 1/0·Y/N (nilai lain = galat baris), **kode ICD-9 rusak format angka Excel dipulihkan** (`0,01`/CODE2 `1` → `00.01`; `0,1`/`10` → `00.10`; hanya bila berkas memang rusak) — [normalisasiKode.ts](../src/components/master/icd/import/normalisasiKode.ts). **Berkas gabungan ICD-9 IM + ICD-10 IM** (SAB berisi > 1 jenis, dihitung dari SEMUA baris) → tiap baris masuk ke jenis SAB-nya (SAB kosong → pola kode dalam kelompok target: huruf+angka `A09` = diagnosis, selainnya prosedur), dikirim **per jenis** (API tetap 1 jenis per permintaan). **Penjaga bentuk kode** `kodeSesuaiJenis` **khusus katalog WHO** (ICD-10 diawali huruf · ICD-9 diawali angka; data SatuSehat 100% patuh) di import klien + `create`/`update`/`importBatch` server. **Jenis IM tidak dibatasi** — Kemenkes menambah kode khas Indonesia di luar pola WHO (ICD-9 IM `KND01`…`KND11` radiofarmaka kedokteran nuklir, `im = 1`); untuk IM, SAB yang menentukan. Pencarian ikut `kode2`. Konsumen klinis tetap memfilter `ICD-10`/`ICD-9` (IM tak bocor ke DiagnosaTab). Belum: impor ulang **tidak memperbarui** kode yang sudah ada (skipDuplicates) · E-Klaim belum membaca master IM lokal.
 
 | Lapis | File |
 |---|---|
-| Schema (enum `IcdJenis` ICD_10/ICD_9, `IcdCode`) | [icd.prisma](../prisma/schema/icd.prisma) |
+| Schema (enum `IcdJenis` ICD_10/ICD_9/ICD_10_IM/ICD_9_IM, `IcdCode`) | [icd.prisma](../prisma/schema/icd.prisma) |
 | Zod+DTO | [schemas/master/icd.ts](../src/lib/schemas/master/icd.ts) |
 | DAL | [dal/master/icdDal.ts](../src/lib/dal/master/icdDal.ts) (`createManySkip` bulk) |
 | Service | [services/master/icdService.ts](../src/lib/services/master/icdService.ts) (vocab `ICD-10`⇄`ICD_10`, import ter-chunk) |

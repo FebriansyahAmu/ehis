@@ -1,6 +1,7 @@
 "use client";
 
-import { IdCard, Tag, Library, Activity, Hash } from "lucide-react";
+import { useId } from "react";
+import { IdCard, Tag, Library, Activity, Hash, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Field, TextInput, ChipToggle, ToggleSwitch, SectionGroup,
@@ -8,9 +9,12 @@ import {
 } from "@/components/master/shared";
 import {
   type IcdItem, type IcdJenis, type IcdStatus,
-  isIcdValid, icdInitials, getIcdStatusCfg,
+  isIcdValid, icdInitials, getIcdStatusCfg, isIcdDiagnosis, isIcdIm, defaultIcdVersion,
 } from "@/lib/master/icdMock";
-import { JENIS_CFG, JENIS_LIST } from "./icdShared";
+import { JENIS_CFG } from "./icdShared";
+import PilihJenisIcd from "./PilihJenisIcd";
+import AtributImBadges from "./AtributImBadges";
+import IcdAtributImSection from "./IcdAtributImSection";
 
 interface Props {
   draft: IcdItem;
@@ -35,7 +39,27 @@ export default function IcdDetail({
   draft, isNew, isDirty, onPatch, onSave, onCancel, onDelete,
 }: Props) {
   const valid = isIcdValid(draft, isNew);
-  const isIcd10 = draft.jenis === "ICD-10";
+  const isIcd10 = isIcdDiagnosis(draft.jenis);
+  const cfgJenis = JENIS_CFG[draft.jenis];
+  const idJenis = useId();
+
+  // Ganti jenis pada entri baru: versi default & atribut IM ikut jenis baru (jangan bawa
+  // "ICD10_2010" ke kode IM atau flag IM ke kode WHO).
+  function gantiJenis(j: IcdJenis) {
+    const versiLama = defaultIcdVersion(draft.jenis);
+    onPatch({
+      jenis: j,
+      version: !draft.version || draft.version === versiLama ? defaultIcdVersion(j) : draft.version,
+      ...(isIcdIm(j)
+        ? {
+            validCode: draft.validCode ?? true,
+            accPdx: draft.accPdx ?? true,
+            asterisk: draft.asterisk ?? false,
+            im: draft.im ?? false,
+          }
+        : { kode2: undefined, validCode: undefined, accPdx: undefined, asterisk: undefined, im: undefined }),
+    });
+  }
 
   return (
     <MasterDetailPanel
@@ -53,38 +77,21 @@ export default function IcdDetail({
         {/* Identitas Dasar */}
         <SectionGroup title="Identitas Kode" icon={<IdCard size={11} />} accent={HEAD_SKY}>
           <div className="flex flex-col gap-3">
-            <Field label="Jenis" required>
-              <div className="grid grid-cols-2 gap-1.5">
-                {JENIS_LIST.map((j) => {
-                  const cfg = JENIS_CFG[j];
-                  const active = draft.jenis === j;
-                  const Icon = cfg.icon;
-                  return (
-                    <button
-                      key={j}
-                      type="button"
-                      onClick={() => onPatch({ jenis: j })}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-lg border px-3 py-2 text-left transition",
-                        active
-                          ? cn(cfg.bg, "border-current ring-1 ring-current")
-                          : "border-slate-200 bg-white hover:border-slate-300",
-                      )}
-                    >
-                      <Icon size={14} className={active ? cfg.text : "text-slate-400"} />
-                      <div className="min-w-0">
-                        <p className={cn("text-[11px] font-bold", active ? cfg.text : "text-slate-700")}>
-                          {cfg.short}
-                        </p>
-                        <p className="text-[9px] leading-tight text-slate-500">{cfg.desc.slice(0, 40)}…</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </Field>
+            {/* Jenis = bagian kunci natural (jenis,kode) → hanya bisa dipilih saat entri baru. */}
+            <div className="flex flex-col gap-1">
+              <span id={idJenis} className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Jenis<span className="ml-0.5 text-rose-500">*</span>
+              </span>
+              <PilihJenisIcd idLabel={idJenis} value={draft.jenis} onChange={gantiJenis} disabled={!isNew} />
+              {!isNew && (
+                <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                  <Lock aria-hidden="true" className="size-3" />
+                  Jenis tidak bisa diubah setelah tersimpan — tambahkan sebagai kode baru bila perlu.
+                </span>
+              )}
+            </div>
 
-            <Field label={isIcd10 ? "Kode ICD-10 · CODE" : "Kode ICD-9-CM · CODE"} required hint={isIcd10 ? "Format: A09, I21.0, E11.65" : "Format: 89.52, 88.72"}>
+            <Field label={`Kode ${cfgJenis.short} · CODE`} required hint={isIcd10 ? "Format: A09, I21.0, E11.65" : "Format: 89.52, 00.01 (dua digit sebelum titik)"}>
               <TextInput
                 value={draft.kode}
                 onChange={(v) => onPatch({ kode: v })}
@@ -104,15 +111,15 @@ export default function IcdDetail({
               />
             </Field>
 
-            <Field label="Versi · VERSION" required hint="Versi CodeSystem SatuSehat (mis. 2010)">
+            <Field label="Versi · VERSION / SAB" required hint={`Versi CodeSystem — kolom VERSION (SatuSehat) atau SAB (Kemenkes), mis. ${defaultIcdVersion(draft.jenis)}`}>
               <div className="flex items-center gap-1.5">
                 <Hash size={12} className="text-slate-400" />
                 <TextInput
                   value={draft.version}
                   onChange={(v) => onPatch({ version: v })}
-                  placeholder="2010"
+                  placeholder={defaultIcdVersion(draft.jenis)}
                   className="font-mono"
-                  maxW="max-w-[120px]"
+                  maxW="max-w-[200px]"
                   accent="sky"
                 />
               </div>
@@ -190,6 +197,13 @@ export default function IcdDetail({
           </div>
         </SectionGroup>
 
+        {/* Atribut berkas Kemenkes — hanya jenis IM */}
+        {isIcdIm(draft.jenis) && (
+          <div className="lg:col-span-2">
+            <IcdAtributImSection draft={draft} onPatch={onPatch} />
+          </div>
+        )}
+
         {/* Status — full width */}
         <div className="lg:col-span-2">
           <SectionGroup title="Status" icon={<Activity size={11} />} accent={HEAD_SLATE}>
@@ -257,6 +271,7 @@ function HeaderContent({ draft, isNew }: { draft: IcdItem; isNew: boolean }) {
                 CBG {draft.inaCbg}
               </span>
             )}
+            <AtributImBadges item={draft} varian="lengkap" />
             <span className={cn(
               "flex items-center gap-1 rounded-full px-1.5 py-0 text-[10px] font-medium",
               stsCfg.bg, stsCfg.text,

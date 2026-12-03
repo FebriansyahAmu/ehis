@@ -15,9 +15,35 @@ import IcdDetail from "./IcdDetail";
 import IcdEmptyState from "./IcdEmptyState";
 import ImportExcelModal from "./import/ImportExcelModal";
 import DiscardDialog from "./DiscardDialog";
+import { JENIS_CFG } from "./icdShared";
 import { listIcd, createIcd, updateIcd, deleteIcd, importIcd } from "@/lib/api/master/icd";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
+
+/** Atribut berkas Kemenkes (CODE2 + flag) dari draft/baris → payload API. Absen = undefined. */
+function atributIm(d: IcdItem) {
+  return {
+    kode2: d.kode2?.trim() || undefined,
+    validCode: d.validCode,
+    accPdx: d.accPdx,
+    asterisk: d.asterisk,
+    im: d.im,
+  };
+}
+
+/** Baris hasil validasi import → item payload POST /master/icd/import. */
+function keBarisImport(it: IcdItem) {
+  return {
+    kode: it.kode,
+    display: it.nama,
+    version: it.version || undefined,
+    namaInggris: it.namaInggris || undefined,
+    chapter: it.chapter || undefined,
+    blok: it.blok || undefined,
+    inaCbg: it.inaCbg || undefined,
+    ...atributIm(it),
+  };
+}
 
 const PAGE_SIZE = 50;
 const IMPORT_BATCH = 2000; // baris per request import (file besar dikirim per-batch)
@@ -118,6 +144,7 @@ export default function IcdPage() {
           chapter: d.chapter?.trim() || undefined,
           blok: d.blok?.trim() || undefined,
           inaCbg: d.inaCbg?.trim() || undefined,
+          ...atributIm(d),
           status: d.status,
         });
         crud.commit(created as IcdItem);
@@ -131,6 +158,7 @@ export default function IcdPage() {
           chapter: d.chapter?.trim() || undefined,
           blok: d.blok?.trim() || undefined,
           inaCbg: d.inaCbg?.trim() || undefined,
+          ...atributIm(d),
           status: d.status,
         });
         crud.commit(updated as IcdItem);
@@ -154,41 +182,56 @@ export default function IcdPage() {
     }
   }
 
-  // Import file besar: kirim acceptedItems per batch → server dedup → agregasi hasil.
+  // Import file besar: kelompokkan per jenis (berkas Kemenkes bisa menggabungkan ICD-9 IM &
+  // ICD-10 IM; API menerima 1 jenis per permintaan) → kirim per batch → server dedup → agregasi.
   async function handleImportCommit(rows: IcdItem[]) {
     if (rows.length === 0) return;
-    const jenis = rows[0].jenis;
-    setImportNotice(`Mengimpor ${rows.length} kode…`);
+    const perJenis = new Map<IcdJenis, IcdItem[]>();
+    for (const r of rows) {
+      const g = perJenis.get(r.jenis);
+      if (g) g.push(r);
+      else perJenis.set(r.jenis, [r]);
+    }
+    const angka = (n: number) => n.toLocaleString("id-ID");
+    const selesai: string[] = []; // "ICD-9 IM 1.234 baru" per jenis yang sudah tersimpan
     let inserted = 0;
     let skipped = 0;
     try {
-      for (let i = 0; i < rows.length; i += IMPORT_BATCH) {
-        const chunk = rows.slice(i, i + IMPORT_BATCH);
-        const r = await importIcd({
-          jenis,
-          items: chunk.map((it) => ({
-            kode: it.kode,
-            display: it.nama,
-            version: it.version || undefined,
-            namaInggris: it.namaInggris || undefined,
-            chapter: it.chapter || undefined,
-            blok: it.blok || undefined,
-            inaCbg: it.inaCbg || undefined,
-          })),
-        });
-        inserted += r.inserted;
-        skipped += r.skipped;
+      for (const [jenis, daftar] of perJenis) {
+        const label = JENIS_CFG[jenis].short;
+        let masuk = 0;
+        for (let i = 0; i < daftar.length; i += IMPORT_BATCH) {
+          setImportNotice(
+            `Mengimpor ${label} · ${angka(Math.min(i + IMPORT_BATCH, daftar.length))}/${angka(daftar.length)} kode…`,
+          );
+          const r = await importIcd({ jenis, items: daftar.slice(i, i + IMPORT_BATCH).map(keBarisImport) });
+          masuk += r.inserted;
+          inserted += r.inserted;
+          skipped += r.skipped;
+        }
+        selesai.push(`${label} ${angka(masuk)} baru`);
       }
-      setImportNotice(`${inserted} kode ditambahkan · ${skipped} dilewati (duplikat). Total ${rows.length} baris.`);
+      const rincian = perJenis.size > 1 ? ` (${selesai.join(" · ")})` : "";
+      setImportNotice(
+        `${angka(inserted)} kode ditambahkan${rincian} · ${angka(skipped)} dilewati (sudah ada). Total ${angka(rows.length)} baris.`,
+      );
       toast.success(
         "Import ICD selesai",
-        `${inserted} kode baru · ${skipped} duplikat dilewati · ${rows.length} baris diproses`,
+        `${angka(inserted)} kode baru${rincian} · ${angka(skipped)} dilewati · ${angka(rows.length)} baris diproses`,
       );
-      if (jenis === activeJenis) setRefreshTick((t) => t + 1); // tampilkan data baru
+      if (perJenis.has(activeJenis)) setRefreshTick((t) => t + 1); // tampilkan data baru
       window.setTimeout(() => setImportNotice(null), 8000);
     } catch (e) {
       setImportNotice(null);
-      toast.error("Import ICD gagal", e instanceof ApiError ? e.message : undefined);
+      const pesan = e instanceof ApiError ? e.message : "Terjadi kesalahan.";
+      // Jenis yang sudah selesai tetap tersimpan; import ulang aman (kode yang ada dilewati).
+      toast.error(
+        "Import ICD gagal",
+        selesai.length > 0
+          ? `${pesan} Sudah tersimpan: ${selesai.join(" · ")}. Ulangi import — kode yang sudah ada dilewati.`
+          : pesan,
+      );
+      if (selesai.length > 0) setRefreshTick((t) => t + 1);
     }
   }
 
@@ -198,8 +241,8 @@ export default function IcdPage() {
         loaded={loaded}
         accent="sky"
         eyebrow="EHIS Master · Reference"
-        title="ICD-10 & ICD-9-CM"
-        description="Katalog diagnosis (ICD-10) & prosedur klinis (ICD-9-CM). Inti = CODE · DISPLAY · VERSION (unduhan SatuSehat Kemenkes). Data backend-backed — cari & paginasi di server; import dataset penuh via Excel/CSV."
+        title="ICD-10 & ICD-9-CM · WHO & IM"
+        description="Katalog diagnosis (ICD-10) & prosedur klinis (ICD-9-CM) versi WHO (SatuSehat) dan IM Kemenkes (dasar koding iDRG). Inti = CODE · DISPLAY · VERSION; berkas IM menambah CODE2 + validcode · accpdx · asterisk · im. Cari & paginasi di server; import dataset penuh via Excel/CSV."
         skeletonStatCount={1}
         stats={
           <StatCard

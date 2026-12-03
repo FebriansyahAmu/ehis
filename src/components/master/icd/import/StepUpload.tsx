@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useId } from "react";
 import { motion } from "framer-motion";
 import {
   Upload, FileText, FileSpreadsheet, AlertTriangle, Info,
@@ -11,7 +11,7 @@ import {
   type ParsedFile,
   parseCsvContent, parseExcelFile, readFileAsText, detectFileMode,
 } from "./importHelpers";
-import { JENIS_CFG, JENIS_LIST } from "../icdShared";
+import PilihJenisIcd from "../PilihJenisIcd";
 
 interface Props {
   jenis: IcdJenis;
@@ -32,6 +32,7 @@ export default function StepUpload({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<SelectedFileInfo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const idJenis = useId();
 
   const handlePick = (file: File | null | undefined) => {
     if (!file) return;
@@ -99,42 +100,17 @@ export default function StepUpload({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Jenis selector */}
+      {/* Jenis selector — 2×2: kolom diagnosis | prosedur, baris WHO lalu IM */}
       <section>
-        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <p id={idJenis} className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
           1. Target Import
         </p>
         <p className="mb-2 text-[10.5px] text-slate-500">
-          Pilih jenis kode yang akan di-import. File harus berisi satu jenis konsisten.
+          Pilih jenis kode yang akan di-import. Berkas yang membawa kolom SAB
+          (mis. <span className="font-medium tabular-nums text-slate-700">ICD10_2010_IM</span>) menyesuaikan target otomatis;
+          berkas gabungan ICD-9 IM + ICD-10 IM dipisah per baris ke katalognya masing-masing.
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          {JENIS_LIST.map((j) => {
-            const cfg = JENIS_CFG[j];
-            const active = jenis === j;
-            const Icon = cfg.icon;
-            return (
-              <button
-                key={j}
-                type="button"
-                onClick={() => onJenisChange(j)}
-                className={cn(
-                  "flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition",
-                  active
-                    ? cn(cfg.bg, "border-current ring-1 ring-current")
-                    : "border-slate-200 bg-white hover:border-slate-300",
-                )}
-              >
-                <Icon size={14} className={active ? cfg.text : "text-slate-400"} />
-                <div className="min-w-0">
-                  <p className={cn("text-[12px] font-bold", active ? cfg.text : "text-slate-700")}>
-                    {cfg.label}
-                  </p>
-                  <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{cfg.desc}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <PilihJenisIcd idLabel={idJenis} value={jenis} onChange={onJenisChange} />
       </section>
 
       {/* File upload */}
@@ -217,13 +193,21 @@ export default function StepUpload({
           <div className="flex-1 text-[10.5px] leading-relaxed text-slate-600">
             <p className="font-semibold text-slate-700">Format file yang diharapkan</p>
             <p className="mt-0.5">
-              Baris 1 = header kolom. Min wajib ada kolom <strong>CODE</strong>,{" "}
-              <strong>DISPLAY</strong>, dan <strong>VERSION</strong>. Kolom opsional:{" "}
-              Nama Alternatif, Chapter, Blok, INA-CBG. Auto-detect mapping akan jalan di langkah berikutnya.
+              Baris 1 = header kolom, wajib ada kolom kode dan display. Kolom dikenali otomatis di langkah berikutnya:
             </p>
+            <ul className="mt-1 flex flex-col gap-0.5">
+              <li>
+                <strong>WHO (SatuSehat)</strong> — <span className="font-medium tabular-nums text-slate-700">CODE · DISPLAY · VERSION</span>
+              </li>
+              <li>
+                <strong>IM (Kemenkes)</strong> —{" "}
+                <span className="font-medium tabular-nums text-slate-700">CODE · CODE2 · STR · SAB · validcode · accpdx · asterisk · im</span>
+                {" "}— ICD-9 IM dan ICD-10 IM boleh dalam satu berkas (dipisah lewat SAB)
+              </li>
+            </ul>
             <p className="mt-1 text-slate-500">
-              Source: <strong>unduhan SatuSehat Kemenkes</strong> (CodeSystem ICD-10 / ICD-9-CM)
-              dalam format .xlsx atau .csv.
+              Kode ICD-9 yang tersimpan sebagai angka oleh Excel (<span className="font-medium tabular-nums text-slate-700">0,01</span>) dipulihkan
+              ke bentuk baku (<span className="font-medium tabular-nums text-slate-700">00.01</span>) memakai CODE2 dan urutan berkas.
             </p>
           </div>
         </div>

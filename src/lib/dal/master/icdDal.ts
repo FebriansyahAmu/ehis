@@ -1,11 +1,11 @@
-// icdDal — akses Prisma MURNI master.IcdCode (referensi ICD-10/ICD-9). Tanpa aturan
+// icdDal — akses Prisma MURNI master.IcdCode (referensi ICD-10/ICD-9 WHO + IM Kemenkes). Tanpa aturan
 // bisnis. Terima `tx?`. Read filter deletedAt: null. Enum di-ketik string-union lokal
 // (DAL "loose", tak tergantung tipe Prisma generated — selaras ruanganDal/kunjunganDal).
 // Vocab = DB (ICD_10/cs_version); pemetaan ⇄ FE ada di Service.
 
 import { db, type Tx } from "@/lib/db/prisma";
 
-type IcdJenisDb = "ICD_10" | "ICD_9";
+export type IcdJenisDb = "ICD_10" | "ICD_9" | "ICD_10_IM" | "ICD_9_IM";
 
 export interface CreateIcdData {
   jenis: IcdJenisDb;
@@ -16,6 +16,11 @@ export interface CreateIcdData {
   chapter?: string | null;
   blok?: string | null;
   inaCbg?: string | null;
+  kode2?: string | null;
+  validCode?: boolean | null;
+  accPdx?: boolean | null;
+  asterisk?: boolean | null;
+  im?: boolean | null;
   active?: boolean;
 }
 export type UpdateIcdData = Partial<Omit<CreateIcdData, "jenis">>;
@@ -51,7 +56,7 @@ export async function softDelete(id: string, tx?: Tx) {
 // ── List (filter + keyset cursor) ─────────────────────────────────────────────
 export interface ListParams {
   jenis?: IcdJenisDb;
-  q?: string;           // cari kode/display (case-insensitive)
+  q?: string;           // cari kode/CODE2/display (case-insensitive)
   active?: boolean;     // undefined = semua status
   cursorId?: string;    // id baris terakhir halaman sebelumnya
   limit: number;        // jumlah baris diminta (Service kirim limit+1 utk deteksi hasMore)
@@ -64,6 +69,7 @@ export function list(p: ListParams, tx?: Tx) {
   if (p.q) {
     where.OR = [
       { kode: { contains: p.q, mode: "insensitive" } },
+      { kode2: { contains: p.q, mode: "insensitive" } },
       { display: { contains: p.q, mode: "insensitive" } },
     ];
   }
