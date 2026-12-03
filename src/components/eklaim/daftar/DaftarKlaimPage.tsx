@@ -1,0 +1,400 @@
+"use client";
+
+// Klaim JKN (/ehis-eklaim/klaim) — worklist alur E-Klaim 5.10 (PRD-EKLAIM-INTEGRASI §8–9, C-A01/C-A02).
+// • Ringkasan alur (ubin = pintasan saringan): Belum diklaim → iDRG → INA-CBG → Siap kirim → Terkirim
+//   + Perlu tindakan.
+// • Tab "Belum diklaim" (kandidat + kesiapan + tenggat) | "Klaim" (pipeline + status BPJS). Radix Tabs
+//   aktivasi manual karena memilih tab mengubah URL (history.replaceState — riwayat tidak bertambah).
+// • Klik klaim → Sheet ringkasan (alur, hasil grouping, kesiapan, aksi). Aksi per klaim: kirim ulang data &
+//   tarik dari E-Klaim langsung (toast), kirim / catat status BPJS / hapus lewat dialog konfirmasi.
+// • URL: `?tab=kandidat|klaim` · `?kelompok=tindakan|idrg|inacbg|final|terkirim` · `?klaim=<id>` (Sheet) ·
+//   `?pasien=<No. RM>` mengisi pencarian · `?kunjungan=<id>` menyaring ke satu kunjungan (chip yang bisa
+//   dihapus) dan membuka tab tempat kunjungan itu berada. `?penjamin=` (Master Penjamin) diabaikan.
+// • Galat muat: data terakhir tetap tampil + "Coba lagi"; muat ulang otomatis saat tab peramban kembali
+//   terlihat setelah > 1 menit. Waktu relatif disegarkan tiap menit.
+// • Mode data contoh (server E-Klaim belum dikonfigurasi): semua aksi berjalan sebagai simulasi di browser
+//   ini; "Atur ulang" mengembalikan data contoh ke awal.
+// Komponen shadcn: Tabs · Button · Card · Badge · Dialog · Sheet · DropdownMenu.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ClipboardCheck, FileClock, FolderOpen, FlaskConical, RotateCcw, RotateCw, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCan } from "@/components/auth/Can";
+import { useSkeletonDelay } from "@/components/master/shared";
+import { aturUlangDataContoh, getKoneksi, kirimUlangData, listKandidat, listKlaim, tarikDariEklaim } from "@/lib/api/eklaim/klaim";
+import type { KandidatDTO, KlaimDetailDTO, KlaimListItemDTO, KoneksiDTO, StatusBpjs } from "@/lib/schemas/eklaim/klaim";
+import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
+import { STATUS_BPJS_INFO, angka, fmtJam, perluTindakan, type SaringKelompok } from "../shared/klaimLabel";
+import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
+import type { IzinAksi, JenisAksi } from "./AksiKlaim";
+import BuatKlaimDialog from "./BuatKlaimDialog";
+import HapusKlaimDialog from "./HapusKlaimDialog";
+import KirimKlaimDialog from "./KirimKlaimDialog";
+import PanelKandidat from "./PanelKandidat";
+import PanelKlaim from "./PanelKlaim";
+import PratinjauKlaim from "./PratinjauKlaim";
+import RingkasanAlur, { type PilihanAlur } from "./RingkasanAlur";
+import StatusBpjsDialog from "./StatusBpjsDialog";
+
+type TabDaftar = "kandidat" | "klaim";
+const isTab = (v: unknown): v is TabDaftar => v === "kandidat" || v === "klaim";
+const KELOMPOK: readonly SaringKelompok[] = ["semua", "tindakan", "idrg", "inacbg", "final", "terkirim"];
+const isKelompok = (v: unknown): v is SaringKelompok => KELOMPOK.includes(v as SaringKelompok);
+const BASI_MS = 60_000;
+const SOROT_MS = 4_000;
+
+interface Hasil {
+  /** Putaran muat + saringan kunjungan yang menghasilkan data ini (memuat = kunci ≠ kunci sekarang). */
+  kunci: string;
+  waktu: number;
+  kandidat: KandidatDTO[] | null;
+  klaim: KlaimListItemDTO[] | null;
+  koneksi: KoneksiDTO | null;
+  galat: string | null;
+}
+
+type DialogAksi =
+  | { jenis: "kirim"; daftar: KlaimListItemDTO[] }
+  | { jenis: "status"; klaim: KlaimListItemDTO }
+  | { jenis: "hapus"; klaim: KlaimListItemDTO };
+
+export default function DaftarKlaimPage({
+  tabAwal,
+  kelompokAwal,
+  klaimAwal,
+  pasienAwal,
+  kunjunganAwal,
+}: {
+  tabAwal?: string;
+  kelompokAwal?: string;
+  klaimAwal?: string;
+  pasienAwal?: string;
+  kunjunganAwal?: string;
+}) {
+  const tunda = useSkeletonDelay(400);
+  const can = useCan();
+  const bolehBuat = can("billing.klaim", "create");
+  const izin: IzinAksi = { ubah: can("billing.klaim", "update"), kirim: can("billing.klaim", "create") };
+
+  const kelompokValid = isKelompok(kelompokAwal) ? kelompokAwal : null;
+  const [tab, setTab] = useState<TabDaftar>(isTab(tabAwal) ? tabAwal : kelompokValid && kelompokValid !== "semua" ? "klaim" : "kandidat");
+  const [kelompok, setKelompok] = useState<SaringKelompok>(kelompokValid ?? "semua");
+  const [kunjungan, setKunjungan] = useState<string | null>(kunjunganAwal?.trim() || null);
+  const [pratinjau, setPratinjau] = useState<string | null>(klaimAwal?.trim() || null);
+  const [putaran, setPutaran] = useState(0);
+  const [hasil, setHasil] = useState<Hasil | null>(null);
+  const [tik, setTik] = useState(0);
+  const [dipilih, setDipilih] = useState<KandidatDTO | null>(null);
+  const [dialog, setDialog] = useState<DialogAksi | null>(null);
+  const [sibuk, setSibuk] = useState<{ id: string; aksi: JenisAksi } | null>(null);
+  // `ke` naik tiap penandaan — menandai klaim yang sama lagi memulai ulang timer sorotan.
+  const [sorot, setSorot] = useState<{ id: string; ke: number } | null>(null);
+
+  const waktuRef = useRef(0);
+  const tabDipilihPengguna = useRef(isTab(tabAwal) || kelompokValid !== null);
+  const kunci = `${putaran}|${kunjungan ?? ""}`;
+  const memuat = hasil?.kunci !== kunci;
+  const ulang = useCallback(() => setPutaran((n) => n + 1), []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    const q = kunjungan ? { kunjunganId: kunjungan } : {};
+    void Promise.allSettled([listKandidat(q, ac.signal), listKlaim(q, ac.signal), getKoneksi(ac.signal)]).then(
+      ([kandidat, klaim, koneksi]) => {
+        if (ac.signal.aborted) return;
+        const gagal = kandidat.status === "rejected" ? kandidat : klaim.status === "rejected" ? klaim : null;
+        const waktu = Date.now();
+        waktuRef.current = waktu;
+        setHasil((p) => ({
+          kunci: `${putaran}|${kunjungan ?? ""}`,
+          waktu,
+          kandidat: kandidat.status === "fulfilled" ? kandidat.value : (p?.kandidat ?? null),
+          klaim: klaim.status === "fulfilled" ? klaim.value : (p?.klaim ?? null),
+          koneksi: koneksi.status === "fulfilled" ? koneksi.value : (p?.koneksi ?? null),
+          galat: gagal ? pesanGalat(gagal.reason) : null,
+        }));
+        // Tautan `?kunjungan=` tanpa `?tab=`: buka tab tempat kunjungan itu berada.
+        if (kunjungan && !tabDipilihPengguna.current && kandidat.status === "fulfilled" && klaim.status === "fulfilled") {
+          if (kandidat.value.length === 0 && klaim.value.length > 0) setTab("klaim");
+        }
+      },
+    );
+    return () => ac.abort();
+  }, [putaran, kunjungan]);
+
+  useEffect(() => {
+    const onTerlihat = () => {
+      if (document.visibilityState !== "visible") return;
+      if (waktuRef.current > 0 && Date.now() - waktuRef.current > BASI_MS) ulang();
+    };
+    document.addEventListener("visibilitychange", onTerlihat);
+    // Segarkan waktu relatif ("5 menit lalu") tiap menit tanpa memuat ulang data.
+    const t = window.setInterval(() => setTik(Date.now()), 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onTerlihat);
+      window.clearInterval(t);
+    };
+  }, [ulang]);
+
+  // Sorotan baris yang baru diubah hilang sendiri sesudah beberapa detik.
+  useEffect(() => {
+    if (!sorot) return;
+    const t = window.setTimeout(() => setSorot(null), SOROT_MS);
+    return () => window.clearTimeout(t);
+  }, [sorot]);
+
+  // URL disinkronkan — riwayat diganti, bukan ditambah.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const set = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+    set("tab", tab);
+    set("kelompok", tab === "klaim" && kelompok !== "semua" ? kelompok : null);
+    set("klaim", pratinjau);
+    set("kunjungan", kunjungan);
+    url.searchParams.delete("penjamin");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [tab, kelompok, pratinjau, kunjungan]);
+
+  const tandai = (id: string) => setSorot((p) => ({ id, ke: (p?.ke ?? 0) + 1 }));
+
+  const gantiTab = (v: string) => {
+    if (!isTab(v)) return;
+    tabDipilihPengguna.current = true;
+    setTab(v);
+  };
+
+  const pilihAlur = (p: PilihanAlur) => {
+    tabDipilihPengguna.current = true;
+    setTab(p.tab);
+    if (p.tab === "klaim") setKelompok(p.kelompok);
+  };
+
+  const berhasilDibuat = (k: KlaimDetailDTO) => {
+    setDipilih(null);
+    toast.success("Klaim dibuat", `${k.pasien.nama} · SEP ${k.noSep}. Lanjutkan koding & grouping iDRG.`);
+    tabDipilihPengguna.current = true;
+    setTab("klaim");
+    setKelompok("semua");
+    tandai(k.id);
+    ulang();
+  };
+
+  const jalankan = async (aksi: JenisAksi, k: KlaimListItemDTO) => {
+    if (aksi === "kirim") return setDialog({ jenis: "kirim", daftar: [k] });
+    if (aksi === "status") return setDialog({ jenis: "status", klaim: k });
+    if (aksi === "hapus") return setDialog({ jenis: "hapus", klaim: k });
+    if (sibuk) return;
+    setSibuk({ id: k.id, aksi });
+    try {
+      if (aksi === "kirim_ulang") {
+        await kirimUlangData(k.id, k.version);
+        toast.success("Data klaim dikirim ulang", `${k.pasien.nama} · data terbaru dari EHIS sudah ada di E-Klaim`);
+      } else {
+        const r = await tarikDariEklaim(k.id);
+        toast.success(
+          "Data klaim ditarik dari E-Klaim",
+          r.berubah ? `${k.pasien.nama} · ada perubahan dari aplikasi E-Klaim` : `${k.pasien.nama} · sama dengan data di EHIS`,
+        );
+      }
+      tandai(k.id);
+    } catch (e) {
+      toast.error(aksi === "kirim_ulang" ? "Data klaim gagal dikirim ulang" : "Gagal menarik data dari E-Klaim", pesanGalat(e));
+    } finally {
+      setSibuk(null);
+      ulang();
+    }
+  };
+
+  const terkirim = (ids: string[]) => {
+    toast.success(ids.length > 1 ? `${angka(ids.length)} klaim terkirim` : "Klaim terkirim", "Status verifikasi BPJS dipantau di kelompok Terkirim");
+    if (ids[0]) tandai(ids[0]);
+    ulang();
+  };
+
+  const statusDicatat = (k: KlaimListItemDTO, s: StatusBpjs) => {
+    setDialog(null);
+    toast.success("Status BPJS dicatat", `${k.pasien.nama} · ${STATUS_BPJS_INFO[s].label}`);
+    tandai(k.id);
+    ulang();
+  };
+
+  const dihapus = (k: KlaimListItemDTO) => {
+    setDialog(null);
+    if (pratinjau === k.id) setPratinjau(null);
+    toast.success("Klaim dihapus", `${k.pasien.nama} kembali ke daftar Belum diklaim`);
+    ulang();
+  };
+
+  const aturUlang = async () => {
+    await aturUlangDataContoh();
+    setPratinjau(null);
+    setSorot(null);
+    toast.info("Data contoh dikembalikan ke awal");
+    ulang();
+  };
+
+  const kandidat = hasil?.kandidat ?? null;
+  const klaim = hasil?.klaim ?? null;
+  const koneksi = hasil?.koneksi ?? null;
+  const galat = hasil?.galat ?? null;
+  const waktu = hasil?.waktu ?? 0;
+  const sekarang = Math.max(tik, waktu);
+  const modeContoh = koneksi?.mode === "mock";
+  const nTindakan = klaim ? klaim.filter(perluTindakan).length : 0;
+  const qAwal = pasienAwal?.trim() ?? "";
+
+  return (
+    <div data-accent="teal" className="flex flex-col gap-4 p-4 text-foreground sm:p-5">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
+          <ClipboardCheck className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 basis-60">
+          <h1 className="text-sm font-semibold">Klaim JKN</h1>
+          <p className="text-xs text-muted-foreground">
+            Kunjungan ber-SEP diklaim lewat E-Klaim: koding &amp; grouping iDRG, import ke INA-CBG, final, lalu kirim
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="status" className="text-[11px] text-muted-foreground tabular-nums">
+            {waktu > 0 && (
+              <>
+                Diperbarui <time dateTime={new Date(waktu).toISOString()}>{fmtJam(new Date(waktu))}</time>
+              </>
+            )}
+          </span>
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={() => !memuat && ulang()}
+            aria-disabled={memuat}
+            className="bg-white shadow-xs aria-disabled:cursor-wait aria-disabled:opacity-60"
+          >
+            <RotateCw aria-hidden="true" className={cn(memuat && "animate-spin motion-reduce:animate-none")} />
+            Muat ulang<span className="sr-only"> daftar klaim</span>
+          </Button>
+        </div>
+      </header>
+
+      {modeContoh && (
+        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950">
+          <FlaskConical aria-hidden="true" className="size-3.5 shrink-0 text-sky-700" />
+          <p className="min-w-0 flex-1 basis-72">
+            <span className="font-semibold">Simulasi.</span> Server E-Klaim belum tersambung — daftar dan semua aksi (buat,
+            kirim, catat status, hapus) memakai data contoh di browser ini, tidak sampai ke E-Klaim maupun BPJS.
+          </p>
+          <Button variant="ghost" size="xs" onClick={() => void aturUlang()} className="text-sky-900 hover:bg-sky-100">
+            <RotateCcw aria-hidden="true" />
+            Atur ulang data contoh
+          </Button>
+        </div>
+      )}
+
+      {kunjungan && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Disaring untuk satu kunjungan dari rekam medis.</span>
+          <Button variant="ghost" size="xs" onClick={() => setKunjungan(null)} className="text-teal-800">
+            <X aria-hidden="true" />
+            Tampilkan semua kunjungan
+          </Button>
+        </div>
+      )}
+
+      {galat && (
+        <GalatSederhana
+          judul={kandidat || klaim ? "Gagal memperbarui — menampilkan data terakhir" : "Daftar klaim gagal dimuat"}
+          pesan={galat}
+          onUlang={ulang}
+        />
+      )}
+
+      <RingkasanAlur kandidat={kandidat} klaim={klaim} tab={tab} kelompok={kelompok} onPilih={pilihAlur} />
+
+      <Tabs value={tab} onValueChange={gantiTab} activationMode="manual" className="gap-4">
+        <div className="-mb-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <TabsList variant="line" aria-label="Daftar klaim" className="w-max gap-1">
+            {(
+              [
+                ["kandidat", "Belum diklaim", FileClock, kandidat?.length ?? null],
+                ["klaim", "Klaim", FolderOpen, klaim?.length ?? null],
+              ] as const
+            ).map(([k, label, Ikon, n]) => (
+              <TabsTrigger
+                key={k}
+                value={k}
+                className={cn(
+                  "flex-none px-2.5 text-xs text-muted-foreground hover:text-foreground",
+                  "data-[state=active]:text-teal-800",
+                  // Penanda tab aktif = garis bawah dari BORDER pseudo-elemen (tetap terlihat di forced-colors).
+                  "after:h-0 after:border-b-2 after:border-teal-600 after:bg-transparent",
+                )}
+              >
+                <Ikon className="size-3.5" aria-hidden="true" />
+                {label}
+                {n !== null && <span className="tabular-nums opacity-70">{angka(n)}</span>}
+                {k === "klaim" && nTindakan > 0 && (
+                  <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 tabular-nums">
+                    {angka(nTindakan)}
+                    <span className="sr-only"> perlu tindakan</span>
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
+        <TabsContent value="kandidat" forceMount className="data-[state=inactive]:hidden">
+          <PanelKandidat siap={tunda && kandidat !== null} items={kandidat ?? []} qAwal={qAwal} bolehBuat={bolehBuat} onBuat={setDipilih} />
+        </TabsContent>
+        <TabsContent value="klaim" forceMount className="data-[state=inactive]:hidden">
+          <PanelKlaim
+            siap={tunda && klaim !== null}
+            items={klaim ?? []}
+            qAwal={qAwal}
+            sekarang={sekarang}
+            kelompok={kelompok}
+            onKelompok={setKelompok}
+            izin={izin}
+            sibuk={sibuk}
+            sorot={sorot?.id ?? null}
+            onLihat={(k) => setPratinjau(k.id)}
+            onAksi={(a, k) => void jalankan(a, k)}
+            onKirimSemua={(rows) => setDialog({ jenis: "kirim", daftar: rows })}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <PratinjauKlaim
+        id={pratinjau}
+        versi={putaran}
+        sekarang={sekarang}
+        izin={izin}
+        sibuk={sibuk && sibuk.id === pratinjau ? sibuk.aksi : null}
+        onTutup={() => setPratinjau(null)}
+        onAksi={(a, k) => void jalankan(a, k)}
+      />
+
+      <BuatKlaimDialog kandidat={dipilih} modeContoh={modeContoh} onTutup={() => setDipilih(null)} onBerhasil={berhasilDibuat} />
+      <KirimKlaimDialog
+        daftar={dialog?.jenis === "kirim" ? dialog.daftar : null}
+        modeContoh={modeContoh}
+        onTutup={() => setDialog(null)}
+        onTerkirim={terkirim}
+      />
+      <StatusBpjsDialog
+        klaim={dialog?.jenis === "status" ? dialog.klaim : null}
+        modeContoh={modeContoh}
+        onTutup={() => setDialog(null)}
+        onBerhasil={statusDicatat}
+      />
+      <HapusKlaimDialog
+        klaim={dialog?.jenis === "hapus" ? dialog.klaim : null}
+        modeContoh={modeContoh}
+        onTutup={() => setDialog(null)}
+        onBerhasil={dihapus}
+      />
+    </div>
+  );
+}
