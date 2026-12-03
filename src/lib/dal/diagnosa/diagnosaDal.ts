@@ -13,6 +13,7 @@ export interface CreateDiagnosaData {
   analisa?: string | null;
   kategori?: string | null;
   inaCbg?: string | null;
+  kodeSistem?: string | null; // NULL = WHO · "IM"
   pemeriksa: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
@@ -31,6 +32,7 @@ export interface CreateProsedurData {
   nama: string;
   kategori: string;
   catatan?: string | null;
+  kodeSistem?: string | null; // NULL = WHO · "IM"
   pemeriksa: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
@@ -82,7 +84,7 @@ export function listByKunjunganIds(kunjunganIds: string[], tx?: Tx) {
     where: { kunjunganId: { in: kunjunganIds }, deletedAt: null },
     orderBy: { createdAt: "desc" },
     select: {
-      kunjunganId: true, kodeIcd10: true, namaDiagnosis: true,
+      kunjunganId: true, kodeIcd10: true, namaDiagnosis: true, kodeSistem: true,
       tipe: true, status: true, pemeriksa: true, createdAt: true,
     },
   });

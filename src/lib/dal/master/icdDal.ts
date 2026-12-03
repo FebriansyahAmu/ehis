@@ -55,7 +55,8 @@ export async function softDelete(id: string, tx?: Tx) {
 
 // ── List (filter + keyset cursor) ─────────────────────────────────────────────
 export interface ListParams {
-  jenis?: IcdJenisDb;
+  /** Satu jenis, atau beberapa (mis. ICD-10 + ICD-10 IM sekaligus). */
+  jenis?: IcdJenisDb | IcdJenisDb[];
   q?: string;           // cari kode/CODE2/display (case-insensitive)
   active?: boolean;     // undefined = semua status
   cursorId?: string;    // id baris terakhir halaman sebelumnya
@@ -64,7 +65,8 @@ export interface ListParams {
 
 export function list(p: ListParams, tx?: Tx) {
   const where: Record<string, unknown> = { ...ALIVE };
-  if (p.jenis) where.jenis = p.jenis;
+  if (Array.isArray(p.jenis)) where.jenis = { in: p.jenis };
+  else if (p.jenis) where.jenis = p.jenis;
   if (p.active !== undefined) where.active = p.active;
   if (p.q) {
     where.OR = [
@@ -73,9 +75,11 @@ export function list(p: ListParams, tx?: Tx) {
       { display: { contains: p.q, mode: "insensitive" } },
     ];
   }
+  // jenis di urutan kedua: kode sama dari dua katalog berdampingan, WHO dulu (urutan enum
+  // Postgres = urutan deklarasi: ICD_10, ICD_9, ICD_10_IM, ICD_9_IM). id = pemutus seri cursor.
   return db(tx).icdCode.findMany({
     where,
-    orderBy: [{ kode: "asc" }, { id: "asc" }],
+    orderBy: [{ kode: "asc" }, { jenis: "asc" }, { id: "asc" }],
     take: p.limit,
     ...(p.cursorId ? { cursor: { id: p.cursorId }, skip: 1 } : {}),
   });

@@ -10,6 +10,8 @@ export interface Icd9ProsedurEntry {
   nama: string;
   kategori: string;
   catatan: string;
+  /** Katalog asal kode: absen/"WHO" = ICD-9-CM WHO · "IM" = ICD-9-CM IM Kemenkes. */
+  sistem?: "WHO" | "IM";
 }
 
 // ── ICD-10 catalog ────────────────────────────────────────

@@ -110,8 +110,22 @@ export interface ImportIcdResult {
 }
 
 // ── Query list (GET /master/icd) ─────────────────────────────────────────────
+/** Kategori lintas sumber: Diagnosis = ICD-10 + ICD-10 IM · Prosedur = ICD-9 + ICD-9 IM. */
+export const IcdKategoriEnum = z.enum(["Diagnosis", "Prosedur"]);
+export type IcdKategoriDTO = z.infer<typeof IcdKategoriEnum>;
+
+export const JENIS_PER_KATEGORI: Record<IcdKategoriDTO, readonly IcdJenisDTO[]> = {
+  Diagnosis: ["ICD-10", "ICD-10-IM"],
+  Prosedur: ["ICD-9", "ICD-9-IM"],
+};
+
+/** true = kode katalog IM Kemenkes (ICD-10 IM / ICD-9 IM). */
+export const isJenisIm = (j: IcdJenisDTO): boolean => j === "ICD-10-IM" || j === "ICD-9-IM";
+
 export const IcdQuery = z.object({
   jenis: IcdJenisEnum.optional(),
+  // Tanpa `jenis`: kode WHO + IM satu kategori sekaligus (kode sama berurutan, WHO lebih dulu).
+  kategori: IcdKategoriEnum.optional(),
   q: z.string().trim().optional(),                       // cari kode, CODE2, atau display
   status: z.enum(["Semua", "Aktif", "Non_Aktif"]).optional(),
   cursor: z.string().uuid().optional(),                  // id baris terakhir halaman sebelumnya

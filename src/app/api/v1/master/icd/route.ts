@@ -1,5 +1,5 @@
 // REST: /api/v1/master/icd — katalog ICD-10/ICD-9.
-//   GET  ?jenis=&q=&status=&cursor=&limit=  → list + keyset cursor
+//   GET  ?jenis=|kategori=&q=&status=&cursor=&limit=  → list + keyset cursor (kategori = WHO + IM)
 //   POST                                    → tambah 1 kode (201)
 // Route TIPIS: route() menangani auth→RBAC→Zod→envelope→error.
 

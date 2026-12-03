@@ -294,6 +294,8 @@ export interface IGDDiagnosa {
   id: string;
   kodeIcd10: string;
   namaDiagnosis: string;
+  /** Katalog asal kode: absen/"WHO" = ICD-10 WHO · "IM" = ICD-10 IM Kemenkes. */
+  sistem?: "WHO" | "IM";
   tipe: DiagnosaTipe;
   status?: DiagnosaStatus;
   alasan?: string;

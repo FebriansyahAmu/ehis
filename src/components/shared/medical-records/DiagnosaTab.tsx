@@ -19,6 +19,7 @@ import {
   type Icd9ProsedurEntry,
 } from "./diagnosaShared";
 import IcdSearch, { type IcdPick, type IcdSearchAccent } from "./diagnosa/IcdSearch";
+import LabelIm from "./diagnosa/LabelIm";
 import DiagnosaSebelumnya from "./DiagnosaSebelumnya";
 import {
   getDiagnosa,
@@ -112,6 +113,7 @@ function ConfigCard10({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-xs font-bold text-sky-700">{entry.kode}</span>
+            <LabelIm sistem={entry.sistem} jenis="dx" />
             {entry.kategori && (
               <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-semibold text-sky-600">
                 {entry.kategori}
@@ -222,6 +224,7 @@ function ConfigCard9({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-xs font-bold text-teal-700">{entry.kode}</span>
+            <LabelIm sistem={entry.sistem} jenis="px" />
             {entry.kategori && (
               <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[9px] font-semibold text-teal-600">
                 {entry.kategori}
@@ -455,6 +458,7 @@ function UtamaCard({
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="font-mono text-sm font-bold text-rose-600">{diag.kodeIcd10}</span>
+            <LabelIm sistem={diag.sistem} jenis="dx" className="self-center" />
             <p className="min-w-0 text-xs font-semibold leading-snug text-slate-800">
               {diag.namaDiagnosis}
             </p>
@@ -526,8 +530,9 @@ function DiagRow({
       )}
     >
       <div className="group flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-slate-50/70">
-        <span className="w-14 shrink-0 font-mono text-[10px] font-bold text-slate-500">
+        <span className="flex w-[4.5rem] shrink-0 items-center gap-1 font-mono text-[10px] font-bold text-slate-500">
           {diag.kodeIcd10}
+          <LabelIm sistem={diag.sistem} jenis="dx" className="font-sans" />
         </span>
         <p className="min-w-0 flex-1 text-[11px] font-medium leading-snug text-slate-800">
           {diag.namaDiagnosis}
@@ -601,7 +606,10 @@ function Icd9Row({ entry, onRemove }: { entry: Icd9ProsedurEntry; onRemove: () =
       className="border-b border-slate-100 border-l-2 border-l-teal-400 last:border-b-0 first:rounded-t-xl last:rounded-b-xl"
     >
       <div className="group flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-slate-50/70">
-        <span className="w-14 shrink-0 font-mono text-[10px] font-bold text-teal-600">{entry.kode}</span>
+        <span className="flex w-[4.5rem] shrink-0 items-center gap-1 font-mono text-[10px] font-bold text-teal-600">
+          {entry.kode}
+          <LabelIm sistem={entry.sistem} jenis="px" className="font-sans" />
+        </span>
         <p className="min-w-0 flex-1 text-[11px] font-medium leading-snug text-slate-800">{entry.nama}</p>
         <span className="shrink-0 rounded-md bg-teal-50 px-1.5 py-0.5 text-[9px] font-semibold text-teal-600 ring-1 ring-teal-200">
           {entry.kategori}
@@ -762,6 +770,7 @@ function dtoToIcd10(d: DiagnosaDTO["items"][number]): IGDDiagnosa {
     id: d.id,
     kodeIcd10: d.kodeIcd10,
     namaDiagnosis: d.namaDiagnosis,
+    sistem: d.sistem,
     tipe: d.tipe,
     status: d.status,
     alasan: d.alasan,
@@ -770,7 +779,7 @@ function dtoToIcd10(d: DiagnosaDTO["items"][number]): IGDDiagnosa {
 }
 
 function dtoToIcd9(p: DiagnosaDTO["prosedur"][number]): Icd9ProsedurEntry {
-  return { id: p.id, kode: p.kode, nama: p.nama, kategori: p.kategori, catatan: p.catatan ?? "" };
+  return { id: p.id, kode: p.kode, nama: p.nama, kategori: p.kategori, catatan: p.catatan ?? "", sistem: p.sistem };
 }
 
 export interface DiagnosaTabProps {
@@ -889,6 +898,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
   const addIcd10 = (entry: IcdPick, tipe: DiagnosaTipe, status: DiagnosaStatus, alasan: string, analisa: string) => {
     if (icd10List.some((d) => d.kodeIcd10 === entry.kode)) {
       setSelected10(null);
+      setError(`${entry.kode} sudah ada di daftar diagnosis — kode yang sama dari WHO dan IM dicatat sekali saja`);
       return;
     }
     rememberMeta(entry);
@@ -905,6 +915,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
           analisa: analisa.trim() || undefined,
           kategori: entry.kategori || undefined,
           inaCbg: entry.inaCbg,
+          sistem: entry.sistem,
         }),
       );
       return;
@@ -919,6 +930,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
         id: `d-${Date.now()}`,
         kodeIcd10: entry.kode,
         namaDiagnosis: entry.nama,
+        sistem: entry.sistem,
         tipe,
         status,
         alasan: alasan.trim() || undefined,
@@ -966,6 +978,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
   const addIcd9 = (entry: IcdPick, catatan: string) => {
     if (icd9List.some((e) => e.kode === entry.kode)) {
       setSelected9(null);
+      setError(`${entry.kode} sudah ada di daftar prosedur — kode yang sama dari WHO dan IM dicatat sekali saja`);
       return;
     }
     setSelected9(null);
@@ -978,6 +991,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
         nama: entry.nama,
         kategori: entry.kategori,
         catatan: catatan.trim() || undefined,
+        sistem: entry.sistem,
       })
         .then((p) => setIcd9List((prev) => [...prev, dtoToIcd9(p)]))
         .catch(() => {
@@ -990,7 +1004,7 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
 
     setIcd9List((prev) => [
       ...prev,
-      { id: `p-${Date.now()}`, kode: entry.kode, nama: entry.nama, kategori: entry.kategori, catatan },
+      { id: `p-${Date.now()}`, kode: entry.kode, nama: entry.nama, kategori: entry.kategori, catatan, sistem: entry.sistem },
     ]);
   };
 
@@ -1129,10 +1143,11 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
                       <motion.div key="search10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
                         <IcdSearch
                           jenis="ICD-10"
-                          placeholder="Cari kode / nama diagnosis ICD-10… (min. 2 karakter)"
+                          placeholder="Cari kode / nama diagnosis ICD-10 (WHO & IM)… (min. 2 karakter)"
                           accent={SKY}
                           fallback={ICD10}
                           onSelect={setSelected10}
+                          sertakanIm
                         />
                       </motion.div>
                     )}
@@ -1228,10 +1243,11 @@ export default function DiagnosaTab({ initialDiagnosa, kunjunganId }: DiagnosaTa
                       <motion.div key="search9" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
                         <IcdSearch
                           jenis="ICD-9"
-                          placeholder="Cari kode / nama prosedur ICD-9-CM… (min. 2 karakter)"
+                          placeholder="Cari kode / nama prosedur ICD-9-CM (WHO & IM)… (min. 2 karakter)"
                           accent={TEAL}
                           fallback={ICD9}
                           onSelect={setSelected9}
+                          sertakanIm
                         />
                       </motion.div>
                     )}
