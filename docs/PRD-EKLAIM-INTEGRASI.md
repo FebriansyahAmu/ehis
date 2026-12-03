@@ -252,7 +252,7 @@ Prioritas: **P0** = wajib untuk klaim JKN bulan layanan Juni 2027 · **P1** = pe
 | ID | Kebutuhan | Prio | Kontrak | Gap |
 |---|---|---|---|---|
 | EKL-FR-A1 | Konektor server-only: enkripsi/dekripsi, verifikasi signature waktu-konstan, amplop, parse Zod per method | P0 | C-T1–C-T4, EKL-R6 | EG-01 |
-| EKL-FR-A2 | Mode `mock`/`uji`/`prod`; `uji` mengarah ke instance E-Klaim terpisah; debug dilarang di prod | P0 | C-T7, EKL-R7 | EG-29 |
+| EKL-FR-A2 | Mode `mock`/`dev`/`prod`; `dev` mengarah ke instance E-Klaim uji terpisah; debug dilarang di prod | P0 | C-T7, EKL-R7 | EG-29 |
 | EKL-FR-A3 | Konfigurasi admin: URL, kunci tulis-saja (terenkripsi), kode tarif, tanggal wajib RME, catatan rotasi + pengingat > 30 hari | P0 | C-A22, C-S08, EKL-R8 | EG-19 |
 | EKL-FR-A4 | Audit 1 baris per panggilan tanpa isi sensitif | P0 | C-S07, EKL-R9 | EG-32 |
 | EKL-FR-A5 | Status koneksi + uji panggilan baca dari halaman konfigurasi | P0 | C-A21 | EG-01 |

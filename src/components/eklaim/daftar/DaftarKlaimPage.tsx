@@ -12,7 +12,7 @@
 //   dihapus) dan membuka tab tempat kunjungan itu berada. `?penjamin=` (Master Penjamin) diabaikan.
 // • Galat muat: data terakhir tetap tampil + "Coba lagi"; muat ulang otomatis saat tab peramban kembali
 //   terlihat setelah > 1 menit. Waktu relatif disegarkan tiap menit.
-// • Data dari BFF /api/v1/eklaim/* (konektor mock/uji/prod di server). NEXT_PUBLIC_EKLAIM_SUMBER=contoh →
+// • Data dari BFF /api/v1/eklaim/* (konektor mock/dev/prod di server). NEXT_PUBLIC_EKLAIM_SUMBER=contoh →
 //   simulasi di browser ini ("Atur ulang" mengembalikan data contoh ke awal). Konektor tiruan server diberi
 //   catatan tersendiri: data EHIS nyata, panggilan E-Klaim ditiru.
 // Komponen shadcn: Tabs · Button · Card · Badge · Dialog · Sheet · DropdownMenu.

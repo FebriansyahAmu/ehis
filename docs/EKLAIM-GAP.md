@@ -36,7 +36,7 @@ Prioritas mengikuti PRD: **P0** wajib untuk klaim bulan layanan Juni 2027 · **P
 |---|---|---|---|---|---|
 | EG-01 | Tidak ada konektor E-Klaim. `src/lib/eklaim/*Adapter.ts` hanya fungsi tiruan di sisi klien dengan latensi & galat acak | Konektor server-only (enkripsi AES-256-CBC + HMAC 10 byte, amplop, dekripsi, parse Zod), antrean, retry transport, circuit breaker, kunci per `noSep` | P0 | A1, A5, A6 | C-T1–T4 |
 | EG-19 | `master.RsProfil` punya `kode`, `kelas` (A–D), `tipe`; **tidak ada** kode tarif INA-CBG (`AP`…`RSAB`), kode RS Kemenkes, tarif poli eksekutif | Kolom `kodeTarifInacbg`, `kodeRsKemenkes`; sumber `tarif_poli_eks`; konfigurasi konektor (URL, kunci terenkripsi, rotasi) | P0 | A3, B4 | C-T7, C-S08 |
-| EG-29 | Tidak ada lingkungan uji E-Klaim; laptop dev tidak sanggup menjalankan E-Klaim | VM Windows E-Klaim uji terpisah + kunci + NIK koder uji + SEP uji; mode `uji` | P0 | A2 | EKL-R7 |
+| EG-29 | Tidak ada lingkungan uji E-Klaim. **🟡 2026-12-04: E-Klaim uji terpasang di laptop pengembang** (`http://localhost/E-Klaim/ws.php`, mode `dev`); uji koneksi `search_diagnosis` berhasil (kunci & amplop cocok dengan kontrak). Sisa: NIK koder uji terdaftar + SEP uji | Instance E-Klaim uji (laptop atau VM) + kunci + NIK koder uji + SEP uji; mode `dev` | P0 | A2 | EKL-R7 |
 | EG-32 | Audit klaim hanya mock (`AUDIT_*` di klaim mock); cetak/berkas klaim tidak tercatat di log akses rekam medis | `eklaim.audit_log` per panggilan (hash, tanpa isi); detail/cetak/berkas klaim dicatat di `auth.akses_rekam_medis` | P0 | A4, E5, J2 | C-S07 |
 
 ### 2.2 Model data klaim & koding

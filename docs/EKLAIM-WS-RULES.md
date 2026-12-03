@@ -68,11 +68,11 @@ Signature dibandingkan dengan waktu konstan. Respons di-parse Zod per method; be
 
 ## EKL-R7 — Mode & lingkungan
 
-- `EKLAIM_MODE=mock|uji|prod`. `mock` = bentuk respons sama tanpa jaringan (dev & CI).
-- **`uji` memakai instance E-Klaim terpisah** (VM uji), bukan E-Klaim produksi RS. `new_claim` dengan SEP nyata di
+- `EKLAIM_MODE=mock|dev|prod`. `mock` = bentuk respons sama tanpa jaringan (CI & kerja harian).
+- **`dev` memakai instance E-Klaim uji terpisah** (laptop pengembang atau VM uji), bukan E-Klaim produksi RS. `new_claim` dengan SEP nyata di
   E-Klaim produksi menciptakan klaim nyata.
 - `?mode=debug` dan `enable_debug=1` **dilarang** di produksi (payload terkirim tanpa enkripsi).
-- Laptop pengembang tidak menjalankan E-Klaim (RAM terbatas); instance uji di mesin/VM lain.
+- Instance uji boleh di laptop pengembang (`http://localhost/E-Klaim/ws.php`, tersambung 2026-12-04) atau di mesin/VM lain.
 
 ## EKL-R8 — Jaringan & rotasi kunci
 

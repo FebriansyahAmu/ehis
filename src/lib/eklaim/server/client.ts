@@ -9,7 +9,7 @@ import "server-only";
  *
  * Mode `mock` memakai ws.php TIRUAN in-process ([mock/wsTiruan.ts]) yang menerima body TERENKRIPSI
  * yang sama — seluruh pipeline kriptografi & parsing ikut teruji; hanya hop jaringan yang diganti.
- * Pindah ke `uji`/`prod` = isi URL + kunci, tanpa mengubah Service.
+ * Pindah ke `dev`/`prod` = isi URL + kunci, tanpa mengubah Service.
  *
  * Retry ≤2× HANYA untuk transport (timeout/koneksi/HTTP 5xx) dan E2029 (EKL-R10). Galat bisnis lain
  * dikembalikan apa adanya. Konektor TIDAK menyentuh DB dan tidak tahu aktor (audit di Service).

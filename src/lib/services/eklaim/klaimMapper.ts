@@ -106,7 +106,8 @@ export function auditDto(a: EklaimAuditLog): AuditKlaimDTO {
     errorNo: a.errorNo,
     durasiMs: a.durasiMs,
     oleh: a.actorNama ?? "Sistem",
-    mode: (a.mode === "uji" || a.mode === "prod" ? a.mode : "mock") as ModeKonektor,
+    // "uji" = nama lama mode dev (baris audit sebelum 2026-12-04).
+    mode: (a.mode === "prod" ? "prod" : a.mode === "dev" || a.mode === "uji" ? "dev" : "mock") as ModeKonektor,
   };
 }
 

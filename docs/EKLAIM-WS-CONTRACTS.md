@@ -92,7 +92,7 @@ lebih dari sekali. Tabel prosedur klinis saat ini justru unik per kode per kunju
 
 | Kunci | Isi | Catatan |
 |---|---|---|
-| `EKLAIM_MODE` | `mock` \| `uji` \| `prod` | `mock` = respons tiruan berbentuk sama, tanpa jaringan (dev/CI) |
+| `EKLAIM_MODE` | `mock` \| `dev` \| `prod` | `mock` = respons tiruan berbentuk sama, tanpa jaringan (CI & kerja harian) · `dev` = instance E-Klaim uji |
 | `EKLAIM_BASE_URL` | URL `ws.php` | Per instance |
 | Kunci enkripsi | 64 hex | Disimpan terenkripsi di DB (singleton konfigurasi, C-S08), **tulis-saja** dari UI admin. Tidak pernah dikirim ke browser. Env hanya untuk bootstrap |
 | `EKLAIM_TIMEOUT_MS` | default 15000 | Grouping bisa beberapa detik |
@@ -104,13 +104,13 @@ menimpa env kecuali mode):
 
 | Env | Isi |
 |---|---|
-| `EKLAIM_MODE` | `mock` (bawaan) · `uji` · `prod`. Mode SELALU dari env — UI tidak bisa menaikkan VM uji jadi prod |
+| `EKLAIM_MODE` | `mock` (bawaan) · `dev` (instance E-Klaim uji) · `prod`. Mode SELALU dari env — UI tidak bisa menaikkan instance dev jadi prod |
 | `EKLAIM_BASE_URL` | `http://<server-eklaim>/E-Klaim/ws.php` (prod: HTTPS atau alamat LAN RS) |
 | `EKLAIM_KEY` | 64 hex — bootstrap; sesudah disimpan lewat `PATCH /eklaim/konfigurasi` yang dipakai nilai DB |
 | `EKLAIM_TIMEOUT_MS` | bawaan 15000 |
 | `EKLAIM_KODE_TARIF` | kode tarif RS bawaan |
 | `EKLAIM_BULAN_WAJIB_RME` | `YYYY-MM`, bawaan `2027-06` |
-| `EKLAIM_DEBUG` | `true` = `?mode=debug` (tanpa enkripsi) — hanya mode `uji` |
+| `EKLAIM_DEBUG` | `true` = `?mode=debug` (tanpa enkripsi) — hanya mode `dev` |
 | `NEXT_PUBLIC_EKLAIM_SUMBER` | klien browser: `server` (bawaan, lewat BFF) · `contoh` (simulasi di memori browser, tanpa DB) |
 
 **Mode `mock`** tetap menjalankan pipeline penuh — enkripsi AES-256-CBC + HMAC, amplop, validasi Zod,

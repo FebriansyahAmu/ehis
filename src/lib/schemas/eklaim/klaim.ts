@@ -34,7 +34,8 @@ export type JenisRawat = "RI" | "RJ";
 export type UnitKunjungan = "IGD" | "RawatJalan" | "RawatInap";
 /** Hak kelas peserta (`kelas_rawat` 1/2/3). */
 export type KelasHak = "1" | "2" | "3";
-export type ModeKonektor = "mock" | "uji" | "prod";
+/** Mode konektor (env `EKLAIM_MODE`): dev = instance E-Klaim uji. */
+export type ModeKonektor = "mock" | "dev" | "prod";
 
 // ── Bagian bersama ──────────────────────────────────────────
 

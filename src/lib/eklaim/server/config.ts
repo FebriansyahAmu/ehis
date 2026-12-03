@@ -6,28 +6,29 @@ import "server-only";
  * Env hanya BOOTSTRAP: URL, kunci, dan kode tarif yang disimpan di `eklaim.konfigurasi` (UI admin,
  * tulis-saja) menimpa nilai env — penggabungan dilakukan Service (`services/eklaim/koneksiService.ts`),
  * bukan di sini (konektor tidak menyentuh DB). Mode SELALU dari env: batas atas per deployment
- * (VM uji tidak bisa diubah jadi prod dari UI).
+ * (instance dev tidak bisa diubah jadi prod dari UI).
  *
- *   EKLAIM_MODE           mock | uji | prod   (default mock — tanpa jaringan, bentuk respons sama)
+ *   EKLAIM_MODE           mock | dev | prod   (default mock — tanpa jaringan, bentuk respons sama;
+ *                         dev = instance E-Klaim uji, mis. http://localhost/E-Klaim/ws.php)
  *   EKLAIM_BASE_URL       http://<server-eklaim>/E-Klaim/ws.php
  *   EKLAIM_KEY            64 karakter hex (Setup → Integrasi → SIMRS di aplikasi E-Klaim)
  *   EKLAIM_TIMEOUT_MS     default 15000 (grouping bisa beberapa detik)
  *   EKLAIM_KODE_TARIF     kode tarif RS bawaan (AP…RSAB) — EG-19
  *   EKLAIM_BULAN_WAJIB_RME bulan layanan pertama wajib RME/SEB (default 2027-06)
- *   EKLAIM_DEBUG          true = `?mode=debug` (payload TANPA enkripsi). Hanya mode uji; prod ditolak.
+ *   EKLAIM_DEBUG          true = `?mode=debug` (payload TANPA enkripsi). Hanya mode dev; prod ditolak.
  */
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { EklaimConfigError } from "./errors";
 
-export type EklaimMode = "mock" | "uji" | "prod";
+export type EklaimMode = "mock" | "dev" | "prod";
 
 const kosongJadiUndef = <T extends z.ZodTypeAny>(s: T) =>
   z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), s);
 
 const EnvSchema = z.object({
-  EKLAIM_MODE: kosongJadiUndef(z.enum(["mock", "uji", "prod"]).default("mock")),
+  EKLAIM_MODE: kosongJadiUndef(z.enum(["mock", "dev", "prod"]).default("mock")),
   EKLAIM_BASE_URL: kosongJadiUndef(z.string().url().optional()),
   EKLAIM_KEY: kosongJadiUndef(z.string().trim().regex(/^[0-9a-fA-F]{64}$/, "harus 64 karakter hex").optional()),
   EKLAIM_TIMEOUT_MS: kosongJadiUndef(z.coerce.number().int().positive().max(120_000).default(15_000)),
@@ -67,7 +68,7 @@ export function getEklaimEnv(): EklaimEnv {
     timeoutMs: e.EKLAIM_TIMEOUT_MS,
     kodeTarif: e.EKLAIM_KODE_TARIF ?? null,
     bulanWajibRme: e.EKLAIM_BULAN_WAJIB_RME,
-    debug: e.EKLAIM_DEBUG === "true" && e.EKLAIM_MODE === "uji",
+    debug: e.EKLAIM_DEBUG === "true" && e.EKLAIM_MODE === "dev",
   };
   return cached;
 }
@@ -79,7 +80,7 @@ export function resetEklaimEnvCache(): void {
 
 /**
  * Kunci tetap untuk mode mock bila belum ada kunci — DIBUAT DETERMINISTIK agar ws.php tiruan dan
- * konektor memakai kunci yang sama. Tidak pernah dipakai di mode uji/prod.
+ * konektor memakai kunci yang sama. Tidak pernah dipakai di mode dev/prod.
  */
 export const KUNCI_MOCK_HEX = createHash("sha256").update("ehis-eklaim-mock-ws").digest("hex");
 
