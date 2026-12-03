@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 import type { IcdItem, IcdJenis } from "@/lib/master/icdMock";
 import {
   type ParsedFile, type ColumnMapping, type ValidationSummary,
-  autoDetectMapping, validateImport,
+  autoDetectMapping, validateImport, tebakJenisBerkas, fieldWajibKurang, labelTujuan,
 } from "./importHelpers";
+import type { DeteksiJenis } from "./CatatanJenis";
 import StepUpload from "./StepUpload";
 import StepMapping from "./StepMapping";
 import StepPreview from "./StepPreview";
@@ -38,6 +39,8 @@ export default function ImportExcelModal({
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [importing, setImporting] = useState(false);
+  // Hasil tebakan jenis dari isi berkas (SAB/VERSION atau kolom IM).
+  const [deteksi, setDeteksi] = useState<DeteksiJenis | null>(null);
 
   // Sinkronkan jenis target ke jenis aktif halaman saat modal dibuka (pola React
   // "adjust state on prop change": set saat render, bukan effect). User tetap bisa
@@ -52,6 +55,7 @@ export default function ImportExcelModal({
     setStep("upload");
     setParsed(null);
     setMapping({});
+    setDeteksi(null);
   }, []);
 
   const handleClose = () => {
@@ -61,9 +65,30 @@ export default function ImportExcelModal({
   };
 
   const handleFileParsed = (p: ParsedFile) => {
+    const map = autoDetectMapping(p.headers);
     setParsed(p);
-    setMapping(autoDetectMapping(p.headers));
+    setMapping(map);
+    // Berkas menyebut jenisnya sendiri (SAB ICD10_2010_IM …) → target ikut, dengan catatan
+    // + tombol kembalikan di langkah berikutnya. Berkas campuran (ICD-9 IM + ICD-10 IM) →
+    // tiap baris ke jenis SAB-nya; target = jenis terbanyak (hanya untuk baris tanpa SAB).
+    const t = tebakJenisBerkas(p.rows, map);
+    if (t?.rincian) {
+      setDeteksi({ jenis: t.jenis, alasan: t.alasan, dari: null, rincian: t.rincian, tanpaSab: t.tanpaSab });
+      setJenis(t.jenis);
+    } else if (t) {
+      setDeteksi({ jenis: t.jenis, alasan: t.alasan, dari: t.jenis !== jenis ? jenis : null });
+      setJenis(t.jenis);
+    } else {
+      setDeteksi(null);
+    }
     setStep("mapping");
+  };
+
+  // Ganti target dari catatan deteksi. Pindah KE hasil deteksi mencatat asal agar tombol
+  // "Kembalikan" tetap ada (fokus tidak hilang).
+  const handleJenisDariCatatan = (j: IcdJenis) => {
+    setDeteksi((d) => (d && j === d.jenis ? { ...d, dari: d.dari ?? jenis } : d));
+    setJenis(j);
   };
 
   const handleMappingConfirm = () => setStep("preview");
@@ -121,7 +146,7 @@ export default function ImportExcelModal({
               <div>
                 <p className="text-sm font-bold text-slate-900">Import ICD dari Excel/CSV</p>
                 <p className="text-[10.5px] text-slate-500">
-                  Upload unduhan SatuSehat Kemenkes (.xlsx, .xls, .csv)
+                  Unduhan SatuSehat (WHO) atau berkas ICD IM Kemenkes · .xlsx, .xls, .csv
                 </p>
               </div>
             </div>
@@ -168,6 +193,9 @@ export default function ImportExcelModal({
                     parsed={parsed}
                     mapping={mapping}
                     onMappingChange={setMapping}
+                    jenis={jenis}
+                    deteksi={deteksi}
+                    onJenisChange={handleJenisDariCatatan}
                   />
                 </motion.div>
               )}
@@ -183,6 +211,8 @@ export default function ImportExcelModal({
                     parsed={parsed}
                     jenis={jenis}
                     summary={summary}
+                    deteksi={deteksi}
+                    onJenisChange={handleJenisDariCatatan}
                   />
                 </motion.div>
               )}
@@ -195,7 +225,7 @@ export default function ImportExcelModal({
             importing={importing}
             canNext={
               step === "upload"   ? !!parsed
-              : step === "mapping" ? hasRequiredMapping(mapping)
+              : step === "mapping" ? fieldWajibKurang(mapping).length === 0
               : true
             }
             onBack={handleBack}
@@ -212,6 +242,7 @@ export default function ImportExcelModal({
               (summary?.acceptedItems.length ?? 0) === 0
             }
             commitCount={summary?.acceptedItems.length ?? 0}
+            targetLabel={labelTujuan(summary, jenis)}
             onCancel={handleClose}
           />
         </motion.div>
@@ -271,7 +302,7 @@ function Stepper({ currentStep }: { currentStep: WizardStep }) {
 // ── Footer ───────────────────────────────────────────────
 
 function Footer({
-  step, importing, canNext, onBack, onNext, onCommit, onCancel, commitDisabled, commitCount,
+  step, importing, canNext, onBack, onNext, onCommit, onCancel, commitDisabled, commitCount, targetLabel,
 }: {
   step: WizardStep;
   importing: boolean;
@@ -282,6 +313,7 @@ function Footer({
   onCancel: () => void;
   commitDisabled: boolean;
   commitCount: number;
+  targetLabel: string;
 }) {
   return (
     <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
@@ -333,16 +365,10 @@ function Footer({
             )}
           >
             {importing ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-            {importing ? "Mengimpor…" : `Import ${commitCount > 0 ? `${commitCount} kode` : ""}`}
+            {importing ? "Mengimpor…" : `Import ${commitCount > 0 ? `${commitCount.toLocaleString("id-ID")} kode ` : ""}${targetLabel}`}
           </button>
         )}
       </div>
     </footer>
   );
-}
-
-// Cek apakah 3 inti (kode + nama/display + version) sudah ter-map ke salah satu kolom.
-function hasRequiredMapping(mapping: ColumnMapping): boolean {
-  const values = Object.values(mapping);
-  return ["kode", "nama", "version"].every((req) => values.includes(req as never));
 }

@@ -1,30 +1,59 @@
-// icdService — Master Referensi ICD-10/ICD-9. Business rule + map entity→DTO + vocab
-// FE⇄DB ("ICD-10"⇄ICD_10 · status "Aktif"⇄active · nama⇄display · version⇄cs_version).
+// icdService — Master Referensi ICD-10/ICD-9 (WHO) + ICD-10 IM/ICD-9 IM (Kemenkes). Business
+// rule + map entity→DTO + vocab FE⇄DB ("ICD-10-IM"⇄ICD_10_IM · status "Aktif"⇄active ·
+// nama⇄display · version⇄cs_version). Atribut IM (kode2 + 4 flag) diteruskan apa adanya.
 // Reference leaf (tanpa optimistic-version). RBAC `master.icd` di Route; ABAC tak relevan
 // (data global RS). Import massal = createMany skipDuplicates ter-chunk.
 
 import * as defaultDal from "@/lib/dal/master/icdDal";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
-import type { IcdEntity, CreateIcdData, UpdateIcdData } from "@/lib/dal/master/icdDal";
+import type { IcdEntity, CreateIcdData, UpdateIcdData, IcdJenisDb } from "@/lib/dal/master/icdDal";
 import {
-  DEFAULT_ICD_VERSION,
+  DEFAULT_ICD_VERSION, kodeSesuaiJenis,
   type CreateIcdInput, type UpdateIcdInput, type ImportIcdInput, type ImportIcdResult,
   type IcdQuery, type IcdDTO, type IcdJenisDTO,
 } from "@/lib/schemas/master/icd";
 
 type Dal = typeof defaultDal;
-type IcdJenisDb = "ICD_10" | "ICD_9";
 
 const DEFAULT_LIMIT = 50;
 const IMPORT_CHUNK = 1000; // ukuran batch createMany (hindari statement raksasa)
 
 // ── Vocab map FE ⇄ DB ─────────────────────────────────────────────────────────
+const JENIS_DB: Record<IcdJenisDTO, IcdJenisDb> = {
+  "ICD-10": "ICD_10",
+  "ICD-9": "ICD_9",
+  "ICD-10-IM": "ICD_10_IM",
+  "ICD-9-IM": "ICD_9_IM",
+};
+const JENIS_FE = Object.fromEntries(
+  Object.entries(JENIS_DB).map(([fe, dbv]) => [dbv, fe]),
+) as Record<IcdJenisDb, IcdJenisDTO>;
+
 function jenisToDb(j: IcdJenisDTO): IcdJenisDb {
-  return j === "ICD-10" ? "ICD_10" : "ICD_9";
+  return JENIS_DB[j];
 }
 function jenisToFe(j: string): IcdJenisDTO {
-  return j === "ICD_10" ? "ICD-10" : "ICD-9";
+  const fe = JENIS_FE[j as IcdJenisDb];
+  if (!fe) throw Errors.internal(`Jenis ICD tak dikenal: ${j}`);
+  return fe;
+}
+
+/** Katalog WHO: tolak kode yang bentuknya tak sesuai jenis (A09 sebagai ICD-9, 00.01 sebagai ICD-10). */
+function pastikanBentukKode(jenis: IcdJenisDTO, kode: string) {
+  if (!kodeSesuaiJenis(jenis, kode)) {
+    const dx = jenis === "ICD-10" || jenis === "ICD-10-IM";
+    throw Errors.validation(
+      `Kode "${kode}" bukan bentuk ${jenis}: kode ${dx ? "diagnosis diawali huruf (A09)" : "prosedur diawali angka (89.52)"}.`,
+    );
+  }
+}
+
+/** Atribut berkas Kemenkes (CODE2 + flag) dari input → kolom DB. undefined tetap undefined. */
+function atributKemenkes(i: {
+  kode2?: string; validCode?: boolean | null; accPdx?: boolean | null; asterisk?: boolean | null; im?: boolean | null;
+}) {
+  return { kode2: i.kode2, validCode: i.validCode, accPdx: i.accPdx, asterisk: i.asterisk, im: i.im };
 }
 
 function toDTO(e: IcdEntity): IcdDTO {
@@ -38,8 +67,18 @@ function toDTO(e: IcdEntity): IcdDTO {
     chapter: e.chapter ?? undefined,
     blok: e.blok ?? undefined,
     inaCbg: e.inaCbg ?? undefined,
+    kode2: e.kode2 ?? undefined,
+    validCode: e.validCode ?? undefined,
+    accPdx: e.accPdx ?? undefined,
+    asterisk: e.asterisk ?? undefined,
+    im: e.im ?? undefined,
     status: e.active ? "Aktif" : "Non_Aktif",
   };
+}
+
+/** undefined → null (kolom tak dibawa sumber) untuk insert. */
+function nullkan<T extends Record<string, unknown>>(o: T): { [K in keyof T]: Exclude<T[K], undefined> | null } {
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? null])) as never;
 }
 
 // set hanya bila terdefinisi (patch parsial; allow-list anti mass-assign).
@@ -70,6 +109,7 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
 
   /** Tambah 1 kode. Konflik (jenis,kode) → P2002 dipetakan handleError jadi 409. */
   async function create(input: CreateIcdInput, _actor: Actor): Promise<IcdDTO> {
+    pastikanBentukKode(input.jenis, input.kode);
     const data: CreateIcdData = {
       jenis: jenisToDb(input.jenis),
       kode: input.kode,
@@ -79,6 +119,7 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
       chapter: input.chapter ?? null,
       blok: input.blok ?? null,
       inaCbg: input.inaCbg ?? null,
+      ...nullkan(atributKemenkes(input)),
       active: input.status ? input.status === "Aktif" : true,
     };
     const row = await dal.create(data);
@@ -89,6 +130,7 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
   async function update(id: string, input: UpdateIcdInput, _actor: Actor): Promise<IcdDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Kode ICD tidak ditemukan");
+    if (input.kode !== undefined) pastikanBentukKode(jenisToFe(existing.jenis), input.kode);
 
     const patch: UpdateIcdData = {};
     setDefined(patch, "kode", input.kode);
@@ -98,6 +140,11 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
     setDefined(patch, "chapter", input.chapter ?? undefined);
     setDefined(patch, "blok", input.blok ?? undefined);
     setDefined(patch, "inaCbg", input.inaCbg ?? undefined);
+    setDefined(patch, "kode2", input.kode2);
+    setDefined(patch, "validCode", input.validCode); // null = kosongkan
+    setDefined(patch, "accPdx", input.accPdx);
+    setDefined(patch, "asterisk", input.asterisk);
+    setDefined(patch, "im", input.im);
     if (input.status !== undefined) patch.active = input.status === "Aktif";
 
     if (Object.keys(patch).length > 0) {
@@ -116,8 +163,18 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
     if (count === 0) throw Errors.notFound("Kode ICD tidak ditemukan");
   }
 
-  /** Import massal 1 jenis. Dedup via unique (jenis,kode) — duplikat dilewati. */
+  /**
+   * Import massal 1 jenis. Dedup via unique (jenis,kode) — duplikat dilewati. Berkas campuran
+   * (ICD-9 IM + ICD-10 IM) dipecah klien per jenis; baris berbentuk jenis lain ditolak utuh.
+   */
   async function importBatch(input: ImportIcdInput, _actor: Actor): Promise<ImportIcdResult> {
+    const salah = input.items.filter((r) => !kodeSesuaiJenis(input.jenis, r.kode));
+    if (salah.length > 0) {
+      throw Errors.validation(
+        `${salah.length} kode bukan bentuk ${input.jenis} (mis. "${salah[0].kode}") — pisahkan per jenis sebelum diimpor.`,
+        { contoh: salah.slice(0, 5).map((r) => r.kode) },
+      );
+    }
     const jenisDb = jenisToDb(input.jenis);
     const fallbackVersion = DEFAULT_ICD_VERSION[input.jenis];
 
@@ -130,6 +187,7 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
       chapter: r.chapter ?? null,
       blok: r.blok ?? null,
       inaCbg: r.inaCbg ?? null,
+      ...nullkan(atributKemenkes(r)),
       active: true,
     }));
 

@@ -1,22 +1,50 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  CheckCircle2, AlertTriangle, Copy, ChevronRight, ChevronDown, Database,
+  CheckCircle2, AlertTriangle, Copy, ChevronRight, ChevronDown, Database, WandSparkles, ArrowRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ParsedFile, ValidationSummary } from "./importHelpers";
-import type { IcdJenis } from "@/lib/master/icdMock";
-import { JENIS_CFG } from "../icdShared";
+import { labelTujuan, type ParsedFile, type ValidationSummary } from "./importHelpers";
+import type { IcdItem, IcdJenis } from "@/lib/master/icdMock";
+import { JENIS_CFG, JENIS_LIST } from "../icdShared";
+import AtributImBadges from "../AtributImBadges";
+import CatatanJenis, { type DeteksiJenis } from "./CatatanJenis";
 
 interface Props {
   parsed: ParsedFile;
   jenis: IcdJenis;
   summary: ValidationSummary | null;
+  deteksi: DeteksiJenis | null;
+  onJenisChange: (j: IcdJenis) => void;
 }
 
-export default function StepPreview({ parsed, jenis, summary }: Props) {
+const angka = (n: number) => n.toLocaleString("id-ID");
+const MAKS_CONTOH = 15;
+
+/**
+ * Contoh baris pratinjau. Berkas campuran diurutkan per jenis (semua ICD-9 IM lalu ICD-10 IM),
+ * jadi 15 baris pertama hanya memperlihatkan satu jenis — ambil merata dari tiap jenis.
+ */
+function ambilContoh(summary: ValidationSummary): IcdItem[] {
+  if (!summary.campuran) return summary.acceptedItems.slice(0, MAKS_CONTOH);
+  const jenisAda = JENIS_LIST.filter((j) => (summary.perJenis[j] ?? 0) > 0);
+  const kuota = Math.max(1, Math.floor(MAKS_CONTOH / Math.max(1, jenisAda.length)));
+  const terisi = new Map<IcdJenis, number>();
+  const out: IcdItem[] = [];
+  for (const it of summary.acceptedItems) {
+    const n = terisi.get(it.jenis) ?? 0;
+    if (n >= kuota) continue;
+    terisi.set(it.jenis, n + 1);
+    out.push(it);
+    if (out.length >= kuota * jenisAda.length) break;
+  }
+  return out;
+}
+
+export default function StepPreview({ parsed, jenis, summary, deteksi, onJenisChange }: Props) {
+  const idTujuan = useId(); // sebelum return awal (aturan hooks)
   if (!summary) {
     return (
       <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
@@ -26,9 +54,17 @@ export default function StepPreview({ parsed, jenis, summary }: Props) {
   }
 
   const jnsCfg = JENIS_CFG[jenis];
+  // Kolom atribut IM di pratinjau bila berkas membawanya (atau target memang jenis IM).
+  const im = summary.bawaAtributIm || jnsCfg.kelompok === "IM";
+  const campuran = summary.campuran;
+  const contoh = ambilContoh(summary);
+  const tujuan = labelTujuan(summary, jenis);
+  const jenisTujuan = JENIS_LIST.filter((j) => (summary.perJenis[j] ?? 0) > 0);
 
   return (
     <div className="flex flex-col gap-4">
+      <CatatanJenis deteksi={deteksi} jenis={jenis} onJenisChange={onJenisChange} />
+
       {/* Summary cards */}
       <section>
         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
@@ -52,34 +88,93 @@ export default function StepPreview({ parsed, jenis, summary }: Props) {
             value={summary.duplicateRows}
             icon={Copy}
             tone="amber"
-            hint="Kode sudah ada"
+            hint="Kode berulang di berkas"
           />
           <SummaryCard
             label="Error"
             value={summary.invalidRows}
             icon={AlertTriangle}
             tone="rose"
-            hint="Field wajib kosong"
+            hint="Kosong / bentuk kode salah / flag tak dikenal"
           />
         </div>
       </section>
 
-      {/* Target info */}
-      <div className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2",
-        jnsCfg.bg,
-      )}>
-        <jnsCfg.icon size={14} className={jnsCfg.text} />
-        <p className="text-[11px]">
-          <span className={cn("font-semibold", jnsCfg.text)}>{jnsCfg.label}</span>
-          <span className="ml-2 text-slate-600">
-            · file: <strong className="text-slate-800">{parsed.fileName}</strong>
-            {parsed.truncated && (
-              <span className="ml-1 text-amber-700">(truncated, hanya {parsed.rows.length} baris di-validasi)</span>
-            )}
-          </span>
-        </p>
-      </div>
+      {/* Target info — berkas campuran: satu baris per katalog tujuan + jumlah kodenya */}
+      {campuran && jenisTujuan.length > 0 ? (
+        <section aria-labelledby={idTujuan} className="rounded-lg border border-slate-200 bg-white">
+          <p id={idTujuan} className="border-b border-slate-100 px-3 py-1.5 text-[11px] text-slate-600">
+            <span className="font-semibold text-slate-800">Tujuan import</span> · file:{" "}
+            <strong className="text-slate-800">{parsed.fileName}</strong>
+          </p>
+          <ul className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            {jenisTujuan.map((j) => {
+              const cfg = JENIS_CFG[j];
+              return (
+                <li key={j} className="flex items-center gap-2 px-3 py-2">
+                  <span aria-hidden="true" className={cn("grid size-7 shrink-0 place-items-center rounded-md", cfg.bg, cfg.text)}>
+                    <cfg.icon size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-[11px] font-semibold", cfg.text)}>{cfg.label}</span>
+                    <span className="block text-[10.5px] text-slate-500">{cfg.kategori}</span>
+                  </span>
+                  <span className="text-right">
+                    <span className="block text-sm font-bold text-slate-900 tabular-nums">{angka(summary.perJenis[j] ?? 0)}</span>
+                    <span className="block text-[10px] text-slate-500">kode</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : (
+        <div className={cn(
+          "flex items-center gap-2 rounded-lg border px-3 py-2",
+          jnsCfg.bg,
+        )}>
+          <jnsCfg.icon size={14} className={jnsCfg.text} />
+          <p className="text-[11px]">
+            <span className={cn("font-semibold", jnsCfg.text)}>{jnsCfg.label}</span>
+            <span className="ml-2 text-slate-600">
+              · file: <strong className="text-slate-800">{parsed.fileName}</strong>
+              {parsed.truncated && (
+                <span className="ml-1 text-amber-700">(truncated, hanya {parsed.rows.length} baris di-validasi)</span>
+              )}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {/* Kode ICD-9 dipulihkan dari format angka Excel */}
+      {summary.dipulihkan > 0 && (
+        <div className="flex flex-col gap-2 rounded-lg bg-teal-50/70 px-3 py-2.5 ring-1 ring-teal-200 ring-inset">
+          <div className="flex items-start gap-2">
+            <WandSparkles aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-teal-700" />
+            <div className="min-w-0 text-[11px] leading-snug text-teal-950">
+              <p className="font-semibold">
+                <span className="tabular-nums">{angka(summary.dipulihkan)}</span> kode dipulihkan dari format angka Excel
+              </p>
+              <p className="mt-0.5 text-teal-900/80">
+                Excel menyimpan kode ICD-9 sebagai angka sehingga nol di depan & di belakang koma hilang. Kode disusun
+                ulang ke bentuk baku memakai CODE2 dan urutan berkas — periksa contoh di bawah.
+              </p>
+            </div>
+          </div>
+          <ul className="flex flex-wrap gap-1.5 pl-5.5" aria-label="Contoh kode yang dipulihkan">
+            {summary.contohPulih.map((c, i) => (
+              <li
+                key={`${c.asli}-${i}`}
+                className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10.5px] tabular-nums ring-1 ring-teal-200 ring-inset"
+              >
+                <span className="text-slate-500 line-through decoration-slate-300">{c.asli}</span>
+                <ArrowRight aria-label="menjadi" className="size-3 text-teal-600" />
+                <span className="font-semibold text-teal-800">{c.kode}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Errors collapsible */}
       {summary.errors.length > 0 && (
@@ -136,7 +231,7 @@ export default function StepPreview({ parsed, jenis, summary }: Props) {
 
       {/* Accepted preview */}
       <CollapsibleList
-        title={`Preview ${Math.min(15, summary.acceptedItems.length)} dari ${summary.acceptedItems.length} Kode yang Akan Diimport`}
+        title={`Preview ${contoh.length} dari ${angka(summary.acceptedItems.length)} Kode yang Akan Diimport${campuran ? " · contoh tiap jenis" : ""}`}
         tone="emerald"
         icon={CheckCircle2}
         defaultOpen
@@ -150,27 +245,55 @@ export default function StepPreview({ parsed, jenis, summary }: Props) {
             <table className="w-full text-[10.5px]">
               <thead className="bg-emerald-50/50">
                 <tr>
+                  {campuran && <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Jenis</th>}
                   <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Kode</th>
+                  {im && <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">CODE2</th>}
                   <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Display</th>
                   <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Versi</th>
-                  <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Chapter</th>
-                  <th className="px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">CBG</th>
+                  {im ? (
+                    <th className="px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Atribut IM</th>
+                  ) : (
+                    <>
+                      <th className="border-r border-emerald-100 px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">Chapter</th>
+                      <th className="px-2 py-1 text-left text-[9px] font-semibold uppercase text-emerald-700">CBG</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-50">
-                {summary.acceptedItems.slice(0, 15).map((item) => (
+                {contoh.map((item) => (
                   <tr key={item.id} className="hover:bg-emerald-50/30">
+                    {campuran && (
+                      <td className="border-r border-emerald-50 px-2 py-1">
+                        <span className={cn("whitespace-nowrap rounded px-1.5 py-px text-[10px] font-semibold", JENIS_CFG[item.jenis].bg, JENIS_CFG[item.jenis].text)}>
+                          {JENIS_CFG[item.jenis].short}
+                        </span>
+                      </td>
+                    )}
                     <td className="border-r border-emerald-50 px-2 py-1 font-mono font-semibold text-slate-800">
                       {item.kode}
                     </td>
+                    {im && (
+                      <td className="border-r border-emerald-50 px-2 py-1 font-mono text-slate-600">
+                        {item.kode2 ?? <span className="text-slate-300">—</span>}
+                      </td>
+                    )}
                     <td className="border-r border-emerald-50 px-2 py-1 text-slate-700">{item.nama}</td>
                     <td className="border-r border-emerald-50 px-2 py-1 font-mono text-slate-600">{item.version}</td>
-                    <td className="border-r border-emerald-50 px-2 py-1 text-slate-600">
-                      {item.chapter ?? <span className="text-slate-300">—</span>}
-                    </td>
-                    <td className="px-2 py-1 font-mono text-emerald-700">
-                      {item.inaCbg ?? <span className="text-slate-300">—</span>}
-                    </td>
+                    {im ? (
+                      <td className="px-2 py-1">
+                        <AtributImBadges item={item} varian="lengkap" />
+                      </td>
+                    ) : (
+                      <>
+                        <td className="border-r border-emerald-50 px-2 py-1 text-slate-600">
+                          {item.chapter ?? <span className="text-slate-300">—</span>}
+                        </td>
+                        <td className="px-2 py-1 font-mono text-emerald-700">
+                          {item.inaCbg ?? <span className="text-slate-300">—</span>}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -185,8 +308,11 @@ export default function StepPreview({ parsed, jenis, summary }: Props) {
         <div className="flex-1 text-[10.5px]">
           <p className="font-semibold text-sky-800">Siap untuk Import</p>
           <p className="mt-0.5 text-sky-700">
-            Klik <strong>Import {summary.acceptedItems.length} kode</strong> di bawah untuk menambahkan ke katalog.
-            Data tersimpan di sesi ini saja — backend persistence aktif saat database siap.
+            Klik <strong>Import {angka(summary.acceptedItems.length)} kode {tujuan}</strong> di bawah untuk
+            menyimpan ke katalog.{" "}
+            {campuran
+              ? "Tiap jenis disimpan ke katalognya sendiri; kode yang sudah ada di katalog itu dilewati server."
+              : `Kode yang sudah ada di katalog ${jnsCfg.short} (kode sama) dilewati server.`}
           </p>
         </div>
       </div>
@@ -220,8 +346,8 @@ function SummaryCard({
         </span>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-          <p className={cn("text-lg font-black leading-none", value > 0 ? cfg.text : "text-slate-400")}>
-            {value}
+          <p className={cn("text-lg font-black leading-none tabular-nums", value > 0 ? cfg.text : "text-slate-400")}>
+            {angka(value)}
           </p>
         </div>
       </div>

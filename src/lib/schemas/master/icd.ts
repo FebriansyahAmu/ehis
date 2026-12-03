@@ -1,12 +1,14 @@
-// Zod input + DTO — Master Referensi ICD-10 & ICD-9-CM (schema "master").
-// Inti = CODE · DISPLAY · VERSION (unduhan SatuSehat); atribut lain opsional.
+// Zod input + DTO — Master Referensi ICD-10 & ICD-9-CM (WHO) + ICD-10 IM & ICD-9-CM IM
+// (Kemenkes, dasar koding iDRG) — schema "master".
+// Inti = CODE · DISPLAY · VERSION (unduhan SatuSehat); atribut lain opsional. Berkas IM
+// menambah CODE2 + 4 flag (validcode · accpdx · asterisk · im).
 // DTO mirror IcdItem (FE: components/master/icd) → zero-refactor saat wiring.
 // Vocab FE ("ICD-10"/"Aktif") ⇄ DB (ICD_10/active) dipetakan di Service.
 
 import { z } from "zod";
 
 // ── Vocab terkontrol (FE-facing) ─────────────────────────────────────────────
-export const IcdJenisEnum = z.enum(["ICD-10", "ICD-9"]);
+export const IcdJenisEnum = z.enum(["ICD-10", "ICD-9", "ICD-10-IM", "ICD-9-IM"]);
 export type IcdJenisDTO = z.infer<typeof IcdJenisEnum>;
 
 export const IcdStatusEnum = z.enum(["Aktif", "Non_Aktif"]);
@@ -14,11 +16,39 @@ export type IcdStatusDTO = z.infer<typeof IcdStatusEnum>;
 
 // String opsional (kosong/whitespace → undefined).
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
+// Flag berkas Kemenkes IM. undefined = tak diubah/tak dibawa · null = kosongkan (PATCH).
+const optFlag = z.boolean().nullable().optional();
 
-// Versi default CodeSystem per jenis — fallback bila kolom VERSION kosong saat import.
+// Versi default CodeSystem per jenis (= nilai SAB berkas Kemenkes) — fallback bila kolom
+// VERSION/SAB kosong saat import.
 export const DEFAULT_ICD_VERSION: Record<IcdJenisDTO, string> = {
-  "ICD-10": "2010",
-  "ICD-9": "2010",
+  "ICD-10": "ICD10_2010",
+  "ICD-9": "ICD9CM_2010",
+  "ICD-10-IM": "ICD10_2010_IM",
+  "ICD-9-IM": "ICD9CM_2010_IM",
+};
+
+/**
+ * Bentuk kode per jenis — HANYA untuk katalog WHO: ICD-10 diawali huruf, ICD-9-CM diawali angka
+ * (berlaku 100% di data SatuSehat). Jenis IM TIDAK dibatasi: Kemenkes menambah kode khas
+ * Indonesia yang keluar dari pola WHO (mis. ICD-9 IM `KND0101` radiofarmaka kedokteran nuklir,
+ * im = 1) — untuk IM, kolom SAB berkas yang menentukan jenis. Dipakai import (klien) +
+ * create/update/import (server).
+ */
+export function kodeSesuaiJenis(jenis: IcdJenisDTO, kode: string): boolean {
+  const k = kode.trim();
+  if (jenis === "ICD-10") return /^[A-Za-z]/.test(k);
+  if (jenis === "ICD-9") return /^\d/.test(k);
+  return true;
+}
+
+/** Atribut berkas Kemenkes (CODE2 + flag) — dipakai create/update/import. */
+const AtributKemenkes = {
+  kode2: z.string().trim().max(20).optional().transform((v) => (v ? v : undefined)),
+  validCode: optFlag,
+  accPdx: optFlag,
+  asterisk: optFlag,
+  im: optFlag,
 };
 
 // ── Create (POST /master/icd) ────────────────────────────────────────────────
@@ -31,6 +61,7 @@ export const CreateIcdInput = z.object({
   chapter: optStr,
   blok: optStr,
   inaCbg: optStr,
+  ...AtributKemenkes,
   status: IcdStatusEnum.optional(), // default Aktif di Service
 });
 export type CreateIcdInput = z.infer<typeof CreateIcdInput>;
@@ -44,6 +75,7 @@ export const UpdateIcdInput = z.object({
   chapter: optStr,
   blok: optStr,
   inaCbg: optStr,
+  ...AtributKemenkes,
   status: IcdStatusEnum.optional(),
 });
 export type UpdateIcdInput = z.infer<typeof UpdateIcdInput>;
@@ -61,6 +93,7 @@ export const IcdImportRow = z.object({
   chapter: optStr,
   blok: optStr,
   inaCbg: optStr,
+  ...AtributKemenkes,
 });
 export type IcdImportRow = z.infer<typeof IcdImportRow>;
 
@@ -79,7 +112,7 @@ export interface ImportIcdResult {
 // ── Query list (GET /master/icd) ─────────────────────────────────────────────
 export const IcdQuery = z.object({
   jenis: IcdJenisEnum.optional(),
-  q: z.string().trim().optional(),                       // cari kode atau display
+  q: z.string().trim().optional(),                       // cari kode, CODE2, atau display
   status: z.enum(["Semua", "Aktif", "Non_Aktif"]).optional(),
   cursor: z.string().uuid().optional(),                  // id baris terakhir halaman sebelumnya
   limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -100,5 +133,11 @@ export interface IcdDTO {
   chapter?: string;
   blok?: string;
   inaCbg?: string;
+  // Atribut berkas Kemenkes (IM) — absen bila tak dibawa sumber
+  kode2?: string;
+  validCode?: boolean;
+  accPdx?: boolean;
+  asterisk?: boolean;
+  im?: boolean;
   status: IcdStatusDTO;
 }

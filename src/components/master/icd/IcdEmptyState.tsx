@@ -18,7 +18,7 @@ export default function IcdEmptyState({
       accent="sky"
       icon={BookText}
       title="Pilih kode di kiri"
-      description={`Atau tambah kode ${cfg.label} baru. ${cfg.desc}. Saat backend siap, gunakan tombol Import CSV untuk dataset lengkap WHO/Kemkes.`}
+      description={`Atau tambah kode ${cfg.label} baru. ${cfg.desc}. Isi katalog lengkap lewat tombol Import Excel / CSV (${cfg.kelompok === "IM" ? "berkas ICD IM Kemenkes" : "unduhan SatuSehat"}).`}
       totalCount={totalItem}
       totalLabel="kode katalog"
       onAddNew={onAddNew}

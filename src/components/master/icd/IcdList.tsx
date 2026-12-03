@@ -1,11 +1,14 @@
 "use client";
 
+import { useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileSpreadsheet, CheckCircle2, X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MasterListPanel } from "@/components/master/shared";
-import { type IcdItem, type IcdJenis, getIcdStatusCfg } from "@/lib/master/icdMock";
-import { JENIS_CFG, JENIS_LIST } from "./icdShared";
+import { type IcdItem, type IcdJenis, getIcdStatusCfg, isIcdIm } from "@/lib/master/icdMock";
+import { JENIS_CFG } from "./icdShared";
+import PilihJenisIcd from "./PilihJenisIcd";
+import AtributImBadges from "./AtributImBadges";
 
 export type FilterStatus = "Semua" | "Aktif" | "Non_Aktif";
 
@@ -41,13 +44,14 @@ export default function IcdList({
 }: Props) {
   const hasActiveFilter = filterStatus !== "Semua";
   const activeCfg = JENIS_CFG[activeJenis];
+  const idJenis = useId();
 
   return (
     <MasterListPanel
       accent="sky"
       query={query}
       onQueryChange={onQueryChange}
-      searchPlaceholder={`Cari ${activeCfg.short} kode atau display...`}
+      searchPlaceholder={`Cari ${activeCfg.short} — kode${isIcdIm(activeJenis) ? ", CODE2" : ""} atau display...`}
       visibleCount={items.length}
       totalCount={items.length}
       hasActiveFilter={hasActiveFilter}
@@ -55,7 +59,13 @@ export default function IcdList({
       addLabel={`Tambah ${activeCfg.short}`}
       isEmpty={!loading && items.length === 0}
       emptyTitle={query ? "Tidak ada hasil" : "Katalog kosong"}
-      emptyDesc={query ? "Coba kata kunci atau jenis lain" : "Import dataset SatuSehat untuk mengisi katalog"}
+      emptyDesc={
+        query
+          ? "Coba kata kunci atau jenis lain"
+          : isIcdIm(activeJenis)
+            ? "Import berkas ICD IM Kemenkes untuk mengisi katalog"
+            : "Import dataset SatuSehat untuk mengisi katalog"
+      }
       secondaryAction={
         <>
           {onImport && (
@@ -101,32 +111,10 @@ export default function IcdList({
       }
       filterSlot={
         <>
-          {/* Jenis switcher */}
+          {/* Jenis switcher — 2×2: kolom diagnosis | prosedur, baris WHO lalu IM */}
           <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Jenis</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {JENIS_LIST.map((j) => {
-                const cfg = JENIS_CFG[j];
-                const active = activeJenis === j;
-                const Icon = cfg.icon;
-                return (
-                  <button
-                    key={j}
-                    type="button"
-                    onClick={() => onJenisChange(j)}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] font-semibold transition",
-                      active
-                        ? cn(cfg.bg, cfg.text, "border-current ring-1 ring-current")
-                        : "border-slate-200 bg-white text-slate-500 hover:border-slate-300",
-                    )}
-                  >
-                    <Icon size={11} />
-                    <span>{cfg.short}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <p id={idJenis} className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Jenis</p>
+            <PilihJenisIcd idLabel={idJenis} value={activeJenis} onChange={onJenisChange} varian="ringkas" />
           </div>
 
           {/* Status filter */}
@@ -261,6 +249,7 @@ function IcdRow({
                   CBG {item.inaCbg}
                 </span>
               )}
+              <AtributImBadges item={item} />
               {item.status === "Non_Aktif" && (
                 <span className={cn("rounded-full px-1 text-[8px]", stsCfg.bg, stsCfg.text)}>off</span>
               )}
