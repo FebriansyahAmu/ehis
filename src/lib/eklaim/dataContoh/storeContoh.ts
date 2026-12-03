@@ -359,7 +359,7 @@ export function simpanKodingIdrgContoh(id: string, input: SimpanKodingInput): Kl
         deskripsi: d.ref.deskripsi,
         jumlah: d.jumlah,
         grupSetting: kembar.length > 1 ? daftar.slice(0, i + 1).filter((x) => x.ref.kode === d.ref.kode).length : null,
-        imTidakBerlaku: false,
+        imTidakBerlaku: !d.ref.berlakuInacbg,
         sumberKlinis: d.sumberKlinis,
         oleh: lama.find((l) => l.jenis === jenis && l.kode === d.ref.kode)?.oleh ?? KODER_SESI,
         at: lama.find((l) => l.jenis === jenis && l.kode === d.ref.kode)?.at ?? at,

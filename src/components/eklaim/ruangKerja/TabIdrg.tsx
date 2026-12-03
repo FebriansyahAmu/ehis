@@ -7,6 +7,8 @@
 // • Grouping stage 1 dengan opsi top-up → dialog top-up terbuka otomatis (keputusan wajib sebelum final).
 // • Ctrl/⌘+S menyimpan bila tab ini aktif dan ada perubahan (usePintasanSimpan).
 // • Hasil aksi: toast + pengumuman `role="status"` milik orkestrator + sorotan kartu hasil.
+// • Izin dipisah: `izinKoding` (simpan koding) · `kunciGrouping` (grouping/top-up/final/re-edit — null = boleh).
+//   Di sumber server fitur dibuka bertahap, jadi koding bisa disimpan sebelum grouping lewat server tersedia.
 
 import { useEffect, useState } from "react";
 import { groupingKlaim, simpanKodingIdrg } from "@/lib/api/eklaim/klaim";
@@ -31,7 +33,9 @@ export default function TabIdrg({
   klaim,
   draf,
   temuan,
-  izinUbah,
+  izinKoding,
+  kunciGrouping,
+  cariPadanan,
   modeContoh,
   aktif,
   sibukLuar,
@@ -41,7 +45,12 @@ export default function TabIdrg({
   klaim: KlaimDetailDTO;
   draf: DraftKodingState;
   temuan: TemuanPraCek[];
-  izinUbah: boolean;
+  /** Boleh menyimpan koding iDRG (RBAC + fitur tersedia). */
+  izinKoding: boolean;
+  /** Mengapa grouping/final/re-edit iDRG tidak tersedia (null = tersedia). */
+  kunciGrouping: string | null;
+  /** Cari padanan IM saran rekam medis lewat server. */
+  cariPadanan: boolean;
   modeContoh: boolean;
   /** Tab sedang tampil (pintasan papan ketik hanya untuk tab aktif). */
   aktif: boolean;
@@ -61,7 +70,8 @@ export default function TabIdrg({
   }, [sorot]);
 
   const tahapKoding = TAHAP_KODING.idrg.includes(klaim.tahap);
-  const bolehUbah = izinUbah && tahapKoding;
+  const bolehUbah = izinKoding && tahapKoding;
+  const izinGrouping = kunciGrouping === null;
   const tandai = (jenis: "grouping" | "final") => setSorot((p) => ({ jenis, ke: (p?.ke ?? 0) + 1 }));
 
   const setelahGrouping = (k: KlaimDetailDTO) => {
@@ -83,7 +93,7 @@ export default function TabIdrg({
 
   const simpan = async (lanjutGrouping: boolean) => {
     if (proses || sibukLuar || !bolehUbah) return;
-    if (lanjutGrouping && draf.draft.dx.length === 0) return;
+    if (lanjutGrouping && (!izinGrouping || draf.draft.dx.length === 0)) return;
     setProses(lanjutGrouping ? "simpan_grouping" : "simpan");
     try {
       let k = await simpanKodingIdrg(klaim.id, keInput(draf.draft, klaim.version));
@@ -109,7 +119,7 @@ export default function TabIdrg({
   };
 
   const grouping = async () => {
-    if (proses || sibukLuar) return;
+    if (proses || sibukLuar || !izinGrouping) return;
     setProses("grouping");
     try {
       const k = await groupingKlaim(klaim.id, { sistem: "idrg", stage: 1, pilihan: [], expectedVersion: klaim.version });
@@ -126,7 +136,7 @@ export default function TabIdrg({
     if (draf.dirty) void simpan(false);
   });
 
-  const alasanKunci = !izinUbah
+  const alasanKunci = !izinKoding
     ? "Tanpa izin mengubah klaim — koding hanya bisa dilihat."
     : TAHAP_REEDIT.idrg.includes(klaim.tahap)
       ? "iDRG sudah final — koding terkunci. Re-edit iDRG (kartu di atas) untuk mengubah koding."
@@ -143,7 +153,8 @@ export default function TabIdrg({
         klaim={klaim}
         dirty={draf.dirty}
         temuan={temuan}
-        izinUbah={izinUbah}
+        izinUbah={izinGrouping}
+        catatanKunci={kunciGrouping}
         proses={prosesKartu}
         sorot={sorot?.jenis ?? null}
         onGrouping={() => void grouping()}
@@ -157,6 +168,8 @@ export default function TabIdrg({
         dirty={draf.dirty}
         bolehUbah={bolehUbah}
         alasanKunci={alasanKunci}
+        kunciGrouping={kunciGrouping}
+        cariPadanan={cariPadanan}
         temuan={temuan}
         proses={proses === "simpan" || proses === "simpan_grouping" ? proses : null}
         onDraft={draf.ubah}

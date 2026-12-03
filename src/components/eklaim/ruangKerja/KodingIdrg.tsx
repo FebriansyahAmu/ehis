@@ -7,6 +7,9 @@
 // • Bilah simpan lengket di bawah kartu (BilahSimpan): Batalkan · Simpan · Simpan & grouping
 //   (Ctrl/⌘+S ditangani tab iDRG). Tanpa perubahan → bilah hanya status.
 // • Koding terkunci (iDRG final / tanpa izin) → daftar hanya-baca + alasan.
+// • Sumber server (`cariPadanan`): padanan IM saran rekam medis dicari lewat C-A19 (usePadananIm); gagal →
+//   diumumkan sekali lewat status kartu ini.
+// • Grouping belum tersedia / tanpa izin (`kunciGrouping`) → bilah simpan tanpa "Simpan & grouping".
 // Komponen shadcn: Card + BilahSimpan · NotasiKirim (Collapsible).
 
 import { useEffect, useId, useState } from "react";
@@ -23,6 +26,7 @@ import DaftarKode from "./DaftarKode";
 import { JENIS_LABEL, barisDariReferensi, kunciBaru, type BarisKode, type DraftKoding, type JenisKode } from "./kodingDraft";
 import NotasiKirim from "./NotasiKirim";
 import SaranKlinis, { type TambahKlinis } from "./SaranKlinis";
+import { usePadananIm } from "./usePadananIm";
 
 interface PermintaanCari {
   jenis: JenisKode;
@@ -37,6 +41,8 @@ export default function KodingIdrg({
   dirty,
   bolehUbah,
   alasanKunci,
+  kunciGrouping,
+  cariPadanan,
   temuan,
   proses,
   onDraft,
@@ -50,6 +56,10 @@ export default function KodingIdrg({
   bolehUbah: boolean;
   /** Mengapa koding hanya-baca (null bila bisa diubah). */
   alasanKunci: string | null;
+  /** Mengapa grouping tidak bisa dijalankan dari kartu ini (null = bisa). */
+  kunciGrouping: string | null;
+  /** Cari padanan IM saran rekam medis lewat server (sumber server). */
+  cariPadanan: boolean;
   temuan: TemuanPraCek[];
   proses: ProsesKoding;
   onDraft: (next: DraftKoding) => void;
@@ -120,6 +130,9 @@ export default function KodingIdrg({
   };
 
   const sibuk = proses !== null;
+  const padanan = usePadananIm(klaim.klinis, cariPadanan && bolehUbah, (n) =>
+    umumkan(`Padanan IM ${angka(n)} kode belum bisa dicek. Tombol Coba lagi ada di bagian rekam medis.`),
+  );
   const nDx = draft.dx.length;
   const nPx = draft.px.length;
 
@@ -195,9 +208,11 @@ export default function KodingIdrg({
           <div className="grid @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3.5 @3xl:border-r @3xl:border-b-0">
               <SaranKlinis
-                klinis={klaim.klinis}
+                klinis={padanan.klinis}
                 draft={draft}
                 bolehUbah={bolehUbah && !sibuk}
+                statusPadanan={padanan.status}
+                onUlangPadanan={padanan.ulang}
                 onTambah={(t) => tambahBaris(dariKlinis(t))}
                 onTambahSemua={tambahSemua}
                 onCari={(jenis, kodeWho) => setCari((p) => ({ jenis, q: kodeWho, sumber: kodeWho, ke: (p?.ke ?? 0) + 1 }))}
@@ -224,7 +239,7 @@ export default function KodingIdrg({
             penghalangGrouping={nDx === 0 ? "Grouping butuh minimal satu diagnosa." : null}
             onBatalkan={onBatalkan}
             onSimpan={onSimpan}
-            onSimpanGrouping={onSimpanGrouping}
+            onSimpanGrouping={kunciGrouping === null ? onSimpanGrouping : undefined}
           />
         )}
       </section>

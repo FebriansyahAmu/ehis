@@ -432,11 +432,13 @@ Setiap aksi tulis memakai `expectedVersion` (optimistic concurrency) dan kunci p
 | DAL | `src/lib/dal/eklaim/` — klaimDal · sumberDal (kunjungan/SEP/klinis lintas schema) · auditDal · konfigurasiDal | ✅ |
 | Service | `src/lib/services/eklaim/` — klaimService (C-A01–04, C-A18) · klaimSinkronService (C-A05, C-A13, C-A15, C-A16) · koneksiService (C-A21/22 + panggilan teraudit) · episodeService (C-D08) · isianKlaim (C-D02/04/05/06) · tarifRs (C-D03) · kesiapan · kunciSep | ✅ |
 | Route BFF | C-A01–05, C-A13, C-A15 (+manual), C-A16, C-A18, C-A21, C-A22 | ✅ |
-| Belum | C-A06–C-A12 (koding, grouping, final — ruang kerja) · C-A14 kolektif + antrean · C-A17 cetak · C-A19 referensi · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
+| Ruang kerja langkah 1 (branch `feat/eklaim-be-ruang-kerja`) | **C-A06** `kodingService.simpanKodingIdrg` — validasi tiap kode ke referensi iDRG (kode tak dikenal → 422 `kodeTakDikenal`), cek versi + tahap (Draft/IdrgGrouped) di dalam kunci SEP, kirim `idrg_diagnosa_set`/`idrg_procedure_set` hanya untuk jenis yang berubah (notasi C-T5, daftar kosong = `#`), lalu cerminkan ke `eklaim.koding` (`klaimDal.gantiKoding`, `grupSetting` untuk kode prosedur kembar, `imTidakBerlaku` dari referensi); koding berubah → tahap Draft (hasil grouping gugur, `ringkasGrouping` menyembunyikan run basi). Diagnosa berhasil tapi prosedur gagal → diagnosa dicerminkan tanpa menaikkan versi, Simpan ulang aman. **C-A19** `referensiService.cariKode` — cache 24 jam in-process (maks 1.500 kata cari / 20.000 kode, permintaan sama digabung), baris `validcode=0` dibuang, `im=1` → `berlakuInacbg=false`, urut kode persis → awalan → kata deskripsi, maks 30. FE: tab iDRG bisa mengubah & menyimpan koding di sumber server; padanan IM saran RME dicari lewat C-A19 (`usePadananIm`); grouping/final iDRG terkunci dengan catatan | ✅ |
+| Belum | C-A07/C-A08 grouping + final/re-edit iDRG (langkah 2) · C-A09–C-A11 INA-CBG (langkah 3) · C-A12 final klaim (langkah 4) · C-A14 kolektif + antrean · C-A17 cetak · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
 
-Klien browser [api/eklaim/klaim.ts](../src/lib/api/eklaim/klaim.ts) memanggil BFF untuk semua fungsi Board; fungsi
-ruang kerja yang belum punya backend menolak dengan pesan jelas di sumber `server` (ruang kerja tampil
-hanya-baca) dan tetap bisa dicoba penuh dengan `NEXT_PUBLIC_EKLAIM_SUMBER=contoh`.
+Klien browser [api/eklaim/klaim.ts](../src/lib/api/eklaim/klaim.ts) memanggil BFF untuk semua fungsi Board, koding iDRG,
+dan cari kode. Ruang kerja dibuka bertahap lewat `FITUR_SERVER`/`fiturTersedia` (banner "Sudah lewat server /
+Menyusul" di ruang kerja); fungsi yang belum punya backend menolak dengan pesan jelas di sumber `server` dan tetap
+bisa dicoba penuh dengan `NEXT_PUBLIC_EKLAIM_SUMBER=contoh`.
 
 ---
 

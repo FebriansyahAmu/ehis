@@ -2,6 +2,8 @@
 
 // Bilah simpan lengket di bawah kartu koding (iDRG & INA-CBG): status "belum disimpan" + Batalkan · Simpan ·
 // Simpan & grouping. Tanpa perubahan → hanya status. Ctrl/⌘+S ditangani tab pemilik draf.
+// • Tanpa `onSimpanGrouping` (grouping belum tersedia / tanpa izin) → hanya Batalkan · Simpan, dan Simpan
+//   menjadi tombol utama — bukan tombol utama yang mati permanen.
 // • Tombol yang belum bisa dipakai memakai aria-disabled (fokus tidak hilang) dan alasannya ditulis di
 //   bawahnya lewat aria-describedby — bukan tombol mati tanpa penjelasan.
 // Komponen shadcn: Button · Spinner.
@@ -30,11 +32,13 @@ export default function BilahSimpan({
   penghalangGrouping: string | null;
   onBatalkan: () => void;
   onSimpan: () => void;
-  onSimpanGrouping: () => void;
+  /** Absen = tombol "Simpan & grouping" tidak ditampilkan. */
+  onSimpanGrouping?: () => void;
 }) {
   const id = useId();
   const sibuk = proses !== null;
   const bisaGrouping = penghalangGrouping === null;
+  const adaGrouping = onSimpanGrouping !== undefined;
 
   return (
     <div
@@ -69,27 +73,29 @@ export default function BilahSimpan({
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant={adaGrouping ? "outline" : "default"}
             size="sm"
             onClick={() => !sibuk && onSimpan()}
             aria-disabled={sibuk || undefined}
-            className="h-7 bg-white text-xs aria-disabled:cursor-wait aria-disabled:opacity-70"
+            className={cn("h-7 text-xs aria-disabled:cursor-wait aria-disabled:opacity-70", adaGrouping && "bg-white")}
           >
             {proses === "simpan" ? <Spinner className="size-3" aria-hidden="true" /> : <Save aria-hidden="true" className="size-3.5" />}
             Simpan
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => !sibuk && bisaGrouping && onSimpanGrouping()}
-            aria-disabled={sibuk || !bisaGrouping || undefined}
-            aria-describedby={bisaGrouping ? undefined : `${id}-penghalang`}
-            className="h-7 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-          >
-            {proses === "simpan_grouping" ? <Spinner className="size-3" aria-hidden="true" /> : <Zap aria-hidden="true" className="size-3.5" />}
-            {proses === "simpan_grouping" ? "Menyimpan & grouping…" : "Simpan & grouping"}
-          </Button>
-          {!bisaGrouping && (
+          {adaGrouping && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => !sibuk && bisaGrouping && onSimpanGrouping?.()}
+              aria-disabled={sibuk || !bisaGrouping || undefined}
+              aria-describedby={bisaGrouping ? undefined : `${id}-penghalang`}
+              className="h-7 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+            >
+              {proses === "simpan_grouping" ? <Spinner className="size-3" aria-hidden="true" /> : <Zap aria-hidden="true" className="size-3.5" />}
+              {proses === "simpan_grouping" ? "Menyimpan & grouping…" : "Simpan & grouping"}
+            </Button>
+          )}
+          {adaGrouping && !bisaGrouping && (
             <span id={`${id}-penghalang`} className="w-full text-right text-[11px] text-amber-900">
               {penghalangGrouping}
             </span>

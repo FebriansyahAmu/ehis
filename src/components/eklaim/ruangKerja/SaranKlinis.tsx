@@ -7,16 +7,20 @@
 // • Diagnosa belum pasti (Dicurigai/Diferensial) diberi peringatan — pastikan dengan DPJP sebelum dikoding;
 //   "Tambahkan semua" hanya mengambil yang pasti & punya padanan.
 // • Asal IGD pra-admisi ditandai (satu SEP untuk episode IGD → rawat inap).
-// Komponen shadcn: Button · Badge (BadgeNada).
+// • Sumber server: padanan IM dicari sesudah tampil (usePadananIm) — baris menunjukkan "Mencari padanan IM…"
+//   (teks tampak, bukan pengumuman), gagal → keterangan + "Coba lagi" di kepala bagian.
+// Komponen shadcn: Button · Spinner · Badge (BadgeNada).
 
 import { useId } from "react";
-import { CheckCircle2, ListPlus, Plus, Search, Stethoscope } from "lucide-react";
+import { CheckCircle2, ListPlus, Plus, RefreshCw, Search, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import type { DiagnosaKlinisDTO, KlinisKlaimDTO, PadananImDTO, ProsedurKlinisDTO } from "@/lib/schemas/eklaim/klaim";
 import { cn } from "@/lib/ui/utils";
 import { angka, waktu } from "../shared/klaimLabel";
 import { BadgeNada } from "../shared/klaimUi";
 import type { DraftKoding, JenisKode } from "./kodingDraft";
+import { kunciPadanan, type StatusPadanan } from "./usePadananIm";
 
 export interface TambahKlinis {
   jenis: JenisKode;
@@ -56,12 +60,14 @@ function Baris({
   item,
   sudah,
   bolehUbah,
+  status,
   onTambah,
   onCari,
 }: {
   item: Item;
   sudah: boolean;
   bolehUbah: boolean;
+  status: StatusPadanan | undefined;
   onTambah: (t: TambahKlinis) => void;
   onCari: (jenis: JenisKode, kodeWho: string) => void;
 }) {
@@ -98,8 +104,15 @@ function Baris({
               Padanan IM <span className="font-semibold">{p.kode}</span> · {p.deskripsi}
             </span>
           )
+        ) : sudah ? null : status === "memuat" ? (
+          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <Spinner aria-hidden="true" className="size-3 text-teal-600 motion-reduce:animate-none" />
+            Mencari padanan IM…
+          </span>
+        ) : status === "galat" ? (
+          <span className="text-[11px] text-rose-800">Padanan IM belum bisa dicek — coba lagi, atau cari kodenya sendiri</span>
         ) : (
-          <span className="text-[11px] text-amber-800">Butuh subkode IM — pilih kode yang tepat dari pencarian</span>
+          bolehUbah && <span className="text-[11px] text-amber-800">Butuh subkode IM — pilih kode yang tepat dari pencarian</span>
         )}
         {belumPasti && !sudah && (
           <span className="text-[11px] text-amber-800">Diagnosa belum pasti — pastikan dengan DPJP sebelum dikoding</span>
@@ -150,6 +163,8 @@ export default function SaranKlinis({
   klinis,
   draft,
   bolehUbah,
+  statusPadanan,
+  onUlangPadanan,
   onTambah,
   onTambahSemua,
   onCari,
@@ -157,6 +172,9 @@ export default function SaranKlinis({
   klinis: KlinisKlaimDTO;
   draft: DraftKoding;
   bolehUbah: boolean;
+  /** Status pencarian padanan IM per kunciPadanan (sumber server). */
+  statusPadanan?: ReadonlyMap<string, StatusPadanan>;
+  onUlangPadanan?: () => void;
   onTambah: (t: TambahKlinis) => void;
   onTambahSemua: (daftar: TambahKlinis[]) => void;
   onCari: (jenis: JenisKode, kodeWho: string) => void;
@@ -169,6 +187,10 @@ export default function SaranKlinis({
   const sudah = (it: Item) => sudahDikoding(draft, it.jenis, it.d.kode, it.d.padananIm);
   const nSudah = items.filter(sudah).length;
   const siap = saranSiapTambah(klinis, draft);
+  const statusDari = (it: Item) => statusPadanan?.get(kunciPadanan(it.jenis, it.d.kode));
+  const nStatus = (s: StatusPadanan) => items.filter((it) => !sudah(it) && statusDari(it) === s).length;
+  const nMemuat = nStatus("memuat");
+  const nGalat = nStatus("galat");
 
   const kelompok = (jenis: JenisKode, judul: string) => {
     const daftar = items.filter((it) => it.jenis === jenis);
@@ -182,7 +204,7 @@ export default function SaranKlinis({
         ) : (
           <ul className="flex flex-col gap-1.5">
             {daftar.map((it) => (
-              <Baris key={it.d.id} item={it} sudah={sudah(it)} bolehUbah={bolehUbah} onTambah={onTambah} onCari={onCari} />
+              <Baris key={it.d.id} item={it} sudah={sudah(it)} bolehUbah={bolehUbah} status={statusDari(it)} onTambah={onTambah} onCari={onCari} />
             ))}
           </ul>
         )}
@@ -200,10 +222,24 @@ export default function SaranKlinis({
           <h3 id={`${id}-judul`} className="text-xs font-semibold">
             Rekam medis episode
           </h3>
-          <p className="text-[11px] text-muted-foreground tabular-nums">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground tabular-nums">
             {items.length === 0 ? "Belum ada diagnosa/prosedur tercatat" : `${angka(nSudah)} dari ${angka(items.length)} sudah dikoding`}
+            {nMemuat > 0 && (
+              <span className="flex items-center gap-1 text-teal-800">
+                <span aria-hidden="true">·</span>
+                <Spinner aria-hidden="true" className="size-3 motion-reduce:animate-none" />
+                mencari padanan IM {angka(nMemuat)} kode
+              </span>
+            )}
           </p>
         </div>
+        {nGalat > 0 && onUlangPadanan && (
+          <Button type="button" variant="outline" size="xs" onClick={onUlangPadanan} className="bg-white text-rose-900 hover:bg-rose-50">
+            <RefreshCw aria-hidden="true" />
+            Coba lagi <span className="tabular-nums">({angka(nGalat)})</span>
+            <span className="sr-only"> mencari padanan IM</span>
+          </Button>
+        )}
         {bolehUbah && siap.length > 0 && (
           <Button type="button" variant="secondary" size="xs" onClick={() => onTambahSemua(siap)} className="bg-teal-50 text-teal-900 hover:bg-teal-100">
             <ListPlus aria-hidden="true" />

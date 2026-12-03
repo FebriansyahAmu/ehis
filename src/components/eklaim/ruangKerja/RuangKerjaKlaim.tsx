@@ -12,7 +12,10 @@
 // • Tab yang pernah dibuka tetap terpasang (state dialog/proses tidak hilang), disembunyikan bila tidak aktif.
 // • Data klaim basi (data EHIS berubah) → banner + "Kirim ulang data" (final diblokir sampai dikirim ulang).
 // • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
-//   detail/tarif/kirim ulang data lewat BFF; koding, grouping, final, dan catatan hanya-baca sampai backend-nya ada.
+//   fitur dibuka bertahap (`fiturTersedia`) — detail/tarif/kirim ulang data + koding iDRG & cari kode sudah lewat
+//   BFF; grouping/final, INA-CBG, dan catatan hanya-baca sampai backend-nya ada (banner StatusFiturServer).
+// • Izin per aksi = RBAC × fitur tersedia: koding iDRG (eklaim.koding:update) terpisah dari grouping/final
+//   (eklaim.grouping:update), jadi koding bisa disimpan sebelum grouping lewat server tersedia.
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useCallback, useEffect, useState } from "react";
@@ -26,7 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
 import { ApiError } from "@/lib/api/client";
 import { listCatatan } from "@/lib/api/eklaim/catatan";
-import { aturUlangDataContoh, getKlaim, getKoneksi, kirimUlangData } from "@/lib/api/eklaim/klaim";
+import { SUMBER_EKLAIM, aturUlangDataContoh, fiturTersedia, getKlaim, getKoneksi, kirimUlangData } from "@/lib/api/eklaim/klaim";
 import { praCekIdrg } from "@/lib/eklaim/praCekIdrg";
 import type { CatatanKlaimDTO } from "@/lib/schemas/eklaim/catatan";
 import type { KlaimDetailDTO, KlaimTahap, KoneksiDTO } from "@/lib/schemas/eklaim/klaim";
@@ -42,6 +45,7 @@ import KepalaRuangKerja from "./KepalaRuangKerja";
 import { TAHAP_KODING, TAHAP_REEDIT } from "./kodingDraft";
 import PraCekPanel from "./PraCekPanel";
 import RingkasanTarif from "./RingkasanTarif";
+import StatusFiturServer from "./StatusFiturServer";
 import TabIdrg from "./TabIdrg";
 import TabInacbg from "./TabInacbg";
 import TarifRs from "./TarifRs";
@@ -133,6 +137,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   const can = useCan();
   const izinKoding = can("eklaim.koding", "update");
   const izinCatatan = can("eklaim.catatan", "create");
+  const izinGrouping = can("eklaim.grouping", "update");
 
   const [putaran, setPutaran] = useState(0);
   const [muat, setMuat] = useState<Muat | null>(null);
@@ -179,9 +184,14 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   }, [adaPerubahan]);
 
   const modeContoh = muat?.koneksi?.sumber === "contoh";
-  // Sumber server: koding/grouping/final & catatan belum punya backend → hanya-baca (bukan simulasi diam-diam).
-  const rkServer = muat?.koneksi?.sumber === "server";
-  const izinUbah = izinKoding && !rkServer;
+  // Sumber server: fitur yang belum punya backend → hanya-baca (bukan simulasi diam-diam).
+  const sumberServer = SUMBER_EKLAIM === "server";
+  const izinKodingIdrg = izinKoding && fiturTersedia("kodingIdrg");
+  const kunciGrouping = !fiturTersedia("groupingIdrg")
+    ? "Grouping, top-up, final, dan re-edit iDRG lewat server menyusul pada tahap berikutnya."
+    : !izinGrouping
+      ? "Tanpa izin grouping — grouping, top-up, dan final iDRG dilakukan koder yang berwenang."
+      : null;
   const tab: TabKunci = tabPilih ?? muat?.tabMula ?? "idrg";
   const umumkan = useCallback((teks: string) => setUmum((p) => (p === teks ? `${teks} ` : teks)), []);
   const terapkan = useCallback((k: KlaimDetailDTO) => setMuat((p) => (p ? { ...p, klaim: k, galat: null, waktu: Date.now() } : p)), []);
@@ -287,16 +297,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
         </div>
       )}
 
-      {rkServer && (
-        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950">
-          <FlaskConical aria-hidden="true" className="size-3.5 shrink-0 text-sky-700" />
-          <p className="min-w-0 flex-1 basis-72">
-            <span className="font-semibold">Hanya-baca.</span> Data klaim, tarif RS, dan kirim ulang data sudah lewat server
-            {muat?.koneksi?.mode === "mock" ? " (konektor tiruan)" : ""}; koding, grouping, final, dan catatan lewat server
-            menyusul pada tahap berikutnya.
-          </p>
-        </div>
-      )}
+      {sumberServer && <StatusFiturServer mode={muat?.koneksi?.mode ?? null} />}
 
       {muat?.galat && <GalatSederhana judul="Gagal memperbarui — menampilkan data terakhir" pesan={muat.galat} onUlang={ulang} />}
 
@@ -359,7 +360,19 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
           <div className="min-w-0">
             <TabsContent value="idrg" forceMount={terpasang("idrg") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("idrg") && (
-                <TabIdrg klaim={klaim} draf={idrg} temuan={temuan} izinUbah={izinUbah} modeContoh={modeContoh} aktif={tab === "idrg"} sibukLuar={kirimUlangProses} onKlaim={terapkan} umumkan={umumkan} />
+                <TabIdrg
+                  klaim={klaim}
+                  draf={idrg}
+                  temuan={temuan}
+                  izinKoding={izinKodingIdrg}
+                  kunciGrouping={kunciGrouping}
+                  cariPadanan={sumberServer}
+                  modeContoh={modeContoh}
+                  aktif={tab === "idrg"}
+                  sibukLuar={kirimUlangProses}
+                  onKlaim={terapkan}
+                  umumkan={umumkan}
+                />
               )}
             </TabsContent>
             <TabsContent value="inacbg" forceMount={terpasang("inacbg") || undefined} className="data-[state=inactive]:hidden">
@@ -367,7 +380,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
                 <TabInacbg
                   klaim={klaim}
                   draf={inacbg}
-                  izinUbah={izinUbah}
+                  izinUbah={izinKoding && fiturTersedia("inacbg")}
                   modeContoh={modeContoh}
                   aktif={tab === "inacbg"}
                   sibukLuar={kirimUlangProses}
@@ -386,7 +399,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
                   klaimId={klaim.id}
                   catatan={muat?.catatan ?? null}
                   galat={muat?.galatCatatan ?? null}
-                  izinTulis={izinCatatan && !rkServer}
+                  izinTulis={izinCatatan && fiturTersedia("catatan")}
                   onCatatan={aturCatatan}
                   onMuatUlang={ulang}
                   umumkan={umumkan}

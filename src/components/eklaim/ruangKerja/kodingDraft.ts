@@ -3,7 +3,8 @@
 // • Urutan diagnosa = urutan kirim; baris pertama = diagnosa utama (notasi C-T5 `#`, utama pertama).
 // • Prosedur boleh berulang (kode sama = setting berbeda, `grupSetting`); jumlah = notasi `+N`.
 // • `tandaDraft` membandingkan draf dengan koding tersimpan (deteksi "belum disimpan").
-// • INA-CBG: baris hasil import iDRG membawa tanda `tidakBerlakuInacbg` dari server (E2101) — harus diganti.
+// • `tidakBerlakuInacbg` dari server (`imTidakBerlaku`): baris iDRG = info (kode IM tak dikenal INA-CBG, diganti
+//   sesudah import) · baris INA-CBG hasil import (E2101) = harus diganti sebelum grouping.
 // Murni (tanpa React) — dipakai orkestrator, daftar kode, pra-cek, dan dialog.
 
 import type { GroupingRunDTO, KlaimDetailDTO, KlaimTahap, ReferensiKodeDTO, SimpanKodingInput } from "@/lib/schemas/eklaim/klaim";
@@ -74,7 +75,7 @@ export function draftDari(k: KlaimDetailDTO, sistem: SistemKoding = "idrg"): Dra
         deskripsi: i.deskripsi,
         jumlah: i.jumlah,
         sumberKlinis: i.sumberKlinis,
-        tidakBerlakuInacbg: sistem === "inacbg" && i.imTidakBerlaku,
+        tidakBerlakuInacbg: i.imTidakBerlaku,
       }));
   return { dx: ambil("dx"), px: ambil("px") };
 }
