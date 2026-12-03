@@ -11,6 +11,8 @@
 // • Final hanya bila: koding tersimpan, hasil valid, opsi diputuskan, data klaim tidak basi — alasan yang
 //   menghalangi ditulis di bawah tombol (aria-describedby), bukan tombol mati tanpa alasan.
 // • Riwayat grouping (append-only, C-S04) di Collapsible.
+// • `catatanKunci` (grouping belum tersedia di sumber server / tanpa izin grouping) → catatan slate bergembok
+//   di bawah kepala kartu, dan arahan kosong tidak menyuruh menjalankan grouping.
 // Komponen shadcn: Card · Button · Collapsible · Spinner · Badge (BadgeNada).
 
 import { useId } from "react";
@@ -50,6 +52,7 @@ export default function HasilGrouping({
   dirty,
   temuan,
   izinUbah,
+  catatanKunci = null,
   proses,
   sorot,
   onGrouping,
@@ -62,6 +65,8 @@ export default function HasilGrouping({
   dirty: boolean;
   temuan: TemuanPraCek[];
   izinUbah: boolean;
+  /** Mengapa grouping/final/re-edit tidak bisa dijalankan di sini (ditampilkan bila `izinUbah` false). */
+  catatanKunci?: string | null;
   proses: ProsesGrouping | "simpan" | "simpan_grouping" | "kirim_ulang";
   /** Sorot sebentar sesudah grouping / final. */
   sorot: "grouping" | "final" | null;
@@ -98,8 +103,15 @@ export default function HasilGrouping({
   const bisaFinal = izinUbah && tahapKoding && hasil !== null && penghalang.length === 0;
   const saranUngroupable = hasil && !hasil.valid ? (temuan[0]?.saran ?? KELAS_GALAT_INFO.grouping.saran) : null;
 
-  const arahanKosong =
-    sisaIm > 0
+  const tampilKunci = !izinUbah && catatanKunci !== null && (tahapKoding || TAHAP_REEDIT[sistem].includes(klaim.tahap));
+
+  const arahanKosong = tampilKunci
+    ? dirty
+      ? "Koding berubah — simpan dulu lewat bilah bawah kartu koding."
+      : adaDxTersimpan
+        ? `Koding tersimpan di E-Klaim, siap di-grouping begitu grouping ${nama} tersedia.`
+        : "Tambahkan minimal satu diagnosa (diagnosa pertama = utama), lalu simpan."
+    : sisaIm > 0
       ? `Ganti ${angka(sisaIm)} kode IM yang tidak berlaku di INA-CBG, simpan, lalu jalankan grouping.`
       : !adaDxTersimpan && !dirty
         ? "Tambahkan minimal satu diagnosa (diagnosa pertama = utama), simpan, lalu jalankan grouping."
@@ -166,6 +178,13 @@ export default function HasilGrouping({
               </BadgeNada>
             ))}
         </header>
+
+        {tampilKunci && (
+          <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-700 ring-1 ring-slate-200/70">
+            <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0 text-slate-500" />
+            {catatanKunci}
+          </p>
+        )}
 
         {!hasil ? (
           <div className="flex flex-col items-start gap-2.5 rounded-xl border border-dashed border-slate-200 px-4 py-4 sm:flex-row sm:items-center">

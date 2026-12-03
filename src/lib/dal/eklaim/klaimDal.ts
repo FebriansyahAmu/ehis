@@ -117,6 +117,28 @@ export function listKoding(klaimId: string) {
   });
 }
 
+export interface BarisKodingBaru {
+  urutan: number;
+  kode: string;
+  deskripsi: string;
+  jumlah: number;
+  grupSetting: number | null;
+  sumberKlinis: string | null;
+  imTidakBerlaku: boolean;
+  authorNama: string | null;
+  authorPegawaiId: string | null;
+}
+
+/**
+ * Ganti SELURUH koding satu sistem × jenis (notasi E-Klaim selalu mengirim daftar utuh, C-T5): baris
+ * hidup lama di-soft-delete (jejak), baris baru disisipkan berurutan. Panggil di dalam transaksi.
+ */
+export async function gantiKoding(klaimId: string, sistem: "idrg" | "inacbg", jenis: "dx" | "px", baris: BarisKodingBaru[], tx: Tx) {
+  await db(tx).koding.updateMany({ where: { klaimId, sistem, jenis, deletedAt: null }, data: { deletedAt: new Date() } });
+  if (baris.length === 0) return;
+  await db(tx).koding.createMany({ data: baris.map((b) => ({ ...b, klaimId, sistem, jenis })) });
+}
+
 export function listGrouping(klaimIds: string[]) {
   if (klaimIds.length === 0) return Promise.resolve([]);
   return db().groupingRun.findMany({ where: { klaimId: { in: klaimIds } }, orderBy: { at: "asc" } });

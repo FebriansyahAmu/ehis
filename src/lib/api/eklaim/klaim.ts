@@ -9,8 +9,8 @@
 //   server (bawaan) — BFF EHIS → konektor E-Klaim; mode konektor (mock/uji/prod) diatur env SERVER
 //                     (EKLAIM_MODE), jadi beralih ke E-Klaim nyata tanpa mengubah klien ini.
 //   contoh          — simulasi di memori browser (src/lib/eklaim/dataContoh), tanpa database.
-// Ruang kerja koding/grouping (C-A06–C-A11, C-A19) belum punya backend → di mode server ditolak dengan
-// pesan jelas, kecuali pencarian kode yang tetap memakai referensi contoh.
+// Ruang kerja dibangun bertahap: fitur yang sudah punya backend tercatat di FITUR_SERVER (`fiturTersedia`
+// dipakai tampilan untuk membuka/mengunci aksi); fitur lain di mode server ditolak dengan pesan jelas.
 // Browser TIDAK pernah memanggil server E-Klaim langsung (EKL-R2).
 
 import { api, ApiError } from "@/lib/api/client";
@@ -66,6 +66,23 @@ export const SUMBER_EKLAIM: "server" | "contoh" = process.env.NEXT_PUBLIC_EKLAIM
 const contoh = SUMBER_EKLAIM === "contoh";
 
 const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
+
+/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A23). */
+export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "catatan";
+
+/** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg"]);
+
+/** Label fitur untuk keterangan "menyusul" di tampilan. */
+export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
+  kodingIdrg: "koding iDRG",
+  groupingIdrg: "grouping & final iDRG",
+  inacbg: "koding & grouping INA-CBG",
+  catatan: "catatan & komentar",
+};
+
+/** Sumber contoh = semua fitur disimulasikan; sumber server = hanya yang backend-nya sudah ada. */
+export const fiturTersedia = (f: FiturRuangKerja): boolean => contoh || FITUR_SERVER.has(f);
 
 /** Fitur ruang kerja yang backend-nya belum dibangun — ditolak terang-terangan, bukan diam-diam disimulasikan. */
 function belumTersedia(fitur: string): Promise<never> {
@@ -149,12 +166,13 @@ export async function hapusKlaim(id: string, input: HapusKlaimInput): Promise<vo
   await api.del<{ id: string }>(klaimPath(id), { body: input });
 }
 
-// ── Ruang kerja (C-A06–C-A11, C-A19) — backend menyusul ─────
+// ── Ruang kerja (C-A06–C-A11, C-A19) ────────────────────────
 
 /** C-A06 — simpan koding iDRG (`PUT /eklaim/klaim/:id/koding/idrg`). Urutan diagnosa = diagnosa utama dulu. */
-export function simpanKodingIdrg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Simpan koding iDRG");
-  return layani(() => simpanKodingIdrgContoh(id, input), undefined, 650);
+export async function simpanKodingIdrg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => simpanKodingIdrgContoh(id, input), undefined, 650);
+  const { data } = await api.put<KlaimDetailDTO>(`${klaimPath(id)}/koding/idrg`, input);
+  return data;
 }
 
 /** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). */
@@ -200,9 +218,11 @@ export function reeditInacbg(id: string, input: VersiInput): Promise<KlaimDetail
   return layani(() => reeditInacbgContoh(id, input), undefined, 600);
 }
 
-/** C-A19 — cari kode ICD-10-IM / ICD-9-CM-IM. Sementara selalu referensi contoh (ilustrasi, read-only). */
-export function cariReferensiKode(q: ReferensiQuery, signal?: AbortSignal): Promise<ReferensiKodeDTO[]> {
-  return layani(() => cariReferensiKodeContoh(q), signal, 180);
+/** C-A19 — cari kode (iDRG: ICD-10-IM / ICD-9-CM-IM · INA-CBG: ICD-10 / ICD-9-CM 2010); cache 24 jam di server. */
+export async function cariReferensiKode(q: ReferensiQuery, signal?: AbortSignal): Promise<ReferensiKodeDTO[]> {
+  if (contoh) return layani(() => cariReferensiKodeContoh(q), signal, 180);
+  const { data } = await api.get<ReferensiKodeDTO[]>(`/eklaim/referensi/${q.sistem}/${q.jenis}`, { query: { q: q.q }, signal });
+  return data;
 }
 
 // ── Mode data contoh ────────────────────────────────────────

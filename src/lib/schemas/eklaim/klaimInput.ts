@@ -51,6 +51,51 @@ export const HapusKlaimInputSchema = z.object({
   expectedVersion: Versi,
 });
 
+// ── Koding (C-A06) & referensi kode (C-A19) ─────────────────
+
+/**
+ * Kode ICD-10(-IM) / ICD-9-CM(-IM): huruf/angka + titik opsional (A09 · S72.00 · 74.1 · 00.40).
+ * Karakter notasi E-Klaim `#` dan `+` (C-T5) DITOLAK di sini — kode tidak bisa menyusup jadi pemisah.
+ */
+const KodeIcd = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{1,4}(\.[A-Z0-9]{1,4})?$/, "Format kode tidak valid");
+
+const KodeKodingInputSchema = z.object({
+  kode: KodeIcd,
+  /** Jumlah prosedur (`+N`); untuk diagnosa diabaikan (selalu 1). */
+  jumlah: z.number().int().min(1, "Jumlah minimal 1").max(99, "Jumlah maksimal 99"),
+  sumberKlinis: z.string().trim().max(20).nullable(),
+});
+
+/** C-A06 `PUT /eklaim/klaim/:id/koding/idrg` — urutan array = urutan kirim (diagnosa pertama = utama). */
+export const SimpanKodingInputSchema = z
+  .object({
+    diagnosa: z.array(KodeKodingInputSchema).max(30, "Maksimal 30 diagnosa"),
+    prosedur: z.array(KodeKodingInputSchema).max(50, "Maksimal 50 prosedur"),
+    expectedVersion: Versi,
+  })
+  .superRefine((v, ctx) => {
+    // Diagnosa unik; prosedur boleh berulang (setting operasi berbeda, C-T5).
+    const lihat = new Set<string>();
+    v.diagnosa.forEach((d, i) => {
+      if (lihat.has(d.kode)) ctx.addIssue({ code: "custom", path: ["diagnosa", i, "kode"], message: `Diagnosa ${d.kode} tercatat dua kali` });
+      lihat.add(d.kode);
+    });
+  });
+export type SimpanKodingInputParsed = z.infer<typeof SimpanKodingInputSchema>;
+
+/** C-A19 `GET /eklaim/referensi/:sistem/:jenis?q=`. */
+export const ReferensiParams = z.object({
+  sistem: z.enum(["idrg", "inacbg"]),
+  jenis: z.enum(["dx", "px"]),
+});
+export const ReferensiQuerySchema = z.object({
+  q: z.string().trim().min(2, "Ketik minimal 2 karakter").max(100),
+});
+
 /** C-A22 `PATCH /eklaim/konfigurasi` — kunci tulis-saja (absen = tidak diubah). */
 export const SimpanKonfigurasiInput = z.object({
   baseUrl: z.string().trim().url("URL tidak valid").max(300).nullable().optional(),

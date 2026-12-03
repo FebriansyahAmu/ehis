@@ -148,6 +148,9 @@ export const api = {
     request<T>("POST", path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, "body">) =>
     request<T>("PATCH", path, { ...opts, body }),
+  /** PUT = ganti utuh (mis. daftar koding E-Klaim yang selalu dikirim lengkap). */
+  put: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, "body">) =>
+    request<T>("PUT", path, { ...opts, body }),
   /** `opts.body` opsional — untuk DELETE yang membawa alasan/penjaga versi (mis. hapus klaim E-Klaim). */
   del: <T>(path: string, opts?: RequestOptions) => request<T>("DELETE", path, opts),
 };

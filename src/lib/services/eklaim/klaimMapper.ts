@@ -61,7 +61,13 @@ export function groupingDto(r: GroupingRun): GroupingRunDTO {
   };
 }
 
+/**
+ * Hasil grouping yang BERLAKU. Riwayat run append-only (C-S04), jadi run terakhir bisa sudah gugur:
+ * tahap mundur ke Draft (koding iDRG/isian berubah) atau InacbgKoding (koding INA-CBG berubah/re-edit)
+ * berarti E-Klaim tidak lagi menyimpan hasil itu → null, bukan hasil basi yang bisa difinalkan.
+ */
 export function ringkasGrouping(runs: GroupingRun[], sistem: "idrg" | "inacbg", tahap: KlaimTahap): HasilGroupingRingkasDTO | null {
+  if (indeksTahap(tahap) < indeksTahap(sistem === "idrg" ? "IdrgGrouped" : "InacbgGrouped")) return null;
   const terakhir = runs.filter((r) => r.sistem === sistem).at(-1);
   if (!terakhir) return null;
   const final = indeksTahap(tahap) >= indeksTahap(sistem === "idrg" ? "IdrgFinal" : "InacbgFinal");
