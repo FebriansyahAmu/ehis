@@ -1,8 +1,9 @@
 "use client";
 
-// Keputusan top-up iDRG = grouping stage 2 (C-M10 · topup_options). Opsi datang dari stage 1; koder memilih
-// yang benar-benar didukung dokumen layanan. Tidak memilih apa pun = tolak semua (keputusan juga, wajib
-// diambil sebelum final iDRG).
+// Keputusan opsi grouping stage 2 — top-up iDRG (C-M10 · topup_options) atau special CMG INA-CBG
+// (special_cmg_option: prosthesis, prosedur, obat, investigasi). Opsi datang dari stage 1; koder memilih yang
+// benar-benar didukung dokumen layanan. Tidak memilih apa pun = tolak semua (keputusan juga, wajib diambil
+// sebelum final).
 // • Tiap opsi = <label> kartu dengan checkbox sebagai anak langsung (klik di mana saja di kartu); terpilih
 //   hanya mengubah latar & ring (box-shadow) — tanpa perubahan border/padding/tebal huruf (tanpa geser tata letak).
 // • Fokus awal di opsi pertama; ringkasan tarif di <output> (diumumkan sopan saat berubah).
@@ -19,9 +20,15 @@ import type { KlaimDetailDTO } from "@/lib/schemas/eklaim/klaim";
 import { cn } from "@/lib/ui/utils";
 import { angka, rp } from "../shared/klaimLabel";
 import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
-import { runTerakhir, stage1Terakhir } from "./kodingDraft";
+import { NAMA_SISTEM, runTerakhir, stage1Terakhir, type SistemKoding } from "./kodingDraft";
 
-function IsiTopup({
+const OPSI: Record<SistemKoding, { nama: string; jamak: string }> = {
+  idrg: { nama: "top-up", jamak: "Top-up" },
+  inacbg: { nama: "special CMG", jamak: "Special CMG" },
+};
+
+function IsiOpsi({
+  sistem,
   klaim,
   modeContoh,
   proses,
@@ -29,6 +36,7 @@ function IsiTopup({
   onTutup,
   onBerhasil,
 }: {
+  sistem: SistemKoding;
   klaim: KlaimDetailDTO;
   modeContoh: boolean;
   proses: boolean;
@@ -36,8 +44,10 @@ function IsiTopup({
   onTutup: () => void;
   onBerhasil: (k: KlaimDetailDTO, pilihan: string[]) => void;
 }) {
-  const s1 = stage1Terakhir(klaim);
-  const akhir = runTerakhir(klaim);
+  const nama = NAMA_SISTEM[sistem];
+  const label = OPSI[sistem];
+  const s1 = stage1Terakhir(klaim, sistem);
+  const akhir = runTerakhir(klaim, sistem);
   const opsi = s1?.opsi ?? [];
   const [pilih, setPilih] = useState<string[]>(akhir?.stage === 2 ? akhir.pilihan : []);
   const [galat, setGalat] = useState<string | null>(null);
@@ -53,7 +63,7 @@ function IsiTopup({
     setProses(true);
     setGalat(null);
     try {
-      const k = await groupingKlaim(klaim.id, { sistem: "idrg", stage: 2, pilihan: pilih, expectedVersion: klaim.version });
+      const k = await groupingKlaim(klaim.id, { sistem, stage: 2, pilihan: pilih, expectedVersion: klaim.version });
       onBerhasil(k, pilih);
     } catch (e) {
       setGalat(pesanGalat(e));
@@ -68,15 +78,17 @@ function IsiTopup({
         <span aria-hidden="true" className="mb-1 flex size-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
           <ListChecks className="size-4" />
         </span>
-        <DialogTitle className="text-sm">Pilih top-up iDRG</DialogTitle>
+        <DialogTitle className="text-sm">
+          Pilih {label.nama} {nama}
+        </DialogTitle>
         <DialogDescription className="text-xs tabular-nums">
-          Grouper memberi {angka(opsi.length)} opsi top-up untuk {s1?.kode} · {s1?.deskripsi.toLowerCase()}. Pilih hanya yang
-          didukung dokumen layanan; tanpa pilihan = tolak semua.
+          Grouper memberi {angka(opsi.length)} opsi {label.nama} untuk {s1?.kode} · {s1?.deskripsi.toLowerCase()}. Pilih hanya
+          yang didukung dokumen layanan; tanpa pilihan = tolak semua.
         </DialogDescription>
       </DialogHeader>
 
       <fieldset className="flex flex-col gap-2" disabled={proses}>
-        <legend className="sr-only">Opsi top-up</legend>
+        <legend className="sr-only">Opsi {label.nama}</legend>
         {opsi.map((o, i) => (
           <label
             key={o.kode}
@@ -104,17 +116,19 @@ function IsiTopup({
       </fieldset>
 
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xl bg-slate-50 px-3 py-2.5 text-xs tabular-nums">
-        <dt className="text-muted-foreground">Tarif dasar iDRG</dt>
+        <dt className="text-muted-foreground">Tarif dasar {nama}</dt>
         <dd className="text-right">{rp(dasar)}</dd>
-        <dt className="text-muted-foreground">Top-up dipilih ({angka(pilih.length)})</dt>
+        <dt className="text-muted-foreground">
+          {label.jamak} dipilih ({angka(pilih.length)})
+        </dt>
         <dd className="text-right">+{rp(tambah)}</dd>
-        <dt className="border-t border-slate-200 pt-1 font-semibold">Tarif iDRG</dt>
+        <dt className="border-t border-slate-200 pt-1 font-semibold">Tarif {nama}</dt>
         <dd className="border-t border-slate-200 pt-1 text-right font-semibold">
           <output>{rp(dasar + tambah)}</output>
         </dd>
       </dl>
 
-      {galat && <GalatSederhana judul="Pilihan top-up gagal disimpan" pesan={galat} />}
+      {galat && <GalatSederhana judul={`Pilihan ${label.nama} gagal disimpan`} pesan={galat} />}
       {modeContoh && <p className="text-[11px] text-muted-foreground">Mode data contoh: grouping stage 2 berjalan di browser ini.</p>}
 
       <DialogFooter>
@@ -123,19 +137,21 @@ function IsiTopup({
         </Button>
         <Button type="button" size="sm" onClick={() => void simpan()} aria-disabled={proses || undefined} className="aria-disabled:cursor-wait">
           {proses && <Spinner className="size-3.5" aria-hidden="true" />}
-          {proses ? "Menyimpan…" : pilih.length === 0 ? "Tolak semua top-up" : `Simpan pilihan (${angka(pilih.length)})`}
+          {proses ? "Menyimpan…" : pilih.length === 0 ? `Tolak semua ${label.nama}` : `Simpan pilihan (${angka(pilih.length)})`}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-export default function PilihTopupDialog({
+export default function PilihOpsiGroupingDialog({
+  sistem,
   klaim,
   modeContoh,
   onTutup,
   onBerhasil,
 }: {
+  sistem: SistemKoding;
   /** null = tertutup. */
   klaim: KlaimDetailDTO | null;
   modeContoh: boolean;
@@ -152,8 +168,9 @@ export default function PilihTopupDialog({
     >
       <DialogContent data-accent="teal" className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto overscroll-contain sm:max-w-lg">
         {klaim && (
-          <IsiTopup
-            key={`${klaim.id}|${klaim.version}`}
+          <IsiOpsi
+            key={`${sistem}|${klaim.id}|${klaim.version}`}
+            sistem={sistem}
             klaim={klaim}
             modeContoh={modeContoh}
             proses={proses}

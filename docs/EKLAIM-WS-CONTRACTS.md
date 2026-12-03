@@ -397,6 +397,7 @@ Semua rute di `src/app/api/v1/eklaim/*`, pola `route()` ([API-RULES](API-RULES.m
 | C-A20 | `POST /eklaim/klaim/:id/sitb` · `DELETE …/sitb` | `eklaim.koding:update` | Validasi/batal SITB | C-M33, C-M34 |
 | C-A21 | `GET /eklaim/koneksi` · `POST /eklaim/koneksi/uji` | `eklaim.konfigurasi:read` | Status konektor + uji panggilan baca | C-M30 (keyword uji) |
 | C-A22 | `PUT /eklaim/konfigurasi` | `eklaim.konfigurasi:update` | URL, kunci (tulis-saja), kode tarif, tanggal wajib | — |
+| C-A23 | `GET/POST /eklaim/klaim/:id/catatan` · `PATCH/DELETE …/catatan/:catatanId` · `POST …/catatan/:catatanId/balasan` | baca `eklaim.view:read` · tulis `eklaim.catatan:create/update/delete` (baru — koder, verifikator internal, casemix) | Catatan (bisa disematkan) & komentar (bisa dibalas, ditandai selesai) internal RS. Teks polos 1–2000 karakter; ubah/hapus hanya penulis; `milikSaya` dihitung server. Tidak menaikkan `version` klaim | — (tidak dikirim ke E-Klaim) |
 
 Konvensi respons: DTO **tanpa** NIK, No. Kartu, atau isi payload mentah. Nomor kartu tampil termasker.
 Setiap aksi tulis memakai `expectedVersion` (optimistic concurrency) dan kunci per `noSep` (C-SM).
@@ -419,6 +420,7 @@ untuk header, append-only untuk riwayat.
 | C-S07 | `audit_log` | `method`, `noSepHash`, `requestHash`, `errorNo`, `kode`, `durasiMs`, `percobaan`, `actor`, `actorRole`, `mode`, `at` | 1 baris per panggilan. Retensi mengikuti kebijakan audit BPJS (5 tahun) |
 | C-S08 | `konfigurasi` | singleton: `baseUrl`, `kunciEnc`, `kunciDiubahAt`, `kodeTarif`, `tanggalWajibRme`, `mode` | Kunci dienkripsi `pii.ts`; tidak ada endpoint baca kunci |
 | C-S09 | `berkas` | `klaimId`, `jenis`, `sumber` (RME/E-Klaim/unggahan), `hashIsi`, `tteStatus`, `dibuatAt` | Daftar berkas klaim; isi file menunggu storage objek |
+| C-S10 | `catatan` | `klaimId`, `jenis` (`catatan`/`komentar`), `topik` (`umum`/`koding_idrg`/`koding_inacbg`/`tarif_rs`/`berkas`), `isi` (teks polos ≤ 2000), `authorPegawaiId`, `peranSaatMenulis`, `disematkan`, `status` (`terbuka`/`selesai`, komentar saja), `selesaiOleh`, `selesaiAt`, `parentId` (balasan), timestamps, `deletedAt` | Soft-delete; balasan = baris anak ber-`parentId`. Data internal RS, tidak masuk payload E-Klaim |
 
 Tambahan di luar schema `eklaim`:
 

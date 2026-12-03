@@ -1,12 +1,15 @@
-// Draf koding iDRG di ruang kerja (C-A06) — salinan lokal yang diubah koder sebelum disimpan ke E-Klaim.
+// Draf koding di ruang kerja — iDRG (C-A06) dan INA-CBG (C-A10) — salinan lokal yang diubah koder sebelum
+// disimpan ke E-Klaim.
 // • Urutan diagnosa = urutan kirim; baris pertama = diagnosa utama (notasi C-T5 `#`, utama pertama).
 // • Prosedur boleh berulang (kode sama = setting berbeda, `grupSetting`); jumlah = notasi `+N`.
 // • `tandaDraft` membandingkan draf dengan koding tersimpan (deteksi "belum disimpan").
+// • INA-CBG: baris hasil import iDRG membawa tanda `tidakBerlakuInacbg` dari server (E2101) — harus diganti.
 // Murni (tanpa React) — dipakai orkestrator, daftar kode, pra-cek, dan dialog.
 
 import type { GroupingRunDTO, KlaimDetailDTO, KlaimTahap, ReferensiKodeDTO, SimpanKodingInput } from "@/lib/schemas/eklaim/klaim";
 
 export type JenisKode = "dx" | "px";
+export type SistemKoding = "idrg" | "inacbg";
 
 export interface BarisKode {
   /** Kunci stabil di klien (bukan id server) — dipakai key React & fokus sesudah urut ulang. */
@@ -15,9 +18,12 @@ export interface BarisKode {
   kode: string;
   deskripsi: string;
   jumlah: number;
-  /** Kode klinis RME asal (ICD WHO), null bila ditambah koder dari pencarian. */
+  /**
+   * iDRG: kode klinis RME asal (ICD WHO). INA-CBG: kode iDRG asal (sama = hasil import, beda = pengganti
+   * kode IM). null = ditambah koder dari pencarian.
+   */
   sumberKlinis: string | null;
-  /** Kode IM tidak dikenal INA-CBG — perlu koding ulang sesudah import (E2101). */
+  /** Kode IM tidak dikenal INA-CBG (E2101) — iDRG: perlu koding ulang sesudah import; INA-CBG: harus diganti. */
   tidakBerlakuInacbg: boolean;
 }
 
@@ -26,23 +32,40 @@ export interface DraftKoding {
   px: BarisKode[];
 }
 
-export const JENIS_LABEL: Record<JenisKode, { tunggal: string; jamak: string; sistem: string }> = {
-  dx: { tunggal: "diagnosa", jamak: "Diagnosa", sistem: "ICD-10-IM" },
-  px: { tunggal: "prosedur", jamak: "Prosedur", sistem: "ICD-9-CM-IM" },
-};
+type LabelJenis = { tunggal: string; jamak: string; sistem: string };
 
-/** Tahap yang masih boleh mengubah koding & grouping iDRG. */
-export const TAHAP_KODING_IDRG: readonly KlaimTahap[] = ["Draft", "IdrgGrouped"];
-/** Tahap yang boleh re-edit iDRG (sesudah final iDRG, sebelum final klaim). */
-export const TAHAP_REEDIT_IDRG: readonly KlaimTahap[] = ["IdrgFinal", "InacbgKoding", "InacbgGrouped", "InacbgFinal"];
+export const LABEL_JENIS: Record<SistemKoding, Record<JenisKode, LabelJenis>> = {
+  idrg: {
+    dx: { tunggal: "diagnosa", jamak: "Diagnosa", sistem: "ICD-10-IM" },
+    px: { tunggal: "prosedur", jamak: "Prosedur", sistem: "ICD-9-CM-IM" },
+  },
+  inacbg: {
+    dx: { tunggal: "diagnosa", jamak: "Diagnosa", sistem: "ICD-10 2010" },
+    px: { tunggal: "prosedur", jamak: "Prosedur", sistem: "ICD-9-CM 2010" },
+  },
+};
+export const JENIS_LABEL = LABEL_JENIS.idrg;
+
+export const NAMA_SISTEM: Record<SistemKoding, string> = { idrg: "iDRG", inacbg: "INA-CBG" };
+
+/** Tahap yang masih boleh mengubah koding & grouping per sistem. */
+export const TAHAP_KODING: Record<SistemKoding, readonly KlaimTahap[]> = {
+  idrg: ["Draft", "IdrgGrouped"],
+  inacbg: ["InacbgKoding", "InacbgGrouped"],
+};
+/** Tahap yang boleh re-edit (sesudah final sistem itu, sebelum final klaim). */
+export const TAHAP_REEDIT: Record<SistemKoding, readonly KlaimTahap[]> = {
+  idrg: ["IdrgFinal", "InacbgKoding", "InacbgGrouped", "InacbgFinal"],
+  inacbg: ["InacbgFinal"],
+};
 
 let nomor = 0;
 export const kunciBaru = () => `b${++nomor}`;
 
-export function draftDari(k: KlaimDetailDTO): DraftKoding {
+export function draftDari(k: KlaimDetailDTO, sistem: SistemKoding = "idrg"): DraftKoding {
   const ambil = (jenis: JenisKode): BarisKode[] =>
     k.koding
-      .filter((i) => i.sistem === "idrg" && i.jenis === jenis)
+      .filter((i) => i.sistem === sistem && i.jenis === jenis)
       .sort((a, b) => a.urutan - b.urutan)
       .map((i) => ({
         kunci: kunciBaru(),
@@ -51,10 +74,13 @@ export function draftDari(k: KlaimDetailDTO): DraftKoding {
         deskripsi: i.deskripsi,
         jumlah: i.jumlah,
         sumberKlinis: i.sumberKlinis,
-        tidakBerlakuInacbg: false,
+        tidakBerlakuInacbg: sistem === "inacbg" && i.imTidakBerlaku,
       }));
   return { dx: ambil("dx"), px: ambil("px") };
 }
+
+/** Kode IM berawalan sama dengan kategori 1 digit lebih pendek, mis. "E11.52" → "E11.5", "W19.9" → "W19". */
+export const awalanPadanan = (kode: string) => kode.replace(/\d$/, "").replace(/\.$/, "");
 
 export function barisDariReferensi(r: ReferensiKodeDTO, sumberKlinis: string | null): BarisKode {
   return {
@@ -64,7 +90,7 @@ export function barisDariReferensi(r: ReferensiKodeDTO, sumberKlinis: string | n
     deskripsi: r.deskripsi,
     jumlah: 1,
     sumberKlinis,
-    tidakBerlakuInacbg: !r.berlakuInacbg,
+    tidakBerlakuInacbg: r.sistem === "idrg" && !r.berlakuInacbg,
   };
 }
 
@@ -100,16 +126,22 @@ export function pindah<T>(daftar: T[], dari: number, ke: number): T[] {
 
 // ── Grouping ────────────────────────────────────────────────
 
-export const runIdrg = (k: KlaimDetailDTO) => k.grouping.filter((r) => r.sistem === "idrg");
+export const hasilSistem = (k: KlaimDetailDTO, sistem: SistemKoding) => (sistem === "idrg" ? k.idrg : k.inacbg);
 
-/** Run stage 1 terakhir (dasar opsi top-up). */
-export const stage1Terakhir = (k: KlaimDetailDTO): GroupingRunDTO | null => runIdrg(k).filter((r) => r.stage === 1).at(-1) ?? null;
+export const runSistem = (k: KlaimDetailDTO, sistem: SistemKoding = "idrg") => k.grouping.filter((r) => r.sistem === sistem);
 
-/** Run terakhir iDRG (stage 2 bila top-up sudah diputuskan). */
-export const runTerakhir = (k: KlaimDetailDTO): GroupingRunDTO | null => runIdrg(k).at(-1) ?? null;
+/** Run stage 1 terakhir (dasar opsi top-up / special CMG). */
+export const stage1Terakhir = (k: KlaimDetailDTO, sistem: SistemKoding = "idrg"): GroupingRunDTO | null =>
+  runSistem(k, sistem).filter((r) => r.stage === 1).at(-1) ?? null;
 
-/** Opsi top-up stage 1 belum diputuskan (stage 2 belum dijalankan). */
-export function topupMenunggu(k: KlaimDetailDTO): boolean {
-  const akhir = runTerakhir(k);
-  return k.idrg !== null && akhir?.stage === 1 && akhir.opsi.length > 0;
+/** Run terakhir (stage 2 bila opsi sudah diputuskan). */
+export const runTerakhir = (k: KlaimDetailDTO, sistem: SistemKoding = "idrg"): GroupingRunDTO | null => runSistem(k, sistem).at(-1) ?? null;
+
+/** Opsi stage 1 (top-up iDRG / special CMG INA-CBG) belum diputuskan — stage 2 belum dijalankan. */
+export function opsiMenunggu(k: KlaimDetailDTO, sistem: SistemKoding = "idrg"): boolean {
+  const akhir = runTerakhir(k, sistem);
+  return hasilSistem(k, sistem) !== null && akhir?.stage === 1 && akhir.opsi.length > 0;
 }
+
+/** Jumlah kode IM di koding INA-CBG tersimpan yang belum diganti (E2101). */
+export const imTersisa = (k: KlaimDetailDTO) => k.koding.filter((i) => i.sistem === "inacbg" && i.imTidakBerlaku).length;

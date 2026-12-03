@@ -4,28 +4,25 @@
 // (diagnosa ICD-10-IM · prosedur ICD-9-CM-IM). Wadah lebar → dua kolom (container query), sempit → bertumpuk.
 // • Draf dipegang orkestrator; kartu ini mengubahnya lewat `onDraft(next)` dan mengumumkan perubahan
 //   (tambah/hapus/urut ulang) lewat SATU `role="status"` tersembunyi.
-// • Bilah simpan lengket di bawah kartu: status "belum disimpan" + Batalkan · Simpan · Simpan & grouping
-//   (Ctrl/⌘+S ditangani orkestrator). Tanpa perubahan → bilah hanya status.
+// • Bilah simpan lengket di bawah kartu (BilahSimpan): Batalkan · Simpan · Simpan & grouping
+//   (Ctrl/⌘+S ditangani tab iDRG). Tanpa perubahan → bilah hanya status.
 // • Koding terkunci (iDRG final / tanpa izin) → daftar hanya-baca + alasan.
-// Komponen shadcn: Card · Button · Collapsible · Spinner.
+// Komponen shadcn: Card + BilahSimpan · NotasiKirim (Collapsible).
 
 import { useEffect, useId, useState } from "react";
-import { ChevronDown, Code2, Lock, Save, Undo2, Zap } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Code2, Lock } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Spinner } from "@/components/ui/spinner";
 import type { TemuanPraCek } from "@/lib/eklaim/praCekIdrg";
 import type { KlaimDetailDTO, ReferensiKodeDTO } from "@/lib/schemas/eklaim/klaim";
 import { cn } from "@/lib/ui/utils";
 import { angka } from "../shared/klaimLabel";
 import { KARTU } from "../shared/klaimUi";
+import BilahSimpan, { type ProsesKoding } from "./BilahSimpan";
 import CariKode from "./CariKode";
 import DaftarKode from "./DaftarKode";
-import { JENIS_LABEL, barisDariReferensi, kunciBaru, notasi, type BarisKode, type DraftKoding, type JenisKode } from "./kodingDraft";
+import { JENIS_LABEL, barisDariReferensi, kunciBaru, type BarisKode, type DraftKoding, type JenisKode } from "./kodingDraft";
+import NotasiKirim from "./NotasiKirim";
 import SaranKlinis, { type TambahKlinis } from "./SaranKlinis";
-
-export type ProsesKoding = "simpan" | "simpan_grouping" | null;
 
 interface PermintaanCari {
   jenis: JenisKode;
@@ -210,26 +207,7 @@ export default function KodingIdrg({
               {kolomKode("dx")}
               {kolomKode("px")}
 
-              {(nDx > 0 || nPx > 0) && (
-                <Collapsible className="rounded-lg bg-slate-50">
-                  <CollapsibleTrigger className="group/not flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600">
-                    <ChevronDown aria-hidden="true" className="size-3 transition-transform group-data-[state=open]/not:rotate-180" />
-                    Notasi yang dikirim ke E-Klaim
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="px-2.5 pb-2">
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
-                      <dt className="text-muted-foreground">diagnosa</dt>
-                      <dd className="font-medium break-all tabular-nums">{notasi(draft.dx) || "—"}</dd>
-                      <dt className="text-muted-foreground">procedure</dt>
-                      <dd className="font-medium break-all tabular-nums">{notasi(draft.px) || "—"}</dd>
-                    </dl>
-                    <p className="mt-1.5 text-[10px] text-muted-foreground">
-                      <span className="tabular-nums">#</span> pemisah kode · <span className="tabular-nums">+N</span> jumlah · kode
-                      prosedur berulang = setting berbeda
-                    </p>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
+              <NotasiKirim draft={draft} />
             </div>
           </div>
         </div>
@@ -239,59 +217,15 @@ export default function KodingIdrg({
         </p>
 
         {bolehUbah && (
-          <div
-            className={cn(
-              "sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-xl border-t px-4 py-2.5 backdrop-blur",
-              dirty ? "border-amber-200 bg-amber-50/95" : "border-slate-100 bg-white/95",
-            )}
-          >
-            <span className={cn("flex min-w-0 flex-1 basis-48 items-center gap-1.5 text-[11px]", dirty ? "text-amber-900" : "text-muted-foreground")}>
-              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", dirty ? "bg-amber-500" : "bg-emerald-500")} />
-              {dirty ? (
-                <>
-                  Perubahan belum disimpan ke E-Klaim
-                  <kbd className="ml-1 hidden rounded bg-white/80 px-1 text-[10px] text-amber-900 ring-1 ring-amber-200 sm:inline">Ctrl/⌘ S</kbd>
-                </>
-              ) : (
-                "Koding tersimpan di E-Klaim"
-              )}
-            </span>
-            {dirty && (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <Button type="button" variant="ghost" size="xs" onClick={onBatalkan} aria-disabled={sibuk || undefined} className="text-amber-950 hover:bg-amber-100 aria-disabled:opacity-50">
-                  <Undo2 aria-hidden="true" />
-                  Batalkan
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => !sibuk && onSimpan()}
-                  aria-disabled={sibuk || undefined}
-                  className="h-7 bg-white text-xs aria-disabled:cursor-wait aria-disabled:opacity-70"
-                >
-                  {proses === "simpan" ? <Spinner className="size-3" aria-hidden="true" /> : <Save aria-hidden="true" className="size-3.5" />}
-                  Simpan
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => !sibuk && nDx > 0 && onSimpanGrouping()}
-                  aria-disabled={sibuk || nDx === 0 || undefined}
-                  aria-describedby={nDx === 0 ? `${id}-perlu-dx` : undefined}
-                  className="h-7 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-                >
-                  {proses === "simpan_grouping" ? <Spinner className="size-3" aria-hidden="true" /> : <Zap aria-hidden="true" className="size-3.5" />}
-                  {proses === "simpan_grouping" ? "Menyimpan & grouping…" : "Simpan & grouping"}
-                </Button>
-                {nDx === 0 && (
-                  <span id={`${id}-perlu-dx`} className="w-full text-right text-[11px] text-amber-900">
-                    Grouping butuh minimal satu diagnosa.
-                  </span>
-                )}
-              </span>
-            )}
-          </div>
+          <BilahSimpan
+            dirty={dirty}
+            proses={proses}
+            labelTersimpan="Koding tersimpan di E-Klaim"
+            penghalangGrouping={nDx === 0 ? "Grouping butuh minimal satu diagnosa." : null}
+            onBatalkan={onBatalkan}
+            onSimpan={onSimpan}
+            onSimpanGrouping={onSimpanGrouping}
+          />
         )}
       </section>
     </Card>

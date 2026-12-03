@@ -373,7 +373,8 @@ export function koding(
     jumlah: jumlah ?? 1,
     grupSetting: null,
     imTidakBerlaku: Boolean(im),
-    sumberKlinis: sistem === "idrg" ? kode.replace(/^(\w\d\d\.\d)\d$/, "$1") : null,
+    // iDRG: kode RME asal (WHO 4 karakter). INA-CBG: kode iDRG asal = hasil import (C-M13).
+    sumberKlinis: sistem === "idrg" ? kode.replace(/^(\w\d\d\.\d)\d$/, "$1") : kode,
     oleh,
     at,
   });

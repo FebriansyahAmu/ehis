@@ -1,5 +1,5 @@
 // Store data contoh E-Klaim di memori browser — meniru perilaku BFF /api/v1/eklaim/* (C-A01–C-A08, C-A13,
-// C-A15 manual, C-A16, C-A18, C-A19, C-A21) supaya alur tampilan bisa dicoba sebelum backend ada. Satu sumber per tab browser; muat ulang
+// C-A15 manual, C-A16, C-A18, C-A19, C-A21; INA-CBG C-A09–C-A11 di storeInacbgContoh) supaya alur tampilan bisa dicoba sebelum backend ada. Satu sumber per tab browser; muat ulang
 // halaman = kembali ke data awal. Galat dilempar sebagai ApiError dengan kode & pesan yang sama
 // dengan yang nanti dikirim server (C-E1), sehingga penanganan galat di UI tidak berubah.
 //
@@ -32,13 +32,16 @@ import { buatDataContoh } from "./klaimSeed";
 import { KLINIS_KANDIDAT, klinisDari } from "./klinisContoh";
 import { cariReferensiContoh, referensiKode } from "./referensiKodeContoh";
 
-const KODER_SESI = "Rina Kartika";
+/** Akun login simulasi (koder). */
+export const KODER_SESI = "Rina Kartika";
 
 let state: { kandidat: KandidatDTO[]; klaim: KlaimDetailDTO[] } | null = null;
 let nomorBaru = 300;
 let nomorItem = 0;
+/** Nomor urut id baris koding / run grouping baru (dipakai juga store INA-CBG). */
+export const nomorItemBaru = () => ++nomorItem;
 
-function data() {
+export function data() {
   state ??= buatDataContoh();
   return state;
 }
@@ -199,7 +202,7 @@ export function buatKlaimContoh(kunjunganId: string): KlaimDetailDTO {
   return klaim;
 }
 
-function catat(k: KlaimDetailDTO, method: string, hasil: "ok" | "galat", errorNo: string | null = null) {
+export function catat(k: KlaimDetailDTO, method: string, hasil: "ok" | "galat", errorNo: string | null = null) {
   const at = new Date().toISOString();
   k.audit.unshift({ id: `${k.id}-a${k.audit.length + 1}`, at, method, hasil, errorNo, durasiMs: 250 + Math.round(Math.random() * 200), oleh: KODER_SESI, mode: "mock" });
   return at;
@@ -236,7 +239,7 @@ export function tarikKlaimContoh(id: string): { klaim: KlaimDetailDTO; berubah: 
   return { klaim: k, berubah: false };
 }
 
-function cekVersi(k: KlaimDetailDTO, expectedVersion: number) {
+export function cekVersi(k: KlaimDetailDTO, expectedVersion: number) {
   if (k.version !== expectedVersion) throw new ApiError("CONFLICT", "Klaim berubah sejak daftar dimuat — muat ulang dulu", 409);
 }
 
@@ -391,7 +394,7 @@ export function topupMenunggu(k: KlaimDetailDTO): boolean {
 export function groupingIdrgContoh(id: string, input: GroupingInput): KlaimDetailDTO {
   const k = getKlaimContoh(id);
   cekVersi(k, input.expectedVersion);
-  if (input.sistem !== "idrg") throw new ApiError("CONFLICT", "Grouping INA-CBG belum tersedia di simulasi ini", 409);
+  if (input.sistem !== "idrg") throw new ApiError("CONFLICT", "Grouping INA-CBG dilayani storeInacbgContoh", 409);
   if (!BISA_KODING_IDRG.includes(k.tahap)) tolakTahapIdrg(k);
   const dx = kodingIdrg(k, "dx");
   const px = kodingIdrg(k, "px");

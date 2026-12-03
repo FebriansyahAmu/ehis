@@ -1,7 +1,9 @@
 // Referensi kode contoh untuk pencarian koding (C-A19 → C-M28 `search_diagnosis_inagrouper` /
-// C-M29 `search_procedures_inagrouper`). Di backend: hasil pencarian E-Klaim dicache 24 jam.
+// C-M29 `search_procedures_inagrouper`; INA-CBG → `search_diagnosis` / `search_procedures`).
+// Di backend: hasil pencarian E-Klaim dicache 24 jam.
 // Cakupan: semua kode yang dipakai data contoh + kode umum RS kelas C/B untuk mencoba pencarian.
 // Kolom ke-3 `false` = kode IM tidak dikenal INA-CBG → ditandai sesudah import (E2101).
+// Referensi INA-CBG (ICD-10 2010 / ICD-9-CM 2010) = kode IM yang berlaku + padanan 4 karakter di DX_INACBG.
 // DATA CONTOH — deskripsi ilustrasi, bukan tabel resmi ICD-10-IM/ICD-9-CM-IM Kemenkes.
 
 import type { ReferensiKodeDTO, ReferensiQuery } from "@/lib/schemas/eklaim/klaim";
@@ -122,6 +124,16 @@ const PX: Baris[] = [
   ["99.25", "Injeksi zat kemoterapi kanker"],
 ];
 
+/** Padanan INA-CBG untuk kode IM yang tidak berlaku (tingkat kategori 4 karakter). */
+const DX_INACBG: Baris[] = [
+  ["E11.5", "Diabetes melitus tipe 2 dengan komplikasi sirkulasi perifer"],
+  ["I70.2", "Aterosklerosis arteri ekstremitas"],
+  ["J18.9", "Pneumonia, tidak spesifik"],
+  ["K35.8", "Apendisitis akut, lainnya dan tidak spesifik"],
+  ["K80.2", "Batu kandung empedu tanpa kolesistitis"],
+  ["S72.0", "Fraktur kolum femur"],
+];
+
 function keDto(jenis: "dx" | "px", [kode, deskripsi, inacbg]: Baris): ReferensiKodeDTO {
   return { sistem: "idrg", jenis, kode, deskripsi, berlakuInacbg: inacbg ?? true };
 }
@@ -131,10 +143,22 @@ const INDEKS = new Map<string, ReferensiKodeDTO>([
   ...PX.map((b) => [`px|${b[0]}`, keDto("px", b)] as const),
 ]);
 
+const REF_INACBG: Record<"dx" | "px", ReferensiKodeDTO[]> = {
+  dx: [...DX.filter((b) => b[2] !== false), ...DX_INACBG]
+    .map((b) => ({ ...keDto("dx", b), sistem: "inacbg" as const, berlakuInacbg: true }))
+    .sort((a, b) => a.kode.localeCompare(b.kode)),
+  px: PX.filter((b) => b[2] !== false).map((b) => ({ ...keDto("px", b), sistem: "inacbg" as const, berlakuInacbg: true })),
+};
+
+const INDEKS_INACBG = new Map<string, ReferensiKodeDTO>([
+  ...REF_INACBG.dx.map((r) => [`dx|${r.kode}`, r] as const),
+  ...REF_INACBG.px.map((r) => [`px|${r.kode}`, r] as const),
+]);
+
 export function cariReferensiContoh(q: ReferensiQuery, batas = 20): ReferensiKodeDTO[] {
   const t = q.q.trim().toLowerCase();
   if (!t) return [];
-  const sumber = (q.jenis === "dx" ? DX : PX).map((b) => keDto(q.jenis, b));
+  const sumber = q.sistem === "inacbg" ? REF_INACBG[q.jenis] : (q.jenis === "dx" ? DX : PX).map((b) => keDto(q.jenis, b));
   const skor = (r: ReferensiKodeDTO) => {
     const kode = r.kode.toLowerCase();
     if (kode === t) return 0;
@@ -148,6 +172,12 @@ export function cariReferensiContoh(q: ReferensiQuery, batas = 20): ReferensiKod
     .slice(0, batas);
 }
 
+/** Kode iDRG (ICD-10-IM / ICD-9-CM-IM). */
 export function referensiKode(jenis: "dx" | "px", kode: string): ReferensiKodeDTO | null {
   return INDEKS.get(`${jenis}|${kode}`) ?? null;
+}
+
+/** Kode INA-CBG (ICD-10 2010 / ICD-9-CM 2010); null = tidak dikenal INA-CBG (E2101). */
+export function referensiInacbg(jenis: "dx" | "px", kode: string): ReferensiKodeDTO | null {
+  return INDEKS_INACBG.get(`${jenis}|${kode}`) ?? null;
 }

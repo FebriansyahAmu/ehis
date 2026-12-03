@@ -1,12 +1,15 @@
 "use client";
 
-// Hasil grouping iDRG (C-A07/C-A08) — kartu teratas ruang kerja: kode DRG, MDC, cost weight, tarif iDRG
-// (informasi uji coba; yang dibayar masih INA-CBG), keputusan top-up, lalu final / re-edit.
-// • Belum di-grouping → arahan sesuai keadaan (belum ada diagnosa / belum disimpan / siap grouping).
-// • Ungroupable (36…) → kotak rose + saran perbaikan dari pra-cek yang kodenya sama.
-// • Top-up stage 1 belum diputuskan → kotak amber + "Pilih top-up" (final ditolak sampai diputuskan).
-// • Final iDRG hanya bila: koding tersimpan, hasil valid, top-up diputuskan, data klaim tidak basi —
-//   alasan yang menghalangi ditulis di bawah tombol (aria-describedby), bukan tombol mati tanpa alasan.
+// Hasil grouping (C-A07/C-A08/C-A11) — kartu teratas tab koding iDRG & INA-CBG: kode hasil, tarif, keputusan
+// opsi stage 2 (top-up iDRG / special CMG INA-CBG), lalu final / re-edit.
+// • iDRG: kode DRG + MDC + cost weight; tarif iDRG = informasi uji coba (yang dibayar masih INA-CBG).
+// • INA-CBG: kode CBG + tarif kelas hak = dasar pembayaran; selisih terhadap tarif RS ditampilkan sebelum
+//   final (EKL-FR-D5) — hijau bila tarif menutup tarif RS, rose bila di bawahnya.
+// • Belum di-grouping → arahan sesuai keadaan (belum ada diagnosa / belum disimpan / kode IM tersisa).
+// • Tidak bisa di-grouping (iDRG 36…, INA-CBG X…) → kotak rose + saran perbaikan dari pra-cek.
+// • Opsi stage 1 belum diputuskan → kotak amber + tombol pilih (final ditolak sampai diputuskan).
+// • Final hanya bila: koding tersimpan, hasil valid, opsi diputuskan, data klaim tidak basi — alasan yang
+//   menghalangi ditulis di bawah tombol (aria-describedby), bukan tombol mati tanpa alasan.
 // • Riwayat grouping (append-only, C-S04) di Collapsible.
 // Komponen shadcn: Card · Button · Collapsible · Spinner · Badge (BadgeNada).
 
@@ -21,11 +24,28 @@ import type { KlaimDetailDTO } from "@/lib/schemas/eklaim/klaim";
 import { cn } from "@/lib/ui/utils";
 import { KELAS_GALAT_INFO, angka, rp, waktu } from "../shared/klaimLabel";
 import { BadgeNada, KARTU } from "../shared/klaimUi";
-import { TAHAP_KODING_IDRG, TAHAP_REEDIT_IDRG, runIdrg, runTerakhir, stage1Terakhir, topupMenunggu } from "./kodingDraft";
+import { NAMA_SISTEM, TAHAP_KODING, TAHAP_REEDIT, hasilSistem, imTersisa, opsiMenunggu, runSistem, runTerakhir, stage1Terakhir, type SistemKoding } from "./kodingDraft";
 
-export type ProsesGrouping = "grouping" | "topup" | "final" | "reedit" | null;
+export type ProsesGrouping = "grouping" | "final" | "reedit" | null;
 
-export default function HasilGroupingIdrg({
+const INFO: Record<SistemKoding, { labelKode: string; opsi: string; awalanGagal: string; ikon: string }> = {
+  idrg: { labelKode: "Kode iDRG", opsi: "top-up", awalanGagal: "36…", ikon: "bg-teal-100 text-teal-700" },
+  inacbg: { labelKode: "Kode CBG", opsi: "special CMG", awalanGagal: "X…", ikon: "bg-sky-100 text-sky-700" },
+};
+
+function Selisih({ tarif, tarifRs }: { tarif: number; tarifRs: number }) {
+  const selisih = tarif - tarifRs;
+  const persen = tarifRs > 0 ? Math.round((Math.abs(selisih) / tarifRs) * 100) : 0;
+  return (
+    <span className={cn("text-[11px] font-medium tabular-nums", selisih >= 0 ? "text-emerald-800" : "text-rose-800")}>
+      {selisih >= 0 ? "Surplus" : "Defisit"} {rp(Math.abs(selisih))}
+      <span className="font-normal text-muted-foreground"> ({persen}% dari tarif RS)</span>
+    </span>
+  );
+}
+
+export default function HasilGrouping({
+  sistem,
   klaim,
   dirty,
   temuan,
@@ -33,10 +53,11 @@ export default function HasilGroupingIdrg({
   proses,
   sorot,
   onGrouping,
-  onTopup,
+  onOpsi,
   onFinal,
   onReedit,
 }: {
+  sistem: SistemKoding;
   klaim: KlaimDetailDTO;
   dirty: boolean;
   temuan: TemuanPraCek[];
@@ -45,20 +66,24 @@ export default function HasilGroupingIdrg({
   /** Sorot sebentar sesudah grouping / final. */
   sorot: "grouping" | "final" | null;
   onGrouping: () => void;
-  onTopup: () => void;
+  onOpsi: () => void;
   onFinal: () => void;
   onReedit: () => void;
 }) {
   const id = useId();
-  const hasil = klaim.idrg;
-  const run = runTerakhir(klaim);
-  const s1 = stage1Terakhir(klaim);
-  const menunggu = topupMenunggu(klaim);
-  const tahapKoding = TAHAP_KODING_IDRG.includes(klaim.tahap);
-  const bisaReedit = izinUbah && TAHAP_REEDIT_IDRG.includes(klaim.tahap);
-  const adaDxTersimpan = klaim.koding.some((i) => i.sistem === "idrg" && i.jenis === "dx");
+  const info = INFO[sistem];
+  const nama = NAMA_SISTEM[sistem];
+  const hasil = hasilSistem(klaim, sistem);
+  const run = hasil ? runTerakhir(klaim, sistem) : null;
+  const s1 = hasil ? stage1Terakhir(klaim, sistem) : null;
+  const runs = runSistem(klaim, sistem);
+  const menunggu = opsiMenunggu(klaim, sistem);
+  const tahapKoding = TAHAP_KODING[sistem].includes(klaim.tahap);
+  const bisaReedit = izinUbah && TAHAP_REEDIT[sistem].includes(klaim.tahap);
+  const adaDxTersimpan = klaim.koding.some((i) => i.sistem === sistem && i.jenis === "dx");
+  const sisaIm = sistem === "inacbg" ? imTersisa(klaim) : 0;
   const sibuk = proses !== null;
-  const bisaGrouping = izinUbah && tahapKoding && !dirty && adaDxTersimpan;
+  const bisaGrouping = izinUbah && tahapKoding && !dirty && adaDxTersimpan && sisaIm === 0;
 
   const dipilih = run?.stage === 2 && s1 ? s1.opsi.filter((o) => run.pilihan.includes(o.kode)) : [];
   const tarifDasar = s1?.tarif ?? hasil?.tarif ?? 0;
@@ -67,11 +92,22 @@ export default function HasilGroupingIdrg({
   if (hasil && tahapKoding) {
     if (dirty) penghalang.push("Simpan perubahan koding lalu grouping ulang.");
     if (!hasil.valid) penghalang.push("Hasil tidak bisa di-grouping — perbaiki koding lalu grouping ulang.");
-    if (menunggu) penghalang.push("Putuskan opsi top-up dulu (pilih atau tolak semua).");
+    if (menunggu) penghalang.push(`Putuskan opsi ${info.opsi} dulu (pilih atau tolak semua).`);
     if (klaim.basi.ya) penghalang.push("Data EHIS berubah — kirim ulang data klaim dulu.");
   }
   const bisaFinal = izinUbah && tahapKoding && hasil !== null && penghalang.length === 0;
-  const saranUngroupable = hasil && !hasil.valid ? (temuan.find((t) => t.kode === hasil.kode)?.saran ?? KELAS_GALAT_INFO.grouping.saran) : null;
+  const saranUngroupable = hasil && !hasil.valid ? (temuan[0]?.saran ?? KELAS_GALAT_INFO.grouping.saran) : null;
+
+  const arahanKosong =
+    sisaIm > 0
+      ? `Ganti ${angka(sisaIm)} kode IM yang tidak berlaku di INA-CBG, simpan, lalu jalankan grouping.`
+      : !adaDxTersimpan && !dirty
+        ? "Tambahkan minimal satu diagnosa (diagnosa pertama = utama), simpan, lalu jalankan grouping."
+        : dirty
+          ? "Koding berubah — pakai Simpan & grouping di bilah bawah kartu koding."
+          : sistem === "idrg"
+            ? "Koding tersimpan. Jalankan grouping untuk mendapat kode DRG dan tarif iDRG."
+            : "Koding tersimpan. Jalankan grouping untuk mendapat kode CBG dan tarif INA-CBG.";
 
   const tombolGrouping = (label: string, varian: "default" | "outline") => (
     <Button
@@ -98,12 +134,12 @@ export default function HasilGroupingIdrg({
     >
       <section aria-labelledby={id} aria-busy={proses === "grouping" || undefined} className="flex flex-col gap-3 px-4 py-3.5">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
+          <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg", info.ikon)}>
             <Layers className="size-3.5" />
           </span>
           <div className="min-w-0 flex-1 basis-48">
             <h2 id={id} className="text-sm font-semibold">
-              Grouping iDRG
+              Grouping {nama}
             </h2>
             <p className="text-[11px] text-muted-foreground tabular-nums">
               {run ? (
@@ -111,14 +147,14 @@ export default function HasilGroupingIdrg({
                   {run.logicVersion} · stage {run.stage} · <time dateTime={run.at}>{waktu(run.at)}</time> · {run.oleh}
                 </>
               ) : (
-                "Belum pernah di-grouping"
+                "Belum di-grouping"
               )}
             </p>
           </div>
           {hasil &&
             (hasil.final ? (
               <BadgeNada tone="emerald" titik>
-                Final iDRG
+                Final {nama}
               </BadgeNada>
             ) : hasil.valid ? (
               <BadgeNada tone="sky" titik>
@@ -137,14 +173,8 @@ export default function HasilGroupingIdrg({
               <Sparkles className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium">Belum ada hasil grouping</p>
-              <p className="text-[11px] text-muted-foreground">
-                {!adaDxTersimpan && !dirty
-                  ? "Tambahkan minimal satu diagnosa (diagnosa pertama = utama), simpan, lalu jalankan grouping."
-                  : dirty
-                    ? "Koding berubah — pakai Simpan & grouping di bilah bawah kartu koding."
-                    : "Koding tersimpan. Jalankan grouping untuk mendapat kode DRG dan tarif iDRG."}
-              </p>
+              <p className="text-xs font-medium">Belum ada hasil grouping {nama}</p>
+              <p className="text-[11px] text-muted-foreground">{arahanKosong}</p>
             </div>
             {bisaGrouping && tombolGrouping("Jalankan grouping", "default")}
           </div>
@@ -152,13 +182,13 @@ export default function HasilGroupingIdrg({
           <>
             <div className={cn("@container transition-opacity", dirty && tahapKoding && "opacity-60")}>
               <div className="grid gap-2 @xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                <div className={cn("flex min-w-0 flex-col gap-1 rounded-xl px-3.5 py-3", hasil.valid ? "bg-teal-50/70" : "bg-rose-50")}>
-                  <span className="text-[11px] text-muted-foreground">Kode iDRG</span>
-                  <span className={cn("text-2xl leading-tight font-semibold tracking-tight tabular-nums", hasil.valid ? "text-teal-950" : "text-rose-900")}>
+                <div className={cn("flex min-w-0 flex-col gap-1 rounded-xl px-3.5 py-3", hasil.valid ? (sistem === "idrg" ? "bg-teal-50/70" : "bg-sky-50/70") : "bg-rose-50")}>
+                  <span className="text-[11px] text-muted-foreground">{info.labelKode}</span>
+                  <span className={cn("text-2xl leading-tight font-semibold tracking-tight tabular-nums", hasil.valid ? "text-slate-950" : "text-rose-900")}>
                     {hasil.kode}
                   </span>
                   <span className="text-xs text-foreground/80">{hasil.deskripsi}</span>
-                  {run && (
+                  {run && (run.mdc || run.costWeight !== null) && (
                     <span className="mt-1 flex flex-wrap gap-1.5">
                       {run.mdc && <BadgeNada tone="slate">MDC {run.mdc}</BadgeNada>}
                       {run.costWeight !== null && (
@@ -170,15 +200,26 @@ export default function HasilGroupingIdrg({
                   )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-slate-50 px-3.5 py-3">
-                  <span className="text-[11px] text-muted-foreground">Tarif iDRG</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Tarif {nama}
+                    {sistem === "inacbg" && (klaim.jenisRawat === "RI" ? ` · kelas ${klaim.kelasHak}` : " · rawat jalan")}
+                  </span>
                   <span className="text-lg leading-tight font-semibold tabular-nums">{hasil.valid ? rp(hasil.tarif) : "—"}</span>
                   {hasil.valid && dipilih.length > 0 && (
                     <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {rp(tarifDasar)} + top-up {rp(dipilih.reduce((a, o) => a + o.tarif, 0))}
+                      {rp(tarifDasar)} + {info.opsi} {rp(dipilih.reduce((a, o) => a + o.tarif, 0))}
                     </span>
                   )}
                   <span className="text-[11px] text-muted-foreground tabular-nums">Tarif RS {rp(klaim.tarifRsBruto)}</span>
-                  <span className="mt-auto pt-1 text-[10px] text-muted-foreground">Informasi uji coba — yang dibayar masih tarif INA-CBG</span>
+                  {hasil.valid && sistem === "inacbg" && <Selisih tarif={hasil.tarif} tarifRs={klaim.tarifRsBruto} />}
+                  {sistem === "inacbg" && klaim.idrg?.valid && (
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      iDRG {klaim.idrg.kode} · {rp(klaim.idrg.tarif)}
+                    </span>
+                  )}
+                  <span className="mt-auto pt-1 text-[10px] text-muted-foreground">
+                    {sistem === "idrg" ? "Informasi uji coba — yang dibayar masih tarif INA-CBG" : "Dasar pembayaran klaim JKN masa transisi"}
+                  </span>
                 </div>
               </div>
             </div>
@@ -193,7 +234,9 @@ export default function HasilGroupingIdrg({
               <div className="flex gap-2.5 rounded-xl bg-rose-50 px-3 py-2.5 text-rose-950">
                 <XCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-rose-600" />
                 <div className="flex flex-col gap-0.5 text-[11px]">
-                  <p className="text-xs font-semibold">Final iDRG ditolak untuk hasil 36…</p>
+                  <p className="text-xs font-semibold">
+                    Final {nama} ditolak untuk hasil {info.awalanGagal}
+                  </p>
                   <p>{saranUngroupable}</p>
                 </div>
               </div>
@@ -205,17 +248,19 @@ export default function HasilGroupingIdrg({
                 <div className="min-w-0 flex-1 basis-56 text-[11px]">
                   {menunggu ? (
                     <>
-                      <p className="text-xs font-semibold">{angka(s1.opsi.length)} opsi top-up menunggu keputusan</p>
-                      <p>Pilih yang sesuai layanan, atau tolak semua. Final iDRG menunggu keputusan ini.</p>
+                      <p className="text-xs font-semibold">
+                        {angka(s1.opsi.length)} opsi {info.opsi} menunggu keputusan
+                      </p>
+                      <p>Pilih yang sesuai layanan, atau tolak semua. Final {nama} menunggu keputusan ini.</p>
                     </>
                   ) : dipilih.length > 0 ? (
                     <p>
-                      <span className="font-semibold">Top-up dipilih:</span>{" "}
+                      <span className="font-semibold">{sistem === "idrg" ? "Top-up" : "Special CMG"} dipilih:</span>{" "}
                       {dipilih.map((o) => `${o.kode} ${o.deskripsi.toLowerCase()} (+${rp(o.tarif)})`).join(" · ")}
                     </p>
                   ) : (
                     <p>
-                      <span className="font-semibold">Semua opsi top-up ditolak</span> ({angka(s1.opsi.length)} opsi).
+                      <span className="font-semibold">Semua opsi {info.opsi} ditolak</span> ({angka(s1.opsi.length)} opsi).
                     </p>
                   )}
                 </div>
@@ -224,32 +269,33 @@ export default function HasilGroupingIdrg({
                     type="button"
                     size="xs"
                     variant={menunggu ? "default" : "ghost"}
-                    onClick={() => !sibuk && onTopup()}
+                    onClick={() => !sibuk && onOpsi()}
                     aria-disabled={sibuk || undefined}
                     className={cn("aria-disabled:opacity-70", menunggu ? "bg-amber-600 text-white hover:bg-amber-700" : "text-teal-800")}
                   >
-                    {proses === "topup" && <Spinner className="size-3" aria-hidden="true" />}
-                    {menunggu ? "Pilih top-up" : "Ubah pilihan"}
+                    {menunggu ? `Pilih ${info.opsi}` : "Ubah pilihan"}
                   </Button>
                 )}
               </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-              {runIdrg(klaim).length > 0 && (
+              {runs.length > 0 && (
                 <Collapsible className="order-last w-full">
                   <CollapsibleTrigger className="group/rw flex items-center gap-1.5 rounded text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600">
                     <ChevronDown aria-hidden="true" className="size-3 transition-transform group-data-[state=open]/rw:rotate-180" />
-                    Riwayat grouping <span className="tabular-nums">({angka(runIdrg(klaim).length)})</span>
+                    Riwayat grouping <span className="tabular-nums">({angka(runs.length)})</span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <ol className="mt-2 flex flex-col gap-1">
-                      {[...runIdrg(klaim)].reverse().map((r) => (
+                      {[...runs].reverse().map((r) => (
                         <li key={r.id} className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-[11px] tabular-nums">
                           <span className="font-medium">Stage {r.stage}</span>
                           <span className={cn("font-semibold", !r.valid && "text-rose-800")}>{r.kode}</span>
                           <span>{r.valid ? rp(r.tarif) : "ungroupable"}</span>
-                          {r.stage === 2 && <span className="text-muted-foreground">{r.pilihan.length ? `top-up ${r.pilihan.join(", ")}` : "tolak semua top-up"}</span>}
+                          {r.stage === 2 && (
+                            <span className="text-muted-foreground">{r.pilihan.length ? `${info.opsi} ${r.pilihan.join(", ")}` : `tolak semua ${info.opsi}`}</span>
+                          )}
                           <span className="ml-auto text-muted-foreground">
                             {r.oleh} · <time dateTime={r.at}>{waktu(r.at)}</time>
                           </span>
@@ -260,7 +306,7 @@ export default function HasilGroupingIdrg({
                 </Collapsible>
               )}
 
-              {izinUbah && tahapKoding && !dirty && tombolGrouping("Grouping ulang", "outline")}
+              {izinUbah && tahapKoding && !dirty && sisaIm === 0 && tombolGrouping("Grouping ulang", "outline")}
 
               <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 {tahapKoding && izinUbah && (
@@ -273,7 +319,7 @@ export default function HasilGroupingIdrg({
                     className="h-7 bg-emerald-600 text-xs text-white hover:bg-emerald-700 aria-disabled:cursor-not-allowed aria-disabled:bg-slate-200 aria-disabled:text-slate-500"
                   >
                     {proses === "final" ? <Spinner className="size-3" aria-hidden="true" /> : <BadgeCheck aria-hidden="true" className="size-3.5" />}
-                    Final iDRG
+                    Final {nama}
                   </Button>
                 )}
                 {bisaReedit && (
@@ -286,7 +332,7 @@ export default function HasilGroupingIdrg({
                     className="bg-white aria-disabled:opacity-70"
                   >
                     {proses === "reedit" ? <Spinner className="size-3" aria-hidden="true" /> : <PencilLine aria-hidden="true" />}
-                    Re-edit iDRG
+                    Re-edit {nama}
                   </Button>
                 )}
               </span>
@@ -302,8 +348,9 @@ export default function HasilGroupingIdrg({
               {hasil.final && (
                 <p className="flex w-full items-start gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-950">
                   <Lock aria-hidden="true" className="mt-px size-3 shrink-0 text-emerald-700" />
-                  iDRG terkunci. Langkah berikutnya: import koding ke INA-CBG lalu grouping INA-CBG — tarif yang dibayar
-                  ditentukan di sana.
+                  {sistem === "idrg"
+                    ? "iDRG terkunci. Langkah berikutnya: import koding ke INA-CBG (tab Koding INA-CBG) — tarif yang dibayar ditentukan di sana."
+                    : "INA-CBG terkunci. Langkah berikutnya: final klaim oleh verifikator, lalu kirim ke pusat data Kemenkes & BPJS."}
                 </p>
               )}
             </div>

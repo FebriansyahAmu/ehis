@@ -1,6 +1,7 @@
 // Klien API modul E-Klaim (browser). Signatur = endpoint BFF /api/v1/eklaim/* (EKLAIM-WS-CONTRACTS §5):
 //   C-A01 listKandidat · C-A02 listKlaim · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
-//   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A13 kirimKlaim ·
+//   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
+//   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A13 kirimKlaim ·
 //   C-A15 catatStatusBpjs (manual) · C-A16 tarikDariEklaim · C-A18 hapusKlaim · C-A19 cariReferensiKode ·
 //   C-A21 getKoneksi.
 //
@@ -41,26 +42,17 @@ import {
   simpanKodingIdrgContoh,
   tarikKlaimContoh,
 } from "@/lib/eklaim/dataContoh/storeContoh";
+import { aturUlangCatatanContoh } from "@/lib/eklaim/dataContoh/storeCatatanContoh";
+import {
+  finalInacbgContoh,
+  groupingInacbgContoh,
+  importInacbgContoh,
+  reeditInacbgContoh,
+  simpanKodingInacbgContoh,
+} from "@/lib/eklaim/dataContoh/storeInacbgContoh";
+import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
-
-/** Tiru jeda jaringan + pembatalan, lalu kembalikan salinan (komponen tak boleh memutasi store). */
-function layani<T>(kerja: () => T, signal?: AbortSignal, jedaMs = 260): Promise<T> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException("Dibatalkan", "AbortError"));
-    const t = setTimeout(() => {
-      try {
-        resolve(structuredClone(kerja()));
-      } catch (e) {
-        reject(e);
-      }
-    }, jedaMs);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(t);
-      reject(new DOMException("Dibatalkan", "AbortError"));
-    });
-  });
-}
 
 /** C-A01 — kunjungan JKN ber-SEP yang belum diklaim + kesiapan. */
 export function listKandidat(q: KandidatQuery = {}, signal?: AbortSignal): Promise<KandidatDTO[]> {
@@ -97,9 +89,10 @@ export function simpanKodingIdrg(id: string, input: SimpanKodingInput): Promise<
   return layani(() => simpanKodingIdrgContoh(id, input), undefined, 650);
 }
 
-/** C-A07 — grouping stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). */
+/** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). */
 export function groupingKlaim(id: string, input: GroupingInput): Promise<KlaimDetailDTO> {
-  return layani(() => groupingIdrgContoh(id, input), undefined, input.stage === 1 ? 1400 : 800);
+  const kerja = input.sistem === "inacbg" ? groupingInacbgContoh : groupingIdrgContoh;
+  return layani(() => kerja(id, input), undefined, input.stage === 1 ? 1400 : 800);
 }
 
 /** C-A08 — final iDRG (`POST /eklaim/klaim/:id/idrg/final`). */
@@ -110,6 +103,26 @@ export function finalIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO
 /** C-A08 — buka kunci iDRG (`POST /eklaim/klaim/:id/idrg/reedit`). */
 export function reeditIdrg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
   return layani(() => reeditIdrgContoh(id, input), undefined, 600);
+}
+
+/** C-A09 — import koding iDRG final ke INA-CBG (`POST /eklaim/klaim/:id/inacbg/import`). */
+export function importInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  return layani(() => importInacbgContoh(id, input), undefined, 900);
+}
+
+/** C-A10 — simpan koding INA-CBG (`PUT /eklaim/klaim/:id/koding/inacbg`). */
+export function simpanKodingInacbg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
+  return layani(() => simpanKodingInacbgContoh(id, input), undefined, 650);
+}
+
+/** C-A11 — final INA-CBG (`POST /eklaim/klaim/:id/inacbg/final`). */
+export function finalInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  return layani(() => finalInacbgContoh(id, input), undefined, 700);
+}
+
+/** C-A11 — buka kunci INA-CBG (`POST /eklaim/klaim/:id/inacbg/reedit`). */
+export function reeditInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  return layani(() => reeditInacbgContoh(id, input), undefined, 600);
 }
 
 /** C-A19 — cari kode ICD-10-IM / ICD-9-CM-IM (`GET /eklaim/referensi/:sistem/:jenis?q=`). */
@@ -134,7 +147,14 @@ export function hapusKlaim(id: string, input: HapusKlaimInput): Promise<void> {
 
 /** Khusus mode data contoh: kembalikan simulasi ke keadaan awal. */
 export function aturUlangDataContoh(): Promise<void> {
-  return layani(() => aturUlangContoh(), undefined, 200);
+  return layani(
+    () => {
+      aturUlangContoh();
+      aturUlangCatatanContoh();
+    },
+    undefined,
+    200,
+  );
 }
 
 /** C-A21 — status konektor. */
