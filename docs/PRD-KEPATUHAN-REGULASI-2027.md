@@ -200,6 +200,12 @@ Setiap epik mengikuti [ENGINEERING-RULES.md](ENGINEERING-RULES.md): branch per f
 - Satu klaim RI dan satu klaim RJ melewati alur koding → grouping → final → kirim di lingkungan uji.
 - Hasil grouping EHIS sama dengan hasil aplikasi E-Klaim untuk kasus yang sama.
 
+**Rincian (2026-12-03):** [PRD-EKLAIM-INTEGRASI.md](PRD-EKLAIM-INTEGRASI.md) · kontrak
+[EKLAIM-WS-CONTRACTS.md](EKLAIM-WS-CONTRACTS.md) · aturan [EKLAIM-WS-RULES.md](EKLAIM-WS-RULES.md) · gap
+[EKLAIM-GAP.md](EKLAIM-GAP.md). Dari manual WS 5.10.7: setiap klaim difinalkan di iDRG, lalu di-import ke INA-CBG
+(`idrg_to_inacbg_import`), dikoreksi, di-grouping, dan difinalkan; tarif yang dibayar berasal dari hasil INA-CBG.
+Ini menjawab bagian kedua Q2 dan menggantikan model `eraGrouper` (FR-4.3).
+
 #### E5 — Perlindungan data pribadi dan keamanan rekam medis
 
 **Acuan:** UU 27/2022 · PP 33/2026 · Permenkes 24/2022 · STARKES MRMIK 8 · [SECURITY-GAP.md](SECURITY-GAP.md).
@@ -366,7 +372,7 @@ Kesimpulannya, EHIS unggul di kualitas data dan arsitektur, tetapi tertinggal di
 ## 14. Lampiran B — Dokumen internal yang perlu diperbarui
 
 - [.claude/STANDARDS.md](../.claude/STANDARDS.md) dan [.claude/GAP_ANALYSIS.md](../.claude/GAP_ANALYSIS.md) masih merujuk SNARS 1.1 dan PMK 269/2008. Perlu diperbarui ke STARKES (KMK 1596/2024), Permenkes 24/2022, dan kode bab baru.
-- [TODO-EKLAIM.md](../TODO-EKLAIM.md) bagian "Standar Grouping iDRG": sesuaikan dengan §4.1 (iDRG untuk koding dan grouping; INA-CBG sebagai acuan tarif selama transisi, bukan "legacy pre-Okt 2025"). Juga ganti rujukan PMK 76/2016.
+- [TODO-EKLAIM.md](../TODO-EKLAIM.md) bagian "Standar Grouping iDRG": sesuaikan dengan §4.1 (iDRG untuk koding dan grouping; INA-CBG sebagai acuan tarif selama transisi, bukan "legacy pre-Okt 2025"). Juga ganti rujukan PMK 76/2016. Daftar koreksi lengkap: [EKLAIM-GAP.md §3](EKLAIM-GAP.md#3-koreksi-asumsi-lama-eg-30).
 - [TODO-FHIR.md](../TODO-FHIR.md): tandai FR-1.1 dan FR-1.3 sebagai prasyarat klaim.
 
 ## 15. Sumber dan kualitas sumber

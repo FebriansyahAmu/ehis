@@ -1,0 +1,137 @@
+# E-Klaim — Register Gap EHIS
+
+> **Status:** analisis 2026-12-03, belum ada kode. Daftar hal yang belum dipenuhi EHIS untuk integrasi
+> E-Klaim 5.10.x, plus koreksi asumsi lama di modul `/ehis-eklaim`.
+> Kebutuhan: [PRD-EKLAIM-INTEGRASI.md](PRD-EKLAIM-INTEGRASI.md) (`EKL-FR-*`) · kontrak:
+> [EKLAIM-WS-CONTRACTS.md](EKLAIM-WS-CONTRACTS.md) (`C-*`) · aturan: [EKLAIM-WS-RULES.md](EKLAIM-WS-RULES.md).
+> Catat gap baru di sini dengan ID berikutnya; tandai ✅ + tanggal saat tertutup.
+
+---
+
+## 1. Ringkasan
+
+| Kelompok | Jumlah | P0 |
+|---|---|---|
+| Konektor & infrastruktur | 4 | 4 |
+| Model data klaim & koding | 6 | 6 |
+| Data sumber (klinis/billing/master) | 13 | 8 |
+| Kepatuhan & berkas | 4 | 3 |
+| Monitoring, operasional & lingkup | 4 | 1 |
+| Dokumen | 1 | 1 |
+| **Total** | **32** | **23** |
+
+Gap P0 terbesar: konektor belum ada (EG-01), kontrak mock yang salah arah (EG-02), klaim belum punya tabel
+(EG-03), lapisan koding klaim (EG-05/06), pemetaan tarif 18 kategori (EG-08), episode IGD→RI (EG-12), dan
+gerbang SEB yang bergantung pada epik E1/E2/E3 (EG-20/21).
+
+---
+
+## 2. Register
+
+Prioritas mengikuti PRD: **P0** wajib untuk klaim bulan layanan Juni 2027 · **P1** menyusul cepat · **P2** nanti.
+
+### 2.1 Konektor & infrastruktur
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR | Kontrak |
+|---|---|---|---|---|---|
+| EG-01 | Tidak ada konektor E-Klaim. `src/lib/eklaim/*Adapter.ts` hanya fungsi tiruan di sisi klien dengan latensi & galat acak | Konektor server-only (enkripsi AES-256-CBC + HMAC 10 byte, amplop, dekripsi, parse Zod), antrean, retry transport, circuit breaker, kunci per `noSep` | P0 | A1, A5, A6 | C-T1–T4 |
+| EG-19 | `master.RsProfil` punya `kode`, `kelas` (A–D), `tipe`; **tidak ada** kode tarif INA-CBG (`AP`…`RSAB`), kode RS Kemenkes, tarif poli eksekutif | Kolom `kodeTarifInacbg`, `kodeRsKemenkes`; sumber `tarif_poli_eks`; konfigurasi konektor (URL, kunci terenkripsi, rotasi) | P0 | A3, B4 | C-T7, C-S08 |
+| EG-29 | Tidak ada lingkungan uji E-Klaim; laptop dev tidak sanggup menjalankan E-Klaim | VM Windows E-Klaim uji terpisah + kunci + NIK koder uji + SEP uji; mode `uji` | P0 | A2 | EKL-R7 |
+| EG-32 | Audit klaim hanya mock (`AUDIT_*` di klaim mock); cetak/berkas klaim tidak tercatat di log akses rekam medis | `eklaim.audit_log` per panggilan (hash, tanpa isi); detail/cetak/berkas klaim dicatat di `auth.akses_rekam_medis` | P0 | A4, E5, J2 | C-S07 |
+
+### 2.2 Model data klaim & koding
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR | Kontrak |
+|---|---|---|---|---|---|
+| EG-02 | Kontrak mock tidak sesuai WS nyata: `iDRGGrouperAdapter` mengasumsikan REST ber-token Bearer dan tarif per tingkat kompetensi (dasar/menengah/utama/komprehensif); `inaCbgLegacyAdapter` dianggap jalur legacy berbasis file; `groupingResolver` memilih **salah satu** lewat `eraGrouper`; `vClaimAdapter` dianggap jalur kirim klaim; `ClaimStatus` 13 status mencampur tahap teknis dan hasil verifikasi; istilah "Banding" | Ganti dengan konektor nyata; klaim menyimpan hasil iDRG **dan** INA-CBG bersamaan; dua dimensi status (tahap + status BPJS); istilah BPJS "Pending/Dispute/Tidak layak" | P0 | D4, G3, I3 | C-M09–C-M19, C-SM |
+| EG-03 | `ClaimRecord` hanya di store klien (`claimsMock.ts`, `claimStore`); tidak ada tabel | Schema Postgres `eklaim` (klaim, episode, koding, grouping_run, snapshot data, status BPJS, audit, konfigurasi, berkas) | P0 | B3 | C-S01–C-S09 |
+| EG-04 | `master.IcdCode` hanya `ICD_10`/`ICD_9` + `csVersion` (unduhan SATUSEHAT, edisi WHO); tidak ada edisi IM, tidak ada penanda berlaku di INA-CBG | Pencarian kode iDRG/INA-CBG lewat method E-Klaim (cache 24 jam) sebagai sumber pemilih koding; tabel IM lokal hanya bila RS berhak (Q-E12). Master ICD klinis tetap WHO untuk SATUSEHAT | P0 | C1, C4 | C-M28–C-M31, C-A19 |
+| EG-05 | Koding klaim menyatu dengan diagnosa klinis (`medicalrecord.Diagnosa`, `DiagnosaProsedur`) | Lapisan `eklaim.koding` milik koder, bertaut ke baris klinis asal; diagnosa klinis tidak diubah koder | P0 | C1 | C-D07, C-S03 |
+| EG-06 | `DiagnosaProsedur` **unik per kode per kunjungan** (partial unique index) dan tanpa jumlah → tidak bisa menyatakan `88.38+2` atau `86.22+2#86.22` | Baris koding klaim dengan `jumlah` dan `grupSetting`, kode boleh berulang | P0 | C2 | C-T5 |
+| EG-07 | Tidak ada peran Koder/Verifikator internal/Tim klaim; modul E-Klaim digerbangi `billing.klaim`; NIK koder belum dipastikan terdaftar di E-Klaim | Resource `eklaim.{view,koding,grouping,final,kirim,monitor,konfigurasi}` + seed peran; NIK koder dari `Pegawai.nikEnc` (server) dan dicek terdaftar (`E2006`) | P0 | C6, J1 | C-A*, C-D02 |
+
+### 2.3 Data sumber (klinis, billing, master)
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR | Kontrak |
+|---|---|---|---|---|---|
+| EG-08 | Billing punya 8 kategori (Akomodasi, Administrasi, Tindakan, Lab, Rad, Obat & BMHP, Jasa Dokter, Lain-lain); E-Klaim butuh 18. Tidak ada sumber: jasa dokter (G-3 billing), pelayanan darah, rehabilitasi, sewa alat; tidak ada penanda obat kronis/kemoterapi; alkes vs BMHP belum dibedakan | Tabel pemetaan kategori/katalog → kunci `tarif_rs` (dapat ditimpa per item); `master.Obat.programKlaim`; `master.Bmhp.kategoriKlaim`; validasi Σ = total bruto | P0 | B5 | C-D03 |
+| EG-09 | SEP menyimpan `naikKelas`, `klsRawatNaik`, `pembiayaan`, `cob`; EHIS belum menghitung **hari per kelas** saat naik kelas; tidak ada master kode COB E-Klaim; persen tambahan VIP tidak dikonfigurasi | Hitung LOS per kelas dari `BedAllocation`/`Mutasi`; master COB; konfigurasi `add_payment_pct`; cegah naik kelas dari hak kelas 3 sejak SEP | P0 | B6 | C-D06 |
+| EG-10 | Hari ICU bisa diturunkan dari alokasi bed kelas ICU tetapi belum ada fungsi; **tidak ada** catatan ventilator (jam pakai, mulai, selesai) | Turunan `icu_los`; log ventilator di RI/ICU (P1) | P0 (ICU) · P1 (ventilator) | B6, B7 | C-D02 |
+| EG-11 | `caraMasuk`, `asalMasuk`, `caraDatang` teks bebas | Enum kanonik `caraMasukKlaim` (kode E-Klaim) diisi saat pendaftaran, bisa dikoreksi koder | P0 | B4 | C-D04 |
+| EG-12 | 1 invoice per kunjungan; IGD yang lanjut rawat inap = 2 kunjungan & 2 invoice; tidak ada konsep episode klaim | Episode klaim = 1 SEP: kunjungan IGD asal (via SPRI) + RI; gabung tanggal masuk, tarif, koding (konfirmasi Q-E2) | P0 | B2 | C-D08, C-S02 |
+| EG-13 | `Pasien.tanggalLahir` nullable; tidak ada blokir klaim bila kosong | Gerbang dasar: tanggal lahir & kelamin wajib sebelum `new_claim` | P0 | B4, F2 | C-D01 |
+| EG-14 | `PenilaianPediatrik.beratLahir` String bebas | Berat lahir gram (Int) tervalidasi untuk klaim neonatus | P1 | B7 | C-D02 |
+| EG-15 | Tidak ada catatan persalinan terstruktur (cara lahir, letak janin, kondisi, alat bantu, SHK) dan skor APGAR; `AsesmenObstetri` = riwayat | Form persalinan & APGAR (VK/RI) sesuai struktur `persalinan`/`apgar` | P1 | B7 | C-D02 |
+| EG-16 | Tidak ada isian No. Register SITB; `AsesmenTuberkulosis` tidak terkait klaim | Isian No. Register SITB + `sitb_validate`/`sitb_invalidate`; gerbang final untuk A15–A19 | P0 | C5, F2 | C-M33, C-M34 |
+| EG-17 | Tidak ada modul hemodialisis, transfusi/bank darah; alteplase hanya sebagai obat biasa | `dializer_single_use`, `kantong_darah` dari modul terkait atau isian koder; `alteplase_ind` diturunkan dari resep (kode KFA) | P1 | B7 | C-D02 |
+| EG-18 | Tidak ada skor ADL sub-akut/kronis (12–60). Barthel di skala risiko adalah instrumen lain | Instrumen ADL klaim untuk rawat sub-akut/kronis (rehab, jiwa) | P2 | B7 | C-D02 |
+| EG-24 | Invoice bisa dibuka ulang dan kunjungan bisa di-reopen tanpa memberi tahu klaim | Hash data terkirim; tanda **basi** pada klaim saat sumber berubah; final diblokir sampai data dikirim ulang | P0 | B8 | C-SM, C-S05 |
+| EG-25 | Enum `KunjunganStatus` memuat `Billed`/`Claimed` tetapi tidak pernah diisi | Set `Claimed` saat terkirim; peringatan keras saat reopen kunjungan yang sudah diklaim | P1 | E7 | C-S01 |
+
+### 2.4 Kepatuhan & berkas
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR | Kontrak |
+|---|---|---|---|---|---|
+| EG-20 | TTE masih QR tiruan (`TteQr`, stempel `tteToken` di `ResumeMedik`) | Epik **E2** PRD-KEPATUHAN (PSrE/BSrE). Modul E-Klaim membaca status "ber-TTE tersertifikasi" sebagai gerbang | P0 | F3 | — |
+| EG-21 | NIK pasien belum divalidasi Dukcapil (E3); Encounter SATUSEHAT masih mode tiruan/sandbox (E1) | Status validasi NIK & status Encounter episode terbaca oleh Service klaim; gerbang aktif per bulan layanan | P0 | F3 | C-S08 |
+| EG-22 | Berkas klaim = generator A4 mock (`eklaim/berkas`); tidak ada penyimpanan berkas; tidak ada pencatatan pengecualian PDF | Daftar berkas dari RME + PDF `claim_print` (hash, lalu storage objek); pencatatan pengecualian beserta bukti | P1 | F4, F5 | C-S09 |
+| EG-27 | Tidak ada daftar SEP terbit yang belum diklaim; tenggat pengajuan tidak dipantau | Kandidat klaim + hitung mundur tenggat (tanggal 10 bulan berikutnya, kedaluwarsa 6 bulan — konfirmasi Q-E13) | P0 | B1, G4 | C-A01 |
+
+### 2.5 Monitoring, operasional & lingkup
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR | Kontrak |
+|---|---|---|---|---|---|
+| EG-23 | Status BPJS & catatan pending hanya mock; `get_claim_status` butuh cons-id BPJS terpasang di E-Klaim | Status via WS bila tersedia; input manual dengan riwayat; daftar pending + penanggung jawab | P0 (manual) · P1 (WS) | G1, G2 | C-M25, C-S06 |
+| EG-26 | Tidak ada pemeriksaan sebelum grouping; koder baru tahu dari hasil `36…` | Pra-cek ungroupable berbasis tabel aturan | P1 | C3 | C-E2 |
+| EG-28 | Rekonsiliasi pembayaran = mock EK7 | Sumber data pembayaran BPJS nyata (format menyusul) | P2 | I2 | — |
+| EG-31 | Asuransi swasta & Jamkesda dicampur di modul E-Klaim mock, padahal E-Klaim hanya jalur JKN/program pemerintah | Jalur klaim non-JKN terpisah (format per penjamin), di luar konektor E-Klaim | P2 | — | — |
+
+### 2.6 Dokumen
+
+| ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR |
+|---|---|---|---|---|
+| EG-30 | [TODO-EKLAIM.md](../TODO-EKLAIM.md) memuat asumsi yang keliru (§3) | Tandai bagian yang digantikan dokumen ini; jangan dipakai sebagai acuan backend | P0 | — |
+
+---
+
+## 3. Koreksi asumsi lama (EG-30)
+
+| Pernyataan di TODO-EKLAIM / mock | Fakta dari manual 5.10.x & regulasi | Akibat |
+|---|---|---|
+| "iDRG resmi menggantikan INA-CBG sejak 1 Okt 2025 sebagai standar grouping" | Koding & grouping iDRG dijalankan di E-Klaim (uji coba SE 936/2025), **tarif yang dibayar masih INA-CBG** (PMK 3/2023). Setiap klaim melewati iDRG **lalu** INA-CBG | INA-CBG bukan legacy; keduanya wajib |
+| "Grouper iDRG = INA-Grouper REST real-time; INA-CBG = E-Klaim desktop berbasis file XML" | Keduanya lewat **satu** WS E-Klaim (`ws.php`), method `grouper` dengan parameter `grouper=idrg`/`inacbg` | Satu konektor, bukan dua adapter |
+| Header `Authorization: Bearer …` | Payload terenkripsi AES-256-CBC + HMAC dengan kunci 64-hex dari setup E-Klaim | Kontrak transport berbeda total |
+| "Tarif iDRG = tingkat kompetensi RS × KRIS × severity"; tipe `TingkatKompetensiRS` | WS memakai `kode_tarif` (`AP`…`RSAB`) dan `kelas_rawat` 1/2/3; tarif dihitung E-Klaim | Hapus logika tarif lokal; tambah kode tarif di profil RS |
+| "KRIS sebagai kelas default" | Tidak ada nilai KRIS di WS; kelas hak 1/2/3 + naik kelas | `KelasRawat` klaim mengikuti WS |
+| "Submit batch via V-Claim / VEDIKA" | Pengiriman lewat `send_claim`/`send_claim_individual` di E-Klaim; Vedika adalah sisi verifikasi BPJS | Tidak ada adapter kirim V-Claim |
+| AD-19: hasil INA-CBG "estimasi, bukan untuk submission" | Hasil INA-CBG dari E-Klaim **adalah** dasar bayar saat ini; hasil iDRG juga resmi dari E-Klaim | Perbandingan memakai dua hasil resmi, bukan estimasi |
+| `eraGrouper: "iDRG" \| "INA_CBG_Legacy"` | Bukan pilihan; keduanya ada per klaim | Simpan dua hasil (`grouping_run`) |
+| Status "Banding Submitted/Approved/Rejected" | Istilah BPJS: pending, dispute, tidak layak | Ganti istilah; dispute = P2 |
+| Rujukan Permenkes 76/2016 untuk tenggat & grouper | Sudah usang (lihat PRD-KEPATUHAN Lampiran B) | Ganti rujukan |
+| `Rupiah = bigint` "dalam sen" (komentar bertentangan) | Billing memakai rupiah bulat Int | Satu konvensi: rupiah bulat |
+
+Yang tetap benar: kode iDRG 7 digit numerik (contoh `1807119`), ICD-10-IM/ICD-9-CM-IM untuk iDRG, modul klaim
+terpisah dari kasir, batch & worklist sebagai pola kerja utama.
+
+---
+
+## 4. Ketergantungan di luar modul E-Klaim
+
+| Dari | Kebutuhan | Gap terkait |
+|---|---|---|
+| PRD-KEPATUHAN E1 (SATUSEHAT produksi) | Encounter episode terkirim & dapat dicek per kunjungan | EG-21 |
+| PRD-KEPATUHAN E2 (TTE) | Status TTE tersertifikasi resume medik/ringkasan pulang | EG-20 |
+| PRD-KEPATUHAN E3 (NIK) | Status validasi NIK pasien & penanda tangan | EG-21 |
+| [TODO-BPJS-WS.md](../TODO-BPJS-WS.md) | SEP terbit nyata (bukan tiruan) — nomor SEP adalah kunci klaim | EG-03 |
+| [TODO-BILLING-BACKEND.md](../TODO-BILLING-BACKEND.md) G-3 | Jasa dokter sebagai charge | EG-08 |
+| Rekam medis RI | Log ventilator, persalinan/APGAR, transfusi, HD | EG-10, EG-15, EG-17 |
+
+---
+
+## 5. Urutan penutupan yang disarankan
+
+1. **EK-M0:** EG-29 (VM uji), EG-30 (tandai dokumen lama), jawab Q-E1–Q-E13.
+2. **EK-M1:** EG-01, EG-03, EG-07, EG-19, EG-32 → lalu EG-11, EG-12, EG-13, EG-08, EG-09, EG-10 (ICU), EG-24.
+3. **EK-M2:** EG-02, EG-04, EG-05, EG-06, EG-16.
+4. **EK-M3:** EG-20, EG-21 (dari epik E1–E3), EG-23 (manual), EG-27.
+5. **EK-M5:** EG-10 (ventilator), EG-14, EG-15, EG-17, EG-18, EG-22, EG-25, EG-26, EG-28, EG-31.

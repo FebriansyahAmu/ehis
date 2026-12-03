@@ -15,6 +15,12 @@
 > **Last updated:** 2026-05-30 (EK9 ✅ 100% — EK9.2 Animasi stagger clamp · EK9.3 Density toggle Reconciliation Detail + KlaimBoard data-density · EK9.4 Cross-modul: PenjaminDetail E-Klaim chip · BillingGateBanner "Cek E-Klaim" CTA · IGD/RI/RJ PatientHeader E-Klaim ↗ chip BPJS · BL2.4-lite KlaimStatusTab confirmed done · EK9.5 Workflow docs update)
 > **Status:** ✅ **100% SELESAI** (2026-05-30) — EK0 Foundation ✅ · EK1 Beranda ✅ · EK2 Klaim Board ✅ · EK3 Klaim Detail ✅ · EK4 iDRG Calculator ✅ · EK5 Berkas Generator ✅ · EK6 Banding ✅ · EK7 Reconciliation ✅ · **EK8 Dashboard ✅ 100%** (EK8.1–EK8.6 ✅) · **EK9 Polish ✅ 100%** (EK9.1–EK9.5 ✅)
 >
+> **⚠ Backend nyata (2026-12-03):** dokumen ini = roadmap **tampilan (mock)**. Acuan integrasi backend kini
+> [docs/PRD-EKLAIM-INTEGRASI.md](docs/PRD-EKLAIM-INTEGRASI.md) · [docs/EKLAIM-WS-CONTRACTS.md](docs/EKLAIM-WS-CONTRACTS.md) ·
+> [docs/EKLAIM-WS-RULES.md](docs/EKLAIM-WS-RULES.md) · [docs/EKLAIM-GAP.md](docs/EKLAIM-GAP.md). Beberapa asumsi di bawah
+> (iDRG REST terpisah, tarif per tingkat kompetensi, KRIS, `eraGrouper` pilih-salah-satu, kirim via V-Claim/VEDIKA,
+> INA-CBG "estimasi") **keliru** menurut manual WS 5.10.7 — lihat [EKLAIM-GAP §3](docs/EKLAIM-GAP.md#3-koreksi-asumsi-lama-eg-30).
+>
 > **Target effort:** ~3.5-4.5 minggu (frontend full) · paralel dengan B0/B1.9 backend.
 > **Standar grouper:** **iDRG (Indonesian Diagnosis Related Groups) — primary** sejak 1 Okt 2025 (Pedoman Pengodean iDRG 2025 Kemenkes + Perpres 59/2024). INA-CBG = legacy adapter Phase later untuk klaim transisi pre-Okt 2025.
 
