@@ -2,19 +2,27 @@
 
 // Pencarian ICD live ke API master (/api/v1/master/icd) — debounce + abort + keyboard nav.
 // Fallback otomatis ke katalog lokal (diagnosaShared) bila API gagal/kosong → demo tetap jalan.
+// `sertakanIm` → cari WHO + IM Kemenkes sekaligus (satu kategori): kode yang ada di dua katalog
+// tampil dua baris berdampingan (WHO dulu), baris IM berlabel "IM".
 
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, X, Loader2, CloudOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { listIcd } from "@/lib/api/master/icd";
-import type { IcdJenisDTO } from "@/lib/schemas/master/icd";
+import { isJenisIm, type IcdJenisDTO } from "@/lib/schemas/master/icd";
 import type { CatalogEntry } from "../diagnosaShared";
+import LabelIm, { type KodeSistem } from "./LabelIm";
 
 /** Entri hasil pilih — CatalogEntry + estimasi INA-CBG dari master (bila ada). */
 export interface IcdPick extends CatalogEntry {
   inaCbg?: string;
+  /** Katalog asal kode (absen = WHO, mis. katalog lokal). */
+  sistem?: KodeSistem;
 }
+
+/** "ICD-10-IM" → "ICD-10 IM" (kategori cadangan bila kode tanpa chapter/blok). */
+const labelJenis = (j: IcdJenisDTO) => j.replace("-IM", " IM");
 
 export interface IcdSearchAccent {
   focus: string;
@@ -31,6 +39,8 @@ export interface IcdSearchProps {
   fallback: CatalogEntry[];
   onSelect: (entry: IcdPick) => void;
   autoFocus?: boolean;
+  /** true = tampilkan juga kode IM Kemenkes (kategori sama dengan `jenis`) berlabel "IM". */
+  sertakanIm?: boolean;
 }
 
 /** Tebalkan bagian teks yang cocok dengan query. */
@@ -55,7 +65,9 @@ export default function IcdSearch({
   fallback,
   onSelect,
   autoFocus,
+  sertakanIm = false,
 }: IcdSearchProps) {
+  const dxPx = jenis === "ICD-10" || jenis === "ICD-10-IM" ? "dx" : "px";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<IcdPick[]>([]);
   const [open, setOpen] = useState(false);
@@ -85,14 +97,17 @@ export default function IcdSearch({
     const timer = setTimeout(async () => {
       try {
         const { items } = await listIcd(
-          { jenis, q, status: "Aktif", limit: 30 },
+          sertakanIm
+            ? { kategori: dxPx === "dx" ? "Diagnosis" : "Prosedur", q, status: "Aktif", limit: 40 }
+            : { jenis, q, status: "Aktif", limit: 30 },
           ctrl.signal,
         );
-        const picks: IcdPick[] = items.map((d) => ({
+        const picks = items.map((d): IcdPick => ({
           kode: d.kode,
           nama: d.nama,
-          kategori: d.chapter || d.blok || jenis,
+          kategori: d.chapter || d.blok || labelJenis(d.jenis),
           inaCbg: d.inaCbg,
+          sistem: isJenisIm(d.jenis) ? "IM" : "WHO",
         }));
         // DB kosong (belum import) → tetap berikan fallback lokal agar demo hidup
         if (picks.length === 0) {
@@ -117,7 +132,7 @@ export default function IcdSearch({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [query, jenis, fallback]);
+  }, [query, jenis, fallback, sertakanIm, dxPx]);
 
   const pick = (entry: IcdPick) => {
     onSelect(entry);
@@ -216,7 +231,7 @@ export default function IcdSearch({
           >
             {results.length > 0 ? (
               <>
-                <div ref={listRef} id={listId} role="listbox" className="max-h-72 overflow-y-auto">
+                <div ref={listRef} id={listId} role="listbox" className="relative max-h-72 overflow-y-auto">
                   {results.map((item, i) => (
                     <button
                       key={`${item.kode}-${i}`}
@@ -232,11 +247,17 @@ export default function IcdSearch({
                     >
                       <span
                         className={cn(
-                          "mt-px w-14 shrink-0 font-mono text-[10px] font-bold",
+                          "mt-px flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold",
+                          sertakanIm ? "w-[4.5rem]" : "w-14",
                           accent.kodeText,
                         )}
                       >
-                        <Highlight text={item.kode} q={q} />
+                        <span>
+                          <Highlight text={item.kode} q={q} />
+                        </span>
+                        <LabelIm sistem={item.sistem} jenis={dxPx} className="font-sans" />
+                        {/* Kode sama di dua katalog → nama aksesibel tetap berbeda */}
+                        {sertakanIm && item.sistem !== "IM" && <span className="sr-only">WHO</span>}
                       </span>
                       <span className="min-w-0 flex-1 text-[11px] leading-snug text-slate-700">
                         <Highlight text={item.nama} q={q} />
@@ -261,6 +282,11 @@ export default function IcdSearch({
                     <kbd className="rounded border border-slate-200 bg-white px-1 font-sans">Enter</kbd>{" "}
                     pilih
                   </span>
+                  {sertakanIm && !offline && (
+                    <span className="flex items-center gap-1 text-[9px] text-slate-400">
+                      · <LabelIm sistem="IM" jenis={dxPx} /> = katalog IM Kemenkes (iDRG)
+                    </span>
+                  )}
                   {offline && (
                     <span className="ml-auto flex items-center gap-1 text-[9px] font-medium text-amber-600">
                       <CloudOff size={9} /> katalog lokal

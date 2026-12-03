@@ -862,6 +862,8 @@ model Diagnosa {
 
   kategori String? // chapter/blok master ICD (snapshot)
   inaCbg   String? @map("ina_cbg")
+  // Katalog asal kode saat dipilih: NULL = WHO (ICD-10) · "IM" = ICD-10 IM Kemenkes (iDRG)
+  kodeSistem String? @map("kode_sistem")
 
   pemeriksa       String
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -891,6 +893,8 @@ model DiagnosaProsedur {
   nama     String
   kategori String
   catatan  String?
+  // Katalog asal kode saat dipilih: NULL = WHO (ICD-9-CM) · "IM" = ICD-9-CM IM Kemenkes (iDRG)
+  kodeSistem String? @map("kode_sistem")
 
   pemeriksa       String
   authorUserId    String? @map("author_user_id") @db.Uuid

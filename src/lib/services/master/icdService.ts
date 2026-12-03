@@ -9,7 +9,7 @@ import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { IcdEntity, CreateIcdData, UpdateIcdData, IcdJenisDb } from "@/lib/dal/master/icdDal";
 import {
-  DEFAULT_ICD_VERSION, kodeSesuaiJenis,
+  DEFAULT_ICD_VERSION, JENIS_PER_KATEGORI, kodeSesuaiJenis,
   type CreateIcdInput, type UpdateIcdInput, type ImportIcdInput, type ImportIcdResult,
   type IcdQuery, type IcdDTO, type IcdJenisDTO,
 } from "@/lib/schemas/master/icd";
@@ -94,8 +94,14 @@ export function makeIcdService(deps: { dal?: Dal } = {}) {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const active = query.status === "Aktif" ? true : query.status === "Non_Aktif" ? false : undefined;
 
+    // `jenis` menang atas `kategori` (kategori = WHO + IM satu kelompok sekaligus).
+    const jenis = query.jenis
+      ? jenisToDb(query.jenis)
+      : query.kategori
+        ? JENIS_PER_KATEGORI[query.kategori].map(jenisToDb)
+        : undefined;
     const rows = await dal.list({
-      jenis: query.jenis ? jenisToDb(query.jenis) : undefined,
+      jenis,
       q: query.q || undefined,
       active,
       cursorId: query.cursor,

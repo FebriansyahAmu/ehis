@@ -10,6 +10,7 @@
 import { BookMarked, BookText, ClipboardPlus, Stethoscope } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { IcdJenis } from "@/lib/master/icdMock";
+import type { IcdKategoriDTO } from "@/lib/schemas/master/icd";
 
 // ── Jenis config (untuk switcher di list) ────────────────
 
@@ -92,3 +93,21 @@ export const JENIS_CFG: Record<IcdJenis, JenisCfg> = {
 
 /** Urutan tampil: baris WHO lalu IM; kolom diagnosis lalu prosedur (grid 2 kolom). */
 export const JENIS_LIST: IcdJenis[] = ["ICD-10", "ICD-9", "ICD-10-IM", "ICD-9-IM"];
+
+// ── Saringan daftar: kategori × sumber ───────────────────
+
+export type IcdKategori = IcdKategoriDTO;
+/** Semua = WHO + IM berdampingan (baris IM berlabel). */
+export type IcdSumber = "Semua" | "WHO" | "IM";
+
+/** Jenis yang tampil di daftar untuk saringan aktif. */
+export function jenisTerlihat(k: IcdKategori, s: IcdSumber): IcdJenis[] {
+  const who: IcdJenis = k === "Diagnosis" ? "ICD-10" : "ICD-9";
+  const im: IcdJenis = k === "Diagnosis" ? "ICD-10-IM" : "ICD-9-IM";
+  return s === "Semua" ? [who, im] : s === "IM" ? [im] : [who];
+}
+
+/** Jenis bawaan untuk entri baru & import dari saringan aktif (Semua → WHO). */
+export function jenisDariSaringan(k: IcdKategori, s: IcdSumber): IcdJenis {
+  return jenisTerlihat(k, s === "Semua" ? "WHO" : s)[0];
+}

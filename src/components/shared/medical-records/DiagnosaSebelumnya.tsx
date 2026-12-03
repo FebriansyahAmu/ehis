@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { History, Loader2, AlertCircle, Stethoscope, Crown, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
+import LabelIm from "./diagnosa/LabelIm";
 import type { DiagnosaTipe } from "@/lib/schemas/diagnosa/diagnosa";
 import {
   getDiagnosaSebelumnya, type DiagnosaSebelumnyaEpisodeDTO,
@@ -65,6 +66,7 @@ function DiagRow({ d }: { d: DiagnosaSebelumnyaEpisodeDTO["diagnosa"][number] })
           <span className={cn("font-mono text-[11px] font-bold", isUtama ? "text-rose-700" : "text-slate-600")}>
             {d.kodeIcd10}
           </span>
+          <LabelIm sistem={d.sistem} jenis="dx" />
           <span className={cn("rounded px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide", TIPE_BADGE[d.tipe])}>
             {d.tipe}
           </span>

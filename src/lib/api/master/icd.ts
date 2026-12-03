@@ -15,11 +15,12 @@ export interface IcdListPage {
   cursor: string | null; // null = halaman terakhir
 }
 
-/** GET — list terfilter (jenis/q/status) + keyset cursor. */
+/** GET — list terfilter (jenis atau kategori WHO+IM / q / status) + keyset cursor. */
 export async function listIcd(query: IcdQuery = {}, signal?: AbortSignal): Promise<IcdListPage> {
   const { data, meta } = await api.get<IcdDTO[]>("/master/icd", {
     query: {
       jenis: query.jenis,
+      kategori: query.kategori,
       q: query.q,
       status: query.status,
       cursor: query.cursor,

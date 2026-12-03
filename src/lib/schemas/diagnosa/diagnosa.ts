@@ -9,6 +9,10 @@ export type DiagnosaTipe = z.infer<typeof DiagnosaTipe>;
 export const DiagnosaStatus = z.enum(["Pasti", "Dicurigai", "Diferensial"]);
 export type DiagnosaStatus = z.infer<typeof DiagnosaStatus>;
 
+/** Katalog asal kode: WHO (SatuSehat) atau IM Kemenkes (dasar koding iDRG). Absen = WHO. */
+export const KodeSistem = z.enum(["WHO", "IM"]);
+export type KodeSistem = z.infer<typeof KodeSistem>;
+
 const optStr = z
   .string()
   .trim()
@@ -24,6 +28,7 @@ export const DiagnosaItemInput = z.object({
   analisa: optStr,
   kategori: optStr,
   inaCbg: optStr,
+  sistem: KodeSistem.optional(),
 });
 export type DiagnosaItemInput = z.infer<typeof DiagnosaItemInput>;
 
@@ -41,6 +46,7 @@ export const ProsedurItemInput = z.object({
   nama: z.string().trim().min(1, "Nama prosedur wajib").max(500),
   kategori: z.string().trim().min(1, "Kategori wajib").max(120),
   catatan: optStr,
+  sistem: KodeSistem.optional(),
 });
 export type ProsedurItemInput = z.infer<typeof ProsedurItemInput>;
 
@@ -60,6 +66,7 @@ export interface DiagnosaItemDTO {
   analisa?: string;
   kategori?: string;
   inaCbg?: string;
+  sistem: KodeSistem;
   pemeriksa: string;
   createdAt: string; // ISO
 }
@@ -70,6 +77,7 @@ export interface ProsedurItemDTO {
   nama: string;
   kategori: string;
   catatan?: string;
+  sistem: KodeSistem;
   pemeriksa: string;
   createdAt: string; // ISO
 }
@@ -87,6 +95,7 @@ export interface DiagnosaDTO {
 export interface DiagnosaSebelumnyaItemDTO {
   kodeIcd10: string;
   namaDiagnosis: string;
+  sistem?: KodeSistem; // absen = WHO
   tipe: DiagnosaTipe;
   status: DiagnosaStatus;
   pemeriksa: string;

@@ -15,7 +15,10 @@ import IcdDetail from "./IcdDetail";
 import IcdEmptyState from "./IcdEmptyState";
 import ImportExcelModal from "./import/ImportExcelModal";
 import DiscardDialog from "./DiscardDialog";
-import { JENIS_CFG } from "./icdShared";
+import {
+  JENIS_CFG, jenisDariSaringan, jenisTerlihat,
+  type IcdKategori, type IcdSumber,
+} from "./icdShared";
 import { listIcd, createIcd, updateIcd, deleteIcd, importIcd } from "@/lib/api/master/icd";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
@@ -51,7 +54,10 @@ const IMPORT_BATCH = 2000; // baris per request import (file besar dikirim per-b
 export default function IcdPage() {
   const loaded = useSkeletonDelay();
 
-  const [activeJenis, setActiveJenis]     = useState<IcdJenis>("ICD-10");
+  // Saringan: kategori × sumber. "Semua" = WHO + IM berdampingan (kode sama tampil dua baris).
+  const [kategori, setKategori]           = useState<IcdKategori>("Diagnosis");
+  const [sumber, setSumber]               = useState<IcdSumber>("Semua");
+  const jenisBaru = jenisDariSaringan(kategori, sumber); // entri baru / import
   const [query, setQuery]                 = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filterStatus, setFilterStatus]   = useState<FilterStatus>("Semua");
@@ -67,7 +73,7 @@ export default function IcdPage() {
 
   const crud = useMasterCrud<IcdItem>({
     initial: [],
-    emptyFactory: () => emptyIcdItem(activeJenis),
+    emptyFactory: () => emptyIcdItem(jenisBaru),
     confirmDirty: () => true, // matikan window.confirm bawaan → konfirmasi via DiscardDialog
   });
 
@@ -83,14 +89,17 @@ export default function IcdPage() {
     return () => clearTimeout(t);
   }, [query]);
 
-  // Muat halaman pertama saat jenis/status/pencarian berubah (atau refresh manual).
+  // Sumber Semua → filter kategori (WHO + IM); selain itu satu jenis.
+  const saringJenis = sumber === "Semua" ? { kategori } : { jenis: jenisBaru };
+
+  // Muat halaman pertama saat saringan/status/pencarian berubah (atau refresh manual).
   useEffect(() => {
     const ac = new AbortController();
     setLoadingList(true);
     (async () => {
       try {
         const page = await listIcd(
-          { jenis: activeJenis, q: debouncedQuery || undefined, status: filterStatus, limit: PAGE_SIZE },
+          { ...saringJenis, q: debouncedQuery || undefined, status: filterStatus, limit: PAGE_SIZE },
           ac.signal,
         );
         if (ac.signal.aborted) return;
@@ -106,14 +115,14 @@ export default function IcdPage() {
     })();
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeJenis, filterStatus, debouncedQuery, refreshTick]);
+  }, [kategori, sumber, filterStatus, debouncedQuery, refreshTick]);
 
   async function handleLoadMore() {
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
     try {
       const page = await listIcd(
-        { jenis: activeJenis, q: debouncedQuery || undefined, status: filterStatus, cursor, limit: PAGE_SIZE },
+        { ...saringJenis, q: debouncedQuery || undefined, status: filterStatus, cursor, limit: PAGE_SIZE },
       );
       crud.setItems((prev) => [...prev, ...(page.items as IcdItem[])]);
       setCursor(page.cursor);
@@ -125,9 +134,14 @@ export default function IcdPage() {
     }
   }
 
-  function handleJenisChange(j: IcdJenis) {
-    setActiveJenis(j);
-    crud.reset(); // selection lama tak relevan utk jenis baru
+  function handleKategoriChange(k: IcdKategori) {
+    setKategori(k);
+    crud.reset(); // selection lama tak relevan utk kategori baru
+  }
+
+  function handleSumberChange(s: IcdSumber) {
+    setSumber(s);
+    crud.reset();
   }
 
   async function handleSave() {
@@ -219,7 +233,7 @@ export default function IcdPage() {
         "Import ICD selesai",
         `${angka(inserted)} kode baru${rincian} · ${angka(skipped)} dilewati · ${angka(rows.length)} baris diproses`,
       );
-      if (perJenis.has(activeJenis)) setRefreshTick((t) => t + 1); // tampilkan data baru
+      if (jenisTerlihat(kategori, sumber).some((j) => perJenis.has(j))) setRefreshTick((t) => t + 1); // tampilkan data baru
       window.setTimeout(() => setImportNotice(null), 8000);
     } catch (e) {
       setImportNotice(null);
@@ -258,8 +272,10 @@ export default function IcdPage() {
             selectedId={crud.selectedId}
             onSelect={(id) => guardDirty(() => crud.handleSelect(id))}
             onAddNew={() => guardDirty(() => crud.handleAddNew())}
-            activeJenis={activeJenis}
-            onJenisChange={handleJenisChange}
+            kategori={kategori}
+            sumber={sumber}
+            onKategoriChange={(k) => guardDirty(() => handleKategoriChange(k))}
+            onSumberChange={(s) => guardDirty(() => handleSumberChange(s))}
             query={query}
             onQueryChange={setQuery}
             filterStatus={filterStatus}
@@ -285,7 +301,7 @@ export default function IcdPage() {
               onDelete={!crud.isNew ? handleDelete : undefined}
             />
           ) : (
-            <IcdEmptyState totalItem={crud.items.length} onAddNew={() => guardDirty(() => crud.handleAddNew())} jenis={activeJenis} />
+            <IcdEmptyState totalItem={crud.items.length} onAddNew={() => guardDirty(() => crud.handleAddNew())} jenis={jenisBaru} />
           )
         }
       />
@@ -294,7 +310,7 @@ export default function IcdPage() {
         onClose={() => setImportOpen(false)}
         onCommit={handleImportCommit}
         existingItems={[]}
-        defaultJenis={activeJenis}
+        defaultJenis={jenisBaru}
       />
       <DiscardDialog
         open={!!pendingNav}

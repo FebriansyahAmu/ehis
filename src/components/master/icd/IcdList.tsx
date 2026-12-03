@@ -5,9 +5,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { FileSpreadsheet, CheckCircle2, X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MasterListPanel } from "@/components/master/shared";
-import { type IcdItem, type IcdJenis, getIcdStatusCfg, isIcdIm } from "@/lib/master/icdMock";
-import { JENIS_CFG } from "./icdShared";
-import PilihJenisIcd from "./PilihJenisIcd";
+import { type IcdItem, getIcdStatusCfg, isIcdIm } from "@/lib/master/icdMock";
+import { JENIS_CFG, jenisDariSaringan, type IcdKategori, type IcdSumber } from "./icdShared";
+import SaringIcd from "./SaringIcd";
 import AtributImBadges from "./AtributImBadges";
 
 export type FilterStatus = "Semua" | "Aktif" | "Non_Aktif";
@@ -17,8 +17,11 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onAddNew: () => void;
-  activeJenis: IcdJenis;
-  onJenisChange: (j: IcdJenis) => void;
+  // Saringan: kategori (diagnosis/prosedur) × sumber (Semua = WHO + IM berdampingan)
+  kategori: IcdKategori;
+  sumber: IcdSumber;
+  onKategoriChange: (k: IcdKategori) => void;
+  onSumberChange: (s: IcdSumber) => void;
   // Filter server-side (di-drive parent)
   query: string;
   onQueryChange: (q: string) => void;
@@ -37,34 +40,38 @@ interface Props {
 
 export default function IcdList({
   items, selectedId, onSelect, onAddNew,
-  activeJenis, onJenisChange,
+  kategori, sumber, onKategoriChange, onSumberChange,
   query, onQueryChange, filterStatus, onFilterStatusChange,
   loading, hasMore, loadingMore, onLoadMore,
   onImport, importNotice, onDismissNotice,
 }: Props) {
   const hasActiveFilter = filterStatus !== "Semua";
-  const activeCfg = JENIS_CFG[activeJenis];
-  const idJenis = useId();
+  const cfgTambah = JENIS_CFG[jenisDariSaringan(kategori, sumber)];
+  const labelCari = `${kategori === "Diagnosis" ? "ICD-10" : "ICD-9-CM"}${sumber === "Semua" ? " WHO & IM" : ` ${sumber}`}`;
+  const idKategori = useId();
+  const idSumber = useId();
 
   return (
     <MasterListPanel
       accent="sky"
       query={query}
       onQueryChange={onQueryChange}
-      searchPlaceholder={`Cari ${activeCfg.short} — kode${isIcdIm(activeJenis) ? ", CODE2" : ""} atau display...`}
+      searchPlaceholder={`Cari ${labelCari} — kode${sumber !== "WHO" ? ", CODE2" : ""} atau display...`}
       visibleCount={items.length}
       totalCount={items.length}
       hasActiveFilter={hasActiveFilter}
       onAddNew={onAddNew}
-      addLabel={`Tambah ${activeCfg.short}`}
+      addLabel={`Tambah ${cfgTambah.short}`}
       isEmpty={!loading && items.length === 0}
       emptyTitle={query ? "Tidak ada hasil" : "Katalog kosong"}
       emptyDesc={
         query
-          ? "Coba kata kunci atau jenis lain"
-          : isIcdIm(activeJenis)
+          ? "Coba kata kunci, kategori, atau sumber lain"
+          : sumber === "IM"
             ? "Import berkas ICD IM Kemenkes untuk mengisi katalog"
-            : "Import dataset SatuSehat untuk mengisi katalog"
+            : sumber === "WHO"
+              ? "Import dataset SatuSehat untuk mengisi katalog"
+              : "Import dataset SatuSehat (WHO) atau berkas ICD IM Kemenkes"
       }
       secondaryAction={
         <>
@@ -111,11 +118,14 @@ export default function IcdList({
       }
       filterSlot={
         <>
-          {/* Jenis switcher — 2×2: kolom diagnosis | prosedur, baris WHO lalu IM */}
-          <div>
-            <p id={idJenis} className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Jenis</p>
-            <PilihJenisIcd idLabel={idJenis} value={activeJenis} onChange={onJenisChange} varian="ringkas" />
-          </div>
+          <SaringIcd
+            kategori={kategori}
+            sumber={sumber}
+            onKategoriChange={onKategoriChange}
+            onSumberChange={onSumberChange}
+            idKategori={idKategori}
+            idSumber={idSumber}
+          />
 
           {/* Status filter */}
           <div>
@@ -222,6 +232,14 @@ function IcdRow({
           )}>
             {item.kode}
           </div>
+          {isIcdIm(item.jenis) && (
+            <span
+              title={`${cfg.label} — Kemenkes`}
+              className={cn("mt-0.5 shrink-0 rounded px-1 py-px text-[9px] leading-none font-bold ring-1 ring-inset", cfg.bg, cfg.text, cfg.ring)}
+            >
+              IM
+            </span>
+          )}
 
           <div className="min-w-0 flex-1">
             <p className={cn(

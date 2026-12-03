@@ -24,6 +24,7 @@ import type {
   DiagnosaStatus,
   DiagnosaSebelumnyaDTO,
   DiagnosaSebelumnyaEpisodeDTO,
+  KodeSistem,
 } from "@/lib/schemas/diagnosa/diagnosa";
 import type { DiagnosaEntity, ProsedurEntity } from "@/lib/dal/diagnosa/diagnosaDal";
 
@@ -41,6 +42,11 @@ function jakartaDate(d: Date): string {
   }).format(d); // en-CA → YYYY-MM-DD
 }
 
+/** Kolom kode_sistem → vocab DTO (NULL/lainnya = WHO). */
+const sistemDto = (v: string | null): KodeSistem => (v === "IM" ? "IM" : "WHO");
+/** Vocab input → kolom (WHO disimpan NULL, selaras baris lama). */
+const sistemDb = (v: KodeSistem | undefined): string | null => (v === "IM" ? "IM" : null);
+
 function toItemDTO(d: DiagnosaEntity): DiagnosaItemDTO {
   return {
     id: d.id,
@@ -52,6 +58,7 @@ function toItemDTO(d: DiagnosaEntity): DiagnosaItemDTO {
     analisa: d.analisa ?? undefined,
     kategori: d.kategori ?? undefined,
     inaCbg: d.inaCbg ?? undefined,
+    sistem: sistemDto(d.kodeSistem),
     pemeriksa: d.pemeriksa,
     createdAt: d.createdAt.toISOString(),
   };
@@ -64,6 +71,7 @@ function toProsedurDTO(p: ProsedurEntity): ProsedurItemDTO {
     nama: p.nama,
     kategori: p.kategori,
     catatan: p.catatan ?? undefined,
+    sistem: sistemDto(p.kodeSistem),
     pemeriksa: p.pemeriksa,
     createdAt: p.createdAt.toISOString(),
   };
@@ -144,6 +152,7 @@ export function makeDiagnosaService(deps: { dal?: Dal } = {}) {
         diagnosa: sorted.map((d) => ({
           kodeIcd10: d.kodeIcd10,
           namaDiagnosis: d.namaDiagnosis,
+          sistem: sistemDto(d.kodeSistem),
           tipe: d.tipe as DiagnosaTipe,
           status: d.status as DiagnosaStatus,
           pemeriksa: d.pemeriksa,
@@ -181,6 +190,7 @@ export function makeDiagnosaService(deps: { dal?: Dal } = {}) {
           analisa: input.analisa ?? null,
           kategori: input.kategori ?? null,
           inaCbg: input.inaCbg ?? null,
+          kodeSistem: sistemDb(input.sistem),
           pemeriksa,
           authorUserId: actor.userId,
           authorPegawaiId: actor.pegawaiId,
@@ -240,6 +250,7 @@ export function makeDiagnosaService(deps: { dal?: Dal } = {}) {
       nama: input.nama,
       kategori: input.kategori,
       catatan: input.catatan ?? null,
+      kodeSistem: sistemDb(input.sistem),
       pemeriksa,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
