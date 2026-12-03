@@ -351,6 +351,7 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
   const paidMap = new Map(paidAgg.map((p) => [p.kid, Number(p.dibayar)]));
   const lifeMap = new Map(lifecycles.map((l) => [l.kunjunganId, l.status]));
   const reduksiMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi)]));
+  const voidMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi_void)]));
   const kamarMap = buildKamarMap(kamarRows.items);
   const adminMap = buildAdminMap(adminRows.items);
   const paketMap = new Map(paketRows.map((p) => [p.id, p]));
@@ -366,6 +367,8 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
     const reduksi = reduksiMap.get(k.id) ?? 0;             // Σ penyesuaian per-baris (diskon/void)
     const total = Math.max(0, t.subtotal + akom + admin + paket - reduksi); // net proyeksi + akomodasi + admin + paket
+    // Tarif RS bruto (E-Klaim C-D03): sebelum diskon pasien, tetapi baris yang di-void tidak ikut.
+    const bruto = Math.max(0, t.subtotal + akom + admin + paket - (voidMap.get(k.id) ?? 0));
     const dibayar = paidMap.get(k.id) ?? 0;
     const sisa = Math.max(0, total - dibayar);
     return {
@@ -385,6 +388,7 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
       penjaminTipe: k.penjaminTipe,
       kelas: k.kelas ?? null,
       total,
+      bruto,
       itemCount: t.n,
       dibayar,
       sisa,
@@ -412,4 +416,11 @@ async function listByPatient(patientId: string): Promise<BillingKunjunganRowDTO[
   return projectHeaders(headers);
 }
 
-export const billingProjectionService = { projectByKunjungan, listKunjunganBilling, listByPatient };
+/** Ringkasan tagihan sekumpulan kunjungan (episode klaim E-Klaim) — urutan bebas, tanpa batas. */
+async function listByKunjunganIds(ids: string[]): Promise<BillingKunjunganRowDTO[]> {
+  if (ids.length === 0) return [];
+  const headers = await billingReadDal.findKunjunganHeaders(ids);
+  return projectHeaders(headers);
+}
+
+export const billingProjectionService = { projectByKunjungan, listKunjunganBilling, listByPatient, listByKunjunganIds };

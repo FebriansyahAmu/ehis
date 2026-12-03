@@ -1,0 +1,266 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  eklaim — Klaim JKN lewat E-Klaim 5.10.x (docs/EKLAIM-WS-CONTRACTS.md §6)     ║
+// ║                                                                              ║
+// ║  1 klaim = 1 SEP. Episode IGD → rawat inap = 2 kunjungan, 1 klaim (C-D08).    ║
+// ║  Soft-ref lintas schema (kunjungan/pasien/pegawai) tanpa FK — validasi di     ║
+// ║  Service (pola billing/inventory). E-Klaim = sumber kebenaran hasil grouping, ║
+// ║  status final & status kirim (EKL-R11); tabel ini mencatat salinan + jejak.   ║
+// ║  Dua dimensi status TIDAK dicampur (C-SM): `tahap` (pipeline E-Klaim) vs       ║
+// ║  `statusBpjs` (hasil verifikasi dari luar).                                   ║
+// ║                                                                              ║
+// ║  Indeks unik PARSIAL (hanya baris hidup) ditulis di SQL migrasi, bukan di     ║
+// ║  Prisma: klaim.no_sep & klaim_kunjungan.kunjungan_id WHERE deleted_at IS NULL ║
+// ║  → klaim yang dihapus (delete_claim) bisa dibuat ulang untuk SEP yang sama.   ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// C-S01 — header klaim.
+model Klaim {
+  id               String @id @default(uuid(7)) @db.Uuid
+  noSep            String @map("no_sep")
+  kunjunganUtamaId String @map("kunjungan_utama_id") @db.Uuid // soft-ref encounter.Kunjungan (RI bila IGD lanjut dirawat)
+  patientId        String @map("patient_id") @db.Uuid         // soft-ref pendaftaran.Pasien
+
+  payorId    String @default("3") @map("payor_id")   // JKN
+  payorCd    String @default("JKN") @map("payor_cd")
+  jenisRawat String @map("jenis_rawat")              // RI | RJ
+  kelasHak   String @map("kelas_hak")                // "1" | "2" | "3"
+
+  // Pipeline E-Klaim (C-SM): Draft → IdrgGrouped → IdrgFinal → InacbgKoding → InacbgGrouped →
+  // InacbgFinal → Final → Terkirim. Divalidasi Zod/Service (TEXT pass-through).
+  tahap      String  @default("Draft")
+  statusBpjs String? @map("status_bpjs") // BelumDiverifikasi | Layak | Pending | TidakLayak | Dispute | Dibayar
+
+  // Identitas di E-Klaim (respons new_claim).
+  eklaimPatientId     String? @map("eklaim_patient_id")
+  eklaimAdmissionId   String? @map("eklaim_admission_id")
+  hospitalAdmissionId String? @map("hospital_admission_id")
+
+  idrgFinalAt   DateTime? @map("idrg_final_at") @db.Timestamptz(3)
+  inacbgFinalAt DateTime? @map("inacbg_final_at") @db.Timestamptz(3)
+  finalAt       DateTime? @map("final_at") @db.Timestamptz(3)
+  finalBy       String?   @map("final_by")
+
+  // Pengiriman (send_claim_individual / send_claim): belum | antre | terkirim | gagal.
+  kirimStatus      String    @default("belum") @map("kirim_status")
+  kirimKeterangan  String?   @map("kirim_keterangan")
+  terkirimKemkesAt DateTime? @map("terkirim_kemkes_at") @db.Timestamptz(3)
+  terkirimBpjsAt   DateTime? @map("terkirim_bpjs_at") @db.Timestamptz(3)
+
+  // Data klaim terakhir yang dikirim (set_claim_data) — dasar deteksi basi (EKL-FR-B8).
+  dataHash      String?   @map("data_hash")
+  dataDikirimAt DateTime? @map("data_dikirim_at") @db.Timestamptz(3)
+  basi          Boolean   @default(false)
+  basiAlasan    String?   @map("basi_alasan")
+
+  // Galat E-Klaim terakhir (GalatEklaimDTO: kode, pesan, kelas, method, at) — tanpa PII.
+  galat Json?
+
+  koderNama    String?   @map("koder_nama")             // nama tampilan koder terakhir (bukan NIK)
+  koderUserId  String?   @map("koder_user_id") @db.Uuid
+  lastPulledAt DateTime? @map("last_pulled_at") @db.Timestamptz(3)
+
+  createdBy    String? @map("created_by")
+  authorUserId String? @map("author_user_id") @db.Uuid
+  version      Int     @default(0)
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  alasanHapus String?   @map("alasan_hapus")
+  dihapusOleh String?   @map("dihapus_oleh")
+
+  kunjungan     KlaimKunjungan[]
+  koding        Koding[]
+  groupingRuns  GroupingRun[]
+  snapshots     DataSnapshot[]
+  statusRiwayat StatusBpjsRiwayat[]
+
+  @@index([noSep])
+  @@index([tahap, updatedAt])
+  @@index([patientId])
+  @@index([kunjunganUtamaId])
+  @@map("klaim")
+  @@schema("eklaim")
+}
+
+// C-S02 — anggota episode (IGD pra-admisi + RI utama). 1 kunjungan hanya di 1 klaim hidup.
+model KlaimKunjungan {
+  id          String @id @default(uuid(7)) @db.Uuid
+  klaimId     String @map("klaim_id") @db.Uuid
+  klaim       Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+  kunjunganId String @map("kunjungan_id") @db.Uuid // soft-ref encounter.Kunjungan
+  peran       String // utama | pra_admisi
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([klaimId])
+  @@index([kunjunganId])
+  @@map("klaim_kunjungan")
+  @@schema("eklaim")
+}
+
+// C-S03 — koding klaim (iDRG / INA-CBG). Diagnosa klinis RME TIDAK diubah koder (C-D07).
+// Kode sama boleh berulang (setting operasi berbeda — notasi `#`, C-T5).
+model Koding {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  sistem         String  // idrg | inacbg
+  jenis          String  // dx | px
+  urutan         Int     // diagnosa urutan 1 = diagnosa utama
+  kode           String
+  deskripsi      String  // snapshot dari referensi E-Klaim
+  jumlah         Int     @default(1) // notasi `+N` (prosedur)
+  grupSetting    Int?    @map("grup_setting")
+  sumberTabel    String? @map("sumber_tabel") // diagnosa | diagnosa_prosedur | tindakan_medis
+  sumberId       String? @map("sumber_id") @db.Uuid
+  sumberKlinis   String? @map("sumber_klinis") // kode klinis asal (ICD WHO)
+  imTidakBerlaku Boolean @default(false) @map("im_tidak_berlaku") // E2101 sesudah import
+
+  authorNama      String? @map("author_nama")
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([klaimId, sistem, jenis, deletedAt])
+  @@map("koding")
+  @@schema("eklaim")
+}
+
+// C-S04 — satu kali grouping (append-only). Sumber angka analitik iDRG vs INA-CBG.
+model GroupingRun {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  sistem        String  // idrg | inacbg
+  stage         Int     // 1 | 2
+  pilihan       String[] @default([])       // top-up (iDRG) / special CMG (INA-CBG) dipilih di stage 2
+  kodeHasil     String  @map("kode_hasil")  // DRG / CBG
+  deskripsi     String
+  mdc           String?
+  costWeight    Decimal? @map("cost_weight") @db.Decimal(10, 4)
+  tarif         Int                          // Rp bulat
+  valid         Boolean                      // false = 36… (iDRG) / X… (INA-CBG)
+  opsi          Json    @default("[]")       // OpsiGroupingDTO[] dari stage 1
+  statusCd      String? @map("status_cd")
+  respons       Json?                        // respons grouper tanpa PII
+  logicVersion  String? @map("logic_version")
+  scriptVersion String? @map("script_version")
+
+  olehNama   String?  @map("oleh_nama")
+  olehUserId String?  @map("oleh_user_id") @db.Uuid
+  at         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([klaimId, sistem, at])
+  @@map("grouping_run")
+  @@schema("eklaim")
+}
+
+// C-S05 — bukti data yang dikirim (set_claim_data), TANPA identitas (nomor kartu/NIK/nama).
+model DataSnapshot {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  payload     Json      // C-D02 tanpa identitas
+  tarifRs     Json      @map("tarif_rs") // 18 kategori
+  invoiceRefs Json      @map("invoice_refs") // [{ kunjunganId, invoiceId, lifecycle, version }]
+  hash        String
+  dikirimAt   DateTime  @map("dikirim_at") @db.Timestamptz(3)
+  olehNama    String?   @map("oleh_nama")
+  olehUserId  String?   @map("oleh_user_id") @db.Uuid
+
+  @@index([klaimId, dikirimAt])
+  @@map("data_snapshot")
+  @@schema("eklaim")
+}
+
+// C-S06 — riwayat status verifikasi BPJS (append-only).
+model StatusBpjsRiwayat {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  status     String
+  keterangan String?
+  sumber     String   // ws | manual
+  tanggal    DateTime @db.Timestamptz(3)
+  olehNama   String?  @map("oleh_nama")
+  olehUserId String?  @map("oleh_user_id") @db.Uuid
+
+  @@index([klaimId, tanggal])
+  @@map("status_bpjs")
+  @@schema("eklaim")
+}
+
+// C-S07 — 1 baris per panggilan E-Klaim (EKL-R9). TANPA isi payload; No. SEP & request di-hash.
+model EklaimAuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  klaimId    String?  @map("klaim_id") @db.Uuid // soft-ref (null = panggilan non-klaim: uji koneksi, referensi)
+  method     String
+  noSepHash  String?  @map("no_sep_hash")
+  requestHash String? @map("request_hash")
+  sukses     Boolean
+  kode       String?  // metadata.code respons
+  errorNo    String?  @map("error_no")
+  galatKelas String?  @map("galat_kelas")
+  durasiMs   Int      @map("durasi_ms")
+  percobaan  Int      @default(1)
+  actor      String
+  actorRole  String   @map("actor_role")
+  actorNama  String?  @map("actor_nama")
+  mode       String
+  at         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([klaimId, at])
+  @@index([method, at])
+  @@map("audit_log")
+  @@schema("eklaim")
+}
+
+// C-S08 — konfigurasi singleton (id = "eklaim"). Kunci 64-hex DIENKRIPSI pii.ts; tidak pernah dibaca
+// balik ke browser (tulis-saja). Mode tetap dari env EKLAIM_MODE (batas atas per deployment).
+model EklaimKonfigurasi {
+  id             String    @id @default("eklaim")
+  baseUrl        String?   @map("base_url")
+  kunciEnc       String?   @map("kunci_enc")
+  kunciDiubahAt  DateTime? @map("kunci_diubah_at") @db.Timestamptz(3)
+  kodeTarif      String?   @map("kode_tarif")
+  bulanWajibRme  String?   @map("bulan_wajib_rme") // "YYYY-MM"
+  // Hasil uji koneksi terakhir (C-A21).
+  statusKoneksi  String?   @map("status_koneksi")  // tersambung | terputus
+  diperiksaAt    DateTime? @map("diperiksa_at") @db.Timestamptz(3)
+  versiEklaim    String?   @map("versi_eklaim")
+  galatKoneksi   String?   @map("galat_koneksi")
+
+  diubahOleh String?  @map("diubah_oleh")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("konfigurasi")
+  @@schema("eklaim")
+}
+
+// C-D03 — peta sumber tagihan → 18 kunci `tarif_rs`. Data (bukan konstanta kode) agar casemix bisa
+// menyesuaikan tanpa rilis. `jenis` = dimensi sumber; `nilai` = nilai sumber; `kunci` = kunci E-Klaim.
+//   kategori_billing : kategori baris invoice (Lab, Rad, Administrasi, Jasa Dokter, …)
+//   kategori_tindakan: kategori master tindakan (Bedah_Minor, Konsultasi, …)
+//   kelas_akomodasi  : kelas kamar (ICU/HCU → rawat_intensif, lainnya → kamar via "*")
+//   sumber_obat      : resep | bmhp | bmhp_implan
+model TarifRsPeta {
+  id      String  @id @default(uuid(7)) @db.Uuid
+  jenis   String
+  nilai   String
+  kunci   String
+  catatan String?
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([jenis, nilai])
+  @@map("tarif_rs_peta")
+  @@schema("eklaim")
+}

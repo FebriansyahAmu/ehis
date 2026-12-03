@@ -1,0 +1,346 @@
+import "server-only";
+
+/**
+ * Episode klaim (C-D08): 1 klaim = 1 SEP. RJ / IGD pulang = 1 kunjungan; IGD lanjut rawat inap =
+ * kunjungan IGD asal (lewat SPRI dikonsumsi) + kunjungan RI — SEP IGD (bila sempat terbit) tidak diklaim
+ * terpisah. Modul ini menyusun episode dari SEP terbit, memuat konteks sumber secara batch, dan
+ * menurunkan bagian DTO bersama (pasien, anggota episode, kesiapan, klinis).
+ */
+
+import { decryptPii } from "@/lib/crypto/pii";
+import { getSatuSehatConfig } from "@/lib/fhir/server/config";
+import { namaTampilPegawai } from "@/lib/services/actorName";
+import { billingProjectionService } from "@/lib/services/billing/billingProjectionService";
+import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
+import type { KunjunganSumber, SepSumber } from "@/lib/dal/eklaim/sumberDal";
+import type { BillingKunjunganRowDTO } from "@/lib/schemas/billing/projection";
+import type {
+  DiagnosaKlinisDTO,
+  EpisodeKunjunganDTO,
+  JenisRawat,
+  KandidatDTO,
+  KelasHak,
+  KlinisKlaimDTO,
+  PasienRingkasDTO,
+  ProsedurKlinisDTO,
+  UnitKunjungan,
+} from "@/lib/schemas/eklaim/klaim";
+import { hitungKesiapan, tenggatDari, umurTahun, type FaktaKesiapan } from "./kesiapan";
+
+export interface AnggotaEpisode {
+  k: KunjunganSumber;
+  peran: "utama" | "pra_admisi";
+}
+
+export interface Episode {
+  sep: SepSumber;
+  utama: KunjunganSumber;
+  /** Urut waktu: pra-admisi (IGD) dulu, lalu utama. */
+  anggota: AnggotaEpisode[];
+}
+
+const SELESAI = new Set(["Completed", "Closed", "Billed", "Claimed"]);
+const TB = /^A1[5-9]/;
+
+export const idsAnggota = (ep: Episode) => ep.anggota.map((a) => a.k.id);
+
+/** SEP terbit → episode. SEP IGD yang lanjut dirawat (SPRI dikonsumsi) dilebur ke episode RI-nya. */
+export async function susunEpisode(seps: SepSumber[]): Promise<Episode[]> {
+  if (seps.length === 0) return [];
+  const riIds = new Set(seps.filter((s) => s.kunjungan.unit === "RawatInap").map((s) => s.kunjunganId));
+  const igdIds = new Set(seps.filter((s) => s.kunjungan.unit === "IGD").map((s) => s.kunjunganId));
+  const spri = await sumberDal.listSpriDikonsumsi({ riKunjunganIds: [...riIds], asalKunjunganIds: [...igdIds] });
+
+  const igdLanjut = new Set(spri.filter((s) => igdIds.has(s.kunjunganId)).map((s) => s.kunjunganId));
+  const asalPerRi = new Map<string, string>();
+  for (const s of spri) if (s.riKunjunganId && riIds.has(s.riKunjunganId)) asalPerRi.set(s.riKunjunganId, s.kunjunganId);
+  const asal = await sumberDal.findKunjunganByIds([...new Set(asalPerRi.values())]);
+  const asalMap = new Map(asal.map((k) => [k.id, k]));
+
+  const hasil: Episode[] = [];
+  for (const sep of seps) {
+    const k = sep.kunjungan;
+    if (k.unit === "IGD" && igdLanjut.has(k.id)) continue;
+    const anggota: AnggotaEpisode[] = [];
+    const a = k.unit === "RawatInap" ? asalMap.get(asalPerRi.get(k.id) ?? "") : undefined;
+    if (a && a.unit === "IGD" && a.status !== "Cancelled") anggota.push({ k: a, peran: "pra_admisi" });
+    anggota.push({ k, peran: "utama" });
+    hasil.push({ sep, utama: k, anggota });
+  }
+  return hasil;
+}
+
+/** Episode yang memuat kunjungan `kunjunganId` (utama atau pra-admisi), atau null. */
+export async function episodeDariKunjungan(kunjunganId: string): Promise<Episode | null> {
+  const langsung = await sumberDal.findSepByKunjunganIds([kunjunganId]);
+  let seps = langsung;
+  if (seps.length === 0 || seps[0].kunjungan.unit === "IGD") {
+    // Kunjungan IGD lanjut RI → klaim memakai SEP kunjungan RI.
+    const spri = await sumberDal.listSpriDikonsumsi({ asalKunjunganIds: [kunjunganId] });
+    const riId = spri[0]?.riKunjunganId;
+    if (riId) {
+      const sepRi = await sumberDal.findSepByKunjunganIds([riId]);
+      if (sepRi.length) seps = sepRi;
+    }
+  }
+  const eps = await susunEpisode(seps);
+  return eps.find((e) => idsAnggota(e).includes(kunjunganId)) ?? null;
+}
+
+/**
+ * Episode klaim yang SUDAH dibuat — dari anggota tercatat (`eklaim.klaim_kunjungan`), bukan disusun ulang,
+ * agar klaim tetap utuh walau SPRI/SEP berubah sesudahnya. Klaim tanpa SEP/kunjungan → tidak ada di peta.
+ */
+export async function episodeDariKlaim(
+  klaim: { id: string; kunjunganUtamaId: string; kunjungan: { kunjunganId: string; peran: string }[] }[],
+): Promise<Map<string, Episode>> {
+  const kids = [...new Set(klaim.flatMap((k) => [k.kunjunganUtamaId, ...k.kunjungan.map((a) => a.kunjunganId)]))];
+  const [kunjungan, seps] = await Promise.all([
+    sumberDal.findKunjunganByIds(kids),
+    sumberDal.findSepKlaimByKunjunganIds(klaim.map((k) => k.kunjunganUtamaId)),
+  ]);
+  const kMap = new Map(kunjungan.map((k) => [k.id, k]));
+  const sepMap = new Map(seps.map((s) => [s.kunjunganId, s]));
+  const hasil = new Map<string, Episode>();
+  for (const k of klaim) {
+    const sep = sepMap.get(k.kunjunganUtamaId);
+    const utama = kMap.get(k.kunjunganUtamaId);
+    if (!sep || !utama) continue;
+    const anggota: AnggotaEpisode[] = k.kunjungan
+      .map((a) => ({ k: kMap.get(a.kunjunganId), peran: (a.peran === "pra_admisi" ? "pra_admisi" : "utama") as AnggotaEpisode["peran"] }))
+      .filter((a): a is AnggotaEpisode => !!a.k)
+      .sort((a, b) => a.k.waktuKunjungan.getTime() - b.k.waktuKunjungan.getTime());
+    hasil.set(k.id, { sep, utama, anggota: anggota.length ? anggota : [{ k: utama, peran: "utama" }] });
+  }
+  return hasil;
+}
+
+// ── Konteks sumber (batch) ──────────────────────────────────
+
+export interface KonteksEpisode {
+  disposisi: Map<string, { jenis: string; waktuKeluar: Date }>;
+  diagnosa: Awaited<ReturnType<typeof sumberDal.listDiagnosa>>;
+  prosedur: Awaited<ReturnType<typeof sumberDal.listProsedur>>;
+  resumeTte: Set<string>;
+  encounter: Map<string, { ihsId: string; lastSyncAt: Date }>;
+  pegawaiNama: Map<string, string>;
+  ruanganNama: Map<string, string>;
+  billing: Map<string, BillingKunjunganRowDTO>;
+}
+
+function envFhir(): string {
+  try {
+    return getSatuSehatConfig().mode;
+  } catch {
+    return "mock";
+  }
+}
+
+export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> {
+  const ids = [...new Set(episodes.flatMap(idsAnggota))];
+  const dpjpIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.dpjpId)).filter((x): x is string => !!x))];
+  const lokIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.ruanganId)).filter((x): x is string => !!x))];
+  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing] = await Promise.all([
+    sumberDal.listDisposisi(ids),
+    sumberDal.listDiagnosa(ids),
+    sumberDal.listProsedur(ids),
+    sumberDal.listResumeTte(ids),
+    sumberDal.listEncounterMap(envFhir(), ids),
+    sumberDal.listPegawaiNama(dpjpIds),
+    sumberDal.listLocationNama(lokIds),
+    billingProjectionService.listByKunjunganIds(ids),
+  ]);
+  const disposisi = new Map<string, { jenis: string; waktuKeluar: Date }>();
+  for (const d of disp) if (!disposisi.has(d.kunjunganId)) disposisi.set(d.kunjunganId, { jenis: d.jenis, waktuKeluar: d.waktuKeluar });
+  return {
+    disposisi,
+    diagnosa,
+    prosedur,
+    resumeTte: new Set(resume.map((r) => r.kunjunganId)),
+    encounter: new Map(enc.map((e) => [e.localId, { ihsId: e.ihsId, lastSyncAt: e.lastSyncAt }])),
+    pegawaiNama: new Map(pegawai.map((p) => [p.id, namaTampilPegawai(p)])),
+    ruanganNama: new Map(lokasi.map((l) => [l.id, l.nama])),
+    billing: new Map(billing.map((b) => [b.kunjunganId, b])),
+  };
+}
+
+// ── Turunan episode ─────────────────────────────────────────
+
+export const jenisRawatDari = (ep: Episode): JenisRawat => (ep.utama.unit === "RawatInap" ? "RI" : "RJ");
+
+const KELAS_KUNJUNGAN: Record<string, KelasHak> = { Kelas_1: "1", Kelas_2: "2", Kelas_3: "3" };
+
+/** RI: hak kelas peserta (SEP → penjamin → kunjungan). RJ: `1` poli eksekutif, `3` reguler (C-D02). */
+export function kelasHakDari(ep: Episode): KelasHak {
+  if (jenisRawatDari(ep) === "RJ") return ep.sep.poliEksekutif ? "1" : "3";
+  const kandidat = [ep.sep.klsRawatHak, ep.utama.penjamin?.kelas, ep.utama.kelasHak ? KELAS_KUNJUNGAN[ep.utama.kelasHak] : null];
+  const v = kandidat.find((x) => x === "1" || x === "2" || x === "3");
+  return (v as KelasHak | undefined) ?? "3";
+}
+
+/** No. kartu JKN asli (didekripsi dari penjamin; fallback snapshot SEP). Server-only. */
+export function noKartuDari(ep: Episode): string {
+  const enc = ep.utama.penjamin?.nomorEnc;
+  if (enc) {
+    try {
+      return decryptPii(enc);
+    } catch {
+      /* fallback snapshot */
+    }
+  }
+  return ep.sep.noKartu;
+}
+
+export function masukDari(ep: Episode): Date {
+  return ep.anggota[0].k.waktuKunjungan;
+}
+
+/** Tanggal pulang = disposisi terbaru kunjungan utama, fallback `selesaiAt`. */
+export function pulangDari(ep: Episode, ctx: KonteksEpisode): Date | null {
+  return ctx.disposisi.get(ep.utama.id)?.waktuKeluar ?? ep.utama.selesaiAt ?? null;
+}
+
+export function dpjpDari(ep: Episode, ctx: KonteksEpisode): string | null {
+  return ep.utama.dpjpId ? (ctx.pegawaiNama.get(ep.utama.dpjpId) ?? null) : null;
+}
+
+const mask = (s: string) => (s.length > 8 ? `${s.slice(0, 4)}•••••${s.slice(-4)}` : "•••••");
+
+export function pasienDari(ep: Episode): PasienRingkasDTO {
+  const p = ep.utama.pasien;
+  const nama = [p.gelarDepan, p.nama].filter(Boolean).join(" ") + (p.gelarBelakang ? `, ${p.gelarBelakang}` : "");
+  const tgl = p.tanggalLahir;
+  return {
+    id: p.id,
+    nama,
+    noRm: p.noRm,
+    gender: p.gender === "P" ? "P" : "L",
+    tanggalLahir: tgl
+      ? `${tgl.getUTCFullYear()}-${String(tgl.getUTCMonth() + 1).padStart(2, "0")}-${String(tgl.getUTCDate()).padStart(2, "0")}`
+      : null,
+    umurTahun: umurTahun(tgl),
+    noKartuMasked: mask(noKartuDari(ep)),
+  };
+}
+
+const RUANG_UNIT: Record<UnitKunjungan, string> = { IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap" };
+
+export function episodeDto(ep: Episode, ctx: KonteksEpisode): EpisodeKunjunganDTO[] {
+  const pulang = pulangDari(ep, ctx);
+  return ep.anggota.map((a, i) => {
+    const berikut = ep.anggota[i + 1]?.k.waktuKunjungan ?? null;
+    const keluar = a.peran === "utama" ? pulang : (ctx.disposisi.get(a.k.id)?.waktuKeluar ?? berikut);
+    const enc = ctx.encounter.get(a.k.id);
+    return {
+      kunjunganId: a.k.id,
+      unit: a.k.unit as UnitKunjungan,
+      peran: a.peran,
+      masukAt: a.k.waktuKunjungan.toISOString(),
+      keluarAt: keluar?.toISOString() ?? null,
+      ruangan: (a.k.ruanganId && ctx.ruanganNama.get(a.k.ruanganId)) || RUANG_UNIT[a.k.unit as UnitKunjungan],
+      encounter: enc
+        ? { id: enc.ihsId, status: "terkirim", terkirimAt: enc.lastSyncAt.toISOString() }
+        : { id: null, status: "belum", terkirimAt: null },
+    };
+  });
+}
+
+/** Tarif RS bruto episode (perkiraan dari ringkasan billing; angka pasti per kategori di detail). */
+export function brutoDari(ep: Episode, ctx: KonteksEpisode): number {
+  return ep.anggota.reduce((s, a) => {
+    const b = ctx.billing.get(a.k.id);
+    return s + (b ? (b.bruto ?? b.total) : 0);
+  }, 0);
+}
+
+export function adaTb(ep: Episode, ctx: KonteksEpisode): boolean {
+  const ids = new Set(idsAnggota(ep));
+  return ctx.diagnosa.some((d) => ids.has(d.kunjunganId) && TB.test(d.kodeIcd10));
+}
+
+const TAUTAN_UNIT: Record<UnitKunjungan, string> = {
+  IGD: "/ehis-care/igd",
+  RawatJalan: "/ehis-care/rawat-jalan",
+  RawatInap: "/ehis-care/rawat-inap",
+};
+
+export function faktaKesiapan(ep: Episode, ctx: KonteksEpisode, opts: { nikKoder: boolean; untariffed?: number; sitbValid?: boolean }): FaktaKesiapan {
+  const ids = idsAnggota(ep);
+  const draft = ids.filter((id) => ctx.billing.get(id)?.lifecycle !== "Final").length;
+  return {
+    selesai: SELESAI.has(ep.utama.status) || ep.utama.selesaiAt != null,
+    invoiceFinal: draft === 0,
+    invoiceDraft: draft,
+    untariffed: opts.untariffed ?? 0,
+    identitas: { tanggalLahir: ep.utama.pasien.tanggalLahir != null },
+    nikKoder: opts.nikKoder,
+    tb: adaTb(ep, ctx),
+    sitbValid: opts.sitbValid ?? false,
+    resumeTte: ctx.resumeTte.has(ep.utama.id),
+    nikDukcapil: Boolean(ep.utama.pasien.idSatusehat),
+    encounter: { terkirim: ids.filter((id) => ctx.encounter.has(id)).length, total: ids.length },
+  };
+}
+
+export function tautanRawat(ep: Episode): string {
+  return `${TAUTAN_UNIT[ep.utama.unit as UnitKunjungan]}/${ep.utama.id}`;
+}
+
+export function keKandidat(ep: Episode, ctx: KonteksEpisode, opts: { nikKoder: boolean; bulanWajibRme: string }): KandidatDTO {
+  const masuk = masukDari(ep);
+  const pulang = pulangDari(ep, ctx);
+  const tenggat = tenggatDari(pulang, masuk);
+  return {
+    kunjunganId: ep.utama.id,
+    noSep: ep.sep.noSep ?? "",
+    pasien: pasienDari(ep),
+    jenisRawat: jenisRawatDari(ep),
+    episode: episodeDto(ep, ctx),
+    masukAt: masuk.toISOString(),
+    pulangAt: pulang?.toISOString() ?? null,
+    dpjp: dpjpDari(ep, ctx),
+    kelasHak: kelasHakDari(ep),
+    tarifRsBruto: brutoDari(ep, ctx),
+    kesiapan: hitungKesiapan(faktaKesiapan(ep, ctx, opts), tenggat.bulanLayanan, opts.bulanWajibRme, tautanRawat(ep)),
+    tenggat,
+  };
+}
+
+// ── Diagnosa & prosedur klinis (C-D07) ──────────────────────
+
+const TIPE_DX = new Set(["Utama", "Sekunder", "Komplikasi", "Komorbid"]);
+const STATUS_DX = new Set(["Pasti", "Dicurigai", "Diferensial"]);
+
+export function klinisDari(ep: Episode, ctx: KonteksEpisode): KlinisKlaimDTO {
+  const unit = new Map(ep.anggota.map((a) => [a.k.id, a.k.unit as UnitKunjungan]));
+  const diagnosa: DiagnosaKlinisDTO[] = ctx.diagnosa
+    .filter((d) => unit.has(d.kunjunganId))
+    .map((d) => ({
+      id: d.id,
+      kunjunganId: d.kunjunganId,
+      unit: unit.get(d.kunjunganId)!,
+      kode: d.kodeIcd10,
+      nama: d.namaDiagnosis,
+      tipe: (TIPE_DX.has(d.tipe) ? d.tipe : "Sekunder") as DiagnosaKlinisDTO["tipe"],
+      status: (STATUS_DX.has(d.status) ? d.status : "Pasti") as DiagnosaKlinisDTO["status"],
+      penulis: d.pemeriksa,
+      at: d.createdAt.toISOString(),
+      padananIm: null,
+    }))
+    // Utama kunjungan utama dulu, lalu urut waktu.
+    .sort((a, b) => Number(b.tipe === "Utama" && b.kunjunganId === ep.utama.id) - Number(a.tipe === "Utama" && a.kunjunganId === ep.utama.id));
+  const prosedur: ProsedurKlinisDTO[] = ctx.prosedur
+    .filter((p) => unit.has(p.kunjunganId))
+    .map((p) => ({
+      id: p.id,
+      kunjunganId: p.kunjunganId,
+      unit: unit.get(p.kunjunganId)!,
+      kode: p.kode,
+      nama: p.nama,
+      jumlah: 1,
+      penulis: p.pemeriksa,
+      at: p.createdAt.toISOString(),
+      padananIm: null,
+    }));
+  return { diagnosa, prosedur };
+}

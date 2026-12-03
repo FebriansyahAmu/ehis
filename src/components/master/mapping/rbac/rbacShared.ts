@@ -142,6 +142,23 @@ export const PERMISSION_TREE: PermissionModule[] = [
     ],
   },
   {
+    // Modul E-Klaim (ws.php E-Klaim 5.10) — resource sendiri, dulu menumpang billing.klaim.
+    // eklaim.view = melihat modul & worklist; leaf lain = hak aksi yang juga dicek API /api/v1/eklaim/*.
+    // Migrasi 20261203130000 (paritas dari billing.klaim:*; konfigurasi khusus Admin).
+    key: "eklaim",
+    label: "E-Klaim (Klaim JKN)",
+    leaves: [
+      { key: "eklaim.view",          label: "E-Klaim — Akses Modul & Worklist",   actions: ["read"] },
+      { key: "eklaim.koding",        label: "Buat Klaim, Data & Koding",          actions: ["read", "create", "update"] },
+      { key: "eklaim.grouping",      label: "Grouping & Final iDRG / INA-CBG",    actions: ["update"] },
+      { key: "eklaim.final",         label: "Final / Re-edit / Hapus Klaim",      actions: ["update"] },
+      { key: "eklaim.kirim",         label: "Kirim Klaim",                        actions: ["create"] },
+      { key: "eklaim.monitor",       label: "Status Verifikasi BPJS",             actions: ["read", "update"] },
+      { key: "eklaim.catatan",       label: "Catatan & Komentar Klaim",           actions: ["create", "update", "delete"] },
+      { key: "eklaim.konfigurasi",   label: "Konfigurasi Konektor E-Klaim",       actions: ["read", "update"] },
+    ],
+  },
+  {
     key: "fhir",
     label: "Integrasi SatuSehat (FHIR)",
     leaves: [
@@ -305,6 +322,13 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "billing.invoice": ["read", "create", "update"],
     "billing.kasir": ["read", "create"],
     "billing.klaim": ["read", "update"],
+    // Paritas migrasi 20261203130000 (billing.klaim read+update → eklaim.*; konfigurasi tidak).
+    "eklaim.view": ["read"],
+    "eklaim.koding": ["read", "update"],
+    "eklaim.grouping": ["update"],
+    "eklaim.final": ["update"],
+    "eklaim.monitor": ["read", "update"],
+    "eklaim.catatan": ["create", "update", "delete"],
     // Paritas migrasi 20261125120000: dulu modul BPJS terbuka lewat billing.klaim → kini baca saja.
     "bpjs.view": ["read"],
     "bpjs.kepesertaan": ["read"],

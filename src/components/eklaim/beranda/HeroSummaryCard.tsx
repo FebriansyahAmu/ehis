@@ -84,11 +84,13 @@ function PeriodSegmented({
 function Sparkline({ width = 116, height = 32 }: { width?: number; height?: number }) {
   const data = getSparkline14d();
   const { line, area } = buildSparklinePath(data, width, height, 2);
-  const maxVal   = Math.max(...data.map((d) => d.count), 1);
-  const peakIdx  = data.findIndex((d) => d.count === maxVal);
-  const stepX    = (width - 4) / Math.max(1, data.length - 1);
-  const peakX    = 2 + peakIdx * stepX;
-  const peakY    = 2 + (height - 4) * (1 - data[peakIdx].count / maxVal);
+  // Puncak dicari dari nilai sebenarnya. Bila 14 hari kosong semua (data contoh lebih tua dari jendela),
+  // tidak ada puncak — sebelumnya findIndex(-1) membuat data[-1] undefined dan halaman crash.
+  const peakCount = Math.max(0, ...data.map((d) => d.count));
+  const peakIdx   = peakCount > 0 ? data.findIndex((d) => d.count === peakCount) : -1;
+  const stepX     = (width - 4) / Math.max(1, data.length - 1);
+  const peakX     = 2 + Math.max(0, peakIdx) * stepX;
+  const peakY     = 2;
 
   return (
     <svg
@@ -124,17 +126,19 @@ function Sparkline({ width = 116, height = 32 }: { width?: number; height?: numb
         animate={{ pathLength: 1 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
       />
-      <motion.circle
-        cx={peakX}
-        cy={peakY}
-        r={2.5}
-        fill="white"
-        stroke="rgb(13 148 136)"
-        strokeWidth={1.5}
-        initial={{ scale: 0 }}
-        animate={{ scale: 1 }}
-        transition={{ delay: 0.7, type: "spring", stiffness: 300 }}
-      />
+      {peakIdx >= 0 && (
+        <motion.circle
+          cx={peakX}
+          cy={peakY}
+          r={2.5}
+          fill="white"
+          stroke="rgb(13 148 136)"
+          strokeWidth={1.5}
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ delay: 0.7, type: "spring", stiffness: 300 }}
+        />
+      )}
     </svg>
   );
 }

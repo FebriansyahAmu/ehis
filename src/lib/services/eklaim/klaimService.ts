@@ -1,0 +1,307 @@
+import "server-only";
+
+/**
+ * Klaim E-Klaim — baca (kandidat C-A01, daftar C-A02, detail C-A04) + buat (C-A03) + hapus (C-A18).
+ * Sinkronisasi data/kirim/status ada di klaimSinkronService.
+ *
+ * Aturan: payload dibangun server dari DB (EKL-R5) · panggilan E-Klaim DI LUAR transaksi DB, hasilnya
+ * disimpan sesudahnya (EKL-R4) · tulis per No. SEP berurutan (kunciSep) · `new_claim` idempoten —
+ * duplikat (E2003/E2007) diadopsi, bukan galat (EKL-R12) · gerbang kesiapan dihitung ulang di server.
+ */
+
+import type { Actor } from "@/lib/auth/actor";
+import { decryptPii } from "@/lib/crypto/pii";
+import { transaction } from "@/lib/db/prisma";
+import { uuidv7 } from "@/lib/db/uuidv7";
+import { AppError, Errors } from "@/lib/errors/appError";
+import { METHOD } from "@/lib/eklaim/server/methods";
+import { resolveActorNama } from "@/lib/services/actorName";
+import * as auditDal from "@/lib/dal/eklaim/auditDal";
+import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
+import type { KlaimRow } from "@/lib/dal/eklaim/klaimDal";
+import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
+import type {
+  HapusKlaimInput,
+  KandidatDTO,
+  KandidatQuery,
+  KelasHak,
+  KlaimDetailDTO,
+  KlaimListItemDTO,
+  KlaimListQuery,
+  StatusBpjsRiwayatDTO,
+} from "@/lib/schemas/eklaim/klaim";
+import {
+  episodeDariKlaim,
+  episodeDariKunjungan,
+  episodeDto,
+  faktaKesiapan,
+  idsAnggota,
+  jenisRawatDari,
+  keKandidat,
+  kelasHakDari,
+  klinisDari,
+  masukDari,
+  muatKonteks,
+  pulangDari,
+  susunEpisode,
+  tautanRawat,
+  type Episode,
+} from "./episodeService";
+import { bangunDataKlaim } from "./isianKlaim";
+import { hitungKesiapan, tenggatDari } from "./kesiapan";
+import { auditDto, groupingDto, indeksTahap, kirimDto, kodingDto, listItemDto, riwayatDto, tahapDari } from "./klaimMapper";
+import { galatDto, galatKeAppError, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
+import { denganKunciSep } from "./kunciSep";
+import { hitungTarifRs } from "./tarifRs";
+
+const BATAS_KANDIDAT = 200;
+const BATAS_KLAIM = 300;
+/** NIK pengisi untuk membangun TAMPILAN isian — tidak pernah dikirim (hash basi tanpa coder_nik). */
+const NIK_TAMPIL = "0000000000000000";
+
+/** NIK koder = NIK pegawai akun login (didekripsi di server, tidak pernah ke klien). */
+export async function nikKoder(actor: Actor): Promise<string | null> {
+  if (!actor.pegawaiId) return null;
+  const p = await sumberDal.findPegawaiNikEnc(actor.pegawaiId);
+  if (!p?.nikEnc) return null;
+  try {
+    const nik = decryptPii(p.nikEnc).replace(/\D/g, "");
+    return /^\d{16}$/.test(nik) ? nik : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function wajibNikKoder(actor: Actor): Promise<string> {
+  const nik = await nikKoder(actor);
+  if (!nik) throw Errors.validation("Akun Anda belum tertaut ke pegawai ber-NIK — NIK koder wajib untuk E-Klaim (E2005)");
+  return nik;
+}
+
+export const anggotaTarif = (ep: Episode) => ep.anggota.map((a) => ({ id: a.k.id, kelasKamar: a.k.kelas }));
+
+export async function tdEpisode(ep: Episode) {
+  const td = await sumberDal.tdTerakhir(idsAnggota(ep));
+  return td ? { sistole: td.tdSistolik, diastole: td.tdDiastolik } : null;
+}
+
+// ── C-A01 kandidat ──────────────────────────────────────────
+
+export async function listKandidat(q: KandidatQuery, actor: Actor): Promise<KandidatDTO[]> {
+  const [eps0, koneksi, nik] = await Promise.all([
+    q.kunjunganId
+      ? episodeDariKunjungan(q.kunjunganId).then((e) => (e ? [e] : []))
+      : sumberDal.listSepTerbit({ q: q.q, limit: BATAS_KANDIDAT }).then(susunEpisode),
+    resolveKoneksi(),
+    nikKoder(actor),
+  ]);
+  const terklaim = await klaimDal.listKunjunganTerklaim(eps0.flatMap(idsAnggota));
+  let eps = eps0.filter((e) => !idsAnggota(e).some((id) => terklaim.has(id)));
+  if (q.jenisRawat && q.jenisRawat !== "semua") eps = eps.filter((e) => jenisRawatDari(e) === q.jenisRawat);
+  const ctx = await muatKonteks(eps);
+  const hasil = eps.map((e) => keKandidat(e, ctx, { nikKoder: Boolean(nik), bulanWajibRme: koneksi.bulanWajibRme }));
+  if (q.kesiapan === "siap") return hasil.filter((h) => h.kesiapan.bisaDibuat);
+  if (q.kesiapan === "belum") return hasil.filter((h) => !h.kesiapan.bisaDibuat);
+  return hasil;
+}
+
+// ── C-A02 daftar klaim ──────────────────────────────────────
+
+export async function listKlaim(q: KlaimListQuery): Promise<KlaimListItemDTO[]> {
+  const rows = await klaimDal.listHidup({ kunjunganId: q.kunjunganId, limit: BATAS_KLAIM });
+  const epMap = await episodeDariKlaim(rows);
+  const [ctx, runs] = await Promise.all([muatKonteks([...epMap.values()]), klaimDal.listGrouping(rows.map((r) => r.id))]);
+  const runsPer = new Map<string, typeof runs>();
+  for (const r of runs) runsPer.set(r.klaimId, [...(runsPer.get(r.klaimId) ?? []), r]);
+  const kata = q.q?.trim().toLowerCase();
+  return rows
+    .filter((r) => epMap.has(r.id))
+    .map((r) => listItemDto(r, epMap.get(r.id)!, ctx, runsPer.get(r.id) ?? []))
+    .filter((k) => !kata || [k.noSep, k.pasien.nama, k.pasien.noRm, k.dpjp ?? ""].some((v) => v.toLowerCase().includes(kata)));
+}
+
+// ── C-A04 detail ────────────────────────────────────────────
+
+export async function muatKlaim(id: string): Promise<KlaimRow> {
+  const k = await klaimDal.findById(id);
+  if (!k) throw Errors.notFound("Klaim tidak ditemukan");
+  return k;
+}
+
+export async function episodeKlaim(k: KlaimRow): Promise<Episode> {
+  const ep = (await episodeDariKlaim([k])).get(k.id);
+  if (!ep) throw Errors.notFound("Kunjungan atau SEP sumber klaim tidak ditemukan");
+  return ep;
+}
+
+/** Detail klaim lengkap; menghitung ulang isian & tarif dari sumber terkini untuk deteksi basi. */
+export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailDTO> {
+  const ep = await episodeKlaim(k);
+  const [ctx, runs, koding, riwayat, audit, koneksi, nik, td, actorNama] = await Promise.all([
+    muatKonteks([ep]),
+    klaimDal.listGrouping([k.id]),
+    klaimDal.listKoding(k.id),
+    klaimDal.listStatusRiwayat(k.id),
+    auditDal.listByKlaim(k.id),
+    resolveKoneksi(),
+    nikKoder(actor),
+    tdEpisode(ep),
+    resolveActorNama(actor),
+  ]);
+  const tarif = await hitungTarifRs(anggotaTarif(ep));
+  const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: NIK_TAMPIL, koderNama: k.koderNama ?? actorNama, kodeTarif: koneksi.kodeTarif, td });
+
+  // Deteksi basi (EKL-FR-B8): isian sumber kini ≠ isian yang terakhir dikirim.
+  let { basi, basiAlasan } = k;
+  if (k.dataHash && tahapDari(k.tahap) !== "Terkirim") {
+    const beda = data.hash !== k.dataHash;
+    if (beda !== k.basi) {
+      basi = beda;
+      basiAlasan = beda ? "Data sumber EHIS (kunjungan, SEP, TTV, atau tagihan) berubah sesudah data klaim terakhir dikirim" : null;
+      await klaimDal.updateSistem(k.id, { basi, basiAlasan });
+    }
+  }
+
+  const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
+  const kesiapan = hitungKesiapan(
+    faktaKesiapan(ep, ctx, { nikKoder: Boolean(nik), untariffed: tarif.untariffed }),
+    tenggat.bulanLayanan,
+    koneksi.bulanWajibRme,
+    tautanRawat(ep),
+  );
+  const item = listItemDto({ ...k, basi, basiAlasan }, ep, ctx, runs);
+  const kelasHak: KelasHak = k.kelasHak === "1" || k.kelasHak === "2" || k.kelasHak === "3" ? k.kelasHak : kelasHakDari(ep);
+  return {
+    ...item,
+    tarifRsBruto: tarif.dto.totalBruto,
+    episode: episodeDto(ep, ctx),
+    kelasHak,
+    kesiapan,
+    dataKlaim: data.isian,
+    tarifRs: tarif.dto,
+    klinis: klinisDari(ep, ctx),
+    koding: koding.map(kodingDto),
+    grouping: runs.map(groupingDto),
+    statusBpjsRiwayat: riwayat.map(riwayatDto).filter((r): r is StatusBpjsRiwayatDTO => r !== null),
+    audit: audit.map(auditDto),
+    kirim: kirimDto(k),
+    lastPulledAt: k.lastPulledAt?.toISOString() ?? null,
+  };
+}
+
+export async function getKlaim(id: string, actor: Actor): Promise<KlaimDetailDTO> {
+  return detailDto(await muatKlaim(id), actor);
+}
+
+// ── C-A03 buat klaim ────────────────────────────────────────
+
+const teksAtauNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+
+export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<KlaimDetailDTO> {
+  const ep = await episodeDariKunjungan(kunjunganId);
+  if (!ep?.sep.noSep) throw Errors.notFound("Kunjungan tidak punya SEP JKN terbit yang bisa diklaim");
+  const noSep = ep.sep.noSep;
+
+  const id = await denganKunciSep(noSep, async () => {
+    const terklaim = await klaimDal.listKunjunganTerklaim(idsAnggota(ep));
+    if (terklaim.size > 0) throw Errors.conflict("Episode ini sudah punya klaim — buka dari tab Klaim");
+
+    const [ctx, koneksi, nik, actorNama, td] = await Promise.all([
+      muatKonteks([ep]),
+      resolveKoneksi(),
+      wajibNikKoder(actor),
+      resolveActorNama(actor),
+      tdEpisode(ep),
+    ]);
+    const tarif = await hitungTarifRs(anggotaTarif(ep));
+    const masuk = masukDari(ep);
+    const tenggat = tenggatDari(pulangDari(ep, ctx), masuk);
+    const kesiapan = hitungKesiapan(
+      faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed }),
+      tenggat.bulanLayanan,
+      koneksi.bulanWajibRme,
+      tautanRawat(ep),
+    );
+    if (!kesiapan.bisaDibuat) {
+      const kurang = kesiapan.syarat.filter((s) => s.menghalangi === "buat_klaim" && s.status !== "lolos");
+      throw new AppError("FORBIDDEN_STATE", `Klaim belum bisa dibuat: ${kurang.map((s) => s.keterangan).join("; ")}`, { kesiapan });
+    }
+
+    const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: nik, koderNama: actorNama, kodeTarif: koneksi.kodeTarif, td });
+    const klaimId = uuidv7();
+    const pc: KonteksPanggil = { actor, actorNama, klaimId, noSep };
+
+    // 1) new_claim — duplikat = klaim sudah ada di E-Klaim (mis. dibuat manual) → adopsi.
+    let idEklaim: { patient: string | null; admission: string | null; hospital: string | null };
+    const nc = await panggilTeraudit(pc, METHOD.newClaim, data.newClaim, {}, koneksi);
+    if (nc.ok) {
+      const r = nc.respons.response;
+      idEklaim = { patient: r.patient_id, admission: r.admission_id, hospital: r.hospital_admission_id };
+    } else if (nc.error.jenis === "bisnis" && nc.error.kelas === "duplikat") {
+      const dup = (nc.error.duplikat ?? []).find((d) => (d as Record<string, unknown>)?.nomor_sep === noSep) ?? nc.error.duplikat?.[0];
+      const d = (dup ?? {}) as Record<string, unknown>;
+      idEklaim = { patient: teksAtauNull(d.patient_id), admission: teksAtauNull(d.admission_id), hospital: teksAtauNull(d.hospital_admission_id) };
+    } else {
+      throw galatKeAppError(nc.error, METHOD.newClaim);
+    }
+
+    // 2) set_claim_data — gagal tidak membatalkan klaim (sudah ada di E-Klaim); galat disimpan.
+    const sc = await panggilTeraudit(pc, METHOD.setClaimData, data.setClaimData, { nomor_sep: noSep }, koneksi);
+    const sekarang = new Date();
+
+    // 3) Simpan salinan di EHIS.
+    await transaction(async (tx) => {
+      await klaimDal.create(
+        {
+          id: klaimId,
+          noSep,
+          kunjunganUtamaId: ep.utama.id,
+          patientId: ep.utama.patientId,
+          jenisRawat: jenisRawatDari(ep),
+          kelasHak: kelasHakDari(ep),
+          eklaimPatientId: idEklaim.patient,
+          eklaimAdmissionId: idEklaim.admission,
+          hospitalAdmissionId: idEklaim.hospital,
+          createdBy: actorNama,
+          authorUserId: actor.userId,
+          koderNama: actorNama,
+          koderUserId: actor.userId,
+        },
+        ep.anggota.map((a) => ({ kunjunganId: a.k.id, peran: a.peran })),
+        tx,
+      );
+      if (sc.ok) {
+        await klaimDal.updateSistem(klaimId, { dataHash: data.hash, dataDikirimAt: sekarang }, tx);
+        await klaimDal.insertSnapshot(
+          { klaimId, payload: data.snapshot, tarifRs: tarif.ws, invoiceRefs: tarif.invoiceRefs, hash: data.hash, dikirimAt: sekarang, olehNama: actorNama, olehUserId: actor.userId },
+          tx,
+        );
+      } else {
+        await klaimDal.updateSistem(klaimId, { galat: galatDto(sc.error, METHOD.setClaimData) }, tx);
+      }
+    });
+    return klaimId;
+  });
+
+  return detailDto(await muatKlaim(id), actor);
+}
+
+// ── C-A18 hapus ─────────────────────────────────────────────
+
+export async function hapusKlaim(id: string, input: HapusKlaimInput, actor: Actor): Promise<void> {
+  const k = await muatKlaim(id);
+  if (k.version !== input.expectedVersion) throw Errors.conflictVersion();
+  if (indeksTahap(tahapDari(k.tahap)) > indeksTahap("Draft")) {
+    throw Errors.forbiddenState("Hanya klaim tahap Draft yang bisa dihapus — buka kunci (re-edit) grouping dulu");
+  }
+  await denganKunciSep(k.noSep, async () => {
+    const [nik, actorNama] = await Promise.all([wajibNikKoder(actor), resolveActorNama(actor)]);
+    const hasil = await panggilTeraudit({ actor, actorNama, klaimId: k.id, noSep: k.noSep }, METHOD.deleteClaim, { nomor_sep: k.noSep, coder_nik: nik });
+    if (!hasil.ok) {
+      await klaimDal.updateSistem(k.id, { galat: galatDto(hasil.error, METHOD.deleteClaim) });
+      throw galatKeAppError(hasil.error, METHOD.deleteClaim);
+    }
+    const ok = await klaimDal.softDelete(k.id, input.expectedVersion, input.alasan, actorNama);
+    if (!ok) throw Errors.conflictVersion();
+  });
+}
