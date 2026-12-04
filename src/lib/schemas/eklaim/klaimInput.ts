@@ -27,7 +27,7 @@ export const KlaimListQuerySchema = z.object({
 export const BuatKlaimInput = z.object({ kunjunganId: Uuid });
 export type BuatKlaimInput = z.infer<typeof BuatKlaimInput>;
 
-/** C-A05 / C-A08 / C-A13 / C-A15-segarkan — aksi tulis dengan penjaga versi. */
+/** C-A05 / C-A08 / C-A09 / C-A11 / C-A13 / C-A15-segarkan — aksi tulis dengan penjaga versi. */
 export const VersiInputSchema = z.object({ expectedVersion: Versi });
 
 /** Kode opsi top-up / special CMG — `#` adalah pemisah notasi E-Klaim, jadi tidak boleh ada di dalam kode. */

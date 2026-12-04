@@ -9,7 +9,11 @@
  *   C tulis   new_claim → set_claim_data → idrg_diagnosa_set → idrg_procedure_set
  *   D baca    idrg_diagnosa_get · idrg_procedure_get · get_claim_data (dicocokkan dgn yang dikirim)
  *   G group   grouper iDRG stage 1 (→ stage 2 bila ada top-up) → idrg_grouper_final → get_claim_data (status
- *             final) → idrg_grouper_reedit → get_claim_data (status normal) — langkah 2 ruang kerja
+ *             final) — langkah 2 ruang kerja; G5–G7 reedit iDRG dijalankan SESUDAH fase H
+ *   H inacbg  idrg_to_inacbg_import → get_claim_data (koding INA-CBG terisi) → inacbg_diagnosa_set /
+ *             inacbg_procedure_set (kirim ulang hasil import; nomor_sep di data + metadata) → grouper INA-CBG
+ *             stage 1 (→ stage 2 bila ada special CMG) → inacbg_grouper_final → status final →
+ *             inacbg_grouper_reedit → status normal — langkah 3 ruang kerja
  *   E bersih  delete_claim → delete_patient (selalu, juga saat langkah C/D gagal)
  *
  * Tiap respons sukses dicek: lolos kontrak Zod + daftar kunci yang belum dikenal kontrak (skema
@@ -23,7 +27,7 @@
  *   npm run eklaim:uji-kontrak -- --koder <username> [--simpan <folder>] [--pertahankan]
  *   npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomor_rm>]
  *   npm run eklaim:uji-kontrak -- --koder <username> --ulang <nomor_rm_uji>   (pakai ulang data uji tertinggal)
- *   tambah --tanpa-grouping untuk melewati fase G
+ *   tambah --tanpa-grouping untuk melewati fase G & H · --tanpa-inacbg untuk melewati fase H saja
  * NIK koder bisa juga dari env EKLAIM_UJI_KODER_NIK (tidak dicetak).
  */
 
@@ -44,6 +48,7 @@ const { values: arg } = parseArgs({
     ulang: { type: "string" },
     pertahankan: { type: "boolean", default: false },
     "tanpa-grouping": { type: "boolean", default: false },
+    "tanpa-inacbg": { type: "boolean", default: false },
     bantuan: { type: "boolean", short: "h", default: false },
   },
 });
@@ -346,7 +351,10 @@ async function main(): Promise<number> {
         console.log("  → NIK koder belum terdaftar di E-Klaim dev — koding tetap diuji (tidak memakai NIK); data klaim tidak tersimpan.");
       }
       await kodingDanBacaBalik();
-      if (!arg["tanpa-grouping"]) await groupingIdrg();
+      if (!arg["tanpa-grouping"] && (await groupingIdrg())) {
+        if (!arg["tanpa-inacbg"]) await inacbg();
+        await reeditIdrg();
+      }
     } finally {
       if (dibuat && arg.pertahankan) {
         console.log(`\nKlaim uji DIPERTAHANKAN. Hapus nanti: npm run eklaim:uji-kontrak -- --koder ${arg.koder ?? "<username>"} --hapus ${uji.nomor_sep} --rm ${uji.nomor_rm}`);
@@ -394,11 +402,12 @@ async function main(): Promise<number> {
       periksa(`${no}c`, `status iDRG = ${harap}`, String(st ?? "") === harap, [`terima "${st ?? "-"}"`]);
     }
 
-    async function groupingIdrg() {
+    /** G1–G4. true = iDRG final, jadi fase H & reedit iDRG bisa berjalan. */
+    async function groupingIdrg(): Promise<boolean> {
       console.log("\n— G. Grouping iDRG (langkah 2) —");
       const sep = { nomor_sep: uji.nomor_sep };
       const g1 = await panggil("G1", "Grouping iDRG stage 1", METHOD.grouper, sep, { stage: "1", grouper: "idrg" });
-      if (!g1.h.ok) return;
+      if (!g1.h.ok) return false;
       // Letak hasil di amplop belum pasti (C-M09) — cari di tingkat atas lalu di `response`.
       const r: Json = g1.json?.response_idrg ?? g1.json?.response?.response_idrg ?? {};
       const drg = String(r.drg_code ?? "");
@@ -412,10 +421,70 @@ async function main(): Promise<number> {
       // Hasil berawalan 36 = ungroupable (C-E2) → final memang harus ditolak.
       const ungroupable = drg.startsWith("36");
       const fin = await panggil("G3", `Final iDRG${ungroupable ? " (harap ditolak: 36…)" : ""}`, METHOD.idrgGrouperFinal, sep, {}, ungroupable ? ["E2063", "E2016"] : []);
-      if (!fin.h.ok) return;
+      if (!fin.h.ok) return false;
       await statusIdrg("G4", "Baca status sesudah final", "final");
-      await panggil("G5", "Buka final iDRG (reedit)", METHOD.idrgGrouperReedit, sep);
+      return true;
+    }
+
+    /** G5–G7 — buka iDRG; nasib koding & hasil INA-CBG dicatat (EHIS menggugurkannya, C-SM). */
+    async function reeditIdrg() {
+      console.log("\n— G. Buka iDRG —");
+      await panggil("G5", "Buka final iDRG (reedit)", METHOD.idrgGrouperReedit, { nomor_sep: uji.nomor_sep });
       await statusIdrg("G6", "Baca status sesudah reedit", "normal");
+      const k = await kodingInacbg("G7", "INA-CBG sesudah reedit iDRG");
+      periksa("G7c", "dicatat: koding & hasil INA-CBG", true, [`diagnosa "${k.dx}" · procedure "${k.px}" · cbg "${k.cbg || "-"}"`]);
+    }
+
+    /** Koding & hasil INA-CBG tersimpan (C-M24: `diagnosa`/`procedure` = kode INA-CBG). */
+    async function kodingInacbg(no: string, langkah: string) {
+      const cd = await panggil(no, langkah, METHOD.getClaimData, { nomor_sep: uji.nomor_sep });
+      const d: Json = cd.json?.response?.data ?? {};
+      return {
+        dx: String(d.diagnosa ?? ""),
+        px: String(d.procedure ?? ""),
+        status: String(d.grouper?.response_inacbg?.status_cd ?? ""),
+        cbg: String(d.grouper?.response_inacbg?.cbg?.code ?? ""),
+      };
+    }
+
+    async function inacbg() {
+      console.log("\n— H. INA-CBG (langkah 3) —");
+      // Letak nomor_sep untuk method INA-CBG belum teruji → dikirim di data + metadata, seperti aplikasi.
+      const sep = { nomor_sep: uji.nomor_sep };
+      const im = await panggil("H1", "Import iDRG → INA-CBG", METHOD.idrgToInacbgImport, sep, sep, ["E2101"]);
+      if (!im.h.ok && im.h.error.kode !== "E2101") return;
+      const k1 = await kodingInacbg("H2", "Baca koding INA-CBG sesudah import");
+      const adaDx = k1.dx !== "" && k1.dx !== "#";
+      periksa("H2c", "koding INA-CBG terisi", adaDx, [`diagnosa "${k1.dx}" · procedure "${k1.px}"`]);
+      if (!adaDx) return;
+
+      // Kirim ulang hasil import apa adanya: menguji letak nomor_sep & apakah kode IM diterima saat simpan.
+      await panggil("H3", `Koding dx INA-CBG ${k1.dx}`, METHOD.inacbgDiagnosaSet, { ...sep, diagnosa: k1.dx }, sep, ["E2101"]);
+      if (k1.px && k1.px !== "#") {
+        await panggil("H4", `Koding px INA-CBG ${k1.px}`, METHOD.inacbgProcedureSet, { ...sep, procedure: k1.px }, sep, ["E2101"]);
+      }
+
+      const g1 = await panggil("H5", "Grouping INA-CBG stage 1", METHOD.grouper, sep, { stage: "1", grouper: "inacbg" }, ["E2101"]);
+      if (!g1.h.ok) return;
+      const r: Json = g1.json?.response_inacbg ?? g1.json?.response?.response_inacbg ?? {};
+      const cbg = String(r.cbg?.code ?? "");
+      const opsi: string[] = Array.isArray(r.special_cmg_option) ? r.special_cmg_option.map((o: Json) => String(o?.code ?? "")).filter(Boolean) : [];
+      const alt = Array.isArray(r.tarif_alt) ? r.tarif_alt.length : "-";
+      periksa("H5c", "hasil berisi cbg.code", cbg !== "", [
+        `cbg ${cbg || "-"} · tarif ${r.cbg?.tariff ?? "-"} · kelas ${r.kelas ?? "-"} · versi ${r.inacbg_version ?? "-"} · status ${r.status_cd ?? "-"} · special CMG ${opsi.length} · tarif_alt ${alt}`,
+      ]);
+      if (opsi.length) {
+        await panggil("H6", `Grouping INA-CBG stage 2 (special CMG ${opsi[0]})`, METHOD.grouper, { ...sep, special_cmg: opsi[0] }, { stage: "2", grouper: "inacbg" });
+      }
+      // CBG berawalan X = ungroupable → final memang harus ditolak.
+      const ungroupable = cbg.toUpperCase().startsWith("X");
+      const fin = await panggil("H7", `Final INA-CBG${ungroupable ? " (harap ditolak: X…)" : ""}`, METHOD.inacbgGrouperFinal, sep, sep, ungroupable ? ["E2063", "E2016"] : []);
+      if (!fin.h.ok) return;
+      const k2 = await kodingInacbg("H8", "Baca status sesudah final INA-CBG");
+      periksa("H8c", "status INA-CBG = final", k2.status === "final", [`terima "${k2.status || "-"}"`]);
+      await panggil("H9", "Buka final INA-CBG (reedit)", METHOD.inacbgGrouperReedit, sep, sep);
+      const k3 = await kodingInacbg("H10", "Baca status sesudah reedit INA-CBG");
+      periksa("H10c", "status normal, hasil tetap", k3.status === "normal" && k3.cbg === cbg, [`status "${k3.status || "-"}" · cbg "${k3.cbg || "-"}"`]);
     }
   } finally {
     await db?.end();

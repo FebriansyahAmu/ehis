@@ -106,6 +106,7 @@ const PX: Baris[] = [
   ["86.22", "Debridemen eksisional luka"],
   ["86.59", "Penjahitan kulit dan jaringan subkutan"],
   ["87.03", "CT scan kepala"],
+  ["87.44", "Rontgen toraks rutin"],
   ["88.53", "Angiokardiografi ventrikel kiri"],
   ["88.56", "Arteriografi koroner dua kateter"],
   ["88.57", "Arteriografi koroner lainnya"],

@@ -72,8 +72,10 @@ Respons  : { metadata: { code, message, [error_no] }, response?: {...}, response
   dipusatkan di `META_KUNCI` ([methods.ts](../src/lib/eklaim/server/methods.ts)); klien menolak panggilan yang
   metadata wajibnya kosong **sebelum** menyentuh jaringan (galat `KONTRAK`).
 - **[teruji dev 2026-12-04]** `idrg_diagnosa_set` & `idrg_procedure_set` WAJIB `metadata.nomor_sep` — `nomor_sep`
-  di `data` diabaikan dan E-Klaim menjawab `E2030` "Parameter tidak lengkap, nomor_sep kosong". Varian INA-CBG
-  (`inacbg_*_set`) masih mengikuti manual (`data.nomor_sep`) **[verifikasi langkah 3]**.
+  di `data` diabaikan dan E-Klaim menjawab `E2030` "Parameter tidak lengkap, nomor_sep kosong". Untuk method INA-CBG
+  (`idrg_to_inacbg_import`, `inacbg_*_set`, `inacbg_grouper_final`/`reedit`, `grouper` INA-CBG) letaknya belum
+  teruji, jadi EHIS mengirim `nomor_sep` di `data` **dan** `metadata` (langkah 3) — tidak dimasukkan ke `META_KUNCI`
+  sampai C-T8 fase H lolos di instance dev **[verifikasi C-T8 fase H]**.
 
 ### C-T5 — Notasi kode diagnosa & prosedur
 
@@ -158,7 +160,8 @@ npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomo
 | A | `search_diagnosis`, `search_diagnosis_inagrouper`, `search_procedures_inagrouper`, `search_procedures` |
 | C | `new_claim` (identitas sintetis: SEP `9999R999…`, RM `UJIyymmddhhmmss`) → `set_claim_data` (RJ, 3 kategori `tarif_rs`) → `idrg_diagnosa_set` / `idrg_procedure_set` |
 | D | baca balik (`idrg_*_get`, `get_claim_data`) dan bandingkan nilai per isian |
-| G | `grouper` iDRG stage 1 (→ stage 2 bila ada `topup_options`) → `idrg_grouper_final` → `get_claim_data` (status `final`) → `idrg_grouper_reedit` → `get_claim_data` (status `normal`). Lewati dengan `--tanpa-grouping` |
+| G | `grouper` iDRG stage 1 (→ stage 2 bila ada `topup_options`) → `idrg_grouper_final` → `get_claim_data` (status `final`) → (fase H) → `idrg_grouper_reedit` → `get_claim_data` (status `normal`, koding & hasil INA-CBG dicatat). Lewati dengan `--tanpa-grouping` |
+| H | `idrg_to_inacbg_import` (E2101 diterima) → `get_claim_data` (`diagnosa`/`procedure` terisi) → `inacbg_diagnosa_set` / `inacbg_procedure_set` (kirim ulang hasil import) → `grouper` INA-CBG stage 1 (→ stage 2 bila ada `special_cmg_option`) → `inacbg_grouper_final` (CBG `X…` → harap E2063/E2016) → `get_claim_data` (status `final`) → `inacbg_grouper_reedit` → `get_claim_data` (status `normal`, CBG tetap). Lewati dengan `--tanpa-inacbg` |
 | E | `delete_claim` + `delete_patient` (selalu, di `finally`; gagal → perintah `--hapus` dicetak) |
 
 Setiap langkah dicek dua kali: (1) skema Zod `KONTRAK`, (2) **kunci respons di luar skema** (walker `_zod.def`,
@@ -174,6 +177,11 @@ Fase G (langkah 2, 2026-12-04): mode `mock` 25/25. Di instance dev grouper stage
 invalid"**: `set_claim_data` klaim uji tidak pernah berhasil (E2006), jadi `kode_tarif` klaim di E-Klaim masih kosong —
 grouper membaca kode tarif dari data klaim yang tersimpan. Bentuk respons C-M09–C-M12 baru bisa dipastikan sesudah NIK
 koder terdaftar **dan** kode tarif RS terisi (konfigurasi E-Klaim di EHIS, atau bawaan instalasi E-Klaim).
+
+Fase H (langkah 3, 2026-12-04): mode `mock` 40/40. Di instance dev fase H belum bisa jalan — ia menunggu fase G
+lolos (E2006/E2014 di atas). Yang perlu dipastikan saat jalan: letak `nomor_sep` method INA-CBG (C-T4), bentuk
+respons import (EHIS tidak bergantung padanya — koding selalu dibaca balik dari `get_claim_data`), dan nama field
+`response_inacbg` (C-M16).
 
 ---
 
@@ -210,13 +218,13 @@ ejaan kabel = `idrg_diagnosa_set`/`idrg_diagnosa_get`/`idrg_procedure_set`/`idrg
 
 | ID | Method | Fungsi | Request | Respons | Pemicu | Prasyarat |
 |---|---|---|---|---|---|---|
-| C-M13 | `idrg_to_inacbg_import` | Salin koding iDRG ke INA-CBG | `nomor_sep` | ok; kode IM yang tak berlaku ditandai (`E2101` "IM tidak berlaku") | Otomatis sesudah C-M11 | iDRG final |
-| C-M14 | `inacbg_diagnosa_set` | Simpan diagnosa INA-CBG (ICD-10 2010) | `nomor_sep, diagnosa` | ok | Koder perbaiki kode | INA-CBG belum final |
-| C-M15 | `inacbg_procedure_set` | Simpan prosedur INA-CBG (ICD-9-CM) | `nomor_sep, procedure` | ok | Koder perbaiki kode | idem |
+| C-M13 | `idrg_to_inacbg_import` | Salin koding iDRG ke INA-CBG | `nomor_sep` | ok; kode IM yang tak berlaku ditandai (`E2101` "IM tidak berlaku") — E2101 di sini = import **tetap terjadi**. EHIS membaca hasil import dari `get_claim_data` `diagnosa`/`procedure` (teruji dev: kode INA-CBG, `""` sebelum import), bukan dari respons import | Koder "Import ke INA-CBG" (C-A09) | iDRG final |
+| C-M14 | `inacbg_diagnosa_set` | Simpan diagnosa INA-CBG (ICD-10 2010) | `nomor_sep, diagnosa` | ok. Kode IM sisa import boleh tetap tersimpan (perbaikan bertahap); kode **baru** harus dikenal referensi INA-CBG (C-M30) | Koder perbaiki kode | INA-CBG belum final |
+| C-M15 | `inacbg_procedure_set` | Simpan prosedur INA-CBG (ICD-9-CM) | `nomor_sep, procedure` | ok (aturan sama C-M14, referensi C-M31) | Koder perbaiki kode | idem |
 | C-M16 | `grouper` stage 1, `grouper=inacbg` | Grouping INA-CBG | `metadata{stage:"1", grouper:"inacbg"}`, `data{nomor_sep}` | `response_inacbg`: kode & deskripsi CBG, tarif, `special_cmg_option[]`, tarif alternatif per kelas, versi **[verifikasi nama field]** | Tombol "Grouping INA-CBG" | Koding INA-CBG ada |
-| C-M17 | `grouper` stage 2, `grouper=inacbg` | Pilih special CMG | `data{nomor_sep, special_cmg}` (gabung `#`) | idem C-M16 | Hanya bila ada `special_cmg_option` | Stage 1 sukses |
+| C-M17 | `grouper` stage 2, `grouper=inacbg` | Pilih special CMG | `data{nomor_sep, special_cmg}` (gabung `#`; tolak semua = `#`) | idem C-M16 | Hanya bila ada `special_cmg_option`; final menunggu keputusan ini | Stage 1 sukses |
 | C-M18 | `inacbg_grouper_final` | Kunci hasil INA-CBG | `nomor_sep` | ok | Koder "Final INA-CBG" | CBG valid (tidak diawali `X`) |
-| C-M19 | `inacbg_grouper_reedit` | Buka kunci INA-CBG | `nomor_sep` | ok | Revisi | INA-CBG final, klaim belum terkirim |
+| C-M19 | `inacbg_grouper_reedit` | Buka kunci INA-CBG | `nomor_sep` | ok — hasil grouping tetap, tahap kembali InacbgGrouped (tiruan; dev menunggu C-T8 fase H) | Revisi | INA-CBG final, klaim belum final |
 
 Catatan: `inacbg_diagnosa_get`/`inacbg_procedure_get` tercantum di changelog 20251023 tetapi tidak di daftar
 katalog 34 judul. **[verifikasi]** keberadaannya; bila ada, dipakai untuk sinkron (C-M06/C-M08 setara).
@@ -495,7 +503,8 @@ Setiap aksi tulis memakai `expectedVersion` (optimistic concurrency) dan kunci p
 | Ruang kerja langkah 1 (branch `feat/eklaim-be-ruang-kerja`) | **C-A06** `kodingService.simpanKodingIdrg` — validasi tiap kode ke referensi iDRG (kode tak dikenal → 422 `kodeTakDikenal`), cek versi + tahap (Draft/IdrgGrouped) di dalam kunci SEP, kirim `idrg_diagnosa_set`/`idrg_procedure_set` hanya untuk jenis yang berubah (notasi C-T5, daftar kosong = `#`), lalu cerminkan ke `eklaim.koding` (`klaimDal.gantiKoding`, `grupSetting` untuk kode prosedur kembar, `imTidakBerlaku` dari referensi); koding berubah → tahap Draft (hasil grouping gugur, `ringkasGrouping` menyembunyikan run basi). Diagnosa berhasil tapi prosedur gagal → diagnosa dicerminkan tanpa menaikkan versi, Simpan ulang aman. **C-A19** `referensiService.cariKode` — cache 24 jam in-process (maks 1.500 kata cari / 20.000 kode, permintaan sama digabung), baris `validcode=0` dibuang, `im=1` → `berlakuInacbg=false`, urut kode persis → awalan → kata deskripsi, maks 30. FE: tab iDRG bisa mengubah & menyimpan koding di sumber server; padanan IM saran RME dicari lewat C-A19 (`usePadananIm`); grouping/final iDRG terkunci dengan catatan | ✅ |
 | Uji kontrak dev (branch `feat/eklaim-uji-kontrak-dev`, 2026-12-04) | `npm run eklaim:uji-kontrak` (C-T8). Perbaikan dari hasilnya: `idrg_*_set` mengirim `nomor_sep` di metadata (sebelumnya E2030 → koding gagal di instance nyata) · `KodeIdrgRespons` `{string, expanded[]}` · `DataKlaimWs` mengikuti bentuk nyata (grouper `response_inacbg` null sebelum grouping — dulu membuat "Tarik" gagal validasi) · `tahapEklaim` membaca status dari `grouper.response_*` (IdrgFinal/InacbgFinal tak pernah terdeteksi) · adopsi duplikat `E2007` membaca id dari `get_claim_data` + tolak bila No. RM beda · klien menolak `META_KUNCI` kosong sebelum jaringan · **mode klaim** (C-T7) · ws.php tiruan disamakan dengan bentuk nyata | ✅ |
 | Ruang kerja langkah 2 (branch `feat/eklaim-grouping-idrg`, 2026-12-04) | **C-A07** `groupingService.groupingKlaim` (iDRG; INA-CBG ditolak sampai langkah 3) — stage 1 butuh data klaim pernah tersimpan (`dataDikirimAt`) + diagnosa utama iDRG; stage 2 hanya opsi dari stage 1 terakhir (`#` = tolak semua), pilihan asing 422. **C-A08** `finalIdrg` (tolak hasil `36…`, top-up belum diputuskan, klaim basi → 409) / `reeditIdrg` (tahap IdrgFinal…InacbgFinal → IdrgGrouped, koding INA-CBG gugur). Versi & tahap dicek ulang di dalam kunci SEP; sesudah E-Klaim menerima, hasil dicatat tanpa penjaga versi (E-Klaim = sumber kebenaran). Galat kelas tahap → `adopsiDariEklaim` (tarik `get_claim_data` di dalam kunci) lalu galat dikembalikan (EKL-R11). Hasil grouper → `grouping_run` lewat `groupingMapper` yang juga dipakai tarik (C-A16). FE: `groupingIdrg` masuk `FITUR_SERVER` | ✅ |
-| Belum | C-A09–C-A11 INA-CBG (langkah 3) · C-A12 final klaim (langkah 4) · C-A14 kolektif + antrean · C-A17 cetak · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
+| Ruang kerja langkah 3 (branch `feat/eklaim-inacbg`, 2026-12-04) | **C-A09** `importInacbgService.importInacbg` — hanya dari IdrgFinal; E2101 dari import diterima (import tetap terjadi); koding hasil import SELALU dibaca balik dari `get_claim_data` lalu dicerminkan lewat `kodingInacbgCermin` (kode tak dikenal referensi INA-CBG → `imTidakBerlaku` + galat header E2101 kelas `koding_inacbg`; `sumberKlinis` = kode iDRG asal); baca balik gagal → tahap tetap InacbgKoding + galat "tekan Tarik". **C-A10** `kodingService.simpanKodingInacbg` — satu jalur dengan iDRG (`ATURAN` per sistem): tahap InacbgKoding/InacbgGrouped, kode IM sisa import boleh disimpan, kode baru wajib dikenal referensi INA-CBG, berubah → InacbgKoding. **C-A07** INA-CBG stage 1/2 (special CMG, `#` = tolak semua; kode IM tersisa → 422 sebelum jaringan). **C-A11** `finalInacbg` (CBG valid, special CMG diputuskan, tidak basi, tanpa kode IM) / `reeditInacbg` (→ InacbgGrouped, hasil tetap). Tarik (C-A16) kini mencerminkan koding INA-CBG (`tahapEklaim`: iDRG final + `diagnosa`/`procedure` terisi → InacbgKoding). `nomor_sep` method INA-CBG dikirim di data + metadata (C-T4). FE: `inacbg` masuk `FITUR_SERVER`; izin koding (`eklaim.koding`) ≠ import/grouping/final (`eklaim.grouping`). Uji: service mock 37/37 · kontrak mock 40/40 | ✅ |
+| Belum | C-A12 final klaim (langkah 4) · C-A14 kolektif + antrean · C-A17 cetak · C-A20 SITB · C-A23 catatan · berkas (C-S09) | 📋 tahap berikutnya |
 
 Klien browser [api/eklaim/klaim.ts](../src/lib/api/eklaim/klaim.ts) memanggil BFF untuk semua fungsi Board, koding iDRG,
 dan cari kode. Ruang kerja dibuka bertahap lewat `FITUR_SERVER`/`fiturTersedia` (banner "Sudah lewat server /
@@ -545,8 +554,10 @@ stateDiagram-v2
     IdrgFinal --> IdrgGrouped: idrg_grouper_reedit (hasil tetap, INA-CBG gugur)
     IdrgFinal --> InacbgKoding: idrg_to_inacbg_import
     InacbgKoding --> InacbgGrouped: grouper inacbg (stage 1/2)
+    InacbgGrouped --> InacbgKoding: koding INA-CBG diubah
     InacbgGrouped --> InacbgFinal: inacbg_grouper_final
-    InacbgFinal --> InacbgKoding: inacbg_grouper_reedit
+    InacbgFinal --> InacbgGrouped: inacbg_grouper_reedit (hasil tetap)
+    InacbgGrouped --> IdrgGrouped: idrg_grouper_reedit (koding & hasil INA-CBG gugur; juga dari InacbgKoding/InacbgFinal)
     InacbgFinal --> Final: claim_final (gerbang lolos)
     Final --> InacbgFinal: reedit_claim
     Final --> Terkirim: send_claim / send_claim_individual

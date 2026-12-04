@@ -71,7 +71,7 @@ const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "catatan";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
-const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg"]);
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg"]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
 export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
@@ -175,13 +175,12 @@ export async function simpanKodingIdrg(id: string, input: SimpanKodingInput): Pr
   return data;
 }
 
-/** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). INA-CBG lewat server menyusul. */
+/** C-A07 — grouping iDRG / INA-CBG stage 1 / stage 2 (`POST /eklaim/klaim/:id/grouping`). */
 export async function groupingKlaim(id: string, input: GroupingInput): Promise<KlaimDetailDTO> {
   if (contoh) {
     const kerja = input.sistem === "inacbg" ? groupingInacbgContoh : groupingIdrgContoh;
     return layani(() => kerja(id, input), undefined, input.stage === 1 ? 1400 : 800);
   }
-  if (input.sistem === "inacbg") return belumTersedia("Grouping INA-CBG");
   const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/grouping`, input);
   return data;
 }
@@ -201,27 +200,31 @@ export async function reeditIdrg(id: string, input: VersiInput): Promise<KlaimDe
 }
 
 /** C-A09 — import koding iDRG final ke INA-CBG (`POST /eklaim/klaim/:id/inacbg/import`). */
-export function importInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Import ke INA-CBG");
-  return layani(() => importInacbgContoh(id, input), undefined, 900);
+export async function importInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => importInacbgContoh(id, input), undefined, 900);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/inacbg/import`, input);
+  return data;
 }
 
 /** C-A10 — simpan koding INA-CBG (`PUT /eklaim/klaim/:id/koding/inacbg`). */
-export function simpanKodingInacbg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Simpan koding INA-CBG");
-  return layani(() => simpanKodingInacbgContoh(id, input), undefined, 650);
+export async function simpanKodingInacbg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => simpanKodingInacbgContoh(id, input), undefined, 650);
+  const { data } = await api.put<KlaimDetailDTO>(`${klaimPath(id)}/koding/inacbg`, input);
+  return data;
 }
 
 /** C-A11 — final INA-CBG (`POST /eklaim/klaim/:id/inacbg/final`). */
-export function finalInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Final INA-CBG");
-  return layani(() => finalInacbgContoh(id, input), undefined, 700);
+export async function finalInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => finalInacbgContoh(id, input), undefined, 700);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/inacbg/final`, input);
+  return data;
 }
 
 /** C-A11 — buka kunci INA-CBG (`POST /eklaim/klaim/:id/inacbg/reedit`). */
-export function reeditInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
-  if (!contoh) return belumTersedia("Buka kunci INA-CBG");
-  return layani(() => reeditInacbgContoh(id, input), undefined, 600);
+export async function reeditInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => reeditInacbgContoh(id, input), undefined, 600);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/inacbg/reedit`, input);
+  return data;
 }
 
 /** C-A19 — cari kode (iDRG: ICD-10-IM / ICD-9-CM-IM · INA-CBG: ICD-10 / ICD-9-CM 2010); cache 24 jam di server. */

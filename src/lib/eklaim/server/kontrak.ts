@@ -126,7 +126,10 @@ const DenganSep = z.object({ nomor_sep: NoSep });
  */
 const DiagnosaSetIdrg = z.object({ diagnosa: Notasi });
 const ProsedurSetIdrg = z.object({ procedure: Notasi });
-/** C-M14/C-M15 — masih `nomor_sep` di data. [verifikasi langkah 3: kemungkinan sama dengan iDRG] */
+/**
+ * C-M14/C-M15 — letak `nomor_sep` belum teruji dev: manual menulis `data`, iDRG terbukti `metadata`. EHIS
+ * mengirim di KEDUANYA (kunci berlebih diabaikan E-Klaim — teruji pada iDRG). [verifikasi C-T8 fase H]
+ */
 const DiagnosaSet = DenganSep.extend({ diagnosa: Notasi });
 const ProsedurSet = DenganSep.extend({ procedure: Notasi });
 const GrouperData = DenganSep.extend({

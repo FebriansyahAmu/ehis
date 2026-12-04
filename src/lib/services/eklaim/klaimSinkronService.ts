@@ -24,6 +24,8 @@ import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, 
 import { denganKunciSep } from "./kunciSep";
 import { anggotaTarif, detailDto, episodeKlaim, muatKlaim, tdEpisode, wajibNikKoder } from "./klaimService";
 import { runIdrgDari, runInacbgDari } from "./groupingMapper";
+import { galatIm, samaDenganTersimpan, siapkanKodingInacbg } from "./kodingInacbgCermin";
+import { uraiNotasi } from "./notasiKode";
 import { hitungTarifRs } from "./tarifRs";
 
 function cekVersi(k: KlaimRow, expectedVersion: number) {
@@ -105,16 +107,27 @@ function tahapEklaim(d: {
   inacbg_status_cd?: string | null;
   kemenkes_dc_status_cd?: string | null;
   bpjs_dc_status_cd?: string | null;
+  diagnosa?: string | null;
+  procedure?: string | null;
   grouper?: { response_idrg?: HasilIdrgWs | null; response_inacbg?: HasilInacbgWs | null } | null;
 }): KlaimTahap {
   if (sent(d.bpjs_dc_status_cd) || sent(d.kemenkes_dc_status_cd)) return "Terkirim";
   if (final(d.klaim_status_cd)) return "Final";
   if (final(d.inacbg_status_cd ?? d.grouper?.response_inacbg?.status_cd)) return "InacbgFinal";
   if (d.grouper?.response_inacbg?.cbg?.code) return "InacbgGrouped";
-  if (final(d.idrg_status_cd ?? d.grouper?.response_idrg?.status_cd)) return "IdrgFinal";
+  if (final(d.idrg_status_cd ?? d.grouper?.response_idrg?.status_cd)) {
+    // Koding INA-CBG (`diagnosa`/`procedure`) kosong sebelum import (teruji dev 2026-12-04), terisi sesudahnya.
+    // [verifikasi C-T8 fase H: tetap kosong bila semua kode INA-CBG dihapus koder]
+    const sudahImport = uraiNotasi(d.diagnosa).length > 0 || uraiNotasi(d.procedure).length > 0;
+    return sudahImport ? "InacbgKoding" : "IdrgFinal";
+  }
   if (d.grouper?.response_idrg?.drg_code) return "IdrgGrouped";
   return "Draft";
 }
+
+/** Tahap tempat koding INA-CBG berlaku (sesudah import, sebelum/sesudah final INA-CBG). */
+const adaInacbg = (t: KlaimTahap) => indeksTahap(t) >= indeksTahap("InacbgKoding");
+const bisaKodingInacbg = (t: KlaimTahap) => t === "InacbgKoding" || t === "InacbgGrouped";
 
 /**
  * `get_claim_data` → adopsi tahap, hasil grouping & status kirim. TANPA kunci SEP: pemanggil sudah memegangnya
@@ -129,12 +142,30 @@ export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: A
   }
   const d = hasil.respons.response.data;
   const tahapBaru = tahapEklaim(d);
-  const runs = await klaimDal.listGrouping([k.id]);
+  const [runs, koding] = await Promise.all([klaimDal.listGrouping([k.id]), klaimDal.listKoding(k.id)]);
   const sekarang = new Date();
   const terakhir = (s: "idrg" | "inacbg") => runs.filter((r) => r.sistem === s).at(-1);
-  const ditarik = { klaimId: k.id, respons: null, olehNama: "Ditarik dari E-Klaim", olehUserId: actor.userId };
+  const DITARIK = "Ditarik dari E-Klaim";
+  const ditarik = { klaimId: k.id, respons: null, olehNama: DITARIK, olehUserId: actor.userId };
+
+  // Koding INA-CBG mengikuti E-Klaim: dicerminkan bila berbeda (pencarian referensi di luar transaksi),
+  // dikosongkan bila tahap E-Klaim belum/tidak lagi sampai import (mis. iDRG dibuka kembali di aplikasi E-Klaim).
+  const inacbgLama = koding.filter((r) => r.sistem === "inacbg");
+  const cermin = adaInacbg(tahapBaru)
+    ? samaDenganTersimpan(d, koding)
+      ? null
+      : await siapkanKodingInacbg(d, koding, { actor, nama: DITARIK, pegawaiId: null })
+    : inacbgLama.length > 0
+      ? { dx: [], px: [], im: [] }
+      : null;
+  if (cermin) berubah = true;
+  const imSisa = cermin ? cermin.im : inacbgLama.filter((r) => r.imTidakBerlaku).map((r) => r.kode);
 
   await transaction(async (tx) => {
+    if (cermin) {
+      await klaimDal.gantiKoding(k.id, "inacbg", "dx", cermin.dx, tx);
+      await klaimDal.gantiKoding(k.id, "inacbg", "px", cermin.px, tx);
+    }
     const idrg = d.grouper?.response_idrg;
     if (idrg?.drg_code && idrg.drg_code !== terakhir("idrg")?.kodeHasil) {
       berubah = true;
@@ -153,7 +184,8 @@ export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: A
       {
         tahap: tahapBaru,
         lastPulledAt: sekarang,
-        galat: null,
+        // Kode IM yang belum diganti tetap terlihat sesudah tarik (E2101).
+        galat: bisaKodingInacbg(tahapBaru) ? galatIm(imSisa, METHOD.getClaimData) : null,
         eklaimPatientId: d.patient_id ?? k.eklaimPatientId,
         eklaimAdmissionId: d.admission_id ?? k.eklaimAdmissionId,
         hospitalAdmissionId: d.hospital_admission_id ?? k.hospitalAdmissionId,

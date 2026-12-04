@@ -7,6 +7,8 @@
 // • Sesudah import → hasil grouping INA-CBG di atas + kartu koding (ganti kode IM E2101) + dialog special
 //   CMG · final · re-edit INA-CBG.
 // • Tarif INA-CBG = dasar pembayaran; toast hasil grouping menyebut selisih terhadap tarif RS.
+// • Izin dipisah (pola TabIdrg): `izinUbah` = simpan koding (eklaim.koding) · `kunciGrouping` = import, grouping,
+//   special CMG, final, re-edit (eklaim.grouping; null = boleh).
 // Komponen shadcn: Card · Button · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useEffect, useId, useState } from "react";
@@ -41,12 +43,13 @@ function selisihTeks(tarif: number, tarifRs: number) {
 
 function AjakanImport({
   klaim,
-  izinUbah,
+  kunciImport,
   proses,
   onImport,
 }: {
   klaim: KlaimDetailDTO;
-  izinUbah: boolean;
+  /** Mengapa import tidak bisa dijalankan di sini (null = boleh). */
+  kunciImport: string | null;
   proses: boolean;
   onImport: () => void;
 }) {
@@ -93,8 +96,8 @@ function AjakanImport({
           ))}
         </ul>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-          {!izinUbah && <span className="mr-auto text-[11px] text-muted-foreground">Tanpa izin mengubah klaim — import dilakukan koder.</span>}
-          {izinUbah && (
+          {kunciImport !== null && <span className="mr-auto text-[11px] text-muted-foreground">{kunciImport}</span>}
+          {kunciImport === null && (
             <Button type="button" size="sm" onClick={() => !proses && onImport()} aria-disabled={proses || undefined} className="h-7 text-xs aria-disabled:cursor-wait">
               {proses ? <Spinner className="size-3" aria-hidden="true" /> : <ArrowDownToLine aria-hidden="true" className="size-3.5" />}
               {proses ? "Mengimpor…" : "Import ke INA-CBG"}
@@ -110,6 +113,7 @@ export default function TabInacbg({
   klaim,
   draf,
   izinUbah,
+  kunciGrouping,
   modeContoh,
   aktif,
   sibukLuar,
@@ -120,6 +124,8 @@ export default function TabInacbg({
   klaim: KlaimDetailDTO;
   draf: DraftKodingState;
   izinUbah: boolean;
+  /** Mengapa import/grouping/final/re-edit tidak bisa dijalankan (null = boleh). */
+  kunciGrouping: string | null;
   modeContoh: boolean;
   aktif: boolean;
   sibukLuar: boolean;
@@ -140,6 +146,7 @@ export default function TabInacbg({
 
   const tahapKoding = TAHAP_KODING.inacbg.includes(klaim.tahap);
   const bolehUbah = izinUbah && tahapKoding;
+  const izinGrouping = kunciGrouping === null;
   const sisaIm = [...draf.draft.dx, ...draf.draft.px].filter((b) => b.tidakBerlakuInacbg).length;
   const tandai = (jenis: "grouping" | "final") => setSorot((p) => ({ jenis, ke: (p?.ke ?? 0) + 1 }));
 
@@ -161,7 +168,7 @@ export default function TabInacbg({
   };
 
   const impor = async () => {
-    if (proses || sibukLuar || !izinUbah) return;
+    if (proses || sibukLuar || !izinGrouping) return;
     setProses("import");
     try {
       const k = await importInacbg(klaim.id, { expectedVersion: klaim.version });
@@ -185,7 +192,7 @@ export default function TabInacbg({
 
   const simpan = async (lanjutGrouping: boolean) => {
     if (proses || sibukLuar || !bolehUbah) return;
-    if (lanjutGrouping && (draf.draft.dx.length === 0 || sisaIm > 0)) return;
+    if (lanjutGrouping && (!izinGrouping || draf.draft.dx.length === 0 || sisaIm > 0)) return;
     setProses(lanjutGrouping ? "simpan_grouping" : "simpan");
     try {
       let k = await simpanKodingInacbg(klaim.id, keInput(draf.draft, klaim.version));
@@ -216,7 +223,7 @@ export default function TabInacbg({
   };
 
   const grouping = async () => {
-    if (proses || sibukLuar) return;
+    if (proses || sibukLuar || !izinGrouping) return;
     setProses("grouping");
     try {
       const k = await groupingKlaim(klaim.id, { sistem: "inacbg", stage: 1, pilihan: [], expectedVersion: klaim.version });
@@ -256,7 +263,7 @@ export default function TabInacbg({
   }
 
   if (klaim.tahap === "IdrgFinal") {
-    return <AjakanImport klaim={klaim} izinUbah={izinUbah} proses={proses === "import"} onImport={() => void impor()} />;
+    return <AjakanImport klaim={klaim} kunciImport={kunciGrouping} proses={proses === "import"} onImport={() => void impor()} />;
   }
 
   const alasanKunci = !izinUbah
@@ -274,7 +281,8 @@ export default function TabInacbg({
         klaim={klaim}
         dirty={draf.dirty}
         temuan={[]}
-        izinUbah={izinUbah}
+        izinUbah={izinGrouping}
+        catatanKunci={kunciGrouping}
         proses={proses === "import" ? null : (proses ?? (sibukLuar ? "kirim_ulang" : null))}
         sorot={sorot?.jenis ?? null}
         onGrouping={() => void grouping()}
@@ -292,7 +300,7 @@ export default function TabInacbg({
           proses={proses === "simpan" || proses === "simpan_grouping" ? proses : null}
           onDraft={draf.ubah}
           onSimpan={() => void simpan(false)}
-          onSimpanGrouping={() => void simpan(true)}
+          onSimpanGrouping={izinGrouping ? () => void simpan(true) : undefined}
           onBatalkan={() => {
             draf.batalkan();
             umumkan("Perubahan koding INA-CBG dibatalkan");

@@ -147,9 +147,9 @@ function cekNik(nik: unknown): Jawaban | null {
 }
 
 const adaTb = (dx: string[]) => dx.some((d) => /^A1[5-9]/.test(d));
+// Prosedur berulang (`87.44+2`) tersimpan sebagai kode ganda — disebut sekali saja di pesan.
 const kodeTakBerlaku = (k: KlaimTiruan) => [
-  ...k.inacbgDx.filter((c) => !referensiInacbg("dx", c)),
-  ...k.inacbgPx.filter((c) => !referensiInacbg("px", c)),
+  ...new Set([...k.inacbgDx.filter((c) => !referensiInacbg("dx", c)), ...k.inacbgPx.filter((c) => !referensiInacbg("px", c))]),
 ];
 
 // ── Method ──────────────────────────────────────────────────
@@ -194,7 +194,10 @@ function setClaimData(d: Data): Jawaban {
   return ok();
 }
 
-/** `nomorSep` = dari metadata untuk iDRG (teruji dev 2026-12-04), dari data untuk INA-CBG (verifikasi langkah 3). */
+/**
+ * `nomorSep` = dari metadata untuk iDRG (teruji dev 2026-12-04); INA-CBG menerima metadata ATAU data (letak belum
+ * teruji). INA-CBG: kode IM tanpa padanan boleh tersimpan (seperti hasil import) — grouping & final menolaknya E2101.
+ */
 function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px", nomorSep: unknown): Jawaban {
   if (!teks(nomorSep)) return galat("E2030", "Parameter tidak lengkap, nomor_sep kosong");
   const k = klaimAtauKerangka(teks(nomorSep));
@@ -210,8 +213,6 @@ function setKode(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px", nomorSe
   if (!k.inacbgDiimpor) return galat("E2011", "Koding iDRG belum diimpor ke INA-CBG");
   if (k.inacbgStatus === "final") return galat("E2011", "INA-CBG sudah final");
   const baru = terapkanNotasi(jenis === "dx" ? k.inacbgDx : k.inacbgPx, notasi);
-  const takBerlaku = baru.filter((c) => !referensiInacbg(jenis, c));
-  if (takBerlaku.length) return galat("E2101", `Kode IM tidak berlaku di INA-CBG: ${takBerlaku.join(", ")}`);
   if (jenis === "dx") k.inacbgDx = baru;
   else k.inacbgPx = baru;
   k.inacbg = null;
@@ -288,7 +289,7 @@ function importInacbg(d: Data): Jawaban {
   k.inacbgPx = [...k.idrgPx];
   k.inacbgDiimpor = true;
   k.inacbg = null;
-  return ok({ response: { data: { diagnosa: k.inacbgDx.join("#"), procedure: k.inacbgPx.join("#") } } });
+  return ok({ response: { data: { diagnosa: dataKode(k.inacbgDx).string, procedure: dataKode(k.inacbgPx).string } } });
 }
 
 function inacbgFinal(d: Data): Jawaban {
@@ -384,8 +385,8 @@ function getClaimData(d: Data): Jawaban {
         tarif_rs: k.data.tarif_rs ?? null,
         diagnosa_inagrouper: dataKode(k.idrgDx).string,
         procedure_inagrouper: dataKode(k.idrgPx).string,
-        diagnosa: k.inacbgDx.join("#"),
-        procedure: k.inacbgPx.join("#"),
+        diagnosa: dataKode(k.inacbgDx).string,
+        procedure: dataKode(k.inacbgPx).string,
         klaim_status_cd: k.klaimStatus,
         kemenkes_dc_status_cd: k.kemkesTerkirim ? "sent" : "unsent",
         bpjs_dc_status_cd: k.bpjsTerkirim ? "sent" : "unsent",
@@ -514,9 +515,9 @@ export function layaniTiruan(method: string, data: Data, meta: Meta): Jawaban {
     case METHOD.idrgToInacbgImport:
       return importInacbg(data);
     case METHOD.inacbgDiagnosaSet:
-      return setKode(data, "inacbg", "dx", data.nomor_sep);
+      return setKode(data, "inacbg", "dx", meta.nomor_sep ?? data.nomor_sep);
     case METHOD.inacbgProcedureSet:
-      return setKode(data, "inacbg", "px", data.nomor_sep);
+      return setKode(data, "inacbg", "px", meta.nomor_sep ?? data.nomor_sep);
     case METHOD.inacbgGrouperFinal:
       return inacbgFinal(data);
     case METHOD.inacbgGrouperReedit:

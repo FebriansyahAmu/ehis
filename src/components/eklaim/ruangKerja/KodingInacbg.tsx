@@ -108,7 +108,8 @@ export default function KodingInacbg({
   proses: ProsesKoding;
   onDraft: (next: DraftKoding) => void;
   onSimpan: () => void;
-  onSimpanGrouping: () => void;
+  /** Absen = grouping lewat bilah simpan tidak tersedia (tanpa izin grouping). */
+  onSimpanGrouping?: () => void;
   onBatalkan: () => void;
 }) {
   const id = useId();

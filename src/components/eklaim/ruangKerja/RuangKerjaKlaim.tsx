@@ -13,10 +13,10 @@
 // • Data klaim basi (data EHIS berubah) → banner + "Kirim ulang data" (final diblokir sampai dikirim ulang).
 // • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
 //   fitur dibuka bertahap (`fiturTersedia`) — detail/tarif/kirim ulang data + koding iDRG & cari kode + grouping,
-//   top-up, final & re-edit iDRG sudah lewat BFF; INA-CBG dan catatan hanya-baca sampai backend-nya ada
-//   (banner StatusFiturServer).
-// • Izin per aksi = RBAC × fitur tersedia: koding iDRG (eklaim.koding:update) terpisah dari grouping/final
-//   (eklaim.grouping:update), jadi koding bisa disimpan sebelum grouping lewat server tersedia.
+//   top-up, final & re-edit iDRG + import, koding, grouping, special CMG, final & re-edit INA-CBG sudah lewat BFF;
+//   catatan hanya-baca sampai backend-nya ada (banner StatusFiturServer).
+// • Izin per aksi = RBAC × fitur tersedia: koding iDRG/INA-CBG (eklaim.koding:update) terpisah dari import,
+//   grouping, final & re-edit (eklaim.grouping:update).
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useCallback, useEffect, useState } from "react";
@@ -192,6 +192,11 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
     ? "Grouping, top-up, final, dan re-edit iDRG lewat server menyusul pada tahap berikutnya."
     : !izinGrouping
       ? "Tanpa izin grouping — grouping, top-up, dan final iDRG dilakukan koder yang berwenang."
+      : null;
+  const kunciGroupingInacbg = !fiturTersedia("inacbg")
+    ? "Import, grouping, final, dan re-edit INA-CBG lewat server menyusul pada tahap berikutnya."
+    : !izinGrouping
+      ? "Tanpa izin grouping — import, grouping, special CMG, dan final INA-CBG dilakukan koder yang berwenang."
       : null;
   const tab: TabKunci = tabPilih ?? muat?.tabMula ?? "idrg";
   const umumkan = useCallback((teks: string) => setUmum((p) => (p === teks ? `${teks} ` : teks)), []);
@@ -382,6 +387,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
                   klaim={klaim}
                   draf={inacbg}
                   izinUbah={izinKoding && fiturTersedia("inacbg")}
+                  kunciGrouping={kunciGroupingInacbg}
                   modeContoh={modeContoh}
                   aktif={tab === "inacbg"}
                   sibukLuar={kirimUlangProses}
