@@ -39,7 +39,9 @@ export const KATALOG_GALAT: Readonly<Record<string, InfoGalat>> = {
   E2011: { kelas: "tahap", pesan: "Klaim tidak bisa diubah pada tahap ini" },
   E2012: { kelas: "data", pesan: "Format tanggal tidak valid" },
   E2013: { kelas: "data", pesan: "Lama rawat ICU melebihi lama rawat" },
-  E2014: { kelas: "konfigurasi", pesan: "Kode tarif RS tidak valid — periksa konfigurasi kode tarif" },
+  // Teruji dev 2026-12-04: grouper membaca kode tarif dari data klaim TERSIMPAN — set_claim_data tanpa kode_tarif
+  // menyimpan "" (layar E-Klaim tetap menampilkan tarif kelas RS) lalu grouper menolak.
+  E2014: { kelas: "konfigurasi", pesan: "Kode tarif RS di data klaim kosong atau tidak valid — atur kode tarif RS (EKLAIM_KODE_TARIF), lalu kirim ulang data klaim" },
   E2016: { kelas: "grouping", pesan: "Hasil grouping tidak valid" },
   E2017: { kelas: "grouping", pesan: "Klaim belum di-grouping" },
   E2029: { kelas: "transport", pesan: "E-Klaim gagal tersambung ke pusat data — pengiriman diulang nanti" },

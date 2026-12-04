@@ -273,7 +273,7 @@ async function main(): Promise<number> {
     console.log(`mode        : ${cfg.mode}${cfg.mode === "mock" ? " (latihan — ws.php tiruan, tanpa jaringan)" : ""}`);
     console.log(`ws.php      : ${cfg.baseUrl ?? "-"}${row?.base_url ? " (konfigurasi DB)" : ""}`);
     console.log(`kunci       : ${kunciDb ? "konfigurasi DB" : env.kunciHex ? "env" : cfg.mode === "mock" ? "tiruan" : "KOSONG"}`);
-    console.log(`kode tarif  : ${cfg.kodeTarif ?? "(kosong — E-Klaim memakai kode bawaan instalasi)"}`);
+    console.log(`kode tarif  : ${cfg.kodeTarif ?? "(KOSONG — grouper dev/prod menolak E2014; isi EKLAIM_KODE_TARIF)"}`);
     console.log(`NIK koder   : ${koder ? `terbaca dari ${koder.sumber}` : "(tidak ada — hanya langkah baca)"}`);
     if (!cfg.dikonfigurasi) {
       console.error("\nBerhenti: URL ws.php atau kunci 64-hex belum ada.");

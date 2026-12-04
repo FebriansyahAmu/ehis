@@ -35,7 +35,7 @@ import type { GroupingInputParsed } from "@/lib/schemas/eklaim/klaimInput";
 import { runIdrgDari, runInacbgDari, type RunGroupingBaru } from "./groupingMapper";
 import { groupingDto, tahapDari } from "./klaimMapper";
 import { detailDto, muatKlaim } from "./klaimService";
-import { panggilTeraudit, type KonteksPanggil } from "./koneksiService";
+import { modeKlaim, panggilTeraudit, resolveKoneksi, type KoneksiAktif, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { cekVersi, gagal, konteks, sudahFinalKlaim } from "./langkahKlaim";
 
@@ -125,10 +125,17 @@ export async function groupingKlaim(id: string, input: GroupingInputParsed, acto
 }
 
 /** Prasyarat stage 1 di sisi EHIS — ditolak sebelum memanggil E-Klaim. */
-async function prasyaratStage1(sistem: Sistem, k: KlaimRow) {
+async function prasyaratStage1(sistem: Sistem, k: KlaimRow, kon: KoneksiAktif) {
   const koding = (await klaimDal.listKoding(k.id)).filter((r) => r.sistem === sistem);
   if (sistem === "idrg" && !k.dataDikirimAt) {
     throw Errors.forbiddenState("Data klaim belum pernah tersimpan di E-Klaim — kirim data klaim dulu, lalu grouping");
+  }
+  // Grouper membaca kode tarif dari data klaim tersimpan; tanpa kode tarif dijawab E2014 (teruji dev 2026-12-04).
+  // Tiruan tidak memeriksanya; klaim dari instance lain sudah ditolak `panggilTeraudit`.
+  if (kon.mode !== "mock" && modeKlaim(k.mode) === kon.mode && !kon.kodeTarif) {
+    throw Errors.forbiddenState(
+      "Kode tarif RS belum diatur — E-Klaim menolak grouping tanpa kode tarif (E2014). Minta admin mengisi EKLAIM_KODE_TARIF, lalu kirim ulang data klaim sebelum grouping",
+    );
   }
   if (!koding.some((r) => r.jenis === "dx")) {
     throw Errors.validation(`Belum ada diagnosa ${NAMA[sistem]} — simpan koding dulu sebelum grouping`);
@@ -141,8 +148,9 @@ async function prasyaratStage1(sistem: Sistem, k: KlaimRow) {
 
 /** Stage 1 — grouper membaca data klaim & koding sistem itu yang tersimpan di E-Klaim. */
 async function stage1(sistem: Sistem, k: KlaimRow, pc: KonteksPanggil): Promise<RunTercatat> {
-  await prasyaratStage1(sistem, k);
-  const h = await panggilTeraudit(pc, METHOD.grouper, { nomor_sep: k.noSep }, { stage: "1", grouper: sistem });
+  const kon = await resolveKoneksi();
+  await prasyaratStage1(sistem, k, kon);
+  const h = await panggilTeraudit(pc, METHOD.grouper, { nomor_sep: k.noSep }, { stage: "1", grouper: sistem }, kon);
   if (!h.ok) return gagal(k, pc, h.error, METHOD.grouper);
   return hasilDari(sistem, h.respons, { stage: 1 }) ?? gagal(k, pc, galatTanpaHasil(sistem), METHOD.grouper);
 }

@@ -176,7 +176,10 @@ belum didaftarkan di E-Klaim dev (Setup → Pengguna). Temuan yang mengubah kode
 Fase G (langkah 2, 2026-12-04): mode `mock` 25/25. Di instance dev grouper stage 1 menjawab **`E2014` "Kode tarif
 invalid"**: `set_claim_data` klaim uji tidak pernah berhasil (E2006), jadi `kode_tarif` klaim di E-Klaim masih kosong —
 grouper membaca kode tarif dari data klaim yang tersimpan. Bentuk respons C-M09–C-M12 baru bisa dipastikan sesudah NIK
-koder terdaftar **dan** kode tarif RS terisi (konfigurasi E-Klaim di EHIS, atau bawaan instalasi E-Klaim).
+koder terdaftar **dan** kode tarif RS terisi di EHIS. **[teruji dev 2026-12-04, klaim nyata]** Tidak ada kode bawaan
+instalasi: `set_claim_data` tanpa `kode_tarif` menyimpan `kode_tarif: ""` (`kelas_rs` tetap terisi; layar E-Klaim
+menampilkan tarif kelas RS sehingga tampak terisi) dan grouper stage 1 menjawab `E2014`. EHIS kini menolak grouping
+stage 1 di mode dev/prod bila kode tarif efektif kosong, sebelum memanggil E-Klaim.
 
 Fase H (langkah 3, 2026-12-04): mode `mock` 40/40. Di instance dev fase H belum bisa jalan — ia menunggu fase G
 lolos (E2006/E2014 di atas). Yang perlu dipastikan saat jalan: letak `nomor_sep` method INA-CBG (C-T4), bentuk
