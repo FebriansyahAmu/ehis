@@ -47,6 +47,8 @@ const DOMAIN_LABEL: Record<string, string> = {
   "care-plan": "Care plan",
   konsultasi: "Konsultasi",
   billing: "Tagihan",
+  "eklaim-klaim": "Klaim E-Klaim",
+  "eklaim-cetak": "Cetak klaim E-Klaim",
 };
 
 /** "asesmen-gizi" → "Asesmen gizi" bila belum dipetakan. */

@@ -305,7 +305,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
 
   return (
     <div data-accent="teal" className="flex flex-col gap-4 p-4 text-foreground sm:p-5">
-      <KepalaRuangKerja klaim={klaim} waktuMuat={muat?.waktu ?? 0} memuat={memuat} onMuatUlang={ulang} />
+      <KepalaRuangKerja klaim={klaim} waktuMuat={muat?.waktu ?? 0} memuat={memuat} onMuatUlang={ulang} umumkan={umumkan} />
 
       {modeContoh && (
         <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-950">

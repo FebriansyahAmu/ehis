@@ -5,6 +5,7 @@
 // • Encounter terkirim → ID + salin + waktu kirim (emerald); belum → amber + tautan ke modul SATUSEHAT.
 //   Sebelum bulan layanan Juni 2027 masih peringatan (gerbang final klaim, bukan koding).
 // • Meta = <dl> dalam container query: 2 kolom di wadah sempit, sampai 6 kolom di wadah lebar.
+// • Klaim Final/Terkirim → Unduh PDF klaim (C-A17, CetakKlaimTombol) di samping Muat ulang.
 // Komponen shadcn: Button · Badge (BadgeNada) · CopyValueButton.
 
 import type { ReactNode } from "react";
@@ -16,6 +17,7 @@ import type { EpisodeKunjunganDTO, KlaimDetailDTO } from "@/lib/schemas/eklaim/k
 import { cn } from "@/lib/ui/utils";
 import { fmtJam, lamaRawat, tglPendek, waktu } from "../shared/klaimLabel";
 import { BadgeNada, EpisodeRangkai, JenisRawatBadge, TahapBadge, Tenggat } from "../shared/klaimUi";
+import CetakKlaimTombol from "./CetakKlaimTombol";
 
 const UNIT: Record<EpisodeKunjunganDTO["unit"], string> = { IGD: "IGD", RawatJalan: "Rawat jalan", RawatInap: "Rawat inap" };
 
@@ -82,11 +84,13 @@ export default function KepalaRuangKerja({
   waktuMuat,
   memuat,
   onMuatUlang,
+  umumkan,
 }: {
   klaim: KlaimDetailDTO;
   waktuMuat: number;
   memuat: boolean;
   onMuatUlang: () => void;
+  umumkan: (teks: string) => void;
 }) {
   const p = klaim.pasien;
   const lama = lamaRawat(klaim.masukAt, klaim.pulangAt);
@@ -122,7 +126,7 @@ export default function KepalaRuangKerja({
             <EpisodeRangkai episode={klaim.episode} />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span role="status" className="text-[11px] text-muted-foreground tabular-nums">
             {waktuMuat > 0 && (
               <>
@@ -140,6 +144,7 @@ export default function KepalaRuangKerja({
             <RotateCw aria-hidden="true" className={cn(memuat && "animate-spin motion-reduce:animate-none")} />
             Muat ulang<span className="sr-only"> klaim</span>
           </Button>
+          <CetakKlaimTombol klaim={klaim} umumkan={umumkan} onMuatUlang={onMuatUlang} />
         </div>
       </div>
 

@@ -14,7 +14,8 @@
  *             inacbg_procedure_set (kirim ulang hasil import; nomor_sep di data + metadata) → grouper INA-CBG
  *             stage 1 (→ stage 2 bila ada special CMG) → inacbg_grouper_final → status final →
  *             inacbg_grouper_reedit → status normal — langkah 3 ruang kerja
- *   I final   claim_final → get_claim_data (klaim_status_cd final) → reedit_claim → status kembali — langkah 4
+ *   I final   claim_final → get_claim_data (klaim_status_cd final) → claim_print (isi = PDF, C-A17) → reedit_claim →
+ *             status kembali — langkah 4
  *             (dijalankan selagi INA-CBG final; TIDAK PERNAH send_claim*: klaim uji tidak dikirim ke pusat data)
  *   J sitb    sitb_validate → (bila valid) get_claim_data: catat kunci SITB → sitb_invalidate — C-A20, sesudah fase D.
  *             Tanpa --sitb: nomor fiktif, galat bisnis diharapkan — yang diuji nama field `nomor_register_sitb`
@@ -495,7 +496,7 @@ async function main(): Promise<number> {
       };
     }
 
-    /** I1–I4 — final klaim lalu dibuka lagi (TIDAK dikirim). Status di `klaim_status_cd` (C-M24). */
+    /** I1–I5 — final klaim, cetak, lalu dibuka lagi (TIDAK dikirim). Status di `klaim_status_cd` (C-M24). */
     async function finalKlaim(ungroupable: boolean) {
       console.log("\n— I. Final klaim (langkah 4) —");
       const sep = { nomor_sep: uji.nomor_sep };
@@ -504,12 +505,24 @@ async function main(): Promise<number> {
         const st = String(cd.json?.response?.data?.klaim_status_cd ?? "");
         periksa(`${no}c`, `klaim_status_cd = ${harap}`, st === harap, [`terima "${st || "-"}"`]);
       };
-      // EHIS menolak final klaim untuk hasil X… sendiri; di sini dicatat apakah E-Klaim juga menolak (E2063).
-      const fin = await panggil("I1", `Final klaim (claim_final)${ungroupable ? " — hasil X…, E2063 bila ditolak" : ""}`, METHOD.claimFinal, { ...sep, coder_nik: koder.nik }, {}, ungroupable ? ["E2063"] : []);
-      if (!fin.h.ok) return;
+      // EHIS menolak final klaim untuk hasil X… sendiri; di sini dicatat apakah E-Klaim juga menolak
+      // (dev 2026-12-05: E2016 "CBG Code invalid. Tidak bisa final"; katalog: E2063).
+      const fin = await panggil("I1", `Final klaim (claim_final)${ungroupable ? " — hasil X…, E2016/E2063 bila ditolak" : ""}`, METHOD.claimFinal, { ...sep, coder_nik: koder.nik }, {}, ungroupable ? ["E2016", "E2063"] : []);
+      if (!fin.h.ok) {
+        // Tanpa final: catat galat E-Klaim untuk cetak klaim yang belum final (service menarik tahap bila kelas tahap).
+        await panggil("I3", "Cetak klaim belum final (galat diterima)", METHOD.claimPrint, sep, {}, ["*bisnis"]);
+        return;
+      }
       await statusKlaim("I2", "Baca status sesudah final klaim", "final");
-      await panggil("I3", "Buka final klaim (reedit_claim)", METHOD.reeditClaim, sep);
-      await statusKlaim("I4", "Baca status sesudah buka final", "normal");
+      // C-A17 — cetak selagi final; isi base64 harus PDF (isi berkas tidak dicetak ke konsol).
+      const cetak = await panggil("I3", "Cetak klaim (claim_print)", METHOD.claimPrint, sep);
+      if (cetak.h.ok) {
+        const b64 = String((cetak.h.respons as { data?: unknown }).data ?? "");
+        const pdf = Buffer.from(b64.trim().replace(/^data:[^,]*,/, ""), "base64");
+        periksa("I3c", "isi claim_print = PDF", pdf.subarray(0, 5).toString("latin1") === "%PDF-", [`${pdf.length.toLocaleString("id-ID")} byte`]);
+      }
+      await panggil("I4", "Buka final klaim (reedit_claim)", METHOD.reeditClaim, sep);
+      await statusKlaim("I5", "Baca status sesudah buka final", "normal");
     }
 
     async function inacbg() {

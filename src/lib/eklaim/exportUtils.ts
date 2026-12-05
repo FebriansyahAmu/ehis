@@ -46,6 +46,20 @@ export function downloadCSV(filename: string, sections: CSVSection[]): void {
   URL.revokeObjectURL(url);
 }
 
+/** Unduh Blob (mis. PDF klaim dari server) sebagai berkas. URL objek dilepas sesudah unduhan berjalan. */
+export function unduhBlob(namaFile: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = namaFile;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Dilepas tertunda: sebagian browser masih membaca URL sesudah click() kembali.
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 /** Format today's date as YYYY-MM-DD for filenames */
 export function todayISO(): string {
   return new Date().toISOString().slice(0, 10);

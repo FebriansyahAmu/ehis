@@ -2,7 +2,7 @@
 //   C-A01 listKandidat · C-A02 listKlaim · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
 //   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
 //   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim ·
-//   C-A20 validasiSitb/batalSitb ·
+//   C-A20 validasiSitb/batalSitb · C-A17 unduhPdfKlaim ·
 //   C-A15 segarkanStatusBpjs (WS) / catatStatusBpjs (manual) · C-A16 tarikDariEklaim · C-A18 hapusKlaim ·
 //   C-A19 cariReferensiKode · C-A21 getKoneksi/ujiKoneksi · C-A22 getKonfigurasi/simpanKonfigurasi.
 //
@@ -14,7 +14,7 @@
 // dipakai tampilan untuk membuka/mengunci aksi); fitur lain di mode server ditolak dengan pesan jelas.
 // Browser TIDAK pernah memanggil server E-Klaim langsung (EKL-R2).
 
-import { api, ApiError } from "@/lib/api/client";
+import { api, ApiError, type BerkasUnduhan } from "@/lib/api/client";
 import type {
   CatatStatusBpjsInput,
   GroupingInput,
@@ -60,6 +60,7 @@ import {
 } from "@/lib/eklaim/dataContoh/storeInacbgContoh";
 import { finalKlaimContoh, reeditKlaimContoh } from "@/lib/eklaim/dataContoh/storeFinalContoh";
 import { batalSitbContoh, validasiSitbContoh } from "@/lib/eklaim/dataContoh/storeSitbContoh";
+import { cetakKlaimContoh } from "@/lib/eklaim/dataContoh/storeCetakContoh";
 import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
@@ -71,11 +72,18 @@ const contoh = SUMBER_EKLAIM === "contoh";
 
 const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 
-/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A20, C-A23). */
-export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "sitb" | "catatan";
+/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A17, C-A20, C-A23). */
+export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "sitb" | "cetak" | "catatan";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
-const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg", "finalKlaim", "sitb"]);
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>([
+  "kodingIdrg",
+  "groupingIdrg",
+  "inacbg",
+  "finalKlaim",
+  "sitb",
+  "cetak",
+]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
 export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
@@ -84,6 +92,7 @@ export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
   inacbg: "koding & grouping INA-CBG",
   finalKlaim: "final klaim",
   sitb: "validasi SITB",
+  cetak: "cetak klaim",
   catatan: "catatan & komentar",
 };
 
@@ -259,6 +268,12 @@ export async function batalSitb(id: string, input: VersiInput): Promise<KlaimDet
   if (contoh) return layani(() => batalSitbContoh(id, input), undefined, 500);
   const { data } = await api.del<KlaimDetailDTO>(`${klaimPath(id)}/sitb`, { body: input });
   return data;
+}
+
+/** C-A17 — PDF klaim dari E-Klaim (`GET /eklaim/klaim/:id/cetak`, claim_print); hanya klaim final, tidak disimpan di EHIS. */
+export async function unduhPdfKlaim(id: string, signal?: AbortSignal): Promise<BerkasUnduhan> {
+  if (contoh) return layani(() => cetakKlaimContoh(id), signal, 700);
+  return api.berkas(`${klaimPath(id)}/cetak`, { signal });
 }
 
 /** C-A19 — cari kode (iDRG: ICD-10-IM / ICD-9-CM-IM · INA-CBG: ICD-10 / ICD-9-CM 2010); cache 24 jam di server. */

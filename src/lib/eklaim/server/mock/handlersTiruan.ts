@@ -444,7 +444,8 @@ function pdfTiruan(k: KlaimTiruan): string {
 
 function claimPrint(d: Data): Jawaban {
   const k = klaimAtauKerangka(teks(d.nomor_sep));
-  if (k.klaimStatus !== "final") return galat("E2011", "Klaim belum final");
+  // Teruji dev 2026-12-05: klaim belum final → E2018.
+  if (k.klaimStatus !== "final") return galat("E2018", "Klaim belum final");
   return ok({ data: pdfTiruan(k) });
 }
 

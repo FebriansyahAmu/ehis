@@ -142,8 +142,56 @@ async function request<T>(
   throw new ApiError("INTERNAL", "Format respons tidak dikenal", res.status);
 }
 
+/** Berkas biner hasil GET (mis. PDF klaim). `namaFile` dari Content-Disposition bila ada. */
+export interface BerkasUnduhan {
+  blob: Blob;
+  namaFile: string | null;
+}
+
+function namaDariDisposition(h: string | null): string | null {
+  const m = h ? /filename="?([^";]+)"?/i.exec(h) : null;
+  return m ? m[1] : null;
+}
+
+/** GET berkas biner: sukses → Blob; galat tetap envelope JSON → ApiError (sama dengan `request`). */
+async function requestBerkas(path: string, opts: Omit<RequestOptions, "body" | "idempotencyKey"> = {}, isRetry = false): Promise<BerkasUnduhan> {
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(path, opts.query), {
+      method: "GET",
+      headers: { Accept: "*/*" },
+      signal: opts.signal,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError("NETWORK", "Tidak dapat terhubung ke server", 0);
+  }
+
+  if (res.status === 401 && !isRetry && !NO_REFRESH.has(path)) {
+    if (await ensureRefresh()) return requestBerkas(path, opts, true);
+  }
+
+  const jenis = res.headers.get("Content-Type") ?? "";
+  if (!res.ok || jenis.includes("application/json")) {
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new ApiError("INTERNAL", "Respons server tidak valid", res.status);
+    }
+    const env = json as { ok?: boolean; error?: { code: string; message: string; details?: unknown } } | null;
+    if (env?.ok === false && env.error) throw new ApiError(env.error.code, env.error.message, res.status, env.error.details);
+    throw new ApiError("INTERNAL", "Server tidak mengirim berkas", res.status);
+  }
+  return { blob: await res.blob(), namaFile: namaDariDisposition(res.headers.get("Content-Disposition")) };
+}
+
 export const api = {
   get: <T>(path: string, opts?: Omit<RequestOptions, "body">) => request<T>("GET", path, opts),
+  /** GET berkas biner (PDF dsb.) — bukan envelope JSON. */
+  berkas: (path: string, opts?: Omit<RequestOptions, "body" | "idempotencyKey">) => requestBerkas(path, opts),
   post: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, "body">) =>
     request<T>("POST", path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, "body">) =>

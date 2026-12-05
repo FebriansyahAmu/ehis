@@ -46,11 +46,47 @@ export function paginated<T>(data: T, meta: Meta): Reply<T> {
   return reply(data, { meta });
 }
 
-/** Data di balik reply(...) — yang diterima opsi `aksesLog`. */
-type Unreply<R> = R extends Reply<infer T> ? T : R;
+// Jawaban berkas biner (mis. PDF klaim E-Klaim) — BUKAN envelope JSON. Galat tetap lewat envelope JSON
+// (handleError), jadi klien membaca berkas hanya bila status 2xx. `data` = subjek untuk `aksesLog`.
+const BERKAS = Symbol("ehis.berkas");
+interface Berkas<T> {
+  [BERKAS]: true;
+  isi: Uint8Array;
+  contentType: string;
+  namaFile: string;
+  data: T;
+}
+
+/** Bungkus berkas biner: diunduh (`attachment`), tidak pernah disimpan cache (`no-store`). */
+export function berkas<T>(isi: Uint8Array, opts: { contentType: string; namaFile: string }, data: T): Berkas<T> {
+  return { [BERKAS]: true, isi, ...opts, data };
+}
+
+/** Data di balik reply(...)/berkas(...) — yang diterima opsi `aksesLog`. */
+type Unreply<R> = R extends Reply<infer T> ? T : R extends Berkas<infer T> ? T : R;
 
 function isReply(v: unknown): v is Reply<unknown> {
   return typeof v === "object" && v !== null && (v as Record<symbol, unknown>)[REPLY] === true;
+}
+
+function isBerkas(v: unknown): v is Berkas<unknown> {
+  return typeof v === "object" && v !== null && (v as Record<symbol, unknown>)[BERKAS] === true;
+}
+
+/** Nama berkas aman untuk header (ASCII; karakter lain → "_"). */
+const namaAman = (n: string) => n.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120) || "berkas";
+
+function jawabBerkas(b: Berkas<unknown>): Response {
+  return new Response(new Uint8Array(b.isi), {
+    status: 200,
+    headers: {
+      "Content-Type": b.contentType,
+      "Content-Length": String(b.isi.byteLength),
+      "Content-Disposition": `attachment; filename="${namaAman(b.namaFile)}"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 interface HandlerArgs<B, Q, P> {
@@ -157,7 +193,7 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
 
       // Log akses BACA rekam medis — sesudah respons terkirim (tak memperlambat/menggagalkan GET).
       if (req.method === "GET") {
-        const data = (isReply(result) ? result.data : result) as Unreply<R>;
+        const data = (isReply(result) || isBerkas(result) ? result.data : result) as Unreply<R>;
         const subj = scoped ?? config.aksesLog?.(data, params) ?? null;
         if (subj) {
           const d = (subj as { domain?: string }).domain ?? domain;
@@ -165,6 +201,7 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
         }
       }
 
+      if (isBerkas(result)) return jawabBerkas(result);
       const fallback = config.status ?? 200;
       if (isReply(result)) {
         return NextResponse.json(success(result.data, result.message, result.meta), {

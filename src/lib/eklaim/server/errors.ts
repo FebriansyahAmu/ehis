@@ -44,6 +44,8 @@ export const KATALOG_GALAT: Readonly<Record<string, InfoGalat>> = {
   E2014: { kelas: "konfigurasi", pesan: "Kode tarif RS di data klaim kosong atau tidak valid — atur kode tarif RS (EKLAIM_KODE_TARIF), lalu kirim ulang data klaim" },
   E2016: { kelas: "grouping", pesan: "Hasil grouping tidak valid" },
   E2017: { kelas: "grouping", pesan: "Klaim belum di-grouping" },
+  // Teruji dev 2026-12-05: claim_print untuk klaim yang belum final ("Klaim belum final").
+  E2018: { kelas: "tahap", pesan: "Klaim belum final di E-Klaim" },
   E2029: { kelas: "transport", pesan: "E-Klaim gagal tersambung ke pusat data — pengiriman diulang nanti" },
   // Teruji dev 2026-12-04: parameter wajib tidak ada di tempat yang dibaca E-Klaim (data vs metadata) = bug kontrak EHIS.
   E2030: { kelas: "lain", pesan: "Parameter wajib tidak terkirim ke E-Klaim — kontrak EHIS perlu diperbaiki" },
