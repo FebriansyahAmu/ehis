@@ -170,7 +170,10 @@ const OpsiWs = z
   })
   .passthrough();
 
-/** C-M09/10 — `response_idrg`. */
+/**
+ * C-M09/10 — `response_idrg`. [teruji dev 2026-12-05] angka dikirim sebagai string ("0.64"); `topup`/
+ * `topup_options` ABSEN bila tidak ada top-up (bukan array kosong).
+ */
 export const HasilIdrgWs = z
   .object({
     mdc_number: TeksLonggar.optional(),
@@ -192,10 +195,16 @@ export const HasilIdrgWs = z
   .passthrough();
 export type HasilIdrgWs = z.infer<typeof HasilIdrgWs>;
 
-/** C-M16/17 — `response_inacbg`. [verifikasi nama field] */
+/**
+ * C-M16/17 — `response_inacbg`. [teruji dev 2026-12-05] `cbg{code,description}` (tanpa `tariff` saat `X…`),
+ * `sub_acute`/`chronic` `{code,description,tariff}` selalu ada, `special_cmg` = 4 slot bertipe (Procedure/
+ * Prosthesis/Investigation/Drug) berkode kosong bila tidak dipilih, `special_cmg_option` absen bila tak ada opsi.
+ */
 export const HasilInacbgWs = z
   .object({
     cbg: z.object({ code: TeksLonggar, description: TeksLonggar.optional(), tariff: AngkaLonggar.optional() }).passthrough(),
+    sub_acute: OpsiWs.optional(),
+    chronic: OpsiWs.optional(),
     special_cmg_option: z.array(OpsiWs).optional().default([]),
     special_cmg: z.array(OpsiWs).optional().default([]),
     tarif_alt: z.array(z.object({ kelas: TeksLonggar.optional(), tarif_inacbg: AngkaLonggar.optional() }).passthrough()).optional(),

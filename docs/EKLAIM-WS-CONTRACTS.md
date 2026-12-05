@@ -74,8 +74,9 @@ Respons  : { metadata: { code, message, [error_no] }, response?: {...}, response
 - **[teruji dev 2026-12-04]** `idrg_diagnosa_set` & `idrg_procedure_set` WAJIB `metadata.nomor_sep` — `nomor_sep`
   di `data` diabaikan dan E-Klaim menjawab `E2030` "Parameter tidak lengkap, nomor_sep kosong". Untuk method INA-CBG
   (`idrg_to_inacbg_import`, `inacbg_*_set`, `inacbg_grouper_final`/`reedit`, `grouper` INA-CBG) letaknya belum
-  teruji, jadi EHIS mengirim `nomor_sep` di `data` **dan** `metadata` (langkah 3) — tidak dimasukkan ke `META_KUNCI`
-  sampai C-T8 fase H lolos di instance dev **[verifikasi C-T8 fase H]**.
+  teruji, jadi EHIS mengirim `nomor_sep` di `data` **dan** `metadata` (langkah 3). **[teruji dev 2026-12-05]** dengan
+  `nomor_sep` di keduanya semua method INA-CBG diterima (C-T8 fase H 40/40). Letak yang benar-benar wajib tidak
+  dipisahkan — EHIS tetap mengirim keduanya, jadi tidak dimasukkan ke `META_KUNCI`.
 
 ### C-T5 — Notasi kode diagnosa & prosedur
 
@@ -179,12 +180,21 @@ grouper membaca kode tarif dari data klaim yang tersimpan. Bentuk respons C-M09�
 koder terdaftar **dan** kode tarif RS terisi di EHIS. **[teruji dev 2026-12-04, klaim nyata]** Tidak ada kode bawaan
 instalasi: `set_claim_data` tanpa `kode_tarif` menyimpan `kode_tarif: ""` (`kelas_rs` tetap terisi; layar E-Klaim
 menampilkan tarif kelas RS sehingga tampak terisi) dan grouper stage 1 menjawab `E2014`. EHIS kini menolak grouping
-stage 1 di mode dev/prod bila kode tarif efektif kosong, sebelum memanggil E-Klaim.
+stage 1 bila kode tarif efektif kosong, sebelum memanggil E-Klaim; tiruan kini juga menjawab `E2014` untuk klaim tanpa
+`kode_tarif` tersimpan (mock tanpa kode tarif: G1 `E2014`; dengan `DP`: 40/40, 2026-12-05).
 
 Fase H (langkah 3, 2026-12-04): mode `mock` 40/40. Di instance dev fase H belum bisa jalan — ia menunggu fase G
-lolos (E2006/E2014 di atas). Yang perlu dipastikan saat jalan: letak `nomor_sep` method INA-CBG (C-T4), bentuk
-respons import (EHIS tidak bergantung padanya — koding selalu dibaca balik dari `get_claim_data`), dan nama field
-`response_inacbg` (C-M16).
+lolos (E2006/E2014 di atas).
+
+**Uji penuh dev 2026-12-05: 40/40** (kode tarif `DP`, NIK koder terdaftar; tiruan 40/40). Temuan yang dirapikan:
+bentuk `response_idrg` (C-M09) & `response_inacbg` (C-M16 — `sub_acute`/`chronic` masuk kontrak dan tarifnya ikut
+dijumlah pemeta), `nomor_sep` INA-CBG di data + metadata diterima (C-T4), dev menerima final INA-CBG untuk `X…`
+(C-M18 — EHIS yang menolak), re-edit iDRG mempertahankan koding INA-CBG (C-M12), `nama_dokter` disimpan E-Klaim dalam
+huruf kapital (bukan perubahan isian; EHIS tidak membandingkannya), Tarik tidak lagi menganggap koding INA-CBG sisa
+re-edit iDRG sebagai hasil import (C-M12), respons import = `data{diagnosa, procedure}`
+`{string, expanded[]}` (EHIS tetap membaca balik dari `get_claim_data`). Bila MySQL lain memegang port 3306, ws.php
+menjawab `Connect Error (2054)` → galat transport `SERVER` (C-E1). Belum teruji: top-up iDRG & special CMG stage 2
+(klaim uji tidak memunculkan opsi), CBG valid (klaim RJ sintetis → `X-0-99-X`) — uji dengan klaim nyata di web.
 
 ---
 
@@ -212,10 +222,10 @@ ejaan kabel = `idrg_diagnosa_set`/`idrg_diagnosa_get`/`idrg_procedure_set`/`idrg
 | C-M06 | `idrg_diagnosa_get` | Baca diagnosa iDRG | `nomor_sep` | **[teruji dev 2026-12-04]** `data:{string:"A09.0#E86", expanded:[{code, display, no, validcode, multiplicity?, metadata{code,message}}]}` — `string` = notasi C-T5 apa adanya | Tarik ulang/sinkron | Klaim ada |
 | C-M07 | `idrg_procedure_set` | Simpan prosedur iDRG (ICD-9-CM-IM) | **`metadata.nomor_sep`** + `data.procedure` **[teruji dev 2026-12-04]** | idem C-M06 | Koder simpan koding | iDRG belum final |
 | C-M08 | `idrg_procedure_get` | Baca prosedur iDRG | `nomor_sep` | idem C-M06; `+N` disimpan apa adanya (`87.44+2`), `expanded[].multiplicity` = N **[teruji dev 2026-12-04]** | Sinkron | Klaim ada |
-| C-M09 | `grouper` stage 1, `grouper=idrg` | Grouping iDRG | `metadata{method:"grouper", stage:"1", grouper:"idrg"}`, `data{nomor_sep}`. **[teruji dev 2026-12-04]** klaim tanpa `kode_tarif` tersimpan → `E2014` | `response_idrg` **[bentuk belum teruji dev — tiruan]**: `mdc_number, mdc_description, drg_code, drg_description, cost_weight, sub_acute_weight, chronic_weight, nbr, total_cost_weight, total_tarif, topup[], topup_options[], status_cd, script_version, logic_version` | Tombol "Grouping" | Data klaim pernah tersimpan (`set_claim_data`) + diagnosa utama ada |
+| C-M09 | `grouper` stage 1, `grouper=idrg` | Grouping iDRG | `metadata{method:"grouper", stage:"1", grouper:"idrg"}`, `data{nomor_sep}`. **[teruji dev 2026-12-04]** klaim tanpa `kode_tarif` tersimpan → `E2014` | `response_idrg` **[teruji dev 2026-12-05]** (angka berupa string, `topup`/`topup_options` ABSEN bila tak ada top-up): `mdc_number, mdc_description, drg_code, drg_description, cost_weight, sub_acute_weight, chronic_weight, nbr, total_cost_weight, total_tarif, topup[], topup_options[], status_cd, script_version, logic_version` | Tombol "Grouping" | Data klaim pernah tersimpan (`set_claim_data`) + diagnosa utama ada |
 | C-M10 | `grouper` stage 2, `grouper=idrg` | Pilih top-up iDRG | `data{nomor_sep, topup_codes}` — kode dari `topup_options`, gabung `#`; `#` saja = tolak semua | idem C-M09 | Hanya bila stage 1 memuat `topup_options` | Stage 1 sukses |
 | C-M11 | `idrg_grouper_final` | Kunci hasil iDRG | `nomor_sep` | ok | Koder "Final iDRG" | Hasil valid (MDC/DRG tidak diawali `36`) |
-| C-M12 | `idrg_grouper_reedit` | Buka kunci iDRG | `nomor_sep` | ok — hasil grouping tetap, `status_cd` kembali `normal` (tiruan; dev menunggu C-T8 fase G) | Revisi koding | iDRG final, klaim belum final |
+| C-M12 | `idrg_grouper_reedit` | Buka kunci iDRG | `nomor_sep` | ok — `status_cd` kembali `normal` **[teruji dev 2026-12-05]**; koding INA-CBG hasil import TETAP tersimpan, hasil CBG dikosongkan (`cbg` `"-"`) — EHIS menggugurkan tahap INA-CBG dan import ulang menimpa koding. Karena itu `diagnosa`/`procedure` terisi BUKAN bukti import sesudah final iDRG terakhir: Tarik (C-A16) menahan tahap di IdrgFinal bila EHIS belum mencatat import | Revisi koding | iDRG final, klaim belum final |
 
 ### 2.3 Koding & grouping INA-CBG (dasar tarif saat ini)
 
@@ -224,10 +234,10 @@ ejaan kabel = `idrg_diagnosa_set`/`idrg_diagnosa_get`/`idrg_procedure_set`/`idrg
 | C-M13 | `idrg_to_inacbg_import` | Salin koding iDRG ke INA-CBG | `nomor_sep` | ok; kode IM yang tak berlaku ditandai (`E2101` "IM tidak berlaku") — E2101 di sini = import **tetap terjadi**. EHIS membaca hasil import dari `get_claim_data` `diagnosa`/`procedure` (teruji dev: kode INA-CBG, `""` sebelum import), bukan dari respons import | Koder "Import ke INA-CBG" (C-A09) | iDRG final |
 | C-M14 | `inacbg_diagnosa_set` | Simpan diagnosa INA-CBG (ICD-10 2010) | `nomor_sep, diagnosa` | ok. Kode IM sisa import boleh tetap tersimpan (perbaikan bertahap); kode **baru** harus dikenal referensi INA-CBG (C-M30) | Koder perbaiki kode | INA-CBG belum final |
 | C-M15 | `inacbg_procedure_set` | Simpan prosedur INA-CBG (ICD-9-CM) | `nomor_sep, procedure` | ok (aturan sama C-M14, referensi C-M31) | Koder perbaiki kode | idem |
-| C-M16 | `grouper` stage 1, `grouper=inacbg` | Grouping INA-CBG | `metadata{stage:"1", grouper:"inacbg"}`, `data{nomor_sep}` | `response_inacbg`: kode & deskripsi CBG, tarif, `special_cmg_option[]`, tarif alternatif per kelas, versi **[verifikasi nama field]** | Tombol "Grouping INA-CBG" | Koding INA-CBG ada |
+| C-M16 | `grouper` stage 1, `grouper=inacbg` | Grouping INA-CBG | `metadata{stage:"1", grouper:"inacbg"}`, `data{nomor_sep}` | `response_inacbg` **[teruji dev 2026-12-05]**: `cbg{code, description, tariff}` (`tariff` absen saat `X…`), `sub_acute`/`chronic` `{code, description, tariff}` (selalu ada; tarif ikut dijumlah), `special_cmg[]` = 4 slot bertipe (Procedure/Prosthesis/Investigation/Drug) berkode kosong bila tak dipilih, `special_cmg_option[]` (absen bila tak ada opsi), `kelas`, `inacbg_version`, `status_cd`. Klaim RJ sintetis di dev → `X-0-99-X` "FAILED: EMPTY RESULT" | Tombol "Grouping INA-CBG" | Koding INA-CBG ada |
 | C-M17 | `grouper` stage 2, `grouper=inacbg` | Pilih special CMG | `data{nomor_sep, special_cmg}` (gabung `#`; tolak semua = `#`) | idem C-M16 | Hanya bila ada `special_cmg_option`; final menunggu keputusan ini | Stage 1 sukses |
-| C-M18 | `inacbg_grouper_final` | Kunci hasil INA-CBG | `nomor_sep` | ok | Koder "Final INA-CBG" | CBG valid (tidak diawali `X`) |
-| C-M19 | `inacbg_grouper_reedit` | Buka kunci INA-CBG | `nomor_sep` | ok — hasil grouping tetap, tahap kembali InacbgGrouped (tiruan; dev menunggu C-T8 fase H) | Revisi | INA-CBG final, klaim belum final |
+| C-M18 | `inacbg_grouper_final` | Kunci hasil INA-CBG | `nomor_sep` | ok — **[teruji dev 2026-12-05] dev MENERIMA final untuk CBG `X…`**, jadi penolakan sepenuhnya di EHIS (C-A11) | Koder "Final INA-CBG" | CBG valid (tidak diawali `X`) |
+| C-M19 | `inacbg_grouper_reedit` | Buka kunci INA-CBG | `nomor_sep` | ok — hasil grouping tetap, `status_cd` kembali `normal` **[teruji dev 2026-12-05]**; tahap EHIS kembali InacbgGrouped | Revisi | INA-CBG final, klaim belum final |
 
 Catatan: `inacbg_diagnosa_get`/`inacbg_procedure_get` tercantum di changelog 20251023 tetapi tidak di daftar
 katalog 34 judul. **[verifikasi]** keberadaannya; bila ada, dipakai untuk sinkron (C-M06/C-M08 setara).
@@ -414,7 +424,7 @@ Tabel lengkap `E2001`–`E2066` + `E2099` dimuat dari manual sebagai konstanta. 
 | Kelas | Perilaku EHIS | Kode (yang sudah dipastikan) |
 |---|---|---|
 | **Konfigurasi** | Tandai konektor bermasalah, beri tahu admin, hentikan antrean. Tidak retry | `E2031` kunci tidak cocok · `SIGNATURE_NOT_MATCH` · `E2014` kode tarif tidak valid |
-| **Transport** | Retry terbatas dengan jeda (≤2x), lalu antrean | Timeout/koneksi ke server E-Klaim · `E2029` E-Klaim gagal tersambung ke pusat data (pengiriman diulang nanti) |
+| **Transport** | Retry terbatas dengan jeda (≤2x), lalu antrean | Timeout/koneksi ke server E-Klaim · `E2029` E-Klaim gagal tersambung ke pusat data (pengiriman diulang nanti) · `SERVER` ws.php menjawab HTTP 200 berisi teks `Connect Error (n)` = E-Klaim gagal membuka database MySQL-nya **[teruji dev 2026-12-05]** (galat 2054 saat port 3306 dipegang MySQL 8 lain) |
 | **Duplikat** | **Adopsi** klaim yang ada: id dibaca dari `get_claim_data` (`duplicate[]` tidak memuat id); bila `nomor_rm` beda dari pasien EHIS → blokir 409 | `E2007` "Duplikasi nomor SEP" **[teruji dev 2026-12-04]** · `E2003` (manual) |
 | **Data — perbaiki isian** | Kembalikan ke isian penyebab dengan pesan Bahasa Indonesia | `E2004` SEP tidak ditemukan · `E2005` NIK koder kosong · `E2006` NIK koder tidak terdaftar di E-Klaim · `E2012` tanggal tidak valid · `E2013` LOS ICU > LOS · `E2032` naik kelas > 1 tingkat · `E2033`/`E2051` payor tidak valid · `E2062` LOS naik kelas > LOS · `E2064` pembayar naik kelas kosong · `E2065` kelas 3 tidak boleh naik kelas |
 | **Status/tahap** | Sinkron dulu (`get_claim_data`), lalu tampilkan tahap sebenarnya | `E2009` klaim sudah final · `E2011` klaim tidak bisa diubah · `E2038` tidak bisa dihapus, sudah diproses · `E2039` tidak bisa re-edit, sudah terkirim |

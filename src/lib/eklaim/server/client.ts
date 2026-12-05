@@ -11,7 +11,7 @@ import "server-only";
  * yang sama — seluruh pipeline kriptografi & parsing ikut teruji; hanya hop jaringan yang diganti.
  * Pindah ke `dev`/`prod` = isi URL + kunci, tanpa mengubah Service.
  *
- * Retry ≤2× HANYA untuk transport (timeout/koneksi/HTTP 5xx) dan E2029 (EKL-R10). Galat bisnis lain
+ * Retry ≤2× HANYA untuk transport (timeout/koneksi/HTTP 5xx/database E-Klaim mati) dan E2029 (EKL-R10). Galat bisnis lain
  * dikembalikan apa adanya. Konektor TIDAK menyentuh DB dan tidak tahu aktor (audit di Service).
  * Payload TIDAK pernah di-log (EKL-R9 — berisi NIK, nomor kartu, diagnosa).
  */
@@ -54,6 +54,20 @@ async function kirimBody(cfg: EklaimKoneksiConfig, body: string): Promise<{ ok: 
     const teks = await res.text();
     if (!res.ok && res.status >= 500) {
       return { ok: false, error: { jenis: "transport", kode: "HTTP", kelas: "transport", pesan: `Server E-Klaim menjawab HTTP ${res.status}` } };
+    }
+    // E-Klaim gagal membuka database MySQL-nya sendiri: menjawab HTTP 200 berisi teks galat mysqli
+    // (teruji dev 2026-12-05: "Connect Error (2054)" saat port 3306 dipegang MySQL lain). Setara 5xx.
+    const galatDb = /^\s*Connect Error \((\d+)\)/.exec(teks);
+    if (galatDb) {
+      return {
+        ok: false,
+        error: {
+          jenis: "transport",
+          kode: "SERVER",
+          kelas: "transport",
+          pesan: `Server E-Klaim gagal tersambung ke database-nya (MySQL galat ${galatDb[1]}) — layanan database di server E-Klaim perlu diperiksa`,
+        },
+      };
     }
     return { ok: true, teks };
   } catch (e) {

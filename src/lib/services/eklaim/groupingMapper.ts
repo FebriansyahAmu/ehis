@@ -62,10 +62,10 @@ export function runIdrgDari(h: HasilIdrgWs & { drg_code: string }, opts: { stage
   };
 }
 
-/** `response_inacbg` → run. Tarif = tarif CBG + special CMG yang dipilih. */
+/** `response_inacbg` → run. Tarif = tarif CBG + sub-akut + kronis + special CMG yang dipilih. */
 export function runInacbgDari(h: HasilInacbgWs & { cbg: { code: string } }, opts: { stage?: 1 | 2; opsiStage1?: OpsiGroupingDTO[] } = {}): RunGroupingBaru {
   const pilihan = kodeDari(h.special_cmg);
-  const tambahan = h.special_cmg.reduce((s, o) => s + (o.tariff ?? 0), 0);
+  const tambahan = [h.sub_acute, h.chronic, ...h.special_cmg].reduce((s, o) => s + (o?.tariff ?? 0), 0);
   const opsiRespons = opsiDariWs(h.special_cmg_option);
   return {
     sistem: "inacbg",

@@ -59,6 +59,20 @@ describe("runInacbgDari", () => {
     expect(run).toMatchObject({ sistem: "inacbg", stage: 2, tarif: 7_620_000, pilihan: ["SD01"], valid: true, logicVersion: "5.10" });
     expect(inacbgValid("X-0-99-X")).toBe(false);
   });
+
+  it("bentuk dev: 4 slot special CMG berkode kosong bukan pilihan; sub-akut & kronis ikut tarif", () => {
+    const slot = (type: string) => ({ code: "", description: "", tariff: 0, type });
+    const h = HasilInacbgWs.parse({
+      cbg: { code: "I-4-10-II", description: "Gagal jantung", tariff: "5000000" },
+      sub_acute: { code: "SF-1-10-I", description: "ADL Score: 14", tariff: 750_000 },
+      chronic: { code: "", description: "ADL Score: 0", tariff: 0 },
+      special_cmg: ["Special Procedure", "Special Prosthesis", "Special Investigation", "Special Drug"].map(slot),
+      kelas: "kelas_3",
+      status_cd: "normal",
+    });
+    const run = runInacbgDari({ ...h, cbg: { ...h.cbg, code: h.cbg.code ?? "" } });
+    expect(run).toMatchObject({ stage: 1, pilihan: [], opsi: [], tarif: 5_750_000, valid: true });
+  });
 });
 
 describe("opsiDariWs", () => {

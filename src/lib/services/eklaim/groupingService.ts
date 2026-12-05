@@ -130,9 +130,9 @@ async function prasyaratStage1(sistem: Sistem, k: KlaimRow, kon: KoneksiAktif) {
   if (sistem === "idrg" && !k.dataDikirimAt) {
     throw Errors.forbiddenState("Data klaim belum pernah tersimpan di E-Klaim — kirim data klaim dulu, lalu grouping");
   }
-  // Grouper membaca kode tarif dari data klaim tersimpan; tanpa kode tarif dijawab E2014 (teruji dev 2026-12-04).
-  // Tiruan tidak memeriksanya; klaim dari instance lain sudah ditolak `panggilTeraudit`.
-  if (kon.mode !== "mock" && modeKlaim(k.mode) === kon.mode && !kon.kodeTarif) {
+  // Grouper membaca kode tarif dari data klaim tersimpan; tanpa kode tarif dijawab E2014 (teruji dev 2026-12-04,
+  // tiruan meniru). Klaim dari instance lain sudah ditolak `panggilTeraudit`.
+  if (modeKlaim(k.mode) === kon.mode && !kon.kodeTarif) {
     throw Errors.forbiddenState(
       "Kode tarif RS belum diatur — E-Klaim menolak grouping tanpa kode tarif (E2014). Minta admin mengisi EKLAIM_KODE_TARIF, lalu kirim ulang data klaim sebelum grouping",
     );
