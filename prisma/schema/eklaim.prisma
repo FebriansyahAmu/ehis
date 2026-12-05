@@ -55,6 +55,12 @@ model Klaim {
   basi          Boolean   @default(false)
   basiAlasan    String?   @map("basi_alasan")
 
+  // Validasi No. Register SITB (sitb_validate, C-A20) — wajib sebelum final bila ada diagnosa TB A15–A19 (E2066).
+  // Nomor diisi hanya sesudah E-Klaim menyatakan valid; dikosongkan oleh sitb_invalidate.
+  sitbNomor   String?   @map("sitb_nomor")
+  sitbValidAt DateTime? @map("sitb_valid_at") @db.Timestamptz(3)
+  sitbValidBy String?   @map("sitb_valid_by") // nama tampilan pemvalidasi
+
   // Galat E-Klaim terakhir (GalatEklaimDTO: kode, pesan, kelas, method, at) — tanpa PII.
   galat Json?
 

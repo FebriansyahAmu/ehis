@@ -13,7 +13,7 @@ import { BadgeNada } from "../shared/klaimUi";
 
 /** Bagian ruang kerja yang lewat server sejak backend Board. */
 const DASAR = ["data klaim", "tarif RS", "kirim ulang data"];
-const URUTAN: FiturRuangKerja[] = ["kodingIdrg", "groupingIdrg", "inacbg", "finalKlaim", "catatan"];
+const URUTAN: FiturRuangKerja[] = ["kodingIdrg", "groupingIdrg", "inacbg", "sitb", "finalKlaim", "catatan"];
 
 function Daftar({ judul, isi, tersedia }: { judul: string; isi: string[]; tersedia: boolean }) {
   const id = useId();

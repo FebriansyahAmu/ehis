@@ -460,6 +460,7 @@ function cari(d: Data, sistem: "idrg" | "inacbg", jenis: "dx" | "px"): Jawaban {
 
 function sitbValidate(d: Data): Jawaban {
   const k = klaimAtauKerangka(teks(d.nomor_sep));
+  if (k.klaimStatus === "final") return galat("E2009", "Klaim sudah final");
   const reg = teks(d.nomor_register_sitb);
   if (!/^\d{6,}$/.test(reg)) return galat("E2066", "Nomor register SITB tidak valid");
   k.sitbRegister = reg;
@@ -467,7 +468,9 @@ function sitbValidate(d: Data): Jawaban {
 }
 
 function sitbInvalidate(d: Data): Jawaban {
-  klaimAtauKerangka(teks(d.nomor_sep)).sitbRegister = null;
+  const k = klaimAtauKerangka(teks(d.nomor_sep));
+  if (k.klaimStatus === "final") return galat("E2009", "Klaim sudah final");
+  k.sitbRegister = null;
   return ok();
 }
 

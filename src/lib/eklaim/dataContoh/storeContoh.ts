@@ -148,6 +148,7 @@ export function buatKlaimContoh(kunjunganId: string): KlaimDetailDTO {
   const ri = kand.jenisRawat === "RI";
   const dariIgd = kand.episode.some((e) => e.unit === "IGD");
   const tr = tarifRs(sebarTarif(kand.tarifRsBruto, ri));
+  const kodeTb = [...new Set((KLINIS_KANDIDAT[kand.kunjunganId]?.dx ?? []).map(([kode]) => kode).filter((kode) => /^A1[5-9]/.test(kode)))];
   const klaim: KlaimDetailDTO = {
     id,
     noSep: kand.noSep,
@@ -196,6 +197,13 @@ export function buatKlaimContoh(kunjunganId: string): KlaimDetailDTO {
       { id: `${id}-a1`, at: sekarang, method: "new_claim", hasil: "ok", errorNo: null, durasiMs: 241, oleh: KODER_SESI, mode: "mock" },
     ],
     kirim: { status: "belum", kemkesAt: null, bpjsAt: null, keterangan: null },
+    sitb: {
+      berlaku: kodeTb.length > 0 || kand.kesiapan.syarat.some((s) => s.kode === "sitb" && s.status !== "tidak_berlaku"),
+      kodeTb,
+      nomor: null,
+      validAt: null,
+      validOleh: null,
+    },
     lastPulledAt: sekarang,
   };
   d.klaim.unshift(klaim);

@@ -2,7 +2,7 @@
 
 // Ruang kerja klaim (/ehis-eklaim/klaim/[id]) — PRD-EKLAIM §8. Empat tab sesuai urutan kerja koder:
 //   Koding iDRG (C-A06/07/08) → Koding INA-CBG (C-A09/10/11 + kartu Final klaim C-A12) → Tarif RS (C-D03) ·
-//   Catatan & komentar (C-A23).
+//   Catatan & komentar (C-A23). Klaim ber-diagnosa TB: kartu Register SITB (C-A20) di atas kedua tab koding.
 // • Data klaim, koneksi, dan catatan dimuat bersamaan (Promise.allSettled — satu gagal tidak mengosongkan
 //   yang lain); hasil aksi di tab mana pun memperbarui klaim di sini.
 // • Draf koding iDRG & INA-CBG dipegang di sini (useDraftKoding) supaya tidak hilang saat pindah tab;
@@ -15,9 +15,9 @@
 // • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
 //   fitur dibuka bertahap (`fiturTersedia`) — detail/tarif/kirim ulang data + koding iDRG & cari kode + grouping,
 //   top-up, final & re-edit iDRG + import, koding, grouping, special CMG, final & re-edit INA-CBG + final & buka
-//   final klaim sudah lewat BFF;
+//   final klaim + validasi SITB sudah lewat BFF;
 //   catatan hanya-baca sampai backend-nya ada (banner StatusFiturServer).
-// • Izin per aksi = RBAC × fitur tersedia: koding iDRG/INA-CBG (eklaim.koding:update) terpisah dari import,
+// • Izin per aksi = RBAC × fitur tersedia: koding iDRG/INA-CBG & validasi SITB (eklaim.koding:update) terpisah dari import,
 //   grouping, final & re-edit (eklaim.grouping:update) dan final klaim verifikator (eklaim.final:update).
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
@@ -49,6 +49,7 @@ import KepalaRuangKerja from "./KepalaRuangKerja";
 import { TAHAP_KODING, TAHAP_REEDIT } from "./kodingDraft";
 import PraCekPanel from "./PraCekPanel";
 import RingkasanTarif from "./RingkasanTarif";
+import SitbKartu from "./SitbKartu";
 import StatusFiturServer from "./StatusFiturServer";
 import TabIdrg from "./TabIdrg";
 import TabInacbg from "./TabInacbg";
@@ -207,6 +208,11 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
     : !izinFinal
       ? "Tanpa izin final klaim — final dan buka final dilakukan verifikator yang berwenang."
       : null;
+  const kunciSitb = !fiturTersedia("sitb")
+    ? "Validasi SITB lewat server menyusul pada tahap berikutnya."
+    : !izinKoding
+      ? "Tanpa izin koding — validasi SITB dilakukan koder yang berwenang."
+      : null;
   const tab: TabKunci = tabPilih ?? muat?.tabMula ?? "idrg";
   const umumkan = useCallback((teks: string) => setUmum((p) => (p === teks ? `${teks} ` : teks)), []);
   const terapkan = useCallback((k: KlaimDetailDTO) => setMuat((p) => (p ? { ...p, klaim: k, galat: null, waktu: Date.now() } : p)), []);
@@ -293,6 +299,9 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
 
   const ringkasTarif = <RingkasanTarif klaim={klaim} onBuka={() => bukaTab("tarif")} />;
   const ringkasCatatan = <CatatanRingkas catatan={muat?.catatan ?? null} onBuka={() => bukaTab("catatan")} />;
+  const kartuSitb = (
+    <SitbKartu klaim={klaim} kunci={kunciSitb} modeContoh={modeContoh} sibukLuar={kirimUlangProses} onKlaim={terapkan} umumkan={umumkan} />
+  );
 
   return (
     <div data-accent="teal" className="flex flex-col gap-4 p-4 text-foreground sm:p-5">
@@ -375,24 +384,28 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
           <div className="min-w-0">
             <TabsContent value="idrg" forceMount={terpasang("idrg") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("idrg") && (
-                <TabIdrg
-                  klaim={klaim}
-                  draf={idrg}
-                  temuan={temuan}
-                  izinKoding={izinKodingIdrg}
-                  kunciGrouping={kunciGrouping}
-                  cariPadanan={sumberServer}
-                  modeContoh={modeContoh}
-                  aktif={tab === "idrg"}
-                  sibukLuar={kirimUlangProses}
-                  onKlaim={terapkan}
-                  umumkan={umumkan}
-                />
+                <div className="flex min-w-0 flex-col gap-4">
+                  {kartuSitb}
+                  <TabIdrg
+                    klaim={klaim}
+                    draf={idrg}
+                    temuan={temuan}
+                    izinKoding={izinKodingIdrg}
+                    kunciGrouping={kunciGrouping}
+                    cariPadanan={sumberServer}
+                    modeContoh={modeContoh}
+                    aktif={tab === "idrg"}
+                    sibukLuar={kirimUlangProses}
+                    onKlaim={terapkan}
+                    umumkan={umumkan}
+                  />
+                </div>
               )}
             </TabsContent>
             <TabsContent value="inacbg" forceMount={terpasang("inacbg") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("inacbg") && (
                 <div className="flex min-w-0 flex-col gap-4">
+                  {kartuSitb}
                   <FinalKlaimKartu
                     klaim={klaim}
                     kunci={kunciFinal}

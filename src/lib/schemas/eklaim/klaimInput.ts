@@ -69,6 +69,20 @@ export const CatatStatusBpjsInputSchema = z
     }
   });
 
+/**
+ * C-A20 `POST /eklaim/klaim/:id/sitb` — No. Register SITB divalidasi E-Klaim (format resmi belum dipastikan:
+ * huruf/angka + pemisah umum `.` `/` `-`, tanpa spasi). `DELETE …/sitb` memakai VersiInputSchema.
+ */
+export const ValidasiSitbInputSchema = z.object({
+  nomorRegister: z
+    .string()
+    .trim()
+    .min(1, "No. Register SITB wajib diisi")
+    .max(40, "No. Register SITB maksimal 40 karakter")
+    .regex(/^[A-Za-z0-9./-]+$/, "No. Register SITB hanya huruf, angka, titik, garis miring, atau tanda hubung"),
+  expectedVersion: Versi,
+});
+
 /** C-A18 `DELETE /eklaim/klaim/:id` (body). */
 export const HapusKlaimInputSchema = z.object({
   alasan: z.string().trim().min(5, "Alasan minimal 5 karakter").max(500),

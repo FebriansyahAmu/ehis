@@ -2,6 +2,7 @@
 //   C-A01 listKandidat · C-A02 listKlaim · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
 //   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
 //   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim ·
+//   C-A20 validasiSitb/batalSitb ·
 //   C-A15 segarkanStatusBpjs (WS) / catatStatusBpjs (manual) · C-A16 tarikDariEklaim · C-A18 hapusKlaim ·
 //   C-A19 cariReferensiKode · C-A21 getKoneksi/ujiKoneksi · C-A22 getKonfigurasi/simpanKonfigurasi.
 //
@@ -27,6 +28,7 @@ import type {
   ReferensiKodeDTO,
   ReferensiQuery,
   SimpanKodingInput,
+  ValidasiSitbInput,
   VersiInput,
 } from "@/lib/schemas/eklaim/klaim";
 import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
@@ -57,6 +59,7 @@ import {
   simpanKodingInacbgContoh,
 } from "@/lib/eklaim/dataContoh/storeInacbgContoh";
 import { finalKlaimContoh, reeditKlaimContoh } from "@/lib/eklaim/dataContoh/storeFinalContoh";
+import { batalSitbContoh, validasiSitbContoh } from "@/lib/eklaim/dataContoh/storeSitbContoh";
 import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
@@ -68,11 +71,11 @@ const contoh = SUMBER_EKLAIM === "contoh";
 
 const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 
-/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A23). */
-export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "catatan";
+/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A20, C-A23). */
+export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "sitb" | "catatan";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
-const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg", "finalKlaim"]);
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg", "finalKlaim", "sitb"]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
 export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
@@ -80,6 +83,7 @@ export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
   groupingIdrg: "grouping & final iDRG",
   inacbg: "koding & grouping INA-CBG",
   finalKlaim: "final klaim",
+  sitb: "validasi SITB",
   catatan: "catatan & komentar",
 };
 
@@ -240,6 +244,20 @@ export async function finalKlaim(id: string, input: VersiInput): Promise<KlaimDe
 export async function reeditKlaim(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
   if (contoh) return layani(() => reeditKlaimContoh(id, input), undefined, 600);
   const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/reedit`, input);
+  return data;
+}
+
+/** C-A20 — validasi No. Register SITB (`POST /eklaim/klaim/:id/sitb`); hanya klaim ber-diagnosa TB, sebelum final. */
+export async function validasiSitb(id: string, input: ValidasiSitbInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => validasiSitbContoh(id, input), undefined, 900);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/sitb`, input);
+  return data;
+}
+
+/** C-A20 — batal validasi SITB (`DELETE /eklaim/klaim/:id/sitb`), mis. salah nomor; hanya sebelum final. */
+export async function batalSitb(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => batalSitbContoh(id, input), undefined, 500);
+  const { data } = await api.del<KlaimDetailDTO>(`${klaimPath(id)}/sitb`, { body: input });
   return data;
 }
 

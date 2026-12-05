@@ -14,6 +14,7 @@ import type {
   KlaimDetailDTO,
   KlaimTahap,
   PasienRingkasDTO,
+  SitbDTO,
   StatusBpjs,
   StatusBpjsRiwayatDTO,
   TarifRsDTO,
@@ -305,7 +306,21 @@ function klaimDari(s: SeedKlaim, nomor: number): KlaimDetailDTO {
     kirim: terkirim
       ? { status: "terkirim", kemkesAt: kirimAt, bpjsAt: kirimAt, keterangan: null }
       : { status: "belum", kemkesAt: null, bpjsAt: null, keterangan: null },
+    sitb: sitbSeed(s),
     lastPulledAt: updatedAt,
+  };
+}
+
+/** Status SITB contoh: kode TB dari koding iDRG/INA-CBG; tervalidasi bila kondisi `sitbValid`. */
+function sitbSeed(s: SeedKlaim): SitbDTO {
+  const kodeTb = [...new Set([...(s.idrg?.dx ?? []), ...(s.inacbg?.dx ?? [])].map(([kode]) => kode).filter((kode) => /^A1[5-9]/.test(kode)))];
+  const valid = Boolean(s.kondisi.tb && s.kondisi.sitbValid);
+  return {
+    berlaku: Boolean(s.kondisi.tb) || kodeTb.length > 0,
+    kodeTb,
+    nomor: valid ? "3171052500142" : null,
+    validAt: valid ? plusMenit(s.mulai, 30) : null,
+    validOleh: valid ? s.koder : null,
   };
 }
 
