@@ -116,8 +116,8 @@ function tahapEklaim(d: {
   if (final(d.inacbg_status_cd ?? d.grouper?.response_inacbg?.status_cd)) return "InacbgFinal";
   if (d.grouper?.response_inacbg?.cbg?.code) return "InacbgGrouped";
   if (final(d.idrg_status_cd ?? d.grouper?.response_idrg?.status_cd)) {
-    // Koding INA-CBG (`diagnosa`/`procedure`) kosong sebelum import (teruji dev 2026-12-04), terisi sesudahnya.
-    // [verifikasi C-T8 fase H: tetap kosong bila semua kode INA-CBG dihapus koder]
+    // Koding INA-CBG (`diagnosa`/`procedure`) kosong sebelum import (teruji dev 2026-12-04), terisi sesudahnya —
+    // dan TETAP terisi sesudah re-edit iDRG (teruji dev 2026-12-05), jadi `adopsiDariEklaim` menimbangnya lagi.
     const sudahImport = uraiNotasi(d.diagnosa).length > 0 || uraiNotasi(d.procedure).length > 0;
     return sudahImport ? "InacbgKoding" : "IdrgFinal";
   }
@@ -141,7 +141,11 @@ export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: A
     throw galatKeAppError(hasil.error, METHOD.getClaimData);
   }
   const d = hasil.respons.response.data;
-  const tahapBaru = tahapEklaim(d);
+  // Koding INA-CBG yang terisi bukan bukti import SESUDAH final iDRG terakhir: re-edit iDRG di E-Klaim tidak
+  // mengosongkannya (teruji dev 2026-12-05). Bila EHIS belum mencatat import, tahan di IdrgFinal — import ulang
+  // aman (menimpa koding), grouping INA-CBG di atas koding lama tidak.
+  const tahapRemote = tahapEklaim(d);
+  const tahapBaru = tahapRemote === "InacbgKoding" && !adaInacbg(tahapDari(k.tahap)) ? "IdrgFinal" : tahapRemote;
   const [runs, koding] = await Promise.all([klaimDal.listGrouping([k.id]), klaimDal.listKoding(k.id)]);
   const sekarang = new Date();
   const terakhir = (s: "idrg" | "inacbg") => runs.filter((r) => r.sistem === s).at(-1);

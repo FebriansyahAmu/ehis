@@ -75,7 +75,13 @@ export type EklaimError =
       /** Daftar klaim duplikat (E2003/E2007). */
       duplikat?: unknown[];
     }
-  | { jenis: "transport"; kode: "TIMEOUT" | "JARINGAN" | "HTTP" | "CIRCUIT_OPEN"; kelas: "transport"; pesan: string }
+  | {
+      jenis: "transport";
+      /** `SERVER` = ws.php hidup tetapi gagal membuka database E-Klaim (galat mysqli, HTTP 200). */
+      kode: "TIMEOUT" | "JARINGAN" | "HTTP" | "SERVER" | "CIRCUIT_OPEN";
+      kelas: "transport";
+      pesan: string;
+    }
   | { jenis: "konfigurasi"; kode: "SIGNATURE_NOT_MATCH" | "KUNCI" | "URL" | "FORMAT" | "MODE"; kelas: "konfigurasi"; pesan: string }
   | {
       /** Respons sah secara kriptografi tetapi bentuknya tidak sesuai kontrak Zod (EKL-R6). */

@@ -230,6 +230,8 @@ function grouper(d: Data, m: Meta): Jawaban {
   const sistem = m.grouper === "inacbg" ? "inacbg" : "idrg";
   const stage = m.stage === "2" ? "2" : "1";
   if (k.klaimStatus === "final") return galat("E2009", "Klaim sudah final");
+  // Teruji dev 2026-12-04: grouper membaca kode tarif dari data klaim TERSIMPAN; kosong → E2014.
+  if (stage === "1" && !teks(k.data.kode_tarif).trim()) return galat("E2014", "Kode tarif invalid");
 
   if (sistem === "idrg") {
     if (k.idrgStatus === "final") return galat("E2011", "iDRG sudah final");
@@ -276,8 +278,8 @@ function idrgReedit(d: Data): Jawaban {
   k.inacbgDiimpor = false;
   k.inacbg = null;
   k.inacbgStatus = "normal";
-  k.inacbgDx = [];
-  k.inacbgPx = [];
+  // Teruji dev 2026-12-05: koding INA-CBG hasil import TETAP tersimpan (`diagnosa`/`procedure` terisi), hanya
+  // hasil grouper INA-CBG yang hilang. Tiruan tetap mewajibkan import ulang sebelum grouping INA-CBG.
   return ok();
 }
 

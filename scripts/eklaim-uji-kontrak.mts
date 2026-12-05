@@ -383,9 +383,11 @@ async function main(): Promise<number> {
       const cd = await panggil("D3", "Baca data klaim (get_claim_data)", METHOD.getClaimData, { nomor_sep: uji.nomor_sep });
       const terima: Json = cd.json?.response?.data ?? {};
       // get_claim_data mengembalikan tanggal `dd/mm/yyyy` tanpa jam → bandingkan dalam format itu.
-      const sebagaiTerima = (k: string, v: unknown) => (k.startsWith("tgl_") ? String(v).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$3/$2/$1") : String(v));
+      // E-Klaim menyimpan nama_dokter dalam huruf kapital (teruji dev 2026-12-05) → bandingkan tanpa beda kapital.
+      const sebagaiTerima = (k: string, v: unknown) =>
+        k.startsWith("tgl_") ? String(v).replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$3/$2/$1") : k === "nama_dokter" ? String(v).toUpperCase() : String(v);
       const beda = (["nomor_sep", "tgl_masuk", "tgl_pulang", "jenis_rawat", "kelas_rawat", "cara_masuk", "discharge_status", "nama_dokter"] as const)
-        .filter((k) => k in terima && String(terima[k]) !== sebagaiTerima(k, dataKlaim[k]))
+        .filter((k) => k in terima && (k === "nama_dokter" ? String(terima[k]).toUpperCase() : String(terima[k])) !== sebagaiTerima(k, dataKlaim[k]))
         .map((k) => `${k}: kirim "${dataKlaim[k]}" ≠ terima "${terima[k]}"`);
       const tidakAda = ["tgl_masuk", "jenis_rawat", "kelas_rawat"].filter((k) => !(k in terima)).map((k) => `${k}: tidak ada di respons`);
       const tarifBeda = terima.tarif_rs && typeof terima.tarif_rs === "object"
@@ -471,7 +473,7 @@ async function main(): Promise<number> {
       const opsi: string[] = Array.isArray(r.special_cmg_option) ? r.special_cmg_option.map((o: Json) => String(o?.code ?? "")).filter(Boolean) : [];
       const alt = Array.isArray(r.tarif_alt) ? r.tarif_alt.length : "-";
       periksa("H5c", "hasil berisi cbg.code", cbg !== "", [
-        `cbg ${cbg || "-"} · tarif ${r.cbg?.tariff ?? "-"} · kelas ${r.kelas ?? "-"} · versi ${r.inacbg_version ?? "-"} · status ${r.status_cd ?? "-"} · special CMG ${opsi.length} · tarif_alt ${alt}`,
+        `cbg ${cbg || "-"} · tarif ${r.cbg?.tariff ?? "-"} · sub-akut ${r.sub_acute?.tariff ?? "-"} · kronis ${r.chronic?.tariff ?? "-"} · kelas ${r.kelas ?? "-"} · versi ${r.inacbg_version ?? "-"} · status ${r.status_cd ?? "-"} · special CMG ${opsi.length} · tarif_alt ${alt}`,
       ]);
       if (opsi.length) {
         await panggil("H6", `Grouping INA-CBG stage 2 (special CMG ${opsi[0]})`, METHOD.grouper, { ...sep, special_cmg: opsi[0] }, { stage: "2", grouper: "inacbg" });
