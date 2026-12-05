@@ -253,9 +253,17 @@ export function brutoDari(ep: Episode, ctx: KonteksEpisode): number {
   }, 0);
 }
 
-export function adaTb(ep: Episode, ctx: KonteksEpisode): boolean {
+/** Kode ICD-10(-IM) tuberkulosis A15–A19 — wajib No. Register SITB tervalidasi sebelum final (E2066). */
+export const kodeTb = (kode: string) => TB.test(kode.trim().toUpperCase());
+
+/** Kode TB di diagnosa klinis anggota episode (unik, urut kemunculan). */
+export function kodeTbEpisode(ep: Episode, ctx: KonteksEpisode): string[] {
   const ids = new Set(idsAnggota(ep));
-  return ctx.diagnosa.some((d) => ids.has(d.kunjunganId) && TB.test(d.kodeIcd10));
+  return [...new Set(ctx.diagnosa.filter((d) => ids.has(d.kunjunganId) && kodeTb(d.kodeIcd10)).map((d) => d.kodeIcd10))];
+}
+
+export function adaTb(ep: Episode, ctx: KonteksEpisode): boolean {
+  return kodeTbEpisode(ep, ctx).length > 0;
 }
 
 const TAUTAN_UNIT: Record<UnitKunjungan, string> = {
@@ -264,7 +272,15 @@ const TAUTAN_UNIT: Record<UnitKunjungan, string> = {
   RawatInap: "/ehis-care/rawat-inap",
 };
 
-export function faktaKesiapan(ep: Episode, ctx: KonteksEpisode, opts: { nikKoder: boolean; untariffed?: number; sitbValid?: boolean }): FaktaKesiapan {
+/**
+ * `tb` dapat ditimpa pemanggil yang mengenal koding klaim (diagnosa TB bisa hanya ada di koding koder);
+ * absen = dari diagnosa klinis episode saja (kandidat belum punya koding).
+ */
+export function faktaKesiapan(
+  ep: Episode,
+  ctx: KonteksEpisode,
+  opts: { nikKoder: boolean; untariffed?: number; tb?: boolean; sitbValid?: boolean },
+): FaktaKesiapan {
   const ids = idsAnggota(ep);
   const draft = ids.filter((id) => ctx.billing.get(id)?.lifecycle !== "Final").length;
   return {
@@ -274,7 +290,7 @@ export function faktaKesiapan(ep: Episode, ctx: KonteksEpisode, opts: { nikKoder
     untariffed: opts.untariffed ?? 0,
     identitas: { tanggalLahir: ep.utama.pasien.tanggalLahir != null },
     nikKoder: opts.nikKoder,
-    tb: adaTb(ep, ctx),
+    tb: opts.tb ?? adaTb(ep, ctx),
     sitbValid: opts.sitbValid ?? false,
     resumeTte: ctx.resumeTte.has(ep.utama.id),
     nikDukcapil: Boolean(ep.utama.pasien.idSatusehat),

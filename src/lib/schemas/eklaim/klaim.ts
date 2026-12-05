@@ -405,6 +405,12 @@ export interface VersiInput {
   expectedVersion: number;
 }
 
+/** C-A20 `POST /eklaim/klaim/:id/sitb`. */
+export interface ValidasiSitbInput {
+  nomorRegister: string;
+  expectedVersion: number;
+}
+
 /** C-A19 — hasil pencarian kode (cache 24 jam di server). */
 export interface ReferensiKodeDTO {
   sistem: "idrg" | "inacbg";
@@ -461,8 +467,23 @@ export interface KlaimDetailDTO extends KlaimListItemDTO {
   statusBpjsRiwayat: StatusBpjsRiwayatDTO[];
   audit: AuditKlaimDTO[];
   kirim: KirimDTO;
+  /** Validasi No. Register SITB (C-A20). */
+  sitb: SitbDTO;
   /** Terakhir disinkronkan dari E-Klaim (`get_claim_data`). */
   lastPulledAt: string | null;
+}
+
+/**
+ * C-A20 — status SITB klaim. `berlaku` = ada diagnosa TB (A15–A19) di diagnosa klinis episode ATAU koding
+ * klaim → final klaim menunggu No. Register SITB tervalidasi (E2066).
+ */
+export interface SitbDTO {
+  berlaku: boolean;
+  /** Kode TB pemicu (unik, urut kemunculan) — dari koding klaim lebih dulu, lalu diagnosa klinis. */
+  kodeTb: string[];
+  nomor: string | null;
+  validAt: string | null;
+  validOleh: string | null;
 }
 
 // ── Koneksi (C-A21) ─────────────────────────────────────────

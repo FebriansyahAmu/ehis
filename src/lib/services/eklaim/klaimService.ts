@@ -29,6 +29,7 @@ import type {
   KlaimDetailDTO,
   KlaimListItemDTO,
   KlaimListQuery,
+  SitbDTO,
   StatusBpjsRiwayatDTO,
 } from "@/lib/schemas/eklaim/klaim";
 import {
@@ -41,6 +42,8 @@ import {
   keKandidat,
   kelasHakDari,
   klinisDari,
+  kodeTb,
+  kodeTbEpisode,
   masukDari,
   muatKonteks,
   pulangDari,
@@ -165,8 +168,9 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
   }
 
   const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
+  const sitb = sitbDari(k, kodeTbEpisode(ep, ctx), koding);
   const kesiapan = hitungKesiapan(
-    faktaKesiapan(ep, ctx, { nikKoder: Boolean(nik), untariffed: tarif.untariffed }),
+    faktaKesiapan(ep, ctx, { nikKoder: Boolean(nik), untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null }),
     tenggat.bulanLayanan,
     koneksi.bulanWajibRme,
     tautanRawat(ep),
@@ -187,8 +191,32 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
     statusBpjsRiwayat: riwayat.map(riwayatDto).filter((r): r is StatusBpjsRiwayatDTO => r !== null),
     audit: audit.map(auditDto),
     kirim: kirimDto(k),
+    sitb,
     lastPulledAt: k.lastPulledAt?.toISOString() ?? null,
   };
+}
+
+/**
+ * C-A20 — status SITB klaim. Kode TB dari koding klaim (diagnosa iDRG/INA-CBG) LEBIH DULU, lalu diagnosa klinis
+ * episode: E-Klaim menilai E2066 dari koding, sedangkan diagnosa klinis TB tetap mewajibkan pelaporan SITB walau
+ * koder belum mengodekannya.
+ */
+export function sitbDari(k: KlaimRow, kodeKlinis: string[], koding: readonly { jenis: string; kode: string }[]): SitbDTO {
+  const kode = [...new Set([...koding.filter((r) => r.jenis === "dx" && kodeTb(r.kode)).map((r) => r.kode), ...kodeKlinis])];
+  return {
+    berlaku: kode.length > 0,
+    kodeTb: kode,
+    nomor: k.sitbNomor,
+    validAt: k.sitbValidAt?.toISOString() ?? null,
+    validOleh: k.sitbValidBy,
+  };
+}
+
+/** C-A20 — status SITB dari sumber terkini tanpa memuat tarif/isian (dipakai sitbService di dalam kunci SEP). */
+export async function sitbKini(k: KlaimRow): Promise<SitbDTO> {
+  const ep = await episodeKlaim(k);
+  const [diagnosa, koding] = await Promise.all([sumberDal.listDiagnosa(idsAnggota(ep)), klaimDal.listKoding(k.id)]);
+  return sitbDari(k, [...new Set(diagnosa.filter((d) => kodeTb(d.kodeIcd10)).map((d) => d.kodeIcd10))], koding);
 }
 
 export async function getKlaim(id: string, actor: Actor): Promise<KlaimDetailDTO> {
@@ -202,12 +230,13 @@ export async function getKlaim(id: string, actor: Actor): Promise<KlaimDetailDTO
  */
 export async function gerbangKini(k: KlaimRow): Promise<{ kesiapan: KesiapanDTO; hash: string }> {
   const ep = await episodeKlaim(k);
-  const [ctx, koneksi, td] = await Promise.all([muatKonteks([ep]), resolveKoneksi(), tdEpisode(ep)]);
+  const [ctx, koneksi, td, koding] = await Promise.all([muatKonteks([ep]), resolveKoneksi(), tdEpisode(ep), klaimDal.listKoding(k.id)]);
   const tarif = await hitungTarifRs(anggotaTarif(ep));
   const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: NIK_TAMPIL, koderNama: k.koderNama ?? "", kodeTarif: koneksi.kodeTarif, td });
   const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
+  const sitb = sitbDari(k, kodeTbEpisode(ep, ctx), koding);
   const kesiapan = hitungKesiapan(
-    faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed }),
+    faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null }),
     tenggat.bulanLayanan,
     koneksi.bulanWajibRme,
     tautanRawat(ep),

@@ -16,6 +16,9 @@
  *             inacbg_grouper_reedit → status normal — langkah 3 ruang kerja
  *   I final   claim_final → get_claim_data (klaim_status_cd final) → reedit_claim → status kembali — langkah 4
  *             (dijalankan selagi INA-CBG final; TIDAK PERNAH send_claim*: klaim uji tidak dikirim ke pusat data)
+ *   J sitb    sitb_validate → (bila valid) get_claim_data: catat kunci SITB → sitb_invalidate — C-A20, sesudah fase D.
+ *             Tanpa --sitb: nomor fiktif, galat bisnis diharapkan — yang diuji nama field `nomor_register_sitb`
+ *             [verifikasi] & amplop galat. Dengan --sitb <nomor>: nomor register SITB uji yang benar-benar ada.
  *   E bersih  delete_claim → delete_patient (selalu, juga saat langkah C/D gagal)
  *
  * Tiap respons sukses dicek: lolos kontrak Zod + daftar kunci yang belum dikenal kontrak (skema
@@ -29,7 +32,8 @@
  *   npm run eklaim:uji-kontrak -- --koder <username> [--simpan <folder>] [--pertahankan]
  *   npm run eklaim:uji-kontrak -- --koder <username> --hapus <nomor_sep> [--rm <nomor_rm>]
  *   npm run eklaim:uji-kontrak -- --koder <username> --ulang <nomor_rm_uji>   (pakai ulang data uji tertinggal)
- *   tambah --tanpa-grouping untuk melewati fase G & H · --tanpa-inacbg untuk melewati fase H saja
+ *   tambah --tanpa-grouping untuk melewati fase G & H · --tanpa-inacbg untuk melewati fase H saja ·
+ *   --tanpa-sitb untuk melewati fase J · --sitb <nomor> nomor register SITB uji (tidak dicetak di berkas --simpan)
  * NIK koder bisa juga dari env EKLAIM_UJI_KODER_NIK (tidak dicetak).
  */
 
@@ -51,6 +55,8 @@ const { values: arg } = parseArgs({
     pertahankan: { type: "boolean", default: false },
     "tanpa-grouping": { type: "boolean", default: false },
     "tanpa-inacbg": { type: "boolean", default: false },
+    "tanpa-sitb": { type: "boolean", default: false },
+    sitb: { type: "string" },
     bantuan: { type: "boolean", short: "h", default: false },
   },
 });
@@ -133,7 +139,7 @@ function bentuk(v: Json, d = 0): string {
   return typeof v;
 }
 
-const RAHASIA = /nik|kartu|coder_nm|nama_pasien/i;
+const RAHASIA = /nik|kartu|coder_nm|nama_pasien|sitb/i;
 function samarkan(v: Json, k = ""): Json {
   if (Array.isArray(v)) return v.map((x) => samarkan(x));
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([kk, x]) => [kk, samarkan(x, kk)]));
@@ -172,7 +178,8 @@ async function panggil(no: string, langkah: string, method: Json, data: Json, me
     const isi = { method, meta, data: samarkan(data), ok: h.ok, kode: h.ok ? h.kode : h.error.kode, respons: samarkan(json) };
     writeFileSync(path.join(arg.simpan, `${no}-${String(method)}.json`), `${JSON.stringify(isi, null, 2)}\n`);
   }
-  const sesuaiHarapan = h.ok || harapGalat.includes(h.error.kode);
+  // "*bisnis" = galat bisnis apa pun diterima (amplop sah, kode belum diketahui) — galat transport/kontrak tetap gagal.
+  const sesuaiHarapan = h.ok || harapGalat.includes(h.error.kode) || (harapGalat.includes("*bisnis") && h.error.jenis === "bisnis");
   catat({ no, langkah, status: sesuaiHarapan ? "lolos" : "gagal", kode: h.ok ? h.kode : h.error.kode, ms: h.durasiMs, catatan });
   // Mode mock tidak lewat fetch → tak ada respons mentah; pakai hasil parse konektor untuk cek isi.
   return { h, json: json ?? (h.ok ? (h.respons as Json) : null) };
@@ -209,6 +216,15 @@ function pilihKode(json: Json, pdx: boolean): string | null {
     }
   }
   return null;
+}
+
+/** Jalur kunci yang namanya cocok pola (mis. /sitb/i) — mencatat letak data yang belum ada di kontrak. */
+function cariKunci(json: Json, pola: RegExp, jalur = ""): string[] {
+  if (!json || typeof json !== "object") return [];
+  return Object.entries(json).flatMap(([k, v]) => {
+    const di = jalur ? `${jalur}.${k}` : k;
+    return [...(pola.test(k) ? [di] : []), ...cariKunci(v, pola, di)];
+  });
 }
 
 async function bersihkan(nomorSep: string, nomorRm: string | undefined, nik: string) {
@@ -353,6 +369,7 @@ async function main(): Promise<number> {
         console.log("  → NIK koder belum terdaftar di E-Klaim dev — koding tetap diuji (tidak memakai NIK); data klaim tidak tersimpan.");
       }
       await kodingDanBacaBalik();
+      if (!arg["tanpa-sitb"]) await sitb();
       if (!arg["tanpa-grouping"] && (await groupingIdrg())) {
         if (!arg["tanpa-inacbg"]) await inacbg();
         await reeditIdrg();
@@ -397,6 +414,33 @@ async function main(): Promise<number> {
         : ["tarif_rs: tidak ada / bukan objek di respons"];
       const semua = [...beda, ...tidakAda, ...tarifBeda];
       periksa("D3c", "data klaim tersimpan = dikirim", semua.length === 0, semua.length ? semua : ["8 isian + 18 tarif_rs sama"]);
+    }
+
+    /** J1–J3 — validasi SITB lalu dibatalkan lagi (C-M33/C-M34). */
+    async function sitb() {
+      console.log("\n— J. Validasi SITB (C-A20) —");
+      const fiktif = !arg.sitb;
+      const sep = { nomor_sep: uji.nomor_sep };
+      const v = await panggil(
+        "J1",
+        `Validasi SITB (sitb_validate)${fiktif ? " — nomor fiktif (galat bisnis diterima)" : ""}`,
+        METHOD.sitbValidate,
+        { ...sep, nomor_register_sitb: arg.sitb ?? "000000000000" },
+        {},
+        fiktif ? ["*bisnis"] : [],
+      );
+      if (v.h.ok) {
+        periksa("J1c", "status validasi", true, [`status "${v.json?.response?.status ?? "-"}"`]);
+        const cd = await panggil("J2", "Baca data klaim sesudah validasi SITB", METHOD.getClaimData, sep);
+        const letak = cariKunci(cd.json?.response?.data, /sitb/i);
+        periksa("J2c", "dicatat: kunci SITB di get_claim_data", true, [letak.length ? letak.join(", ") : "tidak ada kunci ber-'sitb'"]);
+      } else {
+        // Galat yang menyebut parameter/field = indikasi nama field `nomor_register_sitb` salah (kontrak [verifikasi]).
+        const e = v.h.error;
+        const pesan = e.jenis === "bisnis" && e.pesanAsli && e.pesanAsli !== e.pesan ? `${e.pesan} — asli: "${e.pesanAsli}"` : e.pesan;
+        periksa("J1c", "nama field nomor_register_sitb dikenali (indikasi)", !/param|field|lengkap|required|nomor_register/i.test(pesan), [`${e.kode}: ${pesan}`]);
+      }
+      await panggil("J3", "Batal validasi SITB (sitb_invalidate)", METHOD.sitbInvalidate, sep, {}, v.h.ok ? [] : ["*bisnis"]);
     }
 
     /** Status tahap iDRG di get_claim_data (C-M24: `grouper.response_idrg.status_cd`). */
@@ -453,8 +497,7 @@ async function main(): Promise<number> {
 
     /** I1–I4 — final klaim lalu dibuka lagi (TIDAK dikirim). Status di `klaim_status_cd` (C-M24). */
     async function finalKlaim(ungroupable: boolean) {
-      console.log("
-— I. Final klaim (langkah 4) —");
+      console.log("\n— I. Final klaim (langkah 4) —");
       const sep = { nomor_sep: uji.nomor_sep };
       const statusKlaim = async (no: string, langkah: string, harap: string) => {
         const cd = await panggil(no, langkah, METHOD.getClaimData, sep);

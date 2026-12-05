@@ -157,6 +157,8 @@ const METHOD_LABEL: Record<string, string> = {
   inacbg_procedure_set: "Simpan prosedur INA-CBG",
   inacbg_grouper_final: "Final INA-CBG",
   inacbg_grouper_reedit: "Re-edit INA-CBG",
+  sitb_validate: "Validasi SITB",
+  sitb_invalidate: "Batal validasi SITB",
   claim_final: "Final klaim",
   reedit_claim: "Buka final klaim",
   send_claim_individual: "Kirim ke pusat data",
