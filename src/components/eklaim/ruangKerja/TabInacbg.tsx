@@ -271,7 +271,7 @@ export default function TabInacbg({
     : klaim.tahap === "InacbgFinal"
       ? "INA-CBG sudah final — koding terkunci. Re-edit INA-CBG (kartu di atas) untuk mengubah koding."
       : !tahapKoding
-        ? "Klaim sudah final — koding terkunci."
+        ? "Klaim sudah final — koding terkunci. Buka final klaim (kartu di atas) untuk mengubahnya."
         : null;
 
   return (

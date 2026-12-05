@@ -197,6 +197,7 @@ export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: A
         idrgFinalAt: lewat("IdrgFinal") ? (k.idrgFinalAt ?? sekarang) : null,
         inacbgFinalAt: lewat("InacbgFinal") ? (k.inacbgFinalAt ?? sekarang) : null,
         finalAt: lewat("Final") ? (k.finalAt ?? sekarang) : null,
+        finalBy: lewat("Final") ? k.finalBy : null,
         ...(terkirim
           ? {
               kirimStatus: "terkirim",

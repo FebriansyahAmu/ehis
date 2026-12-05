@@ -369,7 +369,7 @@ export default function HasilGrouping({
                   <Lock aria-hidden="true" className="mt-px size-3 shrink-0 text-emerald-700" />
                   {sistem === "idrg"
                     ? "iDRG terkunci. Langkah berikutnya: import koding ke INA-CBG (tab Koding INA-CBG) — tarif yang dibayar ditentukan di sana."
-                    : "INA-CBG terkunci. Langkah berikutnya: final klaim oleh verifikator, lalu kirim ke pusat data Kemenkes & BPJS."}
+                    : "INA-CBG terkunci. Langkah berikutnya: final klaim oleh verifikator (kartu Final klaim di atas), lalu kirim ke pusat data Kemenkes & BPJS."}
                 </p>
               )}
             </div>

@@ -156,7 +156,9 @@ const METHOD_LABEL: Record<string, string> = {
   inacbg_diagnosa_set: "Simpan diagnosa INA-CBG",
   inacbg_procedure_set: "Simpan prosedur INA-CBG",
   inacbg_grouper_final: "Final INA-CBG",
+  inacbg_grouper_reedit: "Re-edit INA-CBG",
   claim_final: "Final klaim",
+  reedit_claim: "Buka final klaim",
   send_claim_individual: "Kirim ke pusat data",
   get_claim_status: "Cek status BPJS",
 };

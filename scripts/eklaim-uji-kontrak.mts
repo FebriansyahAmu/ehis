@@ -14,6 +14,8 @@
  *             inacbg_procedure_set (kirim ulang hasil import; nomor_sep di data + metadata) → grouper INA-CBG
  *             stage 1 (→ stage 2 bila ada special CMG) → inacbg_grouper_final → status final →
  *             inacbg_grouper_reedit → status normal — langkah 3 ruang kerja
+ *   I final   claim_final → get_claim_data (klaim_status_cd final) → reedit_claim → status kembali — langkah 4
+ *             (dijalankan selagi INA-CBG final; TIDAK PERNAH send_claim*: klaim uji tidak dikirim ke pusat data)
  *   E bersih  delete_claim → delete_patient (selalu, juga saat langkah C/D gagal)
  *
  * Tiap respons sukses dicek: lolos kontrak Zod + daftar kunci yang belum dikenal kontrak (skema
@@ -449,6 +451,24 @@ async function main(): Promise<number> {
       };
     }
 
+    /** I1–I4 — final klaim lalu dibuka lagi (TIDAK dikirim). Status di `klaim_status_cd` (C-M24). */
+    async function finalKlaim(ungroupable: boolean) {
+      console.log("
+— I. Final klaim (langkah 4) —");
+      const sep = { nomor_sep: uji.nomor_sep };
+      const statusKlaim = async (no: string, langkah: string, harap: string) => {
+        const cd = await panggil(no, langkah, METHOD.getClaimData, sep);
+        const st = String(cd.json?.response?.data?.klaim_status_cd ?? "");
+        periksa(`${no}c`, `klaim_status_cd = ${harap}`, st === harap, [`terima "${st || "-"}"`]);
+      };
+      // EHIS menolak final klaim untuk hasil X… sendiri; di sini dicatat apakah E-Klaim juga menolak (E2063).
+      const fin = await panggil("I1", `Final klaim (claim_final)${ungroupable ? " — hasil X…, E2063 bila ditolak" : ""}`, METHOD.claimFinal, { ...sep, coder_nik: koder.nik }, {}, ungroupable ? ["E2063"] : []);
+      if (!fin.h.ok) return;
+      await statusKlaim("I2", "Baca status sesudah final klaim", "final");
+      await panggil("I3", "Buka final klaim (reedit_claim)", METHOD.reeditClaim, sep);
+      await statusKlaim("I4", "Baca status sesudah buka final", "normal");
+    }
+
     async function inacbg() {
       console.log("\n— H. INA-CBG (langkah 3) —");
       // Letak nomor_sep untuk method INA-CBG belum teruji → dikirim di data + metadata, seperti aplikasi.
@@ -484,6 +504,7 @@ async function main(): Promise<number> {
       if (!fin.h.ok) return;
       const k2 = await kodingInacbg("H8", "Baca status sesudah final INA-CBG");
       periksa("H8c", "status INA-CBG = final", k2.status === "final", [`terima "${k2.status || "-"}"`]);
+      await finalKlaim(ungroupable);
       await panggil("H9", "Buka final INA-CBG (reedit)", METHOD.inacbgGrouperReedit, sep, sep);
       const k3 = await kodingInacbg("H10", "Baca status sesudah reedit INA-CBG");
       periksa("H10c", "status normal, hasil tetap", k3.status === "normal" && k3.cbg === cbg, [`status "${k3.status || "-"}" · cbg "${k3.cbg || "-"}"`]);

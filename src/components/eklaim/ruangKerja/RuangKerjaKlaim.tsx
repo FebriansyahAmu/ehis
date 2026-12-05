@@ -1,7 +1,8 @@
 "use client";
 
 // Ruang kerja klaim (/ehis-eklaim/klaim/[id]) — PRD-EKLAIM §8. Empat tab sesuai urutan kerja koder:
-//   Koding iDRG (C-A06/07/08) → Koding INA-CBG (C-A09/10/11) → Tarif RS (C-D03) · Catatan & komentar (C-A23).
+//   Koding iDRG (C-A06/07/08) → Koding INA-CBG (C-A09/10/11 + kartu Final klaim C-A12) → Tarif RS (C-D03) ·
+//   Catatan & komentar (C-A23).
 // • Data klaim, koneksi, dan catatan dimuat bersamaan (Promise.allSettled — satu gagal tidak mengosongkan
 //   yang lain); hasil aksi di tab mana pun memperbarui klaim di sini.
 // • Draf koding iDRG & INA-CBG dipegang di sini (useDraftKoding) supaya tidak hilang saat pindah tab;
@@ -13,10 +14,11 @@
 // • Data klaim basi (data EHIS berubah) → banner + "Kirim ulang data" (final diblokir sampai dikirim ulang).
 // • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
 //   fitur dibuka bertahap (`fiturTersedia`) — detail/tarif/kirim ulang data + koding iDRG & cari kode + grouping,
-//   top-up, final & re-edit iDRG + import, koding, grouping, special CMG, final & re-edit INA-CBG sudah lewat BFF;
+//   top-up, final & re-edit iDRG + import, koding, grouping, special CMG, final & re-edit INA-CBG + final & buka
+//   final klaim sudah lewat BFF;
 //   catatan hanya-baca sampai backend-nya ada (banner StatusFiturServer).
 // • Izin per aksi = RBAC × fitur tersedia: koding iDRG/INA-CBG (eklaim.koding:update) terpisah dari import,
-//   grouping, final & re-edit (eklaim.grouping:update).
+//   grouping, final & re-edit (eklaim.grouping:update) dan final klaim verifikator (eklaim.final:update).
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useCallback, useEffect, useState } from "react";
@@ -42,6 +44,7 @@ import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
 import CatatanKomentar from "./catatan/CatatanKomentar";
 import { komentarTerbuka } from "./catatan/catatanLabel";
 import CatatanRingkas from "./catatan/CatatanRingkas";
+import FinalKlaimKartu from "./FinalKlaimKartu";
 import KepalaRuangKerja from "./KepalaRuangKerja";
 import { TAHAP_KODING, TAHAP_REEDIT } from "./kodingDraft";
 import PraCekPanel from "./PraCekPanel";
@@ -139,6 +142,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   const izinKoding = can("eklaim.koding", "update");
   const izinCatatan = can("eklaim.catatan", "create");
   const izinGrouping = can("eklaim.grouping", "update");
+  const izinFinal = can("eklaim.final", "update");
 
   const [putaran, setPutaran] = useState(0);
   const [muat, setMuat] = useState<Muat | null>(null);
@@ -197,6 +201,11 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
     ? "Import, grouping, final, dan re-edit INA-CBG lewat server menyusul pada tahap berikutnya."
     : !izinGrouping
       ? "Tanpa izin grouping — import, grouping, special CMG, dan final INA-CBG dilakukan koder yang berwenang."
+      : null;
+  const kunciFinal = !fiturTersedia("finalKlaim")
+    ? "Final klaim lewat server menyusul pada tahap berikutnya."
+    : !izinFinal
+      ? "Tanpa izin final klaim — final dan buka final dilakukan verifikator yang berwenang."
       : null;
   const tab: TabKunci = tabPilih ?? muat?.tabMula ?? "idrg";
   const umumkan = useCallback((teks: string) => setUmum((p) => (p === teks ? `${teks} ` : teks)), []);
@@ -324,7 +333,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
           <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0 text-amber-600" />
           <p className="min-w-0 flex-1 basis-72">
             <span className="font-semibold">Data EHIS berubah sesudah data klaim dikirim.</span>{" "}
-            {klaim.basi.alasan ?? "Sumber data klaim berubah."} Final iDRG/INA-CBG menunggu data dikirim ulang.
+            {klaim.basi.alasan ?? "Sumber data klaim berubah."} Final iDRG, INA-CBG, dan final klaim menunggu data dikirim ulang.
           </p>
           {bisaKirimUlang && (
             <Button type="button" size="xs" variant="outline" onClick={() => void kirimUlang()} aria-disabled={kirimUlangProses || undefined} className="bg-white aria-disabled:opacity-70">
@@ -383,18 +392,28 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
             </TabsContent>
             <TabsContent value="inacbg" forceMount={terpasang("inacbg") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("inacbg") && (
-                <TabInacbg
-                  klaim={klaim}
-                  draf={inacbg}
-                  izinUbah={izinKoding && fiturTersedia("inacbg")}
-                  kunciGrouping={kunciGroupingInacbg}
-                  modeContoh={modeContoh}
-                  aktif={tab === "inacbg"}
-                  sibukLuar={kirimUlangProses}
-                  onKlaim={terapkan}
-                  onKeIdrg={() => bukaTab("idrg")}
-                  umumkan={umumkan}
-                />
+                <div className="flex min-w-0 flex-col gap-4">
+                  <FinalKlaimKartu
+                    klaim={klaim}
+                    kunci={kunciFinal}
+                    modeContoh={modeContoh}
+                    sibukLuar={kirimUlangProses}
+                    onKlaim={terapkan}
+                    umumkan={umumkan}
+                  />
+                  <TabInacbg
+                    klaim={klaim}
+                    draf={inacbg}
+                    izinUbah={izinKoding && fiturTersedia("inacbg")}
+                    kunciGrouping={kunciGroupingInacbg}
+                    modeContoh={modeContoh}
+                    aktif={tab === "inacbg"}
+                    sibukLuar={kirimUlangProses}
+                    onKlaim={terapkan}
+                    onKeIdrg={() => bukaTab("idrg")}
+                    umumkan={umumkan}
+                  />
+                </div>
               )}
             </TabsContent>
             <TabsContent value="tarif" forceMount={terpasang("tarif") || undefined} className="data-[state=inactive]:hidden">

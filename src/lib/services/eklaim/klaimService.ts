@@ -25,6 +25,7 @@ import type {
   KandidatDTO,
   KandidatQuery,
   KelasHak,
+  KesiapanDTO,
   KlaimDetailDTO,
   KlaimListItemDTO,
   KlaimListQuery,
@@ -58,6 +59,7 @@ const BATAS_KANDIDAT = 200;
 const BATAS_KLAIM = 300;
 /** NIK pengisi untuk membangun TAMPILAN isian — tidak pernah dikirim (hash basi tanpa coder_nik). */
 const NIK_TAMPIL = "0000000000000000";
+export const ALASAN_BASI = "Data sumber EHIS (kunjungan, SEP, TTV, atau tagihan) berubah sesudah data klaim terakhir dikirim";
 
 /** NIK koder = NIK pegawai akun login (didekripsi di server, tidak pernah ke klien). */
 export async function nikKoder(actor: Actor): Promise<string | null> {
@@ -157,7 +159,7 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
     const beda = data.hash !== k.dataHash;
     if (beda !== k.basi) {
       basi = beda;
-      basiAlasan = beda ? "Data sumber EHIS (kunjungan, SEP, TTV, atau tagihan) berubah sesudah data klaim terakhir dikirim" : null;
+      basiAlasan = beda ? ALASAN_BASI : null;
       await klaimDal.updateSistem(k.id, { basi, basiAlasan });
     }
   }
@@ -191,6 +193,26 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
 
 export async function getKlaim(id: string, actor: Actor): Promise<KlaimDetailDTO> {
   return detailDto(await muatKlaim(id), actor);
+}
+
+/**
+ * Gerbang final klaim dari sumber TERKINI (EKL-R14): kesiapan + hash isian dihitung ulang di server, tidak
+ * memercayai kesiapan yang tampil di layar atau penanda `basi` yang terakhir disimpan. NIK koder dianggap ada
+ * — pemanggil sudah mewajibkannya (`claim_final` mengirim `coder_nik`).
+ */
+export async function gerbangKini(k: KlaimRow): Promise<{ kesiapan: KesiapanDTO; hash: string }> {
+  const ep = await episodeKlaim(k);
+  const [ctx, koneksi, td] = await Promise.all([muatKonteks([ep]), resolveKoneksi(), tdEpisode(ep)]);
+  const tarif = await hitungTarifRs(anggotaTarif(ep));
+  const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: NIK_TAMPIL, koderNama: k.koderNama ?? "", kodeTarif: koneksi.kodeTarif, td });
+  const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
+  const kesiapan = hitungKesiapan(
+    faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed }),
+    tenggat.bulanLayanan,
+    koneksi.bulanWajibRme,
+    tautanRawat(ep),
+  );
+  return { kesiapan, hash: data.hash };
 }
 
 // ── C-A03 buat klaim ────────────────────────────────────────

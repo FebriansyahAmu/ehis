@@ -1,7 +1,7 @@
 // Klien API modul E-Klaim (browser). Signatur = endpoint BFF /api/v1/eklaim/* (EKLAIM-WS-CONTRACTS §5):
 //   C-A01 listKandidat · C-A02 listKlaim · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
 //   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
-//   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A13 kirimKlaim ·
+//   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim ·
 //   C-A15 segarkanStatusBpjs (WS) / catatStatusBpjs (manual) · C-A16 tarikDariEklaim · C-A18 hapusKlaim ·
 //   C-A19 cariReferensiKode · C-A21 getKoneksi/ujiKoneksi · C-A22 getKonfigurasi/simpanKonfigurasi.
 //
@@ -56,6 +56,7 @@ import {
   reeditInacbgContoh,
   simpanKodingInacbgContoh,
 } from "@/lib/eklaim/dataContoh/storeInacbgContoh";
+import { finalKlaimContoh, reeditKlaimContoh } from "@/lib/eklaim/dataContoh/storeFinalContoh";
 import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
@@ -68,16 +69,17 @@ const contoh = SUMBER_EKLAIM === "contoh";
 const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 
 /** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A23). */
-export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "catatan";
+export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "catatan";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
-const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg"]);
+const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>(["kodingIdrg", "groupingIdrg", "inacbg", "finalKlaim"]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
 export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
   kodingIdrg: "koding iDRG",
   groupingIdrg: "grouping & final iDRG",
   inacbg: "koding & grouping INA-CBG",
+  finalKlaim: "final klaim",
   catatan: "catatan & komentar",
 };
 
@@ -166,7 +168,7 @@ export async function hapusKlaim(id: string, input: HapusKlaimInput): Promise<vo
   await api.del<{ id: string }>(klaimPath(id), { body: input });
 }
 
-// ── Ruang kerja (C-A06–C-A11, C-A19) ────────────────────────
+// ── Ruang kerja (C-A06–C-A12, C-A19) ────────────────────────
 
 /** C-A06 — simpan koding iDRG (`PUT /eklaim/klaim/:id/koding/idrg`). Urutan diagnosa = diagnosa utama dulu. */
 export async function simpanKodingIdrg(id: string, input: SimpanKodingInput): Promise<KlaimDetailDTO> {
@@ -224,6 +226,20 @@ export async function finalInacbg(id: string, input: VersiInput): Promise<KlaimD
 export async function reeditInacbg(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
   if (contoh) return layani(() => reeditInacbgContoh(id, input), undefined, 600);
   const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/inacbg/reedit`, input);
+  return data;
+}
+
+/** C-A12 — final klaim oleh verifikator (`POST /eklaim/klaim/:id/final`); gerbang kepatuhan dicek server. */
+export async function finalKlaim(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => finalKlaimContoh(id, input), undefined, 800);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/final`, input);
+  return data;
+}
+
+/** C-A12 — buka final klaim sebelum terkirim (`POST /eklaim/klaim/:id/reedit`). */
+export async function reeditKlaim(id: string, input: VersiInput): Promise<KlaimDetailDTO> {
+  if (contoh) return layani(() => reeditKlaimContoh(id, input), undefined, 600);
+  const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/reedit`, input);
   return data;
 }
 
