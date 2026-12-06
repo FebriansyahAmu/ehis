@@ -49,6 +49,11 @@ model Klaim {
   terkirimKemkesAt DateTime? @map("terkirim_kemkes_at") @db.Timestamptz(3)
   terkirimBpjsAt   DateTime? @map("terkirim_bpjs_at") @db.Timestamptz(3)
 
+  // Acuan periode (bulan layanan) = tgl_pulang yang terakhir dikirim ke E-Klaim (tgl_masuk bila belum pulang).
+  // Diisi saat buat klaim & kirim ulang data — sama dengan dasar send_claim per rentang (date_type=1, C-M22),
+  // jadi klaim yang datanya berubah tetap di bulan lamanya sampai data dikirim ulang.
+  periodeAt DateTime? @map("periode_at") @db.Timestamptz(3)
+
   // Data klaim terakhir yang dikirim (set_claim_data) — dasar deteksi basi (EKL-FR-B8).
   dataHash      String?   @map("data_hash")
   dataDikirimAt DateTime? @map("data_dikirim_at") @db.Timestamptz(3)
@@ -88,6 +93,7 @@ model Klaim {
   @@index([tahap, updatedAt])
   @@index([patientId])
   @@index([kunjunganUtamaId])
+  @@index([periodeAt])
   @@map("klaim")
   @@schema("eklaim")
 }

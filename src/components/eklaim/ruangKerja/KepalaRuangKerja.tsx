@@ -99,7 +99,7 @@ export default function KepalaRuangKerja({
   return (
     <header className="flex flex-col gap-3">
       <nav aria-label="Jejak halaman" className="flex items-center gap-1 text-[11px] text-muted-foreground">
-        <Link href={`/ehis-eklaim/klaim?tab=klaim&klaim=${encodeURIComponent(klaim.id)}`} className="rounded hover:text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-teal-600">
+        <Link href={`/ehis-eklaim/klaim?tab=klaim&bulan=${klaim.tenggat.bulanLayanan}&klaim=${encodeURIComponent(klaim.id)}`} className="rounded hover:text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-teal-600">
           Klaim JKN
         </Link>
         <ChevronRight aria-hidden="true" className="size-3" />

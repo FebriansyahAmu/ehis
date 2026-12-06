@@ -60,6 +60,7 @@ export function listKandidatContoh(q: KandidatQuery = {}): KandidatDTO[] {
     .filter((k) => cocokTeks(q.q, k.pasien.nama, k.pasien.noRm, k.noSep))
     .filter((k) => !q.jenisRawat || q.jenisRawat === "semua" || k.jenisRawat === q.jenisRawat)
     .filter((k) => !q.kesiapan || q.kesiapan === "semua" || (q.kesiapan === "siap") === k.kesiapan.bisaDibuat)
+    .filter((k) => !q.bulan || !!q.kunjunganId || k.tenggat.bulanLayanan === q.bulan)
     .sort((a, b) => a.tenggat.batasAjuan.localeCompare(b.tenggat.batasAjuan) || (a.pulangAt ?? "").localeCompare(b.pulangAt ?? ""));
 }
 
@@ -91,6 +92,7 @@ export function listKlaimContoh(q: KlaimListQuery = {}): KlaimListItemDTO[] {
   return data()
     .klaim.filter((k) => !q.kunjunganId || k.episode.some((e) => e.kunjunganId === q.kunjunganId))
     .filter((k) => cocokTeks(q.q, k.pasien.nama, k.pasien.noRm, k.noSep))
+    .filter((k) => !q.bulan || !!q.kunjunganId || k.tenggat.bulanLayanan === q.bulan)
     .map(ringkasKlaim)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

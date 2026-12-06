@@ -95,6 +95,64 @@ export function listSepTerbit(opts: { q?: string; limit: number }) {
   });
 }
 
+/** Kelonggaran superset periode (IGD sebelum RI, disposisi vs selesai beda hari). */
+const LONGGAR_MS = 3 * 86_400_000;
+
+/**
+ * SUPERSET kunjungan yang tanggal acuan bulan layanannya (disposisi terbaru → selesai → masuk, lihat
+ * episodeService.pulangDari) bisa jatuh di [dari, sampai). Service menyaring tepat dengan `tenggatDari`.
+ */
+function whereRentang(dari: Date, sampai: Date): Prisma.KunjunganWhereInput {
+  const lo = new Date(dari.getTime() - LONGGAR_MS);
+  return {
+    waktuKunjungan: { lt: new Date(sampai.getTime() + LONGGAR_MS) },
+    OR: [
+      { selesaiAt: { gte: lo } },
+      { disposisiRiwayat: { some: { deletedAt: null, waktuKeluar: { gte: lo } } } },
+      { selesaiAt: null, waktuKunjungan: { gte: lo } },
+    ],
+  };
+}
+
+/** SEP terbit untuk satu periode (superset bulan layanan) — kandidat klaim per bulan. */
+export function listSepTerbitRentang(opts: { dari: Date; sampai: Date; q?: string; limit: number }) {
+  const q = opts.q?.trim();
+  return db().sEP.findMany({
+    where: {
+      ...whereSepKlaim(whereRentang(opts.dari, opts.sampai)),
+      ...(q
+        ? {
+            OR: [
+              { noSep: { contains: q } },
+              { kunjungan: { pasien: { nama: { contains: q, mode: "insensitive" } } } },
+              { kunjungan: { pasien: { noRm: { contains: q } } } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ tglSep: "desc" }, { createdAt: "desc" }],
+    take: opts.limit,
+    select: sepSelect,
+  });
+}
+
+const kunjunganRingkasSelect = { id: true, unit: true, status: true, waktuKunjungan: true, selesaiAt: true } satisfies Prisma.KunjunganSelect;
+export type KunjunganRingkas = Prisma.KunjunganGetPayload<{ select: typeof kunjunganRingkasSelect }>;
+
+/** Versi ramping untuk ringkasan periode (hanya yang dibutuhkan susun episode + tanggal acuan). */
+export function listSepRingkasRentang(opts: { dari: Date; sampai: Date; limit: number }) {
+  return db().sEP.findMany({
+    where: whereSepKlaim(whereRentang(opts.dari, opts.sampai)),
+    take: opts.limit,
+    select: { kunjunganId: true, kunjungan: { select: kunjunganRingkasSelect } },
+  });
+}
+
+export function findKunjunganRingkasByIds(ids: string[]) {
+  if (ids.length === 0) return Promise.resolve([] as KunjunganRingkas[]);
+  return db().kunjungan.findMany({ where: { id: { in: ids }, deletedAt: null }, select: kunjunganRingkasSelect });
+}
+
 export function findSepByNoSep(noSep: string) {
   return db().sEP.findFirst({ where: { ...whereSepKlaim(), noSep }, select: sepSelect });
 }

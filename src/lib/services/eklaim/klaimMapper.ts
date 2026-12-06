@@ -25,7 +25,7 @@ import { tenggatDari } from "./kesiapan";
 
 export const tahapDari = (v: string): KlaimTahap => ((KLAIM_TAHAP as readonly string[]).includes(v) ? (v as KlaimTahap) : "Draft");
 export const indeksTahap = (t: KlaimTahap) => KLAIM_TAHAP.indexOf(t);
-const statusBpjsDari = (v: string | null): StatusBpjs | null =>
+export const statusBpjsDari = (v: string | null): StatusBpjs | null =>
   v && (STATUS_BPJS as readonly string[]).includes(v) ? (v as StatusBpjs) : null;
 
 function galatDari(v: unknown): GalatEklaimDTO | null {
@@ -142,7 +142,9 @@ export function listItemDto(k: KlaimRow, ep: Episode, ctx: KonteksEpisode, runs:
     inacbg: ringkasGrouping(runs, "inacbg", tahap),
     tarifRsBruto: brutoDari(ep, ctx),
     galat: galatDari(k.galat),
-    tenggat: tenggatDari(pulang, masuk),
+    // Periode klaim = acuan yang terakhir dikirim ke E-Klaim (sama dengan saringan bulan & send_claim);
+    // klaim lama tanpa acuan → dihitung dari sumber.
+    tenggat: k.periodeAt ? tenggatDari(k.periodeAt, k.periodeAt) : tenggatDari(pulang, masuk),
     koder: k.koderNama,
     updatedAt: k.updatedAt.toISOString(),
     version: k.version,

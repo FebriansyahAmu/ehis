@@ -6,6 +6,7 @@ import "server-only";
  * (`rsParts`, env RS_TIMEZONE) — E-Klaim menerima `YYYY-MM-DD HH:mm:ss` tanpa zona (C-T6).
  */
 
+import { BATAS_AJUAN_TANGGAL, KEDALUWARSA_BULAN } from "@/lib/eklaim/periode";
 import { rsParts } from "@/lib/time/rsTime";
 import type { KesiapanDTO, SyaratDTO, TenggatDTO } from "@/lib/schemas/eklaim/klaim";
 
@@ -45,8 +46,8 @@ export function lamaRawat(masuk: Date, pulang: Date | null): number {
  */
 export function tenggatDari(pulang: Date | null, masuk: Date): TenggatDTO {
   const p = rsParts(pulang ?? masuk);
-  const batas = new Date(Date.UTC(p.year, p.month, 10));
-  const kedaluwarsa = new Date(Date.UTC(p.year, p.month - 1 + 6, p.day));
+  const batas = new Date(Date.UTC(p.year, p.month, BATAS_AJUAN_TANGGAL));
+  const kedaluwarsa = new Date(Date.UTC(p.year, p.month - 1 + KEDALUWARSA_BULAN, p.day));
   const ymd = (d: Date) => `${d.getUTCFullYear()}-${dua(d.getUTCMonth() + 1)}-${dua(d.getUTCDate())}`;
   return { bulanLayanan: `${p.year}-${dua(p.month)}`, batasAjuan: ymd(batas), kedaluwarsa: ymd(kedaluwarsa) };
 }

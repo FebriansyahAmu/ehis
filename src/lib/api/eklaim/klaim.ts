@@ -1,5 +1,5 @@
 // Klien API modul E-Klaim (browser). Signatur = endpoint BFF /api/v1/eklaim/* (EKLAIM-WS-CONTRACTS §5):
-//   C-A01 listKandidat · C-A02 listKlaim · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
+//   C-A01 listKandidat · C-A02 listKlaim · C-A24 getPeriode · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
 //   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
 //   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim ·
 //   C-A20 validasiSitb/batalSitb · C-A17 unduhPdfKlaim ·
@@ -25,6 +25,7 @@ import type {
   KlaimListItemDTO,
   KlaimListQuery,
   KoneksiDTO,
+  PeriodeDTO,
   ReferensiKodeDTO,
   ReferensiQuery,
   SimpanKodingInput,
@@ -61,6 +62,7 @@ import {
 import { finalKlaimContoh, reeditKlaimContoh } from "@/lib/eklaim/dataContoh/storeFinalContoh";
 import { batalSitbContoh, validasiSitbContoh } from "@/lib/eklaim/dataContoh/storeSitbContoh";
 import { cetakKlaimContoh } from "@/lib/eklaim/dataContoh/storeCetakContoh";
+import { getPeriodeContoh } from "@/lib/eklaim/dataContoh/storePeriodeContoh";
 import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
@@ -123,6 +125,13 @@ export async function listKandidat(q: KandidatQuery = {}, signal?: AbortSignal):
 export async function listKlaim(q: KlaimListQuery = {}, signal?: AbortSignal): Promise<KlaimListItemDTO[]> {
   if (contoh) return layani(() => listKlaimContoh(q), signal);
   const { data } = await api.get<KlaimListItemDTO[]>("/eklaim/klaim", { query: { ...q }, signal });
+  return data;
+}
+
+/** C-A24 — ringkasan per bulan layanan (bulan berjalan + 6 bulan sebelumnya). */
+export async function getPeriode(signal?: AbortSignal): Promise<PeriodeDTO> {
+  if (contoh) return layani(() => getPeriodeContoh(), signal);
+  const { data } = await api.get<PeriodeDTO>("/eklaim/periode", { signal });
   return data;
 }
 

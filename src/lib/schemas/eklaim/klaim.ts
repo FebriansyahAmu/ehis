@@ -167,6 +167,8 @@ export interface KandidatQuery {
   kesiapan?: "semua" | "siap" | "belum";
   jenisRawat?: JenisRawat | "semua";
   kunjunganId?: string;
+  /** Bulan layanan "YYYY-MM" — disaring di server (tanpa = SEP terbaru, dibatasi). */
+  bulan?: string;
 }
 
 // ── Klaim (C-A02/C-A04) ─────────────────────────────────────
@@ -208,6 +210,39 @@ export interface KlaimListItemDTO {
 export interface KlaimListQuery {
   q?: string;
   kunjunganId?: string;
+  /** Bulan layanan "YYYY-MM" (acuan periode tersimpan di klaim) — tanpa = klaim terakhir diubah, dibatasi. */
+  bulan?: string;
+}
+
+// ── Periode klaim (C-A24) ───────────────────────────────────
+
+/** Ringkasan satu bulan layanan: belum diklaim + klaim per tahap & status BPJS. */
+export interface PeriodeBulanDTO {
+  /** "YYYY-MM". */
+  bulan: string;
+  /** Batas ajuan klaim bulan ini (kalender RS "YYYY-MM-DD"). */
+  batasAjuan: string;
+  /** Klaim bulan ini mulai kedaluwarsa (kalender RS "YYYY-MM-DD"). */
+  kedaluwarsaMulai: string;
+  kandidat: { total: number; ri: number; rj: number; belumPulang: number };
+  klaim: {
+    total: number;
+    ri: number;
+    rj: number;
+    perTahap: Partial<Record<KlaimTahap, number>>;
+    perStatusBpjs: Partial<Record<StatusBpjs, number>>;
+  };
+}
+
+export interface PeriodeDTO {
+  /** Hari ini menurut zona RS ("YYYY-MM-DD"). */
+  hariIni: string;
+  /** Bulan yang sedang diajukan (periode bawaan Daftar Klaim). */
+  bulanPengajuan: string;
+  /** Bulan berjalan + bulan yang klaimnya belum kedaluwarsa, terbaru dulu. */
+  bulan: PeriodeBulanDTO[];
+  /** Data sumber melebihi batas hitung — angka bisa kurang dari sebenarnya. */
+  terpotong: boolean;
 }
 
 /** C-A15 (input manual — EKL-FR-G1 P0; `get_claim_status` menyusul bila cons-id terpasang di E-Klaim). */

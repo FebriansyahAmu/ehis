@@ -2,17 +2,20 @@
 
 // Panel "Belum diklaim" (C-A01): kunjungan JKN ber-SEP yang belum punya klaim di E-Klaim, terurut
 // tenggat pengajuan terdekat. Saringan = kesiapan (gerbang buat klaim, EKL-FR-F1) + jenis rawat + cari.
-// Angka di tiap opsi saringan dihitung dari data yang sudah dimuat.
+// Angka di tiap opsi saringan dihitung dari data yang sudah dimuat. Daftar sudah disaring SERVER per bulan
+// layanan (kartu Periode); keadaan kosong & pencarian kosong menawarkan "semua bulan".
 // Komponen shadcn: Card · Button (SegmenFilter) · Input (KolomSaring) · Skeleton · Empty.
 
 import { useId, useState } from "react";
-import { FileCheck2 } from "lucide-react";
+import { FileCheck2, Layers } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import type { JenisRawat, KandidatDTO } from "@/lib/schemas/eklaim/klaim";
 import { angka } from "../shared/klaimLabel";
 import { KARTU, KolomSaring, SegmenFilter } from "../shared/klaimUi";
 import TabelKandidat from "./TabelKandidat";
+import type { PeriodePanel } from "./periodeTampil";
 
 type SaringSiap = "semua" | "siap" | "belum";
 type SaringRawat = "semua" | JenisRawat;
@@ -30,12 +33,14 @@ export default function PanelKandidat({
   siap,
   items,
   qAwal,
+  periode,
   bolehBuat,
   onBuat,
 }: {
   siap: boolean;
   items: readonly KandidatDTO[];
   qAwal: string;
+  periode: PeriodePanel | null;
   bolehBuat: boolean;
   onBuat: (k: KandidatDTO) => void;
 }) {
@@ -68,9 +73,16 @@ export default function PanelKandidat({
         ) : items.length === 0 ? (
           <KosongData
             ikon={FileCheck2}
-            judul="Semua kunjungan JKN sudah diklaim"
+            judul={periode ? `Semua kunjungan JKN ${periode.label} sudah diklaim` : "Semua kunjungan JKN sudah diklaim"}
             deskripsi="Kunjungan ber-SEP yang selesai dilayani akan muncul di sini sampai klaimnya dibuat."
-          />
+          >
+            {periode && (
+              <Button type="button" variant="ghost" size="xs" onClick={periode.onSemua} className="text-teal-800">
+                <Layers aria-hidden="true" />
+                Lihat semua bulan
+              </Button>
+            )}
+          </KosongData>
         ) : (
           <>
             <search aria-label="Cari dan saring kunjungan belum diklaim" className="flex flex-col gap-2 px-4">
@@ -112,7 +124,20 @@ export default function PanelKandidat({
             </p>
 
             {tersaring.length === 0 ? (
-              <SaringKosong pesan="Tidak ada kunjungan yang cocok dengan pencarian atau saringan ini." onReset={reset} />
+              <SaringKosong
+                pesan={
+                  <>
+                    Tidak ada kunjungan yang cocok dengan pencarian atau saringan ini
+                    {periode ? ` di ${periode.label}.` : "."}
+                    {periode && q.trim() && (
+                      <Button type="button" variant="link" size="xs" onClick={periode.onSemua} className="ml-1 h-auto px-0 text-teal-800">
+                        Cari di semua bulan
+                      </Button>
+                    )}
+                  </>
+                }
+                onReset={reset}
+              />
             ) : (
               <div className="px-2">
                 <TabelKandidat

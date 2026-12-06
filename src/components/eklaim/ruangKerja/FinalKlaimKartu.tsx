@@ -59,7 +59,7 @@ export default function FinalKlaimKartu({
   const penghalang = penghalangFinal(klaim);
   const bisaFinal = kunci === null && penghalang.length === 0 && !sibukLuar;
   const jejakFinal = klaim.audit.find((a) => a.method === "claim_final" && a.hasil === "ok");
-  const keDaftar = `/ehis-eklaim/klaim?tab=klaim&kelompok=${tahap === "Terkirim" ? "terkirim" : "final"}&klaim=${encodeURIComponent(klaim.id)}`;
+  const keDaftar = `/ehis-eklaim/klaim?tab=klaim&kelompok=${tahap === "Terkirim" ? "terkirim" : "final"}&bulan=${klaim.tenggat.bulanLayanan}&klaim=${encodeURIComponent(klaim.id)}`;
 
   const judul = tahap === "InacbgFinal" ? "Final klaim" : tahap === "Final" ? "Klaim final — siap dikirim" : "Klaim terkirim";
 

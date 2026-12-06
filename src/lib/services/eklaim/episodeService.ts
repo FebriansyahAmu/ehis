@@ -44,30 +44,62 @@ const TB = /^A1[5-9]/;
 
 export const idsAnggota = (ep: Episode) => ep.anggota.map((a) => a.k.id);
 
-/** SEP terbit → episode. SEP IGD yang lanjut dirawat (SPRI dikonsumsi) dilebur ke episode RI-nya. */
-export async function susunEpisode(seps: SepSumber[]): Promise<Episode[]> {
-  if (seps.length === 0) return [];
-  const riIds = new Set(seps.filter((s) => s.kunjungan.unit === "RawatInap").map((s) => s.kunjunganId));
-  const igdIds = new Set(seps.filter((s) => s.kunjungan.unit === "IGD").map((s) => s.kunjunganId));
-  const spri = await sumberDal.listSpriDikonsumsi({ riKunjunganIds: [...riIds], asalKunjunganIds: [...igdIds] });
+/** Kunjungan minimal yang dibutuhkan penyusunan episode. */
+interface KunjunganInti {
+  id: string;
+  unit: string;
+  status: string;
+}
 
+type SpriTautan = { kunjunganId: string; riKunjunganId: string | null };
+
+/** ID kunjungan RI & IGD dari daftar SEP (dasar kueri SPRI dikonsumsi). */
+export function unitSep(seps: readonly { kunjunganId: string; kunjungan: { unit: string } }[]) {
+  return {
+    riIds: new Set(seps.filter((s) => s.kunjungan.unit === "RawatInap").map((s) => s.kunjunganId)),
+    igdIds: new Set(seps.filter((s) => s.kunjungan.unit === "IGD").map((s) => s.kunjunganId)),
+  };
+}
+
+/** Kunjungan IGD asal per kunjungan RI (tautan SPRI dikonsumsi). */
+export function asalPerRiDari(spri: readonly SpriTautan[], riIds: ReadonlySet<string>): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const s of spri) if (s.riKunjunganId && riIds.has(s.riKunjunganId)) m.set(s.riKunjunganId, s.kunjunganId);
+  return m;
+}
+
+/**
+ * Inti penyusunan episode (murni, generik terhadap bentuk kunjungan) — dipakai daftar kandidat (data penuh) dan
+ * ringkasan periode (data ramping) supaya keduanya menghitung episode yang sama persis.
+ */
+export function gabungEpisode<K extends KunjunganInti, S extends { kunjunganId: string; kunjungan: K }>(
+  seps: readonly S[],
+  spri: readonly SpriTautan[],
+  asalMap: ReadonlyMap<string, K>,
+): { sep: S; utama: K; anggota: { k: K; peran: AnggotaEpisode["peran"] }[] }[] {
+  const { riIds, igdIds } = unitSep(seps);
   const igdLanjut = new Set(spri.filter((s) => igdIds.has(s.kunjunganId)).map((s) => s.kunjunganId));
-  const asalPerRi = new Map<string, string>();
-  for (const s of spri) if (s.riKunjunganId && riIds.has(s.riKunjunganId)) asalPerRi.set(s.riKunjunganId, s.kunjunganId);
-  const asal = await sumberDal.findKunjunganByIds([...new Set(asalPerRi.values())]);
-  const asalMap = new Map(asal.map((k) => [k.id, k]));
-
-  const hasil: Episode[] = [];
+  const asalPerRi = asalPerRiDari(spri, riIds);
+  const hasil: { sep: S; utama: K; anggota: { k: K; peran: AnggotaEpisode["peran"] }[] }[] = [];
   for (const sep of seps) {
     const k = sep.kunjungan;
     if (k.unit === "IGD" && igdLanjut.has(k.id)) continue;
-    const anggota: AnggotaEpisode[] = [];
+    const anggota: { k: K; peran: AnggotaEpisode["peran"] }[] = [];
     const a = k.unit === "RawatInap" ? asalMap.get(asalPerRi.get(k.id) ?? "") : undefined;
     if (a && a.unit === "IGD" && a.status !== "Cancelled") anggota.push({ k: a, peran: "pra_admisi" });
     anggota.push({ k, peran: "utama" });
     hasil.push({ sep, utama: k, anggota });
   }
   return hasil;
+}
+
+/** SEP terbit → episode. SEP IGD yang lanjut dirawat (SPRI dikonsumsi) dilebur ke episode RI-nya. */
+export async function susunEpisode(seps: SepSumber[]): Promise<Episode[]> {
+  if (seps.length === 0) return [];
+  const { riIds, igdIds } = unitSep(seps);
+  const spri = await sumberDal.listSpriDikonsumsi({ riKunjunganIds: [...riIds], asalKunjunganIds: [...igdIds] });
+  const asal = await sumberDal.findKunjunganByIds([...new Set(asalPerRiDari(spri, riIds).values())]);
+  return gabungEpisode(seps, spri, new Map(asal.map((k) => [k.id, k])));
 }
 
 /** Episode yang memuat kunjungan `kunjunganId` (utama atau pra-admisi), atau null. */
@@ -198,6 +230,11 @@ export function masukDari(ep: Episode): Date {
 /** Tanggal pulang = disposisi terbaru kunjungan utama, fallback `selesaiAt`. */
 export function pulangDari(ep: Episode, ctx: KonteksEpisode): Date | null {
   return ctx.disposisi.get(ep.utama.id)?.waktuKeluar ?? ep.utama.selesaiAt ?? null;
+}
+
+/** Acuan periode (bulan layanan) yang disimpan di klaim = tanggal pulang, masuk bila belum pulang. */
+export function acuanPeriode(ep: Episode, ctx: KonteksEpisode): Date {
+  return pulangDari(ep, ctx) ?? masukDari(ep);
 }
 
 export function dpjpDari(ep: Episode, ctx: KonteksEpisode): string | null {

@@ -7,6 +7,9 @@
 //   aktivasi manual karena memilih tab mengubah URL (history.replaceState — riwayat tidak bertambah).
 // • Klik klaim → Sheet ringkasan (alur, hasil grouping, kesiapan, aksi). Aksi per klaim: kirim ulang data &
 //   tarik dari E-Klaim langsung (toast), kirim / catat status BPJS / hapus lewat dialog konfirmasi.
+// • Periode layanan (C-A24): kedua daftar disaring SERVER per bulan tanggal pulang (`?bulan=YYYY-MM|semua`).
+//   Bawaan = bulan yang sedang diajukan (tgl 1–10 → bulan lalu); tautan masuk ber-`pasien`/`kunjungan`/
+//   `kelompok` → semua bulan agar tidak ada yang tersembunyi. Memilih bulan melepas saringan kunjungan.
 // • URL: `?tab=kandidat|klaim` · `?kelompok=tindakan|idrg|inacbg|final|terkirim` · `?klaim=<id>` (Sheet) ·
 //   `?pasien=<No. RM>` mengisi pencarian · `?kunjungan=<id>` menyaring ke satu kunjungan (chip yang bisa
 //   dihapus) dan membuka tab tempat kunjungan itu berada. `?penjamin=` (Master Penjamin) diabaikan.
@@ -24,11 +27,12 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
 import { useSkeletonDelay } from "@/components/master/shared";
-import { aturUlangDataContoh, getKoneksi, kirimUlangData, listKandidat, listKlaim, tarikDariEklaim } from "@/lib/api/eklaim/klaim";
-import type { KandidatDTO, KlaimDetailDTO, KlaimListItemDTO, KoneksiDTO, StatusBpjs } from "@/lib/schemas/eklaim/klaim";
+import { aturUlangDataContoh, getKoneksi, getPeriode, kirimUlangData, listKandidat, listKlaim, tarikDariEklaim } from "@/lib/api/eklaim/klaim";
+import { bulanPengajuan, isBulan } from "@/lib/eklaim/periode";
+import type { KandidatDTO, KlaimDetailDTO, KlaimListItemDTO, KoneksiDTO, PeriodeDTO, StatusBpjs } from "@/lib/schemas/eklaim/klaim";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
-import { STATUS_BPJS_INFO, angka, fmtJam, perluTindakan, type SaringKelompok } from "../shared/klaimLabel";
+import { STATUS_BPJS_INFO, angka, fmtJam, labelBulan, perluTindakan, type SaringKelompok } from "../shared/klaimLabel";
 import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
 import type { IzinAksi, JenisAksi } from "./AksiKlaim";
 import BuatKlaimDialog from "./BuatKlaimDialog";
@@ -36,6 +40,7 @@ import HapusKlaimDialog from "./HapusKlaimDialog";
 import KirimKlaimDialog from "./KirimKlaimDialog";
 import PanelKandidat from "./PanelKandidat";
 import PanelKlaim from "./PanelKlaim";
+import PeriodeKlaim from "./PeriodeKlaim";
 import PratinjauKlaim from "./PratinjauKlaim";
 import RingkasanAlur, { type PilihanAlur } from "./RingkasanAlur";
 import StatusBpjsDialog from "./StatusBpjsDialog";
@@ -48,12 +53,18 @@ const BASI_MS = 60_000;
 const SOROT_MS = 4_000;
 
 interface Hasil {
-  /** Putaran muat + saringan kunjungan yang menghasilkan data ini (memuat = kunci ≠ kunci sekarang). */
+  /** Putaran muat + saringan kunjungan + bulan yang menghasilkan data ini (memuat = kunci ≠ kunci sekarang). */
   kunci: string;
   waktu: number;
   kandidat: KandidatDTO[] | null;
   klaim: KlaimListItemDTO[] | null;
   koneksi: KoneksiDTO | null;
+  galat: string | null;
+}
+
+interface HasilPeriode {
+  putaran: number;
+  data: PeriodeDTO | null;
   galat: string | null;
 }
 
@@ -68,12 +79,17 @@ export default function DaftarKlaimPage({
   klaimAwal,
   pasienAwal,
   kunjunganAwal,
+  bulanAwal,
+  hariIni,
 }: {
   tabAwal?: string;
   kelompokAwal?: string;
   klaimAwal?: string;
   pasienAwal?: string;
   kunjunganAwal?: string;
+  bulanAwal?: string;
+  /** Hari ini kalender RS ("YYYY-MM-DD"), dari server — dasar periode bawaan. */
+  hariIni: string;
 }) {
   const tunda = useSkeletonDelay(400);
   const can = useCan();
@@ -89,9 +105,16 @@ export default function DaftarKlaimPage({
   const [tab, setTab] = useState<TabDaftar>(isTab(tabAwal) ? tabAwal : kelompokValid && kelompokValid !== "semua" ? "klaim" : "kandidat");
   const [kelompok, setKelompok] = useState<SaringKelompok>(kelompokValid ?? "semua");
   const [kunjungan, setKunjungan] = useState<string | null>(kunjunganAwal?.trim() || null);
+  // Tautan masuk yang menunjuk data tertentu → semua bulan, agar tidak tersembunyi di bulan lain.
+  const [bulan, setBulan] = useState(() => {
+    if (bulanAwal === "semua" || isBulan(bulanAwal)) return bulanAwal;
+    const tautanMasuk = !!(pasienAwal?.trim() || kunjunganAwal?.trim() || (kelompokValid && kelompokValid !== "semua"));
+    return tautanMasuk ? "semua" : bulanPengajuan(hariIni);
+  });
   const [pratinjau, setPratinjau] = useState<string | null>(klaimAwal?.trim() || null);
   const [putaran, setPutaran] = useState(0);
   const [hasil, setHasil] = useState<Hasil | null>(null);
+  const [periode, setPeriode] = useState<HasilPeriode | null>(null);
   const [tik, setTik] = useState(0);
   const [dipilih, setDipilih] = useState<KandidatDTO | null>(null);
   const [dialog, setDialog] = useState<DialogAksi | null>(null);
@@ -101,13 +124,14 @@ export default function DaftarKlaimPage({
 
   const waktuRef = useRef(0);
   const tabDipilihPengguna = useRef(isTab(tabAwal) || kelompokValid !== null);
-  const kunci = `${putaran}|${kunjungan ?? ""}`;
+  const kunci = `${putaran}|${kunjungan ?? ""}|${bulan}`;
   const memuat = hasil?.kunci !== kunci;
   const ulang = useCallback(() => setPutaran((n) => n + 1), []);
 
   useEffect(() => {
     const ac = new AbortController();
-    const q = kunjungan ? { kunjunganId: kunjungan } : {};
+    // Saringan kunjungan menang atas bulan (server juga mengabaikan bulan bila ada kunjunganId).
+    const q = kunjungan ? { kunjunganId: kunjungan } : bulan !== "semua" ? { bulan } : {};
     void Promise.allSettled([listKandidat(q, ac.signal), listKlaim(q, ac.signal), getKoneksi(ac.signal)]).then(
       ([kandidat, klaim, koneksi]) => {
         if (ac.signal.aborted) return;
@@ -115,7 +139,7 @@ export default function DaftarKlaimPage({
         const waktu = Date.now();
         waktuRef.current = waktu;
         setHasil((p) => ({
-          kunci: `${putaran}|${kunjungan ?? ""}`,
+          kunci: `${putaran}|${kunjungan ?? ""}|${bulan}`,
           waktu,
           kandidat: kandidat.status === "fulfilled" ? kandidat.value : (p?.kandidat ?? null),
           klaim: klaim.status === "fulfilled" ? klaim.value : (p?.klaim ?? null),
@@ -129,7 +153,21 @@ export default function DaftarKlaimPage({
       },
     );
     return () => ac.abort();
-  }, [putaran, kunjungan]);
+  }, [putaran, kunjungan, bulan]);
+
+  // Ringkasan per bulan (C-A24) dimuat terpisah: tidak bergantung bulan terpilih, hanya putaran muat ulang.
+  useEffect(() => {
+    const ac = new AbortController();
+    getPeriode(ac.signal).then(
+      (data) => {
+        if (!ac.signal.aborted) setPeriode({ putaran, data, galat: null });
+      },
+      (e: unknown) => {
+        if (!ac.signal.aborted) setPeriode((p) => ({ putaran, data: p?.data ?? null, galat: pesanGalat(e) }));
+      },
+    );
+    return () => ac.abort();
+  }, [putaran]);
 
   useEffect(() => {
     const onTerlihat = () => {
@@ -160,11 +198,19 @@ export default function DaftarKlaimPage({
     set("kelompok", tab === "klaim" && kelompok !== "semua" ? kelompok : null);
     set("klaim", pratinjau);
     set("kunjungan", kunjungan);
+    set("bulan", kunjungan ? null : bulan);
     url.searchParams.delete("penjamin");
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
-  }, [tab, kelompok, pratinjau, kunjungan]);
+  }, [tab, kelompok, pratinjau, kunjungan, bulan]);
 
   const tandai = (id: string) => setSorot((p) => ({ id, ke: (p?.ke ?? 0) + 1 }));
+
+  const pilihBulan = (v: string) => {
+    setBulan(v);
+    setKunjungan(null);
+  };
+  // Keadaan kosong/pencarian kosong di panel menawarkan "semua bulan" saat daftar disaring satu bulan.
+  const periodePanel = !kunjungan && isBulan(bulan) ? { label: labelBulan(bulan), onSemua: () => pilihBulan("semua") } : null;
 
   const gantiTab = (v: string) => {
     if (!isTab(v)) return;
@@ -358,6 +404,18 @@ export default function DaftarKlaimPage({
         />
       )}
 
+      <PeriodeKlaim
+        periode={periode?.data ?? null}
+        galatPeriode={periode?.galat ?? null}
+        hariIni={hariIni}
+        nilai={kunjungan ? "semua" : bulan}
+        kandidat={kandidat}
+        klaim={klaim}
+        memuatDaftar={memuat}
+        onPilih={pilihBulan}
+        onUlang={ulang}
+      />
+
       <RingkasanAlur kandidat={kandidat} klaim={klaim} tab={tab} kelompok={kelompok} onPilih={pilihAlur} />
 
       <Tabs value={tab} onValueChange={gantiTab} activationMode="manual" className="gap-4">
@@ -394,13 +452,21 @@ export default function DaftarKlaimPage({
         </div>
 
         <TabsContent value="kandidat" forceMount className="data-[state=inactive]:hidden">
-          <PanelKandidat siap={tunda && kandidat !== null} items={kandidat ?? []} qAwal={qAwal} bolehBuat={bolehBuat} onBuat={setDipilih} />
+          <PanelKandidat
+            siap={tunda && kandidat !== null}
+            items={kandidat ?? []}
+            qAwal={qAwal}
+            periode={periodePanel}
+            bolehBuat={bolehBuat}
+            onBuat={setDipilih}
+          />
         </TabsContent>
         <TabsContent value="klaim" forceMount className="data-[state=inactive]:hidden">
           <PanelKlaim
             siap={tunda && klaim !== null}
             items={klaim ?? []}
             qAwal={qAwal}
+            periode={periodePanel}
             sekarang={sekarang}
             kelompok={kelompok}
             onKelompok={setKelompok}

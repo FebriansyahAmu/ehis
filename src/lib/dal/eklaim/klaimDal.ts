@@ -29,6 +29,8 @@ export interface BuatKlaimData {
   kelasHak: string;
   /** Mode konektor saat dibuat (mock | dev | prod) — klaim hanya dikenal instance itu. */
   mode: string;
+  /** Acuan periode (bulan layanan) = tanggal pulang (masuk bila belum pulang) yang dikirim ke E-Klaim. */
+  periodeAt: Date;
   eklaimPatientId: string | null;
   eklaimAdmissionId: string | null;
   hospitalAdmissionId: string | null;
@@ -53,17 +55,27 @@ export function findHidupByNoSep(noSep: string, tx?: Tx) {
   return db(tx).klaim.findFirst({ where: { noSep, deletedAt: null }, include: klaimInclude });
 }
 
-export function listHidup(opts: { q?: string; kunjunganId?: string; limit: number }) {
+export function listHidup(opts: { q?: string; kunjunganId?: string; periode?: { dari: Date; sampai: Date }; limit: number }) {
   const q = opts.q?.trim();
   return db().klaim.findMany({
     where: {
       deletedAt: null,
       ...(opts.kunjunganId ? { kunjungan: { some: { kunjunganId: opts.kunjunganId, deletedAt: null } } } : {}),
+      ...(opts.periode ? { periodeAt: { gte: opts.periode.dari, lt: opts.periode.sampai } } : {}),
       ...(q ? { OR: [{ noSep: { contains: q } }, { koderNama: { contains: q, mode: "insensitive" } }] } : {}),
     },
     orderBy: { updatedAt: "desc" },
     take: opts.limit,
     include: klaimInclude,
+  });
+}
+
+/** Baris ramping klaim hidup dalam rentang periode — untuk ringkasan per bulan (C-A24). */
+export function listRingkasPeriode(opts: { dari: Date; sampai: Date; limit: number }) {
+  return db().klaim.findMany({
+    where: { deletedAt: null, periodeAt: { gte: opts.dari, lt: opts.sampai } },
+    take: opts.limit,
+    select: { jenisRawat: true, tahap: true, statusBpjs: true, periodeAt: true },
   });
 }
 

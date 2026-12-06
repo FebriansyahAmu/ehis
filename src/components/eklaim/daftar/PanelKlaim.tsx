@@ -4,15 +4,16 @@
 // • Saringan utama = kelompok tahap pipeline (iDRG → INA-CBG → siap kirim → terkirim) + "Perlu tindakan"
 //   (galat, tak bisa di-grouping, data berubah, Pending/Tidak layak). Dikendalikan halaman, sehingga
 //   ubin ringkasan alur di atas ikut menyetelnya.
-// • Saringan tambahan: jenis rawat dan bulan layanan (PRD EKL-FR-B1 "saring periode/unit"); status BPJS
-//   baru muncul saat melihat klaim terkirim — dimensi itu memang hanya berlaku sesudah kirim (C-SM).
+// • Saringan tambahan: jenis rawat; status BPJS baru muncul saat melihat klaim terkirim — dimensi itu
+//   memang hanya berlaku sesudah kirim (C-SM). Bulan layanan (PRD EKL-FR-B1 "saring periode") disaring
+//   SERVER lewat kartu Periode di atas; keadaan kosong & pencarian kosong menawarkan "semua bulan".
 // • Urutan: diperbarui (bawaan, terbaru dulu) · tanggal pulang · selisih tarif. Satu role="status"
 //   mengumumkan jumlah hasil + urutan (bukan per baris).
 // • "Kirim N siap kirim" (EKL-FR-E3/E4) membuka dialog kirim untuk semua klaim Final yang terlihat.
 // Komponen shadcn: Card · Button (SegmenFilter) · Input (KolomSaring) · Skeleton · Empty.
 
 import { useId, useState } from "react";
-import { FolderOpen, Send } from "lucide-react";
+import { FolderOpen, Layers, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
@@ -22,7 +23,6 @@ import {
   STATUS_BPJS_INFO,
   angka,
   kelompokDari,
-  labelBulan,
   perluTindakan,
   type KelompokTahap,
   type SaringKelompok,
@@ -30,6 +30,7 @@ import {
 import { KARTU, KolomSaring, SegmenFilter } from "../shared/klaimUi";
 import type { IzinAksi, JenisAksi } from "./AksiKlaim";
 import TabelKlaim, { type KolomUrut, type Urutan } from "./TabelKlaim";
+import type { PeriodePanel } from "./periodeTampil";
 
 type SaringBpjs = "semua" | StatusBpjs;
 type SaringRawat = "semua" | JenisRawat;
@@ -78,6 +79,7 @@ export default function PanelKlaim({
   siap,
   items,
   qAwal,
+  periode,
   sekarang,
   kelompok,
   onKelompok,
@@ -91,6 +93,7 @@ export default function PanelKlaim({
   siap: boolean;
   items: readonly KlaimListItemDTO[];
   qAwal: string;
+  periode: PeriodePanel | null;
   sekarang: number;
   kelompok: SaringKelompok;
   onKelompok: (k: SaringKelompok) => void;
@@ -104,16 +107,10 @@ export default function PanelKlaim({
   const id = useId();
   const [q, setQ] = useState(qAwal);
   const [rawat, setRawat] = useState<SaringRawat>("semua");
-  const [bulan, setBulan] = useState("semua");
   const [bpjs, setBpjs] = useState<SaringBpjs>("semua");
   const [urut, setUrut] = useState<Urutan>(URUT_AWAL);
 
-  const daftarBulan = [...new Set(items.map((k) => k.tenggat.bulanLayanan))].sort().reverse();
-  const bulanBerlaku = bulan === "semua" || daftarBulan.includes(bulan) ? bulan : "semua";
-
-  const dicari = items.filter(
-    (k) => cocokCari(k, q) && (rawat === "semua" || k.jenisRawat === rawat) && (bulanBerlaku === "semua" || k.tenggat.bulanLayanan === bulanBerlaku),
-  );
+  const dicari = items.filter((k) => cocokCari(k, q) && (rawat === "semua" || k.jenisRawat === rawat));
   const dalamKelompok = dicari.filter((k) => cocokKelompok(k, kelompok));
   const tampilBpjs = kelompok === "terkirim";
   const tersaring = tampilBpjs && bpjs !== "semua" ? dalamKelompok.filter((k) => k.statusBpjs === bpjs) : dalamKelompok;
@@ -129,7 +126,6 @@ export default function PanelKlaim({
   const reset = () => {
     setQ("");
     setRawat("semua");
-    setBulan("semua");
     gantiKelompok("semua");
   };
 
@@ -161,9 +157,16 @@ export default function PanelKlaim({
         ) : items.length === 0 ? (
           <KosongData
             ikon={FolderOpen}
-            judul="Belum ada klaim"
+            judul={periode ? `Belum ada klaim ${periode.label}` : "Belum ada klaim"}
             deskripsi="Buat klaim dari tab Belum diklaim. Klaim yang sudah dibuat di E-Klaim tampil di sini."
-          />
+          >
+            {periode && (
+              <Button type="button" variant="ghost" size="xs" onClick={periode.onSemua} className="text-teal-800">
+                <Layers aria-hidden="true" />
+                Lihat semua bulan
+              </Button>
+            )}
+          </KosongData>
         ) : (
           <>
             <search aria-label="Cari dan saring klaim" className="flex flex-col gap-2 px-4">
@@ -188,29 +191,16 @@ export default function PanelKlaim({
                   })),
                 ]}
               />
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <SegmenFilter
-                  label="Saring jenis rawat"
-                  value={rawat}
-                  onChange={setRawat}
-                  opsi={[
-                    { value: "semua", label: "Semua rawat" },
-                    { value: "RI", label: "Rawat inap" },
-                    { value: "RJ", label: "Rawat jalan" },
-                  ]}
-                />
-                {daftarBulan.length > 1 && (
-                  <SegmenFilter
-                    label="Saring bulan layanan"
-                    value={bulanBerlaku}
-                    onChange={setBulan}
-                    opsi={[
-                      { value: "semua", label: "Semua bulan" },
-                      ...daftarBulan.map((b) => ({ value: b, label: labelBulan(b) })),
-                    ]}
-                  />
-                )}
-              </div>
+              <SegmenFilter
+                label="Saring jenis rawat"
+                value={rawat}
+                onChange={setRawat}
+                opsi={[
+                  { value: "semua", label: "Semua rawat" },
+                  { value: "RI", label: "Rawat inap" },
+                  { value: "RJ", label: "Rawat jalan" },
+                ]}
+              />
               {tampilBpjs && (opsiBpjs.length > 1 || bpjs !== "semua") && (
                 <SegmenFilter
                   label="Saring status verifikasi BPJS"
@@ -233,9 +223,17 @@ export default function PanelKlaim({
             {tersaring.length === 0 ? (
               <SaringKosong
                 pesan={
-                  kelompok === "tindakan" && !q
-                    ? "Tidak ada klaim yang perlu tindakan."
-                    : "Tidak ada klaim yang cocok dengan pencarian atau saringan ini."
+                  <>
+                    {kelompok === "tindakan" && !q
+                      ? "Tidak ada klaim yang perlu tindakan"
+                      : "Tidak ada klaim yang cocok dengan pencarian atau saringan ini"}
+                    {periode ? ` di ${periode.label}.` : "."}
+                    {periode && (q.trim() || kelompok === "tindakan") && (
+                      <Button type="button" variant="link" size="xs" onClick={periode.onSemua} className="ml-1 h-auto px-0 text-teal-800">
+                        Cari di semua bulan
+                      </Button>
+                    )}
+                  </>
                 }
                 onReset={reset}
               />

@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { isKodeTarif, KODE_TARIF_LIST } from "@/lib/eklaim/kodeTarif";
+import { isBulan } from "@/lib/eklaim/periode";
 import { STATUS_BPJS, type KoneksiDTO, type ModeKonektor } from "./klaim";
 
 const Uuid = z.string().uuid("ID tidak valid");
@@ -10,18 +11,23 @@ const Versi = z.number().int().nonnegative();
 
 export const KlaimIdParams = z.object({ id: Uuid });
 
+/** Bulan layanan "YYYY-MM" (periode klaim). */
+const Bulan = z.string().refine(isBulan, "Bulan layanan tidak valid (format YYYY-MM)");
+
 /** C-A01 `GET /eklaim/kandidat`. */
 export const KandidatQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   kesiapan: z.enum(["semua", "siap", "belum"]).optional(),
   jenisRawat: z.enum(["RI", "RJ", "semua"]).optional(),
   kunjunganId: Uuid.optional(),
+  bulan: Bulan.optional(),
 });
 
 /** C-A02 `GET /eklaim/klaim`. */
 export const KlaimListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   kunjunganId: Uuid.optional(),
+  bulan: Bulan.optional(),
 });
 
 /** C-A03 `POST /eklaim/klaim` — episode ditentukan server dari kunjungan (utama atau pra-admisi). */

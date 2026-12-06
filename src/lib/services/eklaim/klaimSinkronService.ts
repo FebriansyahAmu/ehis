@@ -17,7 +17,7 @@ import { resolveActorNama } from "@/lib/services/actorName";
 import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimRow } from "@/lib/dal/eklaim/klaimDal";
 import type { CatatStatusBpjsInput, KlaimDetailDTO, KlaimTahap, StatusBpjs } from "@/lib/schemas/eklaim/klaim";
-import { muatKonteks } from "./episodeService";
+import { acuanPeriode, muatKonteks } from "./episodeService";
 import { bangunDataKlaim } from "./isianKlaim";
 import { indeksTahap, tahapDari } from "./klaimMapper";
 import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
@@ -72,6 +72,8 @@ export async function kirimUlangData(id: string, expectedVersion: number, actor:
         {
           dataHash: data.hash,
           dataDikirimAt: sekarang,
+          // tgl_pulang baru sudah di E-Klaim → klaim pindah ke periode barunya (bila tanggal pulang berubah).
+          periodeAt: acuanPeriode(ep, ctx),
           basi: false,
           basiAlasan: null,
           galat: null,

@@ -33,6 +33,7 @@ import type {
   StatusBpjsRiwayatDTO,
 } from "@/lib/schemas/eklaim/klaim";
 import {
+  acuanPeriode,
   episodeDariKlaim,
   episodeDariKunjungan,
   episodeDto,
@@ -56,10 +57,13 @@ import { hitungKesiapan, tenggatDari } from "./kesiapan";
 import { auditDto, groupingDto, indeksTahap, kirimDto, kodingDto, listItemDto, riwayatDto, tahapDari } from "./klaimMapper";
 import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
+import { rentangBulanRs } from "./periodeService";
 import { hitungTarifRs } from "./tarifRs";
 
 const BATAS_KANDIDAT = 200;
 const BATAS_KLAIM = 300;
+/** Daftar satu bulan layanan — jauh lebih besar dari tanpa bulan; ringkasan periode memberi angka pembanding. */
+const BATAS_BULAN = 2_000;
 /** NIK pengisi untuk membangun TAMPILAN isian — tidak pernah dikirim (hash basi tanpa coder_nik). */
 const NIK_TAMPIL = "0000000000000000";
 export const ALASAN_BASI = "Data sumber EHIS (kunjungan, SEP, TTV, atau tagihan) berubah sesudah data klaim terakhir dikirim";
@@ -93,10 +97,14 @@ export async function tdEpisode(ep: Episode) {
 // ── C-A01 kandidat ──────────────────────────────────────────
 
 export async function listKandidat(q: KandidatQuery, actor: Actor): Promise<KandidatDTO[]> {
+  // `?kunjungan=` (tautan rekam medis) mengalahkan saringan bulan.
+  const bulan = q.kunjunganId ? null : (q.bulan ?? null);
   const [eps0, koneksi, nik] = await Promise.all([
     q.kunjunganId
       ? episodeDariKunjungan(q.kunjunganId).then((e) => (e ? [e] : []))
-      : sumberDal.listSepTerbit({ q: q.q, limit: BATAS_KANDIDAT }).then(susunEpisode),
+      : bulan
+        ? sumberDal.listSepTerbitRentang({ ...rentangBulanRs(bulan), q: q.q, limit: BATAS_BULAN }).then(susunEpisode)
+        : sumberDal.listSepTerbit({ q: q.q, limit: BATAS_KANDIDAT }).then(susunEpisode),
     resolveKoneksi(),
     nikKoder(actor),
   ]);
@@ -104,7 +112,10 @@ export async function listKandidat(q: KandidatQuery, actor: Actor): Promise<Kand
   let eps = eps0.filter((e) => !idsAnggota(e).some((id) => terklaim.has(id)));
   if (q.jenisRawat && q.jenisRawat !== "semua") eps = eps.filter((e) => jenisRawatDari(e) === q.jenisRawat);
   const ctx = await muatKonteks(eps);
-  const hasil = eps.map((e) => keKandidat(e, ctx, { nikKoder: Boolean(nik), bulanWajibRme: koneksi.bulanWajibRme }));
+  const hasil = eps
+    .map((e) => keKandidat(e, ctx, { nikKoder: Boolean(nik), bulanWajibRme: koneksi.bulanWajibRme }))
+    // Superset DAL → saring tepat dengan aturan bulan layanan yang sama dengan tenggat.
+    .filter((h) => !bulan || h.tenggat.bulanLayanan === bulan);
   if (q.kesiapan === "siap") return hasil.filter((h) => h.kesiapan.bisaDibuat);
   if (q.kesiapan === "belum") return hasil.filter((h) => !h.kesiapan.bisaDibuat);
   return hasil;
@@ -113,7 +124,12 @@ export async function listKandidat(q: KandidatQuery, actor: Actor): Promise<Kand
 // ── C-A02 daftar klaim ──────────────────────────────────────
 
 export async function listKlaim(q: KlaimListQuery): Promise<KlaimListItemDTO[]> {
-  const rows = await klaimDal.listHidup({ kunjunganId: q.kunjunganId, limit: BATAS_KLAIM });
+  const bulan = q.kunjunganId ? null : (q.bulan ?? null);
+  const rows = await klaimDal.listHidup(
+    bulan
+      ? { periode: rentangBulanRs(bulan), limit: BATAS_BULAN }
+      : { kunjunganId: q.kunjunganId, limit: BATAS_KLAIM },
+  );
   const epMap = await episodeDariKlaim(rows);
   const [ctx, runs] = await Promise.all([muatKonteks([...epMap.values()]), klaimDal.listGrouping(rows.map((r) => r.id))]);
   const runsPer = new Map<string, typeof runs>();
@@ -318,6 +334,7 @@ export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<Klai
           jenisRawat: jenisRawatDari(ep),
           kelasHak: kelasHakDari(ep),
           mode: koneksi.mode,
+          periodeAt: acuanPeriode(ep, ctx),
           eklaimPatientId: idEklaim.patient,
           eklaimAdmissionId: idEklaim.admission,
           hospitalAdmissionId: idEklaim.hospital,
