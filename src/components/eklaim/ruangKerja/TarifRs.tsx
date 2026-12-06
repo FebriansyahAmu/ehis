@@ -316,7 +316,7 @@ export default function TarifRs({ klaim }: { klaim: KlaimDetailDTO }) {
                     ))}
                   </ul>
                 )}
-                <p className="text-rose-900/80">Pemetaan kategori billing → 18 kategori diatur admin di Konfigurasi E-Klaim; invoice difinalkan di Billing.</p>
+                <p className="text-rose-900/80">Pemetaan kategori billing → 18 kategori diatur admin E-Klaim (peta tarif RS, belum ada halaman pengaturannya); invoice difinalkan di Billing.</p>
               </div>
             </div>
           )}

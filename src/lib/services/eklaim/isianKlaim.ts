@@ -159,7 +159,7 @@ export function bangunDataKlaim(
       ? isian("kode_tarif", "Kode tarif RS", opts.kodeTarif, "konfigurasi", "Konfigurasi E-Klaim", { gap: "EG-19" })
       : isian("kode_tarif", "Kode tarif RS", "—", "kosong", "Belum diatur di konfigurasi E-Klaim", {
           gap: "EG-19",
-          catatan: "Wajib untuk grouping: tanpa kode tarif, E-Klaim menyimpan isian ini kosong dan grouper menolak (E2014). Isi EKLAIM_KODE_TARIF (mis. DP = RS kelas D pemerintah), lalu kirim ulang data klaim.",
+          catatan: "Wajib untuk grouping: tanpa kode tarif, E-Klaim menyimpan isian ini kosong dan grouper menolak (E2014). Admin mengisinya di E-Klaim → Konfigurasi (mis. DP = RS kelas D pemerintah, sesuai SK kelas RS), lalu kirim ulang data klaim.",
         }),
     isian("payor_id", "Penjamin", "JKN", "konstanta", "Klaim JKN reguler", { kode: "3" }),
     isian("coder_nik", "NIK koder", `Akun ${opts.koderNama}`, "ehis", "NIK pegawai akun login (diambil server, tidak tampil)"),

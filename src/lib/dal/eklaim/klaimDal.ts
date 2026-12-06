@@ -99,6 +99,27 @@ export function updateSistem(id: string, data: UbahKlaim, tx?: Tx) {
   return db(tx).klaim.updateMany({ where: { id, deletedAt: null }, data: keData(data) });
 }
 
+/**
+ * Klaim hidup (mode tersimpan ∈ `modes`) yang datanya sudah dikirim ke E-Klaim dan belum terkirim ke BPJS —
+ * kelompok yang isiannya ikut berubah bila konfigurasi klaim (kode tarif) berganti.
+ */
+const whereDataTerkirim = (modes: readonly string[]): Prisma.KlaimWhereInput => ({
+  deletedAt: null,
+  mode: { in: [...modes] },
+  dataHash: { not: null },
+  tahap: { not: "Terkirim" },
+});
+
+export function hitungDataTerkirim(modes: readonly string[], tx?: Tx) {
+  return db(tx).klaim.count({ where: whereDataTerkirim(modes) });
+}
+
+/** Tandai basi (catatan sistem, versi tetap) — kirim/final tertahan sampai data dikirim ulang. */
+export async function tandaiBasiDataTerkirim(modes: readonly string[], alasan: string, tx?: Tx) {
+  const r = await db(tx).klaim.updateMany({ where: whereDataTerkirim(modes), data: { basi: true, basiAlasan: alasan } });
+  return r.count;
+}
+
 export async function softDelete(id: string, expectedVersion: number, alasan: string, oleh: string, tx?: Tx) {
   const now = new Date();
   const res = await db(tx).klaim.updateMany({

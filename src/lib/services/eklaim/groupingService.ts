@@ -134,7 +134,7 @@ async function prasyaratStage1(sistem: Sistem, k: KlaimRow, kon: KoneksiAktif) {
   // tiruan meniru). Klaim dari instance lain sudah ditolak `panggilTeraudit`.
   if (modeKlaim(k.mode) === kon.mode && !kon.kodeTarif) {
     throw Errors.forbiddenState(
-      "Kode tarif RS belum diatur — E-Klaim menolak grouping tanpa kode tarif (E2014). Minta admin mengisi EKLAIM_KODE_TARIF, lalu kirim ulang data klaim sebelum grouping",
+      "Kode tarif RS belum diatur — E-Klaim menolak grouping tanpa kode tarif (E2014). Minta admin mengisi kode tarif di E-Klaim → Konfigurasi, lalu kirim ulang data klaim sebelum grouping",
     );
   }
   if (!koding.some((r) => r.jenis === "dx")) {

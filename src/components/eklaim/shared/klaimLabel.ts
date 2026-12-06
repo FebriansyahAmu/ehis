@@ -105,7 +105,7 @@ export type SaringKelompok = "semua" | "tindakan" | KelompokTahap;
 // ── Galat (C-E1) ────────────────────────────────────────────
 
 export const KELAS_GALAT_INFO: Record<KelasGalat, { judul: string; saran: string }> = {
-  konfigurasi: { judul: "Konfigurasi konektor bermasalah", saran: "Admin perlu memeriksa kunci enkripsi (EKLAIM_KEY) dan kode tarif RS (EKLAIM_KODE_TARIF) di konfigurasi server EHIS." },
+  konfigurasi: { judul: "Konfigurasi konektor bermasalah", saran: "Admin perlu memeriksa URL ws.php, kunci enkripsi, dan kode tarif RS di E-Klaim → Konfigurasi, lalu menekan Uji koneksi." },
   transport: { judul: "Server E-Klaim tidak terjangkau", saran: "Panggilan dicoba ulang otomatis. Bila berulang, periksa jaringan ke server E-Klaim." },
   duplikat: { judul: "SEP sudah punya klaim di E-Klaim", saran: "Bila klaim itu milik kunjungan yang sama, adopsi klaim yang ada." },
   data: { judul: "Isian klaim ditolak E-Klaim", saran: "Perbaiki sumber datanya, lalu kirim ulang data klaim." },

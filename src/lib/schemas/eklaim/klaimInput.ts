@@ -2,7 +2,8 @@
 // ada di ./klaim.ts (tipe murni, dipakai juga klien browser).
 
 import { z } from "zod";
-import { STATUS_BPJS, type ModeKonektor } from "./klaim";
+import { isKodeTarif, KODE_TARIF_LIST } from "@/lib/eklaim/kodeTarif";
+import { STATUS_BPJS, type KoneksiDTO, type ModeKonektor } from "./klaim";
 
 const Uuid = z.string().uuid("ID tidak valid");
 const Versi = z.number().int().nonnegative();
@@ -134,32 +135,71 @@ export const ReferensiQuerySchema = z.object({
   q: z.string().trim().min(2, "Ketik minimal 2 karakter").max(100),
 });
 
-/** C-A22 `PATCH /eklaim/konfigurasi` — kunci tulis-saja (absen = tidak diubah). */
+/**
+ * C-A22 `PATCH /eklaim/konfigurasi` — field absen = tidak diubah; `null` = kembali ke nilai env server. Kunci
+ * tulis-saja (absen/kosong = tidak diubah). `versi` = token konkurensi dari GET (beda → 409, admin lain sudah
+ * mengubah); absen = tanpa penjaga (skrip).
+ */
 export const SimpanKonfigurasiInput = z.object({
-  baseUrl: z.string().trim().url("URL tidak valid").max(300).nullable().optional(),
+  baseUrl: z
+    .string()
+    .trim()
+    .url("URL tidak valid — tulis lengkap, mis. http://192.168.1.10/E-Klaim/ws.php")
+    .max(300)
+    .refine((v) => /^https?:\/\//i.test(v), "URL harus diawali http:// atau https://")
+    .nullable()
+    .optional(),
   kunci: z
     .string()
     .trim()
     .regex(/^[0-9a-fA-F]{64}$/, "Kunci enkripsi harus 64 karakter hex (dari menu Setup aplikasi E-Klaim)")
     .optional(),
-  kodeTarif: z.string().trim().min(1).max(10).nullable().optional(),
+  kodeTarif: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(isKodeTarif, `Kode tarif tidak dikenal — pilih salah satu: ${KODE_TARIF_LIST.join(", ")}`)
+    .nullable()
+    .optional(),
   bulanWajibRme: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM")
     .optional(),
+  versi: z.string().trim().min(1).max(80).optional(),
 });
 export type SimpanKonfigurasiInput = z.infer<typeof SimpanKonfigurasiInput>;
+
+/** Asal nilai efektif: tabel konfigurasi (diubah dari halaman ini) atau env server (bootstrap). */
+export type SumberNilai = "konfigurasi" | "env" | "kosong";
 
 /** C-A22 `GET /eklaim/konfigurasi` — kunci TIDAK pernah dikembalikan (hanya keberadaan & sumbernya). */
 export interface KonfigurasiEklaimDTO {
   mode: ModeKonektor;
   baseUrl: string | null;
+  baseUrlSumber: SumberNilai;
   kunciTersimpan: boolean;
   kunciSumber: "konfigurasi" | "env" | "tiruan" | "kosong";
   kunciDiubahAt: string | null;
   kodeTarif: string | null;
+  kodeTarifSumber: SumberNilai;
   bulanWajibRme: string;
+  bulanWajibRmeSumber: Exclude<SumberNilai, "kosong">;
   timeoutMs: number;
   diubahOleh: string | null;
   updatedAt: string | null;
+  /** Token konkurensi — hash isian konfigurasi (bukan updatedAt: uji koneksi tidak boleh memicu bentrok). */
+  versi: string;
+  /** Status koneksi seperti dilihat worklist + galat uji terakhir (khusus admin; bisa memuat alamat host). */
+  koneksi: KoneksiDTO;
+  galatKoneksi: string | null;
+  /**
+   * Klaim (mode konektor sekarang) yang datanya sudah dikirim ke E-Klaim dan belum terkirim ke BPJS — ditandai
+   * basi bila kode tarif diganti, karena data di E-Klaim masih memakai kode lama.
+   */
+  klaimTerdampak: number;
+}
+
+/** Jawaban PATCH: konfigurasi terbaru + jumlah klaim yang baru ditandai basi karena kode tarif berganti. */
+export interface SimpanKonfigurasiHasilDTO extends KonfigurasiEklaimDTO {
+  ditandaiBasi: number;
 }

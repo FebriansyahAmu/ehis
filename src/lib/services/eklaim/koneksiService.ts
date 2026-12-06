@@ -21,10 +21,12 @@ import { labelMethod, METHOD } from "@/lib/eklaim/server/methods";
 import type { DataMethod, MethodKontrak, ResponsMethod } from "@/lib/eklaim/server/kontrak";
 import type { EklaimError } from "@/lib/eklaim/server/errors";
 import { resetSirkuit, statusSirkuit } from "@/lib/eklaim/server/circuit";
+import { transaction } from "@/lib/db/prisma";
 import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
 import * as auditDal from "@/lib/dal/eklaim/auditDal";
+import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
 import type { GalatEklaimDTO, KoneksiDTO } from "@/lib/schemas/eklaim/klaim";
-import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
+import type { KonfigurasiEklaimDTO, SimpanKonfigurasiHasilDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 import { resolveActorNama } from "@/lib/services/actorName";
 
 export interface KoneksiAktif extends KoneksiEfektif {
@@ -173,6 +175,7 @@ function koneksiDto(k: KoneksiAktif, row: Awaited<ReturnType<typeof konfigurasiD
     diperiksaAt: row?.diperiksaAt?.toISOString() ?? null,
     kunciDiubahAt: k.kunciDiubahAt?.toISOString() ?? null,
     bulanWajibRme: k.bulanWajibRme,
+    kodeTarifAda: Boolean(k.kodeTarif),
   };
 }
 
@@ -201,40 +204,96 @@ export async function ujiKoneksi(actor: Actor): Promise<KoneksiDTO> {
   return koneksiDto(k, row);
 }
 
+/** Nilai `eklaim.klaim.mode` yang dikenal instance konektor `mode` ("uji" = nama lama mode dev). */
+const MODE_TERSIMPAN: Record<EklaimMode, readonly string[]> = { mock: ["mock"], dev: ["dev", "uji"], prod: ["prod"] };
+
+/**
+ * Token konkurensi konfigurasi = hash isian yang bisa diubah admin (bukan `updatedAt`: uji koneksi ikut menulis
+ * baris, dan itu tidak boleh membuat simpanan admin bentrok). Kunci terenkripsi ikut dihash — rotasi kunci oleh
+ * admin lain terdeteksi tanpa membocorkan apa pun.
+ */
+function versiDari(row: konfigurasiDal.KonfigurasiRow | null): string {
+  if (!row) return "kosong";
+  return sha256(JSON.stringify([row.baseUrl, row.kunciEnc, row.kodeTarif, row.bulanWajibRme])).slice(0, 24);
+}
+
+const sumber = (db: string | null | undefined, env: string | null): "konfigurasi" | "env" | "kosong" =>
+  db ? "konfigurasi" : env ? "env" : "kosong";
+
 export async function getKonfigurasi(): Promise<KonfigurasiEklaimDTO> {
-  const [k, row] = await Promise.all([resolveKoneksi(), konfigurasiDal.get()]);
+  const env = getEklaimEnv();
+  const [k, row, klaimTerdampak] = await Promise.all([
+    resolveKoneksi(),
+    konfigurasiDal.get(),
+    klaimDal.hitungDataTerkirim(MODE_TERSIMPAN[env.mode]),
+  ]);
   return {
     mode: k.mode,
     baseUrl: k.baseUrl,
-    kunciTersimpan: Boolean(row?.kunciEnc) || Boolean(getEklaimEnv().kunciHex),
-    kunciSumber: row?.kunciEnc ? "konfigurasi" : getEklaimEnv().kunciHex ? "env" : k.mode === "mock" ? "tiruan" : "kosong",
+    baseUrlSumber: sumber(row?.baseUrl, env.baseUrl),
+    kunciTersimpan: Boolean(row?.kunciEnc) || Boolean(env.kunciHex),
+    kunciSumber: row?.kunciEnc ? "konfigurasi" : env.kunciHex ? "env" : k.mode === "mock" ? "tiruan" : "kosong",
     kunciDiubahAt: k.kunciDiubahAt?.toISOString() ?? null,
     kodeTarif: k.kodeTarif,
+    kodeTarifSumber: sumber(row?.kodeTarif, env.kodeTarif),
     bulanWajibRme: k.bulanWajibRme,
+    bulanWajibRmeSumber: row?.bulanWajibRme ? "konfigurasi" : "env",
     timeoutMs: k.timeoutMs,
     diubahOleh: row?.diubahOleh ?? null,
     updatedAt: row?.updatedAt?.toISOString() ?? null,
+    versi: versiDari(row),
+    koneksi: koneksiDto(k, row),
+    galatKoneksi: row?.galatKoneksi ?? null,
+    klaimTerdampak,
   };
 }
 
-/** Simpan konfigurasi. Kunci tulis-saja: kosong/absen = tidak diubah. */
-export async function simpanKonfigurasi(input: SimpanKonfigurasiInput, actor: Actor): Promise<KonfigurasiEklaimDTO> {
-  const mode: EklaimMode = getEklaimEnv().mode;
-  if (mode === "prod" && input.baseUrl && !input.baseUrl.startsWith("https://") && !/^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(input.baseUrl)) {
+const RS_LOKAL = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
+
+/**
+ * Simpan konfigurasi (C-A22). Field absen = tidak diubah; kunci tulis-saja. Dalam satu transaksi:
+ * • `versi` beda dengan isian sekarang → 409 (admin lain sudah mengubah) — dicek lalu ditulis compare-and-set;
+ * • kode tarif EFEKTIF berganti → klaim yang datanya sudah dikirim (belum terkirim ke BPJS) ditandai basi: data di
+ *   E-Klaim masih memakai kode lama, jadi grouping/final/kirim tertahan sampai data dikirim ulang (EKL-FR-B8).
+ * Status uji koneksi lama dikosongkan — konfigurasi baru belum teruji.
+ */
+export async function simpanKonfigurasi(input: SimpanKonfigurasiInput, actor: Actor): Promise<SimpanKonfigurasiHasilDTO> {
+  const env = getEklaimEnv();
+  if (env.mode === "prod" && input.baseUrl && !input.baseUrl.toLowerCase().startsWith("https://") && !RS_LOKAL.test(input.baseUrl)) {
     throw Errors.validation("Mode prod: URL ws.php harus HTTPS atau alamat jaringan lokal RS");
   }
   const nama = await resolveActorNama(actor);
-  await konfigurasiDal.upsert({
-    ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
-    ...(input.kunci ? { kunciEnc: encryptPii(input.kunci.toLowerCase()), kunciDiubahAt: new Date() } : {}),
-    ...(input.kodeTarif !== undefined ? { kodeTarif: input.kodeTarif } : {}),
-    ...(input.bulanWajibRme !== undefined ? { bulanWajibRme: input.bulanWajibRme } : {}),
-    // Konfigurasi berubah → status koneksi lama tidak berlaku.
-    statusKoneksi: null,
-    diperiksaAt: null,
-    galatKoneksi: null,
-    diubahOleh: nama,
+
+  const ditandaiBasi = await transaction(async (tx) => {
+    const row = await konfigurasiDal.get(tx);
+    const bentrok = () =>
+      Errors.conflictVersion("Konfigurasi E-Klaim baru saja diubah admin lain — muat ulang halaman, lalu ulangi perubahan Anda");
+    if (input.versi !== undefined && input.versi !== versiDari(row)) throw bentrok();
+
+    const ok = await konfigurasiDal.simpanTerjaga(
+      row,
+      {
+        ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
+        ...(input.kunci ? { kunciEnc: encryptPii(input.kunci.toLowerCase()), kunciDiubahAt: new Date() } : {}),
+        ...(input.kodeTarif !== undefined ? { kodeTarif: input.kodeTarif } : {}),
+        ...(input.bulanWajibRme !== undefined ? { bulanWajibRme: input.bulanWajibRme } : {}),
+        statusKoneksi: null,
+        diperiksaAt: null,
+        galatKoneksi: null,
+        versiEklaim: null,
+        diubahOleh: nama,
+      },
+      tx,
+    );
+    if (!ok) throw bentrok();
+
+    const kodeLama = row?.kodeTarif ?? env.kodeTarif;
+    const kodeBaru = (input.kodeTarif !== undefined ? input.kodeTarif : row?.kodeTarif) ?? env.kodeTarif;
+    if (kodeBaru === kodeLama) return 0;
+    const alasan = `Kode tarif RS diganti (${kodeLama ?? "kosong"} → ${kodeBaru ?? "kosong"}) sesudah data klaim dikirim — kirim ulang data klaim`;
+    return klaimDal.tandaiBasiDataTerkirim(MODE_TERSIMPAN[env.mode], alasan, tx);
   });
+
   resetSirkuit();
-  return getKonfigurasi();
+  return { ...(await getKonfigurasi()), ditandaiBasi };
 }

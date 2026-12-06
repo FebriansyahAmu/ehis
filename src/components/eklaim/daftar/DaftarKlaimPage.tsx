@@ -18,7 +18,8 @@
 // Komponen shadcn: Tabs · Button · Card · Badge · Dialog · Sheet · DropdownMenu.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ClipboardCheck, FileClock, FolderOpen, FlaskConical, RotateCcw, RotateCw, X } from "lucide-react";
+import Link from "next/link";
+import { ClipboardCheck, FileClock, FolderOpen, FlaskConical, RotateCcw, RotateCw, Settings2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
@@ -250,6 +251,17 @@ export default function DaftarKlaimPage({
   // Simulasi browser (tanpa database) ≠ konektor tiruan server (data EHIS nyata, ws.php ditiru di server).
   const modeContoh = koneksi?.sumber === "contoh";
   const konektorTiruan = koneksi?.sumber === "server" && koneksi.mode === "mock";
+  // Masalah konektor yang membuat aksi E-Klaim gagal — ditampilkan sebelum koder menekan tombol (EG-19).
+  const masalahKonektor =
+    koneksi?.sumber !== "server"
+      ? null
+      : koneksi.status === "belum_dikonfigurasi"
+        ? "Koneksi E-Klaim belum dikonfigurasi — klaim belum bisa dibuat, di-grouping, atau dikirim."
+        : koneksi.status === "terputus"
+          ? "Server E-Klaim tidak terjangkau pada uji terakhir — aksi ke E-Klaim bisa gagal sampai koneksi pulih."
+          : !koneksi.kodeTarifAda
+            ? "Kode tarif RS belum diatur — E-Klaim menolak grouping klaim (E2014)."
+            : null;
   const nTindakan = klaim ? klaim.filter(perluTindakan).length : 0;
   const qAwal = pasienAwal?.trim() ?? "";
 
@@ -307,6 +319,24 @@ export default function DaftarKlaimPage({
             <span className="font-semibold">Konektor tiruan.</span> Kunjungan, SEP, dan tagihan diambil dari EHIS dan klaim
             tersimpan di database, tetapi panggilan ke E-Klaim dijawab server tiruan — belum sampai ke E-Klaim maupun BPJS.
           </p>
+        </div>
+      )}
+
+      {masalahKonektor && (
+        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0 text-amber-700" />
+          <p className="min-w-0 flex-1 basis-72">
+            {masalahKonektor}
+            {!can("eklaim.konfigurasi", "read") && " Hubungi admin E-Klaim."}
+          </p>
+          {can("eklaim.konfigurasi", "read") && (
+            <Button asChild variant="ghost" size="xs" className="text-amber-950 hover:bg-amber-100">
+              <Link href="/ehis-eklaim/konfigurasi">
+                <Settings2 aria-hidden="true" />
+                Buka konfigurasi
+              </Link>
+            </Button>
+          )}
         </div>
       )}
 

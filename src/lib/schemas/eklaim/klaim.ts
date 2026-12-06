@@ -502,4 +502,6 @@ export interface KoneksiDTO {
   kunciDiubahAt: string | null;
   /** Bulan layanan pertama yang wajib berkas RME (SEB 30 Jul 2026, bawaan "2027-06"). */
   bulanWajibRme: string;
+  /** Kode tarif RS sudah diatur — tanpa kode tarif E-Klaim menolak grouping (E2014, EG-19). */
+  kodeTarifAda: boolean;
 }

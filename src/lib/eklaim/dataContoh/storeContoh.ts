@@ -110,6 +110,7 @@ export function getKoneksiContoh(): KoneksiDTO {
     diperiksaAt: null,
     kunciDiubahAt: null,
     bulanWajibRme: BULAN_WAJIB_RME,
+    kodeTarifAda: true,
   };
 }
 

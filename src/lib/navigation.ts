@@ -481,6 +481,13 @@ export const eklaimNav: readonly NavGroup[] = [
       },
     ],
   },
+  {
+    label: "Pengaturan",
+    items: [
+      // Konektor E-Klaim (C-A22, EG-19): URL ws.php · kunci · kode tarif RS · bulan wajib RME. Admin saja.
+      { label: "Konfigurasi", href: "/ehis-eklaim/konfigurasi", icon: Settings2, perm: "eklaim.konfigurasi" },
+    ],
+  },
 ] as const;
 
 export const bpjsNav: readonly NavGroup[] = [

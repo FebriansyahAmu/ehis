@@ -31,7 +31,7 @@ import type {
   ValidasiSitbInput,
   VersiInput,
 } from "@/lib/schemas/eklaim/klaim";
-import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
+import type { KonfigurasiEklaimDTO, SimpanKonfigurasiHasilDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 import {
   aturUlangContoh,
   buatKlaimContoh,
@@ -64,7 +64,7 @@ import { cetakKlaimContoh } from "@/lib/eklaim/dataContoh/storeCetakContoh";
 import { layani } from "./layaniContoh";
 
 export type * from "@/lib/schemas/eklaim/klaim";
-export type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput };
+export type { KonfigurasiEklaimDTO, SimpanKonfigurasiHasilDTO, SimpanKonfigurasiInput };
 
 /** Asal data modul E-Klaim di browser. */
 export const SUMBER_EKLAIM: "server" | "contoh" = process.env.NEXT_PUBLIC_EKLAIM_SUMBER === "contoh" ? "contoh" : "server";
@@ -319,8 +319,11 @@ export async function getKonfigurasi(signal?: AbortSignal): Promise<KonfigurasiE
   return data;
 }
 
-/** C-A22 — simpan URL / kunci (tulis-saja) / kode tarif / bulan wajib RME. */
-export async function simpanKonfigurasi(input: SimpanKonfigurasiInput): Promise<KonfigurasiEklaimDTO> {
-  const { data } = await api.patch<KonfigurasiEklaimDTO>("/eklaim/konfigurasi", input);
+/**
+ * C-A22 — simpan URL / kunci (tulis-saja) / kode tarif / bulan wajib RME. Kirim `versi` dari GET terakhir (409 =
+ * admin lain sudah mengubah). `ditandaiBasi` = klaim yang perlu kirim ulang data karena kode tarif berganti.
+ */
+export async function simpanKonfigurasi(input: SimpanKonfigurasiInput): Promise<SimpanKonfigurasiHasilDTO> {
+  const { data } = await api.patch<SimpanKonfigurasiHasilDTO>("/eklaim/konfigurasi", input);
   return data;
 }
