@@ -53,6 +53,23 @@ export function decryptPii(payload: string): string {
   return Buffer.concat([decipher.update(Buffer.from(ctB, "base64url")), decipher.final()]).toString("utf8");
 }
 
+/** Enkripsi biner (berkas) → iv(12) ‖ tag(16) ‖ ciphertext. Kunci sama dengan encryptPii. */
+export function encryptBytes(plain: Uint8Array): Buffer {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv(ALGO, encKey(), iv);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ct]);
+}
+
+/** Dekripsi hasil `encryptBytes`. Lempar bila rusak/diubah (auth tag gagal). */
+export function decryptBytes(sealed: Uint8Array): Buffer {
+  const b = Buffer.from(sealed);
+  if (b.length < 28) throw new Error("berkas terenkripsi tidak valid");
+  const decipher = createDecipheriv(ALGO, encKey(), b.subarray(0, 12));
+  decipher.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([decipher.update(b.subarray(28)), decipher.final()]);
+}
+
 /** HMAC-SHA256 deterministik (hex) → kolom *Hash (lookup/dedup/uniqueness). */
 export function hashPii(value: string): string {
   return createHmac("sha256", hmacKey()).update(value.trim()).digest("hex");

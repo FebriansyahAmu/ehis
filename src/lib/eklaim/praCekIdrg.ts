@@ -42,6 +42,9 @@ function dalamRentangPx(kode: string, dari: string, sampai: string): boolean {
 }
 
 const adaPx = (px: string[], rentang: [string, string][]) => px.filter((k) => rentang.some(([a, b]) => dalamRentangPx(k, a, b)));
+/** Diagnosa dengan awalan kode tertentu, mis. "Z51.0" cocok "Z51.0" dan "Z510". */
+const adaDx = (dx: string[], awalan: string[]) =>
+  dx.filter((k) => awalan.some((a) => k.toUpperCase().replace(".", "").startsWith(a.toUpperCase().replace(".", ""))));
 
 // ── Tabel aturan ────────────────────────────────────────────
 
@@ -102,6 +105,46 @@ const PELENGKAP: AturanPelengkap[] = [
   },
 ];
 
+/**
+ * Aturan pasangan diagnosa ⇄ prosedur (C-E2 "36001x9–36003x9"). Digit "x" = variasi tingkat dari grouper, jadi
+ * kode ditampilkan apa adanya sebagai pola. Pemicu & wajib bisa diagnosa (awalan kode) atau prosedur (rentang).
+ */
+interface AturanPasangan {
+  kode: string;
+  judul: string;
+  saran: string;
+  pemicu: { dx?: string[]; px?: [string, string][] };
+  wajib: { dx?: string[]; px?: [string, string][] };
+}
+
+const PASANGAN: AturanPasangan[] = [
+  {
+    kode: "36001x9",
+    judul: "Sesi radioterapi tanpa prosedur radioterapi",
+    saran: "Diagnosa Z51.0 (sesi radioterapi) wajib disertai prosedur radioterapi 92.20–92.27.",
+    pemicu: { dx: ["Z51.0"] },
+    wajib: { px: [["92.20", "92.27"]] },
+  },
+  {
+    kode: "36002x9",
+    judul: "Prosedur radioterapi tanpa diagnosa Z51.0",
+    saran: "Tambahkan diagnosa Z51.0 (sesi radioterapi) untuk prosedur radioterapi 92.20–92.27.",
+    pemicu: { px: [["92.20", "92.27"]] },
+    wajib: { dx: ["Z51.0"] },
+  },
+  {
+    kode: "36003x9",
+    judul: "Kemoterapi tanpa diagnosa Z51.1",
+    saran: "Tambahkan diagnosa Z51.1 (sesi kemoterapi) untuk prosedur kemoterapi 99.25.",
+    pemicu: { px: [["99.25", "99.25"]] },
+    wajib: { dx: ["Z51.1"] },
+  },
+];
+
+function cocokPasangan(dx: string[], px: string[], s: AturanPasangan["pemicu"]): string[] {
+  return [...(s.dx ? adaDx(dx, s.dx) : []), ...(s.px ? adaPx(px, s.px) : [])];
+}
+
 export function praCekIdrg({ dx, px, gender, umurTahun }: MasukanPraCek): TemuanPraCek[] {
   const temuan: TemuanPraCek[] = [];
 
@@ -134,6 +177,13 @@ export function praCekIdrg({ dx, px, gender, umurTahun }: MasukanPraCek): Temuan
   for (const a of PELENGKAP) {
     const pemicu = adaPx(px, a.pemicu);
     if (pemicu.length > 0 && adaPx(px, a.wajib).length === 0) {
+      temuan.push({ kode: a.kode, judul: a.judul, saran: a.saran, kodeTerkait: pemicu });
+    }
+  }
+
+  for (const a of PASANGAN) {
+    const pemicu = cocokPasangan(dx, px, a.pemicu);
+    if (pemicu.length > 0 && cocokPasangan(dx, px, a.wajib).length === 0) {
       temuan.push({ kode: a.kode, judul: a.judul, saran: a.saran, kodeTerkait: pemicu });
     }
   }

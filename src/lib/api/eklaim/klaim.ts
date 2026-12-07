@@ -77,8 +77,8 @@ const contoh = SUMBER_EKLAIM === "contoh";
 
 const klaimPath = (id: string) => `/eklaim/klaim/${encodeURIComponent(id)}`;
 
-/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A17, C-A20, C-A23). */
-export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "sitb" | "cetak" | "catatan";
+/** Aksi ruang kerja yang dibangun bertahap (C-A06–C-A12, C-A17, C-A20, C-A23, C-A26). */
+export type FiturRuangKerja = "kodingIdrg" | "groupingIdrg" | "inacbg" | "finalKlaim" | "sitb" | "cetak" | "catatan" | "berkas";
 
 /** Fitur yang SUDAH punya backend di sumber `server` — bertambah tiap tahap (urutan EKLAIM-WS-CONTRACTS §5). */
 const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>([
@@ -88,6 +88,8 @@ const FITUR_SERVER: ReadonlySet<FiturRuangKerja> = new Set<FiturRuangKerja>([
   "finalKlaim",
   "sitb",
   "cetak",
+  "catatan",
+  "berkas",
 ]);
 
 /** Label fitur untuk keterangan "menyusul" di tampilan. */
@@ -99,6 +101,7 @@ export const LABEL_FITUR: Record<FiturRuangKerja, string> = {
   sitb: "validasi SITB",
   cetak: "cetak klaim",
   catatan: "catatan & komentar",
+  berkas: "berkas klaim",
 };
 
 /** Sumber contoh = semua fitur disimulasikan; sumber server = hanya yang backend-nya sudah ada. */

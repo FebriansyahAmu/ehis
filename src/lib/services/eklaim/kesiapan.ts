@@ -32,6 +32,24 @@ export function umurTahun(tanggalLahir: Date | null, acuan = new Date()): number
 }
 
 /** Hari kalender RS antara dua instan, minimal 1 (lama rawat). */
+/** Umur maksimal yang masih dianggap wajar (di atasnya hampir pasti salah ketik tahun lahir). */
+export const UMUR_MAKS_WAJAR = 125;
+
+/**
+ * EG-13 — identitas pasien untuk `new_claim`: tanggal lahir wajib ADA dan WAJAR (tidak sesudah tanggal masuk,
+ * umur ≤ 125 tahun). Jenis kelamin wajib di skema (enum L/P). Null = lolos; teks = alasan untuk pengguna.
+ * Tanggal lahir salah membuat E-Klaim menghitung umur keliru → grouper memilih kelompok umur yang salah.
+ */
+export function masalahIdentitas(tanggalLahir: Date | null, masuk: Date): string | null {
+  if (!tanggalLahir) return "Tanggal lahir pasien kosong";
+  const m = rsParts(masuk);
+  const lahir = tanggalLahir.getUTCFullYear() * 10_000 + (tanggalLahir.getUTCMonth() + 1) * 100 + tanggalLahir.getUTCDate();
+  if (lahir > m.year * 10_000 + m.month * 100 + m.day) return "Tanggal lahir pasien sesudah tanggal masuk — periksa data pasien";
+  const umur = umurTahun(tanggalLahir, masuk);
+  if (umur !== null && umur > UMUR_MAKS_WAJAR) return `Umur pasien ${umur} tahun saat masuk — periksa tahun lahir`;
+  return null;
+}
+
 export function lamaRawat(masuk: Date, pulang: Date | null): number {
   if (!pulang) return 0;
   const a = rsParts(masuk);
@@ -58,7 +76,8 @@ export interface FaktaKesiapan {
   /** Ada kunjungan anggota yang invoice-nya belum Final (untuk keterangan). */
   invoiceDraft: number;
   untariffed: number;
-  identitas: { tanggalLahir: boolean };
+  /** Null = identitas lengkap & wajar; teks = alasan (EG-13). */
+  identitas: { masalah: string | null };
   nikKoder: boolean;
   tb: boolean;
   sitbValid: boolean;
@@ -97,10 +116,10 @@ export function hitungKesiapan(f: FaktaKesiapan, bulanLayanan: string, bulanWaji
     },
     {
       kode: "identitas_pasien",
-      status: st(f.identitas.tanggalLahir),
-      keterangan: f.identitas.tanggalLahir ? "Tanggal lahir & jenis kelamin ada" : "Tanggal lahir pasien kosong",
+      status: st(f.identitas.masalah === null),
+      keterangan: f.identitas.masalah ?? "Tanggal lahir & jenis kelamin lengkap",
       menghalangi: "buat_klaim",
-      tautan: f.identitas.tanggalLahir ? null : "/ehis-registration/pasien",
+      tautan: f.identitas.masalah === null ? null : "/ehis-registration/pasien",
     },
     {
       kode: "nik_koder",
