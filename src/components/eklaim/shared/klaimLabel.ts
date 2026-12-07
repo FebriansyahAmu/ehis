@@ -128,6 +128,7 @@ export const SYARAT_LABEL: Record<SyaratKode, string> = {
   resume_tte: "Resume ber-TTE",
   nik_dukcapil: "NIK tervalidasi Dukcapil",
   encounter_satusehat: "Encounter SATUSEHAT",
+  ventilator: "Jam ventilator",
 };
 
 // ── Asal nilai isian set_claim_data ─────────────────────────

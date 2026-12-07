@@ -301,7 +301,7 @@ pola sama dengan builder FHIR ([EKL-R5](EKLAIM-WS-RULES.md)). Sumber = kunjungan
 | `kelas_rawat` | RI: hak kelas (`SEP.klsRawatHak` → `Kunjungan.kelasHak`). RJ: `3` reguler, `1` poli eksekutif (`SEP.poliEksekutif`) | Ada | C-D06 |
 | `adl_sub_acute`, `adl_chronic` | Skor ADL 12–60 (rawat sub-akut/kronis) | **Tidak ada** | [EG-18](EKLAIM-GAP.md) |
 | `icu_indikator`, `icu_los` | Hari pada bed/ruang ICU dari `BedAllocation` + `Mutasi` | Bisa diturunkan | [EG-10](EKLAIM-GAP.md) |
-| `ventilator_hour`, `ventilator{use_ind,start_dttm,stop_dttm}` | Log ventilator ICU | **Tidak ada** | [EG-10](EKLAIM-GAP.md) |
+| `ventilator_hour`, `ventilator{use_ind,start_dttm,stop_dttm}` | Tab Ventilator (`medicalrecord.ventilasi`), invasif saja, dipotong ke rentang episode; `use_ind` 0 + jam 0 bila tidak ada (netral, di luar hash) | ✅ 2026-12-07 — [verifikasi dev] | [EG-10](EKLAIM-GAP.md) |
 | `upgrade_class_ind/_class/_los/_payor`, `add_payment_pct` | `SEP.naikKelas`, `klsRawatNaik`, `pembiayaan`; hari per kelas dari alokasi bed | Sebagian | C-D06, [EG-09](EKLAIM-GAP.md) |
 | `birth_weight` | `PenilaianPediatrik.beratLahir` (gram) | String bebas | [EG-14](EKLAIM-GAP.md) |
 | `sistole`, `diastole` | `Observation.tdSistolik/tdDiastolik` (aturan pilih: PRD Q-E9) | Ada | |

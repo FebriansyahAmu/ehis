@@ -2958,3 +2958,45 @@ model RujukanEksternalCounter {
   @@map("rujukan_eksternal_counter")
   @@schema("medicalrecord")
 }
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Ventilasi — log pemakaian ventilator per kunjungan (IGD/RI/ICU). Satu baris = satu episode
+// pemakaian: MULAI (INSERT, jam dari form) → SELESAI (UPDATE-stamp sekali, jam dari form) → koreksi
+// (PATCH ber-versi, alasan wajib) → hapus lunak (alasan wajib, jejak medikolegal). Paling banyak SATU
+// episode berjalan per kunjungan (partial unique di migrasi). Jam ventilasi mekanik INVASIF dipakai
+// E-Klaim (`ventilator{use_ind,start_dttm,stop_dttm}` + `ventilator_hour`) dan pra-cek kode
+// 96.71/96.72 (EG-10). Gate clinical.keperawatan.
+model Ventilasi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  jenis       String // Invasif | NonInvasif (Zod)
+  jalanNapas  String    @map("jalan_napas") // ETT | Trakeostomi | Masker | Nasal (Zod)
+  mulaiAt     DateTime  @map("mulai_at") @db.Timestamptz(3)
+  selesaiAt   DateTime? @map("selesai_at") @db.Timestamptz(3)
+  caraSelesai String?   @map("cara_selesai") // Weaning | Ekstubasi_Tak_Terencana | Meninggal | Pindah_Rujuk | Lainnya
+  catatan     String?
+
+  mulaiOleh          String    @map("mulai_oleh") // nama denormalisasi (sesi login)
+  mulaiByUserId      String?   @map("mulai_by_user_id") @db.Uuid
+  mulaiByPegawaiId   String?   @map("mulai_by_pegawai_id") @db.Uuid
+  selesaiOleh        String?   @map("selesai_oleh")
+  selesaiByUserId    String?   @map("selesai_by_user_id") @db.Uuid
+  selesaiByPegawaiId String?   @map("selesai_by_pegawai_id") @db.Uuid
+  koreksiOleh        String?   @map("koreksi_oleh")
+  koreksiAlasan      String?   @map("koreksi_alasan")
+  koreksiAt          DateTime? @map("koreksi_at") @db.Timestamptz(3)
+
+  version     Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  @@index([kunjunganId, deletedAt])
+  @@map("ventilasi")
+  @@schema("medicalrecord")
+}

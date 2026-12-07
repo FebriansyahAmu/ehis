@@ -14,7 +14,9 @@ import { billingProjectionService } from "@/lib/services/billing/billingProjecti
 import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
 import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
 import * as mutasiDal from "@/lib/dal/mutasiDal";
+import * as ventilasiDal from "@/lib/dal/ventilasi/ventilasiDal";
 import { kelompokkanMutasi, type MutasiKelas } from "@/lib/services/segmenRawat";
+import { cekKodeVentilasi, ringkasVentilasi, type EpisodeVentilasi, type RingkasVentilasi } from "@/lib/services/ventilasi";
 import type { KunjunganSumber, SepSumber } from "@/lib/dal/eklaim/sumberDal";
 import type { BillingKunjunganRowDTO } from "@/lib/schemas/billing/projection";
 import type {
@@ -165,6 +167,8 @@ export interface KonteksEpisode {
   mutasi: Map<string, MutasiKelas[]>;
   /** Kebijakan Konfigurasi E-Klaim: hari HCU ikut dihitung hari ICU (`icu_los`) & akomodasinya `rawat_intensif`. */
   hcuIcu: boolean;
+  /** Catatan ventilator per kunjungan anggota — dasar `ventilator{…}`/`ventilator_hour` + pra-cek 96.71/96.72. */
+  ventilasi: Map<string, EpisodeVentilasi[]>;
 }
 
 function envFhir(): string {
@@ -179,7 +183,7 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
   const ids = [...new Set(episodes.flatMap(idsAnggota))];
   const dpjpIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.dpjpId)).filter((x): x is string => !!x))];
   const lokIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.ruanganId)).filter((x): x is string => !!x))];
-  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing, mutasi, konfigurasi] = await Promise.all([
+  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing, mutasi, konfigurasi, vent] = await Promise.all([
     sumberDal.listDisposisi(ids),
     sumberDal.listDiagnosa(ids),
     sumberDal.listProsedur(ids),
@@ -190,7 +194,14 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     billingProjectionService.listByKunjunganIds(ids),
     mutasiDal.listSelesaiByKunjunganIds(ids),
     konfigurasiDal.get(),
+    ventilasiDal.listByKunjunganIds(ids),
   ]);
+  const ventilasi = new Map<string, EpisodeVentilasi[]>();
+  for (const v of vent) {
+    const daftar = ventilasi.get(v.kunjunganId) ?? [];
+    daftar.push({ jenis: v.jenis, mulai: v.mulaiAt, selesai: v.selesaiAt });
+    ventilasi.set(v.kunjunganId, daftar);
+  }
   const disposisi = new Map<string, { jenis: string; waktuKeluar: Date }>();
   for (const d of disp) if (!disposisi.has(d.kunjunganId)) disposisi.set(d.kunjunganId, { jenis: d.jenis, waktuKeluar: d.waktuKeluar });
   return {
@@ -204,6 +215,7 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     billing: new Map(billing.map((b) => [b.kunjunganId, b])),
     mutasi: kelompokkanMutasi(mutasi),
     hcuIcu: konfigurasi?.hcuDihitungIcu ?? false,
+    ventilasi,
   };
 }
 
@@ -310,6 +322,18 @@ export function kodeTbEpisode(ep: Episode, ctx: KonteksEpisode): string[] {
   return [...new Set(ctx.diagnosa.filter((d) => ids.has(d.kunjunganId) && kodeTb(d.kodeIcd10)).map((d) => d.kodeIcd10))];
 }
 
+/** Ventilasi mekanik invasif episode, dipotong ke [masuk, pulang] (lib/services/ventilasi). */
+export function ventilasiEpisode(ep: Episode, ctx: KonteksEpisode, kini = new Date()): RingkasVentilasi {
+  const episode = ep.anggota.flatMap((a) => ctx.ventilasi.get(a.k.id) ?? []);
+  return ringkasVentilasi(episode, { masuk: masukDari(ep), pulang: pulangDari(ep, ctx) }, kini);
+}
+
+/** Kode prosedur klinis episode (cadangan pra-cek ventilator bila klaim belum dikoding). */
+export function kodeProsedurEpisode(ep: Episode, ctx: KonteksEpisode): string[] {
+  const ids = new Set(idsAnggota(ep));
+  return ctx.prosedur.filter((p) => ids.has(p.kunjunganId)).map((p) => p.kode);
+}
+
 export function adaTb(ep: Episode, ctx: KonteksEpisode): boolean {
   return kodeTbEpisode(ep, ctx).length > 0;
 }
@@ -327,8 +351,9 @@ const TAUTAN_UNIT: Record<UnitKunjungan, string> = {
 export function faktaKesiapan(
   ep: Episode,
   ctx: KonteksEpisode,
-  opts: { nikKoder: boolean; untariffed?: number; tb?: boolean; sitbValid?: boolean },
+  opts: { nikKoder: boolean; untariffed?: number; tb?: boolean; sitbValid?: boolean; kodeProsedur?: string[] },
 ): FaktaKesiapan {
+  const vent = ventilasiEpisode(ep, ctx);
   const ids = idsAnggota(ep);
   const draft = ids.filter((id) => ctx.billing.get(id)?.lifecycle !== "Final").length;
   return {
@@ -343,6 +368,7 @@ export function faktaKesiapan(
     resumeTte: ctx.resumeTte.has(ep.utama.id),
     nikDukcapil: Boolean(ep.utama.pasien.idSatusehat),
     encounter: { terkirim: ids.filter((id) => ctx.encounter.has(id)).length, total: ids.length },
+    ventilator: { berjalan: vent.berjalan, ...cekKodeVentilasi(vent, opts.kodeProsedur ?? kodeProsedurEpisode(ep, ctx)) },
   };
 }
 

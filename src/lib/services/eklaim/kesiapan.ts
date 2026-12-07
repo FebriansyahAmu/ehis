@@ -65,6 +65,8 @@ export interface FaktaKesiapan {
   resumeTte: boolean;
   nikDukcapil: boolean;
   encounter: { terkirim: number; total: number };
+  /** Ventilasi invasif: masih berjalan (memblokir final) + pra-cek kode 96.71/96.72 (peringatan). */
+  ventilator: { berjalan: boolean; status: "tidak_berlaku" | "lolos" | "peringatan"; keterangan: string };
 }
 
 export function hitungKesiapan(f: FaktaKesiapan, bulanLayanan: string, bulanWajibRme: string, tautanRawat: string): KesiapanDTO {
@@ -144,6 +146,15 @@ export function hitungKesiapan(f: FaktaKesiapan, bulanLayanan: string, bulanWaji
         : `Encounter belum terkirim ke SATUSEHAT (${f.encounter.terkirim}/${f.encounter.total} kunjungan)`,
       menghalangi: "final_klaim",
       tautan: encOk ? null : "/ehis-fhir/kunjungan",
+    },
+    {
+      kode: "ventilator",
+      status: f.ventilator.berjalan ? "kurang" : f.ventilator.status,
+      keterangan: f.ventilator.berjalan
+        ? "Catatan ventilator masih berjalan — catat jam selesai di rekam medis (tab Ventilator)"
+        : f.ventilator.keterangan,
+      menghalangi: "final_klaim",
+      tautan: f.ventilator.berjalan ? tautanRawat : null,
     },
   ];
 

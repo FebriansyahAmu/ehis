@@ -194,6 +194,7 @@ model Kunjungan {
   penilaianKomposit        PenilaianKomposit[]
   penandaanGambar          PenandaanGambar[]
   serahTerima              SerahTerima[]
+  ventilasi                Ventilasi[]
   resepOrder               ResepOrder[]
   bmhpOrder                BmhpOrder[]
   labOrder                 LabOrder[]

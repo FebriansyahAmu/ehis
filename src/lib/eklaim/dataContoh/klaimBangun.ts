@@ -282,13 +282,13 @@ export function dataKlaim(s: SeedIsian): KelompokIsianDTO[] {
           "Hari rawat ICU",
           s.icuHari ? `${s.icuHari} hari dari ${los} hari rawat` : "Tidak ada",
           "turunan",
-          "Alokasi bed kelas ICU/HCU",
-          { kode: String(s.icuHari ?? 0), gap: s.icuHari ? "EG-10" : null },
+          "Riwayat ruangan · sensus 24.00",
+          { kode: String(s.icuHari ?? 0) },
         )
       : isian("icu_los", "Hari rawat ICU", "—", "tidak_berlaku", "Rawat jalan"),
     s.ventilator
-      ? isian("ventilator_hour", "Jam ventilator", "—", "belum_didukung", "Log ventilator ICU belum ada", { gap: "EG-10" })
-      : isian("ventilator_hour", "Jam ventilator", "Tidak ada", ri ? "ehis" : "tidak_berlaku", ri ? "Tidak tercatat pemakaian" : "Rawat jalan"),
+      ? isian("ventilator_hour", "Jam ventilator", "48 jam (contoh)", "turunan", "Tab Ventilator rekam medis · ventilasi invasif", { kode: "48" })
+      : isian("ventilator_hour", "Jam ventilator", ri ? "Tidak ada" : "—", ri ? "ehis" : "tidak_berlaku", ri ? "Tab Ventilator rekam medis — tidak ada ventilasi invasif" : "Rawat jalan"),
   ];
 
   const klinis: IsianKlaimDTO[] = [

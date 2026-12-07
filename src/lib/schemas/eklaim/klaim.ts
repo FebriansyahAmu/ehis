@@ -93,7 +93,8 @@ export type SyaratKode =
   | "sitb"
   | "resume_tte"
   | "nik_dukcapil"
-  | "encounter_satusehat";
+  | "encounter_satusehat"
+  | "ventilator";
 
 export type SyaratStatus = "lolos" | "kurang" | "peringatan" | "tidak_berlaku";
 

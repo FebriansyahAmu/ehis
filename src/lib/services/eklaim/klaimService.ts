@@ -196,7 +196,7 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
   const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
   const sitb = sitbDari(k, kodeTbEpisode(ep, ctx), koding);
   const kesiapan = hitungKesiapan(
-    faktaKesiapan(ep, ctx, { nikKoder: Boolean(nik), untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null }),
+    faktaKesiapan(ep, ctx, { nikKoder: Boolean(nik), untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null, kodeProsedur: kodePxKlaim(koding) }),
     tenggat.bulanLayanan,
     koneksi.bulanWajibRme,
     tautanRawat(ep),
@@ -220,6 +220,17 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
     sitb,
     lastPulledAt: k.lastPulledAt?.toISOString() ?? null,
   };
+}
+
+/**
+ * Kode prosedur untuk pra-cek ventilator (96.71/96.72): koding klaim bila koder sudah mulai mengoding (iDRG lebih
+ * dulu — INA-CBG hasil import); belum ada koding sama sekali → undefined = prosedur klinis episode.
+ */
+export function kodePxKlaim(koding: readonly { sistem: string; jenis: string; kode: string }[]): string[] | undefined {
+  if (koding.length === 0) return undefined;
+  const px = (sistem: string) => koding.filter((r) => r.jenis === "px" && r.sistem === sistem).map((r) => r.kode);
+  const idrg = px("idrg");
+  return idrg.length > 0 ? idrg : px("inacbg");
 }
 
 /**
@@ -262,7 +273,7 @@ export async function gerbangKini(k: KlaimRow): Promise<{ kesiapan: KesiapanDTO;
   const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
   const sitb = sitbDari(k, kodeTbEpisode(ep, ctx), koding);
   const kesiapan = hitungKesiapan(
-    faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null }),
+    faktaKesiapan(ep, ctx, { nikKoder: true, untariffed: tarif.untariffed, tb: sitb.berlaku, sitbValid: sitb.nomor !== null, kodeProsedur: kodePxKlaim(koding) }),
     tenggat.bulanLayanan,
     koneksi.bulanWajibRme,
     tautanRawat(ep),

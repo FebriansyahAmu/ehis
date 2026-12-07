@@ -8,7 +8,7 @@ import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
   Pill, FlaskConical, Radiation, ClipboardList, LogOut,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
-  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, type LucideIcon,
+  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
@@ -40,6 +40,7 @@ import ICUScoringTab       from "./tabs/ICUScoringTab";
 import MARTab              from "@/components/shared/medical-records/MARTab";
 import KonselingTab        from "@/components/shared/medical-records/KonselingTab";
 import MutasiTab           from "@/components/shared/medical-records/mutasi/MutasiTab";
+import VentilatorTab       from "@/components/shared/medical-records/ventilator/VentilatorTab";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -58,6 +59,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "intake-output",label: "Intake / Output",      icon: Droplets,       done: true  },
   { id: "gizi-nutrisi", label: "Gizi & Nutrisi",       icon: Salad,          done: true  },
   { id: "icu-scoring",  label: "ICU Scoring",          icon: Activity,       done: true, showFor: ["ICU", "HCU"] },
+  { id: "ventilator",   label: "Ventilator",           icon: Wind,           done: true },
   { id: "handover",          label: "Serah Terima Shift",  icon: ArrowRightLeft, done: true },
   { id: "informed-consent",  label: "Informed Consent",    icon: ShieldCheck,    done: true },
   { id: "rekonsiliasi",      label: "Rekonsiliasi Obat",   icon: Repeat,         done: true },
@@ -283,6 +285,7 @@ export default function RIRecordTabs({
             {active === "intake-output" && <IntakeOutputTab   patient={patient} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "icu-scoring"   && <ICUScoringTab    patient={patient} />}
+            {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "handover"         && <HandoverTab         patient={patient} />}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}
             {active === "rekonsiliasi"     && <RekonsiliasTab       patient={patient} />}

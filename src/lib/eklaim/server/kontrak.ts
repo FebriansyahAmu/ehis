@@ -99,6 +99,12 @@ export const SetClaimDataData = z
     icu_indikator: z.enum(["0", "1"]).optional(),
     icu_los: z.string().regex(/^\d+$/).optional(),
     ventilator_hour: z.string().regex(/^\d+$/).optional(),
+    /** Manual WS 2022: `use_ind` 1/0 + rentang `yyyy-mm-dd hh:mm:ss`; `ventilator_hour` tetap dikirim (kompatibilitas). */
+    ventilator: z
+      .object({ use_ind: z.enum(["0", "1"]), start_dttm: TanggalWaktuWs.optional(), stop_dttm: TanggalWaktuWs.optional() })
+      .strict()
+      .refine((v) => v.use_ind === "0" || (v.start_dttm !== undefined && v.stop_dttm !== undefined), "ventilator use_ind=1 wajib start_dttm & stop_dttm")
+      .optional(),
     upgrade_class_ind: z.enum(["0", "1"]).optional(),
     upgrade_class_class: z.enum(["kelas_1", "kelas_2", "vip", "vvip"]).optional(),
     upgrade_class_los: z.string().regex(/^\d+$/).optional(),

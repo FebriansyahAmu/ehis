@@ -4,10 +4,13 @@ import "server-only";
  * Pembangun payload E-Klaim dari DB (EKL-R5) — `new_claim` (C-D01) dan `set_claim_data` (C-D02) —
  * SEKALIGUS tampilan isian (`KelompokIsianDTO`) dari sumber yang sama, agar yang dilihat koder = yang
  * dikirim. Aturan turunan: C-D04 cara masuk, C-D05 cara pulang, C-D06 kelas & naik kelas. Hari ICU dan hari naik
- * kelas = segmen rawat episode (riwayat mutasi, sensus 24.00) — aturan yang sama dengan tagihan akomodasi.
+ * kelas = segmen rawat episode (riwayat mutasi, sensus 24.00) — aturan yang sama dengan tagihan akomodasi. Jam
+ * ventilator = catatan tab Ventilator (invasif, dipotong ke rentang episode — lib/services/ventilasi).
  *
  * Hash (deteksi basi, EKL-FR-B8) dihitung dari payload TANPA `coder_nik` — koder berbeda tidak membuat
- * data basi. Snapshot (C-S05) tanpa identitas (nomor kartu, NIK koder).
+ * data basi. Isian ventilator NETRAL (rawat inap tanpa ventilasi: `use_ind` 0, jam 0) juga dikeluarkan dari hash,
+ * agar klaim yang datanya terkirim sebelum isian ini ada tidak ikut basi; nilai netral tetap DIKIRIM (inkremental —
+ * menghapus nilai lama di E-Klaim bila catatan ventilator dihapus). Snapshot (C-S05) tanpa identitas.
  */
 
 import { createHash } from "node:crypto";
@@ -22,6 +25,7 @@ import {
   masukDari,
   noKartuDari,
   pulangDari,
+  ventilasiEpisode,
   type Episode,
   type KonteksEpisode,
 } from "./episodeService";
@@ -94,6 +98,16 @@ function hariKhusus(ep: Episode, ctx: KonteksEpisode, pulang: Date | null, hak: 
   };
 }
 
+function catatanVentilator(v: { rentang: unknown[]; berjalan: boolean; terpotong: boolean }): string[] {
+  return [
+    v.rentang.length > 1
+      ? `${v.rentang.length} episode pemakaian — E-Klaim menerima satu rentang (mulai pertama sampai selesai terakhir); jam = total pemakaian.`
+      : null,
+    v.berjalan ? "Masih tercatat berjalan — dihitung sampai pulang. Catat jam selesai di tab Ventilator." : null,
+    v.terpotong ? "Sebagian pemakaian di luar rentang episode klaim, tidak dihitung." : null,
+  ].filter((x): x is string => x !== null);
+}
+
 export function bangunDataKlaim(
   ep: Episode,
   ctx: KonteksEpisode,
@@ -128,6 +142,8 @@ export function bangunDataKlaim(
         : `${hk.hcu} hari di HCU tidak dihitung ICU (Konfigurasi E-Klaim).`
       : null,
   ].filter((x): x is string => x !== null);
+  const vent = ri ? ventilasiEpisode(ep, ctx) : null;
+  const pakaiVent = vent !== null && vent.jam > 0 && vent.mulai !== null && vent.selesai !== null;
 
   const setClaimData: SetClaimDataData = {
     nomor_sep: noSep,
@@ -138,6 +154,15 @@ export function bangunDataKlaim(
     jenis_rawat: ri ? "1" : "2",
     kelas_rawat: kelas,
     ...(ri ? { icu_indikator: icu ? "1" : "0", icu_los: String(hk.icu) } : {}),
+    ...(vent
+      ? {
+          ventilator_hour: String(vent.jam),
+          ventilator:
+            pakaiVent && vent.mulai && vent.selesai
+              ? { use_ind: "1" as const, start_dttm: waktuWs(vent.mulai), stop_dttm: waktuWs(vent.selesai) }
+              : { use_ind: "0" as const },
+        }
+      : {}),
     upgrade_class_ind: naikKelas ? "1" : "0",
     ...(naikKelas
       ? { upgrade_class_class: naikKelas, upgrade_class_los: String(hariNaik), ...(pembayar ? { upgrade_class_payor: pembayar } : {}) }
@@ -163,7 +188,10 @@ export function bangunDataKlaim(
 
   const { coder_nik: _nik, ...tanpaNik } = setClaimData;
   void _nik;
-  const hash = createHash("sha256").update(JSON.stringify(tanpaNik), "utf8").digest("hex");
+  const { ventilator: _v, ventilator_hour: _vh, ...tanpaVent } = tanpaNik;
+  void _v;
+  void _vh;
+  const hash = createHash("sha256").update(JSON.stringify(pakaiVent ? tanpaNik : tanpaVent), "utf8").digest("hex");
   const { nomor_kartu: _kartu, ...snapshot } = tanpaNik;
   void _kartu;
 
@@ -233,9 +261,21 @@ export function bangunDataKlaim(
           ...(catatanIcu.length ? { catatan: catatanIcu.join(" ") } : {}),
         })
       : isian("icu_los", "Hari rawat ICU", "—", "tidak_berlaku", "Rawat jalan"),
-    icu
-      ? isian("ventilator_hour", "Jam ventilator", "—", "belum_didukung", "Log ventilator ICU belum ada", { gap: "EG-10" })
-      : isian("ventilator_hour", "Jam ventilator", ri ? "Tidak ada" : "—", ri ? "ehis" : "tidak_berlaku", ri ? "Tidak tercatat pemakaian" : "Rawat jalan"),
+    !vent
+      ? isian("ventilator_hour", "Jam ventilator", "—", "tidak_berlaku", "Rawat jalan")
+      : pakaiVent && vent.mulai && vent.selesai
+        ? isian(
+            "ventilator_hour",
+            "Jam ventilator",
+            `${vent.jam} jam · ${fmt.format(vent.mulai)} – ${fmt.format(vent.selesai)}`,
+            "turunan",
+            "Tab Ventilator rekam medis · ventilasi invasif",
+            {
+              kode: String(vent.jam),
+              ...(catatanVentilator(vent).length ? { catatan: catatanVentilator(vent).join(" ") } : {}),
+            },
+          )
+        : isian("ventilator_hour", "Jam ventilator", "Tidak ada", "ehis", "Tab Ventilator rekam medis — tidak ada ventilasi invasif", { kode: "0" }),
   ];
 
   const klinis: IsianKlaimDTO[] = [
