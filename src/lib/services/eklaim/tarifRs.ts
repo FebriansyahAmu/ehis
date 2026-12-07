@@ -6,8 +6,11 @@ import "server-only";
  * Nilai = tarif RS BRUTO (qty × harga, sebelum diskon pasien); baris void dikeluarkan.
  *
  * Pemetaan = DATA (`eklaim.tarif_rs_peta`), bukan konstanta: kategori billing, kategori master tindakan,
- * kelas kamar (ICU/HCU → rawat_intensif), dan jenis obat/BMHP (implan → alkes). Baris tanpa pemetaan
+ * kelas kamar (ICU → rawat_intensif), dan jenis obat/BMHP (implan → alkes). Baris tanpa pemetaan
  * dikembalikan di `tidakTerpetakan` dan memblokir pengiriman (Σ 18 kategori harus = total bruto).
+ *
+ * Akomodasi dipetakan PER HARI menurut kelas ruangan hari itu (segmenRawat — aturan yang sama dengan tagihan
+ * dan `icu_los`). HCU mengikuti kebijakan Konfigurasi E-Klaim: dihitung ICU → seperti ICU; tidak → kamar.
  */
 
 import { billingInvoiceService } from "@/lib/services/billing/billingInvoiceService";
@@ -20,6 +23,14 @@ export interface RefInvoice {
   invoiceId: string | null;
   lifecycle: "Draft" | "Final";
   version: number;
+}
+
+export interface AnggotaTarif {
+  id: string;
+  /** Kelas ruangan per tanggal hari rawat "YYYY-MM-DD" (RI; kosong untuk RJ/IGD). */
+  kelasHari: ReadonlyMap<string, string | null>;
+  /** Kelas kunjungan sekarang — cadangan bila tanggal baris akomodasi tidak ada di `kelasHari`. */
+  kelasKini: string | null;
 }
 
 export interface HasilTarifRs {
@@ -40,13 +51,18 @@ const LABEL_JENIS: Record<string, string> = {
 
 const rapikan = (s: string) => (s === "*" ? "kelas lainnya" : s.replace(/_/g, " "));
 
-export async function hitungTarifRs(anggota: { id: string; kelasKamar: string | null }[]): Promise<HasilTarifRs> {
+/** Nilai peta `kelas_akomodasi` untuk kelas ruangan: HCU ditentukan kebijakan Konfigurasi, bukan baris peta. */
+const kelasPeta = (kelas: string, hcuIcu: boolean) => (kelas === "HCU" ? (hcuIcu ? "ICU" : "*") : kelas);
+
+export async function hitungTarifRs(anggota: AnggotaTarif[], opsi: { hcuIcu: boolean }): Promise<HasilTarifRs> {
   const [states, peta] = await Promise.all([
     Promise.all(anggota.map((a) => billingInvoiceService.getInvoiceState(a.id))),
     konfigurasiDal.listTarifPeta(),
   ]);
-  const cari = new Map(peta.filter((p) => KUNCI.has(p.kunci)).map((p) => [`${p.jenis}|${p.nilai}`, p.kunci as TarifRsKunci]));
-  const kelasKamar = new Map(anggota.map((a) => [a.id, a.kelasKamar]));
+  const petaBerlaku = peta.filter((p) => KUNCI.has(p.kunci) && !(p.jenis === "kelas_akomodasi" && p.nilai === "HCU"));
+  const cari = new Map(petaBerlaku.map((p) => [`${p.jenis}|${p.nilai}`, p.kunci as TarifRsKunci]));
+  const kunciKelas = (kelas: string) => cari.get(`kelas_akomodasi|${kelasPeta(kelas, opsi.hcuIcu)}`) ?? cari.get("kelas_akomodasi|*");
+  const perAnggota = new Map(anggota.map((a) => [a.id, a]));
 
   // Rincian sumber per baris (tindakan → kategori master, BMHP → implan).
   const items = states.flatMap((s) => s.items.filter((i) => !i.voided).map((i) => ({ kid: s.kunjunganId, i })));
@@ -66,8 +82,12 @@ export async function hitungTarifRs(anggota: { id: string; kelasKamar: string | 
     let kunci: TarifRsKunci | undefined;
     let asal = i.kategori as string;
     if (i.kategori === "Akomodasi") {
-      const kelas = kelasKamar.get(kid) ?? "*";
-      kunci = cari.get(`kelas_akomodasi|${kelas}`) ?? cari.get("kelas_akomodasi|*");
+      const a = perAnggota.get(kid);
+      const tgl = i.sourceRef.startsWith("akomodasi:") ? i.sourceRef.split(":")[2] : undefined;
+      const kelasHariItu = tgl ? a?.kelasHari.get(tgl) : undefined; // null = hari tanpa kelas tercatat (tetap dipakai)
+      const kelas = (kelasHariItu !== undefined ? kelasHariItu : a?.kelasKini) ?? "*";
+      kunci = kunciKelas(kelas);
+      if (kelas !== "*") asal = `Akomodasi ${rapikan(kelas)}`;
     } else if (i.kategori === "Tindakan") {
       const kat = katTindakan.get(i.sourceRef.split(":")[1]);
       asal = kat ? `Tindakan ${rapikan(kat)}` : "Tindakan";
@@ -84,11 +104,10 @@ export async function hitungTarifRs(anggota: { id: string; kelasKamar: string | 
   }
 
   const sumber = new Map<TarifRsKunci, string[]>();
-  for (const p of peta) {
-    if (!KUNCI.has(p.kunci)) continue;
-    const k = p.kunci as TarifRsKunci;
-    sumber.set(k, [...(sumber.get(k) ?? []), `${LABEL_JENIS[p.jenis] ?? p.jenis}: ${rapikan(p.nilai)}`]);
-  }
+  const tambahSumber = (k: TarifRsKunci, teks: string) => sumber.set(k, [...(sumber.get(k) ?? []), teks]);
+  for (const p of petaBerlaku) tambahSumber(p.kunci as TarifRsKunci, `${LABEL_JENIS[p.jenis] ?? p.jenis}: ${rapikan(p.nilai)}`);
+  const kunciHcu = kunciKelas("HCU");
+  if (kunciHcu) tambahSumber(kunciHcu, `Akomodasi: HCU (${opsi.hcuIcu ? "dihitung ICU" : "tidak dihitung ICU"} — Konfigurasi)`);
 
   const baris = TARIF_RS_KUNCI.map((kunci) => ({ kunci, nilai: nilai[kunci], sumber: sumber.get(kunci) ?? [] }));
   const totalBruto = baris.reduce((s, b) => s + b.nilai, 0) + tidakTerpetakan.reduce((s, b) => s + b.nilai, 0);

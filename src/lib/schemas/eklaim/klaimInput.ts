@@ -171,6 +171,8 @@ export const SimpanKonfigurasiInput = z.object({
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM")
     .optional(),
+  /** Kebijakan klaim: hari HCU ikut `icu_los` & akomodasi HCU → `rawat_intensif` (PRD Q-E14). */
+  hcuDihitungIcu: z.boolean().optional(),
   versi: z.string().trim().min(1).max(80).optional(),
 });
 export type SimpanKonfigurasiInput = z.infer<typeof SimpanKonfigurasiInput>;
@@ -190,6 +192,8 @@ export interface KonfigurasiEklaimDTO {
   kodeTarifSumber: SumberNilai;
   bulanWajibRme: string;
   bulanWajibRmeSumber: Exclude<SumberNilai, "kosong">;
+  /** Hari HCU ikut dihitung hari ICU (`icu_los`) & akomodasi HCU → `rawat_intensif`. Bawaan false (KMK 834/2010). */
+  hcuDihitungIcu: boolean;
   timeoutMs: number;
   diubahOleh: string | null;
   updatedAt: string | null;
@@ -205,7 +209,7 @@ export interface KonfigurasiEklaimDTO {
   klaimTerdampak: number;
 }
 
-/** Jawaban PATCH: konfigurasi terbaru + jumlah klaim yang baru ditandai basi karena kode tarif berganti. */
+/** Jawaban PATCH: konfigurasi terbaru + jumlah klaim yang baru ditandai basi (kode tarif / kebijakan HCU berganti). */
 export interface SimpanKonfigurasiHasilDTO extends KonfigurasiEklaimDTO {
   ditandaiBasi: number;
 }

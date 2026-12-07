@@ -57,7 +57,7 @@ export async function kirimUlangData(id: string, expectedVersion: number, actor:
       konteksPanggil(actor, k),
       tdEpisode(ep),
     ]);
-    const tarif = await hitungTarifRs(anggotaTarif(ep));
+    const tarif = await hitungTarifRs(anggotaTarif(ep, ctx), ctx);
     const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: nik, koderNama: pc.actorNama, kodeTarif: koneksi.kodeTarif, td });
     const hasil = await panggilTeraudit(pc, METHOD.setClaimData, data.setClaimData, { nomor_sep: k.noSep }, koneksi);
     if (!hasil.ok) {

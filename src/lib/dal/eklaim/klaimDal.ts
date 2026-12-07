@@ -126,9 +126,16 @@ export function hitungDataTerkirim(modes: readonly string[], tx?: Tx) {
   return db(tx).klaim.count({ where: whereDataTerkirim(modes) });
 }
 
-/** Tandai basi (catatan sistem, versi tetap) — kirim/final tertahan sampai data dikirim ulang. */
-export async function tandaiBasiDataTerkirim(modes: readonly string[], alasan: string, tx?: Tx) {
-  const r = await db(tx).klaim.updateMany({ where: whereDataTerkirim(modes), data: { basi: true, basiAlasan: alasan } });
+/**
+ * Tandai basi (catatan sistem, versi tetap) — kirim/final tertahan sampai data dikirim ulang. `hanyaKunjungan` =
+ * batasi ke klaim yang beranggotakan salah satu kunjungan itu.
+ */
+export async function tandaiBasiDataTerkirim(modes: readonly string[], alasan: string, tx?: Tx, hanyaKunjungan?: readonly string[]) {
+  if (hanyaKunjungan && hanyaKunjungan.length === 0) return 0;
+  const where: Prisma.KlaimWhereInput = hanyaKunjungan
+    ? { AND: [whereDataTerkirim(modes), { kunjungan: { some: { kunjunganId: { in: [...hanyaKunjungan] }, deletedAt: null } } }] }
+    : whereDataTerkirim(modes);
+  const r = await db(tx).klaim.updateMany({ where, data: { basi: true, basiAlasan: alasan } });
   return r.count;
 }
 

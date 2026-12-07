@@ -5,7 +5,8 @@
 // (billing.invoice:read, cross-unit; scopeKunjungan default false untuk resource non-clinical).
 
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { rsDayDiff, rsParts } from "@/lib/time/rsTime";
+import * as mutasiDal from "@/lib/dal/mutasiDal";
+import { hariRawatKunjungan, kelompokkanMutasi, KELAS_KHUSUS, type HariRawat } from "@/lib/services/segmenRawat";
 import * as tindakanDal from "@/lib/dal/tindakanMedis/tindakanMedisDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import * as labDal from "@/lib/dal/lab/labOrderDal";
@@ -27,7 +28,8 @@ const CANCELLED = new Set(["Dibatalkan", "Ditolak"]);
 const isLive = (status: string) => !CANCELLED.has(status);
 
 // Tarif akomodasi per hari, per kelas — FALLBACK bila master TarifKamar belum di-set (kelas tsb).
-// Sumber utama = master.TarifKamar (Mapping Hub → Tarif → Ruang Rawat). Basis tagihan = kelasHak ?? kelas.
+// Sumber utama = master.TarifKamar (Mapping Hub → Tarif → Ruang Rawat). Kelas per hari = segmenRawat (riwayat
+// mutasi); bangsal ditagih kelasHak ?? kelas, ICU/HCU/Isolasi menurut kelas ruangannya.
 const AKOMODASI_RATE: Record<string, number> = {
   VIP: 2_000_000, Kelas_1: 1_200_000, Kelas_2: 800_000, Kelas_3: 450_000,
   ICU: 1_500_000, HCU: 1_000_000, Isolasi: 800_000,
@@ -91,44 +93,38 @@ function ageFrom(tglLahir: Date | null): number {
   return ms > 0 ? Math.floor(ms / (365.25 * 24 * 3600 * 1000)) : 0;
 }
 
-const DAY_MS = 86_400_000;
-
-/** Jumlah hari rawat (RI): hari masuk dihitung, hari pulang tidak (min 1). Basis hari kalender RS. */
-function rawatDays(admitISO: string, endISO: string): number {
-  const start = new Date(admitISO);
-  const end = new Date(endISO);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
-  return Math.max(1, rsDayDiff(start, end));
+/**
+ * Tier tarif kamar satu hari: ruangan bertarif sendiri (ICU/HCU/Isolasi) → kelas ruangannya; bangsal → kelasHak ??
+ * kelas (pasien titipan ditagih sesuai hak kelas).
+ */
+function tierHari(kelas: string | null, kelasHak: string | null): string | null {
+  return kelas && KELAS_KHUSUS.has(kelas) ? kelas : (kelasHak ?? kelas);
 }
 
-/** Total akomodasi (rate kelas × hari rawat) — untuk baris worklist. 0 bila tanpa tier/rate. */
-function akomodasiSum(tier: string | null, rate: number, admitISO: string, endISO: string): number {
-  if (!tier || rate <= 0) return 0;
-  return rate * rawatDays(admitISO, endISO);
+/** Total akomodasi (Σ rate kelas tiap hari rawat) — untuk baris worklist. */
+function akomodasiSum(hari: readonly HariRawat[], kelasHak: string | null, kamarMap: TarifRateMap, penjaminTipe: string): number {
+  return hari.reduce((s, h) => s + resolveKamarRate(kamarMap, tierHari(h.kelas, kelasHak), penjaminTipe), 0);
 }
 
-/** Proyeksi hari rawat (RI) → 1 charge per hari "Kamar …". Hari masuk dihitung, hari pulang tidak. */
+/**
+ * Proyeksi hari rawat (RI) → 1 charge per hari "Kamar …" menurut kelas ruangan saat sensus 24.00 (segmenRawat —
+ * aturan yang sama dengan hari ICU/naik kelas E-Klaim). `sourceRef` per tanggal tetap → penyesuaian per baris aman.
+ */
 function projectAkomodasi(
-  kunjunganId: string, tier: string | null, rate: number, admitISO: string, endISO: string, coverage: BillingCoverage,
+  kunjunganId: string, hari: readonly HariRawat[], kelasHak: string | null, kamarMap: TarifRateMap, penjaminTipe: string,
+  coverage: BillingCoverage,
 ): BillingChargeDTO[] {
-  if (!tier) return [];
-  const days = rawatDays(admitISO, endISO);
-  if (days === 0) return [];
-  // Hari ke-0 = tanggal masuk menurut kalender RS; tanggal berikutnya = aritmetika kalender murni
-  // (Date.UTC dari komponen, bukan instan) → dayISO selalu tanggal RS.
-  const a = rsParts(new Date(admitISO));
-  const startDay = Date.UTC(a.year, a.month - 1, a.day);
-  const label = KELAS_LABEL[tier] ?? tier;
-
   const out: BillingChargeDTO[] = [];
-  for (let i = 0; i < days; i++) {
-    const dayISO = new Date(startDay + i * DAY_MS).toISOString().slice(0, 10);
+  for (const h of hari) {
+    const tier = tierHari(h.kelas, kelasHak);
+    if (!tier) continue;
+    const rate = resolveKamarRate(kamarMap, tier, penjaminTipe);
     out.push({
-      id: `akomodasi-${kunjunganId}-${dayISO}`,
-      tanggalISO: `${dayISO}T07:00`,
-      nama: `Kamar ${label} — ${dayISO}`,
+      id: `akomodasi-${kunjunganId}-${h.tanggal}`,
+      tanggalISO: `${h.tanggal}T07:00`,
+      nama: `Kamar ${KELAS_LABEL[tier] ?? tier} — ${h.tanggal}`,
       sourceModul: "Akomodasi",
-      sourceRef: `akomodasi:${kunjunganId}:${dayISO}`,
+      sourceRef: `akomodasi:${kunjunganId}:${h.tanggal}`,
       kategori: "Akomodasi",
       qty: 1,
       satuan: "hari",
@@ -144,7 +140,7 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
   const k = await kunjunganDal.findById(kunjunganId);
   if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
 
-  const [tindakan, resep, lab, rad, bmhp, kamarRows, adminRows] = await Promise.all([
+  const [tindakan, resep, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
     tindakanDal.list(kunjunganId),
     resepDal.listByKunjungan(kunjunganId),
     labDal.listByKunjungan(kunjunganId),
@@ -152,6 +148,7 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
     bmhpDal.listByKunjungan(kunjunganId),
     tarifKamarDal.list({ limit: 500 }),
     tarifAdministrasiDal.list({ limit: 500 }),
+    k.unit === "RawatInap" ? mutasiDal.listSelesaiByKunjunganIds([kunjunganId]) : Promise.resolve([]),
   ]);
   const kamarMap = buildKamarMap(kamarRows.items);
   const adminMap = buildAdminMap(adminRows.items);
@@ -258,12 +255,10 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
     }
   }
 
-  // ── Akomodasi (RI saja) — proyeksi hari rawat × rate kelas master (basis kelasHak) ──
+  // ── Akomodasi (RI saja) — hari rawat per kelas ruangan (riwayat mutasi) × rate kelas master ──
   if (k.unit === "RawatInap") {
-    const tier = k.kelasHak ?? k.kelas ?? null;
-    const rate = resolveKamarRate(kamarMap, tier, k.penjaminTipe);
-    const endISO = iso(k.selesaiAt) || new Date().toISOString();
-    items.push(...projectAkomodasi(kunjunganId, tier, rate, iso(k.waktuKunjungan), endISO, coverage));
+    const hari = hariRawatKunjungan(k, kelompokkanMutasi(mutasiRows).get(kunjunganId) ?? []);
+    items.push(...projectAkomodasi(kunjunganId, hari, k.kelasHak ?? null, kamarMap, k.penjaminTipe, coverage));
   }
 
   // ── Administrasi — 1 charge/kunjungan dari master TarifAdministrasi (unit × penjamin) ──
@@ -340,14 +335,17 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
   const totals = new Map(agg.map((a) => [a.kid, { subtotal: Number(a.subtotal), n: Number(a.n) }]));
   const ids = headers.map((h) => h.id);
   const paketIds = [...new Set(headers.map((h) => h.paketLayananId).filter((x): x is string => !!x))];
-  const [paidAgg, lifecycles, itemAdjAgg, kamarRows, adminRows, paketRows] = await Promise.all([
+  const riIds = headers.filter((h) => h.unit === "RawatInap").map((h) => h.id);
+  const [paidAgg, lifecycles, itemAdjAgg, kamarRows, adminRows, paketRows, mutasiRows] = await Promise.all([
     billingReadDal.aggregatePaid(ids),
     billingReadDal.findInvoiceLifecycles(ids),
     billingReadDal.aggregateItemAdjustment(ids),
     tarifKamarDal.list({ limit: 500 }),
     tarifAdministrasiDal.list({ limit: 500 }),
     paketLayananDal.findByIds(paketIds),
+    mutasiDal.listSelesaiByKunjunganIds(riIds),
   ]);
+  const mutasiMap = kelompokkanMutasi(mutasiRows);
   const paidMap = new Map(paidAgg.map((p) => [p.kid, Number(p.dibayar)]));
   const lifeMap = new Map(lifecycles.map((l) => [l.kunjunganId, l.status]));
   const reduksiMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi)]));
@@ -359,10 +357,9 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
   const rows: BillingKunjunganRowDTO[] = headers.map((k) => {
     const t = totals.get(k.id) ?? { subtotal: 0, n: 0 };
     const admit = iso(k.waktuKunjungan);
-    const endISO = iso(k.selesaiAt) || new Date().toISOString();
-    const tier = k.kelasHak ?? k.kelas ?? null;
-    const rate = k.unit === "RawatInap" ? resolveKamarRate(kamarMap, tier, k.penjaminTipe) : 0;
-    const akom = k.unit === "RawatInap" ? akomodasiSum(tier, rate, admit, endISO) : 0;
+    const akom = k.unit === "RawatInap"
+      ? akomodasiSum(hariRawatKunjungan(k, mutasiMap.get(k.id) ?? []), k.kelasHak ?? null, kamarMap, k.penjaminTipe)
+      : 0;
     const admin = resolveAdminFee(adminMap, k.unit, k.penjaminTipe);
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
     const reduksi = reduksiMap.get(k.id) ?? 0;             // Σ penyesuaian per-baris (diskon/void)

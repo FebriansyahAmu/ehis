@@ -23,6 +23,7 @@ export const BAGIAN = {
   kodeTarif: "konfigurasi-kode-tarif",
   server: "konfigurasi-server",
   bulan: "konfigurasi-bulan",
+  hcu: "konfigurasi-hcu",
 } as const;
 
 /** Cincin sorotan sementara pada kartu tujuan lompatan (penanda visual saja — fokus tetap dipindah). */

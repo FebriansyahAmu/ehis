@@ -247,6 +247,9 @@ model EklaimKonfigurasi {
   kunciDiubahAt  DateTime? @map("kunci_diubah_at") @db.Timestamptz(3)
   kodeTarif      String?   @map("kode_tarif")
   bulanWajibRme  String?   @map("bulan_wajib_rme") // "YYYY-MM"
+  // Kebijakan klaim: hari HCU ikut `icu_los` & akomodasi HCU → `rawat_intensif`. Bawaan tidak (KMK 834/2010:
+  // HCU = unit step-down terpisah dari ICU) — ubah hanya bila disepakati verifikator BPJS setempat.
+  hcuDihitungIcu Boolean   @default(false) @map("hcu_dihitung_icu")
   // Hasil uji koneksi terakhir (C-A21).
   statusKoneksi  String?   @map("status_koneksi")  // tersambung | terputus
   diperiksaAt    DateTime? @map("diperiksa_at") @db.Timestamptz(3)

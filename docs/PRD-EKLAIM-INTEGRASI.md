@@ -424,7 +424,8 @@ PRD-KEPATUHAN untuk menyalakan gerbang F3. Tanpa itu, gerbang tetap mode peringa
 | Q-E3 | Koder bersedia bekerja penuh di EHIS, atau tetap di aplikasi E-Klaim (EHIS hanya kirim data + tarik hasil)? | H2, urutan EK-M2 |
 | Q-E4 | Kode tarif RS (`AP`/`AS`/`BP`/`BS`/`CP`/`CS`/`DP`/`DS`/khusus) dan kelas RS yang terdaftar | B4, EG-19 |
 | Q-E5 | Pemetaan `tarif_rs`: Administrasi, Anestesi, jasa dokter, penunjang bedside masuk kategori apa? Tarif bruto atau neto diskon? | B5, C-D03 |
-| Q-E6 | Pola kirim: individual harian atau kolektif bulanan? | E3, E4 |
+| Q-E6 | Pola kirim: individual harian atau kolektif bulanan? **Dijawab 2026-12-07:** keduanya. Kolektif bulanan = pola utama (per bulan layanan × RI/RJ); kirim individual harian tetap tersedia. Keduanya lewat antrean yang sama (EG-33) | E3, E4 |
+| Q-E14 | Casemix: apakah hari di HCU ikut `icu_los`/`icu_indikator`? Apakah rawat ICU kurang dari satu malam dihitung 1 hari ICU? Usulan bawaan (2026-12-07): HCU tidak dihitung ICU (KMK 834/2010: HCU unit tersendiri), bisa diubah per ruangan; ruang ICU yang ditempati tanpa melewati tengah malam tetap dihitung 1 hari, diambil dari jatah hari ruangan lain agar total = LOS (EG-10). **Diterapkan 2026-12-07** sebagai bawaan: HCU = sakelar RS di Konfigurasi E-Klaim (bukan per ruangan), ICU < semalam = 1 hari — konfirmasi casemix tetap diperlukan | B6, EG-10 |
 | Q-E7 | Cons-id BPJS sudah diisi di setup E-Klaim (agar `get_claim_status` jalan)? | G1 |
 | Q-E8 | Catatan pending/dispute verifikator saat ini dibaca dari mana (Vedika, surat, aplikasi lain)? | G2, G3 |
 | Q-E9 | Tekanan darah yang dikirim: saat masuk atau terakhir sebelum pulang? | B4 |

@@ -27,6 +27,7 @@ import { cn } from "@/lib/ui/utils";
 import { angka, waktu } from "../shared/klaimLabel";
 import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
 import BulanRmeKartu from "./BulanRmeKartu";
+import KebijakanHcuKartu from "./KebijakanHcuKartu";
 import { BAGIAN } from "./KepalaKartu";
 import KesiapanPanel, { type TujuanLompat } from "./KesiapanPanel";
 import KodeTarifKartu, { type ProfilRsRingkas } from "./KodeTarifKartu";
@@ -165,7 +166,8 @@ export default function KonfigurasiEklaimPage() {
       return;
     }
     const berdampak =
-      (p.kodeTarif !== undefined && data.klaimTerdampak > 0) || (p.baseUrl !== undefined && Boolean(data.baseUrl) && data.mode !== "mock");
+      ((p.kodeTarif !== undefined || p.hcuDihitungIcu !== undefined) && data.klaimTerdampak > 0) ||
+      (p.baseUrl !== undefined && Boolean(data.baseUrl) && data.mode !== "mock");
     if (berdampak) setKonfirmasi(p);
     else void simpan(p);
   };
@@ -335,6 +337,13 @@ export default function KonfigurasiEklaimPage() {
                 onUbah={(v) => setIsian("bulan", v)}
                 onBlur={() => sentuh("bulan")}
               />
+              <KebijakanHcuKartu
+                data={data}
+                nilai={draf.hcu}
+                hanyaBaca={hanyaBaca}
+                sorot={sorot === BAGIAN.hcu}
+                onUbah={(v) => setIsian("hcu", v)}
+              />
             </div>
 
             <aside aria-label="Ringkasan konfigurasi" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
@@ -437,6 +446,7 @@ function KerangkaMuat() {
           <Skeleton className="h-72 w-full rounded-xl" />
           <Skeleton className="h-52 w-full rounded-xl" />
           <Skeleton className="h-44 w-full rounded-xl" />
+          <Skeleton className="h-48 w-full rounded-xl" />
         </div>
         <div className="flex flex-col gap-4">
           <Skeleton className="h-80 w-full rounded-xl" />

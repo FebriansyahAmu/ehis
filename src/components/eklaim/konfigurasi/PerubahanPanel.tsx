@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import type { KonfigurasiEklaimDTO } from "@/lib/schemas/eklaim/klaimInput";
 import { angka, waktu } from "../shared/klaimLabel";
 import { BadgeNada, KARTU } from "../shared/klaimUi";
-import { labelBulan, teksKeBulan, type DrafKonfigurasi, type IsianKonfigurasi } from "./konfigurasiForm";
+import { labelBulan, labelHcu, teksKeBulan, type DrafKonfigurasi, type IsianKonfigurasi } from "./konfigurasiForm";
 
 interface Baris {
   isian: IsianKonfigurasi;
@@ -37,6 +37,7 @@ function daftarBaris(d: KonfigurasiEklaimDTO, f: DrafKonfigurasi, ubah: Readonly
       baru: b ? (b === d.bulanWajibRme ? `${labelBulan(b)} (penulisan saja)` : labelBulan(b)) : f.bulan.trim() || "kosong",
     });
   }
+  if (ubah.has("hcu")) out.push({ isian: "hcu", label: "Hari rawat HCU", lama: labelHcu(d.hcuDihitungIcu), baru: labelHcu(f.hcu) });
   return out;
 }
 
@@ -57,6 +58,9 @@ export default function PerubahanPanel({
   const dampak: string[] = [];
   if (ubah.has("kodeTarif") && data.klaimTerdampak > 0) {
     dampak.push(`${angka(data.klaimTerdampak)} klaim yang datanya sudah dikirim ditandai perlu kirim ulang data.`);
+  }
+  if (ubah.has("hcu") && data.klaimTerdampak > 0) {
+    dampak.push("Klaim yang pernah dirawat di HCU dan datanya sudah dikirim ditandai perlu kirim ulang data.");
   }
   if ((ubah.has("url") || ubah.has("kunci")) && data.mode !== "mock") dampak.push("Koneksi diuji otomatis sesudah tersimpan.");
   if (ubah.has("url") && data.baseUrl && data.mode !== "mock") dampak.push("Klaim lama tetap hanya dikenal server E-Klaim lama.");

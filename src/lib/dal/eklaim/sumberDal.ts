@@ -3,7 +3,7 @@
 // Semua kueri batch per daftar kunjungan (hindari N+1 di daftar kandidat).
 
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "@/lib/db/prisma";
+import { db, type Tx } from "@/lib/db/prisma";
 
 const BPJS = ["BPJS_Non_PBI", "BPJS_PBI"] as const;
 
@@ -274,4 +274,19 @@ export async function listBmhpImplan(itemIds: string[]): Promise<Map<string, boo
     : [];
   const implan = new Map(master.map((m) => [m.id, m.isImplan]));
   return new Map(items.map((i) => [i.id, i.bmhpId ? implan.get(i.bmhpId) === true : false]));
+}
+
+/**
+ * Kunjungan yang pernah dirawat di HCU (kelas kini HCU atau mutasi Selesai dari/ke HCU) — sasaran penanda basi
+ * saat kebijakan "HCU dihitung ICU" di Konfigurasi E-Klaim berganti.
+ */
+export async function listKunjunganPernahHcu(tx?: Tx): Promise<string[]> {
+  const rows = await db(tx).kunjungan.findMany({
+    where: {
+      deletedAt: null,
+      OR: [{ kelas: "HCU" }, { mutasi: { some: { status: "Selesai", OR: [{ dariKelas: "HCU" }, { keKelas: "HCU" }] } } }],
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
 }

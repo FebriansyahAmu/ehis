@@ -1,8 +1,8 @@
 "use client";
 
-// Konfirmasi simpan konfigurasi E-Klaim — hanya untuk perubahan berdampak pada klaim yang sudah ada: kode tarif
-// berganti sementara ada klaim yang datanya sudah dikirim (akan ditandai perlu kirim ulang data), atau alamat
-// server berganti (klaim lama hanya dikenal server lama). Dialog menyebut setiap perubahan sebelum → sesudah.
+// Konfirmasi simpan konfigurasi E-Klaim — hanya untuk perubahan berdampak pada klaim yang sudah ada: kode tarif atau
+// kebijakan HCU berganti sementara ada klaim yang datanya sudah dikirim (akan ditandai perlu kirim ulang data), atau
+// alamat server berganti (klaim lama hanya dikenal server lama). Dialog menyebut setiap perubahan sebelum → sesudah.
 // Fokus awal di "Batal" (aksi aman). Komponen shadcn: Dialog · Button · Spinner.
 
 import { ArrowRight, Settings2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Spinner } from "@/components/ui/spinner";
 import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 import { angka } from "../shared/klaimLabel";
-import { labelBulan } from "./konfigurasiForm";
+import { labelBulan, labelHcu } from "./konfigurasiForm";
 
 export default function KonfirmasiSimpanDialog({
   buka,
@@ -33,9 +33,14 @@ export default function KonfirmasiSimpanDialog({
   if (perubahan.baseUrl !== undefined) baris.push({ label: "Alamat ws.php", lama: data.baseUrl ?? "kosong", baru: perubahan.baseUrl ?? "nilai env" });
   if (perubahan.kunci) baris.push({ label: "Kunci enkripsi", lama: data.kunciTersimpan ? "tersimpan" : "kosong", baru: "kunci baru" });
   if (perubahan.bulanWajibRme) baris.push({ label: "Bulan wajib RME", lama: labelBulan(data.bulanWajibRme), baru: labelBulan(perubahan.bulanWajibRme) });
+  if (perubahan.hcuDihitungIcu !== undefined) {
+    baris.push({ label: "Hari rawat HCU", lama: labelHcu(data.hcuDihitungIcu), baru: labelHcu(perubahan.hcuDihitungIcu) });
+  }
 
   const tarifBerdampak = perubahan.kodeTarif !== undefined && data.klaimTerdampak > 0;
   const urlBerdampak = perubahan.baseUrl !== undefined && Boolean(data.baseUrl);
+  // Kode tarif berganti sudah menandai SEMUA klaim terkirim — kalimat HCU hanya bila kode tarif tetap.
+  const hcuBerdampak = perubahan.hcuDihitungIcu !== undefined && data.klaimTerdampak > 0 && !tarifBerdampak;
 
   return (
     <Dialog open={buka} onOpenChange={(o) => !o && !proses && onTutup()}>
@@ -62,12 +67,18 @@ export default function KonfirmasiSimpanDialog({
           ))}
         </ul>
 
-        {(tarifBerdampak || urlBerdampak) && (
+        {(tarifBerdampak || urlBerdampak || hcuBerdampak) && (
           <ul className="flex list-disc flex-col gap-1 rounded-xl bg-amber-50 py-2.5 pr-3 pl-7 text-[11px] text-amber-950">
             {tarifBerdampak && (
               <li>
                 <span className="font-semibold tabular-nums">{angka(data.klaimTerdampak)} klaim</span> yang datanya sudah dikirim ke
                 E-Klaim ditandai perlu kirim ulang data. Grouping, final, dan kirim klaim itu tertahan sampai data dikirim ulang.
+              </li>
+            )}
+            {hcuBerdampak && (
+              <li>
+                Klaim yang pernah dirawat di HCU dan datanya sudah dikirim ke E-Klaim ditandai perlu kirim ulang data — hari ICU dan
+                kategori tarif kamarnya berubah.
               </li>
             )}
             {urlBerdampak && <li>Klaim yang sudah dibuat hanya dikenal server E-Klaim lama dan tidak bisa diproses dari server baru.</li>}

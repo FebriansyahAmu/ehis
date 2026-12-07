@@ -12,6 +12,9 @@ import { getSatuSehatConfig } from "@/lib/fhir/server/config";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 import { billingProjectionService } from "@/lib/services/billing/billingProjectionService";
 import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
+import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
+import * as mutasiDal from "@/lib/dal/mutasiDal";
+import { kelompokkanMutasi, type MutasiKelas } from "@/lib/services/segmenRawat";
 import type { KunjunganSumber, SepSumber } from "@/lib/dal/eklaim/sumberDal";
 import type { BillingKunjunganRowDTO } from "@/lib/schemas/billing/projection";
 import type {
@@ -158,6 +161,10 @@ export interface KonteksEpisode {
   pegawaiNama: Map<string, string>;
   ruanganNama: Map<string, string>;
   billing: Map<string, BillingKunjunganRowDTO>;
+  /** Mutasi Selesai per kunjungan anggota — dasar segmen rawat (hari ICU, hari naik kelas, kategori akomodasi). */
+  mutasi: Map<string, MutasiKelas[]>;
+  /** Kebijakan Konfigurasi E-Klaim: hari HCU ikut dihitung hari ICU (`icu_los`) & akomodasinya `rawat_intensif`. */
+  hcuIcu: boolean;
 }
 
 function envFhir(): string {
@@ -172,7 +179,7 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
   const ids = [...new Set(episodes.flatMap(idsAnggota))];
   const dpjpIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.dpjpId)).filter((x): x is string => !!x))];
   const lokIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.ruanganId)).filter((x): x is string => !!x))];
-  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing] = await Promise.all([
+  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing, mutasi, konfigurasi] = await Promise.all([
     sumberDal.listDisposisi(ids),
     sumberDal.listDiagnosa(ids),
     sumberDal.listProsedur(ids),
@@ -181,6 +188,8 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     sumberDal.listPegawaiNama(dpjpIds),
     sumberDal.listLocationNama(lokIds),
     billingProjectionService.listByKunjunganIds(ids),
+    mutasiDal.listSelesaiByKunjunganIds(ids),
+    konfigurasiDal.get(),
   ]);
   const disposisi = new Map<string, { jenis: string; waktuKeluar: Date }>();
   for (const d of disp) if (!disposisi.has(d.kunjunganId)) disposisi.set(d.kunjunganId, { jenis: d.jenis, waktuKeluar: d.waktuKeluar });
@@ -193,6 +202,8 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     pegawaiNama: new Map(pegawai.map((p) => [p.id, namaTampilPegawai(p)])),
     ruanganNama: new Map(lokasi.map((l) => [l.id, l.nama])),
     billing: new Map(billing.map((b) => [b.kunjunganId, b])),
+    mutasi: kelompokkanMutasi(mutasi),
+    hcuIcu: konfigurasi?.hcuDihitungIcu ?? false,
   };
 }
 

@@ -17,8 +17,8 @@ export function upsert(data: DataKonfigurasi) {
 }
 
 /**
- * Simpan dengan penjaga isian (compare-and-set): hanya berhasil bila URL, kunci, kode tarif, dan bulan wajib RME
- * masih sama dengan `lama` yang dibaca pemanggil. Baris belum ada → buat (ON CONFLICT DO NOTHING, transaksi tidak
+ * Simpan dengan penjaga isian (compare-and-set): hanya berhasil bila URL, kunci, kode tarif, bulan wajib RME, dan
+ * kebijakan HCU masih sama dengan `lama` yang dibaca pemanggil. Baris belum ada → buat (ON CONFLICT DO NOTHING, transaksi tidak
  * batal). false = didahului admin lain.
  */
 export async function simpanTerjaga(lama: KonfigurasiRow | null, data: DataKonfigurasi, tx: Tx): Promise<boolean> {
@@ -27,7 +27,14 @@ export async function simpanTerjaga(lama: KonfigurasiRow | null, data: DataKonfi
     return r.count === 1;
   }
   const r = await db(tx).eklaimKonfigurasi.updateMany({
-    where: { id: ID, baseUrl: lama.baseUrl, kunciEnc: lama.kunciEnc, kodeTarif: lama.kodeTarif, bulanWajibRme: lama.bulanWajibRme },
+    where: {
+      id: ID,
+      baseUrl: lama.baseUrl,
+      kunciEnc: lama.kunciEnc,
+      kodeTarif: lama.kodeTarif,
+      bulanWajibRme: lama.bulanWajibRme,
+      hcuDihitungIcu: lama.hcuDihitungIcu,
+    },
     data,
   });
   return r.count === 1;

@@ -40,6 +40,16 @@ export function listByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).mutasi.findMany({ where: { kunjunganId }, orderBy: { diajukanAt: "desc" } });
 }
 
+/** Mutasi Selesai sekumpulan kunjungan, urut waktu pindah — dasar segmen rawat (billing akomodasi & E-Klaim). */
+export function listSelesaiByKunjunganIds(kunjunganIds: string[], tx?: Tx) {
+  if (kunjunganIds.length === 0) return Promise.resolve([]);
+  return db(tx).mutasi.findMany({
+    where: { kunjunganId: { in: kunjunganIds }, status: "Selesai", selesaiAt: { not: null } },
+    select: { kunjunganId: true, selesaiAt: true, dariKelas: true, keKelas: true },
+    orderBy: { selesaiAt: "asc" },
+  });
+}
+
 /** Diajukan → Selesai (guard status + versi). Mengembalikan count (0 = sudah berubah). */
 export async function markSelesai(id: string, version: number, oleh: string, when: Date, tx?: Tx): Promise<number> {
   const res = await db(tx).mutasi.updateMany({

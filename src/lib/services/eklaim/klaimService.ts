@@ -51,6 +51,7 @@ import {
   susunEpisode,
   tautanRawat,
   type Episode,
+  type KonteksEpisode,
 } from "./episodeService";
 import { bangunDataKlaim } from "./isianKlaim";
 import { hitungKesiapan, tenggatDari } from "./kesiapan";
@@ -58,7 +59,8 @@ import { auditDto, groupingDto, indeksTahap, kirimDto, kodingDto, listItemDto, r
 import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, type KonteksPanggil } from "./koneksiService";
 import { denganKunciSep } from "./kunciSep";
 import { rentangBulanRs } from "./periodeService";
-import { hitungTarifRs } from "./tarifRs";
+import { hitungTarifRs, type AnggotaTarif } from "./tarifRs";
+import { hariRawatKunjungan } from "@/lib/services/segmenRawat";
 
 const BATAS_KANDIDAT = 200;
 const BATAS_KLAIM = 300;
@@ -87,7 +89,15 @@ export async function wajibNikKoder(actor: Actor): Promise<string> {
   return nik;
 }
 
-export const anggotaTarif = (ep: Episode) => ep.anggota.map((a) => ({ id: a.k.id, kelasKamar: a.k.kelas }));
+/** Anggota episode untuk `tarif_rs`: kelas ruangan per hari rawat (segmen rawat yang sama dengan tagihan akomodasi). */
+export const anggotaTarif = (ep: Episode, ctx: KonteksEpisode): AnggotaTarif[] =>
+  ep.anggota.map(({ k }) => ({
+    id: k.id,
+    kelasKini: k.kelas,
+    kelasHari: new Map(
+      k.unit === "RawatInap" ? hariRawatKunjungan(k, ctx.mutasi.get(k.id) ?? []).map((h) => [h.tanggal, h.kelas] as const) : [],
+    ),
+  }));
 
 export async function tdEpisode(ep: Episode) {
   const td = await sumberDal.tdTerakhir(idsAnggota(ep));
@@ -169,7 +179,7 @@ export async function detailDto(k: KlaimRow, actor: Actor): Promise<KlaimDetailD
     tdEpisode(ep),
     resolveActorNama(actor),
   ]);
-  const tarif = await hitungTarifRs(anggotaTarif(ep));
+  const tarif = await hitungTarifRs(anggotaTarif(ep, ctx), ctx);
   const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: NIK_TAMPIL, koderNama: k.koderNama ?? actorNama, kodeTarif: koneksi.kodeTarif, td });
 
   // Deteksi basi (EKL-FR-B8): isian sumber kini ≠ isian yang terakhir dikirim.
@@ -247,7 +257,7 @@ export async function getKlaim(id: string, actor: Actor): Promise<KlaimDetailDTO
 export async function gerbangKini(k: KlaimRow): Promise<{ kesiapan: KesiapanDTO; hash: string }> {
   const ep = await episodeKlaim(k);
   const [ctx, koneksi, td, koding] = await Promise.all([muatKonteks([ep]), resolveKoneksi(), tdEpisode(ep), klaimDal.listKoding(k.id)]);
-  const tarif = await hitungTarifRs(anggotaTarif(ep));
+  const tarif = await hitungTarifRs(anggotaTarif(ep, ctx), ctx);
   const data = bangunDataKlaim(ep, ctx, tarif, { coderNik: NIK_TAMPIL, koderNama: k.koderNama ?? "", kodeTarif: koneksi.kodeTarif, td });
   const tenggat = tenggatDari(pulangDari(ep, ctx), masukDari(ep));
   const sitb = sitbDari(k, kodeTbEpisode(ep, ctx), koding);
@@ -280,7 +290,7 @@ export async function buatKlaim(kunjunganId: string, actor: Actor): Promise<Klai
       resolveActorNama(actor),
       tdEpisode(ep),
     ]);
-    const tarif = await hitungTarifRs(anggotaTarif(ep));
+    const tarif = await hitungTarifRs(anggotaTarif(ep, ctx), ctx);
     const masuk = masukDari(ep);
     const tenggat = tenggatDari(pulangDari(ep, ctx), masuk);
     const kesiapan = hitungKesiapan(

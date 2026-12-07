@@ -25,6 +25,7 @@ import { transaction } from "@/lib/db/prisma";
 import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
 import * as auditDal from "@/lib/dal/eklaim/auditDal";
 import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
+import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
 import type { GalatEklaimDTO, KoneksiDTO } from "@/lib/schemas/eklaim/klaim";
 import type { KonfigurasiEklaimDTO, SimpanKonfigurasiHasilDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 import { resolveActorNama } from "@/lib/services/actorName";
@@ -214,7 +215,7 @@ const MODE_TERSIMPAN: Record<EklaimMode, readonly string[]> = { mock: ["mock"], 
  */
 function versiDari(row: konfigurasiDal.KonfigurasiRow | null): string {
   if (!row) return "kosong";
-  return sha256(JSON.stringify([row.baseUrl, row.kunciEnc, row.kodeTarif, row.bulanWajibRme])).slice(0, 24);
+  return sha256(JSON.stringify([row.baseUrl, row.kunciEnc, row.kodeTarif, row.bulanWajibRme, row.hcuDihitungIcu])).slice(0, 24);
 }
 
 const sumber = (db: string | null | undefined, env: string | null): "konfigurasi" | "env" | "kosong" =>
@@ -238,6 +239,7 @@ export async function getKonfigurasi(): Promise<KonfigurasiEklaimDTO> {
     kodeTarifSumber: sumber(row?.kodeTarif, env.kodeTarif),
     bulanWajibRme: k.bulanWajibRme,
     bulanWajibRmeSumber: row?.bulanWajibRme ? "konfigurasi" : "env",
+    hcuDihitungIcu: row?.hcuDihitungIcu ?? false,
     timeoutMs: k.timeoutMs,
     diubahOleh: row?.diubahOleh ?? null,
     updatedAt: row?.updatedAt?.toISOString() ?? null,
@@ -254,8 +256,10 @@ const RS_LOKAL = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[
  * Simpan konfigurasi (C-A22). Field absen = tidak diubah; kunci tulis-saja. Dalam satu transaksi:
  * • `versi` beda dengan isian sekarang → 409 (admin lain sudah mengubah) — dicek lalu ditulis compare-and-set;
  * • kode tarif EFEKTIF berganti → klaim yang datanya sudah dikirim (belum terkirim ke BPJS) ditandai basi: data di
- *   E-Klaim masih memakai kode lama, jadi grouping/final/kirim tertahan sampai data dikirim ulang (EKL-FR-B8).
- * Status uji koneksi lama dikosongkan — konfigurasi baru belum teruji.
+ *   E-Klaim masih memakai kode lama, jadi grouping/final/kirim tertahan sampai data dikirim ulang (EKL-FR-B8);
+ * • kebijakan "HCU dihitung ICU" berganti → hanya klaim yang pernah dirawat di HCU yang ditandai basi (`icu_los` &
+ *   `tarif_rs` akomodasinya berubah).
+ * Status uji koneksi lama dikosongkan bila alamat atau kunci diganti — koneksi baru belum teruji.
  */
 export async function simpanKonfigurasi(input: SimpanKonfigurasiInput, actor: Actor): Promise<SimpanKonfigurasiHasilDTO> {
   const env = getEklaimEnv();
@@ -277,21 +281,25 @@ export async function simpanKonfigurasi(input: SimpanKonfigurasiInput, actor: Ac
         ...(input.kunci ? { kunciEnc: encryptPii(input.kunci.toLowerCase()), kunciDiubahAt: new Date() } : {}),
         ...(input.kodeTarif !== undefined ? { kodeTarif: input.kodeTarif } : {}),
         ...(input.bulanWajibRme !== undefined ? { bulanWajibRme: input.bulanWajibRme } : {}),
-        statusKoneksi: null,
-        diperiksaAt: null,
-        galatKoneksi: null,
-        versiEklaim: null,
+        ...(input.hcuDihitungIcu !== undefined ? { hcuDihitungIcu: input.hcuDihitungIcu } : {}),
+        ...(input.baseUrl !== undefined || input.kunci ? { statusKoneksi: null, diperiksaAt: null, galatKoneksi: null, versiEklaim: null } : {}),
         diubahOleh: nama,
       },
       tx,
     );
     if (!ok) throw bentrok();
 
+    const modes = MODE_TERSIMPAN[env.mode];
     const kodeLama = row?.kodeTarif ?? env.kodeTarif;
     const kodeBaru = (input.kodeTarif !== undefined ? input.kodeTarif : row?.kodeTarif) ?? env.kodeTarif;
-    if (kodeBaru === kodeLama) return 0;
-    const alasan = `Kode tarif RS diganti (${kodeLama ?? "kosong"} → ${kodeBaru ?? "kosong"}) sesudah data klaim dikirim — kirim ulang data klaim`;
-    return klaimDal.tandaiBasiDataTerkirim(MODE_TERSIMPAN[env.mode], alasan, tx);
+    if (kodeBaru !== kodeLama) {
+      const alasan = `Kode tarif RS diganti (${kodeLama ?? "kosong"} → ${kodeBaru ?? "kosong"}) sesudah data klaim dikirim — kirim ulang data klaim`;
+      return klaimDal.tandaiBasiDataTerkirim(modes, alasan, tx);
+    }
+    const hcuLama = row?.hcuDihitungIcu ?? false;
+    if (input.hcuDihitungIcu === undefined || input.hcuDihitungIcu === hcuLama) return 0;
+    const alasan = `Kebijakan HCU diganti (${input.hcuDihitungIcu ? "kini dihitung hari ICU" : "kini tidak dihitung hari ICU"}) sesudah data klaim dikirim — kirim ulang data klaim`;
+    return klaimDal.tandaiBasiDataTerkirim(modes, alasan, tx, await sumberDal.listKunjunganPernahHcu(tx));
   });
 
   resetSirkuit();

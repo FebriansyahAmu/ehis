@@ -4,7 +4,7 @@
 import { infoKodeTarif, saranKodeTarif } from "@/lib/eklaim/kodeTarif";
 import type { KonfigurasiEklaimDTO, SimpanKonfigurasiInput } from "@/lib/schemas/eklaim/klaimInput";
 
-export type IsianKonfigurasi = "url" | "kunci" | "kodeTarif" | "bulan";
+export type IsianKonfigurasi = "url" | "kunci" | "kodeTarif" | "bulan" | "hcu";
 
 export interface DrafKonfigurasi {
   url: string;
@@ -13,7 +13,12 @@ export interface DrafKonfigurasi {
   kodeTarif: string | null;
   /** Teks ketik "BB/TTTT". */
   bulan: string;
+  /** Kebijakan klaim: hari HCU ikut dihitung hari ICU. */
+  hcu: boolean;
 }
+
+/** Label kebijakan HCU (panel Perubahan & dialog konfirmasi). */
+export const labelHcu = (v: boolean) => (v ? "dihitung hari ICU" : "terpisah dari ICU");
 
 const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
@@ -89,7 +94,7 @@ export function cekKecocokan(kode: string | null, profil: { kelas: string; kepem
 }
 
 export function drafDari(d: KonfigurasiEklaimDTO): DrafKonfigurasi {
-  return { url: d.baseUrl ?? "", kunci: "", kodeTarif: d.kodeTarif, bulan: bulanKeTeks(d.bulanWajibRme) };
+  return { url: d.baseUrl ?? "", kunci: "", kodeTarif: d.kodeTarif, bulan: bulanKeTeks(d.bulanWajibRme), hcu: d.hcuDihitungIcu };
 }
 
 const RS_LOKAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
@@ -151,6 +156,7 @@ export function isianBerubah(d: KonfigurasiEklaimDTO, f: DrafKonfigurasi): Set<I
   if (f.kunci !== "") s.add("kunci");
   if (f.kodeTarif !== d.kodeTarif) s.add("kodeTarif");
   if (f.bulan.trim() !== bulanKeTeks(d.bulanWajibRme)) s.add("bulan");
+  if (f.hcu !== d.hcuDihitungIcu) s.add("hcu");
   return s;
 }
 
@@ -163,5 +169,6 @@ export function bangunPerubahan(d: KonfigurasiEklaimDTO, f: DrafKonfigurasi): Si
   if (ubah.has("kodeTarif")) out.kodeTarif = f.kodeTarif;
   const bulan = teksKeBulan(f.bulan);
   if (ubah.has("bulan") && bulan && bulan !== d.bulanWajibRme) out.bulanWajibRme = bulan;
+  if (ubah.has("hcu")) out.hcuDihitungIcu = f.hcu;
   return out;
 }

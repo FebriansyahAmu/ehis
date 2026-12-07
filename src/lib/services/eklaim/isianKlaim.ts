@@ -3,7 +3,8 @@ import "server-only";
 /**
  * Pembangun payload E-Klaim dari DB (EKL-R5) — `new_claim` (C-D01) dan `set_claim_data` (C-D02) —
  * SEKALIGUS tampilan isian (`KelompokIsianDTO`) dari sumber yang sama, agar yang dilihat koder = yang
- * dikirim. Aturan turunan: C-D04 cara masuk, C-D05 cara pulang, C-D06 kelas & naik kelas.
+ * dikirim. Aturan turunan: C-D04 cara masuk, C-D05 cara pulang, C-D06 kelas & naik kelas. Hari ICU dan hari naik
+ * kelas = segmen rawat episode (riwayat mutasi, sensus 24.00) — aturan yang sama dengan tagihan akomodasi.
  *
  * Hash (deteksi basi, EKL-FR-B8) dihitung dari payload TANPA `coder_nik` — koder berbeda tidak membuat
  * data basi. Snapshot (C-S05) tanpa identitas (nomor kartu, NIK koder).
@@ -24,6 +25,7 @@ import {
   type Episode,
   type KonteksEpisode,
 } from "./episodeService";
+import { alokasiHari, segmenEpisode } from "@/lib/services/segmenRawat";
 import { lamaRawat, tanggalLahirWs, waktuWs } from "./kesiapan";
 import type { HasilTarifRs } from "./tarifRs";
 
@@ -75,7 +77,22 @@ const DISCHARGE: Record<string, [NonNullable<SetClaimDataData["discharge_status"
 const KELAS_NAIK: Record<string, NonNullable<SetClaimDataData["upgrade_class_class"]>> = { "1": "vvip", "2": "vip", "3": "kelas_1", "4": "kelas_2" };
 const PEMBAYAR: Record<string, NonNullable<SetClaimDataData["upgrade_class_payor"]>> = { "1": "peserta", "2": "pemberi_kerja", "3": "asuransi_tambahan" };
 const LABEL_PEMBAYAR: Record<string, string> = { peserta: "peserta", pemberi_kerja: "pemberi kerja", asuransi_tambahan: "asuransi tambahan" };
-const INTENSIF = new Set(["ICU", "HCU"]);
+/** Urutan kelas bangsal (kecil = lebih tinggi) — hari di kelas di atas hak = hari naik kelas. */
+const PERINGKAT: Record<string, number> = { VIP: 0, Kelas_1: 1, Kelas_2: 2, Kelas_3: 3 };
+
+/** Hari ICU & hari naik kelas episode dari segmen rawat. */
+function hariKhusus(ep: Episode, ctx: KonteksEpisode, pulang: Date | null, hak: string) {
+  const hari = alokasiHari(segmenEpisode(ep.anggota.map((a) => a.k), ctx.mutasi, pulang));
+  const hitungIcu = (k: string | null) => k === "ICU" || (ctx.hcuIcu && k === "HCU");
+  const icu = hari.filter((h) => hitungIcu(h.kelas));
+  const peringkat = (k: string | null) => (k ? PERINGKAT[k] : undefined);
+  return {
+    icu: icu.length,
+    icuMinimum: icu.some((h) => h.minimum),
+    hcu: hari.filter((h) => h.kelas === "HCU").length,
+    naik: hari.filter((h) => (peringkat(h.kelas) ?? 99) < Number(hak)).length,
+  };
+}
 
 export function bangunDataKlaim(
   ep: Episode,
@@ -99,7 +116,18 @@ export function bangunDataKlaim(
 
   const naikKelas = ri && ep.sep.naikKelas ? KELAS_NAIK[ep.sep.klsRawatNaik ?? ""] : undefined;
   const pembayar = naikKelas ? PEMBAYAR[ep.sep.pembiayaan ?? ""] : undefined;
-  const icu = ri && INTENSIF.has(ep.utama.kelas ?? "");
+  const hk = ri ? hariKhusus(ep, ctx, pulang, kelas) : { icu: 0, icuMinimum: false, hcu: 0, naik: 0 };
+  const icu = hk.icu > 0;
+  // Kelas kamar di atas hak tidak tercatat (data kelas kamar kosong) → cadangan lama: seluruh lama rawat.
+  const hariNaik = hk.naik > 0 ? hk.naik : los;
+  const catatanIcu = [
+    hk.icuMinimum ? "ICU kurang dari semalam dihitung 1 hari (diambil dari hari ruangan lain, total tetap = lama rawat)." : null,
+    hk.hcu > 0
+      ? ctx.hcuIcu
+        ? `Termasuk ${hk.hcu} hari HCU — HCU dihitung ICU (Konfigurasi E-Klaim).`
+        : `${hk.hcu} hari di HCU tidak dihitung ICU (Konfigurasi E-Klaim).`
+      : null,
+  ].filter((x): x is string => x !== null);
 
   const setClaimData: SetClaimDataData = {
     nomor_sep: noSep,
@@ -109,9 +137,11 @@ export function bangunDataKlaim(
     cara_masuk: cm?.kode ?? "other",
     jenis_rawat: ri ? "1" : "2",
     kelas_rawat: kelas,
-    ...(ri ? { icu_indikator: icu ? "1" : "0", icu_los: String(icu ? los : 0) } : {}),
+    ...(ri ? { icu_indikator: icu ? "1" : "0", icu_los: String(hk.icu) } : {}),
     upgrade_class_ind: naikKelas ? "1" : "0",
-    ...(naikKelas ? { upgrade_class_class: naikKelas, upgrade_class_los: String(los), ...(pembayar ? { upgrade_class_payor: pembayar } : {}) } : {}),
+    ...(naikKelas
+      ? { upgrade_class_class: naikKelas, upgrade_class_los: String(hariNaik), ...(pembayar ? { upgrade_class_payor: pembayar } : {}) }
+      : {}),
     ...(opts.td ? { sistole: opts.td.sistole, diastole: opts.td.diastole } : {}),
     ...(dc ? { discharge_status: dc[0] } : {}),
     tarif_rs: tarif.ws,
@@ -178,10 +208,16 @@ export function bangunDataKlaim(
       ? isian(
           "upgrade_class_ind",
           "Naik kelas",
-          `${naikKelas.replace("_", " ")} · ${los} hari${pembayar ? ` · dibayar ${LABEL_PEMBAYAR[pembayar]}` : ""}`,
+          `${naikKelas.replace("_", " ")} · ${hariNaik} hari${pembayar ? ` · dibayar ${LABEL_PEMBAYAR[pembayar]}` : ""}`,
           "turunan",
-          "SEP naik kelas",
-          { kode: "1", gap: "EG-09", catatan: "Hari di kelas naik diasumsikan = lama rawat sampai alokasi bed per kelas diturunkan." },
+          "SEP naik kelas · hari dari riwayat ruangan",
+          hk.naik > 0
+            ? { kode: "1" }
+            : {
+                kode: "1",
+                gap: "EG-09",
+                catatan: "Riwayat ruangan tidak mencatat kamar di atas hak kelas — dihitung seluruh lama rawat. Periksa kelas kamar kunjungan.",
+              },
         )
       : isian(
           "upgrade_class_ind",
@@ -192,9 +228,9 @@ export function bangunDataKlaim(
           { kode: "0", ...(ri && ep.sep.naikKelas ? { gap: "EG-09" } : {}) },
         ),
     ri
-      ? isian("icu_los", "Hari rawat ICU", icu ? `${los} dari ${los} hari rawat` : "Tidak ada", "turunan", "Kelas kamar kunjungan rawat inap", {
-          kode: String(icu ? los : 0),
-          ...(icu ? { gap: "EG-10", catatan: "Seluruh lama rawat dihitung ICU sampai hari per ruangan diturunkan dari alokasi bed." } : {}),
+      ? isian("icu_los", "Hari rawat ICU", icu ? `${hk.icu} dari ${los} hari rawat` : "Tidak ada", "turunan", "Riwayat ruangan · sensus 24.00", {
+          kode: String(hk.icu),
+          ...(catatanIcu.length ? { catatan: catatanIcu.join(" ") } : {}),
         })
       : isian("icu_los", "Hari rawat ICU", "—", "tidak_berlaku", "Rawat jalan"),
     icu
