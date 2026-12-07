@@ -172,15 +172,21 @@ export async function adopsiDariEklaim(k: KlaimRow, pc: KonteksPanggil, actor: A
       await klaimDal.gantiKoding(k.id, "inacbg", "dx", cermin.dx, tx);
       await klaimDal.gantiKoding(k.id, "inacbg", "px", cermin.px, tx);
     }
+    // Hasil dicatat ulang bila kode berbeda, atau kode sama dengan tarif lain yang TERBACA — tarif yang dulu tak
+    // terbaca (Rp 0) diperbaiki lewat Tarik, tetapi tarif tercatat tidak ditimpa 0 bila `get_claim_data` tak memuatnya.
+    const beda = (run: { kodeHasil: string; tarif: number }, akhir: ReturnType<typeof terakhir>) =>
+      !akhir || akhir.kodeHasil !== run.kodeHasil || (run.tarif > 0 && akhir.tarif !== run.tarif);
     const idrg = d.grouper?.response_idrg;
-    if (idrg?.drg_code && idrg.drg_code !== terakhir("idrg")?.kodeHasil) {
+    const runIdrg = idrg?.drg_code ? runIdrgDari({ ...idrg, drg_code: idrg.drg_code }) : null;
+    if (runIdrg && beda(runIdrg, terakhir("idrg"))) {
       berubah = true;
-      await klaimDal.insertGrouping({ ...ditarik, ...runIdrgDari({ ...idrg, drg_code: idrg.drg_code }) }, tx);
+      await klaimDal.insertGrouping({ ...ditarik, ...runIdrg }, tx);
     }
     const cbg = d.grouper?.response_inacbg;
-    if (cbg?.cbg.code && cbg.cbg.code !== terakhir("inacbg")?.kodeHasil) {
+    const runCbg = cbg?.cbg.code ? runInacbgDari({ ...cbg, cbg: { ...cbg.cbg, code: cbg.cbg.code } }) : null;
+    if (runCbg && beda(runCbg, terakhir("inacbg"))) {
       berubah = true;
-      await klaimDal.insertGrouping({ ...ditarik, ...runInacbgDari({ ...cbg, cbg: { ...cbg.cbg, code: cbg.cbg.code } }) }, tx);
+      await klaimDal.insertGrouping({ ...ditarik, ...runCbg }, tx);
     }
     if (tahapBaru !== tahapDari(k.tahap)) berubah = true;
     const terkirim = tahapBaru === "Terkirim";
