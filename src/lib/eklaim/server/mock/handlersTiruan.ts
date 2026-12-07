@@ -343,14 +343,22 @@ function kirim(k: KlaimTiruan) {
   k.dikirimAt ??= Date.now();
 }
 
+/**
+ * Simulasi pusat data tidak terjangkau untuk mencoba antrean kirim (EG-33) di mode mock:
+ * `EKLAIM_TIRUAN_PUSAT_DATA=putus` → setiap kirim dijawab E2029 (klaim tidak terkirim).
+ */
+const pusatDataPutus = () => process.env.EKLAIM_TIRUAN_PUSAT_DATA === "putus";
+
 function sendIndividual(d: Data): Jawaban {
   const k = klaimAtauKerangka(teks(d.nomor_sep));
   if (k.klaimStatus !== "final") return galat("E2011", "Klaim belum final");
+  if (pusatDataPutus()) return galat("E2029", "Gagal tersambung ke pusat data (simulasi tiruan)");
   kirim(k);
   return ok({ response: { data: [itemKirim(k)] } });
 }
 
 function sendKolektif(d: Data): Jawaban {
+  if (pusatDataPutus()) return galat("E2029", "Gagal tersambung ke pusat data (simulasi tiruan)");
   const mulai = teks(d.start_dt);
   const akhir = teks(d.stop_dt);
   const jenis = teks(d.jenis_rawat);

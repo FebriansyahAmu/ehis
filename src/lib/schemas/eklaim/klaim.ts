@@ -204,6 +204,8 @@ export interface KlaimListItemDTO {
   tenggat: TenggatDTO;
   /** Nama tampilan koder terakhir (bukan NIK). */
   koder: string | null;
+  /** Status pengiriman (EG-33) — antre/ditahan tetap di kelompok Siap kirim dengan penanda. */
+  kirim: KirimDTO;
   updatedAt: string;
   version: number;
 }
@@ -483,11 +485,57 @@ export interface AuditKlaimDTO {
   mode: ModeKonektor;
 }
 
+/**
+ * Status pengiriman klaim: antre = ada di antrean kirim, dicoba (lagi) otomatis · ditahan = antrean berhenti
+ * (batas percobaan / konfigurasi), perlu tindakan · gagal = ditolak E-Klaim, kembali ke koder.
+ */
 export interface KirimDTO {
-  status: "belum" | "antre" | "terkirim" | "gagal";
+  status: "belum" | "antre" | "ditahan" | "terkirim" | "gagal";
   kemkesAt: string | null;
   bpjsAt: string | null;
   keterangan: string | null;
+}
+
+// ── Antrean kirim (EG-33, C-A13/C-A14/C-A25) ────────────────
+
+export type StatusAntreanKirim = "menunggu" | "diproses" | "berhasil" | "ditahan" | "gagal" | "dibatalkan";
+
+export interface AntreanKirimItemDTO {
+  id: string;
+  klaimId: string;
+  noSep: string;
+  /** null bila klaim sudah dihapus. */
+  pasien: { nama: string; noRm: string } | null;
+  jenisRawat: JenisRawat;
+  /** "YYYY-MM" bulan layanan klaim (null bila belum ada acuan). */
+  bulan: string | null;
+  asal: "individual" | "kolektif";
+  status: StatusAntreanKirim;
+  percobaan: number;
+  maksPercobaan: number;
+  /** Jadwal percobaan berikutnya (status menunggu). */
+  jadwalAt: string | null;
+  selesaiAt: string | null;
+  galat: GalatEklaimDTO | null;
+  keterangan: string | null;
+  dimintaOleh: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AntreanKirimDTO {
+  /** Aktif & ditahan seluruhnya; berhasil/gagal/dibatalkan sejak 24 jam terakhir. */
+  jumlah: Record<StatusAntreanKirim, number>;
+  items: AntreanKirimItemDTO[];
+  /** Runner latar aktif (EKLAIM_ANTREAN_INTERVAL_MS > 0) — bila mati, antrean hanya jalan lewat "Proses sekarang". */
+  runnerAktif: boolean;
+  /** Konektor ditahan sirkuit (gagal transport beruntun) — antrean menunggu sampai pulih. */
+  sirkuitTerbuka: boolean;
+}
+
+export interface KirimKolektifHasilDTO {
+  dimasukkan: number;
+  dilewati: { klaimId: string; noSep: string | null; alasan: string }[];
 }
 
 export interface KlaimDetailDTO extends KlaimListItemDTO {

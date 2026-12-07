@@ -43,7 +43,8 @@ model Klaim {
   finalAt       DateTime? @map("final_at") @db.Timestamptz(3)
   finalBy       String?   @map("final_by")
 
-  // Pengiriman (send_claim_individual / send_claim): belum | antre | terkirim | gagal.
+  // Pengiriman (send_claim_individual): belum | antre | ditahan | terkirim | gagal. Turunan status entri
+  // antrean kirim terakhir (KirimAntrean) — antre = menunggu dicoba (lagi) otomatis, ditahan = perlu tindakan.
   kirimStatus      String    @default("belum") @map("kirim_status")
   kirimKeterangan  String?   @map("kirim_keterangan")
   terkirimKemkesAt DateTime? @map("terkirim_kemkes_at") @db.Timestamptz(3)
@@ -88,6 +89,7 @@ model Klaim {
   groupingRuns  GroupingRun[]
   snapshots     DataSnapshot[]
   statusRiwayat StatusBpjsRiwayat[]
+  antreanKirim  KirimAntrean[]
 
   @@index([noSep])
   @@index([tahap, updatedAt])
@@ -210,6 +212,43 @@ model StatusBpjsRiwayat {
 
   @@index([klaimId, tanggal])
   @@map("status_bpjs")
+  @@schema("eklaim")
+}
+
+// EG-33 — antrean kirim klaim (send_claim_individual) di luar permintaan pengguna. Satu entri AKTIF
+// (menunggu | diproses) per klaim — indeks unik parsial di SQL migrasi. Kirim individual mencoba langsung;
+// gagal transport/E2029 → menunggu dengan jeda bertambah, diproses runner (instrumentation.ts) atau
+// "Proses sekarang". Kirim banyak (C-A14) langsung masuk antrean. Status:
+//   menunggu → diproses → berhasil | menunggu (diulang) | ditahan (batas percobaan / konfigurasi / kontrak)
+//                       | gagal (galat bisnis, kembali ke koder) · menunggu/ditahan → dibatalkan.
+model KirimAntrean {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  asal      String // individual | kolektif
+  status    String @default("menunggu")
+  percobaan Int    @default(0)
+  // Jawaban terakhir hilang (timeout) / baru sebagian terkirim → baca get_claim_data dulu sebelum kirim lagi
+  // agar tidak terjadi kirim ganda.
+  perluCek  Boolean   @default(false) @map("perlu_cek")
+  jadwalAt  DateTime  @default(now()) @map("jadwal_at") @db.Timestamptz(3)
+  mulaiAt   DateTime? @map("mulai_at") @db.Timestamptz(3)
+  selesaiAt DateTime? @map("selesai_at") @db.Timestamptz(3)
+  // GalatEklaimDTO terakhir — tanpa PII.
+  galat      Json?
+  keterangan String?
+
+  dimintaOleh       String  @map("diminta_oleh")
+  dimintaOlehUserId String? @map("diminta_oleh_user_id") @db.Uuid
+  dibatalkanOleh    String? @map("dibatalkan_oleh")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, jadwalAt])
+  @@index([klaimId, createdAt])
+  @@map("kirim_antrean")
   @@schema("eklaim")
 }
 

@@ -1,7 +1,8 @@
 // Klien API modul E-Klaim (browser). Signatur = endpoint BFF /api/v1/eklaim/* (EKLAIM-WS-CONTRACTS §5):
 //   C-A01 listKandidat · C-A02 listKlaim · C-A24 getPeriode · C-A03 buatKlaim · C-A04 getKlaim · C-A05 kirimUlangData ·
 //   C-A06 simpanKodingIdrg · C-A07 groupingKlaim · C-A08 finalIdrg/reeditIdrg · C-A09 importInacbg ·
-//   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim ·
+//   C-A10 simpanKodingInacbg · C-A11 finalInacbg/reeditInacbg · C-A12 finalKlaim/reeditKlaim · C-A13 kirimKlaim · C-A14 kirimKolektif ·
+//   C-A25 getAntrean/prosesAntrean/ulangAntrean/batalAntrean ·
 //   C-A20 validasiSitb/batalSitb · C-A17 unduhPdfKlaim ·
 //   C-A15 segarkanStatusBpjs (WS) / catatStatusBpjs (manual) · C-A16 tarikDariEklaim · C-A18 hapusKlaim ·
 //   C-A19 cariReferensiKode · C-A21 getKoneksi/ujiKoneksi · C-A22 getKonfigurasi/simpanKonfigurasi.
@@ -16,11 +17,13 @@
 
 import { api, ApiError, type BerkasUnduhan } from "@/lib/api/client";
 import type {
+  AntreanKirimDTO,
   CatatStatusBpjsInput,
   GroupingInput,
   HapusKlaimInput,
   KandidatDTO,
   KandidatQuery,
+  KirimKolektifHasilDTO,
   KlaimDetailDTO,
   KlaimListItemDTO,
   KlaimListQuery,
@@ -163,10 +166,69 @@ export async function tarikDariEklaim(id: string): Promise<{ klaim: KlaimDetailD
   return data;
 }
 
-/** C-A13 — kirim individual ke pusat data Kemenkes & BPJS (send_claim_individual). */
+/**
+ * C-A13 — kirim individual ke pusat data Kemenkes & BPJS (send_claim_individual) lewat antrean kirim.
+ * Server tidak terjangkau / E2029 → TIDAK melempar: `kirim.status = "antre"`, diulang otomatis (EG-33).
+ */
 export async function kirimKlaim(id: string, expectedVersion: number): Promise<KlaimDetailDTO> {
   if (contoh) return layani(() => kirimKlaimContoh(id, expectedVersion), undefined, 650);
   const { data } = await api.post<KlaimDetailDTO>(`${klaimPath(id)}/kirim`, { expectedVersion });
+  return data;
+}
+
+// ── Antrean kirim (EG-33: C-A14, C-A25) ─────────────────────
+
+const ANTREAN_KOSONG: AntreanKirimDTO = {
+  jumlah: { menunggu: 0, diproses: 0, berhasil: 0, ditahan: 0, gagal: 0, dibatalkan: 0 },
+  items: [],
+  runnerAktif: true,
+  sirkuitTerbuka: false,
+};
+
+/** C-A14 — kirim banyak klaim final: dimasukkan ke antrean, diproses server sesudah jawaban. */
+export async function kirimKolektif(klaim: { id: string; version: number }[]): Promise<KirimKolektifHasilDTO> {
+  if (contoh) {
+    // Simulasi: tanpa antrean — dikirim langsung satu per satu.
+    const hasil: KirimKolektifHasilDTO = { dimasukkan: 0, dilewati: [] };
+    for (const k of klaim) {
+      try {
+        await layani(() => kirimKlaimContoh(k.id, k.version), undefined, 200);
+        hasil.dimasukkan++;
+      } catch (e) {
+        hasil.dilewati.push({ klaimId: k.id, noSep: null, alasan: e instanceof Error ? e.message : "Gagal dikirim" });
+      }
+    }
+    return hasil;
+  }
+  const { data } = await api.post<KirimKolektifHasilDTO>("/eklaim/kirim-kolektif", { klaimIds: klaim.map((k) => k.id) });
+  return data;
+}
+
+/** C-A25 — konsol antrean kirim. Sumber contoh tidak punya antrean (kirim langsung). */
+export async function getAntrean(signal?: AbortSignal): Promise<AntreanKirimDTO> {
+  if (contoh) return layani(() => ANTREAN_KOSONG, signal, 120);
+  const { data } = await api.get<AntreanKirimDTO>("/eklaim/antrean", { signal });
+  return data;
+}
+
+/** C-A25 — proses entri jatuh tempo sekarang. */
+export async function prosesAntrean(): Promise<AntreanKirimDTO> {
+  if (contoh) return ANTREAN_KOSONG;
+  const { data } = await api.post<{ antrean: AntreanKirimDTO }>("/eklaim/antrean/proses");
+  return data.antrean;
+}
+
+/** C-A25 — kirim ulang entri ditahan/gagal sekarang. */
+export async function ulangAntrean(id: string): Promise<AntreanKirimDTO> {
+  if (contoh) return ANTREAN_KOSONG;
+  const { data } = await api.post<AntreanKirimDTO>(`/eklaim/antrean/${encodeURIComponent(id)}/ulang`);
+  return data;
+}
+
+/** C-A25 — hentikan entri menunggu/ditahan. */
+export async function batalAntrean(id: string): Promise<AntreanKirimDTO> {
+  if (contoh) return ANTREAN_KOSONG;
+  const { data } = await api.post<AntreanKirimDTO>(`/eklaim/antrean/${encodeURIComponent(id)}/batal`);
   return data;
 }
 

@@ -9,7 +9,7 @@
 //   SERVER lewat kartu Periode di atas; keadaan kosong & pencarian kosong menawarkan "semua bulan".
 // • Urutan: diperbarui (bawaan, terbaru dulu) · tanggal pulang · selisih tarif. Satu role="status"
 //   mengumumkan jumlah hasil + urutan (bukan per baris).
-// • "Kirim N siap kirim" (EKL-FR-E3/E4) membuka dialog kirim untuk semua klaim Final yang terlihat.
+// • "Kirim N siap kirim" (EKL-FR-E3/E4) membuka dialog kirim untuk klaim Final yang terlihat dan belum di antrean.
 // Komponen shadcn: Card · Button (SegmenFilter) · Input (KolomSaring) · Skeleton · Empty.
 
 import { useId, useState } from "react";
@@ -115,7 +115,8 @@ export default function PanelKlaim({
   const tampilBpjs = kelompok === "terkirim";
   const tersaring = tampilBpjs && bpjs !== "semua" ? dalamKelompok.filter((k) => k.statusBpjs === bpjs) : dalamKelompok;
   const terurut = urutkan(tersaring, urut);
-  const siapKirim = dicari.filter((k) => k.tahap === "Final");
+  // Yang sudah di antrean kirim tidak ditawarkan lagi (diproses otomatis).
+  const siapKirim = dicari.filter((k) => k.tahap === "Final" && k.kirim.status !== "antre");
 
   const gantiKelompok = (v: SaringKelompok) => {
     onKelompok(v);

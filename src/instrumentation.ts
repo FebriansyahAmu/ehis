@@ -1,6 +1,8 @@
 // Next.js instrumentation — dijalankan sekali saat server start.
 // Runner outbox SatuSehat (FH3): AKTIF hanya bila SATUSEHAT_OUTBOX_INTERVAL_MS > 0 (default mati —
 // job tetap tercatat di fhir.sync_log dan bisa dikirim manual via POST /api/v1/fhir/outbox/run).
+// Runner antrean kirim E-Klaim (EG-33): AKTIF bawaan tiap 60 dtk (EKLAIM_ANTREAN_INTERVAL_MS; 0 = mati,
+// antrean hanya lewat POST /api/v1/eklaim/antrean/proses). Tanpa runner klaim gagal kirim diam di antrean.
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -12,6 +14,8 @@ export async function register() {
     );
   }
 
+  await mulaiRunnerEklaim();
+
   const interval = Number(process.env.SATUSEHAT_OUTBOX_INTERVAL_MS ?? 0);
   if (!Number.isFinite(interval) || interval <= 0) return;
 
@@ -22,4 +26,18 @@ export async function register() {
   g.__ehisFhirOutboxTimer = setInterval(() => {
     processDue(10).catch((e) => console.error("[fhir-outbox] tick gagal:", (e as Error).message));
   }, Math.max(5_000, interval));
+}
+
+async function mulaiRunnerEklaim() {
+  const { intervalAntreanMs } = await import("@/lib/services/eklaim/antreanKebijakan");
+  const interval = intervalAntreanMs();
+  if (interval <= 0) return;
+
+  const g = globalThis as unknown as { __ehisEklaimAntreanTimer?: ReturnType<typeof setInterval> };
+  if (g.__ehisEklaimAntreanTimer) return; // HMR dev: jangan dobel
+
+  const { prosesJatuhTempo } = await import("@/lib/services/eklaim/antreanKirimService");
+  g.__ehisEklaimAntreanTimer = setInterval(() => {
+    prosesJatuhTempo(20).catch((e) => console.error("[eklaim-antrean] tick gagal:", (e as Error).message));
+  }, interval);
 }

@@ -1,8 +1,8 @@
 import "server-only";
 
 /**
- * Sinkronisasi klaim dengan E-Klaim: kirim ulang data (C-A05), tarik data (C-A16), kirim individual
- * (C-A13), status verifikasi BPJS manual (C-A15) & dari web service (C-A15 segarkan).
+ * Sinkronisasi klaim dengan E-Klaim: kirim ulang data (C-A05), tarik data (C-A16), status verifikasi BPJS
+ * manual (C-A15) & dari web service (C-A15 segarkan). Kirim klaim (C-A13/C-A14) ada di antreanKirimService.
  *
  * E-Klaim = sumber kebenaran tahap & status kirim (EKL-R11): tarik/segarkan MENGADOPSI keadaan E-Klaim.
  * Panggilan E-Klaim di luar transaksi DB; hasil disimpan sesudahnya (EKL-R4).
@@ -221,56 +221,7 @@ export async function tarikDariEklaim(id: string, actor: Actor): Promise<{ klaim
   return { klaim: await detailDto(await muatKlaim(id), actor), berubah };
 }
 
-// ── C-A13 kirim individual ──────────────────────────────────
-
-export async function kirimKlaim(id: string, expectedVersion: number, actor: Actor): Promise<KlaimDetailDTO> {
-  const k = await muatKlaim(id);
-  cekVersi(k, expectedVersion);
-  if (tahapDari(k.tahap) !== "Final") throw Errors.forbiddenState("Klaim harus final (iDRG, INA-CBG, dan final klaim) sebelum dikirim");
-  if (!k.dataHash) throw Errors.forbiddenState("Data klaim belum pernah terkirim ke E-Klaim — kirim ulang data dulu");
-  if (k.basi) throw Errors.forbiddenState("Data sumber EHIS berubah sesudah final — buka final klaim lalu kirim ulang data");
-
-  await denganKunciSep(k.noSep, async () => {
-    const pc = await konteksPanggil(actor, k);
-    const hasil = await panggilTeraudit(pc, METHOD.sendClaimIndividual, { nomor_sep: k.noSep });
-    if (!hasil.ok) {
-      await klaimDal.updateSistem(k.id, {
-        galat: galatDto(hasil.error, METHOD.sendClaimIndividual),
-        kirimStatus: hasil.error.jenis === "transport" ? "antre" : "gagal",
-        kirimKeterangan: hasil.error.pesan,
-      });
-      throw galatKeAppError(hasil.error, METHOD.sendClaimIndividual);
-    }
-    const item = hasil.respons.response?.data.find((r) => (r.SEP ?? r.nomor_sep) === k.noSep) ?? hasil.respons.response?.data[0];
-    const kemkes = sent(item?.kemkes_dc_status ?? item?.kemkes_dc_Status);
-    const bpjs = sent(item?.bpjs_dc_status ?? item?.bpjs_dc_Status);
-    const sekarang = new Date();
-    await transaction(async (tx) => {
-      const ok = await klaimDal.updateGuarded(
-        k.id,
-        expectedVersion,
-        {
-          tahap: kemkes || bpjs ? "Terkirim" : "Final",
-          kirimStatus: kemkes && bpjs ? "terkirim" : "antre",
-          kirimKeterangan: kemkes && bpjs ? null : "E-Klaim menerima permintaan; sebagian tujuan belum terkirim — tarik data untuk memantau",
-          terkirimKemkesAt: kemkes ? sekarang : null,
-          terkirimBpjsAt: bpjs ? sekarang : null,
-          statusBpjs: bpjs ? "BelumDiverifikasi" : k.statusBpjs,
-          galat: null,
-        },
-        tx,
-      );
-      if (!ok) throw Errors.conflictVersion("Klaim telah diubah pengguna lain — muat ulang");
-      if (bpjs) {
-        await klaimDal.insertStatusRiwayat(
-          { klaimId: k.id, status: "BelumDiverifikasi", keterangan: "Klaim terkirim ke BPJS", sumber: "ws", tanggal: sekarang, olehNama: pc.actorNama, olehUserId: actor.userId },
-          tx,
-        );
-      }
-    });
-  });
-  return detailDto(await muatKlaim(id), actor);
-}
+// C-A13 kirim individual → antreanKirimService.kirimIndividual (EG-33: lewat antrean kirim).
 
 // ── C-A15 status verifikasi BPJS ────────────────────────────
 

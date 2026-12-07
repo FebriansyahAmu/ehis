@@ -83,6 +83,7 @@ export function ringkasKlaim(k: KlaimDetailDTO): KlaimListItemDTO {
     galat: k.galat,
     tenggat: k.tenggat,
     koder: k.koder,
+    kirim: k.kirim,
     updatedAt: k.updatedAt,
     version: k.version,
   };

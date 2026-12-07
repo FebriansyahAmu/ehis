@@ -9,6 +9,7 @@
 //   aria-sort hanya di kolom aktif, label tombol tetap nama kolom (arah dibaca dari aria-sort). Wadah
 //   sempit (kartu, kepala tabel tersembunyi) → grup tombol "Urutkan" pengganti.
 // • Tanda perlu tindakan (data berubah, galat, tak bisa di-grouping, Pending) = badge teks di bawah nama.
+// • Status antrean kirim (EG-33): "Di antrean kirim" / "Antrean kirim ditahan" di bawah kemajuan tahap.
 // • Baris yang baru diubah disorot sebentar dan digulir ke pandangan.
 // Komponen shadcn: Badge · Button · DropdownMenu (MenuAksiKlaim).
 
@@ -228,6 +229,11 @@ export default function TabelKlaim({
                     <span className="flex flex-col gap-1">
                       <TahapBadge tahap={k.tahap} className="w-fit" />
                       <ProgresTahap tahap={k.tahap} masalah={masalah} />
+                      {(k.kirim.status === "antre" || k.kirim.status === "ditahan") && (
+                        <BadgeNada tone={k.kirim.status === "antre" ? "amber" : "rose"} className="w-fit">
+                          {k.kirim.status === "antre" ? "Di antrean kirim" : "Antrean kirim ditahan"}
+                        </BadgeNada>
+                      )}
                       {k.tahap !== "Terkirim" && (
                         <span className="text-[11px] text-muted-foreground">Berikutnya: {TAHAP_INFO[k.tahap].berikutnya}</span>
                       )}
