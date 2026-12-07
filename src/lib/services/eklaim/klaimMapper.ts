@@ -114,7 +114,7 @@ export function auditDto(a: EklaimAuditLog): AuditKlaimDTO {
 export function kirimDto(k: KlaimRow): KirimDTO {
   const s = k.kirimStatus;
   return {
-    status: s === "antre" || s === "terkirim" || s === "gagal" ? s : "belum",
+    status: s === "antre" || s === "ditahan" || s === "terkirim" || s === "gagal" ? s : "belum",
     kemkesAt: k.terkirimKemkesAt?.toISOString() ?? null,
     bpjsAt: k.terkirimBpjsAt?.toISOString() ?? null,
     keterangan: k.kirimKeterangan,
@@ -146,6 +146,7 @@ export function listItemDto(k: KlaimRow, ep: Episode, ctx: KonteksEpisode, runs:
     // klaim lama tanpa acuan → dihitung dari sumber.
     tenggat: k.periodeAt ? tenggatDari(k.periodeAt, k.periodeAt) : tenggatDari(pulang, masuk),
     koder: k.koderNama,
+    kirim: kirimDto(k),
     updatedAt: k.updatedAt.toISOString(),
     version: k.version,
   };

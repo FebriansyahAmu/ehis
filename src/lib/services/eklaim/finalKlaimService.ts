@@ -13,7 +13,8 @@ import "server-only";
  * • Hasil iDRG & INA-CBG terakhir harus bisa di-grouping: E-Klaim dev menerima final INA-CBG untuk hasil `X…`
  *   (teruji 2026-12-05), dan tahap bisa datang dari Tarik — jadi EHIS memeriksanya sendiri.
  * • `coder_nik` = NIK pegawai akun login (verifikator). E2006 = NIK belum terdaftar di E-Klaim.
- * • Buka final hanya dari Final; status kirim dikembalikan ke "belum" (antrean kirim lama tidak berlaku).
+ * • Buka final hanya dari Final; status kirim dikembalikan ke "belum" dan entri antrean kirim yang menunggu
+ *   dibatalkan (EG-33) — ditolak bila entri sedang dikirim.
  *   Sesudah terkirim E-Klaim menolak (E2039) — revisi klaim mengikuti prosedur BPJS (C-SM).
  * • Galat kelas tahap → tarik `get_claim_data` dulu (`gagal`, EKL-R11). Sesudah E-Klaim menerima, hasil
  *   dicatat tanpa penjaga versi (E-Klaim = sumber kebenaran).
@@ -22,6 +23,7 @@ import "server-only";
 import type { Actor } from "@/lib/auth/actor";
 import { AppError, Errors } from "@/lib/errors/appError";
 import { METHOD } from "@/lib/eklaim/server/methods";
+import * as antreanDal from "@/lib/dal/eklaim/antreanDal";
 import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimRow } from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimDetailDTO, KlaimTahap } from "@/lib/schemas/eklaim/klaim";
@@ -108,6 +110,8 @@ export async function reeditKlaim(id: string, expectedVersion: number, actor: Ac
     const k = await muatKlaim(id);
     cekVersi(k, expectedVersion);
     tahapBisaBuka(tahapDari(k.tahap));
+    const antre = await antreanDal.findAktifByKlaim(k.id);
+    if (antre?.status === "diproses") throw Errors.conflict("Klaim sedang dikirim oleh antrean — tunggu selesai lalu muat ulang");
     const pc = await konteks(actor, k);
     const h = await panggilTeraudit(pc, METHOD.reeditClaim, { nomor_sep: k.noSep });
     if (!h.ok) await gagal(k, pc, h.error, METHOD.reeditClaim);
@@ -119,6 +123,14 @@ export async function reeditKlaim(id: string, expectedVersion: number, actor: Ac
       kirimKeterangan: null,
       galat: null,
     });
+    if (antre) {
+      await antreanDal.ubah(antre.id, ["menunggu"], {
+        status: "dibatalkan",
+        selesaiAt: new Date(),
+        dibatalkanOleh: pc.actorNama,
+        keterangan: "Final klaim dibuka kembali — pengiriman tidak berlaku",
+      });
+    }
   });
   return detailDto(await muatKlaim(id), actor);
 }

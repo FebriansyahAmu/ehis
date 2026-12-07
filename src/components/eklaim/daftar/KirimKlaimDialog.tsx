@@ -1,27 +1,41 @@
 "use client";
 
-// Kirim klaim final ke pusat data Kemenkes & BPJS (C-A13 send_claim_individual, EKL-FR-E3) — satu klaim
+// Kirim klaim final ke pusat data Kemenkes & BPJS lewat antrean kirim (EG-33, EKL-FR-E3/E4) — satu klaim
 // atau beberapa sekaligus dari kelompok "Siap kirim". Mengirim = tindakan ke sistem luar dan tidak
 // bisa ditarik dari EHIS, jadi dialog menyebut klaim apa saja, kode INA-CBG, dan nilai yang dikirim.
-// • Beberapa klaim: daftar centang (checkbox native + accent-color, label membungkus baris → target
-//   sentuh ≥ 44 px); "Pilih semua" bisa setengah tercentang (indeterminate).
-// • Pengiriman berurutan (satu panggilan tulis per klaim — kunci per noSep); status tiap baris
-//   (menunggu → mengirim → terkirim / gagal + pesan) diumumkan lewat satu role="status".
-// • Selama mengirim dialog tidak bisa ditutup; sesudahnya ringkasan hasil + "Kirim ulang yang gagal".
+// • Satu klaim (C-A13): dikirim langsung; server/pusat data tidak terjangkau → "Masuk antrean" (dicoba
+//   lagi otomatis), bukan galat. Galat lain (mis. klaim belum final di E-Klaim) → "Kirim ulang".
+// • Beberapa klaim (C-A14): daftar centang (checkbox native + accent-color, label membungkus baris →
+//   target sentuh ≥ 44 px; "Pilih semua" bisa setengah tercentang). Semua masuk antrean server sekaligus
+//   lalu dikirim di latar — dialog boleh ditutup; kemajuan terlihat di kartu Antrean kirim. Klaim yang
+//   tidak memenuhi syarat dilewati beserta alasannya.
+// • Status tiap baris diumumkan lewat satu role="status". Selama permintaan berjalan dialog tidak bisa ditutup.
 // Komponen shadcn: Dialog · Button · Spinner.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CheckCircle2, Send, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, MinusCircle, Send, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { kirimKlaim } from "@/lib/api/eklaim/klaim";
+import { kirimKlaim, kirimKolektif } from "@/lib/api/eklaim/klaim";
 import type { KlaimListItemDTO } from "@/lib/schemas/eklaim/klaim";
 import { cn } from "@/lib/ui/utils";
 import { angka, rp } from "../shared/klaimLabel";
 import { JenisRawatBadge, pesanGalat } from "../shared/klaimUi";
 
-type StatusKirim = { s: "menunggu" } | { s: "proses" } | { s: "ok" } | { s: "gagal"; pesan: string };
+type StatusKirim =
+  | { s: "menunggu" }
+  | { s: "proses" }
+  | { s: "ok" }
+  | { s: "antre"; pesan: string }
+  | { s: "dilewati"; pesan: string }
+  | { s: "gagal"; pesan: string };
+
+/** Hasil kirim untuk halaman: terkirim langsung vs masuk antrean. */
+export interface HasilKirim {
+  terkirim: string[];
+  antre: string[];
+}
 
 const tarifInacbg = (k: KlaimListItemDTO) => (k.inacbg?.valid ? k.inacbg.tarif : 0);
 
@@ -52,6 +66,8 @@ function IkonStatus({ st }: { st: StatusKirim | undefined }) {
   if (!st || st.s === "menunggu") return null;
   if (st.s === "proses") return <Spinner className="size-3.5 text-teal-700" aria-hidden="true" />;
   if (st.s === "ok") return <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />;
+  if (st.s === "antre") return <Clock aria-hidden="true" className="size-4 text-amber-600" />;
+  if (st.s === "dilewati") return <MinusCircle aria-hidden="true" className="size-4 text-slate-500" />;
   return <XCircle aria-hidden="true" className="size-4 text-rose-600" />;
 }
 
@@ -69,7 +85,7 @@ function IsiKirim({
   berjalan: boolean;
   setBerjalan: (b: boolean) => void;
   onTutup: () => void;
-  onTerkirim: (ids: string[]) => void;
+  onTerkirim: (hasil: HasilKirim) => void;
 }) {
   const id = useId();
   const banyak = daftar.length > 1;
@@ -77,10 +93,11 @@ function IsiKirim({
   const [status, setStatus] = useState<Record<string, StatusKirim>>({});
   const [pengumuman, setPengumuman] = useState("");
 
-  const selesai = Object.values(status).filter((s) => s.s === "ok").length;
+  const nOk = Object.values(status).filter((s) => s.s === "ok").length;
+  const nAntre = Object.values(status).filter((s) => s.s === "antre").length;
   const gagal = daftar.filter((k) => status[k.id]?.s === "gagal");
   const sudahJalan = Object.keys(status).length > 0;
-  const terpilih = daftar.filter((k) => dipilih.has(k.id) && status[k.id]?.s !== "ok");
+  const terpilih = daftar.filter((k) => dipilih.has(k.id) && status[k.id]?.s !== "ok" && status[k.id]?.s !== "antre");
   const total = terpilih.reduce((s, k) => s + tarifInacbg(k), 0);
 
   const ubah = (kid: string, on: boolean) =>
@@ -91,36 +108,77 @@ function IsiKirim({
       return n;
     });
 
+  /** Satu klaim: kirim langsung; server tidak terjangkau → masuk antrean (bukan galat). */
+  const kirimSatu = async (k: KlaimListItemDTO) => {
+    setStatus((p) => ({ ...p, [k.id]: { s: "proses" } }));
+    try {
+      const d = await kirimKlaim(k.id, k.version);
+      if (d.kirim.status === "terkirim") {
+        setStatus((p) => ({ ...p, [k.id]: { s: "ok" } }));
+        setPengumuman("Klaim terkirim ke pusat data.");
+        onTerkirim({ terkirim: [k.id], antre: [] });
+      } else {
+        const pesan = d.kirim.keterangan ?? "Dicoba lagi otomatis.";
+        setStatus((p) => ({ ...p, [k.id]: { s: "antre", pesan } }));
+        setPengumuman(`Klaim masuk antrean kirim. ${pesan}`);
+        onTerkirim({ terkirim: d.tahap === "Terkirim" ? [k.id] : [], antre: [k.id] });
+      }
+    } catch (e) {
+      const pesan = pesanGalat(e);
+      setStatus((p) => ({ ...p, [k.id]: { s: "gagal", pesan } }));
+      setPengumuman(`Klaim gagal dikirim. ${pesan}`);
+    }
+  };
+
+  /** Beberapa klaim: semua masuk antrean server sekaligus (C-A14), dikirim di latar. */
+  const kirimBanyak = async (target: KlaimListItemDTO[]) => {
+    setStatus((p) => ({ ...p, ...Object.fromEntries(target.map((k) => [k.id, { s: "proses" } as StatusKirim])) }));
+    try {
+      const h = await kirimKolektif(target.map((k) => ({ id: k.id, version: k.version })));
+      const lewat = new Map(h.dilewati.map((d) => [d.klaimId, d.alasan]));
+      const masuk = target.filter((k) => !lewat.has(k.id)).map((k) => k.id);
+      setStatus((p) => ({
+        ...p,
+        ...Object.fromEntries(
+          target.map((k) => {
+            const alasan = lewat.get(k.id);
+            const st: StatusKirim = alasan
+              ? { s: "dilewati", pesan: alasan }
+              : modeContoh
+                ? { s: "ok" }
+                : { s: "antre", pesan: "Masuk antrean — dikirim otomatis di latar" };
+            return [k.id, st];
+          }),
+        ),
+      }));
+      setPengumuman(
+        `${angka(masuk.length)} klaim ${modeContoh ? "terkirim" : "masuk antrean kirim"}` +
+          (h.dilewati.length > 0 ? `, ${angka(h.dilewati.length)} dilewati. Alasan ada di tiap baris.` : "."),
+      );
+      if (masuk.length > 0) onTerkirim(modeContoh ? { terkirim: masuk, antre: [] } : { terkirim: [], antre: masuk });
+    } catch (e) {
+      const pesan = pesanGalat(e);
+      setStatus((p) => ({ ...p, ...Object.fromEntries(target.map((k) => [k.id, { s: "gagal", pesan } as StatusKirim])) }));
+      setPengumuman(`Klaim gagal dimasukkan ke antrean. ${pesan}`);
+    }
+  };
+
   const kirim = async (target: KlaimListItemDTO[]) => {
     if (berjalan || target.length === 0) return;
     setBerjalan(true);
-    setPengumuman(`Mengirim ${angka(target.length)} klaim…`);
-    setStatus((p) => ({ ...p, ...Object.fromEntries(target.map((k) => [k.id, { s: "menunggu" } as StatusKirim])) }));
-    const ok: string[] = [];
-    let nGagal = 0;
-    for (const k of target) {
-      setStatus((p) => ({ ...p, [k.id]: { s: "proses" } }));
-      try {
-        await kirimKlaim(k.id, k.version);
-        ok.push(k.id);
-        setStatus((p) => ({ ...p, [k.id]: { s: "ok" } }));
-      } catch (e) {
-        nGagal += 1;
-        setStatus((p) => ({ ...p, [k.id]: { s: "gagal", pesan: pesanGalat(e) } }));
-      }
+    setPengumuman(target.length > 1 ? `Memasukkan ${angka(target.length)} klaim ke antrean kirim…` : "Mengirim klaim…");
+    try {
+      if (target.length === 1 && !banyak) await kirimSatu(target[0]);
+      else await kirimBanyak(target);
+    } finally {
+      setBerjalan(false);
     }
-    setBerjalan(false);
-    setPengumuman(
-      nGagal === 0
-        ? `${angka(ok.length)} klaim terkirim ke pusat data.`
-        : `${angka(ok.length)} klaim terkirim, ${angka(nGagal)} gagal. Periksa pesan di tiap baris.`,
-    );
-    if (ok.length > 0) onTerkirim(ok);
   };
 
   const k1 = daftar[0];
   const judul = banyak ? `Kirim ${angka(daftar.length)} klaim ke pusat data?` : `Kirim klaim ${k1.pasien.nama}?`;
   const tuntas = sudahJalan && !berjalan && gagal.length === 0;
+  const judulTuntas = nAntre > 0 && nOk === 0 ? "Klaim masuk antrean kirim" : "Pengiriman selesai";
 
   return (
     <>
@@ -128,10 +186,13 @@ function IsiKirim({
         <span aria-hidden="true" className="mb-1 flex size-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
           <Send className="size-4" />
         </span>
-        <DialogTitle className="text-sm">{tuntas ? "Pengiriman selesai" : judul}</DialogTitle>
+        <DialogTitle className="text-sm">{tuntas ? judulTuntas : judul}</DialogTitle>
         <DialogDescription className="text-xs">
-          Klaim dikirim lewat E-Klaim ke pusat data Kemenkes dan BPJS. Sesudah terkirim, klaim tidak bisa diubah dari
-          EHIS — status verifikasi BPJS dipantau dari kelompok Terkirim.
+          Klaim dikirim lewat E-Klaim ke pusat data Kemenkes dan BPJS.{" "}
+          {banyak
+            ? "Semua klaim terpilih masuk antrean dan dikirim di latar; dialog ini boleh ditutup."
+            : "Bila server E-Klaim atau pusat data tidak terjangkau, klaim masuk antrean dan dicoba lagi otomatis."}{" "}
+          Sesudah terkirim, klaim tidak bisa diubah dari EHIS.
         </DialogDescription>
       </DialogHeader>
 
@@ -160,12 +221,16 @@ function IsiKirim({
                     SEP {k.noSep} · INA-CBG {k.inacbg?.kode ?? "—"}
                   </span>
                   {st?.s === "gagal" && <span className="text-[11px] text-rose-800">{st.pesan}</span>}
+                  {st?.s === "antre" && <span className="text-[11px] text-amber-900">{st.pesan}</span>}
+                  {st?.s === "dilewati" && <span className="text-[11px] text-muted-foreground">Dilewati: {st.pesan}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-2 text-xs font-medium tabular-nums">
                   {rp(tarifInacbg(k))}
                   <IkonStatus st={st} />
                   {st && st.s !== "menunggu" && (
-                    <span className="sr-only">{st.s === "proses" ? "Sedang dikirim" : st.s === "ok" ? "Terkirim" : "Gagal"}</span>
+                    <span className="sr-only">
+                      {st.s === "proses" ? "Sedang dikirim" : st.s === "ok" ? "Terkirim" : st.s === "antre" ? "Di antrean" : st.s === "dilewati" ? "Dilewati" : "Gagal"}
+                    </span>
                   )}
                 </span>
               </>
@@ -193,7 +258,9 @@ function IsiKirim({
         </ul>
         <p id={`${id}-total`} className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-3 py-2 text-xs tabular-nums">
           <span className="text-muted-foreground">
-            {sudahJalan ? `${angka(selesai)} dari ${angka(daftar.length)} terkirim` : `${angka(terpilih.length)} klaim · tarif INA-CBG`}
+            {sudahJalan
+              ? [nOk > 0 && `${angka(nOk)} terkirim`, nAntre > 0 && `${angka(nAntre)} di antrean`].filter(Boolean).join(" · ") || "Belum ada yang terkirim"
+              : `${angka(terpilih.length)} klaim · tarif INA-CBG`}
           </span>
           {!sudahJalan && <span className="font-semibold">{rp(total)}</span>}
         </p>
@@ -233,7 +300,7 @@ function IsiKirim({
                 className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
               >
                 {berjalan ? <Spinner className="size-3.5" aria-hidden="true" /> : <Send aria-hidden="true" />}
-                {berjalan ? "Mengirim…" : banyak ? `Kirim ${angka(terpilih.length)} klaim` : "Kirim klaim"}
+                {berjalan ? "Mengirim…" : banyak ? `Kirim ${angka(terpilih.length)} klaim lewat antrean` : "Kirim klaim"}
               </Button>
             )}
           </>
@@ -253,7 +320,7 @@ export default function KirimKlaimDialog({
   daftar: KlaimListItemDTO[] | null;
   modeContoh: boolean;
   onTutup: () => void;
-  onTerkirim: (ids: string[]) => void;
+  onTerkirim: (hasil: HasilKirim) => void;
 }) {
   const [berjalan, setBerjalan] = useState(false);
   return (

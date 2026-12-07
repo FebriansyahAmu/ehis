@@ -13,6 +13,7 @@
 // • URL: `?tab=kandidat|klaim` · `?kelompok=tindakan|idrg|inacbg|final|terkirim` · `?klaim=<id>` (Sheet) ·
 //   `?pasien=<No. RM>` mengisi pencarian · `?kunjungan=<id>` menyaring ke satu kunjungan (chip yang bisa
 //   dihapus) dan membuka tab tempat kunjungan itu berada. `?penjamin=` (Master Penjamin) diabaikan.
+// • Antrean kirim (EG-33): kartu muncul bila ada klaim menunggu/ditahan/hasil 24 jam; kirim banyak = antrean server.
 // • Galat muat: data terakhir tetap tampil + "Coba lagi"; muat ulang otomatis saat tab peramban kembali
 //   terlihat setelah > 1 menit. Waktu relatif disegarkan tiap menit.
 // • Data dari BFF /api/v1/eklaim/* (konektor mock/dev/prod di server). NEXT_PUBLIC_EKLAIM_SUMBER=contoh →
@@ -35,9 +36,10 @@ import { cn } from "@/lib/ui/utils";
 import { STATUS_BPJS_INFO, angka, fmtJam, labelBulan, perluTindakan, type SaringKelompok } from "../shared/klaimLabel";
 import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
 import type { IzinAksi, JenisAksi } from "./AksiKlaim";
+import AntreanKirim from "./AntreanKirim";
 import BuatKlaimDialog from "./BuatKlaimDialog";
 import HapusKlaimDialog from "./HapusKlaimDialog";
-import KirimKlaimDialog from "./KirimKlaimDialog";
+import KirimKlaimDialog, { type HasilKirim } from "./KirimKlaimDialog";
 import PanelKandidat from "./PanelKandidat";
 import PanelKlaim from "./PanelKlaim";
 import PeriodeKlaim from "./PeriodeKlaim";
@@ -260,9 +262,18 @@ export default function DaftarKlaimPage({
     }
   };
 
-  const terkirim = (ids: string[]) => {
-    toast.success(ids.length > 1 ? `${angka(ids.length)} klaim terkirim` : "Klaim terkirim", "Status verifikasi BPJS dipantau di kelompok Terkirim");
-    if (ids[0]) tandai(ids[0]);
+  const terkirim = ({ terkirim: ok, antre }: HasilKirim) => {
+    const hanyaAntre = antre.filter((id) => !ok.includes(id));
+    if (ok.length > 0 && hanyaAntre.length === 0) {
+      toast.success(ok.length > 1 ? `${angka(ok.length)} klaim terkirim` : "Klaim terkirim", "Status verifikasi BPJS dipantau di kelompok Terkirim");
+    } else if (antre.length > 0) {
+      toast.info(
+        antre.length > 1 ? `${angka(antre.length)} klaim masuk antrean kirim` : "Klaim masuk antrean kirim",
+        "Dikirim otomatis di latar — pantau di kartu Antrean kirim",
+      );
+    }
+    const pertama = ok[0] ?? antre[0];
+    if (pertama) tandai(pertama);
     ulang();
   };
 
@@ -417,6 +428,8 @@ export default function DaftarKlaimPage({
       />
 
       <RingkasanAlur kandidat={kandidat} klaim={klaim} tab={tab} kelompok={kelompok} onPilih={pilihAlur} />
+
+      <AntreanKirim versi={putaran} sekarang={sekarang} bolehKirim={izin.kirim} onBerubah={ulang} onLihat={setPratinjau} />
 
       <Tabs value={tab} onValueChange={gantiTab} activationMode="manual" className="gap-4">
         <div className="-mb-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

@@ -37,6 +37,15 @@ export type BuatKlaimInput = z.infer<typeof BuatKlaimInput>;
 /** C-A05 / C-A08 / C-A09 / C-A11 / C-A13 / C-A15-segarkan — aksi tulis dengan penjaga versi. */
 export const VersiInputSchema = z.object({ expectedVersion: Versi });
 
+/** C-A14 — kirim banyak klaim lewat antrean (Siap kirim di bulan layanan terpilih). */
+export const KirimKolektifInputSchema = z.object({
+  klaimIds: z.array(Uuid).min(1, "Pilih minimal satu klaim").max(500, "Maksimal 500 klaim sekali kirim"),
+});
+export type KirimKolektifInput = z.infer<typeof KirimKolektifInputSchema>;
+
+/** C-A25 — entri antrean kirim. */
+export const AntreanIdParams = z.object({ id: Uuid });
+
 /** Kode opsi top-up / special CMG — `#` adalah pemisah notasi E-Klaim, jadi tidak boleh ada di dalam kode. */
 const KodeOpsi = z.string().trim().min(1).max(20).regex(/^[^#\s]+$/, "Kode opsi tidak valid");
 

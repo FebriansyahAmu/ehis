@@ -19,7 +19,8 @@ const UNIT: Record<EpisodeKunjunganDTO["unit"], string> = { IGD: "IGD", RawatJal
 
 const KIRIM: Record<KlaimDetailDTO["kirim"]["status"], { label: string; tone: "slate" | "amber" | "emerald" | "rose" }> = {
   belum: { label: "Belum dikirim", tone: "slate" },
-  antre: { label: "Dalam antrean", tone: "amber" },
+  antre: { label: "Dalam antrean kirim", tone: "amber" },
+  ditahan: { label: "Antrean ditahan", tone: "rose" },
   terkirim: { label: "Terkirim", tone: "emerald" },
   gagal: { label: "Gagal dikirim", tone: "rose" },
 };
