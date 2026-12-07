@@ -30,7 +30,7 @@ import type {
   ProsedurKlinisDTO,
   UnitKunjungan,
 } from "@/lib/schemas/eklaim/klaim";
-import { hitungKesiapan, tenggatDari, umurTahun, type FaktaKesiapan } from "./kesiapan";
+import { hitungKesiapan, masalahIdentitas, tenggatDari, umurTahun, type FaktaKesiapan } from "./kesiapan";
 
 export interface AnggotaEpisode {
   k: KunjunganSumber;
@@ -361,7 +361,7 @@ export function faktaKesiapan(
     invoiceFinal: draft === 0,
     invoiceDraft: draft,
     untariffed: opts.untariffed ?? 0,
-    identitas: { tanggalLahir: ep.utama.pasien.tanggalLahir != null },
+    identitas: { masalah: masalahIdentitas(ep.utama.pasien.tanggalLahir, masukDari(ep)) },
     nikKoder: opts.nikKoder,
     tb: opts.tb ?? adaTb(ep, ctx),
     sitbValid: opts.sitbValid ?? false,

@@ -203,6 +203,11 @@ export const TransitionInput = z
      * Absen/false = "perbaikan pengimputan" (tgl keluar dipertahankan). Hanya berlaku `reopen`.
      */
     resetSelesai: z.boolean().optional(),
+    /**
+     * `reopen` kunjungan yang klaim E-Klaim-nya sudah Final/Terkirim (EG-25): wajib true — pengguna
+     * menyatakan tim klaim sudah diberi tahu. Tanpa ini Service menolak (FORBIDDEN_STATE + details.klaimTerkait).
+     */
+    konfirmasiKlaim: z.boolean().optional(),
   });
   // Catatan: "disposisi wajib saat complete" ditegakkan di Service (DB-state-aware) — sebab
   // penyelesaian ULANG pasca "batal selesai — perbaikan pengimputan" me-relock TANPA disposisi

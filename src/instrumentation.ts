@@ -1,43 +1,13 @@
 // Next.js instrumentation — dijalankan sekali saat server start.
-// Runner outbox SatuSehat (FH3): AKTIF hanya bila SATUSEHAT_OUTBOX_INTERVAL_MS > 0 (default mati —
-// job tetap tercatat di fhir.sync_log dan bisa dikirim manual via POST /api/v1/fhir/outbox/run).
-// Runner antrean kirim E-Klaim (EG-33): AKTIF bawaan tiap 60 dtk (EKLAIM_ANTREAN_INTERVAL_MS; 0 = mati,
-// antrean hanya lewat POST /api/v1/eklaim/antrean/proses). Tanpa runner klaim gagal kirim diam di antrean.
+// Semua kode khusus Node (peringatan auth, runner antrean E-Klaim, outbox SatuSehat) ada di
+// instrumentation-node.ts. Impor bersyarat ini = pola resmi Next.js: di bundel Edge `process.env.NEXT_RUNTIME`
+// diganti konstanta sehingga cabang beserta impornya dibuang — Prisma/`node:*` tidak ikut ditelusuri ke
+// "Edge Instrumentation". Jangan menaruh `import()` modul server di luar cabang ini (mis. di fungsi pembantu):
+// penjaga early-return tidak membuat bundler membuang fungsi lain di berkas yang sama.
 
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-
-  // SG-03: production selalu menegakkan auth (lib/auth/enforce.ts). Ingatkan bila flag tak eksplisit.
-  if (process.env.NODE_ENV === "production" && process.env.AUTH_ENFORCE !== "true") {
-    console.warn(
-      '[auth] AUTH_ENFORCE bukan "true" di production — autentikasi TETAP ditegakkan. Set AUTH_ENFORCE=true agar konfigurasi eksplisit.',
-    );
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { mulai } = await import("./instrumentation-node");
+    await mulai();
   }
-
-  await mulaiRunnerEklaim();
-
-  const interval = Number(process.env.SATUSEHAT_OUTBOX_INTERVAL_MS ?? 0);
-  if (!Number.isFinite(interval) || interval <= 0) return;
-
-  const g = globalThis as unknown as { __ehisFhirOutboxTimer?: ReturnType<typeof setInterval> };
-  if (g.__ehisFhirOutboxTimer) return; // HMR dev: jangan dobel
-
-  const { processDue } = await import("@/lib/services/fhir/outboxWorker");
-  g.__ehisFhirOutboxTimer = setInterval(() => {
-    processDue(10).catch((e) => console.error("[fhir-outbox] tick gagal:", (e as Error).message));
-  }, Math.max(5_000, interval));
-}
-
-async function mulaiRunnerEklaim() {
-  const { intervalAntreanMs } = await import("@/lib/services/eklaim/antreanKebijakan");
-  const interval = intervalAntreanMs();
-  if (interval <= 0) return;
-
-  const g = globalThis as unknown as { __ehisEklaimAntreanTimer?: ReturnType<typeof setInterval> };
-  if (g.__ehisEklaimAntreanTimer) return; // HMR dev: jangan dobel
-
-  const { prosesJatuhTempo } = await import("@/lib/services/eklaim/antreanKirimService");
-  g.__ehisEklaimAntreanTimer = setInterval(() => {
-    prosesJatuhTempo(20).catch((e) => console.error("[eklaim-antrean] tick gagal:", (e as Error).message));
-  }, interval);
 }

@@ -28,6 +28,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { parseClientDateTime, rsEndOfDay, rsParts, rsStartOfDay } from "@/lib/time/rsTime";
 import { decryptPii, encryptPii, hashPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { pastikanBolehReopen } from "@/lib/services/eklaim/klaimTerkaitService";
 import type { Actor } from "@/lib/auth/actor";
 import { unitScopeBypassed, type CareUnit } from "@/lib/auth/careUnit";
 import { assertUnitInScope } from "@/lib/services/clinicalScope";
@@ -662,6 +663,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     disposisi?: DisposisiInput; // wajib saat complete (Zod refine)
     alasanReopen?: string;
     resetSelesai?: boolean; // reopen "perbaikan menyeluruh": kosongkan selesaiAt (tgl keluar baru)
+    konfirmasiKlaim?: boolean; // reopen kunjungan yang klaimnya sudah final/terkirim (EG-25)
   }
 
   /**
@@ -813,6 +815,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       //  · "perbaikan menyeluruh" (resetSelesai): kosongkan selesaiAt → tgl keluar BARU dipilih saat
       //    penyelesaian ulang. selesaiPertamaAt (jejak selesai pertama) TETAP sebagai audit.
       if (action === "reopen") {
+        // EG-25: klaim E-Klaim final/terkirim → wajib dikonfirmasi (data klaim akan basi bila RM diubah).
+        await pastikanBolehReopen(id, opts.konfirmasiKlaim === true, tx);
         patch.lockedAt = null;
         patch.alasanReopen = opts.alasanReopen?.trim() || null;
         if (opts.resetSelesai) patch.selesaiAt = null;

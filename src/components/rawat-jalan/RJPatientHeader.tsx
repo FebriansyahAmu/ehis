@@ -183,7 +183,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
   }
 
   // Batalkan Selesai (reopen) — dua mode. "menyeluruh" mengosongkan tgl keluar (resetSelesai).
-  async function handleReopen(mode: ReopenMode, alasan: string) {
+  async function handleReopen(mode: ReopenMode, alasan: string, konfirmasiKlaim: boolean) {
     if (!isPersisted) {
       bukaKembaliPoli(patient.id, mode === "menyeluruh");
       toast.info("Penyelesaian dibatalkan", "Pasien demo — perubahan tidak tersimpan");
@@ -193,6 +193,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
       await transitionKunjungan(patient.id, "reopen", patient.version, {
         alasanReopen: alasan.trim() || undefined,
         resetSelesai: mode === "menyeluruh",
+        konfirmasiKlaim,
       });
       toast.success(
         "Penyelesaian dibatalkan",
@@ -239,6 +240,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
         </button>
         {batalOpen && (
           <BatalSelesaiRJDialog
+            kunjunganId={isPersisted ? patient.id : undefined}
             patientName={patient.name}
             selesaiAt={patient.selesaiAt ?? null}
             onSubmit={handleReopen}
