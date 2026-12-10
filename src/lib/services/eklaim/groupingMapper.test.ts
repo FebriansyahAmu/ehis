@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HasilIdrgWs, HasilInacbgWs } from "@/lib/eklaim/server/kontrak";
-import { idrgValid, inacbgValid, opsiDariWs, runIdrgDari, runInacbgDari } from "./groupingMapper";
+import { idrgValid, inacbgValid, opsiDariWs, runIdrgDari, runInacbgDari, tarifTakTerbaca } from "./groupingMapper";
 
 const idrg = (v: Record<string, unknown>) => {
   const h = HasilIdrgWs.parse(v);
@@ -49,7 +49,41 @@ describe("runIdrgDari", () => {
 });
 
 describe("runInacbgDari", () => {
-  it("tarif = tarif CBG + special CMG terpilih; kode X = tidak valid", () => {
+  it("bentuk dev 5.10.9 (teruji 2026-12-08): tarif dari `tariff` tingkat atas, cbg tanpa tarif", () => {
+    const h = HasilInacbgWs.parse({
+      cbg: { code: "I-4-16-I", description: "ATHEROSKLEROSIS (RINGAN)" },
+      kelas: "kelas_3",
+      tariff: "1672700",
+      status_cd: "normal",
+      base_tariff: "1672700",
+      special_cmg: [],
+      inacbg_version: "5.10.9.202609291001.dev",
+      special_cmg_option: [],
+    });
+    const run = runInacbgDari({ ...h, cbg: { ...h.cbg, code: h.cbg.code ?? "" } });
+    expect(run).toMatchObject({ kodeHasil: "I-4-16-I", stage: 1, tarif: 1_672_700, valid: true, pilihan: [], opsi: [] });
+    expect(tarifTakTerbaca(run)).toBe(false);
+  });
+
+  it("`tariff` tingkat atas = total dari E-Klaim — komponen tambahan tidak dijumlah lagi", () => {
+    const h = HasilInacbgWs.parse({
+      cbg: { code: "I-4-10-II", description: "Gagal jantung", tariff: "5000000" },
+      tariff: "5750000",
+      base_tariff: "5000000",
+      sub_acute: { code: "SF-1-10-I", description: "ADL Score: 14", tariff: 750_000 },
+    });
+    expect(runInacbgDari({ ...h, cbg: { ...h.cbg, code: h.cbg.code ?? "" } }).tarif).toBe(5_750_000);
+  });
+
+  it("hasil valid tanpa tarif sama sekali → tarif tak terbaca", () => {
+    const h = HasilInacbgWs.parse({ cbg: { code: "I-4-16-I", description: "x" } });
+    const run = runInacbgDari({ ...h, cbg: { ...h.cbg, code: h.cbg.code ?? "" } });
+    expect(run.tarif).toBe(0);
+    expect(tarifTakTerbaca(run)).toBe(true);
+    expect(tarifTakTerbaca({ valid: false, tarif: 0 })).toBe(false);
+  });
+
+  it("bentuk lama: tarif = cbg.tariff + special CMG terpilih; kode X = tidak valid", () => {
     const h = HasilInacbgWs.parse({
       cbg: { code: "K-1-17-I", description: "Prosedur apendiks", tariff: "7120000" },
       special_cmg: [{ code: "SD01", tariff: 500_000 }],
@@ -60,7 +94,7 @@ describe("runInacbgDari", () => {
     expect(inacbgValid("X-0-99-X")).toBe(false);
   });
 
-  it("bentuk dev: 4 slot special CMG berkode kosong bukan pilihan; sub-akut & kronis ikut tarif", () => {
+  it("bentuk lama + 4 slot special CMG berkode kosong bukan pilihan; sub-akut & kronis ikut tarif", () => {
     const slot = (type: string) => ({ code: "", description: "", tariff: 0, type });
     const h = HasilInacbgWs.parse({
       cbg: { code: "I-4-10-II", description: "Gagal jantung", tariff: "5000000" },

@@ -202,13 +202,21 @@ export const HasilIdrgWs = z
 export type HasilIdrgWs = z.infer<typeof HasilIdrgWs>;
 
 /**
- * C-M16/17 — `response_inacbg`. [teruji dev 2026-12-05] `cbg{code,description}` (tanpa `tariff` saat `X…`),
- * `sub_acute`/`chronic` `{code,description,tariff}` selalu ada, `special_cmg` = 4 slot bertipe (Procedure/
- * Prosthesis/Investigation/Drug) berkode kosong bila tidak dipilih, `special_cmg_option` absen bila tak ada opsi.
+ * C-M16/17 — `response_inacbg`. Dua bentuk di E-Klaim dev 5.10:
+ *   • HASIL BERHASIL [teruji dev 2026-12-08, 5.10.9]: `cbg{code,description}` TANPA tarif — tarif ada di
+ *     tingkat atas: `tariff` (string, tarif yang dibayar) + `base_tariff` (tarif dasar CBG); `sub_acute`/
+ *     `chronic` ABSEN, `special_cmg` = [] bila tak dipilih.
+ *   • HASIL `X…` [teruji dev 2026-12-05, 5.10.8]: tanpa `tariff`, `sub_acute`/`chronic` `{code,description,
+ *     tariff}` ada, `special_cmg` = 4 slot bertipe (Procedure/Prosthesis/Investigation/Drug) berkode kosong.
+ * `cbg.tariff` tetap diterima (bentuk E-Klaim lama) sebagai cadangan. `special_cmg_option` absen bila tak ada opsi.
  */
 export const HasilInacbgWs = z
   .object({
     cbg: z.object({ code: TeksLonggar, description: TeksLonggar.optional(), tariff: AngkaLonggar.optional() }).passthrough(),
+    /** Tarif INA-CBG yang dibayar (string di kabel). [teruji dev 2026-12-08] */
+    tariff: AngkaLonggar.optional(),
+    /** Tarif dasar CBG sebelum tambahan. [teruji dev 2026-12-08] */
+    base_tariff: AngkaLonggar.optional(),
     sub_acute: OpsiWs.optional(),
     chronic: OpsiWs.optional(),
     special_cmg_option: z.array(OpsiWs).optional().default([]),

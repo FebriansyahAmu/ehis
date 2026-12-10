@@ -123,14 +123,17 @@ function responsIdrg(h: HasilGrouperTiruan, status: string) {
   };
 }
 
+/**
+ * Bentuk hasil BERHASIL E-Klaim dev 5.10.9 (teruji 2026-12-08): `cbg` tanpa tarif, tarif di tingkat atas sebagai
+ * string (`tariff` = dibayar, `base_tariff` = dasar CBG), tanpa `sub_acute`/`chronic`, `special_cmg` = pilihan saja.
+ */
 function responsInacbg(h: HasilGrouperTiruan, k: KlaimTiruan, status: string) {
-  const faktor: Record<KelasHak, number> = { "3": 1, "2": 1.2, "1": 1.4 };
-  const dasar = h.tarif / faktor[kelasHakDari(k)];
+  const ditolak = !h.kode || h.kode.toUpperCase().startsWith("X");
   return {
-    cbg: { code: h.kode, description: h.deskripsi, tariff: h.tarif },
+    cbg: { code: h.kode, description: h.deskripsi },
+    ...(ditolak ? {} : { tariff: String(totalTarif(h)), base_tariff: String(h.tarif) }),
     special_cmg_option: h.stage === "1" ? opsiWs(h.opsi) : [],
     special_cmg: opsiWs(h.opsi.filter((o) => h.pilihan.includes(o.kode))),
-    tarif_alt: (["1", "2", "3"] as const).map((kl) => ({ kelas: `kelas_${kl}`, tarif_inacbg: Math.round((dasar * faktor[kl]) / 1000) * 1000 })),
     kelas: `kelas_${kelasHakDari(k)}`,
     inacbg_version: "INA-CBG-tiruan-5.10",
     status_cd: status,

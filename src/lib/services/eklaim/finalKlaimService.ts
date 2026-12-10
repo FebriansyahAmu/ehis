@@ -11,7 +11,8 @@ import "server-only";
  * • Isian sumber berubah sejak data klaim dikirim (hash beda) = basi → ditolak + ditandai, walau penanda
  *   `basi` tersimpan belum diperbarui.
  * • Hasil iDRG & INA-CBG terakhir harus bisa di-grouping: E-Klaim dev menerima final INA-CBG untuk hasil `X…`
- *   (teruji 2026-12-05), dan tahap bisa datang dari Tarik — jadi EHIS memeriksanya sendiri.
+ *   (teruji 2026-12-05), dan tahap bisa datang dari Tarik — jadi EHIS memeriksanya sendiri. Hasil valid bertarif
+ *   0 (tarif tak terbaca) juga ditolak.
  * • `coder_nik` = NIK pegawai akun login (verifikator). E2006 = NIK belum terdaftar di E-Klaim.
  * • Buka final hanya dari Final; status kirim dikembalikan ke "belum" dan entri antrean kirim yang menunggu
  *   dibatalkan (EG-33) — ditolak bila entri sedang dikirim.
@@ -27,6 +28,7 @@ import * as antreanDal from "@/lib/dal/eklaim/antreanDal";
 import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimRow } from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimDetailDTO, KlaimTahap } from "@/lib/schemas/eklaim/klaim";
+import { tarifTakTerbaca } from "./groupingMapper";
 import { tahapDari } from "./klaimMapper";
 import { ALASAN_BASI, detailDto, gerbangKini, muatKlaim, wajibNikKoder } from "./klaimService";
 import { panggilTeraudit } from "./koneksiService";
@@ -62,6 +64,9 @@ async function periksaGerbang(k: KlaimRow) {
       throw Errors.validation(
         `Hasil ${NAMA[sistem]} ${akhir.kodeHasil} tidak bisa di-grouping — buka kunci ${NAMA[sistem]}, perbaiki koding, lalu grouping ulang (E2063)`,
       );
+    }
+    if (tarifTakTerbaca(akhir)) {
+      throw Errors.validation(`Hasil ${NAMA[sistem]} ${akhir.kodeHasil} tercatat bertarif Rp 0 — tekan Tarik untuk membaca ulang tarif dari E-Klaim`);
     }
   }
 

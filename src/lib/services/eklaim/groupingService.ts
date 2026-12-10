@@ -32,7 +32,7 @@ import * as klaimDal from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimRow } from "@/lib/dal/eklaim/klaimDal";
 import type { KlaimDetailDTO, KlaimTahap, OpsiGroupingDTO } from "@/lib/schemas/eklaim/klaim";
 import type { GroupingInputParsed } from "@/lib/schemas/eklaim/klaimInput";
-import { runIdrgDari, runInacbgDari, type RunGroupingBaru } from "./groupingMapper";
+import { runIdrgDari, runInacbgDari, tarifTakTerbaca, type RunGroupingBaru } from "./groupingMapper";
 import { groupingDto, tahapDari } from "./klaimMapper";
 import { detailDto, muatKlaim } from "./klaimService";
 import { modeKlaim, panggilTeraudit, resolveKoneksi, type KoneksiAktif, type KonteksPanggil } from "./koneksiService";
@@ -78,6 +78,17 @@ function galatUngroupable(sistem: Sistem, run: RunGroupingBaru, method: string) 
   };
 }
 
+/** Hasil valid tanpa tarif terbaca — tampil di header; final ditolak (`siapFinal`). */
+function galatTanpaTarif(sistem: Sistem, run: RunGroupingBaru, method: string) {
+  return {
+    kode: run.kodeHasil,
+    pesan: `Hasil ${NAMA[sistem]} ${run.kodeHasil} diterima tanpa tarif yang terbaca EHIS — laporkan ke tim EHIS; jangan final dulu`,
+    kelas: "lain" as const,
+    method,
+    at: new Date().toISOString(),
+  };
+}
+
 /** Hasil grouper sistem yang diminta → run (null = respons tanpa hasil). */
 function hasilDari(sistem: Sistem, r: ResponsGrouper, opts: { stage: 1 | 2; opsiStage1?: OpsiGroupingDTO[] }): RunTercatat | null {
   if (sistem === "idrg") {
@@ -115,7 +126,7 @@ export async function groupingKlaim(id: string, input: GroupingInputParsed, acto
           tahap: TAHAP_GROUPED[sistem],
           koderNama: pc.actorNama,
           koderUserId: actor.userId,
-          galat: run.valid ? null : galatUngroupable(sistem, run, method),
+          galat: !run.valid ? galatUngroupable(sistem, run, method) : tarifTakTerbaca(run) ? galatTanpaTarif(sistem, run, method) : null,
         },
         tx,
       );
@@ -213,6 +224,9 @@ async function siapFinal(sistem: Sistem, k: KlaimRow) {
   const akhir = runSistem(await klaimDal.listGrouping([k.id]), sistem).at(-1);
   if (!akhir) throw Errors.forbiddenState(`Klaim belum di-grouping ${NAMA[sistem]} — jalankan grouping dulu (E2017)`);
   if (!akhir.valid) throw Errors.validation(`Hasil ${NAMA[sistem]} ${akhir.kodeHasil} tidak bisa di-grouping — perbaiki koding lalu grouping ulang`);
+  if (tarifTakTerbaca(akhir)) {
+    throw Errors.validation(`Hasil ${NAMA[sistem]} ${akhir.kodeHasil} tercatat bertarif Rp 0 — tekan Tarik untuk membaca ulang tarif dari E-Klaim sebelum final`);
+  }
   if (akhir.stage === 1 && groupingDto(akhir).opsi.length > 0) {
     throw Errors.validation(`Putuskan opsi ${OPSI[sistem]} dulu (pilih atau tolak semua) sebelum final ${NAMA[sistem]}`);
   }
