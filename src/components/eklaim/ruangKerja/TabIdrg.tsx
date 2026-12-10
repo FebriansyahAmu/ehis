@@ -10,6 +10,8 @@
 // • Izin dipisah: `izinKoding` (simpan koding) · `kunciGrouping` (grouping/top-up/final/re-edit — null = boleh).
 //   Di sumber server grouping/final/re-edit iDRG lewat BFF (C-A07/C-A08); server menolak grouping sebelum data klaim
 //   pernah tersimpan di E-Klaim, dan final saat data klaim basi.
+// • Pra-cek ungroupable (EG-26): ada temuan → grouping / simpan & grouping ditahan dialog konfirmasi
+//   (PraCekGroupingDialog). Koder boleh tetap lanjut — grouper E-Klaim penentu akhir.
 
 import { useEffect, useState } from "react";
 import { groupingKlaim, simpanKodingIdrg } from "@/lib/api/eklaim/klaim";
@@ -23,11 +25,12 @@ import HasilGrouping from "./HasilGrouping";
 import { TAHAP_KODING, TAHAP_REEDIT, keInput, opsiMenunggu } from "./kodingDraft";
 import KodingIdrg from "./KodingIdrg";
 import PilihOpsiGroupingDialog from "./PilihOpsiGroupingDialog";
+import PraCekGroupingDialog from "./PraCekGroupingDialog";
 import ReeditDialog from "./ReeditDialog";
 import { usePintasanSimpan, type DraftKodingState } from "./useDraftKoding";
 
 type Proses = "simpan" | "simpan_grouping" | "grouping" | null;
-type JenisDialog = "opsi" | "final" | "reedit" | null;
+type JenisDialog = "opsi" | "final" | "reedit" | "pracek" | null;
 const SOROT_MS = 2_400;
 
 export default function TabIdrg({
@@ -63,6 +66,8 @@ export default function TabIdrg({
   const [proses, setProses] = useState<Proses>(null);
   const [dialog, setDialog] = useState<JenisDialog>(null);
   const [sorot, setSorot] = useState<{ jenis: "grouping" | "final"; ke: number } | null>(null);
+  /** Aksi grouping yang menunggu konfirmasi pra-cek. */
+  const [tunda, setTunda] = useState<"grouping" | "simpan_grouping" | null>(null);
 
   useEffect(() => {
     if (!sorot) return;
@@ -92,9 +97,14 @@ export default function TabIdrg({
     }
   };
 
-  const simpan = async (lanjutGrouping: boolean) => {
+  const simpan = async (lanjutGrouping: boolean, lewatiPraCek = false) => {
     if (proses || sibukLuar || !bolehUbah) return;
     if (lanjutGrouping && (!izinGrouping || draf.draft.dx.length === 0)) return;
+    if (lanjutGrouping && temuan.length > 0 && !lewatiPraCek) {
+      setTunda("simpan_grouping");
+      setDialog("pracek");
+      return;
+    }
     setProses(lanjutGrouping ? "simpan_grouping" : "simpan");
     try {
       let k = await simpanKodingIdrg(klaim.id, keInput(draf.draft, klaim.version));
@@ -119,8 +129,13 @@ export default function TabIdrg({
     }
   };
 
-  const grouping = async () => {
+  const grouping = async (lewatiPraCek = false) => {
     if (proses || sibukLuar || !izinGrouping) return;
+    if (temuan.length > 0 && !lewatiPraCek) {
+      setTunda("grouping");
+      setDialog("pracek");
+      return;
+    }
     setProses("grouping");
     try {
       const k = await groupingKlaim(klaim.id, { sistem: "idrg", stage: 1, pilihan: [], expectedVersion: klaim.version });
@@ -182,6 +197,23 @@ export default function TabIdrg({
         }}
       />
 
+      <PraCekGroupingDialog
+        temuan={temuan}
+        buka={dialog === "pracek"}
+        simpanDulu={tunda === "simpan_grouping"}
+        onTutup={() => {
+          setDialog(null);
+          setTunda(null);
+          umumkan("Grouping ditunda — perbaiki koding sesuai temuan pra-cek");
+        }}
+        onLanjut={() => {
+          const aksi = tunda;
+          setDialog(null);
+          setTunda(null);
+          if (aksi === "simpan_grouping") void simpan(true, true);
+          else void grouping(true);
+        }}
+      />
       <PilihOpsiGroupingDialog
         sistem="idrg"
         klaim={dialog === "opsi" ? klaim : null}

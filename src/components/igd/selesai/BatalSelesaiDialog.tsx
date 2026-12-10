@@ -2,12 +2,14 @@
 
 // Dialog "Batal Selesai" (reopen) — buka kembali rekam medis yang terkunci. Alasan opsional
 // (medico-legal). Waktu selesai PERTAMA tetap tercatat; waktu selesai baru dipilih saat
-// menyelesaikan ulang (bukan di sini).
+// menyelesaikan ulang (bukan di sini). Kunjungan yang klaim E-Klaim-nya final/terkirim → peringatan keras +
+// konfirmasi wajib (EG-25, PeringatanKlaimReopen).
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion } from "framer-motion";
 import { X, RotateCcw, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import PeringatanKlaimReopen, { klaimDariGalat, useKlaimTerkait } from "@/components/shared/klaim/PeringatanKlaimReopen";
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
@@ -23,25 +25,40 @@ function fmt(iso: string | null): string {
 }
 
 export default function BatalSelesaiDialog({
+  kunjunganId,
   selesaiAt,
   onSubmit,
   onClose,
 }: {
+  /** UUID kunjungan — untuk memeriksa klaim terkait (pasien demo: kosong). */
+  kunjunganId?: string;
   selesaiAt: string | null;
-  onSubmit: (alasanReopen: string) => Promise<void> | void;
+  onSubmit: (alasanReopen: string, konfirmasiKlaim: boolean) => Promise<void> | void;
   onClose: () => void;
 }) {
   const [alasan, setAlasan] = useState("");
   const [saving, setSaving] = useState(false);
+  const uid = useId();
+  const klaimState = useKlaimTerkait(kunjunganId);
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const [galatKonfirmasi, setGalatKonfirmasi] = useState<string | null>(null);
 
   async function submit() {
-    if (saving) return;
+    if (saving || klaimState.memuat) return;
+    if (klaimState.klaim?.perluKonfirmasi && !konfirmasi) {
+      setGalatKonfirmasi("Centang konfirmasi di atas untuk membuka kembali rekam medis yang sudah diklaim.");
+      document.getElementById(`${uid}-konfirmasi`)?.focus();
+      return;
+    }
     try {
       setSaving(true);
-      await onSubmit(alasan);
+      await onSubmit(alasan, konfirmasi);
       onClose();
-    } catch {
-      /* toast oleh pemanggil; dialog tetap terbuka */
+    } catch (e) {
+      // Toast oleh pemanggil; dialog tetap terbuka. Server menolak karena klaim final/terkirim →
+      // tampilkan panel konfirmasi (status klaim bisa berubah sesudah dialog dibuka).
+      const k = klaimDariGalat(e);
+      if (k) klaimState.setKlaim(k);
     } finally {
       setSaving(false);
     }
@@ -73,6 +90,18 @@ export default function BatalSelesaiDialog({
               Waktu selesai baru dapat dipilih saat menyelesaikan ulang.
             </div>
           </div>
+
+          <PeringatanKlaimReopen
+            id={uid}
+            klaim={klaimState.klaim}
+            memuat={klaimState.memuat}
+            konfirmasi={konfirmasi}
+            onKonfirmasi={(v) => {
+              setKonfirmasi(v);
+              if (v) setGalatKonfirmasi(null);
+            }}
+            galat={galatKonfirmasi}
+          />
 
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Alasan Batal Selesai <span className="text-slate-300">(opsional)</span></label>

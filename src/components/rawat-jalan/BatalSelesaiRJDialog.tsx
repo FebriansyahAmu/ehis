@@ -5,13 +5,15 @@
 //   · "koreksi"     — Perbaikan Pengimputan  → tgl keluar DIPERTAHANKAN (frozen).
 //   · "menyeluruh"  — Perbaikan Menyeluruh   → tgl keluar BARU saat penyelesaian ulang.
 // Jejak audit (waktu selesai pertama) selalu tersimpan pada kedua mode.
+// Kunjungan yang klaim E-Klaim-nya final/terkirim → peringatan keras + konfirmasi wajib (EG-25).
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion } from "framer-motion";
 import {
   X, ShieldAlert, PencilLine, CalendarClock, RotateCcw, Check, TriangleAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import PeringatanKlaimReopen, { klaimDariGalat, useKlaimTerkait } from "@/components/shared/klaim/PeringatanKlaimReopen";
 
 export type ReopenMode = "koreksi" | "menyeluruh";
 
@@ -53,30 +55,45 @@ const MODES: ModeDef[] = [
 ];
 
 export default function BatalSelesaiRJDialog({
+  kunjunganId,
   patientName,
   selesaiAt,
   onSubmit,
   onClose,
 }: {
+  /** UUID kunjungan — untuk memeriksa klaim terkait (pasien demo: kosong). */
+  kunjunganId?: string;
   patientName: string;
   selesaiAt: string | null;
-  onSubmit: (mode: ReopenMode, alasan: string) => Promise<void> | void;
+  onSubmit: (mode: ReopenMode, alasan: string, konfirmasiKlaim: boolean) => Promise<void> | void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<ReopenMode | null>(null);
   const [alasan, setAlasan] = useState("");
   const [saving, setSaving] = useState(false);
+  const uid = useId();
+  const klaimState = useKlaimTerkait(kunjunganId);
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const [galatKonfirmasi, setGalatKonfirmasi] = useState<string | null>(null);
 
   const canSubmit = mode !== null && !saving;
 
   async function submit() {
-    if (!canSubmit) return;
+    if (!canSubmit || klaimState.memuat) return;
+    if (klaimState.klaim?.perluKonfirmasi && !konfirmasi) {
+      setGalatKonfirmasi("Centang konfirmasi di atas untuk membuka kembali rekam medis yang sudah diklaim.");
+      document.getElementById(`${uid}-konfirmasi`)?.focus();
+      return;
+    }
     try {
       setSaving(true);
-      await onSubmit(mode!, alasan);
+      await onSubmit(mode!, alasan, konfirmasi);
       onClose();
-    } catch {
-      /* toast oleh pemanggil; dialog tetap terbuka */
+    } catch (e) {
+      // Toast oleh pemanggil; dialog tetap terbuka. Server menolak karena klaim final/terkirim →
+      // tampilkan panel konfirmasi (status klaim bisa berubah sesudah dialog dibuka).
+      const k = klaimDariGalat(e);
+      if (k) klaimState.setKlaim(k);
     } finally {
       setSaving(false);
     }
@@ -192,6 +209,18 @@ export default function BatalSelesaiRJDialog({
               </p>
             </motion.div>
           )}
+
+          <PeringatanKlaimReopen
+            id={uid}
+            klaim={klaimState.klaim}
+            memuat={klaimState.memuat}
+            konfirmasi={konfirmasi}
+            onKonfirmasi={(v) => {
+              setKonfirmasi(v);
+              if (v) setGalatKonfirmasi(null);
+            }}
+            galat={galatKonfirmasi}
+          />
 
           {/* Alasan (medico-legal) */}
           <div className="flex flex-col gap-1.5">

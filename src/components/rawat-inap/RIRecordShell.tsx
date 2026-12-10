@@ -82,7 +82,7 @@ export default function RIRecordShell({
   }
 
   // Batal Selesai (buka kunci + simpan alasan). Timestamp selesai dipertahankan.
-  async function handleReopen(alasanReopen: string) {
+  async function handleReopen(alasanReopen: string, konfirmasiKlaim: boolean) {
     if (!isPersisted) {
       setLife((l) => ({ ...l, status: "InService", locked: false }));
       toast.info("Pasien demo — perubahan tidak tersimpan");
@@ -91,6 +91,7 @@ export default function RIRecordShell({
     try {
       const k = await transitionKunjungan(kunjunganId, "reopen", life.version, {
         alasanReopen: alasanReopen.trim() || undefined,
+        konfirmasiKlaim,
       });
       setLife(lifeFrom(k));
       toast.success("Penyelesaian dibatalkan", "Rekam medis dibuka kembali");
@@ -137,6 +138,7 @@ export default function RIRecordShell({
       )}
       {showBatal && (
         <BatalSelesaiDialog
+          kunjunganId={isPersisted ? kunjunganId : undefined}
           selesaiAt={life.selesaiAt}
           onSubmit={handleReopen}
           onClose={() => setShowBatal(false)}

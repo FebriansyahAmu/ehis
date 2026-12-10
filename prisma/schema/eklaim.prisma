@@ -90,6 +90,8 @@ model Klaim {
   snapshots     DataSnapshot[]
   statusRiwayat StatusBpjsRiwayat[]
   antreanKirim  KirimAntrean[]
+  catatan       Catatan[]
+  berkas        Berkas[]
 
   @@index([noSep])
   @@index([tahap, updatedAt])
@@ -249,6 +251,88 @@ model KirimAntrean {
   @@index([status, jadwalAt])
   @@index([klaimId, createdAt])
   @@map("kirim_antrean")
+  @@schema("eklaim")
+}
+
+// C-S10 — catatan & komentar internal RS (C-A23). Balasan komentar = baris anak (`parentId`). Soft-delete.
+// Tidak menaikkan `klaim.version` (tidak memblokir simpan koding yang berjalan).
+model Catatan {
+  id       String    @id @default(uuid(7)) @db.Uuid
+  klaimId  String    @map("klaim_id") @db.Uuid
+  klaim    Klaim     @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+  parentId String?   @map("parent_id") @db.Uuid
+  parent   Catatan?  @relation("BalasanCatatan", fields: [parentId], references: [id], onDelete: Cascade)
+  balasan  Catatan[] @relation("BalasanCatatan")
+
+  jenis String // catatan | komentar
+  topik String @default("umum") // umum | koding_idrg | koding_inacbg | tarif_rs | berkas
+  isi   String // teks polos 1–2000
+
+  authorNama      String  @map("author_nama")
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+  peran           String
+
+  disematkan  Boolean   @default(false)
+  status      String? // komentar induk: terbuka | selesai
+  selesaiOleh String?   @map("selesai_oleh")
+  selesaiAt   DateTime? @map("selesai_at") @db.Timestamptz(3)
+  diubahAt    DateTime? @map("diubah_at") @db.Timestamptz(3)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([klaimId, createdAt])
+  @@index([parentId])
+  @@map("catatan")
+  @@schema("eklaim")
+}
+
+// C-S09 — berkas klaim (C-A26). sumber: rme (ditarik dari rekam medis) · eklaim (PDF claim_print) · unggahan.
+// rme/eklaim = SATU baris hidup per jenis (indeks unik parsial di SQL) — tarik ulang memperbarui isi & versi.
+// `sumberHash` = sidik data sumber saat ditarik → "berubah di RME" bila sidik terkini berbeda.
+model Berkas {
+  id      String @id @default(uuid(7)) @db.Uuid
+  klaimId String @map("klaim_id") @db.Uuid
+  klaim   Klaim  @relation(fields: [klaimId], references: [id], onDelete: Cascade)
+
+  jenis         String
+  sumber        String
+  namaFile      String  @map("nama_file")
+  mime          String
+  ukuran        Int
+  hashIsi       String  @map("hash_isi") // SHA-256 isi asli (hex)
+  sumberHash    String? @map("sumber_hash")
+  sumberRingkas String? @map("sumber_ringkas")
+  tteStatus     String? @map("tte_status") // ber_tte | tanpa_tte
+  keterangan    String?
+  versi         Int     @default(1)
+
+  dibuatOleh       String  @map("dibuat_oleh")
+  dibuatOlehUserId String? @map("dibuat_oleh_user_id") @db.Uuid
+  diperbaruiOleh   String? @map("diperbarui_oleh")
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  dihapusOleh String?   @map("dihapus_oleh")
+
+  isi BerkasIsi?
+
+  @@index([klaimId, createdAt])
+  @@map("berkas")
+  @@schema("eklaim")
+}
+
+// Isi berkas (terpisah dari daftar). AES-256-GCM: iv(12) ‖ tag(16) ‖ ciphertext — lib/crypto/pii.ts.
+model BerkasIsi {
+  berkasId  String   @id @map("berkas_id") @db.Uuid
+  berkas    Berkas   @relation(fields: [berkasId], references: [id], onDelete: Cascade)
+  isiEnc    Bytes    @map("isi_enc")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("berkas_isi")
   @@schema("eklaim")
 }
 

@@ -95,9 +95,12 @@ async function request<T>(
   isRetry = false,
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  let body: string | undefined;
+  let body: string | FormData | undefined;
 
-  if (opts.body !== undefined) {
+  if (opts.body instanceof FormData) {
+    // Unggah multipart: browser yang menetapkan Content-Type + boundary.
+    body = opts.body;
+  } else if (opts.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }

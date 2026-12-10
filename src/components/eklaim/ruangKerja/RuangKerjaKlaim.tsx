@@ -1,8 +1,8 @@
 "use client";
 
-// Ruang kerja klaim (/ehis-eklaim/klaim/[id]) — PRD-EKLAIM §8. Empat tab sesuai urutan kerja koder:
+// Ruang kerja klaim (/ehis-eklaim/klaim/[id]) — PRD-EKLAIM §8. Lima tab sesuai urutan kerja koder:
 //   Koding iDRG (C-A06/07/08) → Koding INA-CBG (C-A09/10/11 + kartu Final klaim C-A12) → Tarif RS (C-D03) ·
-//   Catatan & komentar (C-A23). Klaim ber-diagnosa TB: kartu Register SITB (C-A20) di atas kedua tab koding.
+//   Berkas klaim (C-A26, dimuat saat tab pertama dibuka) · Catatan & komentar (C-A23). Klaim ber-diagnosa TB: kartu Register SITB (C-A20) di atas kedua tab koding.
 // • Data klaim, koneksi, dan catatan dimuat bersamaan (Promise.allSettled — satu gagal tidak mengosongkan
 //   yang lain); hasil aksi di tab mana pun memperbarui klaim di sini.
 // • Draf koding iDRG & INA-CBG dipegang di sini (useDraftKoding) supaya tidak hilang saat pindah tab;
@@ -15,15 +15,15 @@
 // • Mode data contoh (NEXT_PUBLIC_EKLAIM_SUMBER=contoh): semua aksi = simulasi di browser ini. Sumber server:
 //   fitur dibuka bertahap (`fiturTersedia`) — detail/tarif/kirim ulang data + koding iDRG & cari kode + grouping,
 //   top-up, final & re-edit iDRG + import, koding, grouping, special CMG, final & re-edit INA-CBG + final & buka
-//   final klaim + validasi SITB sudah lewat BFF;
-//   catatan hanya-baca sampai backend-nya ada (banner StatusFiturServer).
+//   final klaim + validasi SITB + catatan & komentar + berkas klaim sudah lewat BFF (banner StatusFiturServer).
 // • Izin per aksi = RBAC × fitur tersedia: koding iDRG/INA-CBG & validasi SITB (eklaim.koding:update) terpisah dari import,
-//   grouping, final & re-edit (eklaim.grouping:update) dan final klaim verifikator (eklaim.final:update).
+//   grouping, final & re-edit (eklaim.grouping:update) dan final klaim verifikator (eklaim.final:update); berkas
+//   klaim: tarik & unggah (eklaim.berkas:create) · keterangan (eklaim.berkas:update) · hapus (eklaim.berkas:delete).
 // Komponen shadcn: Tabs · Button · Skeleton · Empty · Spinner + kartu/dialog di folder ini.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Code2, FileSearch, FlaskConical, Layers, MessagesSquare, Receipt, RefreshCw, RotateCcw, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Code2, FileSearch, FlaskConical, FolderOpen, Layers, MessagesSquare, Receipt, RefreshCw, RotateCcw, XCircle, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +41,7 @@ import { cn } from "@/lib/ui/utils";
 import PanelSamping from "../klaimDetail/PanelSamping";
 import { KELAS_GALAT_INFO, angka } from "../shared/klaimLabel";
 import { GalatSederhana, pesanGalat } from "../shared/klaimUi";
+import BerkasKlaim from "./berkas/BerkasKlaim";
 import CatatanKomentar from "./catatan/CatatanKomentar";
 import { komentarTerbuka } from "./catatan/catatanLabel";
 import CatatanRingkas from "./catatan/CatatanRingkas";
@@ -57,7 +58,7 @@ import TarifRs from "./TarifRs";
 import { hitungTarifRs } from "./tarifRsData";
 import { useDraftKoding } from "./useDraftKoding";
 
-const TAB = ["idrg", "inacbg", "tarif", "catatan"] as const;
+const TAB = ["idrg", "inacbg", "tarif", "berkas", "catatan"] as const;
 type TabKunci = (typeof TAB)[number];
 const isTab = (v: unknown): v is TabKunci => typeof v === "string" && (TAB as readonly string[]).includes(v);
 
@@ -65,6 +66,7 @@ const INFO_TAB: Record<TabKunci, { label: string; Ikon: LucideIcon }> = {
   idrg: { label: "Koding iDRG", Ikon: Code2 },
   inacbg: { label: "Koding INA-CBG", Ikon: Layers },
   tarif: { label: "Tarif RS", Ikon: Receipt },
+  berkas: { label: "Berkas klaim", Ikon: FolderOpen },
   catatan: { label: "Catatan & komentar", Ikon: MessagesSquare },
 };
 
@@ -103,7 +105,21 @@ function Kerangka() {
   );
 }
 
-function Lencana({ tab, klaim, dirty, sisaIm, catatan }: { tab: TabKunci; klaim: KlaimDetailDTO; dirty: boolean; sisaIm: number; catatan: CatatanKlaimDTO[] | null }) {
+function Lencana({
+  tab,
+  klaim,
+  dirty,
+  sisaIm,
+  catatan,
+  berkasKurang,
+}: {
+  tab: TabKunci;
+  klaim: KlaimDetailDTO;
+  dirty: boolean;
+  sisaIm: number;
+  catatan: CatatanKlaimDTO[] | null;
+  berkasKurang: number | null;
+}) {
   const titik = dirty && (
     <span className="flex items-center">
       <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
@@ -135,6 +151,7 @@ function Lencana({ tab, klaim, dirty, sisaIm, catatan }: { tab: TabKunci; klaim:
         </span>
       )
     );
+  if (tab === "berkas") return <>{angkaPil(berkasKurang ?? 0, "bg-amber-100 text-amber-900", "dokumen wajib belum lengkap")}</>;
   return <>{angkaPil(catatan ? komentarTerbuka(catatan) : 0, "bg-amber-100 text-amber-900", "komentar terbuka")}</>;
 }
 
@@ -144,6 +161,10 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   const izinCatatan = can("eklaim.catatan", "create");
   const izinGrouping = can("eklaim.grouping", "update");
   const izinFinal = can("eklaim.final", "update");
+  const izinBerkas = fiturTersedia("berkas");
+  const izinTarikBerkas = izinBerkas && can("eklaim.berkas", "create");
+  const izinUbahBerkas = izinBerkas && can("eklaim.berkas", "update");
+  const izinHapusBerkas = izinBerkas && can("eklaim.berkas", "delete");
 
   const [putaran, setPutaran] = useState(0);
   const [muat, setMuat] = useState<Muat | null>(null);
@@ -151,6 +172,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
   const [dikunjungi, setDikunjungi] = useState<ReadonlySet<TabKunci>>(() => new Set(isTab(tabAwal) ? [tabAwal] : []));
   const [kirimUlangProses, setKirimUlangProses] = useState(false);
   const [umum, setUmum] = useState("");
+  const [berkasKurang, setBerkasKurang] = useState<number | null>(null);
 
   const kunci = `${id}|${putaran}`;
   const memuat = muat?.kunci !== kunci;
@@ -373,7 +395,7 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
                 >
                   <Ikon className="size-3.5" aria-hidden="true" />
                   {label}
-                  <Lencana tab={t} klaim={klaim} dirty={t === "idrg" ? idrg.dirty : t === "inacbg" ? inacbg.dirty : false} sisaIm={sisaIm} catatan={muat?.catatan ?? null} />
+                  <Lencana tab={t} klaim={klaim} dirty={t === "idrg" ? idrg.dirty : t === "inacbg" ? inacbg.dirty : false} sisaIm={sisaIm} catatan={muat?.catatan ?? null} berkasKurang={berkasKurang} />
                 </TabsTrigger>
               );
             })}
@@ -431,6 +453,19 @@ export default function RuangKerjaKlaim({ id, tabAwal }: { id: string; tabAwal?:
             </TabsContent>
             <TabsContent value="tarif" forceMount={terpasang("tarif") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("tarif") && <TarifRs klaim={klaim} />}
+            </TabsContent>
+            <TabsContent value="berkas" forceMount={terpasang("berkas") || undefined} className="data-[state=inactive]:hidden">
+              {terpasang("berkas") && (
+                <BerkasKlaim
+                  klaimId={klaim.id}
+                  terkirim={klaim.tahap === "Terkirim"}
+                  izinTarik={izinTarikBerkas}
+                  izinUbah={izinUbahBerkas}
+                  izinHapus={izinHapusBerkas}
+                  onKurang={setBerkasKurang}
+                  umumkan={umumkan}
+                />
+              )}
             </TabsContent>
             <TabsContent value="catatan" forceMount={terpasang("catatan") || undefined} className="data-[state=inactive]:hidden">
               {terpasang("catatan") && (

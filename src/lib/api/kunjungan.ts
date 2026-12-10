@@ -15,7 +15,9 @@ import type {
   KunjunganActionName,
 } from "@/lib/schemas/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import type { KlaimTerkaitDTO } from "@/lib/schemas/eklaim/klaimTerkait";
 
+export type { KlaimTerkaitDTO };
 export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName };
 
 export interface RegisterKunjunganResult {
@@ -113,6 +115,7 @@ export async function transitionKunjungan(
     disposisi?: DisposisiInput; // wajib saat complete
     alasanReopen?: string; // opsional saat reopen
     resetSelesai?: boolean; // reopen "perbaikan menyeluruh": kosongkan tgl keluar (default false)
+    konfirmasiKlaim?: boolean; // reopen kunjungan yang klaimnya final/terkirim (EG-25)
     signal?: AbortSignal;
   },
 ): Promise<KunjunganDTO> {
@@ -126,6 +129,7 @@ export async function transitionKunjungan(
       disposisi: opts?.disposisi,
       alasanReopen: opts?.alasanReopen,
       resetSelesai: opts?.resetSelesai,
+      konfirmasiKlaim: opts?.konfirmasiKlaim,
     },
     { signal: opts?.signal },
   );
@@ -150,4 +154,10 @@ export async function listKunjungan(
   const { data, meta } = await api.get<KunjunganListItemDTO[]>("/kunjungan", { query: { ...params }, signal });
   const cursor = (meta as { cursor?: string | null } | undefined)?.cursor ?? null;
   return { items: data, cursor };
+}
+
+/** GET /kunjungan/:id/klaim-terkait — klaim E-Klaim yang memuat kunjungan (null = belum diklaim). EG-25. */
+export async function getKlaimTerkait(id: string, signal?: AbortSignal): Promise<KlaimTerkaitDTO | null> {
+  const { data } = await api.get<KlaimTerkaitDTO | null>(`/kunjungan/${encodeURIComponent(id)}/klaim-terkait`, { signal });
+  return data;
 }

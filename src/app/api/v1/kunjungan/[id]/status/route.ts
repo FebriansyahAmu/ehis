@@ -21,5 +21,6 @@ export const PATCH = route({
       disposisi: body.disposisi,
       alasanReopen: body.alasanReopen,
       resetSelesai: body.resetSelesai,
+      konfirmasiKlaim: body.konfirmasiKlaim,
     }),
 });

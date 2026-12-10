@@ -250,3 +250,19 @@ export function insertGrouping(
     },
   });
 }
+
+/** Klaim hidup yang memuat kunjungan (anggota aktif) — pengaman reopen kunjungan (EG-25). */
+export function listTerkaitKunjungan(kunjunganId: string, tx?: Tx) {
+  return db(tx).klaim.findMany({
+    where: { deletedAt: null, kunjungan: { some: { kunjunganId, deletedAt: null } } },
+    select: {
+      id: true,
+      noSep: true,
+      tahap: true,
+      statusBpjs: true,
+      finalAt: true,
+      terkirimBpjsAt: true,
+      terkirimKemkesAt: true,
+    },
+  });
+}
