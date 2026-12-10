@@ -40,6 +40,7 @@ function pdfContoh(judul: string, baris: string[]): Blob {
 }
 
 const JUDUL: Record<JenisTarik, string> = {
+  sep: "Surat Elegibilitas Peserta (SEP)",
   resume_medis: "Resume Medis",
   laboratorium: "Hasil Pemeriksaan Laboratorium",
   radiologi: "Hasil Pemeriksaan Radiologi",
@@ -55,6 +56,7 @@ function sumberContoh(klaimId: string): Omit<SumberDokumenDTO, "berkasId" | "ber
   const igd = k.episode.some((e) => e.unit === "IGD");
   const final = k.tahap === "Final" || k.tahap === "Terkirim";
   return [
+    { jenis: "sep", status: "tersedia", ringkas: `Terbit · ${ri ? "Rawat Inap" : "Rawat Jalan"}`, wajib: true },
     { jenis: "resume_medis", status: "tersedia", ringkas: "Ditandatangani DPJP", wajib: true },
     { jenis: "laboratorium", status: "tersedia", ringkas: "3 pemeriksaan tervalidasi", wajib: true },
     { jenis: "radiologi", status: "tidak_ada", ringkas: "Tidak ada pemeriksaan radiologi di episode ini", wajib: false },

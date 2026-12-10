@@ -13,6 +13,7 @@ import {
   ScanLine,
   Scissors,
   Send,
+  ShieldCheck,
   Siren,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { ApiError } from "@/lib/api/client";
 import { BATAS_UKURAN_BERKAS, MIME_UNGGAH, type JenisBerkas, type SumberBerkas } from "@/lib/schemas/eklaim/berkas";
 
 export const JENIS_INFO: Record<JenisBerkas, { label: string; Ikon: LucideIcon; ket: string }> = {
+  sep: { label: "SEP", Ikon: ShieldCheck, ket: "Surat Elegibilitas Peserta BPJS — dasar penjaminan episode ini" },
   resume_medis: { label: "Resume medis", Ikon: FileHeart, ket: "Ringkasan perawatan, diagnosis, dan terapi dari DPJP" },
   laboratorium: { label: "Hasil laboratorium", Ikon: FlaskConical, ket: "Hasil pemeriksaan yang sudah divalidasi dokter laboratorium" },
   radiologi: { label: "Hasil radiologi", Ikon: ScanLine, ket: "Ekspertise radiolog yang sudah dirilis" },
