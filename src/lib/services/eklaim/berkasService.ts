@@ -1,7 +1,7 @@
 import "server-only";
 
 /**
- * Berkas klaim — C-A26 (tabel C-S09). Berkas pendukung klaim di ruang kerja: ditarik dari RME, PDF klaim
+ * Berkas klaim — C-A26 (tabel C-S09). Berkas pendukung klaim di ruang kerja: ditarik dari RME (termasuk SEP), PDF klaim
  * E-Klaim, atau diunggah pengguna. Data internal RS — belum dikirim ke E-Klaim (`file_upload` = EG-22 menyusul).
  *
  * Aturan:
@@ -48,6 +48,7 @@ import {
   susunLab,
   susunRad,
   susunResume,
+  susunSep,
   susunTagihan,
   susunTriase,
   type FormatDok,
@@ -68,6 +69,7 @@ type BarisBerkas = Awaited<ReturnType<typeof berkasDal.listByKlaim>>[number];
 type Susunan = HasilSusun & { sidik: string | null };
 
 const NAMA_BERKAS: Record<JenisTarik, string> = {
+  sep: "sep",
   resume_medis: "resume-medis",
   laboratorium: "hasil-laboratorium",
   radiologi: "hasil-radiologi",
@@ -142,6 +144,12 @@ async function susun(jenis: JenisTarik, b: Bahan): Promise<Susunan> {
   const dgnSidik = (h: HasilSusun): Susunan => ({ ...h, sidik: h.isi ? sidikIsi(h.isi) : null });
   const { ep, ctx, f, id, ids } = b;
   switch (jenis) {
+    case "sep": {
+      const [sep, profil] = await Promise.all([sumberDok.findSepCetak(ep.sep.kunjunganId), rsProfilService.get()]);
+      const kode = sep?.diagAwal ?? sep?.rujukan?.diagnosaKode ?? null;
+      const diagAwalNama = kode ? (ctx.diagnosa.find((d) => d.kodeIcd10 === kode)?.namaDiagnosis ?? null) : null;
+      return dgnSidik(susunSep(sep, { id, f, rsNama: profil.nama, diagAwalNama }));
+    }
     case "resume_medis": {
       const ada = new Set(ids);
       return dgnSidik(
@@ -230,6 +238,7 @@ export async function listBerkas(id: string): Promise<BerkasKlaimDTO> {
 }
 
 const ALASAN_BELUM: Record<JenisTarik, string> = {
+  sep: "SEP belum bisa ditarik",
   resume_medis: "Resume medis belum bisa ditarik",
   laboratorium: "Hasil laboratorium belum bisa ditarik",
   radiologi: "Hasil radiologi belum bisa ditarik",
@@ -254,7 +263,7 @@ async function tarikSatu(b: Bahan, jenis: JenisTarik, s: Susunan, actorNama: str
       subjudul: s.isi!.subjudul,
       kop: await kopRs(),
       blok: s.isi!.blok,
-      kaki: `Disusun EHIS dari rekam medis elektronik · ${b.f.waktu(kini)} · ${actorNama}`,
+      kaki: `${jenis === "sep" ? "Disusun EHIS dari data SEP tersimpan" : "Disusun EHIS dari rekam medis elektronik"} · ${b.f.waktu(kini)} · ${actorNama}`,
       dibuat: kini,
     });
   }

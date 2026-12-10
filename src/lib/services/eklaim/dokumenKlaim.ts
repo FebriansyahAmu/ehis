@@ -53,6 +53,152 @@ const ada = (s: string | null | undefined): s is string => !!s && s.trim().lengt
 const pasang = (isi: [string, string | null | undefined][]): (readonly [string, string])[] =>
   isi.filter((r): r is [string, string] => ada(r[1])).map(([l, v]) => [l, v.trim()] as const);
 
+// ── SEP (Surat Elegibilitas Peserta) ────────────────────────────────────────
+
+export interface SepCetakSumber {
+  status: string;
+  deletedAt: Date | null;
+  noSep: string | null;
+  noKartu: string;
+  /** Kolom DATE (UTC tengah malam) — diformat dengan zona RS (WIB/WITA/WIT, selalu di depan UTC → tanggal tetap). */
+  tglSep: Date;
+  ppkPelayanan: string;
+  jnsPelayanan: string;
+  klsRawatHak: string | null;
+  noMr: string | null;
+  naikKelas: boolean;
+  klsRawatNaik: string | null;
+  pembiayaan: string | null;
+  penanggungJawab: string | null;
+  tujuanKunj: string;
+  flagProcedure: string | null;
+  kdPenunjang: string | null;
+  assesmentPel: string | null;
+  poliEksekutif: boolean;
+  poliTujuan: string | null;
+  diagAwal: string | null;
+  lakaLantas: string;
+  penjamin: string | null;
+  noLp: string | null;
+  tglKejadian: Date | null;
+  keteranganLaka: string | null;
+  suplesi: boolean;
+  noSepSuplesi: string | null;
+  cob: boolean;
+  katarak: boolean;
+  skdpNoSurat: string | null;
+  noTelp: string | null;
+  catatan: string | null;
+  rujukan: { noRujukan: string; tglRujukan: Date | null; ppkRujukan: string | null; diagnosaKode: string | null; diagnosaNama: string | null; poliTujuan: string | null } | null;
+  kunjungan: { poli: string | null; penjaminTipe: string; diagnosaMasuk: string | null; pasien: { noRm: string; tanggalLahir: Date | null } };
+}
+
+const JNS_RAWAT_SEP: Record<string, string> = { RawatInap: "Rawat Inap", RawatJalan: "Rawat Jalan" };
+const TUJUAN_SEP: Record<string, string> = { Normal: "Normal", Prosedur: "Prosedur", KonsulDokter: "Konsul Dokter" };
+const KELAS_ROMAWI: Record<string, string> = { "1": "I", "2": "II", "3": "III" };
+const KELAS_NAIK: Record<string, string> = {
+  "1": "VVIP", "2": "VIP", "3": "Kelas I", "4": "Kelas II", "5": "Kelas III", "6": "ICCU", "7": "ICU", "8": "Di atas Kelas I",
+};
+const PESERTA_SEP: Record<string, string> = { BPJS_Non_PBI: "Non-PBI", BPJS_PBI: "PBI (APBN/APBD)" };
+const LAKA_SEP: Record<string, string> = {
+  BKLL: "Bukan kecelakaan",
+  KLL_BKK: "Kecelakaan lalu lintas (bukan kecelakaan kerja)",
+  KLL_KK: "Kecelakaan lalu lintas dan kecelakaan kerja",
+  KK: "Kecelakaan kerja",
+};
+const BADAN_PENJAMIN: Record<string, string> = { "1": "Jasa Raharja", "2": "BPJS Ketenagakerjaan", "3": "Taspen", "4": "Asabri" };
+const PEMBIAYAAN: Record<string, string> = { "1": "Pribadi", "2": "Pemberi kerja", "3": "Asuransi kesehatan tambahan" };
+
+const kelasHak = (k: string | null) => (k ? `Kelas ${KELAS_ROMAWI[k] ?? k}` : null);
+
+export function susunSep(
+  s: SepCetakSumber | null,
+  ctx: { id: IdentitasDok; f: FormatDok; rsNama: string; diagAwalNama: string | null },
+): HasilSusun {
+  if (!s || s.deletedAt) return { status: "tidak_ada", ringkas: "Data SEP kunjungan ini tidak ditemukan di EHIS", wajib: true, isi: null };
+  if (s.status !== "Terbit" || !s.noSep) {
+    const alasan = s.status === "Batal" ? "SEP kunjungan ini sudah dibatalkan" : "SEP kunjungan ini belum terbit";
+    return { status: "belum_siap", ringkas: `${alasan} — periksa di Registrasi atau Hub BPJS`, wajib: true, isi: null };
+  }
+  const { f } = ctx;
+  const r = s.rujukan;
+  const perujukLuar = !!r?.ppkRujukan && r.ppkRujukan !== s.ppkPelayanan;
+  const kelasRawat = s.naikKelas && s.klsRawatNaik ? (KELAS_NAIK[s.klsRawatNaik] ?? `Kelas ${s.klsRawatNaik}`) : kelasHak(s.klsRawatHak);
+  const diagKode = s.diagAwal ?? r?.diagnosaKode ?? null;
+  const diagNama = r?.diagnosaKode === diagKode && r?.diagnosaNama ? r.diagnosaNama : (ctx.diagAwalNama ?? s.kunjungan.diagnosaMasuk);
+  const prosedur = [s.flagProcedure === "1" && "Prosedur berkelanjutan", s.flagProcedure === "0" && "Prosedur tidak berkelanjutan", s.kdPenunjang && `penunjang ${s.kdPenunjang}`]
+    .filter(Boolean)
+    .join(", ");
+  const kecelakaan = s.lakaLantas !== "BKLL";
+
+  const blok: BlokPdf[] = [
+    {
+      t: "kv",
+      isi: pasang([
+        ["No. SEP", s.noSep],
+        ["Tgl. SEP", f.tanggal(s.tglSep)],
+        ["No. kartu", `${s.noKartu}${s.noMr || s.kunjungan.pasien.noRm ? ` (MR. ${s.noMr ?? s.kunjungan.pasien.noRm})` : ""}`],
+        ["Nama peserta", ctx.id.nama],
+        ["Tgl. lahir", s.kunjungan.pasien.tanggalLahir ? `${f.tanggal(s.kunjungan.pasien.tanggalLahir)} · ${ctx.id.jenisKelamin}` : ctx.id.jenisKelamin],
+        ["No. telepon", s.noTelp],
+        ["Sub/spesialis", s.poliTujuan ?? s.kunjungan.poli ?? (s.jnsPelayanan === "RawatInap" ? "Rawat inap" : null)],
+        ["Dokter", ctx.id.dpjp],
+        ["Faskes perujuk", perujukLuar ? r!.ppkRujukan : ctx.rsNama],
+        ["Diagnosa awal", diagKode ? `${diagKode}${diagNama ? ` (${diagNama})` : ""}` : null],
+        ["Catatan", s.catatan],
+      ]),
+    },
+    { t: "garis" },
+    {
+      t: "kv",
+      isi: pasang([
+        ["Peserta", PESERTA_SEP[s.kunjungan.penjaminTipe] ?? s.kunjungan.penjaminTipe],
+        ["Jns. rawat", JNS_RAWAT_SEP[s.jnsPelayanan] ?? s.jnsPelayanan],
+        ["Jns. kunjungan", s.jnsPelayanan === "RawatJalan" ? (TUJUAN_SEP[s.tujuanKunj] ?? s.tujuanKunj) : null],
+        ["Prosedur", prosedur || null],
+        ["Assesment pelayanan", s.assesmentPel],
+        ["Poli eksekutif", s.poliEksekutif ? "Ya" : null],
+        ["Poli perujuk", r?.poliTujuan],
+        ["Kelas hak", kelasHak(s.klsRawatHak)],
+        ["Kelas rawat", kelasRawat],
+        ["Naik kelas", s.naikKelas ? [PEMBIAYAAN[s.pembiayaan ?? ""] ?? s.pembiayaan, s.penanggungJawab && `penanggung jawab ${s.penanggungJawab}`].filter(Boolean).join(" · ") || "Ya" : null],
+        ["COB", s.cob ? "Ya" : null],
+        ["Katarak", s.katarak ? "Ya" : null],
+        ["No. surat kontrol/SPRI", s.skdpNoSurat],
+        ["No. rujukan", r ? `${r.noRujukan}${r.tglRujukan ? ` · ${f.tanggal(r.tglRujukan)}` : ""}` : null],
+      ]),
+    },
+  ];
+  if (kecelakaan) {
+    blok.push({ t: "judul", teks: "Jaminan kecelakaan" });
+    blok.push({
+      t: "kv",
+      isi: pasang([
+        ["Jenis", LAKA_SEP[s.lakaLantas] ?? s.lakaLantas],
+        ["Penjamin", (s.penjamin ?? "").split(",").map((x) => BADAN_PENJAMIN[x.trim()]).filter(Boolean).join(", ")],
+        ["No. laporan polisi", s.noLp],
+        ["Tgl. kejadian", s.tglKejadian ? f.tanggal(s.tglKejadian) : null],
+        ["Keterangan", s.keteranganLaka],
+        ["Suplesi", s.suplesi ? (s.noSepSuplesi ? `Ya — SEP ${s.noSepSuplesi}` : "Ya") : null],
+      ]),
+    });
+  }
+  blok.push({ t: "spasi" });
+  blok.push({
+    t: "teks",
+    kecil: true,
+    redup: true,
+    teks: "Salinan data SEP yang tersimpan di EHIS, bukan cetakan V-Claim. Cetakan SEP bertanda tangan peserta dapat diunggah sebagai berkas jenis SEP.",
+  });
+
+  return {
+    status: "tersedia",
+    ringkas: [`Terbit ${f.tanggal(s.tglSep)}`, JNS_RAWAT_SEP[s.jnsPelayanan] ?? s.jnsPelayanan, kelasRawat, kecelakaan && "jaminan kecelakaan"].filter(Boolean).join(" · "),
+    wajib: true,
+    isi: { judul: "Surat Elegibilitas Peserta (SEP)", subjudul: `No. SEP ${s.noSep} · ${f.tanggal(s.tglSep)}`, blok },
+  };
+}
+
 // ── Resume medis ────────────────────────────────────────────────────────────
 
 export interface ResumeSumber {

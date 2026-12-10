@@ -3,7 +3,7 @@
 // Tab "Berkas klaim" ruang kerja klaim (C-A26 · C-S09) — berkas pendukung internal RS (belum dikirim ke E-Klaim).
 // • Kepala: kelengkapan dokumen WAJIB (meter + daftar yang kurang), sorotan amber untuk berkas yang tertinggal dari RME,
 //   tombol "Tarik semua" (yang tersedia & belum ditarik / berubah).
-// • Dokumen dari RME: resume medis, lab, radiologi, CPPT, triase, tagihan & kuitansi, PDF klaim E-Klaim.
+// • Dokumen dari RME: SEP, resume medis, lab, radiologi, CPPT, triase, tagihan & kuitansi, PDF klaim E-Klaim.
 // • Berkas tersimpan (keterangan bisa diubah, lihat/unduh/hapus) + formulir unggah di kolom samping (container query).
 // • Data dimuat saat tab pertama dibuka; jumlah dokumen wajib yang kurang dilaporkan ke orkestrator (lencana tab).
 // • Hasil aksi diumumkan lewat `role="status"` orkestrator + toast; pesan galat berbahasa pengguna (pesanBerkas).

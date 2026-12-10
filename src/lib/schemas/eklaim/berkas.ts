@@ -2,13 +2,14 @@
 // (dipakai klien & server); skema Zod input ada di ./berkasInput.ts.
 //
 // Tiga sumber berkas:
-//   • rme      — ditarik dari rekam medis EHIS (resume medis, hasil lab/radiologi, CPPT, triase, tagihan)
+//   • rme      — ditarik dari data EHIS (SEP, resume medis, hasil lab/radiologi, CPPT, triase, tagihan)
 //                → server menyusun PDF dari data terkini; tarik ulang memperbarui isi (versi naik).
 //   • eklaim   — PDF klaim dari E-Klaim (`claim_print`), hanya klaim yang sudah final.
 //   • unggahan — berkas pengguna (PDF/JPG/PNG), mis. laporan operasi dari luar sistem, kartu identitas.
 // Isi berkas disimpan terenkripsi di server; hash SHA-256 isi menjadi bukti keutuhan.
 
 export const JENIS_BERKAS = [
+  "sep",
   "resume_medis",
   "laboratorium",
   "radiologi",
@@ -26,11 +27,12 @@ export const JENIS_BERKAS = [
 export type JenisBerkas = (typeof JENIS_BERKAS)[number];
 
 /** Jenis yang disusun server dari RME / E-Klaim (bisa "ditarik"). */
-export const JENIS_TARIK = ["resume_medis", "laboratorium", "radiologi", "cppt", "triase", "tagihan", "klaim_eklaim"] as const;
+export const JENIS_TARIK = ["sep", "resume_medis", "laboratorium", "radiologi", "cppt", "triase", "tagihan", "klaim_eklaim"] as const;
 export type JenisTarik = (typeof JENIS_TARIK)[number];
 
 /** Jenis yang boleh dipilih saat unggah. */
 export const JENIS_UNGGAH = [
+  "sep",
   "laporan_operasi",
   "resume_medis",
   "laboratorium",

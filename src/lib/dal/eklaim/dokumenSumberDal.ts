@@ -1,4 +1,4 @@
-// dokumenSumberDal — baca dokumen klinis episode klaim untuk berkas klaim (C-A26): resume medis, hasil lab &
+// dokumenSumberDal — baca dokumen episode klaim untuk berkas klaim (C-A26): SEP, resume medis, hasil lab &
 // radiologi tervalidasi, CPPT, triase. Read-only, tanpa aturan bisnis (pemilihan & penyusunan PDF di Service).
 
 import { db } from "@/lib/db/prisma";
@@ -46,4 +46,47 @@ export function listCppt(ids: string[]) {
 export function listTriase(ids: string[]) {
   if (ids.length === 0) return kosong<never>();
   return db().triase.findMany({ where: { kunjunganId: { in: ids } }, orderBy: { createdAt: "desc" } });
+}
+
+/** SEP kunjungan utama klaim — semua isian cetak SEP + rujukan + data kunjungan/pasien pendukung. */
+export function findSepCetak(kunjunganId: string) {
+  return db().sEP.findUnique({
+    where: { kunjunganId },
+    select: {
+      status: true,
+      deletedAt: true,
+      noSep: true,
+      noKartu: true,
+      tglSep: true,
+      ppkPelayanan: true,
+      jnsPelayanan: true,
+      klsRawatHak: true,
+      noMr: true,
+      naikKelas: true,
+      klsRawatNaik: true,
+      pembiayaan: true,
+      penanggungJawab: true,
+      tujuanKunj: true,
+      flagProcedure: true,
+      kdPenunjang: true,
+      assesmentPel: true,
+      poliEksekutif: true,
+      poliTujuan: true,
+      diagAwal: true,
+      lakaLantas: true,
+      penjamin: true,
+      noLp: true,
+      tglKejadian: true,
+      keteranganLaka: true,
+      suplesi: true,
+      noSepSuplesi: true,
+      cob: true,
+      katarak: true,
+      skdpNoSurat: true,
+      noTelp: true,
+      catatan: true,
+      rujukan: { select: { noRujukan: true, tglRujukan: true, ppkRujukan: true, diagnosaKode: true, diagnosaNama: true, poliTujuan: true } },
+      kunjungan: { select: { poli: true, penjaminTipe: true, diagnosaMasuk: true, pasien: { select: { noRm: true, tanggalLahir: true } } } },
+    },
+  });
 }
