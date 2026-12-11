@@ -49,6 +49,14 @@ export async function softDelete(id: string, tx?: Tx) {
   return r.count;
 }
 
+/** Nama DPJP (master Dokter → Pegawai) — penanda tangan surat rujukan. */
+export function findDokterNama(dokterId: string, tx?: Tx) {
+  return db(tx).dokter.findFirst({
+    where: { id: dokterId },
+    select: { pegawai: { select: { namaLengkap: true, gelarDepan: true, gelarBelakang: true } } },
+  });
+}
+
 /** Naikkan counter nomor per-scope ("RUJ-<YYMM>") atomik, kembalikan seq baru. */
 export async function nextSeq(scope: string, tx?: Tx): Promise<number> {
   const r = await db(tx).rujukanEksternalCounter.upsert({

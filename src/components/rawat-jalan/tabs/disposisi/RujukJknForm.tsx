@@ -30,6 +30,7 @@ import { getDiagnosa } from "@/lib/api/diagnosa/diagnosa";
 import { listSepTerbit, type SepTerbitDTO } from "@/lib/api/jadwalKontrol/jadwalKontrol";
 import { createRujukan, type RujukanEksternalInput } from "@/lib/api/rujukanEksternal/rujukanEksternal";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
+import { toast } from "@/lib/ui/toastStore";
 import { SectionHeader, Field, Checklist, inputCls, textareaCls, type DisposisiResult } from "./shared";
 import RujukanPayloadModal from "./RujukanPayloadModal";
 import type { RujukanCetakData } from "./RujukanCetakTemplate";
@@ -236,15 +237,19 @@ export default function RujukJknForm({
     if (!canSubmit) return;
     setSending(true);
     const diagNama = diagList.find((d) => d.kodeIcd10 === diagKode)?.namaDiagnosis ?? "";
+    // Server menyelesaikan peserta, SEP, PPK asal, dokter & nama diagnosa — client kirim isian saja.
     const input: RujukanEksternalInput = {
       tglRujukan,
       tglRencanaKunjungan: tglRencana,
       jnsPelayanan,
       tipeRujukan,
       catatan: catatan.trim(),
-      asalRujukan: { kode: PPK_ASAL, nama: rs.nama },
       tujuanRujukan: { kode: ppkDirujuk, nama: ppkNama },
       poliTujuan: { kode: isBalikPRB ? "" : poliRujukan, nama: isBalikPRB ? "" : (poliNama ?? "") },
+      diagnosa: { kode: diagKode },
+    };
+    const demo = {
+      asalRujukan: { kode: PPK_ASAL, nama: rs.nama },
       diagnosa: { kode: diagKode, nama: diagNama },
       peserta: {
         nama: patient.name,
@@ -257,21 +262,24 @@ export default function RujukJknForm({
       dokterPerujuk: patient.dokter,
       noSep: payload.noSep || undefined,
     };
-    // Persisted (UUID) → simpan ke DB (No. Rujukan + berlaku/terbit dari server, bisa cetak ulang).
-    // Demo (non-UUID) → sintesis lokal (tak persist). Keduanya SELALU sukses (mock, belum cons-id prod).
+    // Persisted (UUID) → server menyusun & mengirim payload V-Claim, simpan snapshot (cetak ulang).
+    // Gagal (validasi / ditolak BPJS) → tampilkan pesan, JANGAN terbitkan surat tiruan.
     if (isPersisted) {
       try {
         const dto = await createRujukan(kunjunganId, input);
         setSending(false);
-        onSubmit({ noRujukan: dto.nomor, noSep: payload.noSep, rujukan: dto.detail });
-        return;
-      } catch {
-        /* gagal simpan → fallback sintesis lokal di bawah (tetap sukses) */
+        onSubmit({ noRujukan: dto.nomor, noSep: dto.detail.noSep ?? payload.noSep, rujukan: dto.detail });
+      } catch (e) {
+        setSending(false);
+        toast.error("Rujukan belum terbit", e instanceof Error ? e.message : "Coba lagi.");
       }
+      return;
     }
+    // Demo (non-UUID) → sintesis lokal (tak persist).
     const noRujukan = genNoRujukan(tglRujukan);
     const rujukan: RujukanCetakData = {
       ...input,
+      ...demo,
       noRujukan,
       tglBerlakuKunjungan: addDaysISO(tglRujukan, 90),
       terbitAt: new Date().toISOString(),
