@@ -83,24 +83,55 @@ export function countBeds(items: BedItem[]): BedCounts {
 }
 
 // ── Konfigurasi tampilan per-kelas ───────────────────────────────────────────
+// Warna kelas = IDENTITAS (ikon kecil/titik), bukan status. Status okupansi punya palet sendiri
+// (BED_STATE_TONE) sehingga keduanya tak berebut perhatian. Tanpa ungu/violet/indigo.
 export interface KelasCfg {
   label: string;
   icon: LucideIcon;
-  header: string; // bg solid (header modal / chip)
-  soft: string;   // bg lembut (chip ringkasan)
-  text: string;
-  pulse?: boolean;
+  /** Ubin ikon lembut (bg-100 + teks-700). */
+  tile: string;
+  /** Titik identitas kelas (bg-500). */
+  dot: string;
 }
 
 export const RI_KELAS_CFG: Record<RIKelas, KelasCfg> = {
-  ICU:     { label: "ICU",     icon: Activity,    header: "bg-rose-600",   soft: "bg-rose-50 ring-rose-100",     text: "text-rose-700",   pulse: true },
-  HCU:     { label: "HCU",     icon: HeartPulse,  header: "bg-amber-500",  soft: "bg-amber-50 ring-amber-100",   text: "text-amber-700",  pulse: true },
-  Isolasi: { label: "Isolasi", icon: ShieldAlert, header: "bg-teal-600",   soft: "bg-teal-50 ring-teal-100",     text: "text-teal-700"  },
-  VIP:     { label: "VIP",     icon: Crown,       header: "bg-violet-600", soft: "bg-violet-50 ring-violet-100", text: "text-violet-700" },
-  Kelas_1: { label: "Kelas 1", icon: Star,        header: "bg-indigo-600", soft: "bg-indigo-50 ring-indigo-100", text: "text-indigo-700" },
-  Kelas_2: { label: "Kelas 2", icon: BedDouble,   header: "bg-sky-600",    soft: "bg-sky-50 ring-sky-100",       text: "text-sky-700"   },
-  Kelas_3: { label: "Kelas 3", icon: Users,       header: "bg-slate-500",  soft: "bg-slate-100 ring-slate-200",  text: "text-slate-600" },
+  ICU:     { label: "ICU",     icon: Activity,    tile: "bg-rose-100 text-rose-700",     dot: "bg-rose-500" },
+  HCU:     { label: "HCU",     icon: HeartPulse,  tile: "bg-orange-100 text-orange-700", dot: "bg-orange-500" },
+  Isolasi: { label: "Isolasi", icon: ShieldAlert, tile: "bg-teal-100 text-teal-700",     dot: "bg-teal-500" },
+  VIP:     { label: "VIP",     icon: Crown,       tile: "bg-amber-100 text-amber-700",   dot: "bg-amber-500" },
+  Kelas_1: { label: "Kelas 1", icon: Star,        tile: "bg-sky-100 text-sky-700",       dot: "bg-sky-500" },
+  Kelas_2: { label: "Kelas 2", icon: BedDouble,   tile: "bg-cyan-100 text-cyan-700",     dot: "bg-cyan-500" },
+  Kelas_3: { label: "Kelas 3", icon: Users,       tile: "bg-slate-200 text-slate-700",   dot: "bg-slate-500" },
 };
+
+// ── Palet status okupansi bed (satu sumber untuk ringkasan, bilah komposisi, peta) ──
+// Terisi = keadaan normal bangsal → biru langit tenang (bukan merah); merah dipakai hanya
+// untuk BOR padat. Tersedia = emerald (aksen modul), dipesan = amber (perlu tindak lanjut).
+export interface StateTone {
+  label: string;
+  /** Segmen bilah/titik. */
+  bar: string;
+  /** Teks angka/label. */
+  text: string;
+  /** Permukaan ubin bed di peta. */
+  surface: string;
+}
+
+export const BED_STATE_TONE: Record<BedState, StateTone> = {
+  occupied:  { label: "Terisi",   bar: "bg-sky-500",     text: "text-sky-700",     surface: "bg-sky-50/70 ring-sky-200/80" },
+  reserved:  { label: "Dipesan",  bar: "bg-amber-400",   text: "text-amber-700",   surface: "bg-amber-50/80 ring-amber-200/80" },
+  available: { label: "Tersedia", bar: "bg-emerald-500", text: "text-emerald-700", surface: "bg-white ring-emerald-200" },
+  inactive:  { label: "Nonaktif", bar: "bg-slate-300",   text: "text-slate-500",   surface: "bg-slate-50 ring-0 outline-1 outline-dashed outline-slate-300" },
+};
+
+export const BED_STATE_ORDER: BedState[] = ["occupied", "reserved", "available", "inactive"];
+
+/** Nada BOR — ideal Depkes 60–85%: di bawah = amber, ideal = emerald, padat (> 85) = merah. */
+export function borTone(bor: number): { label: string; text: string; bar: string; badge: string } {
+  if (bor > 85) return { label: "Padat", text: "text-red-700", bar: "bg-red-500", badge: "bg-red-100 text-red-800" };
+  if (bor >= 60) return { label: "Ideal", text: "text-emerald-700", bar: "bg-emerald-500", badge: "bg-emerald-100 text-emerald-800" };
+  return { label: "Di bawah ideal", text: "text-amber-700", bar: "bg-amber-400", badge: "bg-amber-100 text-amber-800" };
+}
 
 export const RI_KELAS_ORDER: RIKelas[] = ["ICU", "HCU", "Isolasi", "VIP", "Kelas_1", "Kelas_2", "Kelas_3"];
 
@@ -144,4 +175,41 @@ export function isToday(iso: string): boolean {
   if (Number.isNaN(d.getTime())) return false;
   const n = new Date();
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+
+/** "baru saja" · "12 mnt lalu" · "3 jam lalu" · "2 hari lalu" — waktu relatif sejak `iso`. */
+export function relatif(iso: string, now: number = Date.now()): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "—";
+  const mnt = Math.max(0, Math.floor((now - t) / 60_000));
+  if (mnt < 1) return "baru saja";
+  if (mnt < 60) return `${mnt} mnt lalu`;
+  const jam = Math.floor(mnt / 60);
+  if (jam < 24) return `${jam} jam lalu`;
+  return `${Math.floor(jam / 24)} hari lalu`;
+}
+
+/** Tanggal + jam lokal ringkas: "12 Des, 08.30". */
+export function fmtTglJam(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Tanggal lokal ringkas: "12 Des 2026". */
+export function fmtTgl(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+/** Inisial 2 huruf dari nama ("Siti Rahayu" → "SR"). */
+export function inisial(nama: string): string {
+  const k = nama.trim().split(/\s+/).filter(Boolean);
+  return ((k[0]?.[0] ?? "") + (k.length > 1 ? k[k.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+/** Segmen komposisi okupansi (urutan tetap) — dipakai bilah ringkasan & peta. */
+export function komposisi(c: BedCounts): { state: BedState; n: number }[] {
+  return BED_STATE_ORDER.map((state) => ({ state, n: c[state] })).filter((x) => x.n > 0);
 }

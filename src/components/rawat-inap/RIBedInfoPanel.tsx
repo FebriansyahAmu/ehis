@@ -1,32 +1,29 @@
 "use client";
 
-// Panel "Informasi Tempat Tidur" RI — ringkasan SELALU TAMPIL (bukan collapse). Menampilkan
-// okupansi per-kelas (dari master bed + alokasi nyata) + BOR, dengan tombol membuka peta bed
-// informatif (RIBedMapModal, read-only). Menggantikan panel collapse lama.
+// Panel "Tempat tidur" landing RI — selalu tampil. Bilah komposisi seluruh bangsal (terisi ·
+// dipesan · tersedia · nonaktif) + ubin per kelas (hanya kelas yang punya bed, urut prioritas).
+// Klik ubin kelas → peta tempat tidur pra-saring kelas itu; tombol kanan atas → peta penuh.
+// Komponen shadcn: Card · Button. Data: master bed × alokasi aktif (read-only).
 
-import { useMemo, useState } from "react";
-import { AnimatePresence } from "framer-motion";
-import { BedDouble, LayoutGrid, AlertTriangle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useMemo } from "react";
+import { BedDouble, LayoutGrid } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/ui/utils";
 import type { RIKelas } from "@/lib/data";
 import {
-  type BedItem, RI_KELAS_CFG, RI_KELAS_ORDER, countBeds,
+  type BedItem, BED_STATE_TONE, RI_KELAS_CFG, RI_KELAS_ORDER, countBeds, komposisi,
 } from "./riLandingShared";
-import { RIBedMapModal } from "./RIBedMapModal";
+import { KelasChip, KomposisiBar } from "./riUi";
 
-function borTone(bor: number): { bar: string; text: string } {
-  if (bor >= 85) return { bar: "bg-rose-500", text: "text-rose-600" };
-  if (bor >= 60) return { bar: "bg-amber-400", text: "text-amber-600" };
-  return { bar: "bg-emerald-500", text: "text-emerald-600" };
-}
-
-export function RIBedInfoPanel({ items }: { items: BedItem[] }) {
-  // null = tertutup · "Semua" = peta penuh · RIKelas = peta pra-filter ke kelas itu.
-  const [open, setOpen] = useState<RIKelas | "Semua" | null>(null);
-
+export function RIBedInfoPanel({
+  items, jumlahBangsal, onBukaPeta,
+}: {
+  items: BedItem[];
+  jumlahBangsal: number;
+  onBukaPeta: (kelas: RIKelas | "Semua") => void;
+}) {
   const total = useMemo(() => countBeds(items), [items]);
 
-  // Per-kelas (hanya kelas yang punya bed), urut prioritas.
   const perKelas = useMemo(() => {
     const map = new Map<RIKelas, BedItem[]>();
     for (const it of items) {
@@ -37,96 +34,73 @@ export function RIBedInfoPanel({ items }: { items: BedItem[] }) {
     return RI_KELAS_ORDER.filter((k) => map.has(k)).map((k) => ({ kelas: k, counts: countBeds(map.get(k)!) }));
   }, [items]);
 
-  const tone = borTone(total.bor);
-
   return (
-    <>
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
-              <BedDouble size={14} />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-slate-700">Informasi Tempat Tidur</p>
-              <p className="text-[10px] text-slate-400">
-                <span className="font-black tabular-nums text-slate-700">{total.occupied + total.reserved}</span>
-                <span className="text-slate-400">/{total.total}</span> terisi ·{" "}
-                <span className="font-semibold text-emerald-600">{total.available} tersedia</span>
-                {total.reserved > 0 && <> · <span className="font-semibold text-amber-600">{total.reserved} dipesan</span></>}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="hidden items-center gap-2 sm:flex">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">BOR</span>
-              <div className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
-                <div className={cn("h-full rounded-full transition-all duration-700", tone.bar)} style={{ width: `${total.bor}%` }} />
-              </div>
-              <span className={cn("text-sm font-black tabular-nums", tone.text)}>{total.bor}%</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen("Semua")}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-95"
-            >
-              <LayoutGrid size={14} /> Peta Tempat Tidur
-            </button>
-          </div>
+    <section aria-labelledby="panel-bed-ri" className="@container rounded-xl bg-white shadow-xs">
+      <header className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 pt-3.5 pb-3">
+        <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+          <BedDouble className="size-3.5" />
+        </span>
+        <div className="min-w-0 flex-1 basis-56">
+          <h2 id="panel-bed-ri" className="text-sm font-semibold text-slate-900">Tempat tidur</h2>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {total.total} tempat tidur di {jumlahBangsal} bangsal · <span className="font-medium text-emerald-700">{total.available} tersedia</span>
+          </p>
         </div>
+        <Button size="xs" onClick={() => onBukaPeta("Semua")}>
+          <LayoutGrid aria-hidden="true" />
+          Peta tempat tidur
+        </Button>
+      </header>
 
-        {/* Ringkasan per kelas — selalu tampil (grid) */}
-        {perKelas.length === 0 ? (
-          <div className="flex items-center gap-2 px-5 py-4 text-[12px] text-slate-400">
-            <AlertTriangle size={13} className="text-amber-500" /> Belum ada tempat tidur rawat inap di master.
+      {perKelas.length === 0 ? (
+        <p className="px-4 pb-4 text-xs text-muted-foreground">Belum ada tempat tidur rawat inap di master Unit &amp; Ruangan.</p>
+      ) : (
+        <>
+          <div className="px-4">
+            <KomposisiBar counts={total} />
+            <ul aria-label="Keterangan warna" className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {komposisi(total).map((s) => (
+                <li key={s.state} className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                  <span aria-hidden="true" className={cn("size-2 rounded-sm", BED_STATE_TONE[s.state].bar)} />
+                  {BED_STATE_TONE[s.state].label}
+                  <span className="font-medium tabular-nums text-slate-900">{s.n}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+
+          <ul className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-b-xl border-t border-slate-100 bg-slate-100 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-7">
             {perKelas.map(({ kelas, counts }) => {
-              const cfg = RI_KELAS_CFG[kelas];
-              const KIcon = cfg.icon;
-              const pct = counts.active === 0 ? 0 : (counts.occupied + counts.reserved) / counts.active;
-              const barCls = pct >= 0.85 ? "bg-rose-500" : pct >= 0.6 ? "bg-amber-400" : "bg-emerald-500";
+              const terisi = counts.occupied + counts.reserved;
               return (
-                <button
-                  key={kelas}
-                  type="button"
-                  onClick={() => setOpen(kelas)}
-                  title={`Lihat tempat tidur ${cfg.label}`}
-                  className="group flex flex-col gap-2 bg-white px-3.5 py-3 text-left transition hover:bg-slate-50"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span className={cn("flex h-5 w-5 items-center justify-center rounded-md text-white", cfg.header)}>
-                      <KIcon size={11} />
+                <li key={kelas} className="bg-white">
+                  <button
+                    type="button"
+                    onClick={() => onBukaPeta(kelas)}
+                    className="flex h-full w-full flex-col gap-2 px-3.5 py-3 text-left transition-colors outline-none hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:ring-inset"
+                  >
+                    <span className="flex items-center gap-2">
+                      <KelasChip kelas={kelas} ikon />
+                      <span className="truncate text-xs font-semibold text-slate-800">{RI_KELAS_CFG[kelas].label}</span>
+                      <span className="sr-only">— buka peta</span>
                     </span>
-                    <span className="text-[11px] font-bold text-slate-700">{cfg.label}</span>
-                    {cfg.pulse && counts.occupied > 0 && (
-                      <span className="ml-auto h-1.5 w-1.5 rounded-full bg-rose-500" />
-                    )}
-                  </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base font-black tabular-nums text-slate-800">{counts.available}</span>
-                    <span className="text-[10px] text-slate-400">tersedia</span>
-                  </div>
-                  <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div className={cn("h-full rounded-full transition-all duration-500", barCls)} style={{ width: `${pct * 100}%` }} />
-                  </div>
-                  <p className="text-[9px] text-slate-400">
-                    <span className="font-bold text-slate-600">{counts.occupied + counts.reserved}</span>/{counts.active} terisi
-                  </p>
-                </button>
+                    <span className="flex items-baseline gap-1">
+                      <span className={cn("text-lg leading-none font-semibold tabular-nums", counts.available === 0 ? "text-slate-400" : "text-slate-900")}>
+                        {counts.available}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">tersedia</span>
+                    </span>
+                    <KomposisiBar counts={counts} tebal="h-1.5" />
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {terisi}/{counts.active} terisi{counts.reserved > 0 && <> · <span className="text-amber-700">{counts.reserved} dipesan</span></>}
+                    </span>
+                  </button>
+                </li>
               );
             })}
-          </div>
-        )}
-      </div>
-
-      <AnimatePresence>
-        {open !== null && (
-          <RIBedMapModal items={items} initialKelas={open} onClose={() => setOpen(null)} />
-        )}
-      </AnimatePresence>
-    </>
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
