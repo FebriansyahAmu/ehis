@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Activity, ScanLine, FlaskConical, Plus, Trash2, Upload, User } from "lucide-react";
+import { Activity, ScanLine, FlaskConical, Trash2, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
@@ -15,9 +15,8 @@ import {
 import {
   getPenandaanAnatomi, createPenandaanAnatomi, updatePenandaanAnatomi, deletePenandaanAnatomi,
 } from "@/lib/api/pemeriksaan/penandaanAnatomi";
-import {
-  getPemeriksaanPenunjang, createPemeriksaanPenunjang, deletePemeriksaanPenunjang,
-} from "@/lib/api/pemeriksaan/pemeriksaanPenunjang";
+import type { KonteksPasien } from "@/lib/pemeriksaan/penunjang";
+import { PenunjangPane } from "@/components/shared/medical-records/pemeriksaan/penunjang/PenunjangPane";
 import StatusFisikPane, { type PemeriksaanFormState, emptyFormState } from "@/components/shared/medical-records/pemeriksaan/StatusFisikPane";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,28 +42,10 @@ function dtDate(local: string): string { return local.split("T")[0] ?? local; }
 function dtTime(local: string): string { return (local.split("T")[1] ?? "").slice(0, 5); }
 function localMarkId(): string { return `pa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
 
-// Label tampilan datetime untuk hasil penunjang (path mock; persisted pakai DTO tanggal/jam).
-const PENUNJANG_DT_FMT = new Intl.DateTimeFormat("id-ID", {
-  day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-});
-function fmtLocalDT(local: string): string {
-  if (!local) return "";
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? local : PENUNJANG_DT_FMT.format(d);
-}
-
 // ── Types ──────────────────────────────────────────────────
 
 type SubTab = "fisik" | "anatomi" | "penunjang";
 
-interface HasilEntry {
-  id: string;
-  jenis: string;
-  nama: string;       // keterangan/detail pemeriksaan (opsional)
-  hasil: string;      // interpretasi / temuan klinis (utama)
-  kesimpulan: string; // kesan (opsional)
-  waktuLabel: string; // tampilan "DD Mon YYYY · HH:mm"
-}
 
 // ── Sub-tab config ─────────────────────────────────────────
 
@@ -309,211 +290,6 @@ function AnatomiPane({ kunjunganId, isPersisted }: { kunjunganId: string; isPers
   );
 }
 
-// ── PENUNJANG pane ─────────────────────────────────────────
-
-// Penunjang bedside/diagnostik di luar Lab & Radiologi (keduanya punya tab/modul sendiri;
-// USG = modalitas radiologi → dikelola di tab Radiologi). Hasil bersifat interpretatif.
-const JENIS_OPTIONS = ["EKG", "Spirometri", "EEG", "EMG", "Audiometri", "Ekokardiografi", "Treadmill Test", "Lainnya"];
-
-interface PenunjangForm { jenis: string; nama: string; hasil: string; kesimpulan: string; waktu: string }
-
-function PenunjangPane({ kunjunganId, isPersisted }: { kunjunganId: string; isPersisted: boolean }) {
-  const [entries, setEntries] = useState<HasilEntry[]>([]);
-  const [form, setForm] = useState<PenunjangForm>({
-    jenis: "EKG", nama: "", hasil: "", kesimpulan: "", waktu: nowLocalDT(),
-  });
-  const set = (k: keyof PenunjangForm, v: string) => setForm((p) => ({ ...p, [k]: v }));
-
-  // Muat hasil tersimpan (kunjungan UUID).
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    getPemeriksaanPenunjang(kunjunganId, ac.signal)
-      .then((rows) => setEntries(rows.map((r) => ({
-        id: r.id, jenis: r.jenis, nama: r.keterangan, hasil: r.hasil, kesimpulan: r.kesimpulan,
-        waktuLabel: [r.tanggal, r.jam].filter(Boolean).join(" · "),
-      }))))
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat pemeriksaan penunjang", e instanceof ApiError ? e.message : undefined);
-      });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
-
-  async function handleAdd() {
-    if (!form.hasil.trim()) return;
-    if (!isPersisted) {
-      setEntries((p) => [{
-        id: `p-${Date.now()}`, jenis: form.jenis, nama: form.nama, hasil: form.hasil,
-        kesimpulan: form.kesimpulan, waktuLabel: fmtLocalDT(form.waktu),
-      }, ...p]);
-      setForm((p) => ({ ...p, nama: "", hasil: "", kesimpulan: "" }));
-      return;
-    }
-    try {
-      const dto = await createPemeriksaanPenunjang(kunjunganId, {
-        jenis: form.jenis,
-        keterangan: form.nama || undefined,
-        hasil: form.hasil,
-        kesimpulan: form.kesimpulan || undefined,
-        waktu: form.waktu ? localToIso(form.waktu) : undefined,
-      });
-      setEntries((p) => [{
-        id: dto.id, jenis: dto.jenis, nama: dto.keterangan, hasil: dto.hasil, kesimpulan: dto.kesimpulan,
-        waktuLabel: [dto.tanggal, dto.jam].filter(Boolean).join(" · "),
-      }, ...p]);
-      setForm((p) => ({ ...p, nama: "", hasil: "", kesimpulan: "" }));
-      toast.success("Hasil penunjang ditambahkan", dto.jenis);
-    } catch (e) {
-      toast.error("Gagal menambah penunjang", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  async function handleDelete(id: string) {
-    if (!isPersisted) { setEntries((p) => p.filter((e) => e.id !== id)); return; }
-    try {
-      await deletePemeriksaanPenunjang(kunjunganId, id);
-      setEntries((p) => p.filter((e) => e.id !== id));
-    } catch (e) {
-      toast.error("Gagal menghapus penunjang", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  const grouped = entries.reduce<Record<string, HasilEntry[]>>((acc, e) => {
-    (acc[e.jenis] ??= []).push(e);
-    return acc;
-  }, {});
-
-  const inputCls = "w-full border-b border-slate-200 bg-transparent py-1.5 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-indigo-400";
-  const labelCls = "mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400";
-
-  return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-4">
-      {/* Form */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:w-72 md:shrink-0">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Tambah Pemeriksaan Penunjang</p>
-
-        <div>
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Jenis</p>
-          <div className="flex flex-wrap gap-1">
-            {JENIS_OPTIONS.map((j) => (
-              <button
-                key={j}
-                onClick={() => set("jenis", j)}
-                className={cn(
-                  "cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium ring-1 transition-colors",
-                  form.jenis === j
-                    ? "bg-indigo-600 text-white ring-indigo-600"
-                    : "bg-white text-slate-600 ring-slate-200 hover:ring-indigo-300",
-                )}
-              >
-                {j}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className={labelCls}>Keterangan <span className="font-normal lowercase text-slate-300">(opsional)</span></p>
-          <input
-            value={form.nama}
-            onChange={(e) => set("nama", e.target.value)}
-            placeholder="Mis. EKG 12 sadapan, spirometri post-bronkodilator..."
-            className={inputCls}
-          />
-        </div>
-
-        <div>
-          <p className={labelCls}>Hasil / Interpretasi</p>
-          <textarea
-            value={form.hasil}
-            onChange={(e) => set("hasil", e.target.value)}
-            rows={3}
-            placeholder="Mis. Sinus rhythm, HR 88x/mnt, axis normal, tanpa tanda iskemia akut"
-            className={cn(inputCls, "resize-none leading-relaxed")}
-          />
-        </div>
-
-        <div>
-          <p className={labelCls}>Kesimpulan / Kesan <span className="font-normal lowercase text-slate-300">(opsional)</span></p>
-          <input
-            value={form.kesimpulan}
-            onChange={(e) => set("kesimpulan", e.target.value)}
-            placeholder="Mis. EKG dalam batas normal"
-            className={inputCls}
-          />
-        </div>
-
-        <div>
-          <p className={labelCls}>Tanggal &amp; Waktu</p>
-          <DateTimePicker value={form.waktu} onChange={(v) => set("waktu", v)} className="w-full text-xs" />
-        </div>
-
-        <button
-          onClick={handleAdd}
-          disabled={!form.hasil.trim()}
-          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-indigo-600 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Plus size={12} />
-          Tambah Penunjang
-        </button>
-      </div>
-
-      {/* Results */}
-      <div className="flex flex-1 flex-col gap-3">
-        <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-white px-4 py-5 text-center transition hover:border-indigo-300 hover:bg-indigo-50/30">
-          <Upload size={18} className="text-slate-300" />
-          <span className="text-xs font-medium text-slate-500">Upload file hasil penunjang (EKG, spirometri, dll.)</span>
-          <span className="text-[11px] text-slate-400">PDF, JPG, PNG — maks. 10 MB</span>
-          <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden" />
-        </label>
-
-        {Object.keys(grouped).length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-xs text-slate-400 shadow-xs">
-            Belum ada hasil pemeriksaan penunjang
-          </div>
-        ) : (
-          Object.entries(grouped).map(([jenis, items]) => (
-            <div key={jenis} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-2">
-                <span className="text-[11px] font-semibold text-slate-600">{jenis}</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">{items.length}</span>
-              </div>
-              <ul className="divide-y divide-slate-100">
-                {items.map((item) => (
-                  <li key={item.id} className="px-4 py-3 transition-colors hover:bg-slate-50">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        {item.nama && <p className="text-xs font-semibold text-slate-700">{item.nama}</p>}
-                        <p className={cn("whitespace-pre-wrap text-xs text-slate-600", item.nama && "mt-0.5")}>{item.hasil}</p>
-                        {item.kesimpulan && (
-                          <p className="mt-1.5 inline-flex rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                            Kesan: {item.kesimpulan}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {item.waktuLabel && <span className="text-[10px] text-slate-400">{item.waktuLabel}</span>}
-                        <button
-                          onClick={() => handleDelete(item.id)}
-                          aria-label="Hapus"
-                          className="cursor-pointer text-slate-300 transition-colors hover:text-rose-500"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── DTO → form state (prefill latest) ──────────────────────
 
 function dtoToFormState(d: PemeriksaanFisikDTO): PemeriksaanFormState {
@@ -537,17 +313,21 @@ function dtoToFormState(d: PemeriksaanFisikDTO): PemeriksaanFormState {
 
 // Tab Pemeriksaan Fisik shared (IGD/RJ). Unit dibedakan lewat props (bukan fork):
 //  kunjunganId = id kunjungan (UUID → mode DB, selain itu demo lokal);
-//  dokterFallback = DPJP header unit → opsi dokter bila roster kosong.
+//  dokterFallback = DPJP header unit → opsi dokter bila roster kosong;
+//  umur/jenisKelamin = konteks perhitungan penunjang (QTc, target laju, rentang normal per jenis kelamin).
 export interface PemeriksaanFisikTabProps {
   kunjunganId: string;
   dokterFallback?: string;
+  umur?: number;
+  jenisKelamin?: "L" | "P";
 }
 
-export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback }: PemeriksaanFisikTabProps) {
+export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, umur, jenisKelamin }: PemeriksaanFisikTabProps) {
   const { session } = useSession();
   const isPersisted = UUID_RE.test(kunjunganId);
 
   const [active, setActive] = useState<SubTab>("fisik");
+  const konteksPasien = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
 
   // Meta: waktu (DateTimePicker) + dokter (roster Select) + perawat (sesi login, read-only).
   const [waktu, setWaktu]   = useState<string>(() => nowLocalDT());
@@ -687,7 +467,7 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback }: Pem
             />
           )}
           {active === "anatomi"   && <AnatomiPane kunjunganId={kunjunganId} isPersisted={isPersisted} />}
-          {active === "penunjang" && <PenunjangPane kunjunganId={kunjunganId} isPersisted={isPersisted} />}
+          {active === "penunjang" && <PenunjangPane kunjunganId={kunjunganId} isPersisted={isPersisted} konteks={konteksPasien} />}
         </motion.div>
       </AnimatePresence>
     </div>

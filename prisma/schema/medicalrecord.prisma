@@ -1853,8 +1853,12 @@ model PemeriksaanPenunjang {
 
   jenis      String              // EKG/Spirometri/EEG/EMG/Audiometri/Ekokardiografi/Treadmill Test/Lainnya (Zod)
   keterangan String @default("") // detail/keterangan pemeriksaan (FE "nama"; opsional)
-  hasil      String              // interpretasi/temuan klinis (wajib)
+  hasil      String              // interpretasi/temuan klinis (wajib; narasi — disusun dari isian terstruktur bila ada)
   kesimpulan String @default("") // kesan (opsional)
+  // Isian terstruktur per jenis (katalog src/lib/pemeriksaan/penunjang): { versi, isian: { key: nilai } }.
+  // NULL = entri lama (teks bebas) / jenis "Lainnya".
+  data       Json?
+  kategori   String?             // normal | borderline | abnormal (Zod) — kesan ringkas untuk penanda
 
   // ── Waktu pemeriksaan (DateTimePicker; opsional) + pemeriksa/author (dari actor) ──
   waktu           DateTime? @db.Timestamptz(3)
