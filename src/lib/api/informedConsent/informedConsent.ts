@@ -1,4 +1,4 @@
-// API informed consent (browser) — tab IC, per-item. Tipe DI-REUSE dari schema server.
+// API informed consent (browser) — tab IC, per-item (format 2: butir informasi UU 17/2023 Ps. 293). Tipe DI-REUSE dari schema server.
 // Endpoint: /api/v1/kunjungan/:id/consent (GET list · POST) · /:itemId (DELETE soft).
 
 import { api } from "@/lib/api/client";

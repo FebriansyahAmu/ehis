@@ -1,217 +1,257 @@
 "use client";
 
 /**
- * Informed Consent Cetak Template — Formulir Persetujuan Tindakan Kedokteran (A4).
- *
- * Render dari InformedConsentDetailDTO (getInformedConsentDetail — termasuk TTD image).
- * Murni presentasional; tak fetch, tak mutate. Lebar w-full → ikut `.print-area[data-paper="A4"]`.
- * Reuse KopSuratEklaim sebagai KOP RS resmi (single source identitas RS — pola TriaseCetakTemplate).
- * Warna banner keputusan preserved saat print via `.print-area *{ print-color-adjust:exact }`.
+ * Cetakan Persetujuan / Penolakan Tindakan Kedokteran (A4) — format lazim RS (manual KKI) yang
+ * disesuaikan UU 17/2023 Ps. 293–294:
+ *   I.  Pemberian informasi — tabel Jenis informasi · Isi informasi · Tanda (paraf penerima) +
+ *       pernyataan pemberi & penerima informasi.
+ *   II. Persetujuan ATAU Penolakan — identitas pemberi persetujuan, pernyataan, tempat/waktu,
+ *       tanda tangan yang menyatakan · dokter · saksi tenaga kesehatan · saksi pihak pasien.
+ * Monokrom (ramah fotokopi/arsip), KOP dari master Profil RS. Murni presentasional.
  */
 
+import type { ReactNode } from "react";
 import KopSuratEklaim from "@/components/eklaim/berkas/KopSuratEklaim";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
-import type { InformedConsentDetailDTO } from "@/lib/schemas/informedConsent/informedConsent";
+import { BUTIR_INFORMASI, HUBUNGAN_SENDIRI, type KodeButir } from "@/lib/informed-consent/aturanIc";
+import type { ButirInformasiDTO, InformedConsentDetailDTO } from "@/lib/schemas/informedConsent/informedConsent";
 
-// ── Helpers ───────────────────────────────────────────────
+// ── Format ───────────────────────────────────────────────
 
-function fmtTanggalJam(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const tgl = d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-  const jam = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${tgl} · ${jam} WIB`;
-}
-function fmtTanggalShort(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso || "—";
+function fmtTanggal(v?: string | null): string {
+  if (!v) return "";
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(v);
+  if (Number.isNaN(d.getTime())) return v;
   return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
+function fmtJam(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function umur(ymd?: string | null): string {
+  const m = ymd && /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return "";
+  const lahir = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const kini = new Date();
+  let th = kini.getFullYear() - lahir.getFullYear();
+  if (kini < new Date(kini.getFullYear(), lahir.getMonth(), lahir.getDate())) th -= 1;
+  return th >= 0 ? `${th} tahun` : "";
+}
+const jk = (v?: string | null) => (v === "L" ? "Laki-laki" : v === "P" ? "Perempuan" : "");
 
-// ── Sub-components ────────────────────────────────────────
+/** Baris lama (format 1) → butir setara agar tabel tetap tersusun. */
+function butirDariLama(d: InformedConsentDetailDTO): ButirInformasiDTO[] {
+  const risiko = [...d.risiko, d.risikoLain].filter(Boolean).join("; ");
+  const out: [KodeButir, string | null][] = [
+    ["tindakan", d.tindakanNama], ["tujuan", [d.tujuan, d.manfaat].filter(Boolean).join(". ")],
+    ["risiko", risiko], ["alternatif", d.alternatif], ["risiko_tanpa_tindakan", d.konsekuensiTolak],
+  ];
+  return out.filter(([, isi]) => isi).map(([kode, isi]) => ({ kode, isi: isi as string, dipahami: false }));
+}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+// ── Potongan ─────────────────────────────────────────────
+
+function Baris({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex gap-2 py-[3px] leading-snug">
-      <span className="w-32 shrink-0 text-[8pt] text-slate-500">{label}</span>
-      <span className="text-[8pt] text-slate-400">:</span>
-      <span className="flex-1 text-[9pt] font-medium text-slate-800">{children || "—"}</span>
-    </div>
+    <tr>
+      <td className="w-[42mm] py-[1.5px] pr-2 align-top text-slate-600">{label}</td>
+      <td className="w-3 py-[1.5px] align-top text-slate-500">:</td>
+      <td className="py-[1.5px] align-top font-medium text-slate-900">{children || <span className="text-slate-400">………………………………</span>}</td>
+    </tr>
   );
 }
 
-function SectionHead({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-1.5 mt-3.5 border-b border-slate-200 pb-1 text-[8pt] font-bold uppercase tracking-wider text-slate-500">
-      {children}
-    </p>
-  );
+function Judul({ children }: { children: ReactNode }) {
+  return <h3 className="mb-1.5 mt-4 border-b border-slate-800 pb-0.5 text-[9.5pt] font-bold uppercase tracking-wide text-slate-900">{children}</h3>;
 }
 
-function Narasi({ label, value }: { label: string; value?: string | null }) {
-  if (!value) return null;
+function Ttd({ peran, nama, gambar, ket }: { peran: string; nama?: string | null; gambar?: string | null; ket?: string }) {
   return (
-    <div className="mt-1.5">
-      <p className="text-[7.5pt] uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="text-[9pt] leading-snug text-slate-800">{value}</p>
-    </div>
-  );
-}
-
-function TtdBox({ title, nama, image }: { title: string; nama: string; image?: string | null }) {
-  return (
-    <div className="text-center">
-      <p className="text-[8.5pt] font-semibold text-slate-700">{title}</p>
-      <div className="mx-auto mt-1 flex h-20 w-44 items-center justify-center overflow-hidden rounded border border-slate-300 bg-white">
-        {image ? (
+    <div className="flex flex-col items-center text-center" style={{ breakInside: "avoid" }}>
+      <p className="text-[8pt] text-slate-700">{peran}</p>
+      <div className="my-1 flex h-[17mm] w-full items-center justify-center">
+        {gambar ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt={`TTD ${title}`} className="h-full w-full object-contain" />
-        ) : (
-          <span className="text-[7.5pt] italic text-slate-300">( tanda tangan )</span>
-        )}
+          <img src={gambar} alt={`Tanda tangan ${peran}`} className="max-h-full max-w-full object-contain" />
+        ) : null}
       </div>
-      <p className="mt-1 text-[9pt] font-bold text-slate-800">{nama || "—"}</p>
-      <p className="text-[7.5pt] text-slate-400">Nama &amp; Tanda Tangan</p>
+      <p className="w-full border-t border-slate-700 pt-0.5 text-[8.5pt] font-semibold text-slate-900">{nama || " "}</p>
+      {ket && <p className="text-[7pt] text-slate-500">{ket}</p>}
     </div>
   );
 }
 
-// ── Main ──────────────────────────────────────────────────
+// ── Utama ────────────────────────────────────────────────
 
-interface Props {
-  detail: InformedConsentDetailDTO;
-  patient: { name: string; noRM: string };
-}
-
-export default function ICCetakTemplate({ detail, patient }: Props) {
+export default function ICCetakTemplate({ detail }: { detail: InformedConsentDetailDTO }) {
   const rs = useRsProfil();
   const setuju = detail.keputusan === "setuju";
-  const bannerCfg = setuju
-    ? { bar: "bg-emerald-600", soft: "bg-emerald-50 border-emerald-300", text: "text-emerald-700", label: "SETUJU", desc: "Pasien/wali MENYETUJUI tindakan" }
-    : { bar: "bg-rose-600", soft: "bg-rose-50 border-rose-300", text: "text-rose-700", label: "MENOLAK", desc: "Pasien/wali MENOLAK tindakan" };
+  const sendiri = detail.penandaHubungan === HUBUNGAN_SENDIRI;
+  const p = detail.pasien;
+  const pd = detail.penandaDetail;
+  const pemberi = detail.pemberiInformasi || detail.namaDokter;
+  const pemberiDokter = !detail.pemberiInformasi || detail.pemberiInformasi === detail.namaDokter;
 
-  const hasPenjelasan = !!(
-    detail.tujuan || detail.manfaat || detail.risiko.length || detail.risikoLain ||
-    detail.alternatif || detail.konsekuensiTolak || detail.pertanyaanPasien
-  );
+  const peta = new Map((detail.format === 2 ? detail.informasi : butirDariLama(detail)).map((b) => [b.kode, b]));
+  const butir = BUTIR_INFORMASI.filter((b) => b.wajib || peta.get(b.kode)?.isi);
+  const penandaLabel = sendiri ? `${detail.penandaNama} (pasien sendiri)` : `${detail.penandaNama} (${detail.penandaHubungan.toLowerCase()} pasien)`;
+  const judul = setuju ? "Persetujuan Tindakan Kedokteran" : "Penolakan Tindakan Kedokteran";
 
   return (
-    <div className="w-full bg-white px-12 py-9 font-sans text-slate-900">
+    <div className="w-full bg-white px-[12mm] py-[10mm] text-[8.5pt] leading-snug text-slate-900">
       <KopSuratEklaim variant="compact" />
 
-      {/* ── Title ── */}
-      <div className="mt-3 text-center">
-        <h2 className="text-[13pt] font-bold uppercase tracking-widest text-slate-800">
-          Persetujuan Tindakan Kedokteran
-        </h2>
-        <p className="text-[8pt] tracking-wide text-slate-500">
-          Informed Consent · PMK No. 290/MENKES/PER/III/2008 · {rs.nama}
+      {/* ── Judul + identitas pasien ── */}
+      <div className="mt-3 grid grid-cols-[1fr_72mm] items-start gap-4">
+        <div>
+          <h1 className="text-[13pt] font-bold uppercase leading-tight tracking-wide text-slate-900">{judul}</h1>
+          <p className="text-[8.5pt] italic text-slate-600">{setuju ? "Informed consent" : "Informed refusal"}</p>
+          <p className="mt-1.5 text-[8pt] text-slate-600">
+            No. formulir <span className="font-semibold tabular-nums text-slate-900">{detail.noFormulir}</span>
+          </p>
+        </div>
+        <table className="w-full border border-slate-800 text-[8pt]">
+          <tbody>
+            {[
+              ["Nama pasien", p?.nama ?? ""],
+              ["No. rekam medis", p?.noRm ?? ""],
+              ["Tanggal lahir", [fmtTanggal(p?.tanggalLahir), umur(p?.tanggalLahir) && `(${umur(p?.tanggalLahir)})`].filter(Boolean).join(" ")],
+              ["Jenis kelamin", jk(p?.jenisKelamin)],
+            ].map(([l, v]) => (
+              <tr key={l} className="border-b border-slate-300 last:border-0">
+                <td className="w-[25mm] px-1.5 py-0.5 text-slate-600">{l}</td>
+                <td className="px-1.5 py-0.5 font-semibold tabular-nums">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* ── I. Pemberian informasi ── */}
+      <Judul>I. Pemberian informasi</Judul>
+      <table className="w-full text-[8.5pt]">
+        <tbody>
+          <Baris label="Dokter pelaksana tindakan">{detail.namaDokter}</Baris>
+          <Baris label="Pemberi informasi">{pemberi}</Baris>
+          <Baris label="Penerima informasi / pemberi persetujuan">{penandaLabel}</Baris>
+          {detail.penerjemah && <Baris label="Penerjemah">{`${detail.penerjemah.nama} (bahasa ${detail.penerjemah.bahasa})`}</Baris>}
+        </tbody>
+      </table>
+
+      <table className="mt-2 w-full border-collapse text-[8.5pt]">
+        <thead>
+          <tr className="bg-slate-100">
+            <th className="w-[8mm] border border-slate-700 px-1 py-1 text-center font-semibold">No</th>
+            <th className="w-[44mm] border border-slate-700 px-1.5 py-1 text-left font-semibold">Jenis informasi</th>
+            <th className="border border-slate-700 px-1.5 py-1 text-left font-semibold">Isi informasi</th>
+            <th className="w-[15mm] border border-slate-700 px-1 py-1 text-center font-semibold">Tanda (✓)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {butir.map((b, i) => {
+            const isi = peta.get(b.kode);
+            return (
+              <tr key={b.kode} style={{ breakInside: "avoid" }}>
+                <td className="border border-slate-700 px-1 py-1 text-center align-top tabular-nums">{i + 1}</td>
+                <td className="border border-slate-700 px-1.5 py-1 align-top">{b.label}</td>
+                <td className="whitespace-pre-line border border-slate-700 px-1.5 py-1 align-top">{isi?.isi || ""}</td>
+                <td className="border border-slate-700 px-1 py-1 text-center align-middle text-[10pt] font-bold">{isi?.dipahami ? "✓" : ""}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {detail.pertanyaanPasien && (
+        <p className="mt-1.5 text-[8.5pt]">
+          <span className="font-semibold">Pertanyaan pasien/keluarga dan jawaban: </span>
+          <span className="whitespace-pre-line">{detail.pertanyaanPasien}</span>
         </p>
-        <p className="mt-0.5 font-mono text-[8.5pt] font-semibold text-slate-600">No. {detail.noFormulir}</p>
-      </div>
-
-      {/* ── Banner keputusan ── */}
-      <div className={`mt-3 flex items-stretch overflow-hidden rounded-xl border ${bannerCfg.soft}`}>
-        <div className={`flex w-28 shrink-0 flex-col items-center justify-center ${bannerCfg.bar} px-3 py-2 text-white`}>
-          <span className="text-[13pt] font-black leading-none">{bannerCfg.label}</span>
-        </div>
-        <div className="flex flex-1 items-center justify-between px-4 py-2">
-          <div>
-            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-slate-500">Keputusan</p>
-            <p className={`text-[10.5pt] font-bold ${bannerCfg.text}`}>{bannerCfg.desc}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[7.5pt] uppercase tracking-wide text-slate-400">Waktu Persetujuan</p>
-            <p className="text-[9pt] font-semibold text-slate-700">{fmtTanggalJam(detail.waktuPersetujuan)}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Identitas + tindakan ── */}
-      <div className="mt-3 grid grid-cols-2 gap-x-10">
-        <div>
-          <SectionHead>Identitas Pasien</SectionHead>
-          <Field label="Nama">{patient.name}</Field>
-          <Field label="No. Rekam Medis"><span className="font-mono">{patient.noRM}</span></Field>
-          <Field label="Penanda Tangan">{detail.penandaNama}</Field>
-          <Field label="Hubungan">{detail.penandaHubungan}</Field>
-        </div>
-        <div>
-          <SectionHead>Tindakan / Prosedur</SectionHead>
-          <Field label="Nama Tindakan">{detail.tindakanNama}</Field>
-          <Field label="Kategori">{detail.tindakanKategori?.replace(/_/g, " ")}</Field>
-          <Field label="Dokter Pelaksana">{detail.namaDokter}</Field>
-        </div>
-      </div>
-
-      {/* ── Penjelasan ── */}
-      {hasPenjelasan && (
-        <>
-          <SectionHead>Penjelasan yang Diberikan</SectionHead>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-2.5">
-            <Narasi label="Tujuan Tindakan" value={detail.tujuan} />
-            <Narasi label="Manfaat yang Diharapkan" value={detail.manfaat} />
-            {detail.risiko.length > 0 && (
-              <div className="mt-1.5">
-                <p className="text-[7.5pt] uppercase tracking-wide text-slate-400">Risiko &amp; Komplikasi</p>
-                <ul className="mt-0.5 grid grid-cols-2 gap-x-6 gap-y-0.5">
-                  {detail.risiko.map((r, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-[9pt] text-slate-800">
-                      <span className="mt-[4px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                      <span>{r}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <Narasi label="Risiko Spesifik Lainnya" value={detail.risikoLain} />
-            <Narasi label="Alternatif Tindakan" value={detail.alternatif} />
-            <Narasi label="Konsekuensi jika Ditolak" value={detail.konsekuensiTolak} />
-            <Narasi label="Pertanyaan / Klarifikasi" value={detail.pertanyaanPasien} />
-          </div>
-        </>
       )}
 
-      {/* ── Alasan penolakan ── */}
-      {!setuju && detail.alasanTolak && (
-        <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50/70 px-4 py-2.5">
-          <p className="text-[7.5pt] font-bold uppercase tracking-wide text-rose-600">Alasan Penolakan</p>
-          <p className="text-[9pt] text-slate-800">{detail.alasanTolak}</p>
+      <div className="mt-3 grid grid-cols-2 gap-6" style={{ breakInside: "avoid" }}>
+        <div className="flex flex-col gap-1">
+          <p className="text-justify text-[8pt]">
+            Dengan ini menyatakan bahwa saya telah menerangkan hal-hal di atas secara benar dan jelas serta memberikan
+            kesempatan untuk bertanya dan/atau berdiskusi.
+          </p>
+          <Ttd peran="Pemberi informasi" nama={pemberi} gambar={pemberiDokter ? detail.ttdDokter : null} />
         </div>
-      )}
-
-      {/* ── Pernyataan ── */}
-      <SectionHead>Pernyataan</SectionHead>
-      <p className="text-[8.5pt] leading-relaxed text-slate-700">
-        Saya yang bertanda tangan di bawah ini menyatakan bahwa saya telah menerima penjelasan
-        yang lengkap dan jelas dari <strong>{detail.namaDokter}</strong> mengenai tindakan
-        <strong> &ldquo;{detail.tindakanNama}&rdquo;</strong>, mencakup tujuan, manfaat, risiko, serta
-        alternatif tindakan, dan saya memahaminya. Dengan penuh kesadaran dan tanpa paksaan, saya
-        menyatakan <strong className={bannerCfg.text}>{setuju ? "MENYETUJUI" : "MENOLAK"}</strong> dilaksanakannya
-        tindakan medis tersebut.
+        <div className="flex flex-col gap-1">
+          <p className="text-justify text-[8pt]">
+            Dengan ini menyatakan bahwa saya telah menerima informasi sebagaimana di atas yang saya beri tanda pada kolom
+            kanannya, dan telah memahaminya.
+          </p>
+          <Ttd peran="Penerima informasi" nama={detail.penandaNama} gambar={detail.signatureData} />
+        </div>
+      </div>
+      <p className="mt-1 text-[7pt] italic text-slate-500">
+        Bila pasien tidak cakap atau tidak bersedia menerima informasi, penerima informasi adalah keluarga terdekat atau wali yang mewakili.
       </p>
 
-      {/* ── Tanda tangan ── */}
-      <div className="mt-5">
-        <p className="text-right text-[8.5pt] text-slate-600">
-          {rs.alamat.kota}, {fmtTanggalShort(detail.waktuPersetujuan)}
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-8">
-          <TtdBox title="Pasien / Wali" nama={detail.penandaNama} image={detail.signatureData} />
-          <TtdBox title="Dokter / DPJP" nama={detail.namaDokter} />
-        </div>
-        {(detail.saksi1 || detail.saksi2) && (
-          <div className="mt-4 grid grid-cols-2 gap-8">
-            {detail.saksi1 && <TtdBox title="Saksi 1" nama={detail.saksi1} />}
-            {detail.saksi2 && <TtdBox title="Saksi 2" nama={detail.saksi2} />}
-          </div>
-        )}
-      </div>
+      {/* ── II. Persetujuan / Penolakan ── */}
+      <section style={{ breakInside: "avoid" }}>
+        <Judul>II. {judul}</Judul>
+        <p>Yang bertanda tangan di bawah ini, saya:</p>
+        <table className="mt-1 w-full text-[8.5pt]">
+          <tbody>
+            <Baris label="Nama">{detail.penandaNama}</Baris>
+            <Baris label="Jenis kelamin">{jk(pd?.jenisKelamin)}</Baris>
+            <Baris label="Tanggal lahir / umur">{[fmtTanggal(pd?.tglLahir), umur(pd?.tglLahir) && `(${umur(pd?.tglLahir)})`].filter(Boolean).join(" ")}</Baris>
+            <Baris label="Alamat">{pd?.alamat}</Baris>
+            {pd?.telepon && <Baris label="No. telepon"><span className="tabular-nums">{pd.telepon}</span></Baris>}
+            <Baris label="Hubungan dengan pasien">{detail.penandaHubungan}</Baris>
+          </tbody>
+        </table>
 
-      {/* ── Footer ── */}
-      <div className="mt-6 border-t border-slate-200 pt-2 text-center text-[7pt] text-slate-400">
-        Dokumen ini dicetak dari rekam medis elektronik EHIS · {rs.nama} ·
-        Dicatat oleh {detail.petugas} · {fmtTanggalJam(detail.createdAt)}
+        <p className="mt-2 text-justify">
+          dengan ini menyatakan <strong className="font-bold uppercase underline underline-offset-2">{setuju ? "setuju" : "menolak"}</strong> untuk
+          dilakukan tindakan kedokteran berupa <strong className="font-semibold">{detail.tindakanNama}</strong> terhadap{" "}
+          {sendiri
+            ? <strong className="font-semibold">diri saya sendiri</strong>
+            : <><strong className="font-semibold">{detail.penandaHubungan.toLowerCase()} saya</strong> bernama <strong className="font-semibold">{p?.nama}</strong>, No. RM <span className="tabular-nums">{p?.noRm}</span></>}.
+        </p>
+        {setuju ? (
+          <p className="mt-1.5 text-justify">
+            Saya memahami perlunya dan manfaat tindakan tersebut sebagaimana telah dijelaskan di atas, termasuk risiko dan
+            komplikasi yang mungkin timbul serta alternatif yang tersedia. Saya juga menyadari bahwa ilmu kedokteran bukanlah
+            ilmu pasti, sehingga keberhasilan tindakan bukan merupakan kepastian, melainkan sangat bergantung kepada izin
+            Tuhan Yang Maha Esa. Persetujuan ini saya berikan dengan sadar dan tanpa paksaan.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1.5 text-justify">
+              Saya telah menerima dan memahami penjelasan dokter mengenai tindakan tersebut, termasuk risiko dan akibat yang
+              mungkin terjadi apabila tindakan tidak dilakukan. Segala akibat dari penolakan ini menjadi tanggung jawab saya
+              sepenuhnya. Penolakan ini saya nyatakan dengan sadar dan tanpa paksaan, dan tidak memutus hubungan saya dengan
+              dokter maupun rumah sakit.
+            </p>
+            {detail.alasanTolak && (
+              <p className="mt-1.5"><span className="font-semibold">Alasan penolakan: </span><span className="whitespace-pre-line">{detail.alasanTolak}</span></p>
+            )}
+          </>
+        )}
+
+        <p className="mt-3 text-right">
+          {rs.alamat.kota}, {fmtTanggal(detail.waktuPersetujuan)} pukul <span className="tabular-nums">{fmtJam(detail.waktuPersetujuan)}</span>
+        </p>
+        <div className="mt-1 grid grid-cols-4 gap-4">
+          <Ttd peran="Yang menyatakan" nama={detail.penandaNama} gambar={detail.signatureData} />
+          <Ttd peran="Dokter pelaksana" nama={detail.namaDokter} gambar={detail.ttdDokter} />
+          <Ttd peran="Saksi tenaga kesehatan" nama={detail.saksi1} gambar={detail.ttdSaksi} />
+          <Ttd peran="Saksi pihak pasien" nama={detail.saksi2} />
+        </div>
+      </section>
+
+      {/* ── Kaki ── */}
+      <div className="mt-5 flex items-end justify-between gap-4 border-t border-slate-300 pt-1.5 text-[6.5pt] text-slate-500">
+        <p>
+          Dasar: UU No. 17 Tahun 2023 tentang Kesehatan Pasal 293–294 · Permenkes No. 290/MENKES/PER/III/2008.
+          <br />
+          Rekam medis elektronik {rs.nama} · dicatat oleh {detail.petugas}.
+        </p>
+        <p className="shrink-0 tabular-nums">{detail.noFormulir}</p>
       </div>
     </div>
   );

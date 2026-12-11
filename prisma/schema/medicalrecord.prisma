@@ -1521,6 +1521,17 @@ model InformedConsent {
   signatureData   String?   @map("signature_data")   // data URL base64 (TEXT)
   signedAt        DateTime? @map("signed_at") @db.Timestamptz(3)
 
+  // ── Format 2 (2026-12-12, UU 17/2023 Ps. 293–294) — NULL = baris format lama ──
+  //  informasi      = [{kode,isi,dipahami}] butir pemberian informasi (diagnosis … biaya)
+  //  penandaDetail  = {jenisKelamin,tglLahir,alamat,telepon} pemberi persetujuan
+  //  penerjemah     = {nama,bahasa} bila komunikasi lewat penerjemah
+  //  ttdLain        = {dokter?,saksi?: {metode,data,at}} — di-omit dari daftar (data URL besar)
+  informasi        Json?
+  penandaDetail    Json?   @map("penanda_detail")
+  pemberiInformasi String? @map("pemberi_informasi")
+  penerjemah       Json?
+  ttdLain          Json?   @map("ttd_lain")
+
   // ── Waktu persetujuan + author (dari actor) ──
   waktuPersetujuan DateTime @map("waktu_persetujuan") @db.Timestamptz(3)
   petugas          String   // nama denormalisasi pencatat (dari user login)
@@ -1533,6 +1544,15 @@ model InformedConsent {
 
   @@index([kunjunganId, deletedAt])
   @@map("informed_consent")
+  @@schema("medicalrecord")
+}
+
+// Counter No. formulir persetujuan — scope = "IC-<YYMM>" (reset per bulan), seq atomik.
+model InformedConsentCounter {
+  scope String @id
+  seq   Int    @default(0)
+
+  @@map("informed_consent_counter")
   @@schema("medicalrecord")
 }
 

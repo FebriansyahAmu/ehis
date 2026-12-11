@@ -1,8 +1,9 @@
 // informedConsentDal — Prisma murni medicalrecord.InformedConsent (per-item). Read filter
 // deletedAt: null. Tanpa aturan bisnis. Terima `tx?`. Selaras tindakanMedisDal.
-// list OMIT signatureData (PNG base64 → row bloat); findById penuh (guard/detail/print).
+// list OMIT signatureData + ttdLain (PNG base64 → row bloat); findById penuh (guard/detail/print).
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 export interface CreateInformedConsentData {
   kunjunganId: string;
@@ -27,6 +28,11 @@ export interface CreateInformedConsentData {
   signatureMethod?: string | null;
   signatureData?: string | null;
   signedAt?: Date | null;
+  informasi?: Prisma.InputJsonValue;
+  penandaDetail?: Prisma.InputJsonValue;
+  pemberiInformasi?: string | null;
+  penerjemah?: Prisma.InputJsonValue;
+  ttdLain?: Prisma.InputJsonValue;
   waktuPersetujuan: Date;
   petugas: string;
   authorUserId?: string | null;
@@ -35,10 +41,12 @@ export interface CreateInformedConsentData {
 
 export type InformedConsentEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
+const OMIT_BERAT = { signatureData: true, ttdLain: true } as const;
+
 export function list(kunjunganId: string, tx?: Tx) {
   return db(tx).informedConsent.findMany({
     where: { kunjunganId, deletedAt: null },
-    omit: { signatureData: true }, // PNG base64 — jangan ikut SELECT daftar
+    omit: OMIT_BERAT,
     orderBy: { createdAt: "desc" },
   });
 }
@@ -48,7 +56,7 @@ export function findById(id: string, tx?: Tx) {
 }
 
 export function create(data: CreateInformedConsentData, tx?: Tx) {
-  return db(tx).informedConsent.create({ data, omit: { signatureData: true } });
+  return db(tx).informedConsent.create({ data, omit: OMIT_BERAT });
 }
 
 export async function softDelete(id: string, tx?: Tx) {
@@ -57,4 +65,14 @@ export async function softDelete(id: string, tx?: Tx) {
     data: { deletedAt: new Date() },
   });
   return r.count;
+}
+
+/** No. formulir — scope "IC-<YYMM>", seq atomik (upsert increment). */
+export async function nextSeq(scope: string, tx?: Tx): Promise<number> {
+  const r = await db(tx).informedConsentCounter.upsert({
+    where: { scope },
+    create: { scope, seq: 1 },
+    update: { seq: { increment: 1 } },
+  });
+  return r.seq;
 }

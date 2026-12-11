@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Trash2, PenLine, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import SignaturePad from "signature_pad";
 
 interface SignatureDrawPaneProps {
@@ -59,8 +60,8 @@ export default function SignatureDrawPane({ onCapture }: SignatureDrawPaneProps)
   return (
     <div className="space-y-3">
       {/* Canvas area */}
-      <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-slate-200 bg-gradient-to-br from-slate-50 to-white transition-colors hover:border-sky-200"
-        style={{ height: 200 }}>
+      <div className="relative overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200 transition-shadow hover:ring-sky-300"
+        style={{ height: 190 }}>
         <canvas
           ref={canvasRef}
           style={{ width: "100%", height: "100%", touchAction: "none", cursor: "crosshair" }}
@@ -86,22 +87,13 @@ export default function SignatureDrawPane({ onCapture }: SignatureDrawPaneProps)
       </div>
 
       {/* Actions */}
-      <div className="flex gap-2">
-        <motion.button
-          type="button" onClick={handleClear}
-          whileTap={{ scale: 0.96 }}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-slate-500 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-        >
-          <Trash2 size={13} /> Bersihkan
-        </motion.button>
-        <motion.button
-          type="button" onClick={handleCapture}
-          disabled={!hasDrawn}
-          whileTap={{ scale: hasDrawn ? 0.97 : 1 }}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-[11px] font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <CheckCircle2 size={13} /> Gunakan Tanda Tangan Ini
-        </motion.button>
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" variant="outline" size="xs" onClick={handleClear} disabled={!hasDrawn}>
+          <Trash2 aria-hidden /> Bersihkan
+        </Button>
+        <Button type="button" size="xs" onClick={handleCapture} disabled={!hasDrawn}>
+          <CheckCircle2 aria-hidden /> Gunakan tanda tangan ini
+        </Button>
       </div>
     </div>
   );

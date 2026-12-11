@@ -1,4 +1,4 @@
-// REST: rekam medis — tab Informed Consent (persetujuan tindakan per kunjungan, PMK 290/2008).
+// REST: rekam medis — tab Informed Consent (persetujuan/penolakan tindakan per kunjungan, UU 17/2023 Ps. 293).
 //   GET  /api/v1/kunjungan/:id/consent → daftar persetujuan (tanpa TTD image)
 //   POST /api/v1/kunjungan/:id/consent → tambah 1 persetujuan (+ TTD base64)
 // RBAC: clinical.consent (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
@@ -23,6 +23,8 @@ export const POST = route({
   handler: async ({ params, body, actor }) =>
     reply(await informedConsentService.add(params.id, body, actor), {
       status: 201,
-      message: `Persetujuan ${body.tindakanNama} dicatat`,
+      message: body.keputusan === "menolak"
+        ? `Penolakan ${body.tindakan.nama} dicatat`
+        : `Persetujuan ${body.tindakan.nama} dicatat`,
     }),
 });

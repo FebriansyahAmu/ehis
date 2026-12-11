@@ -1,713 +1,354 @@
 "use client";
 
-// Informed Consent (PMK 290/2008) — shared IGD/RI/RJ.
-// Redesign 2026-06-13: (1) Tindakan = katalog ter-assign ruangan (tindakan-tersedia) + fallback manual;
-// (2) dropdown native → Select bersama; (3) Tanggal+Waktu → DateTimePicker gabungan; (4) Nama Dokter =
-// roster dokter ter-assign ruangan (/kunjungan/:id/petugas?profesi=Dokter). Persist masih lokal (domain
-// medicalrecord.InformedConsent menyusul). Pasien mock (non-UUID) → roster fallback ke DPJP header.
+// Informed Consent — shared IGD/RI/RJ (satu komponen; unit hanya membungkus data pasien).
+// Format 2026-12-12 mengikuti UU 17/2023 Ps. 293–294 + PMK 290/2008 + format lazim RS:
+//   1 Tindakan & pemberi informasi · 2 Pemberian informasi (butir a–g + tata cara, tanda "Dipahami")
+//   3 Penerima informasi & pemberi persetujuan · 4 Keputusan, saksi & waktu · 5 Tanda tangan.
+// Kelengkapan diperiksa aturan yang sama dengan server (periksaIc). Galat tampil sesudah disentuh /
+// percobaan simpan; tombol simpan tetap aktif → fokus ke isian pertama yang salah. Draf bertahan
+// antartab (memori modul). Sesudah simpan → riwayat + jendela cetak (tanda tangan basah).
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  CheckCircle2, AlertTriangle, ShieldCheck, X, Info,
-  CalendarClock, Edit3, Stethoscope, Search, Sparkles, Loader2,
-  FilePlus2, ClipboardList,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Select } from "@/components/shared/inputs";
-import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
-import { useStatusEnum } from "@/components/shared/enum/useStatusEnum";
-import type { ICConsentResult } from "@/lib/informed-consent/types";
-import InformedConsentModal from "@/components/shared/informed-consent/InformedConsentModal";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { ClipboardList, FilePlus2, ShieldCheck } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useSessionOptional } from "@/contexts/SessionContext";
 import { listTindakanTersedia, type TindakanTersediaDTO } from "@/lib/api/master/tindakanTersedia";
 import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
-import { addInformedConsent, type InformedConsentInput } from "@/lib/api/informedConsent/informedConsent";
+import { getDiagnosa } from "@/lib/api/diagnosa/diagnosa";
+import {
+  addInformedConsent, deleteInformedConsent, getInformedConsent, getInformedConsentDetail,
+  type InformedConsentDTO, type InformedConsentDetailDTO,
+} from "@/lib/api/informedConsent/informedConsent";
+import { ApiError } from "@/lib/api/client";
+import { pesanGalat } from "@/components/shared/GalatMuat";
+import { HUBUNGAN_SENDIRI, type FieldIc } from "@/lib/informed-consent/aturanIc";
 import { toast } from "@/lib/ui/toastStore";
-import DaftarICPane from "@/components/shared/informed-consent/DaftarICPane";
+import { SeksiTindakan } from "@/components/shared/informed-consent/SeksiTindakan";
+import { SeksiInformasi } from "@/components/shared/informed-consent/SeksiInformasi";
+import { SeksiKeputusan, SeksiPenerima } from "@/components/shared/informed-consent/SeksiPersetujuan";
+import { SeksiTandaTangan, type SlotTtd } from "@/components/shared/informed-consent/SeksiTandaTangan";
+import { PanelKelengkapan } from "@/components/shared/informed-consent/PanelKelengkapan";
+import { DialogTandaTangan } from "@/components/shared/informed-consent/DialogTandaTangan";
+import { KonfirmasiHapus, KonfirmasiSimpan } from "@/components/shared/informed-consent/DialogIc";
+import { RiwayatIC } from "@/components/shared/informed-consent/RiwayatIC";
+import ICCetakModal from "@/components/shared/informed-consent/ICCetakModal";
+import { idField } from "@/components/shared/informed-consent/icUi";
+import {
+  URUTAN_FIELD, draftDetail, isianAwal, keInput, periksaIsian, petaGalatServer,
+  type ICPatient, type IsianIc, type PeranTtd, type TtdIc,
+} from "@/components/shared/informed-consent/icForm";
 
-// kunjunganId UUID → konsumsi roster ruangan (kunjungan nyata). Selain itu fallback demo.
+export type { ICPatient };
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DRAF = new Map<string, IsianIc>();
+const abaikan = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-// ── Patient interface (IGD/RI/RJ memenuhi ini) ──
-export interface ICPatient {
-  /** kunjunganId — UUID → fetch roster dokter & katalog ruangan. */
-  id: string;
-  name: string;
-  noRM: string;
-  /** DPJP default (header) — opsi awal dropdown dokter saat roster belum/ tak tersedia. */
-  dpjp?: string;
+function tanpaTtd(ttd: IsianIc["ttd"], peran: PeranTtd): IsianIc["ttd"] {
+  const sisa = { ...ttd };
+  delete sisa[peran];
+  return sisa;
 }
 
-// ── Helpers waktu (datetime-local "YYYY-MM-DDTHH:mm", timezone-safe) ──
-const pad = (n: number) => String(n).padStart(2, "0");
-function nowLocalDT(): string {
-  const n = new Date();
-  return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}T${pad(n.getHours())}:${pad(n.getMinutes())}`;
+function pernyataanPenanda(i: IsianIc, p: ICPatient): string {
+  const sendiri = i.penandaHubungan === HUBUNGAN_SENDIRI;
+  const siapa = sendiri ? `Saya, ${p.name}, sebagai pasien` : `Saya, ${i.penandaNama || "…"}, ${i.penandaHubungan.toLowerCase()} dari pasien ${p.name}`;
+  const pemberi = i.pemberiSama ? i.dokterPelaksana : (i.pemberiInformasi || i.dokterPelaksana);
+  const inti = `${siapa}, telah menerima penjelasan dari ${pemberi || "dokter"} tentang tindakan ${i.tindakan.nama || "…"} — termasuk diagnosis, indikasi, tata cara, tujuan, risiko dan komplikasi, prognosis, alternatif, serta risiko bila tindakan tidak dilakukan — dan telah diberi kesempatan bertanya.`;
+  return i.keputusan === "menolak"
+    ? `${inti} Dengan sadar dan tanpa paksaan saya MENOLAK tindakan tersebut dan memahami bahwa akibat penolakan menjadi tanggung jawab saya.`
+    : `${inti} Dengan sadar dan tanpa paksaan saya MENYETUJUI tindakan tersebut.`;
 }
-
-// ── Primitives ────────────────────────────────────────────
-
-function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
-  return (
-    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-      {children}
-      {required && <span className="ml-0.5 text-rose-400">*</span>}
-    </p>
-  );
-}
-
-function TI({
-  label, value, onChange, placeholder, required, type = "text",
-}: {
-  label: string; value: string; onChange?: (v: string) => void;
-  placeholder?: string; required?: boolean; type?: string;
-}) {
-  return (
-    <div>
-      <Label required={required}>{label}</Label>
-      <input
-        type={type} value={value}
-        onChange={onChange ? (e) => onChange(e.target.value) : undefined}
-        readOnly={!onChange}
-        placeholder={placeholder}
-        className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-      />
-    </div>
-  );
-}
-
-function TA({
-  label, value, onChange, placeholder, rows = 2, required,
-}: {
-  label: string; value: string; onChange?: (v: string) => void;
-  placeholder?: string; rows?: number; required?: boolean;
-}) {
-  return (
-    <div>
-      <Label required={required}>{label}</Label>
-      <textarea
-        rows={rows} value={value}
-        onChange={onChange ? (e) => onChange(e.target.value) : undefined}
-        readOnly={!onChange}
-        placeholder={placeholder}
-        className="w-full resize-none rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-      />
-    </div>
-  );
-}
-
-type BlockAccent = "indigo" | "emerald" | "amber" | "rose" | "sky" | "slate";
-
-const ACCENT_MAP: Record<BlockAccent, { header: string; icon: string; title: string }> = {
-  indigo:  { header: "border-indigo-100 bg-indigo-50/60",   icon: "text-indigo-400",  title: "text-indigo-800"  },
-  emerald: { header: "border-emerald-100 bg-emerald-50/60", icon: "text-emerald-500", title: "text-emerald-800" },
-  amber:   { header: "border-amber-100 bg-amber-50/60",     icon: "text-amber-500",   title: "text-amber-800"   },
-  rose:    { header: "border-rose-100 bg-rose-50/60",       icon: "text-rose-500",    title: "text-rose-800"    },
-  sky:     { header: "border-sky-100 bg-sky-50/60",         icon: "text-sky-500",     title: "text-sky-800"     },
-  slate:   { header: "border-slate-200 bg-slate-50/60",     icon: "text-slate-400",   title: "text-slate-700"   },
-};
-
-function Block({
-  title, icon: Icon, children, accent = "slate", className,
-}: {
-  title?: string; icon?: IconComponent; children: React.ReactNode;
-  accent?: BlockAccent; className?: string;
-}) {
-  const a = ACCENT_MAP[accent];
-  return (
-    <div className={cn("rounded-xl border border-slate-200 bg-white shadow-sm", className)}>
-      {title && (
-        <div className={cn("flex items-center gap-2 border-b px-4 py-2.5", a.header)}>
-          {Icon && <Icon size={13} className={a.icon} />}
-          <span className={cn("text-xs font-semibold", a.title)}>{title}</span>
-        </div>
-      )}
-      <div className="flex flex-col gap-3 p-4">{children}</div>
-    </div>
-  );
-}
-
-// ── Data ──────────────────────────────────────────────────
-
-const RISIKO_UMUM = [
-  "Perdarahan",
-  "Infeksi / Sepsis",
-  "Alergi / Reaksi Obat",
-  "Cedera Organ Sekitar",
-  "Kegagalan Prosedur",
-  "Nyeri Pasca Tindakan",
-  "Komplikasi Anestesi",
-  "Tromboemboli",
-  "Kematian (kasus berat)",
-];
-
-// "Pasien Sendiri" = kasus penanda = pasien (bukan relasi caregiver → sengaja TIDAK di master).
-// Relasi caregiver (Suami/Istri/Anak/…) bersumber dari master Status Enum `hubungan-keluarga`.
-const HUBUNGAN_SELF = "Pasien Sendiri";
-
-// ── Tindakan combobox (katalog ter-assign + fallback manual) ──
-
-interface TindakanValue {
-  nama: string;
-  tindakanId: string | null;
-  kategori: string | null;
-}
-
-function TindakanCombobox({
-  value, catalog, loading, onChange,
-}: {
-  value: TindakanValue;
-  catalog: TindakanTersediaDTO[];
-  loading: boolean;
-  onChange: (v: TindakanValue) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function onDown(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, []);
-
-  const q = value.nama.trim().toLowerCase();
-  const filtered = useMemo(() => {
-    if (!q) return catalog.slice(0, 30);
-    return catalog.filter((e) => `${e.nama} ${e.kode}`.toLowerCase().includes(q)).slice(0, 30);
-  }, [q, catalog]);
-
-  const exactMatch = useMemo(
-    () => catalog.some((e) => e.nama.toLowerCase() === q),
-    [catalog, q],
-  );
-
-  return (
-    <div ref={wrapRef} className="relative">
-      <Label required>Nama Tindakan / Prosedur</Label>
-      <div className="relative">
-        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={value.nama}
-          onChange={(e) => { onChange({ nama: e.target.value, tindakanId: null, kategori: null }); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          placeholder="Cari katalog ruangan atau ketik manual…"
-          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-        />
-      </div>
-
-      {/* Badge sumber nilai */}
-      {value.nama.trim() && (
-        <div className="mt-1 flex items-center gap-1.5">
-          {value.tindakanId ? (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-              <CheckCircle2 size={9} /> Dari katalog{value.kategori ? ` · ${value.kategori.replace(/_/g, " ")}` : ""}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 ring-1 ring-amber-200">
-              <Sparkles size={9} /> Input manual (di luar katalog)
-            </span>
-          )}
-        </div>
-      )}
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.13 }}
-            className="absolute left-0 right-0 top-[3.7rem] z-50 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
-          >
-            {loading ? (
-              <p className="flex items-center justify-center gap-1.5 px-3 py-4 text-center text-[11px] text-slate-400">
-                <Loader2 size={12} className="animate-spin" /> Memuat katalog ruangan…
-              </p>
-            ) : filtered.length === 0 ? (
-              <p className="px-3 py-3 text-center text-[11px] text-slate-400">
-                Tak ada di katalog — nilai dipakai sebagai input manual
-              </p>
-            ) : (
-              filtered.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => { onChange({ nama: e.nama, tindakanId: e.id, kategori: e.kategori }); setOpen(false); }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-indigo-50"
-                >
-                  {e.kode
-                    ? <span className="w-14 shrink-0 font-mono text-[10px] font-bold text-slate-400">{e.kode}</span>
-                    : <span className="w-14 shrink-0 text-[9px] italic text-slate-300">tanpa kode</span>}
-                  <span className="min-w-0 flex-1 truncate text-xs text-slate-700">{e.nama}</span>
-                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-500">
-                    {e.kategori.replace(/_/g, " ")}
-                  </span>
-                </button>
-              ))
-            )}
-            {!loading && q && !exactMatch && (
-              <div className="border-t border-slate-100 px-3 py-2">
-                <p className="text-[10px] text-slate-400">
-                  Tekan di luar untuk memakai <span className="font-semibold text-amber-600">&ldquo;{value.nama}&rdquo;</span> sebagai input manual.
-                </p>
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// ── Main export ───────────────────────────────────────────
 
 export default function InformedConsentTab({ patient }: { patient: ICPatient }) {
-  const isPersisted = UUID_RE.test(patient.id);
+  const idDasar = useId();
+  const persisted = UUID_RE.test(patient.id);
+  const sesi = useSessionOptional();
+  const namaSaya = sesi?.session?.namaTampil ?? "";
+  const bisaHapus = sesi?.can("clinical.consent", "delete") ?? false;
 
-  const [showICModal, setShowICModal] = useState(false);
-  const [icResult,    setIcResult]    = useState<ICConsentResult | null>(null);
-  const [view,        setView]        = useState<"buat" | "daftar">("buat");
-  const [saving,      setSaving]      = useState(false);
-  // Nomor formulir di-generate sekali (lazy init → impure Math.random tak dipanggil saat render).
-  const [noFormulir] = useState(
-    () => `IC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9999)).padStart(4, "0")}`,
-  );
-  const [form, setForm] = useState({
-    tindakan:          "",
-    tindakanId:        null as string | null,
-    kategori:          null as string | null,
-    tujuan:            "",
-    manfaat:           "",
-    risiko:            [] as string[],
-    risikoLain:        "",
-    alternatif:        "",
-    konsekuensiTolak:  "",
-    pertanyaanPasien:  "",
-    keputusan:         "" as "setuju" | "menolak" | "",
-    alasanTolak:       "",
-    namaPasienWali:    "",
-    hubungan:          "Pasien Sendiri",
-    namaWitness1:      "",
-    namaWitness2:      "",
-    namaDokter:        patient.dpjp ?? "",
-    waktu:             nowLocalDT(),
-  });
-  const setF = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
-    setForm((p) => ({ ...p, [k]: v }));
+  const [tab, setTab] = useState<"buat" | "riwayat">("buat");
+  const [isian, setIsian] = useState<IsianIc>(() => DRAF.get(patient.id) ?? isianAwal(patient, namaSaya));
+  const [disentuh, setDisentuh] = useState<Set<FieldIc>>(new Set());
+  const [dicoba, setDicoba] = useState(false);
+  const [galatServer, setGalatServer] = useState<Partial<Record<FieldIc, string>>>({});
+  const [umumkan, setUmumkan] = useState("");
 
-  // ── Opsi hubungan penanda: "Pasien Sendiri" + relasi caregiver dari master Status Enum ──
-  // (free-string; fallback konstanta saat DB belum termuat). Field bertipe union tetap kode.
-  const { labels: hubunganRelasi } = useStatusEnum("hubungan-keluarga");
-  const hubunganOptions = useMemo(() => [HUBUNGAN_SELF, ...hubunganRelasi], [hubunganRelasi]);
+  const [katalog, setKatalog] = useState<TindakanTersediaDTO[]>([]);
+  const [roster, setRoster] = useState<string[]>([]);
+  const [diagnosa, setDiagnosa] = useState<string[]>([]);
+  const [rows, setRows] = useState<InformedConsentDTO[]>([]);
+  const [memuatRiwayat, setMemuatRiwayat] = useState(persisted);
+  const [galatRiwayat, setGalatRiwayat] = useState<string | null>(null);
+  const [ulangRiwayat, setUlangRiwayat] = useState(0);
 
-  // ── Katalog tindakan ter-assign (master, bukan kunjungan-scoped) ──
-  const [catalog, setCatalog] = useState<TindakanTersediaDTO[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [ttdPeran, setTtdPeran] = useState<PeranTtd | null>(null);
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [cetak, setCetak] = useState<InformedConsentDetailDTO | null>(null);
+  const [cetakId, setCetakId] = useState<string | null>(null);
+  const [hapus, setHapus] = useState<InformedConsentDTO | null>(null);
+  const [menghapus, setMenghapus] = useState(false);
+
+  // Saksi petugas bawaan = akun login (sesi bisa datang sesudah render pertama) — penyesuaian saat
+  // render (bukan effect) agar tidak ada render ganda.
+  const [namaTerakhir, setNamaTerakhir] = useState(namaSaya);
+  if (namaSaya !== namaTerakhir) {
+    setNamaTerakhir(namaSaya);
+    if (namaSaya && !isian.saksiPetugas) setIsian({ ...isian, saksiPetugas: namaSaya });
+  }
+
+  // Katalog tindakan ruangan (master, bukan kunjungan-scoped).
   useEffect(() => {
     const ac = new AbortController();
-    listTindakanTersedia({}, ac.signal)
-      .then((dtos) => setCatalog(dtos))
-      .catch((e) => { if (!(e instanceof DOMException && e.name === "AbortError")) setCatalog([]); })
-      .finally(() => { if (!ac.signal.aborted) setCatalogLoading(false); });
+    listTindakanTersedia({}, ac.signal).then(setKatalog).catch((e) => { if (!abaikan(e)) setKatalog([]); });
     return () => ac.abort();
   }, []);
 
-  // ── Roster dokter ter-assign ruangan kunjungan ──
-  const [dokterRoster, setDokterRoster] = useState<string[]>([]);
+  // Roster dokter + diagnosa kunjungan (kunjungan nyata saja).
   useEffect(() => {
-    if (!isPersisted) return; // pasien demo → opsi cukup DPJP default + nilai tersimpan
+    if (!persisted) return;
     const ac = new AbortController();
     listPetugasKunjungan(patient.id, "Dokter", ac.signal)
-      .then((items) => setDokterRoster(items.map((p) => p.namaTampil)))
-      .catch((e) => { if (!(e instanceof DOMException && e.name === "AbortError")) setDokterRoster([]); });
+      .then((items) => setRoster(items.map((p) => p.namaTampil)))
+      .catch((e) => { if (!abaikan(e)) setRoster([]); });
+    getDiagnosa(patient.id, ac.signal)
+      .then((d) => setDiagnosa(d.items.map((x) => `${x.namaDiagnosis} (${x.kodeIcd10})`)))
+      .catch((e) => { if (!abaikan(e)) setDiagnosa([]); });
     return () => ac.abort();
-  }, [patient.id, isPersisted]);
+  }, [persisted, patient.id]);
 
-  // Sertakan DPJP default + nilai tersimpan walau tak ada di roster (dokter lintas-ruangan / record lama).
-  const dokterOptions = useMemo(() => {
-    const set = new Set(dokterRoster);
-    if (patient.dpjp) set.add(patient.dpjp);
-    if (form.namaDokter) set.add(form.namaDokter);
-    return [...set].sort((a, b) => a.localeCompare(b, "id"));
-  }, [dokterRoster, patient.dpjp, form.namaDokter]);
+  // Riwayat formulir.
+  useEffect(() => {
+    if (!persisted) return;
+    const ac = new AbortController();
+    getInformedConsent(patient.id, ac.signal)
+      .then((r) => { setRows(r); setGalatRiwayat(null); })
+      .catch((e) => { if (!abaikan(e)) setGalatRiwayat(pesanGalat(e)); })
+      .finally(() => { if (!ac.signal.aborted) setMemuatRiwayat(false); });
+    return () => ac.abort();
+  }, [persisted, patient.id, ulangRiwayat]);
 
-  const setTindakan = useCallback((v: TindakanValue) => {
-    setForm((p) => ({ ...p, tindakan: v.nama, tindakanId: v.tindakanId, kategori: v.kategori }));
-  }, []);
+  const dokter = useMemo(() => {
+    const s = new Set(roster);
+    if (patient.dpjp) s.add(patient.dpjp);
+    return [...s].sort((a, b) => a.localeCompare(b, "id"));
+  }, [roster, patient.dpjp]);
 
-  const canSave =
-    form.tindakan.trim() !== "" &&
-    form.keputusan !== "" &&
-    form.namaDokter.trim() !== "" &&
-    form.namaPasienWali.trim() !== "";
+  const galatSemua = useMemo(() => ({ ...periksaIsian(isian), ...galatServer }), [isian, galatServer]);
+  const galatTampil = useMemo(() => {
+    const out: Partial<Record<FieldIc, string>> = {};
+    for (const f of URUTAN_FIELD) if (galatSemua[f] && (dicoba || disentuh.has(f))) out[f] = galatSemua[f];
+    return out;
+  }, [galatSemua, dicoba, disentuh]);
 
-  const handleSave = async () => {
-    if (!canSave || saving) return;
-    const keputusan = form.keputusan as "setuju" | "menolak";
+  const ubah = useCallback((patch: Partial<IsianIc>, field?: FieldIc) => {
+    // Pernyataan yang ditandatangani berubah → TTD pemberi persetujuan tidak berlaku lagi.
+    const berubah = (patch.keputusan !== undefined && patch.keputusan !== isian.keputusan)
+      || (patch.penandaHubungan !== undefined && patch.penandaHubungan !== isian.penandaHubungan);
+    const batalTtd = berubah && !!isian.ttd.penanda;
+    if (batalTtd) toast.info("Tanda tangan perlu diulang", "Keputusan atau pemberi persetujuan berubah.");
+    setIsian((prev) => {
+      const next = { ...prev, ...patch };
+      if (batalTtd) next.ttd = tanpaTtd(next.ttd, "penanda");
+      DRAF.set(patient.id, next);
+      return next;
+    });
+    if (field) {
+      setDisentuh((s) => (s.has(field) ? s : new Set(s).add(field)));
+      setGalatServer((g) => {
+        if (!g[field]) return g;
+        const rest = { ...g };
+        delete rest[field];
+        return rest;
+      });
+    }
+  }, [patient.id, isian.keputusan, isian.penandaHubungan, isian.ttd.penanda]);
 
-    // Pasien demo (non-UUID) → simpan lokal (perilaku lama).
-    if (!isPersisted) {
-      toast.info("Pasien demo — persetujuan tidak tersimpan ke database");
+  const fokus = useCallback((f: FieldIc) => {
+    setTab("buat");
+    requestAnimationFrame(() => {
+      const el = document.getElementById(idField(idDasar, f));
+      if (!el) return;
+      const sasaran = el.getAttribute("role") === "radiogroup"
+        ? el.querySelector<HTMLElement>('[role="radio"][data-state="checked"]') ?? el.querySelector<HTMLElement>('[role="radio"]:not([disabled])')
+        : el;
+      sasaran?.scrollIntoView({ block: "center", behavior: "smooth" });
+      sasaran?.focus({ preventScroll: true });
+    });
+  }, [idDasar]);
+
+  const coba = () => {
+    const salah = URUTAN_FIELD.filter((f) => galatSemua[f]);
+    if (salah.length) {
+      setDicoba(true);
+      setUmumkan(`${salah.length} isian perlu dilengkapi sebelum formulir disimpan.`);
+      fokus(salah[0]);
       return;
     }
+    setKonfirmasi(true);
+  };
 
-    const payload: InformedConsentInput = {
-      noFormulir,
-      tindakanId: form.tindakanId ?? undefined,
-      tindakanNama: form.tindakan,
-      tindakanKategori: form.kategori ?? undefined,
-      tujuan: form.tujuan || undefined,
-      manfaat: form.manfaat || undefined,
-      risiko: form.risiko,
-      risikoLain: form.risikoLain || undefined,
-      alternatif: form.alternatif || undefined,
-      konsekuensiTolak: form.konsekuensiTolak || undefined,
-      pertanyaanPasien: form.pertanyaanPasien || undefined,
-      keputusan,
-      alasanTolak: form.alasanTolak || undefined,
-      penandaHubungan: form.hubungan,
-      penandaNama: form.namaPasienWali,
-      saksi1: form.namaWitness1 || undefined,
-      saksi2: form.namaWitness2 || undefined,
-      namaDokter: form.namaDokter,
-      signatureMethod: icResult?.signatureMethod,
-      signatureData: icResult?.signatureImagePng,
-      signedAt: icResult ? new Date(icResult.consentedAt) : undefined,
-      waktuPersetujuan: new Date(form.waktu),
-    };
+  const reset = () => {
+    DRAF.delete(patient.id);
+    setIsian(isianAwal(patient, namaSaya));
+    setDisentuh(new Set());
+    setDicoba(false);
+    setGalatServer({});
+  };
 
+  const bukaCetak = async (row: InformedConsentDTO) => {
+    setCetakId(row.id);
     try {
-      setSaving(true);
-      await addInformedConsent(patient.id, payload);
-      toast.success(keputusan === "menolak" ? "Penolakan tindakan dicatat" : "Persetujuan tersimpan");
-      setView("daftar"); // pindah ke sub-menu Daftar agar IC yang baru tersimpan langsung terlihat
-    } catch {
-      toast.error("Gagal menyimpan persetujuan");
+      setCetak(await getInformedConsentDetail(patient.id, row.id));
+    } catch (e) {
+      toast.error("Formulir gagal dimuat", pesanGalat(e));
     } finally {
-      setSaving(false);
+      setCetakId(null);
     }
   };
 
+  const simpan = async () => {
+    if (!persisted) {
+      setKonfirmasi(false);
+      toast.info("Pasien contoh", "Formulir tidak disimpan ke database — pratinjau ditampilkan.");
+      setCetak(draftDetail(isian, patient, namaSaya || "—"));
+      return;
+    }
+    setMenyimpan(true);
+    try {
+      const row = await addInformedConsent(patient.id, keInput(isian));
+      setKonfirmasi(false);
+      setRows((r) => [row, ...r]);
+      toast.success(row.keputusan === "menolak" ? "Penolakan tindakan dicatat" : "Persetujuan tersimpan", row.noFormulir);
+      reset();
+      setTab("riwayat");
+      void bukaCetak(row);
+    } catch (e) {
+      setKonfirmasi(false);
+      const fields = e instanceof ApiError ? petaGalatServer((e.details as { fields?: unknown } | undefined)?.fields) : {};
+      if (Object.keys(fields).length) {
+        setGalatServer(fields);
+        setDicoba(true);
+        fokus(URUTAN_FIELD.find((f) => fields[f]) ?? "tindakan");
+      }
+      toast.error("Formulir belum tersimpan", pesanGalat(e));
+    } finally {
+      setMenyimpan(false);
+    }
+  };
+
+  const hapusKonfirm = async () => {
+    if (!hapus) return;
+    setMenghapus(true);
+    try {
+      await deleteInformedConsent(patient.id, hapus.id);
+      setRows((r) => r.filter((x) => x.id !== hapus.id));
+      toast.success("Formulir dihapus", hapus.noFormulir);
+      setHapus(null);
+    } catch (e) {
+      toast.error("Formulir gagal dihapus", pesanGalat(e));
+    } finally {
+      setMenghapus(false);
+    }
+  };
+
+  const bukaTtd = (peran: PeranTtd) => {
+    if (peran === "penanda" && !isian.keputusan) {
+      setDisentuh((s) => new Set(s).add("keputusan"));
+      setUmumkan("Pilih keputusan setuju atau menolak sebelum pemberi persetujuan menandatangani.");
+      fokus("keputusan");
+      return;
+    }
+    setTtdPeran(peran);
+  };
+
+  const simpanTtd = (peran: PeranTtd, ttd: TtdIc) => {
+    ubah({ ttd: { ...isian.ttd, [peran]: ttd } });
+    setTtdPeran(null);
+  };
+
+  const sendiri = isian.penandaHubungan === HUBUNGAN_SENDIRI;
+  const slot: SlotTtd[] = [
+    { peran: "penanda", judul: sendiri ? "Pasien" : `Pemberi persetujuan (${isian.penandaHubungan.toLowerCase()})`, nama: sendiri ? patient.name : isian.penandaNama },
+    { peran: "dokter", judul: "Dokter pelaksana", nama: isian.dokterPelaksana },
+    { peran: "saksi", judul: "Saksi tenaga kesehatan", nama: isian.saksiPetugas },
+  ];
+  const namaTtd = slot.find((s) => s.peran === ttdPeran)?.nama ?? "";
+  const props = { idDasar, isian, ubah, galat: galatTampil };
+
   return (
-    <div className="flex flex-col gap-4">
+    <div data-accent="sky" className="@container flex flex-col gap-3">
+      <p aria-live="polite" className="sr-only">{umumkan}</p>
 
-      {/* Legal header */}
-      <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100">
-          <ShieldCheck size={14} className="text-sky-600" />
-        </div>
-        <div className="flex-1">
-          <p className="text-xs font-bold text-sky-800">Formulir Persetujuan Tindakan Medis</p>
-          <p className="text-[11px] text-sky-600">
-            PerMenKes No. 290/MENKES/PER/III/2008 · UU Kesehatan No. 17 Tahun 2023 · Standar JCI
-          </p>
-        </div>
-        <span className="ml-auto shrink-0 font-mono text-[11px] font-bold text-sky-600">{noFormulir}</span>
-      </div>
-
-      {/* Sub-menu: Buat | Daftar & Cetak */}
-      <div className="flex gap-1 self-start rounded-xl bg-slate-100 p-1">
-        {([
-          { id: "buat", label: "Buat Persetujuan", icon: FilePlus2 },
-          { id: "daftar", label: "Daftar & Cetak", icon: ClipboardList },
-        ] as const).map((t) => {
-          const active = view === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setView(t.id)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold transition",
-                active ? "bg-white text-sky-700 shadow-sm" : "text-slate-500 hover:text-slate-700",
-              )}
-            >
-              <t.icon size={13} /> {t.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {view === "daftar" ? (
-        <DaftarICPane
-          kunjunganId={patient.id}
-          isPersisted={isPersisted}
-          patient={{ name: patient.name, noRM: patient.noRM }}
-        />
-      ) : (
-      <div className="grid gap-4 lg:grid-cols-2">
-
-        {/* Left: Detail tindakan */}
-        <div className="flex flex-col gap-3">
-
-          <Block title="Detail Tindakan / Prosedur" icon={Stethoscope} accent="sky">
-            <TindakanCombobox
-              value={{ nama: form.tindakan, tindakanId: form.tindakanId, kategori: form.kategori }}
-              catalog={catalog}
-              loading={catalogLoading}
-              onChange={setTindakan}
-            />
-            <TA label="Tujuan Tindakan" rows={2} value={form.tujuan}
-              onChange={(v) => setF("tujuan", v)}
-              placeholder="Mengapa tindakan ini diperlukan untuk pasien..." />
-            <TA label="Manfaat yang Diharapkan" rows={2} value={form.manfaat}
-              onChange={(v) => setF("manfaat", v)}
-              placeholder="Hasil yang diharapkan dari tindakan ini..." />
-          </Block>
-
-          <Block title="Risiko & Komplikasi yang Dijelaskan" icon={AlertTriangle} accent="amber">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "buat" | "riwayat")} className="gap-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-xs ring-1 ring-slate-200">
+          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+            <ShieldCheck className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13.5px] font-semibold text-slate-900">Persetujuan tindakan kedokteran</h2>
             <p className="text-[11px] text-slate-500">
-              Centang risiko yang telah dijelaskan kepada pasien/keluarga:
+              {patient.name} <span className="tabular-nums">· {patient.noRM}</span> · UU 17/2023 Ps. 293–294 · PMK 290/2008
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              {RISIKO_UMUM.map((r) => {
-                const sel = form.risiko.includes(r);
-                return (
-                  <button
-                    key={r} type="button"
-                    onClick={() => setF("risiko", sel ? form.risiko.filter((x) => x !== r) : [...form.risiko, r])}
-                    className={cn(
-                      "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
-                      sel
-                        ? "border-amber-400 bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-                        : "border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:bg-amber-50",
-                    )}
-                  >
-                    {r}
-                  </button>
-                );
-              })}
-            </div>
-            <TI label="Risiko Spesifik Lainnya" value={form.risikoLain}
-              onChange={(v) => setF("risikoLain", v)}
-              placeholder="Risiko tambahan berdasarkan kondisi klinis pasien..." />
-          </Block>
-
-          <Block title="Alternatif & Konsekuensi" icon={Info} accent="indigo">
-            <TA label="Alternatif Tindakan yang Tersedia" rows={2} value={form.alternatif}
-              onChange={(v) => setF("alternatif", v)}
-              placeholder="Pilihan terapi lain yang bisa dipertimbangkan..." />
-            <TA label="Konsekuensi jika Tindakan Ditolak" rows={2} value={form.konsekuensiTolak}
-              onChange={(v) => setF("konsekuensiTolak", v)}
-              placeholder="Risiko / dampak medis jika pasien menolak dilakukan tindakan..." />
-            <TA label="Pertanyaan / Klarifikasi dari Pasien/Keluarga" rows={2} value={form.pertanyaanPasien}
-              onChange={(v) => setF("pertanyaanPasien", v)}
-              placeholder="Pertanyaan yang diajukan dan penjelasan yang diberikan dokter..." />
-          </Block>
-        </div>
-
-        {/* Right: Keputusan & TTD */}
-        <div className="flex flex-col gap-3">
-
-          <Block title="Keputusan Pasien / Wali" icon={CheckCircle2} accent="emerald">
-            <div>
-              <Label required>Keputusan Final</Label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setF("keputusan", "setuju")}
-                  className={cn(
-                    "flex flex-col items-center gap-2 rounded-xl border p-4 transition",
-                    form.keputusan === "setuju"
-                      ? "border-emerald-400 bg-emerald-50 ring-2 ring-emerald-100"
-                      : "border-slate-200 bg-white hover:bg-slate-50",
-                  )}
-                >
-                  <div className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-full border-2 transition",
-                    form.keputusan === "setuju" ? "border-emerald-400 bg-emerald-100" : "border-slate-200 bg-slate-50",
-                  )}>
-                    <CheckCircle2 size={20} className={form.keputusan === "setuju" ? "text-emerald-600" : "text-slate-300"} />
-                  </div>
-                  <span className={cn("text-xs font-bold", form.keputusan === "setuju" ? "text-emerald-700" : "text-slate-500")}>
-                    Menyetujui
-                  </span>
-                  <span className={cn("text-[10px] text-center leading-tight", form.keputusan === "setuju" ? "text-emerald-600" : "text-slate-400")}>
-                    Pasien/wali menyetujui tindakan yang dijelaskan
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setF("keputusan", "menolak")}
-                  className={cn(
-                    "flex flex-col items-center gap-2 rounded-xl border p-4 transition",
-                    form.keputusan === "menolak"
-                      ? "border-rose-400 bg-rose-50 ring-2 ring-rose-100"
-                      : "border-slate-200 bg-white hover:bg-slate-50",
-                  )}
-                >
-                  <div className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-full border-2 transition",
-                    form.keputusan === "menolak" ? "border-rose-400 bg-rose-100" : "border-slate-200 bg-slate-50",
-                  )}>
-                    <X size={20} className={form.keputusan === "menolak" ? "text-rose-600" : "text-slate-300"} />
-                  </div>
-                  <span className={cn("text-xs font-bold", form.keputusan === "menolak" ? "text-rose-700" : "text-slate-500")}>
-                    Menolak
-                  </span>
-                  <span className={cn("text-[10px] text-center leading-tight", form.keputusan === "menolak" ? "text-rose-600" : "text-slate-400")}>
-                    Pasien/wali menolak tindakan yang diusulkan
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {form.keputusan === "menolak" && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                className="rounded-xl border border-rose-200 bg-rose-50 p-3"
-              >
-                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
-                  <AlertTriangle size={11} />
-                  Penolakan Tindakan Medis — Surat Pernyataan Diperlukan
-                </p>
-                <TA label="Alasan Penolakan" rows={2} value={form.alasanTolak}
-                  onChange={(v) => setF("alasanTolak", v)}
-                  placeholder="Alasan pasien/wali menolak tindakan yang diusulkan..." />
-              </motion.div>
-            )}
-
-            <div>
-              <Label required>Penanda Tangan</Label>
-              <div className="flex flex-col gap-2">
-                <Select
-                  value={form.hubungan}
-                  onChange={(v) => setF("hubungan", v)}
-                  options={hubunganOptions}
-                  placeholder="Hubungan dengan pasien"
-                />
-                <TI label="Nama Lengkap Pasien/Wali" required value={form.namaPasienWali}
-                  onChange={(v) => setF("namaPasienWali", v)} placeholder="Nama sesuai KTP..." />
-              </div>
-            </div>
-
-            {/* Signature boxes */}
-            <div className="grid grid-cols-2 gap-3">
-
-              <AnimatePresence mode="wait">
-                {icResult ? (
-                  <motion.div
-                    key="ic-done"
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 22 }}
-                    className="flex flex-col items-center gap-2 rounded-xl border-2 border-emerald-200 bg-emerald-50 px-2 py-3 text-center"
-                  >
-                    <div className="h-14 w-28 overflow-hidden rounded-lg border border-emerald-200 bg-white shadow-inner">
-                      <img src={icResult.signatureImagePng} alt="TTD Pasien/Wali" className="h-full w-full object-contain" />
-                    </div>
-                    <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
-                      <CheckCircle2 size={9} /> IC Tersimpan
-                    </span>
-                    <p className="text-[9px] font-medium text-emerald-700">{icResult.namaPenanda}</p>
-                    <p className="text-[9px] text-emerald-500">{icResult.hubungan}</p>
-                    <button
-                      type="button"
-                      onClick={() => setIcResult(null)}
-                      className="text-[10px] text-emerald-500 underline transition hover:text-emerald-700"
-                    >
-                      Ganti TTD
-                    </button>
-                  </motion.div>
-                ) : (
-                  <motion.button
-                    key="ic-empty"
-                    type="button"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    whileTap={form.tindakan.trim() ? { scale: 0.97 } : undefined}
-                    onClick={() => form.tindakan.trim() && setShowICModal(true)}
-                    disabled={!form.tindakan.trim()}
-                    className={cn(
-                      "flex flex-col items-center gap-2 rounded-xl border-2 px-2 py-5 text-center transition-all",
-                      form.tindakan.trim()
-                        ? "border-dashed border-sky-300 bg-sky-50/60 hover:border-sky-400 hover:bg-sky-100/60"
-                        : "cursor-not-allowed border-dashed border-slate-200 bg-slate-50/60 opacity-50",
-                    )}
-                  >
-                    <ShieldCheck size={18} className={form.tindakan.trim() ? "text-sky-400" : "text-slate-300"} />
-                    <p className="text-[10px] font-semibold text-slate-500">Tanda Tangan Pasien/Wali</p>
-                    <p className="text-[10px] text-slate-400">{form.namaPasienWali || "—"}</p>
-                    {form.tindakan.trim() ? (
-                      <span className="rounded-lg bg-sky-100 px-2 py-0.5 text-[9px] font-bold text-sky-600">
-                        Klik untuk TTD
-                      </span>
-                    ) : (
-                      <span className="text-[9px] text-slate-300">Isi nama tindakan dulu</span>
-                    )}
-                  </motion.button>
-                )}
-              </AnimatePresence>
-
-              <div className="flex flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/60 px-2 py-5 text-center">
-                <Edit3 size={14} className="text-slate-300" />
-                <p className="text-[10px] font-semibold text-slate-400">Tanda Tangan Dokter/DPJP</p>
-                <p className="text-[10px] font-medium text-slate-500">{form.namaDokter || "—"}</p>
-              </div>
-            </div>
-
-            <InformedConsentModal
-              isOpen={showICModal}
-              onClose={() => setShowICModal(false)}
-              onSave={(result) => { setIcResult(result); setShowICModal(false); }}
-              tindakan={form.tindakan || "Tindakan Medis"}
-              deskripsiTindakan={form.tujuan || undefined}
-              dokterPelaksana={form.namaDokter || "dr. Dokter DPJP"}
-              pasienNama={patient.name}
-              pasienNoRM={patient.noRM}
-              risiko={form.risiko.length > 0 ? form.risiko : undefined}
-            />
-          </Block>
-
-          <Block title="Dokter, Saksi & Waktu" icon={CalendarClock} accent="slate">
-            <div>
-              <Label required>Nama Dokter / DPJP</Label>
-              <Select
-                value={form.namaDokter}
-                onChange={(v) => setF("namaDokter", v)}
-                options={dokterOptions}
-                icon={Stethoscope}
-                placeholder={isPersisted ? "Pilih dokter ter-assign ruangan…" : "Pilih dokter…"}
-              />
-              {isPersisted && dokterRoster.length === 0 && (
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Belum ada dokter ter-assign ruangan ini — opsi memakai DPJP header.
-                </p>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <TI label="Saksi 1" value={form.namaWitness1}
-                onChange={(v) => setF("namaWitness1", v)} placeholder="Nama saksi..." />
-              <TI label="Saksi 2" value={form.namaWitness2}
-                onChange={(v) => setF("namaWitness2", v)} placeholder="Nama saksi..." />
-            </div>
-            <div>
-              <Label>Tanggal &amp; Waktu Persetujuan</Label>
-              <DateTimePicker value={form.waktu} onChange={(v) => setF("waktu", v)} />
-            </div>
-          </Block>
-
-          <div className="flex gap-2">
-            <button
-              type="button" onClick={handleSave} disabled={!canSave || saving}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40",
-                form.keputusan === "menolak" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700",
-              )}
-            >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-              {saving ? "Menyimpan…" : form.keputusan === "menolak" ? "Catat Penolakan" : "Simpan Persetujuan"}
-            </button>
           </div>
+          <TabsList className="h-7">
+            <TabsTrigger value="buat" className="h-6 gap-1 px-2 text-xs"><FilePlus2 aria-hidden className="size-3" /> Formulir baru</TabsTrigger>
+            <TabsTrigger value="riwayat" className="h-6 gap-1 px-2 text-xs">
+              <ClipboardList aria-hidden className="size-3" /> Riwayat
+              {persisted && <span className="rounded-full bg-slate-200 px-1.5 text-[10px] tabular-nums text-slate-700">{rows.length}</span>}
+            </TabsTrigger>
+          </TabsList>
         </div>
-      </div>
-      )}
+
+        <TabsContent value="buat" className="mt-0">
+          <p className="mb-2 text-[11px] text-slate-500">Isian bertanda <span aria-hidden="true" className="text-red-600">*</span> wajib diisi.</p>
+          <div className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,1fr)_17.5rem]">
+            <div className="flex min-w-0 flex-col gap-3">
+              <SeksiTindakan {...props} katalog={katalog} dokter={dokter} />
+              <SeksiInformasi {...props} diagnosa={diagnosa} />
+              <SeksiPenerima {...props} patient={patient} />
+              <SeksiKeputusan {...props} />
+              <SeksiTandaTangan slot={slot} ttd={isian.ttd} onBuka={bukaTtd} onHapus={(p) => ubah({ ttd: tanpaTtd(isian.ttd, p) })} />
+            </div>
+            <PanelKelengkapan
+              isian={isian}
+              galat={galatSemua}
+              onFokus={fokus}
+              onPratinjau={() => setCetak(draftDetail(isian, patient, namaSaya || "—"))}
+              onSimpan={coba}
+              sibuk={menyimpan}
+              persisted={persisted}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="riwayat" className="mt-0">
+          <RiwayatIC
+            persisted={persisted}
+            rows={rows}
+            memuat={memuatRiwayat}
+            galat={galatRiwayat}
+            onMuatUlang={() => { setMemuatRiwayat(true); setGalatRiwayat(null); setUlangRiwayat((n) => n + 1); }}
+            onCetak={bukaCetak}
+            cetakId={cetakId}
+            onHapus={setHapus}
+            bisaHapus={bisaHapus}
+            onBuat={() => setTab("buat")}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <DialogTandaTangan
+        peran={ttdPeran}
+        onOpenChange={(o) => { if (!o) setTtdPeran(null); }}
+        nama={namaTtd}
+        pernyataan={ttdPeran === "penanda" ? pernyataanPenanda(isian, patient) : undefined}
+        onSimpan={simpanTtd}
+      />
+      <KonfirmasiSimpan open={konfirmasi} onOpenChange={setKonfirmasi} isian={isian} patient={patient} onYa={simpan} sibuk={menyimpan} />
+      <KonfirmasiHapus target={hapus} onOpenChange={(o) => { if (!o) setHapus(null); }} onYa={hapusKonfirm} sibuk={menghapus} />
+      <ICCetakModal detail={cetak} onOpenChange={(o) => { if (!o) setCetak(null); }} />
     </div>
   );
 }
