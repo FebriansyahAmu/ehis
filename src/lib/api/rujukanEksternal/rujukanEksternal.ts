@@ -4,12 +4,20 @@
 
 import { api } from "@/lib/api/client";
 import type {
-  RujukanEksternalInput, RujukanEksternalDTO, RujukanDetail,
+  RujukanEksternalInput, RujukanEksternalDTO, RujukanDetail, RujukanKonteksDTO,
 } from "@/lib/schemas/rujukanEksternal/rujukanEksternal";
 
-export type { RujukanEksternalInput, RujukanEksternalDTO, RujukanDetail };
+export type { RujukanEksternalInput, RujukanEksternalDTO, RujukanDetail, RujukanKonteksDTO };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/rujukan`;
+
+/** GET — bahan form (jalur JKN/umum, SEP, peserta, asal, dokter, diagnosa) dari server. */
+export async function getRujukanKonteks(
+  kunjunganId: string, signal?: AbortSignal,
+): Promise<RujukanKonteksDTO> {
+  const { data } = await api.get<RujukanKonteksDTO>(`${base(kunjunganId)}/konteks`, { signal });
+  return data;
+}
 
 /** GET — daftar rujukan keluar aktif (terbaru dulu) untuk cetak ulang. */
 export async function listRujukan(

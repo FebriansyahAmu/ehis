@@ -1,6 +1,8 @@
 "use client";
 
-// Template cetak SURAT RUJUKAN (A4) — Rawat Jalan Disposisi → Rujuk Eksternal (JKN).
+// Template cetak SURAT RUJUKAN (A4) — Rujukan Keluar IGD · Disposisi RJ → Rujuk Eksternal.
+// Jalur JKN (V-Claim: No. Rujukan BPJS + No. SEP + No. Kartu) atau surat RS umum (nomor internal).
+// Warna netral (slate) — ramah printer, tanpa ungu/indigo.
 // Data = respons V-Claim Rujukan (bentuk detail TrustMark: AsalRujukan · peserta · diagnosa ·
 // tujuanRujukan · poliTujuan · tgl*) yang disintesis mock saat kirim (selalu sukses, belum ada
 // cons-id prod). Layout surat resmi: KOP RS · nomor rujukan · identitas peserta · blok tujuan
@@ -47,7 +49,7 @@ function FR({ label, children }: { label: string; children: React.ReactNode }) {
 }
 
 const INSTRUKSI = [
-  "Surat rujukan berlaku sesuai masa berlaku yang tercantum (peserta JKN: 90 hari sejak tanggal rujukan).",
+  "Surat rujukan berlaku sesuai masa berlaku yang tercantum (90 hari sejak tanggal rujukan).",
   "Bawa surat rujukan ini, kartu identitas (KTP), dan kartu JKN/BPJS saat kunjungan ke faskes tujuan.",
   "Sertakan hasil pemeriksaan penunjang serta resume/obat yang sedang dikonsumsi (bila ada).",
   "Rujukan berlaku untuk pelayanan sesuai poli/tujuan yang tercantum.",
@@ -56,6 +58,7 @@ const INSTRUKSI = [
 export default function RujukanCetakTemplate({ data }: { data: RujukanCetakData }) {
   const rs = useRsProfil();
   const isPRB = data.tipeRujukan === "2";
+  const isJkn = (data.jenis ?? "jkn") === "jkn";
   const tglTerbit = data.terbitAt
     ? new Date(data.terbitAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
     : new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
@@ -69,11 +72,11 @@ export default function RujukanCetakTemplate({ data }: { data: RujukanCetakData 
         <h2 className="text-[13pt] font-bold uppercase tracking-[0.3em] text-slate-900 underline decoration-2 underline-offset-4">
           Surat Rujukan
         </h2>
-        <p className="mt-1 text-[8.5pt] font-semibold uppercase tracking-wider text-indigo-700">
+        <p className="mt-1 text-[8.5pt] font-semibold uppercase tracking-wider text-slate-600">
           {TIPE_LABEL[data.tipeRujukan] ?? "Rujukan"} · {JNS_LABEL[data.jnsPelayanan] ?? ""}
         </p>
         <p className="mt-1 text-[9pt] text-slate-600">
-          Nomor: <span className="font-mono font-bold tracking-wider text-slate-800">{data.noRujukan || "—"}</span>
+          Nomor: <span className="font-bold tabular-nums tracking-wider text-slate-800">{data.noRujukan || "—"}</span>
         </p>
       </div>
 
@@ -91,36 +94,39 @@ export default function RujukanCetakTemplate({ data }: { data: RujukanCetakData 
               <span className="font-bold">{data.peserta.nama}</span>
               <span className="ml-2 text-slate-500">({data.peserta.kelamin})</span>
             </FR>
-            <FR label="No. Rekam Medis"><span className="font-mono font-semibold">{data.peserta.noMr}</span></FR>
+            <FR label="No. Rekam Medis"><span className="font-semibold tabular-nums">{data.peserta.noMr}</span></FR>
             {data.peserta.tglLahir && <FR label="Tanggal Lahir">{data.peserta.tglLahir}</FR>}
-            <FR label="No. Kartu JKN"><span className="font-mono font-semibold">{data.peserta.noKartu}</span></FR>
+            {isJkn && data.peserta.noKartu && (
+              <FR label="No. Kartu JKN"><span className="font-semibold tabular-nums">{data.peserta.noKartu}</span></FR>
+            )}
+            {isJkn && data.noSep && <FR label="No. SEP"><span className="font-semibold tabular-nums">{data.noSep}</span></FR>}
             <FR label="Jenis Peserta">{data.peserta.jnsPeserta}</FR>
           </tbody>
         </table>
       </div>
 
       {/* ── Tujuan rujukan — highlight ── */}
-      <div className="page-break-avoid mt-3 overflow-hidden rounded-xl border-2 border-indigo-600">
-        <div className="bg-indigo-600 px-5 py-1.5 text-center text-[8pt] font-bold uppercase tracking-[0.25em] text-white">
+      <div className="page-break-avoid mt-3 overflow-hidden rounded-xl border-2 border-slate-800">
+        <div className="bg-slate-800 px-5 py-1.5 text-center text-[8pt] font-bold uppercase tracking-[0.25em] text-white">
           Dirujuk Ke
         </div>
-        <div className="grid grid-cols-3 divide-x divide-indigo-100 bg-indigo-50/50">
+        <div className="grid grid-cols-3 divide-x divide-slate-200 bg-slate-50">
           <div className="px-4 py-3 text-center">
-            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-indigo-700/70">Faskes Tujuan</p>
+            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-slate-500">Faskes Tujuan</p>
             <p className="mt-1 text-[10.5pt] font-bold leading-snug text-slate-900">{data.tujuanRujukan.nama || "—"}</p>
-            {data.tujuanRujukan.kode && <p className="font-mono text-[8pt] text-slate-500">Kode: {data.tujuanRujukan.kode}</p>}
+            {data.tujuanRujukan.kode && <p className="text-[8pt] tabular-nums text-slate-500">Kode: {data.tujuanRujukan.kode}</p>}
           </div>
           <div className="px-4 py-3 text-center">
-            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-indigo-700/70">Jenis Pelayanan</p>
+            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-slate-500">Jenis Pelayanan</p>
             <p className="mt-1 text-[10.5pt] font-bold leading-snug text-slate-900">{JNS_LABEL[data.jnsPelayanan] ?? "—"}</p>
             <p className="text-[8pt] text-slate-500">{TIPE_LABEL[data.tipeRujukan]}</p>
           </div>
           <div className="px-4 py-3 text-center">
-            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-indigo-700/70">Poli Tujuan</p>
+            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-slate-500">Poli Tujuan</p>
             <p className="mt-1 text-[10.5pt] font-bold leading-snug text-slate-900">
               {isPRB ? "—" : data.poliTujuan.nama || "—"}
             </p>
-            {!isPRB && data.poliTujuan.kode && <p className="font-mono text-[8pt] text-slate-500">Kode: {data.poliTujuan.kode}</p>}
+            {!isPRB && data.poliTujuan.kode && <p className="text-[8pt] tabular-nums text-slate-500">Kode: {data.poliTujuan.kode}</p>}
             {isPRB && <p className="text-[8pt] text-slate-500">Rujuk balik ke FKTP</p>}
           </div>
         </div>
@@ -131,7 +137,7 @@ export default function RujukanCetakTemplate({ data }: { data: RujukanCetakData 
         <p className="text-[7.5pt] font-bold uppercase tracking-wider text-slate-400">Diagnosa Rujukan</p>
         <p className="mt-0.5 text-[10pt] font-semibold text-slate-800">
           {data.diagnosa.nama || "—"}
-          {data.diagnosa.kode && <span className="ml-2 font-mono text-[8.5pt] text-slate-500">({data.diagnosa.kode})</span>}
+          {data.diagnosa.kode && <span className="ml-2 text-[8.5pt] tabular-nums text-slate-500">({data.diagnosa.kode})</span>}
         </p>
       </div>
 
@@ -155,16 +161,16 @@ export default function RujukanCetakTemplate({ data }: { data: RujukanCetakData 
         </div>
       </div>
       <div className="page-break-avoid mt-3">
-        <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5">
-          <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-indigo-700/70">No. Rujukan BPJS</p>
-          <p className="mt-0.5 font-mono text-[12pt] font-bold tracking-[0.18em] text-indigo-800">{data.noRujukan}</p>
+        <div className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5">
+          <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-slate-500">{isJkn ? "No. Rujukan BPJS" : "No. Surat Rujukan"}</p>
+          <p className="mt-0.5 text-[12pt] font-bold tabular-nums tracking-[0.18em] text-slate-900">{data.noRujukan}</p>
         </div>
       </div>
 
       {/* ── Faskes perujuk + catatan ── */}
       <div className="page-break-avoid mt-3 text-[8.5pt] text-slate-600">
         Faskes Perujuk: <span className="font-semibold text-slate-800">{data.asalRujukan.nama}</span>
-        {data.asalRujukan.kode && <span className="ml-1 font-mono text-slate-500">({data.asalRujukan.kode})</span>}
+        {data.asalRujukan.kode && <span className="ml-1 tabular-nums text-slate-500">({data.asalRujukan.kode})</span>}
       </div>
       {data.catatan && (
         <div className="page-break-avoid mt-2">

@@ -47,7 +47,7 @@ function ModalBody({ onClose, data }: { onClose: () => void; data: RujukanCetakD
       >
         <header className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-50 text-sky-700 ring-1 ring-sky-200">
               <Printer size={14} />
             </span>
             <div>
@@ -56,7 +56,7 @@ function ModalBody({ onClose, data }: { onClose: () => void; data: RujukanCetakD
               </h2>
               <p className="text-[10.5px] text-slate-500">
                 Preview · A4 · {data.peserta.nama} · {data.peserta.noMr}
-                <span className="ml-1 inline-flex items-center rounded bg-indigo-50 px-1 py-0.5 font-mono text-[9px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                <span className="ml-1 inline-flex items-center rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold tabular-nums text-slate-700 ring-1 ring-slate-200">
                   {data.noRujukan}
                 </span>
               </p>
@@ -67,7 +67,7 @@ function ModalBody({ onClose, data }: { onClose: () => void; data: RujukanCetakD
             <button
               type="button"
               onClick={() => setTimeout(() => window.print(), 60)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 active:scale-[0.97]"
+              className="inline-flex items-center gap-1.5 rounded-md bg-sky-700 px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-sm transition-all hover:bg-sky-800 active:scale-[0.97]"
               title="Cetak / simpan PDF"
             >
               <Printer size={12} />
