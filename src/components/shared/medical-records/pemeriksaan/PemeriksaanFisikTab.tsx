@@ -1,475 +1,291 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Activity, ScanLine, FlaskConical, Trash2, User } from "lucide-react";
-import { cn } from "@/lib/utils";
+// Tab Pemeriksaan Fisik — SATU komponen untuk IGD, Rawat Inap & Rawat Jalan (beda unit lewat props).
+// Sub-tab: Pemeriksaan (status generalis + per sistem) · Status lokalis · Penunjang (bedside, sudah
+// shadcn) · Riwayat (perjalanan pasien lintas pemeriksaan/kunjungan).
+// kunjunganId UUID → DB (medicalrecord.PemeriksaanFisik append-only); selain itu demo lokal.
+// Pemeriksaan baru selalu mulai kosong ("tidak diperiksa"); draf bertahan saat pindah tab rekam medis.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, FlaskConical, History, MapPin, Stethoscope, User } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/ui/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
-import { DateTimePicker, Select } from "@/components/shared/inputs";
+import { DateTimePicker } from "@/components/shared/inputs";
 import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
+import { listObservasi, type ObservationDTO } from "@/lib/api/observation";
 import {
   getPemeriksaanFisik, createPemeriksaanFisik, type PemeriksaanFisikDTO,
 } from "@/lib/api/pemeriksaan/pemeriksaanFisik";
-import {
-  getPenandaanAnatomi, createPenandaanAnatomi, updatePenandaanAnatomi, deletePenandaanAnatomi,
-} from "@/lib/api/pemeriksaan/penandaanAnatomi";
 import type { KonteksPasien } from "@/lib/pemeriksaan/penunjang";
-import { PenunjangPane } from "@/components/shared/medical-records/pemeriksaan/penunjang/PenunjangPane";
-import StatusFisikPane, { type PemeriksaanFormState, emptyFormState } from "@/components/shared/medical-records/pemeriksaan/StatusFisikPane";
+import { PenunjangPane } from "./penunjang/PenunjangPane";
+import {
+  ambilDraf, formBerubah, formKosong, galatForm, hapusDraf, keInput, salinAbnormal, simpanDraf, type FormFisik,
+} from "./fisik/fisikForm";
+import { FormPemeriksaan } from "./fisik/FormPemeriksaan";
+import { PanelSamping } from "./fisik/PanelSamping";
+import { StatusLokalisPane } from "./fisik/StatusLokalisPane";
+import { RiwayatPemeriksaan } from "./fisik/RiwayatPemeriksaan";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// ── Datetime helpers (kontrak DateTimePicker = "YYYY-MM-DDTHH:mm" lokal) ────────
-function nowLocalDT(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function isoToLocalDT(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function localToIso(local: string): string {
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-}
-function dtDate(local: string): string { return local.split("T")[0] ?? local; }
-function dtTime(local: string): string { return (local.split("T")[1] ?? "").slice(0, 5); }
-function localMarkId(): string { return `pa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
-
-// ── Types ──────────────────────────────────────────────────
-
-type SubTab = "fisik" | "anatomi" | "penunjang";
-
-
-// ── Sub-tab config ─────────────────────────────────────────
-
-const SUB_TABS: { id: SubTab; label: string; Icon: IconComponent }[] = [
-  { id: "fisik",     label: "Fisik",      Icon: Activity    },
-  { id: "anatomi",   label: "Anatomi",    Icon: ScanLine    },
-  { id: "penunjang", label: "Penunjang",  Icon: FlaskConical},
+type Sub = "fisik" | "lokalis" | "penunjang" | "riwayat";
+const SUB: { v: Sub; label: string; Icon: IconComponent }[] = [
+  { v: "fisik", label: "Pemeriksaan", Icon: Stethoscope },
+  { v: "lokalis", label: "Status lokalis", Icon: MapPin },
+  { v: "penunjang", label: "Penunjang", Icon: FlaskConical },
+  { v: "riwayat", label: "Riwayat", Icon: History },
 ];
 
-// ── Metadata header ────────────────────────────────────────
-
-function MetaHeader({
-  waktu, dokter, perawat, dokterOptions, onWaktu, onDokter,
-}: {
-  waktu: string; dokter: string; perawat: string;
-  dokterOptions: string[];
-  onWaktu: (v: string) => void;
-  onDokter: (v: string) => void;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs sm:grid-cols-3">
-      <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tanggal &amp; Waktu</p>
-        <DateTimePicker value={waktu} onChange={onWaktu} className="w-full text-xs" />
-      </div>
-      <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Dokter Pemeriksa</p>
-        <Select
-          value={dokter}
-          onChange={onDokter}
-          options={dokterOptions}
-          icon={User}
-          placeholder="Pilih dokter ter-assign…"
-          className="w-full text-xs"
-        />
-      </div>
-      <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Perawat</p>
-        <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
-          <User size={13} className="shrink-0 text-slate-400" />
-          <span className="truncate font-medium">{perawat || "—"}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── ANATOMI pane ───────────────────────────────────────────
-
-const BODY_REGIONS = [
-  { id: "kepala",         label: "Kepala",         col: 2, row: 1 },
-  { id: "leher",          label: "Leher",          col: 2, row: 2 },
-  { id: "dada_kiri",      label: "Dada Kiri",      col: 1, row: 3 },
-  { id: "dada_kanan",     label: "Dada Kanan",     col: 3, row: 3 },
-  { id: "abdomen",        label: "Abdomen",        col: 2, row: 4 },
-  { id: "pinggang_kiri",  label: "Pinggang Kiri",  col: 1, row: 4 },
-  { id: "pinggang_kanan", label: "Pinggang Kanan", col: 3, row: 4 },
-  { id: "panggul",        label: "Panggul",        col: 2, row: 5 },
-  { id: "paha_kiri",      label: "Paha Kiri",      col: 1, row: 6 },
-  { id: "paha_kanan",     label: "Paha Kanan",     col: 3, row: 6 },
-  { id: "lutut_kiri",     label: "Lutut Kiri",     col: 1, row: 7 },
-  { id: "lutut_kanan",    label: "Lutut Kanan",    col: 3, row: 7 },
-  { id: "kaki_kiri",      label: "Kaki Kiri",      col: 1, row: 8 },
-  { id: "kaki_kanan",     label: "Kaki Kanan",     col: 3, row: 8 },
-  { id: "bahu_kiri",      label: "Bahu Kiri",      col: 0, row: 3 },
-  { id: "bahu_kanan",     label: "Bahu Kanan",     col: 4, row: 3 },
-  { id: "lengan_kiri",    label: "Lengan Kiri",    col: 0, row: 4 },
-  { id: "lengan_kanan",   label: "Lengan Kanan",   col: 4, row: 4 },
-  { id: "tangan_kiri",    label: "Tangan Kiri",    col: 0, row: 5 },
-  { id: "tangan_kanan",   label: "Tangan Kanan",   col: 4, row: 5 },
-];
-
-interface RegionNote { id: string; region: string; label: string; catatan: string }
-
-function AnatomiPane({ kunjunganId, isPersisted }: { kunjunganId: string; isPersisted: boolean }) {
-  const [notes, setNotes]       = useState<RegionNote[]>([]);
-  const [editing, setEditing]   = useState<string | null>(null); // by note id
-  const [editText, setEditText] = useState("");
-
-  const selected = useMemo(() => new Set(notes.map((n) => n.region)), [notes]);
-
-  // Muat penanda tersimpan (kunjungan UUID).
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    getPenandaanAnatomi(kunjunganId, ac.signal)
-      .then((rows) => setNotes(rows.map((r) => ({ id: r.id, region: r.region, label: r.label, catatan: r.catatan }))))
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat penandaan anatomi", e instanceof ApiError ? e.message : undefined);
-      });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
-
-  async function addRegion(id: string, label: string) {
-    if (!isPersisted) {
-      const localId = localMarkId();
-      setNotes((n) => [...n, { id: localId, region: id, label, catatan: "" }]);
-      setEditing(localId); setEditText("");
-      return;
-    }
-    try {
-      const dto = await createPenandaanAnatomi(kunjunganId, { region: id, label });
-      setNotes((n) => [...n, { id: dto.id, region: dto.region, label: dto.label, catatan: dto.catatan }]);
-      setEditing(dto.id); setEditText("");
-      toast.success("Area ditandai", dto.label);
-    } catch (e) {
-      toast.error("Gagal menandai area", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  async function removeRegion(note: RegionNote) {
-    if (editing === note.id) setEditing(null);
-    if (!isPersisted) { setNotes((n) => n.filter((r) => r.id !== note.id)); return; }
-    try {
-      await deletePenandaanAnatomi(kunjunganId, note.id);
-      setNotes((n) => n.filter((r) => r.id !== note.id));
-    } catch (e) {
-      toast.error("Gagal menghapus tanda", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  function toggleRegion(id: string, label: string) {
-    const existing = notes.find((n) => n.region === id);
-    if (existing) removeRegion(existing); else addRegion(id, label);
-  }
-
-  async function saveNote(note: RegionNote) {
-    const catatan = editText;
-    if (!isPersisted) {
-      setNotes((p) => p.map((n) => (n.id === note.id ? { ...n, catatan } : n)));
-      setEditing(null);
-      return;
-    }
-    try {
-      const dto = await updatePenandaanAnatomi(kunjunganId, note.id, { catatan });
-      setNotes((p) => p.map((n) => (n.id === note.id ? { ...n, catatan: dto.catatan } : n)));
-      setEditing(null);
-      toast.success("Catatan tersimpan", note.label);
-    } catch (e) {
-      toast.error("Gagal menyimpan catatan", e instanceof ApiError ? e.message : undefined);
-    }
-  }
-
-  const gridCols = 5;
-  const gridRows = 8;
-  const grid: (typeof BODY_REGIONS[0] | null)[][] = Array.from({ length: gridRows }, (_, r) =>
-    Array.from({ length: gridCols }, (_, c) =>
-      BODY_REGIONS.find((b) => b.row === r + 1 && b.col === c) ?? null
-    )
-  );
-
-  return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-4">
-      {/* Body grid */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:w-64 md:shrink-0">
-        <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-          Klik area tubuh untuk menandai
-        </p>
-        <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(5, 1fr)" }}>
-          {grid.flat().map((region, idx) =>
-            region ? (
-              <button
-                key={region.id}
-                onClick={() => toggleRegion(region.id, region.label)}
-                title={region.label}
-                className={cn(
-                  "cursor-pointer rounded px-1 py-1.5 text-[9px] font-medium leading-tight transition-colors",
-                  selected.has(region.id)
-                    ? "bg-rose-500 text-white"
-                    : "bg-slate-100 text-slate-500 hover:bg-indigo-100 hover:text-indigo-700",
-                )}
-              >
-                {region.label.split(" ").map((w) => w[0]).join("")}
-              </button>
-            ) : (
-              <div key={idx} />
-            )
-          )}
-        </div>
-        <p className="mt-2 text-[10px] text-slate-400">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-rose-500 mr-1" />
-          Area yang ditandai
-        </p>
-      </div>
-
-      {/* Notes */}
-      <div className="flex flex-1 flex-col gap-2">
-        <p className="text-xs font-semibold text-slate-700">
-          Catatan Area Tubuh
-          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-            {selected.size}
-          </span>
-        </p>
-        {notes.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-xs text-slate-400 shadow-xs">
-            Klik area tubuh di kiri untuk menandai dan mencatat temuan
-          </div>
-        ) : (
-          notes.map((n) => (
-            <div key={n.id} className="rounded-xl border border-rose-100 bg-white p-3 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-800">{n.label}</span>
-                <button
-                  onClick={() => removeRegion(n)}
-                  aria-label="Hapus"
-                  className="shrink-0 cursor-pointer text-slate-300 hover:text-rose-500 transition-colors"
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-              {editing === n.id ? (
-                <div className="mt-2 flex gap-2">
-                  <input
-                    autoFocus
-                    value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveNote(n); } }}
-                    placeholder="Temuan / catatan..."
-                    className="flex-1 border-b border-slate-200 bg-transparent py-1 text-xs text-slate-700 placeholder:text-slate-400 outline-none focus:border-indigo-400"
-                  />
-                  <button
-                    onClick={() => saveNote(n)}
-                    className="cursor-pointer rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-indigo-700"
-                  >
-                    Simpan
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => { setEditing(n.id); setEditText(n.catatan); }}
-                  className="mt-1.5 w-full cursor-pointer text-left text-[11px] text-slate-500 hover:text-indigo-600"
-                >
-                  {n.catatan || <span className="italic text-slate-300">Klik untuk tambah catatan...</span>}
-                </button>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── DTO → form state (prefill latest) ──────────────────────
-
-function dtoToFormState(d: PemeriksaanFisikDTO): PemeriksaanFormState {
-  return {
-    tanggal: d.tanggal, jam: d.jam, dokter: d.dokter, perawat: d.perawat,
-    ku: d.ku as PemeriksaanFormState["ku"],
-    kesadaran: d.kesadaran as PemeriksaanFormState["kesadaran"],
-    gizi: d.gizi as PemeriksaanFormState["gizi"],
-    mobilitas: d.mobilitas as PemeriksaanFormState["mobilitas"],
-    orientasi: d.orientasi,
-    catatanGeneralis: d.catatanGeneralis,
-    sistem: d.sistem as PemeriksaanFormState["sistem"],
-    temuanAbnormal: d.temuanAbnormal,
-    temuanLain: d.temuanLain,
-    catatanUmum: d.catatanUmum,
-    bodyMarkings: d.bodyMarkings,
-  };
-}
-
-// ── Main ──────────────────────────────────────────────────
-
-// Tab Pemeriksaan Fisik shared (IGD/RJ). Unit dibedakan lewat props (bukan fork):
-//  kunjunganId = id kunjungan (UUID → mode DB, selain itu demo lokal);
-//  dokterFallback = DPJP header unit → opsi dokter bila roster kosong;
-//  umur/jenisKelamin = konteks perhitungan penunjang (QTc, target laju, rentang normal per jenis kelamin).
 export interface PemeriksaanFisikTabProps {
   kunjunganId: string;
+  /** DPJP header unit — pilihan dokter bila roster ruangan kosong. */
   dokterFallback?: string;
+  unit: "IGD" | "RawatInap" | "RawatJalan";
   umur?: number;
   jenisKelamin?: "L" | "P";
 }
 
-export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, umur, jenisKelamin }: PemeriksaanFisikTabProps) {
-  const { session } = useSession();
+/** Elemen tujuan fokus untuk kunci galat. */
+function targetGalat(kunci: string): HTMLElement | null {
+  if (kunci.startsWith("sistem.")) {
+    const k = kunci.slice(7);
+    return document.getElementById(`sistem-${k}-uraian`) ?? document.getElementById(`sistem-${k}`);
+  }
+  if (kunci === "sistem") return document.getElementById("sistem-kulit") ?? document.getElementById("pf-sistem");
+  return document.getElementById("pf-meta");
+}
+
+export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit, umur, jenisKelamin }: PemeriksaanFisikTabProps) {
+  const { session, can } = useSession();
   const isPersisted = UUID_RE.test(kunjunganId);
+  const bisaUbah = !isPersisted || can("clinical.pemeriksaan", "create");
+  const dpjp = dokterFallback && dokterFallback !== "—" ? dokterFallback : "";
+  const pencatat = session?.namaTampil ?? "";
 
-  const [active, setActive] = useState<SubTab>("fisik");
-  const konteksPasien = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
+  const [sub, setSub] = useState<Sub>("fisik");
+  const [dikunjungi, setDikunjungi] = useState<Set<Sub>>(() => new Set<Sub>(["fisik"]));
+  const [form, setFormState] = useState<FormFisik>(() => ambilDraf(kunjunganId) ?? formKosong(dpjp));
+  const [tampilGalat, setTampilGalat] = useState(false);
+  const [sibuk, setSibuk] = useState(false);
+  const [versi, setVersi] = useState(0);
+  const [terakhir, setTerakhir] = useState<PemeriksaanFisikDTO | null>(null);
+  const [jumlah, setJumlah] = useState(0);
+  const [demo, setDemo] = useState<PemeriksaanFisikDTO[]>([]);
+  const [roster, setRoster] = useState<string[]>([]);
+  const [ttv, setTtv] = useState<{ row: ObservationDTO | null; siap: boolean }>({ row: null, siap: !isPersisted });
 
-  // Meta: waktu (DateTimePicker) + dokter (roster Select) + perawat (sesi login, read-only).
-  const [waktu, setWaktu]   = useState<string>(() => nowLocalDT());
-  const [dokter, setDokter] = useState<string>("");
-  const [formState, setFormState] = useState<PemeriksaanFormState>(() => emptyFormState());
-  const [formKey, setFormKey] = useState("new"); // remount StatusFisikPane saat prefill datang
+  const setForm = useCallback((fn: (f: FormFisik) => FormFisik) => {
+    setFormState((f) => { const n = fn(f); simpanDraf(kunjunganId, n); return n; });
+  }, [kunjunganId]);
 
-  // Roster dokter ter-assign ruangan kunjungan (konsumen klinis — sama pola Informed Consent).
-  const [dokterRoster, setDokterRoster] = useState<string[]>([]);
+  const berubah = formBerubah(form, formKosong(dpjp));
+  const galatList = useMemo(() => (tampilGalat ? galatForm(form) : []), [tampilGalat, form]);
+  const galatMap = useMemo(() => Object.fromEntries(galatList.map((g) => [g.kunci, g.pesan])), [galatList]);
+  const konteks = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
 
-  const perawat = session?.namaTampil ?? "";
+  // Roster dokter + TTV terakhir (sekali per kunjungan).
+  useEffect(() => {
+    if (!isPersisted) return;
+    const ac = new AbortController();
+    listPetugasKunjungan(kunjunganId, "Dokter", ac.signal)
+      .then((items) => setRoster(items.map((p) => p.namaTampil)))
+      .catch(() => { /* tanpa izin / roster kosong → pakai DPJP header */ });
+    listObservasi(kunjunganId, ac.signal)
+      .then((rows) => {
+        const row = [...rows].sort((a, b) => b.waktuObservasi.localeCompare(a.waktuObservasi))[0] ?? null;
+        setTtv({ row, siap: true });
+      })
+      .catch(() => { if (!ac.signal.aborted) setTtv({ row: null, siap: true }); });
+    return () => ac.abort();
+  }, [isPersisted, kunjunganId]);
 
-  // Muat pemeriksaan terbaru (prefill) + roster dokter (kunjungan UUID).
+  // Pemeriksaan terakhir (untuk "salin temuan abnormal") + jumlah riwayat; dimuat ulang tiap simpan.
   useEffect(() => {
     if (!isPersisted) return;
     const ac = new AbortController();
     getPemeriksaanFisik(kunjunganId, ac.signal)
-      .then((rows) => {
-        if (rows.length === 0) return;
-        const latest = rows[0]; // GET terurut terbaru dulu
-        setFormState(dtoToFormState(latest));
-        setWaktu(isoToLocalDT(latest.waktuPemeriksaan));
-        setDokter(latest.dokter);
-        setFormKey(latest.id);
-      })
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat pemeriksaan fisik", e instanceof ApiError ? e.message : undefined);
-      });
-    listPetugasKunjungan(kunjunganId, "Dokter", ac.signal)
-      .then((items) => setDokterRoster(items.map((p) => p.namaTampil)))
-      .catch(() => { /* 403/belum login → fallback DPJP header */ });
+      .then((rows) => { setTerakhir(rows[0] ?? null); setJumlah(rows.length); })
+      .catch((e) => { if (!ac.signal.aborted) toast.error("Gagal memuat pemeriksaan fisik", e instanceof ApiError ? e.message : undefined); });
     return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
+  }, [isPersisted, kunjunganId, versi]);
 
-  // Opsi dokter = roster + DPJP header (dokterFallback) + nilai tersimpan (record lama).
-  const dokterOptions = useMemo(() => {
-    const set = new Set(dokterRoster);
-    if (dokterFallback && dokterFallback !== "—") set.add(dokterFallback);
-    if (dokter) set.add(dokter);
-    return [...set].sort((a, b) => a.localeCompare(b, "id"));
-  }, [dokterRoster, dokterFallback, dokter]);
+  // Peringatan meninggalkan halaman saat isian belum disimpan.
+  useEffect(() => {
+    if (!berubah) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [berubah]);
 
-  async function handleSave(data: PemeriksaanFormState) {
-    // Meta (waktu/dokter/perawat) menang atas salinan form (anti-stale).
-    const merged: PemeriksaanFormState = {
-      ...data, tanggal: dtDate(waktu), jam: dtTime(waktu), dokter, perawat,
-    };
-    if (!isPersisted) { setFormState(merged); toast.info("Pasien demo — pemeriksaan tidak tersimpan ke database"); return; }
+  const opsiDokter = useMemo(() => {
+    const s = new Set(roster);
+    if (dpjp) s.add(dpjp);
+    if (form.dokter) s.add(form.dokter);
+    return [...s].sort((a, b) => a.localeCompare(b, "id"));
+  }, [roster, dpjp, form.dokter]);
+
+  function lompat(kunci: string) {
+    const el = targetGalat(kunci);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+  }
+
+  function gantiSub(v: string) {
+    const s = v as Sub;
+    setSub(s);
+    setDikunjungi((d) => (d.has(s) ? d : new Set(d).add(s)));
+  }
+
+  async function simpan() {
+    if (sibuk || !bisaUbah) return;
+    const g = galatForm(form);
+    if (g.length) { setTampilGalat(true); requestAnimationFrame(() => lompat(g[0].kunci)); return; }
+    const input = keInput(form);
+    setSibuk(true);
     try {
-      const dto = await createPemeriksaanFisik(kunjunganId, {
-        waktuPemeriksaan: localToIso(waktu),
-        dokterPemeriksa: dokter || undefined,
-        perawat: perawat || undefined,
-        ku: data.ku, kesadaran: data.kesadaran, gizi: data.gizi,
-        mobilitas: data.mobilitas,
-        orientasi: data.orientasi,
-        catatanGeneralis: data.catatanGeneralis || undefined,
-        sistem: data.sistem,
-        temuanAbnormal: data.temuanAbnormal,
-        temuanLain: data.temuanLain,
-        catatanUmum: data.catatanUmum || undefined,
-        bodyMarkings: data.bodyMarkings,
-      });
-      setFormState(dtoToFormState(dto));
-      setWaktu(isoToLocalDT(dto.waktuPemeriksaan));
-      setDokter(dto.dokter);
-      setFormKey(dto.id);
-      toast.success("Pemeriksaan fisik tersimpan");
+      let dto: PemeriksaanFisikDTO;
+      if (isPersisted) {
+        dto = await createPemeriksaanFisik(kunjunganId, input);
+        toast.success("Pemeriksaan fisik tersimpan");
+      } else {
+        const now = new Date().toISOString();
+        dto = {
+          id: `demo-${Date.now()}`, kunjunganId, unit, noKunjungan: "Demo", waktuPemeriksaan: input.waktuPemeriksaan ?? now,
+          dokter: form.dokter, perawat: pencatat, ku: form.ku, kesadaran: form.kesadaran, gizi: form.gizi,
+          orientasi: form.orientasi, catatanGeneralis: form.catatanGeneralis, sistem: form.sistem,
+          temuanAbnormal: [], temuanLain: [], catatanUmum: form.kesimpulan, createdAt: now,
+        };
+        setDemo((d) => [dto, ...d]);
+        toast.info("Pasien demo — pemeriksaan tidak disimpan ke database");
+      }
+      setTerakhir(dto);
+      setJumlah((n) => n + 1);
+      hapusDraf(kunjunganId);
+      setFormState(formKosong(form.dokter || dpjp));
+      setTampilGalat(false);
+      setVersi((v) => v + 1);
+      gantiSub("riwayat");
     } catch (e) {
       toast.error("Gagal menyimpan pemeriksaan", e instanceof ApiError ? e.message : undefined);
+    } finally {
+      setSibuk(false);
     }
   }
 
+  function kosongkan() {
+    hapusDraf(kunjunganId);
+    setFormState(formKosong(form.dokter || dpjp));
+    setTampilGalat(false);
+  }
+
+  const nRiwayat = isPersisted ? jumlah : demo.length;
+
   return (
-    <div className="flex flex-col gap-3">
-
-      {/* Top bar */}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <Activity size={16} className="text-indigo-500" />
-        <span className="text-sm font-semibold text-slate-700">Pemeriksaan Fisik</span>
-        <span className="text-slate-300">·</span>
-        <span className="text-xs text-slate-400">Head-to-toe · SNARS AP 1</span>
-      </div>
-
-      {/* Metadata header */}
-      <MetaHeader
-        waktu={waktu}
-        dokter={dokter}
-        perawat={perawat}
-        dokterOptions={dokterOptions}
-        onWaktu={setWaktu}
-        onDokter={setDokter}
-      />
-
-      {/* Sub-tab nav */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex overflow-x-auto">
-          {SUB_TABS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActive(id)}
-              className={cn(
-                "relative flex shrink-0 cursor-pointer items-center gap-1.5 px-4 py-3 text-xs font-medium transition-colors",
-                active === id ? "text-indigo-700" : "text-slate-500 hover:text-slate-700",
-              )}
-            >
-              <Icon size={13} aria-hidden />
-              {label}
-              {active === id && (
-                <motion.div
-                  layoutId="pemeriksaan-underline"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                />
-              )}
-            </button>
-          ))}
+    <div data-accent="sky" className="@container flex flex-col gap-3">
+      <Tabs value={sub} onValueChange={gantiSub} className="gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-white px-4 pt-2 shadow-xs">
+          <h2 className="flex items-center gap-1.5 py-1 text-sm font-semibold text-slate-800">
+            <Activity aria-hidden="true" className="size-4 text-sky-600" /> Pemeriksaan fisik
+          </h2>
+          <div className="-mb-px w-full overflow-x-auto [scrollbar-width:none] @xl:ml-auto @xl:w-auto">
+            <TabsList variant="line" aria-label="Bagian pemeriksaan fisik" className="h-9 w-max gap-1">
+              {SUB.map(({ v, label, Icon }) => (
+                <TabsTrigger key={v} value={v}
+                  className={cn(
+                    "flex-none px-2.5 text-xs text-slate-500 hover:text-slate-800 data-[state=active]:text-sky-800",
+                    "after:h-0 after:border-b-2 after:border-sky-600 after:bg-transparent",
+                  )}>
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {label}
+                  {v === "riwayat" && nRiwayat > 0 && <span className="text-[10px] tabular-nums text-slate-400">{nRiwayat}</span>}
+                  {v === "fisik" && berubah && <span className="size-1.5 rounded-full bg-amber-500" aria-label="ada isian belum disimpan" />}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
         </div>
-      </div>
 
-      {/* Content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={active}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.15 }}
-        >
-          {active === "fisik" && (
-            <StatusFisikPane
-              key={formKey}
-              initial={formState}
-              onSave={handleSave}
+        <TabsContent value="fisik">
+          <div
+            className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,1fr)_17rem]"
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void simpan(); } }}
+          >
+            <div className="flex min-w-0 flex-col gap-3">
+              <section id="pf-meta" tabIndex={-1} aria-label="Waktu dan pemeriksa"
+                className="grid gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs outline-none @2xl:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-slate-600">Waktu pemeriksaan</Label>
+                  <DateTimePicker value={form.waktu} onChange={(w) => setForm((f) => ({ ...f, waktu: w }))} className="w-full text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pf-dokter" className="text-xs font-medium text-slate-600">Dokter pemeriksa</Label>
+                  <Select value={form.dokter || undefined} onValueChange={(d) => setForm((f) => ({ ...f, dokter: d }))}>
+                    <SelectTrigger id="pf-dokter" size="sm" className="w-full text-xs">
+                      <SelectValue placeholder="Pilih dokter ruangan" />
+                    </SelectTrigger>
+                    <SelectContent data-accent="sky">
+                      {opsiDokter.length === 0
+                        ? <div className="px-2 py-1.5 text-xs text-slate-500">Belum ada dokter ditugaskan di ruangan ini</div>
+                        : opsiDokter.map((d) => <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-slate-600">Dicatat oleh</p>
+                  <p className="flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-700">
+                    <User aria-hidden="true" className="size-3.5 text-slate-400" />
+                    <span className="truncate">{pencatat || "Akun login"}</span>
+                  </p>
+                </div>
+              </section>
+
+              <FormPemeriksaan
+                form={form}
+                setForm={setForm}
+                galat={galatMap}
+                ttv={ttv.row}
+                bisaSalin={!!terakhir && Object.values(terakhir.sistem).some((h) => h.status === "abnormal")}
+                onSalinAbnormal={() => {
+                  if (!terakhir) return;
+                  setForm((f) => salinAbnormal(f, terakhir));
+                  toast.info("Temuan abnormal terakhir disalin", "Nilai ulang setiap sistem sebelum menyimpan");
+                }}
+              />
+            </div>
+
+            <PanelSamping
+              ttv={ttv.row}
+              ttvMemuat={!ttv.siap}
+              form={form}
+              galatList={galatList}
+              simpan={() => void simpan()}
+              sibuk={sibuk}
+              bisaSimpan={bisaUbah}
+              berubah={berubah}
+              onReset={kosongkan}
+              onLompat={lompat}
             />
-          )}
-          {active === "anatomi"   && <AnatomiPane kunjunganId={kunjunganId} isPersisted={isPersisted} />}
-          {active === "penunjang" && <PenunjangPane kunjunganId={kunjunganId} isPersisted={isPersisted} konteks={konteksPasien} />}
-        </motion.div>
-      </AnimatePresence>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="lokalis" forceMount={dikunjungi.has("lokalis") || undefined} className="data-[state=inactive]:hidden">
+          <StatusLokalisPane kunjunganId={kunjunganId} isPersisted={isPersisted} bisaUbah={bisaUbah} />
+        </TabsContent>
+
+        <TabsContent value="penunjang" forceMount={dikunjungi.has("penunjang") || undefined} className="data-[state=inactive]:hidden">
+          <PenunjangPane kunjunganId={kunjunganId} isPersisted={isPersisted} konteks={konteks} />
+        </TabsContent>
+
+        <TabsContent value="riwayat">
+          <RiwayatPemeriksaan kunjunganId={kunjunganId} isPersisted={isPersisted} versi={versi} demo={demo} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

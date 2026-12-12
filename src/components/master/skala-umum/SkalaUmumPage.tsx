@@ -54,7 +54,7 @@ export default function SkalaUmumPage() {
       accent={ACCENT}
       eyebrow="EHIS Master · Skala Klinis"
       title="Skala Umum"
-      description="Master skala penilaian umum: tingkat kesadaran (GCS, Kualitatif, KU), Early Warning Score (NEWS2, MEWS). Dikonsumsi oleh TTVTab semua modul, StatusFisikPane, dan triase IGD."
+      description="Master skala penilaian umum: tingkat kesadaran (GCS, Kualitatif, KU), Early Warning Score (NEWS2, MEWS). Dikonsumsi oleh TTVTab semua modul, tab Pemeriksaan Fisik, dan triase IGD."
       stats={
         <>
           <StatCard icon={Activity}     label="Total Skala"  value={stats.total}      tone="sky"     />

@@ -172,7 +172,7 @@ Frontend Phase 0–3 master sudah selesai 100%. Workload selanjutnya bisa dipili
 | `MARTab` | RI | Medication Administration Record per shift. SNARS PKPO 6 |
 | `KonselingTab` | RI | Discharge counseling. SNARS PP 5 |
 | `IdentitasVerifikasiBanner` | IGD · RI | Lazy intercept tab aksi (SKP 1 · JCI IPSG 1) |
-| `StatusFisikPane` | IGD · RI · RJ | 11-sistem head-to-toe |
+| `PemeriksaanFisikTab` | IGD · RI · RJ | **Tab tunggal terpadu (2026-12-13, `feat/rekam-pemeriksaan-fisik-terpadu`)** — label "Pemeriksaan Fisik" di ketiga unit, wrapper tipis per unit (prop `unit`). Sub-tab shadcn: **Pemeriksaan** (meta waktu/dokter roster/pencatat sesi · keadaan umum: KU, kesadaran Compos mentis/Somnolen/Sopor/Koma + petunjuk GCS & IMT dari TTV, gizi, orientasi · **15 sistem** katalog bersama FE/server [katalogFisik](src/lib/pemeriksaan/fisik/katalogFisik.ts) tiap sistem Tidak diperiksa/Normal(kalimat baku)/Abnormal(temuan cepat + uraian, wajib) · kesimpulan · panel lengket TTV terakhir read-only + isian + simpan, galat→fokus, draf antartab, tanpa "Semua Normal" & tanpa prefill lama; "Salin temuan abnormal terakhir" eksplisit) · **Status lokalis** (area berlabel + uraian, lepas tanda berkonfirmasi) · **Penunjang** (tetap) · **Riwayat** (kunjungan ini / semua kunjungan pasien `GET …/pemeriksaan-fisik?lingkup=pasien`, matriks sistem × pemeriksaan, perubahan baru abnormal/kembali normal). JSONB `sistem` kini `{status,teks,temuan}`; baris lama string terbaca (`bacaSistem`). Tanpa migrasi. |
 
 Shared asesmen: `src/components/shared/asesmen/` → `AllergyPane` · `RiwayatPane` · `GiziPane` · `asesmenShared.ts`.
 

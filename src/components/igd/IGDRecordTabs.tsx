@@ -52,7 +52,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "informed-consent", label: "Informed Consent", icon: ShieldCheck },
   { id: "rekonsiliasi",  label: "Rekonsiliasi",    icon: Repeat         },
   { id: "keperawatan",   label: "Keperawatan",     icon: HeartHandshake },
-  { id: "pemeriksaan",   label: "Pemeriksaan",     icon: ScanLine       },
+  { id: "pemeriksaan",   label: "Pemeriksaan Fisik", icon: ScanLine       },
   { id: "penilaian",     label: "Penilaian",       icon: ClipboardCheck  },
   { id: "penandaan",    label: "Penandaan Gambar", icon: ScanEye         },
   { id: "ventilator",   label: "Ventilator",       icon: Wind            },
