@@ -1,4 +1,4 @@
-// Zod input + DTO — Rencana Asuhan Terintegrasi / RAT (tab Rencana Asuhan, SNARS PP 1 & PP 2).
+// Zod input + DTO — Rencana Asuhan Terintegrasi / RAT (tab Rencana Asuhan, STARKES 2024 PAP 1.1–1.2).
 // Model Goal-centric & PROBLEM-ORIENTED: parent MASALAH (boleh di-link Diagnosa/SDKI via
 // sumber+refKode → anti-redundan) + anak GOAL terukur per PPA. Input pakai OPTIONAL murni
 // (partial PATCH rapi); normalisasi (trim/default) di Service. DTO mirror bentuk FE (tanggal = ISO).
@@ -70,12 +70,13 @@ export const MasalahUpdate = z.object({
   masalah: z.string().trim().min(1).max(1000).optional(),
   sumber: SumberEnum.optional(),
   refKode: optStr,
-  fase: FaseEnum.optional(),
-  prioritas: PrioritasEnum.optional(),
+  fase: FaseEnum.nullable().optional(),           // null = kosongkan
+  prioritas: PrioritasEnum.nullable().optional(), // null = kosongkan
   status: MasalahStatusEnum.optional(),
   tanggalInput: z.string().optional(),
   pencatat: optStr,
-  // Verifikasi (co-sign DPJP). verifiedAt di-set Service saat verified→true.
+  // Verifikasi (co-sign DPJP, harian — STARKES PAP 1.2). verified→true SELALU mencap ulang
+  // verifiedAt = sekarang & verifiedBy = nama akun login (Service; isian klien diabaikan).
   verified: z.boolean().optional(),
   verifiedBy: optStr,
 });
@@ -102,6 +103,8 @@ export interface CarePlanGoalDTO {
   evaluasi: string;
   waktu: string; // ISO
   pencatat: string;
+  /** ISO — perubahan terakhir; dibanding verifiedAt masalah (diubah sesudah verifikasi DPJP). */
+  updatedAt: string;
 }
 export interface CarePlanMasalahDTO {
   id: string;

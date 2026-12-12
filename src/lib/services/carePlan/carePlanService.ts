@@ -1,4 +1,4 @@
-// carePlanService — tab Rencana Asuhan (RAT, SNARS PP 1 & PP 2). Goal-centric, problem-oriented.
+// carePlanService — tab Rencana Asuhan (RAT, STARKES 2024 PAP 1.1–1.2). Goal-centric, problem-oriented.
 // CRUD masalah (add/edit/verify co-sign/hapus) + goal anak (add/edit/hapus). add masalah boleh
 // menyertakan goal awal (1 tx). Pencatat = input override ATAU nama actor. Verifikasi co-sign
 // KHUSUS DPJP (Dokter/superuser) — ditegakkan di sini (RBAC route hanya clinical.careplan:update,
@@ -36,6 +36,7 @@ function toGoalDTO(g: GoalEntity): CarePlanGoalDTO {
     evaluasi: g.evaluasi,
     waktu: g.waktu.toISOString(),
     pencatat: g.pencatat,
+    updatedAt: g.updatedAt.toISOString(),
   };
 }
 
@@ -141,7 +142,7 @@ export function makeCarePlanService(deps: { dal?: Dal } = {}) {
     kunjunganId: string, masalahId: string, input: MasalahUpdate, actor: Actor,
   ): Promise<CarePlanMasalahDTO> {
     await assertKunjungan(kunjunganId);
-    const existing = await assertMasalah(kunjunganId, masalahId);
+    await assertMasalah(kunjunganId, masalahId);
 
     const patch: defaultDal.UpdateMasalahData = {};
     setDefined(patch, "masalah", input.masalah);
@@ -153,19 +154,18 @@ export function makeCarePlanService(deps: { dal?: Dal } = {}) {
     if (input.tanggalInput !== undefined) patch.tanggalInput = new Date(input.tanggalInput);
     setDefined(patch, "pencatat", input.pencatat);
 
-    // Verifikasi co-sign (DPJP). set verifiedAt saat verified→true; bersihkan saat dibatalkan.
+    // Verifikasi co-sign DPJP — HARIAN (STARKES PAP 1.2): tiap verified→true mencap ulang waktu
+    // & nama dari akun login (anti-spoof; verifiedBy klien diabaikan). Batal → dibersihkan.
     if (input.verified !== undefined) {
       assertCanVerify(actor);
       patch.verified = input.verified;
       if (input.verified) {
-        patch.verifiedBy = input.verifiedBy?.trim() || existing.verifiedBy || (await resolveActorNama(actor));
-        patch.verifiedAt = existing.verified && existing.verifiedAt ? existing.verifiedAt : new Date();
+        patch.verifiedBy = await resolveActorNama(actor);
+        patch.verifiedAt = new Date();
       } else {
         patch.verifiedBy = null;
         patch.verifiedAt = null;
       }
-    } else if (input.verifiedBy !== undefined) {
-      patch.verifiedBy = input.verifiedBy.trim();
     }
 
     if (Object.keys(patch).length > 0) {
