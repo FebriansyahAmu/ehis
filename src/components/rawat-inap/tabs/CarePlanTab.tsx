@@ -1,249 +1,339 @@
 "use client";
 
-// Tab Rencana Asuhan (RAT — SNARS PP 1 & PP 2). Goal-centric & PROBLEM-ORIENTED:
-// daftar MASALAH aktif (boleh link Diagnosa/SDKI → anti-redundan) → tiap masalah punya
-// GOAL terukur per PPA + verifikasi co-sign DPJP. DB-wired (medicalrecord.CarePlanMasalah/Goal
-// via /kunjungan/:id/care-plan, gate clinical.careplan). Pasien NYATA (UUID) persist; pasien
-// demo (non-UUID) = state lokal efemeral (banner). Verifikasi hanya DPJP (Dokter/superuser).
+// Tab Rencana Asuhan Terintegrasi (RAT) — STARKES KMK 1596/2024 PAP 1.1–1.2.
+// Problem-oriented & goal-centric: MASALAH aktif (diambil dari Diagnosa / Asuhan Keperawatan
+// agar tak ditulis ulang) → SASARAN terukur per PPA (indikator · batas waktu · intervensi SIKI ·
+// capaian · evaluasi) → verifikasi DPJP HARIAN. DB-wired (medicalrecord.CarePlanMasalah/Goal via
+// /kunjungan/:id/care-plan, gate clinical.careplan). Pasien contoh (non-UUID) = state lokal.
+// Komponen shadcn: Button · Dialog · DropdownMenu · Collapsible · RadioGroup · Switch · Skeleton.
 
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ClipboardList, Plus, ShieldCheck, Info, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ClipboardList, Plus, ShieldCheck } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
-import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
-import { ApiError } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import {
-  getCarePlan, createMasalah, updateMasalah, deleteMasalah,
-  createGoal, updateGoal, deleteGoal,
+  getCarePlan, createMasalah, updateMasalah, deleteMasalah, createGoal, updateGoal, deleteGoal,
 } from "@/lib/api/carePlan/carePlan";
-import MasalahForm from "./carePlan/MasalahForm";
+import { Segmen } from "../riUi";
 import MasalahCard from "./carePlan/MasalahCard";
+import MasalahDialog from "./carePlan/MasalahDialog";
+import SasaranDialog from "./carePlan/SasaranDialog";
+import RingkasanRencana from "./carePlan/RingkasanRencana";
+import { KonfirmasiHapus } from "./carePlan/carePlanUi";
 import {
-  goalTally, unverifiedAktif, localMasalah, localGoal,
-  type CarePlanMasalahDTO, type MasalahInput, type GoalInput, type MasalahStatusDTO,
+  PPA_DEFS, kepatuhan24, localGoal, localMasalah, perluVerifikasi, ppaDariPeran, ringkasan, urutkanMasalah,
+  type CarePlanGoalDTO, type CarePlanMasalahDTO, type GoalInput, type GoalStatusDTO, type MasalahInput, type MasalahStatusDTO, type PpaDTO,
 } from "./carePlan/carePlanShared";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// ── Progress header ───────────────────────────────────────────────────────────
-function ProgressHeader({ list }: { list: CarePlanMasalahDTO[] }) {
-  const { total, tercapai } = goalTally(list);
-  const unver = unverifiedAktif(list);
-  const pct = total === 0 ? 0 : Math.round((tercapai / total) * 100);
-  const allVerified = list.length > 0 && unver === 0;
+type SaringStatus = MasalahStatusDTO | "Semua";
+type DlgMasalah = { awal?: CarePlanMasalahDTO } | null;
+type DlgSasaran = { masalah: CarePlanMasalahDTO; awal?: CarePlanGoalDTO } | null;
+type DlgHapus = { masalah: CarePlanMasalahDTO; goal?: CarePlanGoalDTO } | null;
 
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-      <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", allVerified ? "bg-emerald-100" : "bg-sky-100")}>
-        <ClipboardList size={14} className={allVerified ? "text-emerald-600" : "text-sky-600"} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-700">Rencana Asuhan Terintegrasi</span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-500">
-            {list.length} masalah · {tercapai}/{total} goal tercapai
-          </span>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <motion.div
-            className={cn("h-full rounded-full", allVerified ? "bg-emerald-400" : "bg-sky-400")}
-            initial={{ width: 0 }}
-            animate={{ width: `${pct}%` }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-          />
-        </div>
-      </div>
-      <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">{pct}%</span>
-    </div>
-  );
-}
-
-// ── Main ──────────────────────────────────────────────────────────────────────
 export default function CarePlanTab({ patient }: { patient: RawatInapPatientDetail }) {
   const kunjunganId = patient.id;
-  const isPersisted = UUID_RE.test(kunjunganId);
+  const persisted = UUID_RE.test(kunjunganId);
 
-  const { session } = useSession();
+  const { session, can } = useSession();
   const canVerify = !!session && (session.isSuperuser || session.roles.includes("Dokter"));
+  const bisaUbah = !persisted || can("clinical.careplan", "update");
   const pencatat = session?.namaTampil ?? "Petugas";
+  const ppaBawaan = ppaDariPeran(session?.roles);
 
   const [list, setList] = useState<CarePlanMasalahDTO[]>([]);
-  const [loading, setLoading] = useState(isPersisted);
-  const [adding, setAdding] = useState(false);
+  const [memuat, setMemuat] = useState(persisted);
+  const [galatMuat, setGalatMuat] = useState<string | null>(null);
+  const [sibuk, setSibuk] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [saringStatus, setSaringStatus] = useState<SaringStatus>("Aktif");
+  const [saringPpa, setSaringPpa] = useState<PpaDTO | "Semua">("Semua");
+  const [dlgMasalah, setDlgMasalah] = useState<DlgMasalah>(null);
+  const [dlgSasaran, setDlgSasaran] = useState<DlgSasaran>(null);
+  const [dlgHapus, setDlgHapus] = useState<DlgHapus>(null);
 
-  // Muat masalah + goal (kunjungan UUID). loading di-init isPersisted → demo langsung false.
+  // Jam berjalan (jatuh tempo, verifikasi > 24 jam) — diperbarui tiap menit.
   useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    getCarePlan(kunjunganId, ac.signal)
-      .then((rows) => setList(rows))
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const muat = useCallback((signal?: AbortSignal) => {
+    if (!persisted) return;
+    setMemuat(true);
+    setGalatMuat(null);
+    getCarePlan(kunjunganId, signal)
+      .then((rows) => { setList(rows); setNow(Date.now()); })
       .catch((e) => {
         if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat rencana asuhan", e instanceof ApiError ? e.message : undefined);
+        setGalatMuat(pesanGalat(e));
       })
-      .finally(() => setLoading(false));
-    return () => ac.abort();
-  }, [kunjunganId, isPersisted]);
+      .finally(() => { if (!signal?.aborted) setMemuat(false); });
+  }, [kunjunganId, persisted]);
 
-  // Helper: ganti 1 masalah di list (server truth).
-  const replaceMasalah = (dto: CarePlanMasalahDTO) =>
-    setList((l) => l.map((m) => (m.id === dto.id ? dto : m)));
-  // Helper: patch lokal (pasien demo) 1 masalah.
-  const patchLocal = (id: string, fn: (m: CarePlanMasalahDTO) => CarePlanMasalahDTO) =>
+  useEffect(() => {
+    const ac = new AbortController();
+    const t = setTimeout(() => muat(ac.signal), 0);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [muat]);
+
+  // ── Mutasi: persisted → API (server truth); contoh → state lokal ─────────────
+  async function jalankan<T>(kunci: string, fn: () => Promise<T>, gagal: string): Promise<T | undefined> {
+    setSibuk(kunci);
+    try { return await fn(); }
+    catch (e) { toast.error(gagal, pesanGalat(e)); return undefined; }
+    finally { setSibuk(null); setNow(Date.now()); }
+  }
+  const ganti = (dto: CarePlanMasalahDTO) => setList((l) => l.map((m) => (m.id === dto.id ? dto : m)));
+  const ubahLokal = (id: string, fn: (m: CarePlanMasalahDTO) => CarePlanMasalahDTO) =>
     setList((l) => l.map((m) => (m.id === id ? fn(m) : m)));
 
-  async function guard<T>(fn: () => Promise<T>, msg: string): Promise<T | undefined> {
-    try { return await fn(); }
-    catch (e) { toast.error(msg, e instanceof ApiError ? e.message : undefined); return undefined; }
-  }
-
-  // ── Mutations (branch persisted vs demo) ──────────────────────────────────
-  async function addMasalah(input: MasalahInput) {
-    if (isPersisted) {
-      const dto = await guard(() => createMasalah(kunjunganId, input), "Gagal menambah masalah");
-      if (dto) { setList((l) => [...l, dto]); setAdding(false); }
-    } else {
-      setList((l) => [...l, localMasalah(input, pencatat)]); setAdding(false);
+  async function simpanMasalah(input: MasalahInput, awal?: CarePlanMasalahDTO): Promise<boolean> {
+    if (!persisted) {
+      if (awal) {
+        ubahLokal(awal.id, (m) => ({
+          ...m, masalah: input.masalah, sumber: input.sumber ?? m.sumber,
+          refKode: input.refKode ?? "", fase: input.fase ?? "", prioritas: input.prioritas ?? "",
+        }));
+      }
+      else setList((l) => [...l, localMasalah(input, pencatat)]);
+      return true;
     }
-  }
-
-  async function addGoal(masalahId: string, input: GoalInput) {
-    if (isPersisted) {
-      const dto = await guard(() => createGoal(kunjunganId, masalahId, input), "Gagal menambah goal");
-      if (dto) replaceMasalah(dto);
-    } else {
-      patchLocal(masalahId, (m) => ({ ...m, goals: [...m.goals, localGoal(input, pencatat)] }));
+    if (awal) {
+      const patch = {
+        masalah: input.masalah, sumber: input.sumber, refKode: input.refKode ?? "",
+        fase: input.fase ?? null, prioritas: input.prioritas ?? null,
+      };
+      const dto = await jalankan(awal.id, () => updateMasalah(kunjunganId, awal.id, patch), "Gagal mengubah masalah");
+      if (dto) { ganti(dto); toast.success("Masalah diperbarui"); }
+      return !!dto;
     }
+    const dto = await jalankan("baru", () => createMasalah(kunjunganId, input), "Gagal menambah masalah");
+    if (dto) {
+      setList((l) => [...l, dto]);
+      setSaringStatus("Aktif");
+      toast.success("Masalah ditambahkan", dto.goals.length ? `${dto.goals.length} sasaran ikut ditambahkan.` : "Tambahkan sasaran terukur per PPA.");
+    }
+    return !!dto;
   }
 
-  async function editGoal(masalahId: string, goalId: string, input: GoalInput) {
-    if (isPersisted) {
-      const dto = await guard(() => updateGoal(kunjunganId, masalahId, goalId, input), "Gagal mengubah goal");
-      if (dto) replaceMasalah(dto);
-    } else {
-      patchLocal(masalahId, (m) => ({
-        ...m,
-        goals: m.goals.map((g) => (g.id === goalId ? { ...localGoal(input, g.pencatat), id: g.id, waktu: g.waktu } : g)),
+  async function simpanSasaran(m: CarePlanMasalahDTO, input: GoalInput, awal?: CarePlanGoalDTO): Promise<boolean> {
+    if (!persisted) {
+      ubahLokal(m.id, (x) => ({
+        ...x,
+        goals: awal
+          ? x.goals.map((g) => (g.id === awal.id ? { ...localGoal(input, g.pencatat), id: g.id, waktu: g.waktu } : g))
+          : [...x.goals, localGoal(input, pencatat)],
       }));
+      return true;
     }
+    const dto = await jalankan(
+      m.id,
+      () => (awal ? updateGoal(kunjunganId, m.id, awal.id, input) : createGoal(kunjunganId, m.id, input)),
+      awal ? "Gagal mengubah sasaran" : "Gagal menambah sasaran",
+    );
+    if (dto) ganti(dto);
+    return !!dto;
   }
 
-  async function removeGoal(masalahId: string, goalId: string) {
-    if (isPersisted) {
-      const dto = await guard(() => deleteGoal(kunjunganId, masalahId, goalId), "Gagal menghapus goal");
-      if (dto) replaceMasalah(dto);
-    } else {
-      patchLocal(masalahId, (m) => ({ ...m, goals: m.goals.filter((g) => g.id !== goalId) }));
-    }
+  async function capaian(m: CarePlanMasalahDTO, goalId: string, status: GoalStatusDTO) {
+    if (!persisted) { ubahLokal(m.id, (x) => ({ ...x, goals: x.goals.map((g) => (g.id === goalId ? { ...g, status } : g)) })); return; }
+    const dto = await jalankan(m.id, () => updateGoal(kunjunganId, m.id, goalId, { status }), "Gagal mengubah capaian");
+    if (dto) ganti(dto);
   }
 
-  async function setStatus(masalahId: string, status: MasalahStatusDTO) {
-    if (isPersisted) {
-      const dto = await guard(() => updateMasalah(kunjunganId, masalahId, { status }), "Gagal mengubah status");
-      if (dto) replaceMasalah(dto);
-    } else {
-      patchLocal(masalahId, (m) => ({ ...m, status }));
-    }
+  async function setStatus(m: CarePlanMasalahDTO, status: MasalahStatusDTO) {
+    if (!persisted) { ubahLokal(m.id, (x) => ({ ...x, status })); return; }
+    const dto = await jalankan(m.id, () => updateMasalah(kunjunganId, m.id, { status }), "Gagal mengubah status masalah");
+    if (dto) ganti(dto);
   }
 
-  async function verify(masalahId: string, verified: boolean) {
-    if (isPersisted) {
-      const dto = await guard(
-        () => updateMasalah(kunjunganId, masalahId, { verified, verifiedBy: verified ? pencatat : undefined }),
-        "Gagal verifikasi",
-      );
-      if (dto) replaceMasalah(dto);
-    } else {
-      patchLocal(masalahId, (m) => ({
-        ...m, verified, verifiedBy: verified ? pencatat : "", verifiedAt: verified ? new Date().toISOString() : "",
-      }));
+  async function verifikasi(m: CarePlanMasalahDTO, verified: boolean): Promise<boolean> {
+    if (!persisted) {
+      const iso = new Date().toISOString();
+      ubahLokal(m.id, (x) => ({ ...x, verified, verifiedBy: verified ? pencatat : "", verifiedAt: verified ? iso : "" }));
+      return true;
     }
+    const dto = await jalankan(m.id, () => updateMasalah(kunjunganId, m.id, { verified }), "Gagal memverifikasi");
+    if (dto) ganti(dto);
+    return !!dto;
   }
 
-  async function removeMasalah(masalahId: string) {
-    if (isPersisted) {
-      const ok = await guard(async () => { await deleteMasalah(kunjunganId, masalahId); return true; }, "Gagal menghapus masalah");
-      if (ok) setList((l) => l.filter((m) => m.id !== masalahId));
-    } else {
-      setList((l) => l.filter((m) => m.id !== masalahId));
-    }
+  async function verifikasiSemua() {
+    const target = list.filter((m) => perluVerifikasi(m, now));
+    let ok = 0;
+    for (const m of target) if (await verifikasi(m, true)) ok++;
+    if (ok) toast.success("Verifikasi DPJP tersimpan", `${ok} masalah diverifikasi hari ini.`);
   }
 
-  if (loading) {
+  async function hapus(d: NonNullable<DlgHapus>): Promise<boolean> {
+    const { masalah: m, goal } = d;
+    if (!persisted) {
+      if (goal) ubahLokal(m.id, (x) => ({ ...x, goals: x.goals.filter((g) => g.id !== goal.id) }));
+      else setList((l) => l.filter((x) => x.id !== m.id));
+      return true;
+    }
+    if (goal) {
+      const dto = await jalankan(m.id, () => deleteGoal(kunjunganId, m.id, goal.id), "Gagal menghapus sasaran");
+      if (dto) ganti(dto);
+      return !!dto;
+    }
+    const ok = await jalankan(m.id, async () => { await deleteMasalah(kunjunganId, m.id); return true; }, "Gagal menghapus masalah");
+    if (ok) setList((l) => l.filter((x) => x.id !== m.id));
+    return !!ok;
+  }
+
+  // ── Turunan tampilan ────────────────────────────────────────────────────────
+  const r = useMemo(() => ringkasan(list, now), [list, now]);
+  const kepatuhan = useMemo(() => (persisted ? kepatuhan24(patient.admitDate, list, now) : null), [persisted, patient.admitDate, list, now]);
+  const jumlah = useMemo(() => ({
+    Aktif: list.filter((m) => m.status === "Aktif").length,
+    Teratasi: list.filter((m) => m.status === "Teratasi").length,
+    Batal: list.filter((m) => m.status === "Batal").length,
+    Semua: list.length,
+  }), [list]);
+  const ppaAda = useMemo(() => PPA_DEFS.filter((p) => list.some((m) => m.goals.some((g) => g.ppa === p.value))), [list]);
+  const tampil = useMemo(
+    () => urutkanMasalah(saringStatus === "Semua" ? list : list.filter((m) => m.status === saringStatus)),
+    [list, saringStatus],
+  );
+  const kodeTerpakai = useMemo(() => new Set(list.filter((m) => m.status !== "Batal" && m.refKode).map((m) => m.refKode)), [list]);
+
+  if (memuat && list.length === 0) {
     return (
-      <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
-        <Loader2 size={16} className="animate-spin" /> Memuat rencana asuhan…
+      <div className="grid gap-3" aria-busy="true">
+        <Skeleton className="h-12 w-72" />
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+        <Skeleton className="h-40" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <ProgressHeader list={list} />
+    <div data-accent="emerald" className="@container grid gap-4">
+      {galatMuat && (
+        <GalatSederhana judul="Rencana asuhan gagal dimuat" pesan={galatMuat} onUlang={() => muat()} />
+      )}
+      {galatMuat && list.length === 0 ? null : (
+      <>
 
-      {/* Compliance + demo note */}
-      <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-2.5">
-        <Info size={11} className="mt-0.5 shrink-0 text-slate-400" />
-        <p className="text-[10px] text-slate-400">
-          SNARS PP 1 — Rencana asuhan terintegrasi disusun seluruh PPA & diverifikasi DPJP sebagai ketua tim.
-          {!isPersisted && <span className="font-semibold text-amber-600"> Pasien demo — perubahan tidak tersimpan.</span>}
-        </p>
+      <RingkasanRencana r={r} kepatuhan={kepatuhan} />
+
+      {!persisted && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Pasien contoh — perubahan tidak disimpan.</p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmen<SaringStatus>
+          label="Saring status masalah"
+          value={saringStatus}
+          onChange={setSaringStatus}
+          opsi={[
+            { value: "Aktif", label: "Aktif", n: jumlah.Aktif },
+            { value: "Teratasi", label: "Teratasi", n: jumlah.Teratasi },
+            { value: "Batal", label: "Dibatalkan", n: jumlah.Batal },
+            { value: "Semua", label: "Semua", n: jumlah.Semua },
+          ]}
+        />
+        {ppaAda.length > 1 && (
+          <Segmen<PpaDTO | "Semua">
+            label="Saring PPA"
+            value={saringPpa}
+            onChange={setSaringPpa}
+            opsi={[{ value: "Semua", label: "Semua PPA" }, ...ppaAda.map((p) => ({ value: p.value, label: p.label, dot: p.dot }))]}
+          />
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {canVerify && bisaUbah && r.verifikasi > 0 && (
+            <Button size="xs" variant="outline" disabled={sibuk !== null} onClick={verifikasiSemua}>
+              <ShieldCheck /> Verifikasi semua ({r.verifikasi})
+            </Button>
+          )}
+          {bisaUbah && (
+            <Button size="xs" disabled={sibuk !== null} onClick={() => setDlgMasalah({})}>
+              <Plus /> Tambah masalah
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Daftar masalah */}
-      <AnimatePresence initial={false}>
-        {list.map((m) => (
-          <MasalahCard
-            key={m.id}
-            masalah={m}
-            canVerify={canVerify}
-            onAddGoal={(input) => addGoal(m.id, input)}
-            onUpdateGoal={(goalId, input) => editGoal(m.id, goalId, input)}
-            onDeleteGoal={(goalId) => removeGoal(m.id, goalId)}
-            onSetStatus={(status) => setStatus(m.id, status)}
-            onVerify={(verified) => verify(m.id, verified)}
-            onDelete={() => removeMasalah(m.id)}
-          />
-        ))}
-      </AnimatePresence>
-
-      {list.length === 0 && !adding && (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white py-10 text-center">
-          <ClipboardList size={22} className="mx-auto mb-2 text-slate-300" />
-          <p className="text-xs text-slate-400">Belum ada masalah pada rencana asuhan</p>
+      {tampil.length > 0 ? (
+        <div className="grid gap-3">
+          {tampil.map((m) => (
+            <MasalahCard
+              key={m.id}
+              masalah={m}
+              now={now}
+              saringPpa={saringPpa}
+              canVerify={canVerify}
+              bisaUbah={bisaUbah}
+              sibuk={sibuk === m.id}
+              aksi={{
+                ubah: () => setDlgMasalah({ awal: m }),
+                status: (s) => setStatus(m, s),
+                hapus: () => setDlgHapus({ masalah: m }),
+                verifikasi: (v) => { void verifikasi(m, v); },
+                tambahSasaran: () => setDlgSasaran({ masalah: m }),
+                ubahSasaran: (g) => setDlgSasaran({ masalah: m, awal: g }),
+                hapusSasaran: (g) => setDlgHapus({ masalah: m, goal: g }),
+                capaian: (goalId, s) => capaian(m, goalId, s),
+              }}
+            />
+          ))}
         </div>
+      ) : (
+        <Empty className="rounded-xl border border-dashed border-slate-200 py-10">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><ClipboardList /></EmptyMedia>
+            <EmptyTitle className="text-sm">
+              {list.length === 0 ? "Rencana asuhan belum disusun" : "Tidak ada masalah pada saringan ini"}
+            </EmptyTitle>
+            <EmptyDescription className="text-xs">
+              {list.length === 0
+                ? "Mulai dari diagnosa medis atau diagnosa keperawatan hasil asesmen awal, lalu tetapkan sasaran terukur tiap PPA."
+                : "Ganti saringan status untuk melihat masalah lain."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {list.length === 0 && bisaUbah && (
+            <Button size="xs" onClick={() => setDlgMasalah({})}><Plus /> Tambah masalah</Button>
+          )}
+        </Empty>
+      )}
+      </>
       )}
 
-      {/* Tambah masalah */}
-      <AnimatePresence>
-        {adding && (
-          <MasalahForm onCancel={() => setAdding(false)} onSubmit={addMasalah} />
-        )}
-      </AnimatePresence>
-
-      {!adding && (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-3 text-xs font-semibold text-slate-500 transition hover:border-sky-300 hover:bg-sky-50/40 hover:text-sky-600"
-        >
-          <Plus size={14} /> Tambah Masalah
-        </button>
-      )}
-
-      {/* Verifikasi ringkas */}
-      {list.length > 0 && unverifiedAktif(list) === 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 shadow-xs"
-        >
-          <ShieldCheck size={15} className="shrink-0 text-emerald-500" />
-          <p className="text-xs font-semibold text-emerald-800">Seluruh masalah aktif telah diverifikasi DPJP</p>
-        </motion.div>
-      )}
+      <MasalahDialog
+        open={dlgMasalah !== null}
+        onOpenChange={(b) => { if (!b) setDlgMasalah(null); }}
+        kunjunganId={kunjunganId}
+        persisted={persisted}
+        awal={dlgMasalah?.awal}
+        kodeTerpakai={kodeTerpakai}
+        onSimpan={(input) => simpanMasalah(input, dlgMasalah?.awal)}
+      />
+      <SasaranDialog
+        open={dlgSasaran !== null}
+        onOpenChange={(b) => { if (!b) setDlgSasaran(null); }}
+        masalah={dlgSasaran?.masalah.masalah ?? ""}
+        awal={dlgSasaran?.awal}
+        ppaBawaan={ppaBawaan}
+        onSimpan={(input) => (dlgSasaran ? simpanSasaran(dlgSasaran.masalah, input, dlgSasaran.awal) : Promise.resolve(false))}
+      />
+      <KonfirmasiHapus
+        open={dlgHapus !== null}
+        onOpenChange={(b) => { if (!b) setDlgHapus(null); }}
+        judul={dlgHapus?.goal ? "Hapus sasaran?" : "Hapus masalah?"}
+        deskripsi={dlgHapus?.goal
+          ? "Hapus hanya untuk salah input. Sasaran yang tidak lagi relevan sebaiknya dievaluasi atau diubah capaiannya."
+          : "Hapus hanya untuk salah input — masalah beserta seluruh sasarannya disembunyikan dari rencana. Masalah yang sudah selesai sebaiknya ditandai teratasi."}
+        onHapus={() => (dlgHapus ? hapus(dlgHapus) : Promise.resolve(false))}
+      />
     </div>
   );
 }

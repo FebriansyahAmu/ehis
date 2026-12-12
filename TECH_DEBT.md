@@ -112,9 +112,12 @@
 - [ ] **Revisi DPJP saat WS nyata** — `SpriEditModal` kirim `dpjpPegawaiId`; server resolve `kodeDokter` via `resolveKodeDpjpBpjsByPegawai`. Bila DPJP tak diubah & SPRI lama tanpa `dpjpPegawaiId`, UpdateSPRI mengirim `kodeDokter=""` (degradasi). Pastikan SPRI lama ter-backfill `dpjpPegawaiId` atau handle di server.
 
 ### CarePlanTab (RAT)
-- [ ] **Link ke DiagnosaTab** — masalah aktif di RAT idealnya pull dari entri ICD-10 di `DiagnosaTab` (bukan diketik ulang). Perlu shared state atau props `diagnosaList` dari parent `RIRecordTabs` diteruskan ke `CarePlanTab`.
+- [x] **Link ke DiagnosaTab** ✅ (2026-12-13, `feat/ri-rencana-asuhan-redesign`) — dialog Tambah masalah mengambil dari tab Diagnosa (ICD-10) & tab Keperawatan (SDKI; sasaran SLKI + intervensi SIKI ikut terisi) lewat API kunjungan.
+- [x] **Multi-PPA** ✅ — sasaran per PPA (DPJP/Perawat/Apoteker/Dietisien/Fisioterapis/lain) + saringan PPA. **Sisa:** RBAC `clinical.careplan` baru diberikan ke Admin/Dokter/Perawat — Apoteker (dan role gizi/fisioterapi bila dibuat) belum bisa menulis sasarannya sendiri; perlu grant + cek ABAC careUnit untuk aktor penunjang (pola `isAncillaryActor` CPPT).
+- [ ] **Riwayat verifikasi DPJP harian** — verifikasi kini bisa diulang tiap hari (STARKES PAP 1.2) tapi hanya cap TERAKHIR yang tersimpan (`verifiedAt/verifiedBy`); jejak per hari perlu tabel anak `care_plan_verifikasi` (append-only).
+- [ ] **Intervensi terstruktur** — intervensi disimpan di `care_plan_goal.intervensi text[]` berformat `"Kategori: teks"` (Observasi/Terapeutik/Edukasi/Kolaborasi) tanpa migrasi; bila perlu dikueri/FHIR `CarePlan.activity`, pindah ke JSONB `{kategori,teks}`.
+- [ ] **Batas waktu sasaran terstruktur** — `targetWaktu` masih teks ("3×24 jam"); jatuh tempo dihitung di klien dari pola `N×24 jam` / `N jam` / `N hari`. Kolom `due_at timestamptz` akan memungkinkan worklist "sasaran lewat batas" lintas pasien.
 - [ ] **Template per diagnosis** — library template RAT per diagnosis umum (GJK, Pneumonia, Sepsis, App Akut, dll). Target/intervensi pre-fill saat masalah dikenali. Kandidat: `carePlan/careplanTemplates.ts`.
-- [ ] **Multi-PPA** — tambah kolom Gizi, Farmasi, Fisioterapis saat modul tersebut aktif. `PPASection` sudah generic — tinggal extend `PhaseData` dan tambah panel baru di `PhaseSection`.
 - [ ] **Riwayat revisi / audit trail** — RAT bisa berubah saat kondisi pasien berubah drastis; simpan snapshot per-edit dengan `revisedAt` + `revisedBy`. Perlu Prisma schema.
 
 ### MAR (Medication Administration Record)
