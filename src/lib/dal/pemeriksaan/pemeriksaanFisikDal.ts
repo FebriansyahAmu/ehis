@@ -1,6 +1,6 @@
 // pemeriksaanFisikDal — Prisma murni medicalrecord.PemeriksaanFisik (append-only "latest wins").
-// Tanpa aturan bisnis. Terima `tx?`. Blok orientasi/sistem/bodyMarkings = JSONB (di-set utuh oleh
-// Service). Read urut createdAt desc (terbaru dulu). Selaras anamnesisDal (point-in-time).
+// Tanpa aturan bisnis. Terima `tx?`. Blok orientasi/sistem = JSONB (di-set utuh oleh Service).
+// Baca selalu menyertakan ringkas kunjungan (unit/no) → riwayat lintas kunjungan bisa diberi label.
 
 import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
@@ -12,20 +12,22 @@ export interface CreatePemeriksaanData {
   ku: string;
   kesadaran: string;
   gizi: string;
-  mobilitas: string | null;
   orientasi: Json;
   catatanGeneralis: string | null;
   sistem: Json;
   temuanAbnormal: string[];
   temuanLain: string[];
   catatanUmum: string | null;
-  bodyMarkings: Json;
   waktuPemeriksaan: Date;
   dokterPemeriksa: string;
   perawat: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
 }
+
+const denganKunjungan = {
+  kunjungan: { select: { id: true, unit: true, noKunjungan: true } },
+} as const;
 
 export type PemeriksaanEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
@@ -34,21 +36,24 @@ export function list(kunjunganId: string, tx?: Tx) {
   return db(tx).pemeriksaanFisik.findMany({
     where: { kunjunganId },
     orderBy: { createdAt: "desc" },
+    include: denganKunjungan,
   });
 }
 
-/** Pemeriksaan terbaru (latest wins) — utk prefill form. */
-export function findLatest(kunjunganId: string, tx?: Tx) {
-  return db(tx).pemeriksaanFisik.findFirst({
-    where: { kunjunganId },
-    orderBy: { createdAt: "desc" },
+/** Semua pemeriksaan milik pasien lintas kunjungan (terbaru dulu, dibatasi). */
+export function listByPatient(patientId: string, take: number, tx?: Tx) {
+  return db(tx).pemeriksaanFisik.findMany({
+    where: { kunjungan: { patientId, deletedAt: null, status: { not: "Cancelled" } } },
+    orderBy: { waktuPemeriksaan: "desc" },
+    take,
+    include: denganKunjungan,
   });
 }
 
 export function findById(id: string, tx?: Tx) {
-  return db(tx).pemeriksaanFisik.findUnique({ where: { id } });
+  return db(tx).pemeriksaanFisik.findUnique({ where: { id }, include: denganKunjungan });
 }
 
 export function create(data: CreatePemeriksaanData, tx?: Tx) {
-  return db(tx).pemeriksaanFisik.create({ data });
+  return db(tx).pemeriksaanFisik.create({ data, include: denganKunjungan });
 }

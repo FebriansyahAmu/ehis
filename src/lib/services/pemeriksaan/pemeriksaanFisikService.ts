@@ -1,8 +1,11 @@
-// pemeriksaanFisikService — tab Pemeriksaan (status generalis + head-to-toe, SNARS AP 1).
-// Append-only "latest wins": list (riwayat) + add (baris baru). dokterPemeriksa = roster ruangan
-// (input); perawat = input override ATAU nama actor. RBAC di Route: clinical.pemeriksaan (read/create).
-// ABAC careUnit di route() choke-point (clinical.* + params.id). Blok orientasi/sistem/bodyMarkings =
-// JSONB; tanggal/jam = derive dari waktuPemeriksaan (TZ Asia/Jakarta). Selaras anamnesisService.
+// pemeriksaanFisikService — tab Pemeriksaan Fisik (status generalis + per sistem), shared IGD/RI/RJ.
+// Append-only "latest wins": list (riwayat) + add (baris baru = re-pemeriksaan).
+//  • Isian sistem divalidasi ULANG ke katalog bersama (`periksaIsian`) — sistem/temuan asing ditolak,
+//    abnormal wajib bertemuan; sistem tak diperiksa tidak disimpan (bukan "normal").
+//  • Pencatat = akun login (server-otoritatif); dokter pemeriksa = roster ruangan (input).
+//  • Riwayat `lingkup=pasien` = semua pemeriksaan pasien lintas kunjungan (perjalanan pasien) —
+//    pola riwayat SPRI/resep lintas kunjungan; akses dicatat log akses rekam medis oleh route().
+// RBAC di Route: clinical.pemeriksaan (read/create). ABAC careUnit di route() choke-point.
 
 import * as defaultDal from "@/lib/dal/pemeriksaan/pemeriksaanFisikDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
@@ -10,43 +13,27 @@ import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { PemeriksaanEntity } from "@/lib/dal/pemeriksaan/pemeriksaanFisikDal";
-import {
-  type PemeriksaanFisikInput, type PemeriksaanFisikDTO,
-} from "@/lib/schemas/pemeriksaan/pemeriksaanFisik";
+import { bacaSistem, periksaIsian, ratakanTemuan, type HasilSistem } from "@/lib/pemeriksaan/fisik/katalogFisik";
+import type { PemeriksaanFisikInput, PemeriksaanFisikDTO } from "@/lib/schemas/pemeriksaan/pemeriksaanFisik";
 
 type Dal = typeof defaultDal;
 
-// ── waktuPemeriksaan (timestamptz) → tanggal/jam tampilan (TZ Asia/Jakarta) ─────
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
-const TIME_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
+/** Batas riwayat lintas kunjungan (cukup untuk perjalanan beberapa rawat). */
+const BATAS_RIWAYAT_PASIEN = 100;
 
-// ── JSONB → tipe DTO (defensif: kolom Json bisa apa saja) ──────────────────────
 function s(v: unknown): string { return typeof v === "string" ? v : ""; }
-function b(v: unknown): boolean { return v === true; }
 function toOrientasi(v: unknown): { waktu: boolean; tempat: boolean; orang: boolean } {
   const o = (v ?? {}) as Record<string, unknown>;
-  return { waktu: b(o.waktu), tempat: b(o.tempat), orang: b(o.orang) };
-}
-function toSistem(v: unknown): Record<string, string> {
-  if (!v || typeof v !== "object") return {};
-  const out: Record<string, string> = {};
-  for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = s(val);
-  return out;
-}
-function toBodyMarkings(v: unknown): { region: string; label: string; catatan: string }[] {
-  if (!Array.isArray(v)) return [];
-  return v.map((e) => {
-    const o = (e ?? {}) as Record<string, unknown>;
-    return { region: s(o.region), label: s(o.label), catatan: s(o.catatan) };
-  });
+  return { waktu: o.waktu === true, tempat: o.tempat === true, orang: o.orang === true };
 }
 
 function toDTO(e: PemeriksaanEntity): PemeriksaanFisikDTO {
   return {
     id: e.id,
+    kunjunganId: e.kunjunganId,
+    unit: e.kunjungan.unit,
+    noKunjungan: e.kunjungan.noKunjungan,
     waktuPemeriksaan: e.waktuPemeriksaan.toISOString(),
-    tanggal: DATE_FMT.format(e.waktuPemeriksaan),
-    jam: TIME_FMT.format(e.waktuPemeriksaan),
     dokter: e.dokterPemeriksa,
     perawat: e.perawat,
     ku: e.ku,
@@ -54,19 +41,25 @@ function toDTO(e: PemeriksaanEntity): PemeriksaanFisikDTO {
     gizi: e.gizi,
     mobilitas: e.mobilitas ?? undefined,
     orientasi: toOrientasi(e.orientasi),
-    catatanGeneralis: e.catatanGeneralis ?? "",
-    sistem: toSistem(e.sistem),
+    catatanGeneralis: s(e.catatanGeneralis),
+    sistem: bacaSistem(e.sistem),
     temuanAbnormal: e.temuanAbnormal,
     temuanLain: e.temuanLain,
-    catatanUmum: e.catatanUmum ?? "",
-    bodyMarkings: toBodyMarkings(e.bodyMarkings),
+    catatanUmum: s(e.catatanUmum),
+    createdAt: e.createdAt.toISOString(),
   };
 }
 
-// Normalisasi input → bentuk simpan.
-function cleanList(a?: string[]): string[] { return (a ?? []).map((x) => x.trim()).filter(Boolean); }
-function cleanBodyMarkings(a?: { region: string; label: string; catatan: string }[]) {
-  return (a ?? []).map((m) => ({ region: m.region, label: m.label, catatan: m.catatan }));
+function bersihkanSistem(input: PemeriksaanFisikInput["sistem"]): Record<string, HasilSistem> {
+  const out: Record<string, HasilSistem> = {};
+  for (const [k, h] of Object.entries(input)) {
+    out[k] = {
+      status: h.status,
+      teks: h.teks.trim(),
+      temuan: h.status === "abnormal" ? [...new Set(h.temuan)] : [],
+    };
+  }
+  return out;
 }
 
 export function makePemeriksaanFisikService(deps: { dal?: Dal } = {}) {
@@ -78,37 +71,44 @@ export function makePemeriksaanFisikService(deps: { dal?: Dal } = {}) {
     return k;
   }
 
-  // GET — riwayat pemeriksaan fisik per kunjungan (terbaru dulu).
-  async function list(kunjunganId: string, _actor: Actor): Promise<PemeriksaanFisikDTO[]> {
-    await assertKunjungan(kunjunganId);
-    const rows = await dal.list(kunjunganId);
+  /** GET — riwayat per kunjungan (bawaan) atau lintas kunjungan pasien (`pasien`). */
+  async function list(
+    kunjunganId: string,
+    _actor: Actor,
+    lingkup: "kunjungan" | "pasien" = "kunjungan",
+  ): Promise<PemeriksaanFisikDTO[]> {
+    const k = await assertKunjungan(kunjunganId);
+    const rows = lingkup === "pasien"
+      ? await dal.listByPatient(k.patientId, BATAS_RIWAYAT_PASIEN)
+      : await dal.list(kunjunganId);
     return rows.map(toDTO);
   }
 
-  // POST — tambah 1 pemeriksaan fisik (append-only; baris baru = re-pemeriksaan).
-  async function add(
-    kunjunganId: string,
-    input: PemeriksaanFisikInput,
-    actor: Actor,
-  ): Promise<PemeriksaanFisikDTO> {
+  /** POST — tambah 1 pemeriksaan (append-only). */
+  async function add(kunjunganId: string, input: PemeriksaanFisikInput, actor: Actor): Promise<PemeriksaanFisikDTO> {
     await assertKunjungan(kunjunganId);
-    const perawat = input.perawat?.trim() || (await resolveActorNama(actor));
+    const sistem = bersihkanSistem(input.sistem);
+    const galat = periksaIsian(sistem);
+    if (galat.length) throw Errors.validation(galat[0].pesan, { galat });
+
+    const waktu = input.waktuPemeriksaan ? new Date(input.waktuPemeriksaan) : new Date();
+    if (Number.isNaN(waktu.getTime())) throw Errors.validation("Waktu pemeriksaan tidak valid");
+    if (waktu.getTime() > Date.now() + 5 * 60_000) throw Errors.validation("Waktu pemeriksaan tidak boleh di masa depan");
+
     const row = await dal.create({
       kunjunganId,
       ku: input.ku,
       kesadaran: input.kesadaran,
       gizi: input.gizi,
-      mobilitas: input.mobilitas ?? null,
       orientasi: input.orientasi ?? { waktu: true, tempat: true, orang: true },
       catatanGeneralis: input.catatanGeneralis?.trim() || null,
-      sistem: input.sistem ?? {},
-      temuanAbnormal: cleanList(input.temuanAbnormal),
-      temuanLain: cleanList(input.temuanLain),
+      sistem: sistem as unknown as Parameters<Dal["create"]>[0]["sistem"],
+      temuanAbnormal: ratakanTemuan(sistem),
+      temuanLain: [],
       catatanUmum: input.catatanUmum?.trim() || null,
-      bodyMarkings: cleanBodyMarkings(input.bodyMarkings),
-      waktuPemeriksaan: input.waktuPemeriksaan ? new Date(input.waktuPemeriksaan) : new Date(),
+      waktuPemeriksaan: waktu,
       dokterPemeriksa: input.dokterPemeriksa?.trim() ?? "",
-      perawat,
+      perawat: await resolveActorNama(actor),
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });

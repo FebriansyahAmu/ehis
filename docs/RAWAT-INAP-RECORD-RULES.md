@@ -107,7 +107,7 @@ disambung di lapis tab RI).
 | Rekonsiliasi Obat | ✅ | (rekonsiliasi) |
 | Informed Consent | 🟡 | verifikasi persist di konteks RI |
 | Asuhan Keperawatan | ❌ | `AsuhanKeperawatan` (+`AsuhanEvaluasi`) — wiring ada di IGD, belum di tab RI |
-| Pemeriksaan Fisik | ❌ | `PemeriksaanFisik` (+`PenandaanAnatomi`) — per-sistem RI ditunda |
+| Pemeriksaan Fisik | ✅ | `PemeriksaanFisik` (+`PenandaanAnatomi` +`PemeriksaanPenunjang`) — komponen shared IGD/RI/RJ (2026-12-13) |
 | Asesmen Awal | ❌ | anamnesis/asesmen (domain ada, tab RI mock) |
 | Rencana Asuhan (Care Plan) | ❌ | belum ada domain — desain dulu |
 | Intake / Output | ❌ | belum ada domain — desain dulu |

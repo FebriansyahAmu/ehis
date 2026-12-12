@@ -138,49 +138,19 @@
 - [ ] **Cetak lembar transfer** belum ada (data tersimpan JSONB di `encounter.mutasi.lembar_transfer`) → template A4 di `src/components/cetakan/` + KOP `useRsProfil()`.
 - [ ] **Belum diuji** di browser / DB (migrasi `20261123120000_mutasi_pasien` + `prisma generate` dijalankan manual).
 
-### Pemeriksaan Fisik — cleanup pasca Anatomi domain *(2026-06-14)*
-- [ ] **`PemeriksaanFisik.bodyMarkings` (JSONB) vestigial** — sub-tab Anatomi kini punya domain sendiri `medicalrecord.PenandaanAnatomi` (per-item, body-map). Kolom `bodyMarkings` di `pemeriksaan_fisik` (+ field di `PemeriksaanFisikEntry`/Zod/DTO/`emptyFormState`) tak lagi sumber kebenaran & selalu kosong (StatusFisikPane tak mengisinya). Aman di-drop (belum ada data nyata): drop-column migration + bersihkan schema/Zod/Service/DTO/FE. Ditunda — harmless.
-- [x] **Sub-tab Penunjang (PemeriksaanTab IGD) di-wire** ✅ *(2026-06-15)* — difokuskan ulang ke diagnostik bedside **non-Lab/Rad** (Lab/Rad/USG dihapus karena punya modul sendiri; sisa EKG + Spirometri/EEG/EMG/Audiometri/Ekokardiografi/Treadmill). Form di-redesain (interpretatif: Keterangan+Hasil+Kesimpulan, tanggal=DateTimePicker). Domain backend `medicalrecord.PemeriksaanPenunjang` (add/delete only, soft-delete, gate `clinical.pemeriksaan`). **Sisa: upload file hasil masih placeholder** — butuh storage (belum ada); object storage + tabel attachment lintas-domain = follow-up tersendiri. *(2026-12-12: kotak unggah palsu dihapus dari UI saat form terstruktur dibuat; lampiran rekaman EKG/spirometri tetap follow-up — bisa memakai pola penyimpanan terenkripsi `eklaim.berkas_isi`.)* **Sisa form terstruktur:** grade diastolik ekokardiografi dipilih manual (algoritma ASE belum dikodekan) · nilai normal KHS per saraf mengikuti laboratorium (belum ada tabel acuan) · rentang normal anak (PDR EEG, laju) belum dibedakan per usia.
-- [ ] **Riwayat pemeriksaan fisik (>1 baris) belum ditampilkan** — domain append-only "latest wins" simpan tiap re-pemeriksaan sbg baris baru; FE baru tampilkan/prefill yang terbaru. Tambah panel riwayat (mirror RiwayatPane RI) bila perlu jejak.
-
-### Pemeriksaan Fisik — mode per-unit (Head-to-toe vs Per-sistem) *(diputuskan 2026-06-14, belum diimplementasi)*
-
-> **Keputusan desain** (diskusi 2026-06-14): tab Pemeriksaan Fisik pakai **mode berbeda per unit** — **IGD = head-to-toe** (topografik, seperti sekarang), **RI & RJ = per-sistem** (fisiologis/organ-system). Komponen tetap **satu shared** [StatusFisikPane.tsx](src/components/shared/medical-records/pemeriksaan/StatusFisikPane.tsx) (dipakai IGD/RI/RJ via `PemeriksaanTab`). **Belum backend** (Pemeriksaan = bagian "11 tab lain ⬜" TODO-CLINICAL) → murah diubah sebelum kontrak DB; saat backend, schema harus mencerminkan organisasi terpilih.
-
-**Rencana implementasi — Tier 1 dulu (free-text reorganisasi), Tier 2 menyusul:**
-- [ ] **Tier 1 (sekarang) — reuse akordion, tambah prop `mode`** (tak perlu skill frontend-design, pattern-conforming):
-  - Prop `mode: "headToToe" | "perSistem"` di shared pane. Dua set def di file yg sama: `HEADTOTOE_DEF` (11 region, persis sekarang) + `PERSISTEM_DEF` (8 pane di bawah). `sistem` → `Record<string,string>` (key per mode, longgar — bukan lagi 11 key head-to-toe terkunci di [`SistemFisikKey`](src/lib/data.ts#L159)). `emptyFormState(mode)`.
-  - IGD `mode="headToToe"`, RI/RJ `mode="perSistem"`. Label header ikut mode (sekalian perbaiki label rancu "Per Sistem (Head-to-toe)").
-  - **Status Generalis** (KU/Kesadaran/Gizi/Orientasi) + **Temuan Abnormal** + **Catatan Umum** + **BodyMap** → tetap sama di kedua mode. **Kesadaran/GCS/Orientasi tetap di Status Generalis (Konstitusional)**; pane Neurologi per-sistem fokus motorik/sensorik/refleks/N. kranialis/meningeal (hindari dobel).
-  - **Cleanup:** hapus copy nyasar [rawat-inap/tabs/pemeriksaan/StatusFisikPane.tsx](src/components/rawat-inap/tabs/pemeriksaan/StatusFisikPane.tsx) — tak dipakai (RI impor yang shared).
-- [ ] **Tier 2 (menyusul)** — field terstruktur per sistem prioritas (KV: BJ I-II/murmur/JVP/edema/CRT · Respirasi · Neuro) → CDS + tagging FHIR `Observation`/SNOMED *body system* (interop SatuSehat). **Greenfield UI → wajib invoke skill frontend-design.**
-
-**Cakupan "9 ringkas"** = Konstitusional (blok Status Generalis, kedua mode) + **8 pane per-sistem** (RI/RJ):
-
-| # | Pane sistem | Cakupan | Serap dari head-to-toe |
-|---|---|---|---|
-| 1 | **Kepala–Leher** | Mata · THT-KL · mulut · tiroid · KGB | kepala+mata+tht + tiroid/KGB(leher) |
-| 2 | **Neurologi** | motorik · sensorik · refleks · N. kranialis · meningeal | neurologi |
-| 3 | **Kardiovaskuler** | BJ I-II · murmur · gallop · JVP · akral · CRT · edema | jantung + JVP(leher) + akral/edema(ekstremitas) |
-| 4 | **Respirasi** | trakea · toraks · suara napas · ronkhi/wheezing | toraks_paru + trakea(leher) |
-| 5 | **Gastrointestinal** | abdomen · bising usus · hepar/lien | abdomen + mulut(tht) |
-| 6 | **Genitourinaria** | nyeri ketuk CVA · kandung kemih · genitalia | urogenital |
-| 7 | **Muskuloskeletal** | ROM · kekuatan otot · sendi · deformitas | ekstremitas (ROM/kekuatan) |
-| 8 | **Integumen** | turgor · warna · lesi · luka/dekubitus | kulit |
-
-Endokrin & Limfatik **regional** (tiroid, KGB) → masuk Kepala–Leher; tanda sistemik sementara ke Catatan Umum (dipisah saat Tier 2).
-
-**Draft teks "Normal" per pane** (sudah disepakati, untuk preset tombol ✓ Normal):
-1. Kepala–Leher — *"Normosefali. Konjungtiva tidak anemis, sklera tidak ikterik, pupil isokor ∅3mm, RC +/+. Hidung sekret (-); telinga membran timpani intak; mulut mukosa lembab, faring tidak hiperemis, tonsil T1/T1. Leher: tidak ada pembesaran KGB maupun tiroid."*
-2. Neurologi — *"Kaku kuduk (-). N. kranialis dalam batas normal. Kekuatan motorik 5555/5555, sensorik baik. Refleks fisiologis +/+ normal, patologis (-)."*
-3. Kardiovaskuler — *"Iktus kordis tidak tampak/teraba, batas jantung normal. BJ I-II normal reguler, murmur (-), gallop (-). JVP tidak meningkat. Akral hangat, CRT <2 detik, edema (-)."*
-4. Respirasi — *"Trakea di tengah. Toraks simetris statis-dinamis, fremitus simetris, sonor. Suara napas vesikuler +/+, ronkhi -/-, wheezing -/-."*
-5. Gastrointestinal — *"Datar, supel. Bising usus (+) normal. Tidak ada nyeri tekan/defans muskular. Hepar & lien tidak teraba. Perkusi timpani."*
-6. Genitourinaria — *"Nyeri ketuk kostovertebra (-). Kandung kemih tidak teraba. Genitalia eksterna normal. BAK tidak ada keluhan."*
-7. Muskuloskeletal — *"Tidak ada deformitas. ROM penuh semua sendi. Kekuatan otot 5/5/5/5. Edema/atrofi (-)."*
-8. Integumen — *"Turgor kulit baik. Tidak ikterik, tidak sianosis. Tidak ada lesi maupun luka tekan (dekubitus)."*
-
-**Konteks klinis:** head-to-toe = *teknik melakukan* pemeriksaan (topografik, alur bedside perawat); per-sistem = *kerangka mendokumentasikan & menalar* (organ-system → korelasi diagnosa ICD/SDKI, koding FHIR/SNOMED, agregasi abnormal). Keduanya tak saling meniadakan.
+### Pemeriksaan Fisik — tab terpadu IGD/RI/RJ *(2026-12-13, `feat/rekam-pemeriksaan-fisik-terpadu`)*
+> Keputusan 2026-06-14 "mode per unit (IGD head-to-toe vs RI/RJ per-sistem)" **digantikan**: satu daftar 15 sistem
+> berurutan head-to-toe untuk semua unit ([katalogFisik](src/lib/pemeriksaan/fisik/katalogFisik.ts)), tiap sistem
+> Tidak diperiksa / Normal / Abnormal (abnormal wajib temuan). Tombol "Semua Normal" & prefill otomatis dari
+> pemeriksaan lama dihapus (risiko salin-tempel); pengganti = "Salin temuan abnormal terakhir" untuk dinilai ulang.
+- [x] Riwayat pemeriksaan (>1 baris) ditampilkan — sub-tab Riwayat (kunjungan ini / semua kunjungan pasien, matriks per sistem, penanda perubahan).
+- [x] RI memakai komponen shared (dulu form lokal tak tersimpan, tanpa Penunjang) + copy nyasar `rawat-inap/tabs/pemeriksaan/*` & `StatusFisikPane` dihapus.
+- [ ] **`PemeriksaanFisik.bodyMarkings` & `mobilitas` vestigial** — status lokalis punya domain sendiri (`PenandaanAnatomi`), mobilitas tak lagi ditanyakan (fungsional = Barthel). Kolom dibiarkan (data lama tetap terbaca di Riwayat); drop-column bila sudah aman.
+- [ ] **Tumpang tindih dengan Penilaian → Fisik (IGD)** — `PenilaianFisik` juga mencatat KU/kesadaran/gizi/mobilitas. Putuskan: pensiunkan sub-tab itu atau jadikan ringkasan baca dari tab Pemeriksaan Fisik.
+- [ ] **Kesadaran kualitatif `Apatis`/`Delirium`** tak lagi diterima input (data lama tetap terbaca). Derajat pasti = GCS (tab TTV); konfusi akut = temuan Status mental. Tab TTV masih menawarkan `Apatis` → selaraskan.
+- [ ] **Pemeriksaan anak/obstetri** (ubun-ubun, tinggi fundus, DJJ, status lokalis ginekologi) belum ada di katalog — tambahkan sistem opsional per kebutuhan unit (VK/Anak).
+- [ ] **Interop FHIR** — temuan per sistem belum dipetakan ke `Observation` SNOMED *body system* (FHIR-GAP).
+- [ ] Penunjang: upload rekaman (EKG/spirometri) masih follow-up storage; grade diastolik ekokardiografi manual; rentang normal anak belum per usia.
 
 ---
 
