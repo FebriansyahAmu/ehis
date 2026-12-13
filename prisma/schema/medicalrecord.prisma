@@ -3024,3 +3024,102 @@ model Ventilasi {
   @@map("ventilasi")
   @@schema("medicalrecord")
 }
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  GIZI & NUTRISI (tab RI) — PAGT/PMK 78/2013 · SATUSEHAT NutritionOrder (RI langkah 20)
+//  Katalog kode bersama FE/server: src/lib/gizi/katalogGizi.ts.
+// ══════════════════════════════════════════════════════════════════════════════
+
+// ── Instruksi diet (≈ NutritionOrder intent=order) ──
+//  Baris = satu instruksi. Satu kunjungan paling banyak satu instruksi berlaku (berakhir_at NULL).
+//  Instruksi baru menutup yang lama (status_akhir "diganti") dalam transaksi yang sama;
+//  hentikan = stamp sekali berakhir_at + alasan. Isi instruksi tak pernah diubah (koreksi = baru).
+model GiziInstruksi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  waktuMulai     DateTime @map("waktu_mulai") @db.Timestamptz(3)
+  puasa          Boolean  @default(false)
+  alasanPuasa    String?  @map("alasan_puasa")
+  jenisDiet      String[] @map("jenis_diet") // key katalog → oralDiet.type (Lampiran 10)
+  jenisDietLain  String?  @map("jenis_diet_lain")
+  bentuk         String? // key katalog → oralDiet.texture.modifier (Lampiran 11)
+  rute           String  @default("oral") // oral / enteral / oral_enteral
+  enteral        Json? // {jalur, formula, volumeMl, frekuensi, kecepatanMlJam?, densitas?}
+  frekuensiUtama    Int @default(3) @map("frekuensi_utama")
+  frekuensiSelingan Int @default(2) @map("frekuensi_selingan")
+  target         Json    @default("{}") // {energi?, protein?, lemak?, karbohidrat?, natrium?, serat?} → oralDiet.nutrient
+  pantangan      String? // → excludeFoodModifier (teks)
+  instruksi      String? // → oralDiet.instruction
+
+  pemberi         String // nama akun login (orderer)
+  pemberiProfesi  String @map("pemberi_profesi")
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  berakhirAt     DateTime? @map("berakhir_at") @db.Timestamptz(3)
+  statusAkhir    String?   @map("status_akhir") // diganti / dihentikan
+  alasanHenti    String?   @map("alasan_henti")
+  dihentikanOleh String?   @map("dihentikan_oleh")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, createdAt])
+  @@map("gizi_instruksi")
+  @@schema("medicalrecord")
+}
+
+// ── Asuhan gizi PAGT (ADIME) — catatan dietisien, append-only ──
+//  Isi rinci di `data` JSONB (antropometri, riwayat, diagnosis PES, intervensi, monev); kolom
+//  malnutrisi/keparahan diangkat agar bisa disaring tanpa membuka JSON.
+model GiziAsuhan {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  waktu      DateTime @db.Timestamptz(3)
+  data       Json
+  malnutrisi Boolean  @default(false) // GLIM: ≥1 fenotip + ≥1 etiologi
+  keparahan  String? // sedang / berat
+
+  petugas         String
+  petugasProfesi  String  @map("petugas_profesi")
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, waktu])
+  @@map("gizi_asuhan")
+  @@schema("medicalrecord")
+}
+
+// ── Asupan makan (porsi dihabiskan, skala Comstock) ──
+//  Append-only "latest wins" per (kunjungan, tanggal, waktu_makan); hapus = soft-delete seluruh
+//  baris slot itu. tanggal = hari kalender RS ("YYYY-MM-DD").
+model GiziAsupan {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  tanggal    String
+  waktuMakan String   @map("waktu_makan") // pagi/selingan_pagi/siang/selingan_sore/malam
+  persen     Int // 100/75/50/25/5/0
+  alasan     String[] @default([])
+  catatan    String?
+
+  pencatat        String
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, tanggal, waktuMakan, createdAt])
+  @@map("gizi_asupan")
+  @@schema("medicalrecord")
+}

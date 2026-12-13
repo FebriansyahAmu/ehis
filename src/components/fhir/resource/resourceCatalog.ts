@@ -3,7 +3,7 @@
 
 import {
   Building2, MapPin, Stethoscope, UserRound, Hospital, FileText, HeartPulse, Activity, Scissors,
-  ShieldAlert, Pill, ClipboardList, PackageCheck, FlaskConical, Microscope, Boxes, type LucideIcon,
+  ShieldAlert, Pill, ClipboardList, PackageCheck, FlaskConical, Microscope, Boxes, Utensils, type LucideIcon,
 } from "lucide-react";
 import type { Tone } from "../fhirShared";
 import type { PayloadStatus } from "@/lib/api/fhir/resources";
@@ -13,7 +13,7 @@ export type ResourceGroup = "master" | "kunjungan" | "klinis" | "obat" | "penunj
 export const GROUPS: { key: ResourceGroup; label: string; desc: string; tone: Tone }[] = [
   { key: "master", label: "Prerequisites", desc: "Organization, Location, Practitioner, dan Patient yang sudah terpetakan ke IHS", tone: "sky" },
   { key: "kunjungan", label: "Kunjungan", desc: "Encounter dan resume medis per kunjungan", tone: "teal" },
-  { key: "klinis", label: "Klinis", desc: "Diagnosis, tanda vital, tindakan, dan alergi", tone: "rose" },
+  { key: "klinis", label: "Klinis", desc: "Diagnosis, tanda vital, tindakan, alergi, dan instruksi diet", tone: "rose" },
   { key: "obat", label: "Obat", desc: "Rantai peresepan hingga penyerahan obat", tone: "amber" },
   { key: "penunjang", label: "Penunjang", desc: "Permintaan dan laporan laboratorium & radiologi", tone: "emerald" },
 ];
@@ -38,6 +38,7 @@ const META: ResourceMeta[] = [
   { type: "Observation", label: "Observation", desc: "Tanda vital & hasil penunjang", icon: Activity, group: "klinis" },
   { type: "Procedure", label: "Procedure", desc: "Tindakan / prosedur ICD-9-CM", icon: Scissors, group: "klinis" },
   { type: "AllergyIntolerance", label: "AllergyIntolerance", desc: "Riwayat alergi pasien", icon: ShieldAlert, group: "klinis" },
+  { type: "NutritionOrder", label: "NutritionOrder", desc: "Instruksi diet rawat inap", icon: Utensils, group: "klinis" },
   { type: "Medication", label: "Medication", desc: "Obat ber-kode KFA", icon: Pill, group: "obat" },
   { type: "MedicationRequest", label: "MedicationRequest", desc: "Peresepan per item obat", icon: ClipboardList, group: "obat" },
   { type: "MedicationDispense", label: "MedicationDispense", desc: "Penyerahan obat oleh farmasi", icon: PackageCheck, group: "obat" },
@@ -157,6 +158,18 @@ export function summarize(resourceType: string, payload: unknown): PayloadSummar
         chips: [coding(p.clinicalStatus).code, str(p.criticality)].filter((x): x is string => !!x),
         when: fmtDate(p.recordedDate),
       };
+    case "NutritionOrder": {
+      const oral = obj(p.oralDiet);
+      const ent = obj(p.enteralFormula);
+      const types = arr(oral?.type).map((t) => coding(t).display).filter(Boolean);
+      return {
+        title: types.join(", ") || str(ent?.baseFormulaProductName) || str(oral?.instruction) || "Instruksi diet",
+        subtitle: coding(obj(arr(oral?.texture)[0])?.modifier).display ?? (ent ? "Enteral" : undefined),
+        chips: [...chips, str(p.intent), ...(arr(oral?.nutrient).length ? [`${arr(oral?.nutrient).length} target zat gizi`] : [])]
+          .filter((x): x is string => !!x),
+        when: fmtDate(p.dateTime),
+      };
+    }
     case "Medication":
       return {
         title: code.display ?? "Obat",

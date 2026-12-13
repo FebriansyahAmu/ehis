@@ -125,6 +125,10 @@
 - [ ] **Overdue alert** — tidak ada indikasi obat yang jadwal jam-nya sudah lewat tapi belum dicatat. Tambah visual `overdue` di `DrugCard`: jika `timeSlot.waktu < now` dan belum ada entri untuk slot itu, tampilkan ring amber + label "Terlambat X mnt" di samping time chip. Hanya aktif di tab "Hari ini".
 
 ### Gizi & Nutrisi
+- [ ] **Role tenaga gizi belum ada (2026-12-13)** — instruksi diet & asuhan gizi dibatasi Dokter + role `Ahli Gizi`/`Dietisien`/`Nutrisionis` ([katalogGizi](src/lib/gizi/katalogGizi.ts) `bolehMenulisGizi`), tetapi role itu belum di-seed → saat ini praktis hanya Dokter/Admin. Perlu migrasi RBAC role Ahli Gizi (grant `clinical.rekammedis` r/c/u + careUnit RI) dan izin menulis sasaran Rencana Asuhan PPA Dietisien.
+- [ ] **Master Tipe Diet & Tekstur (Operasional Klinis) tidak dipakai** — tab Gizi memakai katalog terkode SATUSEHAT di kode. Putuskan: master jadi sumber (dengan kolom kode KEMKES/SNOMED) atau pensiunkan sub-master itu.
+- [ ] **Kode diagnosis gizi IDNT/eNCPT & kriteria GLIM ditulis dari pustaka umum** — verifikasi istilah Bahasa Indonesia dengan PAGT Kemenkes/AsDI; kode diet & bentuk makanan sudah disalin dari Lampiran 10/11 terminologi SATUSEHAT.
+- [ ] **Belum terhubung:** alergi makanan dari tab Alergi → `pantangan`/`allergyIntolerance`; distribusi makanan (instalasi gizi/dapur) membaca instruksi berlaku; billing diet; cetak etiket diet.
 - [ ] **GiziNutrisiTab — Diet Order dari DaftarOrderTab** — saat ini diet order diisi standalone di GiziTab. Idealnya DPJP order diet dari `DaftarOrderTab` (tipe baru `"Diet"`), GiziTab hanya membaca order aktif (read-only) + dietitian addendum + monitoring tetap di sini. Perlu: tambah tipe `"Diet"` di `daftarOrderShared.ts`, filter di `GiziNutrisiTab`, hapus form `DietOrderForm`. Kerjakan saat DaftarOrder pakai real data.
 
 ---
