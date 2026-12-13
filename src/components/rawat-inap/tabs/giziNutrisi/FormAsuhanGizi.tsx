@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DatePicker, DateTimePicker } from "@/components/shared/inputs";
-import { toLocalInputValue } from "@/lib/time/localTime";
+import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
 import { kategoriImt } from "@/lib/pemeriksaan/fisik/katalogFisik";
 import {
   DIAGNOSIS_BY_KODE, DIAGNOSIS_GIZI, DOMAIN_DIAGNOSIS_LABEL, GLIM_ETIOLOGI, GLIM_FENOTIP, hitungImt, nilaiGlim, saranKebutuhan,
@@ -58,7 +58,7 @@ function angka(s: string): number | undefined {
 function keInput(f: FormAsuhan): AsuhanGiziInput {
   const opt = (s: string) => s.trim() || undefined;
   return {
-    waktu: f.waktu || undefined,
+    waktu: localInputToIso(f.waktu),
     bb: angka(f.bb), tb: angka(f.tb), lla: angka(f.lla), bbBiasa: angka(f.bbBiasa),
     biokimia: opt(f.biokimia), klinis: opt(f.klinis), riwayatGizi: opt(f.riwayatGizi), riwayatPersonal: opt(f.riwayatPersonal),
     glimFenotip: f.fenotip, glimEtiologi: f.etiologi, keparahan: f.keparahan ?? undefined,
