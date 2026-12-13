@@ -111,7 +111,7 @@ disambung di lapis tab RI).
 | Asesmen Awal | ❌ | anamnesis/asesmen (domain ada, tab RI mock) |
 | Rencana Asuhan (Care Plan) | ❌ | belum ada domain — desain dulu |
 | Intake / Output | ❌ | belum ada domain — desain dulu |
-| Gizi & Nutrisi | ❌ | sebagian domain gizi — verifikasi |
+| Gizi & Nutrisi | ✅ | `medicalrecord.gizi_*` (instruksi diet · asuhan PAGT · asupan) — 2026-12-13 |
 | ICU Scoring | ❌ | belum ada domain (SOFA/APACHE) |
 | Discharge Planning | ❌ | belum ada domain |
 | Pasien Pulang | ❌ | `Disposisi` via transisi `complete` (pola IGD) — sambung ke RI |

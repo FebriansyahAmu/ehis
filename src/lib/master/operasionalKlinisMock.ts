@@ -10,7 +10,8 @@
  * Konsumen: IntakeOutputTab + GiziNutrisiTab + KeperawatanTab (PPI) + PatientHeader (isolasi flag).
  * Replace target:
  *   - ioShared.ts:42–112 (INTAKE_CATS + OUTPUT_CATS + INTAKE_CHIP + OUTPUT_CHIP)
- *   - giziNutrisiShared.ts:50–70 (TIPE_DIET_OPTIONS + TEKSTUR_CFG)
+ *   - (Tipe diet & tekstur: tab Gizi RI kini memakai katalog terkode SATUSEHAT lib/gizi/katalogGizi.ts;
+ *      master ini belum dipakai — lihat TECH_DEBT "Gizi & Nutrisi")
  *   - ppiIsolasiShared.ts:35–140 (ISOLASI_CFG + VAP/CAUTI/CLABSI_ITEMS + BUNDLE_CFG)
  */
 

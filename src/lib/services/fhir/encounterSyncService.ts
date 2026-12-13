@@ -5,7 +5,7 @@
 //
 // Urutan (wajib karena referensi):
 //   1) Encounter dipastikan ada (in-progress bila belum pernah terkirim) — entry pertama bundle.
-//   2) Resource klinis (FH4) · rantai obat (FH5) · diagnostik (FH6) · Composition resume (FH7).
+//   2) Resource klinis (FH4) · rantai obat (FH5) · diagnostik (FH6) · NutritionOrder diet RI (FG-161) · Composition resume (FH7).
 //   3) Encounter final (status target + diagnosis dari Condition).
 // Mode single: `finished` ditahan bila Condition gagal (SatuSehat butuh diagnosis valid, FG-27).
 //
@@ -30,6 +30,7 @@ import { makePreviewSink, makeSink, type FlushResult, type PreviewItem, type Pre
 import { syncClinical, type SyncRef } from "./clinicalSyncService";
 import { syncMedication } from "./medicationSyncService";
 import { syncDiagnostic } from "./diagnosticSyncService";
+import { syncNutrition } from "./nutritionSyncService";
 import type { auditActorOf } from "./audit";
 
 export type JobResult =
@@ -190,7 +191,10 @@ async function runEncounter(
   });
   const med = await syncMedication(k.id, { env, orgId, unit: k.unit, sink, patient: patientRef, encounterIhsId: encounterIhs });
   const diag = await syncDiagnostic(k.id, { env, sink, refs: { orgId, patient: patientRef, encounter: { ihsId: encounterIhs } } });
-  for (const o of [cl, med, diag]) {
+  const gizi = await syncNutrition(k.id, {
+    env, sink, refs: { patient: patientRef, encounter: { ihsId: encounterIhs, display: encounterRef.nama } },
+  });
+  for (const o of [cl, med, diag, gizi]) {
     refs.push(...o.refs);
     failures.push(...o.failures);
     notes.push(...o.notes);
