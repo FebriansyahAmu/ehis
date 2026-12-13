@@ -1,8 +1,7 @@
-// REST: rekam medis — Discharge Planning step 1: Asesmen Pemulangan (SNARS ARK 5).
-//   GET  /api/v1/kunjungan/:id/discharge/asesmen → revisi terkini (null = belum diisi)
+// REST: rekam medis — Discharge Planning: Skrining & Asesmen Pemulangan (STARKES PP 1 m · AKP 5 · KE 3).
+//   GET  /api/v1/kunjungan/:id/discharge/asesmen → { asesmen (null = belum), masukAt, pertamaAt }
 //   POST /api/v1/kunjungan/:id/discharge/asesmen → simpan (append latest-wins, 201)
 // RBAC: clinical.rekammedis (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
-// Step Edukasi & Checklist = route sibling menyusul (/discharge/edukasi, /discharge/checklist).
 
 import { route, reply } from "@/lib/http/route";
 import { IdParam, DischargeAsesmenInput } from "@/lib/schemas/discharge/dischargeAsesmen";

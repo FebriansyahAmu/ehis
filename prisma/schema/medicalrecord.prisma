@@ -2539,6 +2539,15 @@ model DischargeAsesmen {
   kepatuhanObatSebelumnya String @default("") @map("kepatuhan_obat_sebelumnya")
   riwayatReadmisi         String @default("") @map("riwayat_readmisi")
 
+  // ── STARKES 2024 (AKP 5 · PP 1 m · KE 3) — 2026-12-13 ──
+  skrining        Json     @default("{}")                         // kriteria P3 {usia,mobilitas,…}: boolean|null
+  tujuanPulang    String   @default("") @map("tujuan_pulang")     // rumah/rumah_homecare/rujuk_rs/fasilitas_lanjutan/panti
+  transportasi    String   @default("")
+  preferensi      String   @default("")                           // tujuan & preferensi pasien/keluarga
+  layananLanjutan String[] @map("layanan_lanjutan")
+  kesiapanBelajar Json     @default("{}") @map("kesiapan_belajar") // KE 3 {pendidikan,bahasa,penerjemah,hambatan[],kesediaan,nilai}
+  lace            Json     @default("{}")                         // input LACE {darurat,komorbid[],kunjunganIgd}
+
   catatan String @default("")
 
   // ── Pencatat/author (dari actor) ──

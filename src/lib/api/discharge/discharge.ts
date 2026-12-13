@@ -5,7 +5,7 @@
 
 import { api } from "@/lib/api/client";
 import type {
-  DischargeAsesmenInput, DischargeAsesmenDTO,
+  DischargeAsesmenInput, DischargeAsesmenDTO, DischargeAsesmenResp,
 } from "@/lib/schemas/discharge/dischargeAsesmen";
 import type {
   DischargeEdukasiInput, DischargeEdukasiDTO,
@@ -14,17 +14,17 @@ import type {
   DischargeChecklistInput, DischargeChecklistDTO,
 } from "@/lib/schemas/discharge/dischargeChecklist";
 
-export type { DischargeAsesmenInput, DischargeAsesmenDTO };
+export type { DischargeAsesmenInput, DischargeAsesmenDTO, DischargeAsesmenResp };
 export type { DischargeEdukasiInput, DischargeEdukasiDTO };
 export type { DischargeChecklistInput, DischargeChecklistDTO };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/discharge`;
 
-/** GET — asesmen pemulangan terkini (null = belum pernah diisi). */
+/** GET — asesmen terkini (asesmen null = belum pernah diisi) + waktu masuk & revisi pertama. */
 export async function getDischargeAsesmen(
   kunjunganId: string, signal?: AbortSignal,
-): Promise<DischargeAsesmenDTO | null> {
-  const { data } = await api.get<DischargeAsesmenDTO | null>(`${base(kunjunganId)}/asesmen`, { signal });
+): Promise<DischargeAsesmenResp> {
+  const { data } = await api.get<DischargeAsesmenResp>(`${base(kunjunganId)}/asesmen`, { signal });
   return data;
 }
 

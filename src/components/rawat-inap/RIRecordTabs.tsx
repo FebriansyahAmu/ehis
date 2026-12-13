@@ -318,7 +318,7 @@ export default function RIRecordTabs({
             {active === "konsultasi"    && <KonsultasiTab     noRM={patient.noRM} dokterPeminta={patient.dpjp} kunjunganId={patient.id} />}
             {active === "mutasi"        && <MutasiTab         kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "rujukan-keluar" && <RujukanKeluarTab patient={{ ...patient, dokter: patient.dpjp }} unit="RI" />}
-            {active === "discharge"     && <DischargePlanTab  patient={patient} />}
+            {active === "discharge"     && <DischargePlanTab  patient={patient} onBukaTab={setActive} />}
             {active === "pasien-pulang" && withIdentitas(<PasienPulangTab patient={patient} onComplete={onComplete} />)}
             {active === "konseling"     && <KonselingTab patient={patient} />}
           </motion.div>

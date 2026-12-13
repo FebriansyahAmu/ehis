@@ -2,6 +2,7 @@
 // per kunjungan). Tanpa aturan bisnis. Terima `tx?`. Selaras intakeOutputDal (target latest-wins).
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 export interface CreateDischargeAsesmenData {
   kunjunganId: string;
@@ -17,6 +18,13 @@ export interface CreateDischargeAsesmenData {
   dukunganKeluarga: string;
   kepatuhanObatSebelumnya: string;
   riwayatReadmisi: string;
+  skrining: Prisma.InputJsonValue;
+  tujuanPulang: string;
+  transportasi: string;
+  preferensi: string;
+  layananLanjutan: string[];
+  kesiapanBelajar: Prisma.InputJsonValue;
+  lace: Prisma.InputJsonValue;
   catatan: string;
   pencatat: string;
   authorUserId?: string | null;
@@ -31,6 +39,16 @@ export function latest(kunjunganId: string, tx?: Tx) {
     where: { kunjunganId },
     orderBy: { createdAt: "desc" },
   });
+}
+
+/** Instan revisi PERTAMA (null = belum pernah) — dasar kepatuhan skrining 24 jam. */
+export async function pertamaAt(kunjunganId: string, tx?: Tx): Promise<Date | null> {
+  const row = await db(tx).dischargeAsesmen.findFirst({
+    where: { kunjunganId },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  });
+  return row?.createdAt ?? null;
 }
 
 export function create(data: CreateDischargeAsesmenData, tx?: Tx) {

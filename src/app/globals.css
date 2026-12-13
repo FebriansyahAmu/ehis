@@ -293,3 +293,29 @@ body {
     break-before: page;
   }
 }
+
+/* ── Meter progres native (<progress class="ui-meter">) ──────────────────────────
+ * Gaya kustom penuh: appearance none + reset border; pseudo-elemen WebKit & Firefox ditulis
+ * TERPISAH (digabung = aturan tak sah). Warna isi lewat --meter-fill (mis. style/kelas utilitas). */
+.ui-meter {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  display: block;
+  inline-size: 100%;
+  block-size: 0.375rem;
+  border-radius: 9999px;
+  background: var(--meter-track, #e2e8f0);
+}
+.ui-meter::-webkit-progress-bar {
+  background: transparent;
+}
+.ui-meter::-webkit-progress-value {
+  background: var(--meter-fill, #0d9488);
+  border-radius: 9999px;
+  transition: inline-size 0.3s;
+}
+.ui-meter::-moz-progress-bar {
+  background: var(--meter-fill, #0d9488);
+  border-radius: 9999px;
+}

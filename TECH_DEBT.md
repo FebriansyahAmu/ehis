@@ -131,6 +131,14 @@
 - [ ] **Belum terhubung:** alergi makanan dari tab Alergi → `pantangan`/`allergyIntolerance`; distribusi makanan (instalasi gizi/dapur) membaca instruksi berlaku; billing diet; cetak etiket diet.
 - [ ] **GiziNutrisiTab — Diet Order dari DaftarOrderTab** — saat ini diet order diisi standalone di GiziTab. Idealnya DPJP order diet dari `DaftarOrderTab` (tipe baru `"Diet"`), GiziTab hanya membaca order aktif (read-only) + dietitian addendum + monitoring tetap di sini. Perlu: tambah tipe `"Diet"` di `daftarOrderShared.ts`, filter di `GiziNutrisiTab`, hapus form `DietOrderForm`. Kerjakan saat DaftarOrder pakai real data.
 
+### Discharge Planning *(2026-12-13, `feat/ri-discharge-planning-redesign`)*
+- [ ] **LACE "E" (kunjungan IGD 6 bulan) masih diisi manual** — bisa dihitung server dari riwayat kunjungan IGD pasien (`kunjungan` unit IGD, `waktuKunjungan` ≥ masuk − 6 bulan). "A" (darurat) baru disarankan dari asal masuk IGD.
+- [ ] **Komorbid Charlson dipilih manual** — idealnya disarankan dari diagnosa ICD-10 kunjungan (peta ICD-10 → Charlson, Quan 2005).
+- [ ] **Master `dischargeKlasifikasiMock` tak lagi sejalan** — kriteria skrining & topik edukasi kini di [katalogDischarge](src/lib/discharge/katalogDischarge.ts). Putuskan: pensiunkan master itu atau jadikan sumber katalog.
+- [ ] **Tab Pasien Pulang belum diredesign** — sisi eksekusi (disposisi, resume AKP 5.1, obat pulang, jadwal kontrol, surat) masih tampilan lama; butir kesiapan DP membaca datanya, tombol "Buka" mengarah ke sana.
+- [ ] **Tanda terima tertulis rencana pulang (AKP 5 EP c)** — belum ada cetakan ringkasan rencana & instruksi pulang untuk ditandatangani pasien/keluarga; sementara dicatat lewat butir manual "Instruksi tertulis diberikan".
+- [ ] **Peran MPP** — STARKES menempatkan MPP sebagai fasilitator DP; belum ada role/izin khusus MPP (kini Dokter/Perawat).
+
 ---
 
 ## 🩻 Rekam Medis Klinis (shared IGD/RI/RJ)
