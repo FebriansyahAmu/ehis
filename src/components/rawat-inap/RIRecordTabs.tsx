@@ -8,7 +8,7 @@ import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
   Pill, FlaskConical, Radiation, ClipboardList, LogOut,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
-  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, type LucideIcon,
+  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
@@ -41,6 +41,7 @@ import MARTab              from "@/components/shared/medical-records/MARTab";
 import KonselingTab        from "@/components/shared/medical-records/KonselingTab";
 import MutasiTab           from "@/components/shared/medical-records/mutasi/MutasiTab";
 import VentilatorTab       from "@/components/shared/medical-records/ventilator/VentilatorTab";
+import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -74,6 +75,7 @@ const LAYANAN: TabDef[] = [
   { id: "order-rad",    label: "Order Radiologi",      icon: Radiation,      done: true  },
   { id: "konsultasi",   label: "Konsultasi",           icon: MessageSquare,  done: true  },
   { id: "mutasi",       label: "Mutasi",               icon: BedDouble,      done: true  },
+  { id: "rujukan-keluar", label: "Rujukan Keluar",     icon: Send,           done: true  },
   { id: "discharge",    label: "Discharge Planning",   icon: LogOut,         done: true  },
   { id: "pasien-pulang",label: "Pasien Pulang",        icon: DoorOpen,       done: true  },
   { id: "konseling",    label: "Konseling Obat",       icon: BookOpen,       done: true  },
@@ -125,9 +127,9 @@ export default function RIRecordTabs({
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
   const [active, setActive] = useState<TabId>("asesmen-awal");
   const { session } = useSession();
-  // Tab Pasien Pulang DIKECUALIKAN dari kunci: cetak resume/surat + dokumen administrasi
-  // kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
-  const lockHere = locked && active !== "pasien-pulang";
+  // Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
+  // administrasi kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
+  const lockHere = locked && active !== "pasien-pulang" && active !== "rujukan-keluar";
 
   const visibleRM   = REKAM_MEDIS.filter((t) => !t.showFor || t.showFor.includes(patient.kelas));
   const visibleTabs = [...visibleRM, ...LAYANAN];
@@ -315,6 +317,7 @@ export default function RIRecordTabs({
             {active === "order-rad"     && withIdentitas(<OrderRadTab    patient={patient} />)}
             {active === "konsultasi"    && <KonsultasiTab     noRM={patient.noRM} dokterPeminta={patient.dpjp} kunjunganId={patient.id} />}
             {active === "mutasi"        && <MutasiTab         kunjunganId={patient.id} unitLabel="Rawat Inap" />}
+            {active === "rujukan-keluar" && <RujukanKeluarTab patient={{ ...patient, dokter: patient.dpjp }} unit="RI" />}
             {active === "discharge"     && <DischargePlanTab  patient={patient} />}
             {active === "pasien-pulang" && withIdentitas(<PasienPulangTab patient={patient} onComplete={onComplete} />)}
             {active === "konseling"     && <KonselingTab patient={patient} />}

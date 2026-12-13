@@ -6,7 +6,7 @@ import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/sha
 import {
   Stethoscope, HeartPulse, FileText, Tag, ScanLine,
   MessageSquare, ShieldCheck, ListChecks, Pill,
-  FlaskConical, Radiation, ScrollText, Navigation, Lock, Package, Repeat, Zap,
+  FlaskConical, Radiation, ScrollText, Navigation, Lock, Package, Repeat, Zap, Send,
   type LucideIcon,
 } from "lucide-react";
 import type { RJPatientDetail } from "@/lib/data";
@@ -29,6 +29,7 @@ import OrderLabTab       from "@/components/shared/medical-records/OrderLabTab";
 import OrderRadTab       from "@/components/shared/medical-records/OrderRadTab";
 import SuratDokumenTab  from "@/components/shared/medical-records/SuratDokumenTab";
 import DisposisiRJTab  from "./tabs/DisposisiRJTab";
+import RujukanKeluarTab from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -53,10 +54,18 @@ const LAYANAN: TabDef[] = [
   { id: "order-lab",    label: "Order Lab",        icon: FlaskConical,done: true  },
   { id: "order-rad",    label: "Order Radiologi",  icon: Radiation,   done: true  },
   { id: "surat",        label: "Surat & Dokumen",  icon: ScrollText,  done: true  },
+  { id: "rujukan-keluar", label: "Rujukan Keluar", icon: Send,        done: true  },
   { id: "disposisi",    label: "Disposisi",        icon: Navigation,  done: true  },
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
+
+/** Tab yang tetap aktif saat terkunci → [label, keperluan] untuk banner. */
+const LOCK_EXEMPT_INFO: Record<string, [string, string]> = {
+  surat:            ["Surat & Dokumen", "penerbitan & cetak surat pasca-selesai"],
+  "rujukan-keluar": ["Rujukan Keluar", "penerbitan, cetak & pembatalan surat rujukan"],
+  disposisi:        ["Disposisi", "admisi / SPRI & dokumen keluar"],
+};
 type TabId = typeof ALL_TABS[number]["id"];
 
 // ── NavItem ───────────────────────────────────────────────
@@ -104,9 +113,9 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
   const queue = useRJQueue();
   // Terkunci = kunjungan Selesai (real DB lockedAt) atau lock demo (store lokal pasien contoh).
   const locked = !!patient.lockedAt || (queue[patient.id]?.locked ?? false);
-  // Tab Disposisi & Surat/Dokumen DIKECUALIKAN dari kunci: rujukan/admisi/SPRI + penerbitan/cetak
+  // Tab Disposisi, Rujukan Keluar & Surat/Dokumen DIKECUALIKAN dari kunci: rujukan/admisi/SPRI + penerbitan/cetak
   // surat dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGD/RI (kecuali Pasien Pulang).
-  const lockExempt = active === "disposisi" || active === "surat";
+  const lockExempt = active === "disposisi" || active === "surat" || active === "rujukan-keluar";
   const lockHere = locked && !lockExempt;
 
   // ── Identitas verifikasi (untuk tab aksi: Resep, Order Lab, Order Rad) ──
@@ -174,15 +183,15 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
             <p className="text-xs font-semibold text-slate-700">
               Kunjungan telah diselesaikan — rekam medis terkunci (hanya-baca).
             </p>
-            <span className="ml-auto hidden text-[11px] text-slate-400 sm:block">Disposisi &amp; Surat/Dokumen tetap aktif.</span>
+            <span className="ml-auto hidden text-[11px] text-slate-400 sm:block">Disposisi, Rujukan Keluar &amp; Surat/Dokumen tetap aktif.</span>
           </div>
         )}
         {locked && lockExempt && (
           <div className="mx-4 mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 shadow-xs md:mx-6">
             <Lock size={15} className="shrink-0 text-emerald-600" />
             <p className="text-xs font-semibold text-emerald-800">
-              Rekam medis terkunci — tab {active === "surat" ? "Surat & Dokumen" : "Disposisi"} tetap aktif
-              untuk {active === "surat" ? "penerbitan & cetak surat pasca-selesai" : "rujukan / admisi / SPRI & dokumen keluar"}.
+              Rekam medis terkunci — tab {LOCK_EXEMPT_INFO[active]?.[0]} tetap aktif
+              untuk {LOCK_EXEMPT_INFO[active]?.[1]}.
             </p>
           </div>
         )}
@@ -260,7 +269,8 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
               penjamin:         patient.penjamin,
               poli:             patient.poli.replace(/_/g, " "),
             }} />}
-            {active === "disposisi" && <DisposisiRJTab patient={patient} />}
+            {active === "rujukan-keluar" && <RujukanKeluarTab patient={patient} unit="RJ" />}
+            {active === "disposisi" && <DisposisiRJTab patient={patient} onBukaRujukan={() => setActive("rujukan-keluar")} />}
           </motion.div>
         </AnimatePresence>
         </div>

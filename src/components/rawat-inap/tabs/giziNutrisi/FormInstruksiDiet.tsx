@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DateTimePicker } from "@/components/shared/inputs";
-import { toLocalInputValue } from "@/lib/time/localTime";
+import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
 import {
   BENTUK_MAKANAN, JALUR_ENTERAL, JALUR_ENTERAL_LABEL, JENIS_DIET, KELOMPOK_DIET, RUTE_LABEL, RUTE_OPSI, ZAT_GIZI, saranKebutuhan,
   type BentukKey, type JalurEnteral, type Rute, type ZatKey,
@@ -81,7 +81,7 @@ function keInput(f: FormDiet): InstruksiDietInput {
     kecepatanMlJam: angka(f.kecepatan), densitas: angka(f.densitas),
   };
   return {
-    waktuMulai: f.waktuMulai || undefined,
+    waktuMulai: localInputToIso(f.waktuMulai),
     puasa: f.puasa, alasanPuasa: f.alasanPuasa || undefined,
     jenisDiet: f.jenisDiet, jenisDietLain: f.jenisDietLain || undefined,
     rute: f.rute, bentuk: f.bentuk ?? undefined,

@@ -12,6 +12,20 @@ export function toLocalInputValue(iso: string | null | undefined): string {
   return `${localYmd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+/**
+ * Kebalikan `toLocalInputValue`: nilai DateTimePicker "YYYY-MM-DDTHH:mm" (jam lokal browser) → ISO instan.
+ * Kirim ini ke server bila nilai awal form diisi dari jam lokal browser — kalau dikirim naif, server
+ * membacanya sebagai jam RS dan meleset sebesar selisih zona (perangkat WITA/WIT → "di masa depan").
+ * Kosong/tak valid → undefined.
+ */
+export function localInputToIso(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
 /** ISO / Date → "YYYY-MM-DD" lokal; teks tanggal-saja dikembalikan apa adanya; tak valid → "". */
 export function localYmd(input: string | Date): string {
   if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
