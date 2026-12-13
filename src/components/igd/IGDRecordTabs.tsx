@@ -30,7 +30,7 @@ import RekonsiliasTab   from "./tabs/RekonsiliasTab";
 import KeperawatanTab   from "./tabs/KeperawatanTab";
 import PemeriksaanTab   from "./tabs/PemeriksaanTab";
 import PenilaianTab      from "@/components/shared/penilaian/PenilaianTab";
-import RujukanKeluarTab      from "./tabs/RujukanKeluarTab";
+import RujukanKeluarTab      from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 import PenandaanGambarTab   from "./tabs/PenandaanGambarTab";
 import DaftarOrderTab        from "./tabs/DaftarOrderTab";
 import InformedConsentTab   from "./tabs/InformedConsentTab";
@@ -116,6 +116,7 @@ export default function IGDRecordTabs({
 }) {
   const [active, setActive] = useState<TabId>("triase");
   const { session } = useSession();
+  const lockHere = locked && active !== "pulang" && active !== "rujukan";
 
   // ── Identitas verifikasi ──────────────────────────────────
   const [identitasVerified, setIdentitasVerified] = useState(false);
@@ -232,7 +233,7 @@ export default function IGDRecordTabs({
           kustom). Tanpa ini mereka lolos dari area gulir, memperpanjang tinggi dokumen, dan seluruh shell
           ikut tergulir sampai latar body terlihat (pola sama dgn ModuleLayout). */}
       <main className="relative flex-1 overflow-y-auto bg-slate-50 p-4 md:p-5">
-        {locked && active !== "pulang" && (
+        {lockHere && (
           <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-2.5 shadow-xs">
             <Lock size={15} className="shrink-0 text-slate-500" />
             <p className="text-xs font-semibold text-slate-700">
@@ -250,11 +251,11 @@ export default function IGDRecordTabs({
             </p>
           </div>
         )}
-        {/* Tab Pasien Pulang DIKECUALIKAN dari kunci: cetak resume/surat + dokumen
+        {/* Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
             administrasi kepulangan justru dikerjakan pasca-Selesai (BE: allowWhenLocked). */}
         <div
-          className={cn(locked && active !== "pulang" && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
-          aria-hidden={(locked && active !== "pulang") || undefined}
+          className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
+          aria-hidden={lockHere || undefined}
         >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -292,7 +293,7 @@ export default function IGDRecordTabs({
             {active === "pemeriksaan"  && <PemeriksaanTab    patient={patient} />}
             {active === "penilaian"    && <PenilaianTab    kunjunganId={patient.id} modul="IGD" />}
             {active === "mutasi"       && <MutasiTab          kunjunganId={patient.id} unitLabel="IGD" />}
-            {active === "rujukan"      && <RujukanKeluarTab    patient={patient} />}
+            {active === "rujukan"      && <RujukanKeluarTab    patient={{ ...patient, dokter: patient.doctor }} unit="IGD" />}
             {active === "penandaan"   && <PenandaanGambarTab patient={patient} />}
             {active === "handover"    && <HandoverTab        patient={patient} />}
             {active === "ventilator"  && <VentilatorTab      kunjunganId={patient.id} unitLabel="IGD" />}

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Navigation, User, Stethoscope, Calendar, Loader2, Info,
-  Check, CheckCircle2, Printer, Hospital, BedDouble, Send,
+  Check, CheckCircle2, Hospital, BedDouble, Send, ArrowRight,
   type LucideIcon,
 } from "lucide-react";
 import type { RJPatientDetail } from "@/lib/data";
@@ -16,10 +16,6 @@ import type { SpriInput } from "@/lib/schemas/disposisi/disposisi";
 import type { PulangPatient } from "@/components/igd/tabs/pasienPulang/pasienPulangShared";
 import SpriIssuePanel from "@/components/shared/spri/SpriIssuePanel";
 import SpriRiwayatPanel from "@/components/shared/spri/SpriRiwayatPanel";
-import RujukEksternalForm from "./disposisi/RujukEksternalForm";
-import RujukanCetakModal from "./disposisi/RujukanCetakModal";
-import RujukanKeluarWidget from "./disposisi/RujukanKeluarWidget";
-import type { RujukanCetakData } from "./disposisi/RujukanCetakTemplate";
 import { SectionHeader, type DisposisiResult } from "./disposisi/shared";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,11 +40,11 @@ const DISPOSISI: DisposisiDef[] = [
   {
     id: "rujuk-eksternal",
     label: "Rujuk Eksternal",
-    sub: "FKRTL / RS lain",
+    sub: "FKRTL / RS lain — di tab Rujukan Keluar",
     icon: Send,
-    sel: "border-indigo-400 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200",
-    idle: "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/40",
-    dot: "bg-indigo-500",
+    sel: "border-sky-400 bg-sky-50 text-sky-800 ring-1 ring-sky-200",
+    idle: "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50/40",
+    dot: "bg-sky-500",
   },
   {
     id: "admisi-ri",
@@ -155,66 +151,37 @@ function AdmisiRIForm({ patient, isPersisted, onSubmit }: {
 // ── Success screen ─────────────────────────────────────────
 
 function SuccessScreen({
-  tipe, patient, result, onBack,
+  patient, result, onBack,
 }: {
-  tipe: DisposisiTipe;
   patient: RJPatientDetail;
   result: DisposisiResult | null;
   onBack: () => void;
 }) {
-  const MAP = {
-    "rujuk-eksternal": { label: "Surat Rujukan Berhasil Dibuat",                cls: "bg-indigo-100 text-indigo-600" },
-    "admisi-ri":       { label: "SPRI (Surat Perintah Rawat Inap) Diterbitkan", cls: "bg-emerald-100 text-emerald-600" },
-  } as const;
-  const def = MAP[tipe];
-  const [cetakOpen, setCetakOpen] = useState(false);
-  const hasSurat = !!result?.rujukan;
   const spri = result?.spri ?? null;
   return (
     <div className="flex flex-col items-center justify-center gap-6 py-24 text-center">
-      <RujukanCetakModal open={cetakOpen} onClose={() => setCetakOpen(false)} data={result?.rujukan ?? null} />
-      <span className={cn("flex h-16 w-16 items-center justify-center rounded-2xl", def.cls)}>
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
         <CheckCircle2 size={30} />
       </span>
       <div>
-        <p className="text-sm font-semibold text-slate-800">{def.label}</p>
+        <p className="text-sm font-semibold text-slate-800">SPRI (Surat Perintah Rawat Inap) Diterbitkan</p>
         <p className="mt-1 text-xs text-slate-500">
           {patient.name} ({patient.noRM})
         </p>
-        {result?.noRujukan && (
-          <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-            No. Rujukan BPJS: {result.noRujukan}
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+          {spri?.noReferensi
+            ? `No. Referensi BPJS: ${spri.noReferensi}`
+            : result?.spriDemo
+            ? "Mode demo — SPRI tidak disimpan"
+            : "Menunggu No. Referensi BPJS"}
+        </p>
+        {!result?.spriDemo && (
+          <p className="mx-auto mt-3 max-w-sm text-[11px] leading-relaxed text-slate-400">
+            Pasien kini muncul di <span className="font-semibold text-slate-500">Worklist Admisi Rawat Inap</span> (Registrasi) untuk didaftarkan ke bangsal.
           </p>
-        )}
-        {tipe === "admisi-ri" && (
-          <>
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-              {spri?.noReferensi
-                ? `No. Referensi BPJS: ${spri.noReferensi}`
-                : result?.spriDemo
-                ? "Mode demo — SPRI tidak disimpan"
-                : "Menunggu No. Referensi BPJS"}
-            </p>
-            {!result?.spriDemo && (
-              <p className="mx-auto mt-3 max-w-sm text-[11px] leading-relaxed text-slate-400">
-                Pasien kini muncul di <span className="font-semibold text-slate-500">Worklist Admisi Rawat Inap</span> (Registrasi) untuk didaftarkan ke bangsal.
-              </p>
-            )}
-          </>
         )}
       </div>
       <div className="flex gap-2">
-        {hasSurat ? (
-          <button onClick={() => setCetakOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700">
-            <Printer size={13} /> Cetak Surat Rujukan
-          </button>
-        ) : tipe === "rujuk-eksternal" ? (
-          <button onClick={() => window.print()}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50">
-            <Printer size={13} /> Cetak Dokumen
-          </button>
-        ) : null}
         <button onClick={onBack}
           className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-700">
           Kembali ke Form
@@ -226,11 +193,13 @@ function SuccessScreen({
 
 // ── Main ───────────────────────────────────────────────────
 
-export default function DisposisiRJTab({ patient }: { patient: RJPatientDetail }) {
+export default function DisposisiRJTab({ patient, onBukaRujukan }: {
+  patient: RJPatientDetail;
+  /** Pindah ke tab Rujukan Keluar — satu-satunya tempat menerbitkan surat rujukan (komponen bersama IGD/RI/RJ). */
+  onBukaRujukan?: () => void;
+}) {
   const [tipe, setTipe]     = useState<DisposisiTipe | null>(null);
   const [result, setResult] = useState<DisposisiResult | null>(null);
-  const [rujukanVer, setRujukanVer] = useState(0); // bump → widget refetch surat rujukan (persisted)
-  const [demoRujukan, setDemoRujukan] = useState<RujukanCetakData[]>([]); // pasien demo (non-UUID)
   const isPersisted = UUID_RE.test(patient.id);
 
   function handleTipeChange(newTipe: DisposisiTipe) {
@@ -328,17 +297,6 @@ export default function DisposisiRJTab({ patient }: { patient: RJPatientDetail }
         </div>
       </div>
 
-      {/* ── Widget "Surat Rujukan Sudah Terbit" (hijau) — di bawah Jenis Disposisi ── */}
-      {tipe === "rujuk-eksternal" && (
-        <RujukanKeluarWidget
-          kunjunganId={patient.id}
-          isPersisted={isPersisted}
-          localItems={demoRujukan}
-          onRemoveLocal={(nomor) => setDemoRujukan((prev) => prev.filter((x) => x.noRujukan !== nomor))}
-          refreshKey={rujukanVer}
-        />
-      )}
-
       {/* ── Form area ── */}
       <AnimatePresence mode="wait">
         {!tipe && (
@@ -352,21 +310,31 @@ export default function DisposisiRJTab({ patient }: { patient: RJPatientDetail }
           </motion.div>
         )}
 
-        {tipe && result && (
+        {tipe === "admisi-ri" && result && (
           <motion.div key="success" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <SuccessScreen tipe={tipe} patient={patient} result={result} onBack={() => setResult(null)} />
+            <SuccessScreen patient={patient} result={result} onBack={() => setResult(null)} />
           </motion.div>
         )}
 
-        {tipe && !result && tipe === "rujuk-eksternal" && (
-          <motion.div key="eksternal" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-            <RujukEksternalForm patient={patient} onSubmit={(r) => {
-              setResult(r);
-              if (r.rujukan) {
-                if (isPersisted) setRujukanVer((v) => v + 1);
-                else setDemoRujukan((prev) => [r.rujukan!, ...prev]);
-              }
-            }} />
+        {tipe === "rujuk-eksternal" && (
+          <motion.div key="eksternal" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}
+            className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+              <Send size={20} aria-hidden />
+            </span>
+            <div className="max-w-md">
+              <p className="text-sm font-semibold text-slate-800">Surat rujukan diterbitkan di tab Rujukan Keluar</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Satu form yang sama dengan IGD dan Rawat Inap: pasien BPJS dikirim ke V-Claim (Rujukan/2.0/insert),
+                penjamin lain mendapat surat rujukan RS. Daftar surat terbit, cetak, dan pembatalan juga ada di sana.
+              </p>
+            </div>
+            {onBukaRujukan && (
+              <button type="button" onClick={onBukaRujukan}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-sky-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600">
+                Buka Rujukan Keluar <ArrowRight size={13} aria-hidden />
+              </button>
+            )}
           </motion.div>
         )}
 
