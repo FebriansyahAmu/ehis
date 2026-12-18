@@ -69,7 +69,7 @@ jobs:
 
       - name: Unggah baseline lint
         if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eslint-suppressions
           path: eslint-suppressions.json
