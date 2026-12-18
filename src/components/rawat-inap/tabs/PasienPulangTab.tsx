@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CalendarCheck, ClipboardList, FileCheck2, FileText, LogOut,
-  Pill, CheckCircle2, HeartOff, Stethoscope, Clock, type LucideIcon,
+  Pill, CheckCircle2, HeartOff, Stethoscope, Clock, CalendarClock, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -20,25 +20,28 @@ import ObatJadwalPane    from "../pasienPulang/ObatJadwalPane";
 import SuratPane         from "../pasienPulang/SuratPane";
 import ResumeMedikPane   from "../pasienPulang/ResumeMedikPane";
 import ResumeMedisPane   from "../pasienPulang/ResumeMedisPane";
+import SuratKontrolPane  from "../pasienPulang/suratKontrol/SuratKontrolPane";
 import PengembalianPane  from "@/components/farmasi/pengembalian/PengembalianPane";
 import DisposisiPane     from "@/components/igd/tabs/PasienPulangTab";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
 import type { PulangPatient } from "@/components/igd/tabs/pasienPulang/pasienPulangShared";
 
 // ── Tab definitions ───────────────────────────────────────
-// Sub "Pasien Pulang" (disposisi, reuse form IGD tanpa opsi Rawat Inap) diposisikan
-// SEBELUM Resume Pulang — urutan kerja: administrasi → disposisi → cetak resume.
+// Sub "Pasien Pulang" (disposisi, reuse form IGD tanpa opsi Rawat Inap) → "Surat Kontrol":
+// surat kontrol pasca ranap baru terbit SESUDAH pasien pulang (kunjungan selesai + tanggal pulang
+// SEP terkirim) → Resume Pulang. Urutan kerja: administrasi → disposisi → surat kontrol → resume.
 
-type TabId = "status" | "obat" | "surat" | "resume-medik" | "resume-pulang" | "pengembalian";
+type TabId = "status" | "obat" | "surat" | "resume-medik" | "resume-pulang" | "pengembalian" | "surat-kontrol";
 
 interface TabDef { id: TabId; label: string; icon: LucideIcon }
 
 const TABS: TabDef[] = [
-  { id: "obat",          label: "Obat & Jadwal",  icon: Pill          },
+  { id: "obat",          label: "Obat Pulang",    icon: Pill          },
   { id: "pengembalian",  label: "Kembalian Obat", icon: CalendarCheck },
   { id: "surat",         label: "Surat-surat",    icon: ClipboardList },
   { id: "resume-medik",  label: "Resume Medik",   icon: FileCheck2    },
   { id: "status",        label: "Pasien Pulang",  icon: LogOut        },
+  { id: "surat-kontrol", label: "Surat Kontrol",  icon: CalendarClock },
   { id: "resume-pulang", label: "Resume Pulang",  icon: FileText      },
 ];
 
@@ -270,6 +273,9 @@ export default function PasienPulangTab({
             >
               {activeTab === "status" && (
                 <DisposisiPane patient={pulangPatient} excludeStatus={["Rawat_Inap"]} onComplete={handleComplete} />
+              )}
+              {activeTab === "surat-kontrol" && (
+                <SuratKontrolPane patient={patient} onBukaPasienPulang={() => setActiveTab("status")} />
               )}
               {activeTab === "obat" && (
                 <ObatJadwalPane data={data} onChange={setData} patient={patient} />

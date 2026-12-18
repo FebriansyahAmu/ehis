@@ -139,6 +139,15 @@
 - [ ] **Tanda terima tertulis rencana pulang (AKP 5 EP c)** — belum ada cetakan ringkasan rencana & instruksi pulang untuk ditandatangani pasien/keluarga; sementara dicatat lewat butir manual "Instruksi tertulis diberikan".
 - [ ] **Peran MPP** — STARKES menempatkan MPP sebagai fasilitator DP; belum ada role/izin khusus MPP (kini Dokter/Perawat).
 
+### Surat kontrol pasca ranap *(2026-12-19, `feat/ri-surat-kontrol-pasca-pulang`)*
+- [ ] **Referensi poli & dokter V-Claim belum dipakai** — form memilih poli dari peta spesialistik dokter ([smfPoliMap](src/components/igd/tabs/pasienPulang/smfPoliMap.ts), kode aproksimasi) dan dokter dari Mapping DPJP BPJS. Seharusnya `RencanaKontrol/ListSpesialistik/JnsKontrol/2/nomor/{noSEP}/TglRencanaKontrol/{tgl}` (kapasitas & terisi per poli) lalu `RencanaKontrol/JadwalPraktekDokter/JnsKontrol/2/KdPoli/{kd}/TglRencanaKontrol/{tgl}` (jadwal praktik + kapasitas) lewat BFF.
+- [ ] **formPRB (Rencana Kontrol V2) tidak dikirim** — peserta PRB (9 penyakit kronik) wajib `formPRB`; belum ada isian/deteksi PRB.
+- [ ] **Tanggal pulang SEP tidak ditarik saat kunjungan dibuka ulang** — Batal Selesai membiarkan `bpjs.sep.tgl_pulang`; gerbang surat kontrol tertutup sampai kunjungan diselesaikan lagi dan tanggal dikirim ulang (V-Claim tidak punya "batal pulang"). Pertimbangkan peringatan di dialog Batal Selesai bila SEP sudah dipulangkan.
+- [ ] **Dua cetakan surat kontrol** — sub-menu Surat Kontrol memakai [SuratRencanaKontrolSheet](src/components/cetakan/suratKontrol/SuratRencanaKontrolSheet.tsx) (format V-Claim); kartu di "Surat-surat" RI & Surat & Dokumen RJ masih [SuratKontrolCetakTemplate](src/components/shared/medical-records/jadwalKontrol/SuratKontrolCetakTemplate.tsx) (KOP RS). Satukan.
+- [ ] **Kiriman otomatis tanggal pulang tak bisa lengkap untuk pasien meninggal / KLL tanpa No. LP** — dikirim saat `complete` (sesudah tx), tetapi No. surat keterangan meninggal tidak tercatat di EHIS → kiriman otomatis selalu gagal & petugas melengkapi di sub-menu Surat Kontrol ("Kirim ulang"). Tambahkan isian No. surat kematian di disposisi Meninggal (atau domain Surat Kematian) agar ikut terkirim otomatis.
+- [ ] **Kiriman otomatis tanpa outbox/retry** — galat V-Claim saat `complete` hanya dicatat di `bpjs.sep.tgl_pulang_galat`; tidak diulang otomatis (pola antrean E-Klaim/FHIR outbox bisa dipakai).
+- [ ] **Mock V-Claim selalu sukses** — `SEP/2.0/updtglplg` & `RencanaKontrol/insert` belum diuji sandbox (galat nyata mis. "SEP belum dipulangkan", tgl kontrol melewati batas, kuota poli penuh).
+
 ---
 
 ## 🩻 Rekam Medis Klinis (shared IGD/RI/RJ)

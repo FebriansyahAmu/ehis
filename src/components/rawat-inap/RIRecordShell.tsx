@@ -75,6 +75,12 @@ export default function RIRecordShell({
       const k = await transitionKunjungan(kunjunganId, "complete", life.version, { waktuSelesai, disposisi });
       setLife(lifeFrom(k));
       toast.success("Kunjungan diselesaikan", "Rekam medis terkunci — tab Pasien Pulang tetap aktif");
+      // Tanggal pulang dikirim otomatis ke SEP oleh server saat selesai (V-Claim updtglplg).
+      if (k.sepPulang?.status === "terkirim") {
+        toast.success("Tanggal pulang terkirim ke SEP", k.sep?.noSep ? `SEP ${k.sep.noSep}` : undefined);
+      } else if (k.sepPulang?.status === "gagal") {
+        toast.warning("Tanggal pulang belum terkirim ke SEP", `${k.sepPulang.pesan ?? ""} — kirim ulang di sub-menu Surat Kontrol`);
+      }
     } catch (e) {
       toast.error("Gagal menyelesaikan kunjungan", e instanceof ApiError ? e.message : undefined);
       throw e;

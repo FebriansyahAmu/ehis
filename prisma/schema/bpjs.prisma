@@ -173,6 +173,18 @@ model SEP {
   skdpNoSurat  String? @map("skdp_no_surat")
   skdpKodeDpjp String? @map("skdp_kode_dpjp")
 
+  // ── Pulang (V-Claim SEP/2.0/updtglplg, SEP rawat inap) ──
+  // Dikirim OTOMATIS saat kunjungan RI diselesaikan; tanggal = hari tanggal keluar efektif (kunjungan.selesaiAt).
+  // Surat kontrol pasca ranap baru boleh terbit bila tanggal ini sudah dikirim & masih sama.
+  tglPulang        DateTime? @map("tgl_pulang") @db.Date
+  statusPulang     String?   @map("status_pulang") // "1" persetujuan dokter · "3" APS · "4" meninggal · "5" lain-lain
+  noSuratMeninggal String?   @map("no_surat_meninggal")
+  tglMeninggal     DateTime? @map("tgl_meninggal") @db.Date
+  noLpManual       String?   @map("no_lp_manual")
+  tglPulangAt      DateTime? @map("tgl_pulang_at") @db.Timestamptz(3)
+  tglPulangOleh    String?   @map("tgl_pulang_oleh")
+  tglPulangGalat   String?   @map("tgl_pulang_galat") // galat kiriman otomatis terakhir; null = terkirim / belum dicoba
+
   noTelp      String? @map("no_telp")
   catatan     String?
   userPembuat String? @map("user_pembuat")

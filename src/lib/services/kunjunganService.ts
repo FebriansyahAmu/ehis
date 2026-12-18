@@ -35,6 +35,7 @@ import { assertUnitInScope } from "@/lib/services/clinicalScope";
 import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName, CancelKunjunganInput, CancelEligibilityDTO } from "@/lib/schemas/kunjungan";
 import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivityDal";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
+import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KunjunganEntity, KunjunganListEntity, UpdateStatusPatch } from "@/lib/dal/kunjunganDal";
 
@@ -830,6 +831,12 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       if (!fresh) throw Errors.internal("Gagal memuat kunjungan setelah transisi");
       return fresh;
     });
+    // RI selesai → tanggal pulang langsung dikirim ke SEP (V-Claim updtglplg) DI LUAR tx (R4).
+    // Tak menggagalkan penyelesaian: galat dicatat di SEP & dikembalikan ke FE (`sepPulang`).
+    if (action === "complete" && updated.unit === "RawatInap") {
+      const sepPulang = await tglPulangService.kirimOtomatis(id, actor);
+      return { ...toDTO(await dal.findById(id) ?? updated), sepPulang };
+    }
     return toDTO(updated);
   }
 

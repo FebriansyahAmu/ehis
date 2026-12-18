@@ -119,7 +119,7 @@ export function Isian({
         <p id={`${id}-galat`} className="flex items-center gap-1 text-[11px] text-red-700">
           <CircleAlert className="size-3" aria-hidden="true" /><span className="sr-only">Galat: </span>{galat}
         </p>
-      ) : hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+      ) : hint ? <p id={`${id}-hint`} className="text-[11px] text-slate-500">{hint}</p> : null}
     </div>
   );
 }

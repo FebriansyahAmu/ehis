@@ -213,3 +213,30 @@ export function listSepTerbitByPatient(patientId: string, tx?: Tx) {
     take: 20,
   });
 }
+
+/** Tulis hasil Update Tanggal Pulang V-Claim ke SEP (penjaga versi; 0 = konflik). */
+export async function updateSepPulang(
+  sepId: string,
+  version: number,
+  data: {
+    tglPulang: Date;
+    statusPulang: string;
+    noSuratMeninggal: string | null;
+    tglMeninggal: Date | null;
+    noLpManual: string | null;
+    tglPulangAt: Date;
+    tglPulangOleh: string;
+  },
+  tx?: Tx,
+): Promise<number> {
+  const res = await db(tx).sEP.updateMany({
+    where: { id: sepId, version, deletedAt: null },
+    data: { ...data, tglPulangGalat: null, version: { increment: 1 } },
+  });
+  return res.count;
+}
+
+/** Catat galat kiriman otomatis tanggal pulang (tanpa menaikkan versi — bukan perubahan data SEP). */
+export async function setSepPulangGalat(sepId: string, galat: string | null, tx?: Tx): Promise<void> {
+  await db(tx).sEP.updateMany({ where: { id: sepId, deletedAt: null }, data: { tglPulangGalat: galat } });
+}

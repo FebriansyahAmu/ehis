@@ -362,6 +362,8 @@ export interface KunjunganDTO {
   // SEP DITOLAK BPJS tapi kunjungan tetap didaftarkan (forceSep). Null = SEP terbit / tak diminta /
   // ditangguhkan manual. Terisi → tampilkan peringatan "SEP gagal, terbitkan ulang nanti".
   sepError: { code: string; message: string; field?: string } | null;
+  // Transien — hanya di jawaban `complete` kunjungan RI: hasil kiriman OTOMATIS tanggal pulang ke SEP.
+  sepPulang?: { status: "terkirim" | "gagal" | "dilewati"; pesan: string | null; tglPulang?: string | null };
   // ── Finalize / lock (Selesaikan Kunjungan) ──
   lockedAt: string | null; // ISO — terisi = rekam medis terkunci (Completed)
   selesaiAt: string | null; // ISO — waktu selesai efektif

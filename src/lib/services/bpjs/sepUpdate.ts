@@ -6,7 +6,7 @@
 // Audit (R9) + PII hash (R14) via auditedCall. Payload dibangun pemanggil (updateSepService).
 
 import { Ok, type BPJSEnvelope, type BPJSError, type Result } from "@/lib/bpjs/bpjsShared";
-import type { UpdateSEPPayload } from "@/lib/bpjs/bpjsContracts";
+import type { UpdateSEPPayload, UpdateTglPulangPayload } from "@/lib/bpjs/bpjsContracts";
 import { isBpjsMockMode } from "@/lib/bpjs/server/config";
 import { callBpjs } from "@/lib/bpjs/server/httpClient";
 import { auditedCall, type AuditContext } from "./audit";
@@ -44,6 +44,48 @@ export async function updateSepVclaim(
       service: "vclaim",
       method: "PUT",
       path: ENDPOINT,
+      body: wire,
+      contentType: "application/x-www-form-urlencoded",
+    }),
+  );
+}
+
+// ── Update Tanggal Pulang (SEP/2.0/updtglplg, PUT) ─────────────────────────────
+// Dipanggil tglPulangService sesudah kunjungan rawat inap selesai. Wire `{request:{t_sep}}`.
+// Mock (tanpa cons-id) SELALU sukses — kontrak tetap ditegakkan pemanggil sebelum ke sini.
+
+const ENDPOINT_TGL_PULANG = "SEP/2.0/updtglplg";
+
+/** Bungkus wire Update Tanggal Pulang: `{ request: { t_sep: <payload> } }`. */
+export function toTglPulangWire(payload: UpdateTglPulangPayload): { request: { t_sep: UpdateTglPulangPayload } } {
+  return { request: { t_sep: payload } };
+}
+
+/** V-Claim SEP/2.0/updtglplg — kirim tanggal & status pulang SEP rawat inap. */
+export async function updateTglPulangVclaim(
+  payload: UpdateTglPulangPayload,
+  who: BpjsAuditActor & { noKartu?: string },
+): Promise<Result<BPJSEnvelope<string>, BPJSError>> {
+  const wire = toTglPulangWire(payload);
+  const ctx: AuditContext = {
+    service: "vclaim",
+    endpoint: ENDPOINT_TGL_PULANG,
+    method: "PUT",
+    actor: who.actor,
+    actorRole: who.actorRole,
+    noKartu: who.noKartu,
+    requestBody: wire,
+  };
+  if (isBpjsMockMode()) {
+    return auditedCall<string>(ctx, async () =>
+      Ok({ metaData: { code: "200", message: "Sukses (mock — tanpa cons-id)" }, response: payload.noSep }),
+    );
+  }
+  return auditedCall<string>(ctx, () =>
+    callBpjs<string>({
+      service: "vclaim",
+      method: "PUT",
+      path: ENDPOINT_TGL_PULANG,
       body: wire,
       contentType: "application/x-www-form-urlencoded",
     }),

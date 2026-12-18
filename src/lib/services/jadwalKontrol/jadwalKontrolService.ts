@@ -17,6 +17,8 @@ import {
   InsertRencanaKontrolRequestSchema, UpdateRencanaKontrolRequestSchema,
 } from "@/lib/schemas/bpjs/rencanaKontrol";
 import { Errors } from "@/lib/errors/appError";
+import { tglPulangService } from "@/lib/services/sep/tglPulangService";
+import { cekTanggalKontrol } from "@/lib/sep/pulangSep";
 import type { Actor } from "@/lib/auth/actor";
 import type { BPJSError } from "@/lib/bpjs/bpjsShared";
 import type { JadwalKontrolEntity } from "@/lib/dal/jadwalKontrol/jadwalKontrolDal";
@@ -100,14 +102,23 @@ export function makeJadwalKontrolService(deps: { dal?: Dal } = {}) {
   async function create(
     kunjunganId: string, input: JadwalKontrolInput, actor: Actor,
   ): Promise<JadwalKontrolDTO> {
-    await assertKunjungan(kunjunganId);
+    const k = await assertKunjungan(kunjunganId);
+    let noSep = input.noSep.trim();
+    // Rawat inap: surat kontrol pasca ranap baru terbit SESUDAH pasien pulang — kunjungan selesai
+    // dan (BPJS) tanggal pulang sudah dikirim ke SEP. SEP acuan = SEP rawat inap kunjungan ini.
+    if (k.unit === "RawatInap") {
+      const g = await tglPulangService.gerbangSuratKontrol(kunjunganId);
+      const galat = cekTanggalKontrol(input.tanggal, g.tglPulang, g.hariIni);
+      if (galat) throw Errors.validation(galat, { field: "tanggal" });
+      if (input.bpjs) noSep = g.noSep ?? "";
+    }
     const pencatat = await resolveActorNama(actor);
 
     // ── BPJS flow: validasi + resolve kode + panggil WS (SEBELUM tx — R4) ──
     let kodeDokter = "";
     let noReferensi: string | null = null;
     if (input.bpjs) {
-      if (!input.noSep.trim()) throw Errors.validation("No. SEP wajib untuk jadwal kontrol BPJS");
+      if (!noSep) throw Errors.validation("No. SEP wajib untuk jadwal kontrol BPJS");
       if (!input.poliKontrol.trim()) throw Errors.validation("Kode poli BPJS wajib untuk jadwal kontrol BPJS");
       kodeDokter = await resolveKodeDpjpBpjs(input.dokterId);
       if (!kodeDokter) {
@@ -118,7 +129,7 @@ export function makeJadwalKontrolService(deps: { dal?: Dal } = {}) {
       // Kontrak wire ditegakkan SEBELUM connector (mock selalu sukses, tapi payload harus
       // sudah valid → swap sandbox/prod zero-refactor).
       const payload = InsertRencanaKontrolRequestSchema.parse({
-        noSEP: input.noSep.trim(),
+        noSEP: noSep,
         kodeDokter,
         poliKontrol: input.poliKontrol.trim(),
         tglRencanaKontrol: input.tanggal,
@@ -147,7 +158,7 @@ export function makeJadwalKontrolService(deps: { dal?: Dal } = {}) {
         dokterId: input.dokterId ?? null,
         kodeDokter,
         catatan: input.catatan,
-        noSep: input.noSep,
+        noSep,
         noReferensi,
         pencatat,
         authorUserId: actor.userId,
@@ -165,8 +176,13 @@ export function makeJadwalKontrolService(deps: { dal?: Dal } = {}) {
   async function update(
     kunjunganId: string, itemId: string, input: JadwalKontrolEditInput, actor: Actor,
   ): Promise<JadwalKontrolDTO> {
-    await assertKunjungan(kunjunganId);
+    const k = await assertKunjungan(kunjunganId);
     const item = await assertMilik(kunjunganId, itemId);
+    if (k.unit === "RawatInap") {
+      const g = await tglPulangService.gerbangSuratKontrol(kunjunganId);
+      const galat = cekTanggalKontrol(input.tanggal, g.tglPulang, g.hariIni);
+      if (galat) throw Errors.validation(galat, { field: "tanggal" });
+    }
 
     // Resolve ulang kode DPJP BPJS dari dokter terpilih (anti-spoof). Dokter tak diubah → pertahankan.
     const kodeDokter = input.dokterId ? await resolveKodeDpjpBpjs(input.dokterId) : item.kodeDokter;
@@ -208,6 +224,7 @@ export function makeJadwalKontrolService(deps: { dal?: Dal } = {}) {
       dokterNama: input.dokterNama,
       dokterId: input.dokterId ?? null,
       kodeDokter,
+      catatan: input.catatan,
     });
     return toDTO(row);
   }

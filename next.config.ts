@@ -47,22 +47,37 @@ const securityHeaders = [
   // Kamera dipakai WebcamCapturePane (foto informed consent, tanpa audio); fitur lain tak dipakai.
   {
     key: "Permissions-Policy",
-    value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()",
+    value:
+      "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()",
   },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   ...(isProd && hstsMaxAge > 0
-    ? [{ key: "Strict-Transport-Security", value: `max-age=${hstsMaxAge}; includeSubDomains` }]
+    ? [
+        {
+          key: "Strict-Transport-Security",
+          value: `max-age=${hstsMaxAge}; includeSubDomains`,
+        },
+      ]
     : []),
 ];
 
+const allowedDevOrigins = (process.env.ALLOWED_DEV_ORIGINS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
       // Respons API bergantung pada asal request (lib/http/originGuard.ts) → cache perantara
       // tidak boleh menyajikan respons yang sama untuk asal berbeda.
-      { source: "/api/:path*", headers: [{ key: "Vary", value: "Origin, Sec-Fetch-Site" }] },
+      {
+        source: "/api/:path*",
+        headers: [{ key: "Vary", value: "Origin, Sec-Fetch-Site" }],
+      },
     ];
   },
 };

@@ -53,6 +53,7 @@ export interface UpdateJadwalKontrolData {
   dokterNama: string;
   dokterId?: string | null;
   kodeDokter: string;
+  catatan?: string;
 }
 
 /** Update field editable (identitas nomor/noReferensi/noSep TIDAK diubah). Row sudah dipastikan

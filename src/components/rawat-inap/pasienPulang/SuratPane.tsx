@@ -196,7 +196,7 @@ export default function SuratPane({ data, onChange, patient }: Props) {
 
   const kontrolHint = cetakList.length > 0
     ? `${cetakList.length} jadwal kontrol siap dicetak${cetakList.some(c => c.jadwal.noReferensi) ? " · No. Referensi BPJS tersedia" : ""}`
-    : "Belum ada jadwal kontrol — buat di sub-tab Obat & Jadwal";
+    : "Belum ada surat kontrol — terbitkan di sub-menu Surat Kontrol (sesudah pasien pulang)";
 
   function updateSurat(updated: SuratPulang) {
     onChange({ ...data, surat: data.surat.map(s => s.id === updated.id ? updated : s) });

@@ -1,13 +1,11 @@
 "use client";
 
-// Sub-pane "Obat & Jadwal" — tab Pasien Pulang RI.
+// Sub-pane "Obat Pulang" — tab Pasien Pulang RI.
 //  · Obat Pulang = ORDER NYATA ke Farmasi (POST /kunjungan/:id/resep, flag `isObatPulang`)
 //    → muncul di worklist Farmasi ber-badge "Obat Pulang"; katalog dari formularium
 //    (/master/obat-tersedia) + depo tujuan dari master (/master/lokasi-farmasi).
-//  · Jadwal Kontrol = DOMAIN PERSIST (medicalrecord.JadwalKontrol): nomor auto sistem
-//    (JK-<YYMM><NNN>) + pasien BPJS → server panggil V-Claim RencanaKontrol/insert →
-//    No. Referensi = noSuratKontrol response; kodeDokter TIDAK ada di form (resolve server
-//    dari bpjs.DpjpMapping via dokter terpilih, embed ke payload); preview payload tersedia.
+//  · Jadwal kontrol DIPINDAH ke sub-menu "Surat Kontrol" (suratKontrol/SuratKontrolPane): terbit
+//    sesudah pasien pulang + tanggal pulang SEP terkirim (gerbang ditegakkan server).
 //  · Semua kontrol pakai komponen global (Select/DatePicker) — tanpa <select>/<input date> native.
 //  · Rujukan FKTP & Jadwal Pemeriksaan Lanjutan DIHAPUS dari pane ini.
 //    Pasien demo (non-UUID) = daftar lokal.
@@ -15,18 +13,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle, CalendarCheck, CheckCircle2, Clock,
+  AlertTriangle, CheckCircle2, Clock,
   Minus, Pill, Plus, Search, Send, ShieldCheck, Trash2, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
-import { useSession } from "@/contexts/SessionContext";
 import { Select } from "@/components/shared/inputs";
 import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
 import { listLokasiFarmasi, type LokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
 import { createResep, listResep, cancelResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
-import JadwalKontrolSection from "@/components/shared/medical-records/jadwalKontrol/JadwalKontrolSection";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import {
   type ObatPulangItem, type PasienPulangData,
@@ -589,9 +585,6 @@ function ObatPulangSection({
 export default function ObatJadwalPane({ data, onChange, patient }: Props) {
   const isPersisted = UUID_RE.test(patient.id);
   const isBpjs = patient.penjamin.startsWith("BPJS");
-  const { session } = useSession();
-  const [kontrolCount, setKontrolCount] = useState(0); // dari server (persisted)
-  const jumlahKontrol = isPersisted ? kontrolCount : data.jadwalKontrol.length;
 
   function set<K extends keyof PasienPulangData>(key: K, val: PasienPulangData[K]) {
     onChange({ ...data, [key]: val });
@@ -621,26 +614,9 @@ export default function ObatJadwalPane({ data, onChange, patient }: Props) {
           />
         </div>
 
-        {/* Jadwal Kontrol */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <SectionTitle
-            icon={CalendarCheck}
-            label="Jadwal Kontrol Poliklinik"
-            count={jumlahKontrol}
-            hint={isBpjs
-              ? "Pasien BPJS — nomor auto sistem; No. Referensi (noSuratKontrol) diterima dari V-Claim RencanaKontrol/insert saat disimpan."
-              : "Nomor surat kontrol digenerate otomatis oleh sistem saat disimpan."}
-          />
-          <JadwalKontrolSection
-            isPersisted={isPersisted}
-            kunjunganId={patient.id}
-            items={data.jadwalKontrol}
-            onChange={(items) => set("jadwalKontrol", items)}
-            isBpjs={isBpjs}
-            userNama={session?.namaTampil ?? ""}
-            onCountChange={setKontrolCount}
-          />
-        </div>
+        <p className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-500">
+          Jadwal kontrol poliklinik kini diterbitkan di sub-menu <span className="font-semibold text-slate-700">Surat Kontrol</span> — sesudah pasien pulang dan tanggal pulang SEP terkirim.
+        </p>
 
       </div>
 
@@ -659,11 +635,6 @@ export default function ObatJadwalPane({ data, onChange, patient }: Props) {
           <p className={cn("mt-1.5 text-sm font-bold", isBpjs ? "text-emerald-700" : "text-slate-700")}>
             {patient.penjamin.replace(/_/g, " ")}
           </p>
-          {isBpjs && (
-            <p className="mt-1 text-[10px] leading-snug text-emerald-700">
-              Jadwal kontrol diterbitkan via <span className="font-semibold">RencanaKontrol/insert</span> — No. SEP + dokter ter-map + poli + tanggal; No. Referensi diterima dari BPJS.
-            </p>
-          )}
         </div>
 
         {/* Ringkasan */}
@@ -672,7 +643,6 @@ export default function ObatJadwalPane({ data, onChange, patient }: Props) {
           <div className="space-y-2">
             {[
               { icon: Pill,          label: "Obat pulang",    val: isPersisted ? undefined : data.obatPulang.length },
-              { icon: CalendarCheck, label: "Jadwal kontrol", val: jumlahKontrol },
             ].map(({ icon: Icon, label, val }) => (
               <div key={label} className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
