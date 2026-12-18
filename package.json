@@ -51,6 +51,6 @@
     "prisma": "^7.7.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.8"
+    "vitest": "^5.1.2"
   }
 }
