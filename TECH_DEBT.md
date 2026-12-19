@@ -69,6 +69,7 @@
 
 - [ ] **AllergyPane IGD** — masih local, padahal `shared/asesmen/AllergyPane.tsx` sudah ada. Refactor `AsesmenMedisTab` sub-pane Alergi ke thin wrapper.
 - [ ] **PenilaianTab IGD** — audit overlap Morse/Braden/Barthel dengan `PenilaianRisikoPane.tsx` RI. Ekstrak konstanta ke `shared/asesmen/penilaianShared.ts`.
+- [ ] **Selesai ulang — sisa (2026-12-20, `fix/igd-selesai-ulang`)** — (1) "Ubah data kepulangan" lalu memilih Rawat Inap lagi menerbitkan **SPRI kedua**; SPRI lama tidak dibatalkan otomatis (form sengaja tak mengisi ulang Rawat Inap). (2) Isian panel Sembuh/APS/Meninggal (instruksi, obat pulang, penandatangan, konfirmasi) belum ikut terisi dari disposisi lama — panel memegang state sendiri. (3) RJ masih memakai dialog & alur sendiri (`BatalSelesaiRJDialog`); bisa disatukan ke `useSelesaiKunjungan`. (4) Belum diuji di browser/CI.
 
 ---
 

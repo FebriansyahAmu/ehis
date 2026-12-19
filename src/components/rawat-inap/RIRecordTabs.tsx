@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
+import type { SelesaiInfo } from "@/components/igd/selesai/selesaiShared";
 import { cn } from "@/lib/utils";
 
 import AsesmenAwalTab   from "./tabs/AsesmenAwalTab";
@@ -117,12 +118,15 @@ export default function RIRecordTabs({
   patient,
   locked = false,
   onComplete,
+  selesai,
 }: {
   patient: RawatInapPatientDetail;
   /** Rekam medis terkunci (kunjungan Selesai) → blur + non-interaktif, KECUALI tab Pasien Pulang. */
   locked?: boolean;
   /** Selesaikan kunjungan dari tab Pasien Pulang. Absen → mode demo (sukses lokal). */
   onComplete?: DisposisiCompleteFn;
+  /** Data kepulangan tercatat + status kunci (shell) → tab Pasien Pulang. */
+  selesai?: SelesaiInfo;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
   const [active, setActive] = useState<TabId>("asesmen-awal");
@@ -319,7 +323,7 @@ export default function RIRecordTabs({
             {active === "mutasi"        && <MutasiTab         kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "rujukan-keluar" && <RujukanKeluarTab patient={{ ...patient, dokter: patient.dpjp }} unit="RI" />}
             {active === "discharge"     && <DischargePlanTab  patient={patient} onBukaTab={setActive} />}
-            {active === "pasien-pulang" && withIdentitas(<PasienPulangTab patient={patient} onComplete={onComplete} />)}
+            {active === "pasien-pulang" && withIdentitas(<PasienPulangTab patient={patient} onComplete={onComplete} selesai={selesai} />)}
             {active === "konseling"     && <KonselingTab patient={patient} />}
           </motion.div>
         </AnimatePresence>

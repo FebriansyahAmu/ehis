@@ -1,56 +1,106 @@
 "use client";
 
-// Dialog "Selesaikan Kunjungan" (pintu cepat dari header). Mini-form disposisi: jenis + waktu +
-// kondisi + catatan, dengan KONFIRMASI EKSTRA (checkbox "paham terkunci") sebelum mengunci rekam
-// medis. Untuk disposisi lengkap (per-jenis), gunakan tab Pasien Pulang.
+// Dialog "Selesaikan Kunjungan" (pintu cepat dari header IGD/RI): disposisi + waktu + kondisi +
+// catatan, dengan konfirmasi "rekam medis terkunci". Disposisi lengkap per jenis (SPRI, APS,
+// kematian) tetap lewat tab Pasien Pulang.
+// Sesudah Batal Selesai "ubah data kepulangan", isian diambil dari data kepulangan lama
+// (`sebelumnya`) — petugas cukup mengganti yang salah, bukan mengisi dari nol.
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { X, CheckCircle2, Lock } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { DateTimePicker, nowInputValue } from "@/components/shared/inputs/DateTimePicker";
+import { useId, useState } from "react";
+import { CheckCircle2, Lock, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/ui/utils";
+import { Input } from "@/components/ui/input";
+import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/PilihTanggal";
+import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import { fmtWaktu, JENIS_DISPOSISI_LABEL, type DisposisiDTO } from "./selesaiShared";
 
-const JENIS: { id: DisposisiInput["jenis"]; label: string }[] = [
-  { id: "Pulang", label: "Pulang" },
-  { id: "Rawat_Inap", label: "Rawat Inap" },
-  { id: "Rujuk", label: "Rujuk" },
-  { id: "APS", label: "APS" },
-  { id: "Meninggal", label: "Meninggal" },
-];
-const KONDISI = ["Baik", "Sedang", "Buruk", "Kritis"] as const;
+const JENIS: DisposisiInput["jenis"][] = ["Pulang", "Rawat_Inap", "Rujuk", "APS", "Meninggal"];
+const KONDISI = ["Baik", "Sedang", "Buruk", "Kritis"];
 
-const chip =
-  "rounded-lg border px-3 py-1.5 text-xs font-medium transition";
-const chipIdle = "border-slate-200 bg-white text-slate-600 hover:bg-slate-50";
-const chipSel = "border-emerald-400 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200";
+type Galat = Partial<Record<"jenis" | "waktu" | "kondisi" | "ack", string>>;
+
+function Pilihan({
+  name, nilai, pilih, label, onPilih,
+}: { name: string; nilai: string; pilih: boolean; label: string; onPilih: () => void }) {
+  return (
+    <label
+      className={cn(
+        "cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition has-focus-visible:ring-2 has-focus-visible:ring-emerald-300",
+        pilih ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+      )}
+    >
+      <input type="radio" name={name} value={nilai} checked={pilih} onChange={onPilih} className="sr-only" />
+      {label}
+    </label>
+  );
+}
 
 export default function SelesaikanDialog({
   patientName,
+  sebelumnya,
+  excludeJenis,
   onSubmit,
   onClose,
 }: {
   patientName: string;
+  /** Data kepulangan lama (sesudah Batal Selesai "ubah data kepulangan") → isian awal. */
+  sebelumnya?: DisposisiDTO | null;
+  /** Jenis yang tak berlaku di unit ini (mis. RI menyembunyikan "Rawat_Inap"). */
+  excludeJenis?: DisposisiInput["jenis"][];
   onSubmit: (disposisi: DisposisiInput, waktuSelesai: string) => Promise<void> | void;
   onClose: () => void;
 }) {
-  const [jenis, setJenis] = useState<DisposisiInput["jenis"] | null>(null);
-  const [waktu, setWaktu] = useState(nowInputValue);
-  const [kondisi, setKondisi] = useState<string | null>(null);
-  const [catatan, setCatatan] = useState("");
+  const uid = useId();
+  const jenisOpsi = JENIS.filter((j) => !excludeJenis?.includes(j));
+  const [jenis, setJenis] = useState<DisposisiInput["jenis"] | null>(
+    sebelumnya && jenisOpsi.includes(sebelumnya.jenis) ? sebelumnya.jenis : null,
+  );
+  // DateTimePicker global dirender lewat portal ke body → tak bisa diklik di dalam Dialog Radix.
+  // Tanggal = PilihTanggal (Popover shadcn), jam diketik "HH:mm".
+  const [awalWaktu] = useState(nowInputValue); // "YYYY-MM-DDTHH:mm" jam dinding lokal
+  const hariIni = awalWaktu.slice(0, 10);
+  const [tgl, setTgl] = useState(hariIni);
+  const [jam, setJam] = useState(awalWaktu.slice(11, 16));
+  const jamValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(jam);
+  const waktu = tgl && jamValid ? `${tgl}T${jam}` : "";
+  const [kondisi, setKondisi] = useState<string | null>(sebelumnya?.kondisiUmum || null);
+  const [catatan, setCatatan] = useState(sebelumnya?.catatan ?? sebelumnya?.instruksi ?? "");
   const [ack, setAck] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [galat, setGalat] = useState<Galat>({});
 
-  const canSubmit = jenis !== null && kondisi !== null && ack && !saving;
+  // Kondisi lama dari tab Pasien Pulang bisa di luar 4 pilihan cepat → tetap ditawarkan.
+  const kondisiOpsi = kondisi && !KONDISI.includes(kondisi) ? [kondisi, ...KONDISI] : KONDISI;
 
   async function submit() {
-    if (!canSubmit) return;
+    if (saving) return;
+    const g: Galat = {};
+    if (!jenis) g.jenis = "Pilih disposisi.";
+    if (!tgl) g.waktu = "Pilih tanggal selesai.";
+    else if (!jamValid) g.waktu = "Tulis jam dengan format JJ:MM, mis. 14:30.";
+    else if (waktu > nowInputValue()) g.waktu = "Waktu selesai tidak boleh di masa depan.";
+    if (!kondisi) g.kondisi = "Pilih kondisi umum.";
+    if (!ack) g.ack = "Centang konfirmasi untuk mengunci rekam medis.";
+    setGalat(g);
+    const pertama = (["jenis", "waktu", "kondisi", "ack"] as const).find((k) => g[k]);
+    if (pertama) {
+      document.getElementById(`${uid}-${pertama}`)?.focus();
+      return;
+    }
     try {
       setSaving(true);
       await onSubmit(
         {
           jenis: jenis!,
           kondisiUmum: kondisi!,
+          // Bawa data lama yang tak ada di dialog ini agar tidak hilang saat menyelesaikan ulang.
+          dokter: sebelumnya?.dokter || undefined,
+          diagnosaKeluar: sebelumnya?.diagnosaKeluar,
           instruksi: catatan.trim() || undefined,
           catatan: catatan.trim() || undefined,
         },
@@ -64,91 +114,136 @@ export default function SelesaikanDialog({
     }
   }
 
+  const galatTeks = (k: keyof Galat) =>
+    galat[k] ? <p id={`${uid}-${k}-galat`} className="text-[11px] text-red-600">{galat[k]}</p> : null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.18 }}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-600 px-4 py-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-100">Selesaikan Kunjungan</p>
-            <p className="text-sm font-bold text-white">{patientName}</p>
+    <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent data-accent="emerald" className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto overscroll-contain p-5 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-base">Selesaikan kunjungan</DialogTitle>
+          <DialogDescription className="text-xs">{patientName}</DialogDescription>
+        </DialogHeader>
+
+        {sebelumnya && (
+          <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-sky-900">
+            Diisi dari data kepulangan sebelumnya ({JENIS_DISPOSISI_LABEL[sebelumnya.jenis]},
+            keluar {fmtWaktu(sebelumnya.waktuKeluar)}). Ganti yang perlu, lalu tetapkan waktu selesai baru.
+          </p>
+        )}
+
+        <fieldset className="flex flex-col gap-1.5" aria-describedby={galat.jenis ? `${uid}-jenis-galat` : undefined}>
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+            Disposisi <span className="text-red-500">*</span>
+          </legend>
+          <div id={`${uid}-jenis`} tabIndex={-1} className="flex flex-wrap gap-1.5 outline-none">
+            {jenisOpsi.map((j) => (
+              <Pilihan key={j} name={`${uid}-jenis-r`} nilai={j} pilih={jenis === j}
+                label={JENIS_DISPOSISI_LABEL[j]} onPilih={() => setJenis(j)} />
+            ))}
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-emerald-100 transition hover:bg-white/10 hover:text-white">
-            <X size={16} />
-          </button>
+          {galatTeks("jenis")}
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+            Waktu selesai <span className="text-red-500">*</span>
+          </legend>
+          <div className="flex flex-wrap items-center gap-2">
+            <PilihTanggal
+              id={`${uid}-waktu`}
+              value={tgl}
+              onChange={setTgl}
+              max={hariIni}
+              hariIni={hariIni}
+              invalid={!!galat.waktu && !tgl}
+              describedBy={galat.waktu ? `${uid}-waktu-galat` : undefined}
+              className="w-44"
+            />
+            <label htmlFor={`${uid}-jam`} className="sr-only">Jam selesai</label>
+            <Input
+              id={`${uid}-jam`}
+              value={jam}
+              onChange={(e) => setJam(e.target.value.replace(/[^\d:]/g, "").slice(0, 5))}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="JJ:MM"
+              aria-invalid={(!!galat.waktu && !jamValid) || undefined}
+              aria-describedby={galat.waktu ? `${uid}-waktu-galat` : undefined}
+              className="h-8 w-20 text-xs tabular-nums"
+            />
+            <Button
+              variant="ghost"
+              size="xs"
+              type="button"
+              onClick={() => { const n = nowInputValue(); setTgl(n.slice(0, 10)); setJam(n.slice(11, 16)); }}
+            >
+              Sekarang
+            </Button>
+          </div>
+          {galatTeks("waktu")}
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-1.5" aria-describedby={galat.kondisi ? `${uid}-kondisi-galat` : undefined}>
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+            Kondisi umum <span className="text-red-500">*</span>
+          </legend>
+          <div id={`${uid}-kondisi`} tabIndex={-1} className="flex flex-wrap gap-1.5 outline-none">
+            {kondisiOpsi.map((k) => (
+              <Pilihan key={k} name={`${uid}-kondisi-r`} nilai={k} pilih={kondisi === k}
+                label={k} onPilih={() => setKondisi(k)} />
+            ))}
+          </div>
+          {galatTeks("kondisi")}
+        </fieldset>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${uid}-catatan`} className="text-xs font-semibold text-slate-700">
+            Catatan / instruksi <span className="font-normal text-slate-400">(opsional)</span>
+          </label>
+          <textarea
+            id={`${uid}-catatan`}
+            value={catatan}
+            onChange={(e) => setCatatan(e.target.value)}
+            rows={2}
+            placeholder="Instruksi pulang / kontrol…"
+            className="w-full resize-none rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-xs outline-none transition focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
+          />
         </div>
 
-        <div className="flex flex-col gap-4 p-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Disposisi <span className="text-rose-400">*</span></label>
-            <div className="flex flex-wrap gap-1.5">
-              {JENIS.map((j) => (
-                <button key={j.id} type="button" onClick={() => setJenis(j.id)} className={cn(chip, jenis === j.id ? chipSel : chipIdle)}>
-                  {j.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Waktu Selesai</label>
-            <DateTimePicker value={waktu} onChange={setWaktu} />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Kondisi Umum <span className="text-rose-400">*</span></label>
-            <div className="flex flex-wrap gap-1.5">
-              {KONDISI.map((k) => (
-                <button key={k} type="button" onClick={() => setKondisi(k)} className={cn(chip, kondisi === k ? chipSel : chipIdle)}>
-                  {k}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Catatan / Instruksi</label>
-            <textarea
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              rows={2}
-              placeholder="Instruksi pulang / kontrol (opsional)…"
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-xs outline-none transition focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
+        <div className="flex flex-col gap-1">
+          <label className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+            <input
+              id={`${uid}-ack`}
+              type="checkbox"
+              checked={ack}
+              onChange={(e) => { setAck(e.target.checked); if (e.target.checked) setGalat((g) => ({ ...g, ack: undefined })); }}
+              aria-invalid={!!galat.ack || undefined}
+              aria-describedby={galat.ack ? `${uid}-ack-galat` : undefined}
+              className="mt-0.5 accent-emerald-600"
             />
-          </div>
-
-          {/* Konfirmasi ekstra (kunci) */}
-          <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 accent-emerald-600" />
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-800">
-              <Lock size={12} className="shrink-0" />
-              Saya paham rekam medis akan <b>terkunci</b> setelah diselesaikan.
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-900">
+              <Lock size={12} className="shrink-0" aria-hidden />
+              Saya paham rekam medis akan terkunci setelah diselesaikan.
             </span>
           </label>
-
-          <p className="text-[10px] text-slate-400">Untuk disposisi lengkap (rujukan/kematian/transfer), gunakan tab <b>Pasien Pulang</b>.</p>
-
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
-            <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50">Batal</button>
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!canSubmit}
-              className={cn(
-                "flex items-center gap-1.5 rounded-lg px-5 py-2 text-xs font-bold text-white transition",
-                canSubmit ? "bg-emerald-600 shadow-sm shadow-emerald-200 hover:bg-emerald-700" : "cursor-not-allowed bg-slate-200 text-slate-400",
-              )}
-            >
-              <CheckCircle2 size={13} /> Selesaikan & Kunci
-            </button>
-          </div>
+          {galatTeks("ack")}
         </div>
-      </motion.div>
-    </div>
+
+        <p className="text-[11px] text-slate-500">
+          Disposisi lengkap (SPRI, APS, kematian) diisi di tab <b>Pasien Pulang</b>.
+        </p>
+
+        <DialogFooter className="border-t border-slate-100 pt-3">
+          <Button variant="outline" size="xs" onClick={onClose} disabled={saving}>
+            Batal
+          </Button>
+          <Button size="xs" onClick={submit} disabled={saving} className="bg-emerald-600 text-white hover:bg-emerald-700">
+            {saving ? <RotateCcw className="animate-spin" /> : <CheckCircle2 />}
+            {saving ? "Menyimpan…" : "Selesaikan & kunci"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

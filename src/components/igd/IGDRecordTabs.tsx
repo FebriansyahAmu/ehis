@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import type { SelesaiInfo } from "./selesai/selesaiShared";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/shared/medical-records/IdentitasVerifikasiBanner";
@@ -107,14 +108,25 @@ export default function IGDRecordTabs({
   patient,
   locked = false,
   onComplete,
+  selesai,
+  bukaPulang = 0,
 }: {
   patient: IGDPatientDetail;
   /** Rekam medis terkunci (kunjungan Selesai) → blur + non-interaktif. */
   locked?: boolean;
   /** Selesaikan dari tab Pasien Pulang. Absen → mode demo (sukses lokal). */
   onComplete?: DisposisiCompleteFn;
+  /** Data kepulangan tercatat + status kunci (shell) → tab Pasien Pulang. */
+  selesai?: SelesaiInfo;
+  /** Naik → pindah ke tab Pasien Pulang (mis. dari dialog Selesaikan Kembali). */
+  bukaPulang?: number;
 }) {
   const [active, setActive] = useState<TabId>("triase");
+  const [bukaPulangTerakhir, setBukaPulangTerakhir] = useState(bukaPulang);
+  if (bukaPulang !== bukaPulangTerakhir) {
+    setBukaPulangTerakhir(bukaPulang);
+    setActive("pulang");
+  }
   const { session } = useSession();
   const lockHere = locked && active !== "pulang" && active !== "rujukan";
 
@@ -242,15 +254,7 @@ export default function IGDRecordTabs({
             <span className="ml-auto text-[11px] text-slate-400">Gunakan “Batal Selesai” untuk mengubah.</span>
           </div>
         )}
-        {locked && active === "pulang" && (
-          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 shadow-xs">
-            <Lock size={15} className="shrink-0 text-emerald-600" />
-            <p className="text-xs font-semibold text-emerald-800">
-              Rekam medis terkunci — tab Pasien Pulang tetap aktif untuk dokumen kepulangan
-              (resume, surat kontrol, cetak).
-            </p>
-          </div>
-        )}
+        {/* Tab Pasien Pulang menampilkan sendiri status kunci + data kepulangan tercatat. */}
         {/* Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
             administrasi kepulangan justru dikerjakan pasca-Selesai (BE: allowWhenLocked). */}
         <div
@@ -287,7 +291,7 @@ export default function IGDRecordTabs({
             }} />)}
             {active === "order-lab"    && withIdentitas(<OrderLabTab    patient={patient} />)}
             {active === "order-rad"    && withIdentitas(<OrderRadTab    patient={patient} />)}
-            {active === "pulang"       && <PasienPulangTab patient={patient} onComplete={onComplete} />}
+            {active === "pulang"       && <PasienPulangTab patient={patient} onComplete={onComplete} selesai={selesai} />}
             {active === "rekonsiliasi" && <RekonsiliasTab  patient={patient} />}
             {active === "keperawatan"  && <KeperawatanTab  patient={patient} />}
             {active === "pemeriksaan"  && <PemeriksaanTab    patient={patient} />}
