@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CalendarCheck, ClipboardList, FileCheck2, FileText, LogOut,
@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { getDisposisi, type DisposisiDTO } from "@/lib/api/disposisi/disposisi";
+import type { DisposisiDTO } from "@/lib/api/disposisi/disposisi";
+import type { SelesaiInfo } from "@/components/igd/selesai/selesaiShared";
 import {
   type PasienPulangData,
   PASIEN_PULANG_MOCK,
@@ -44,8 +45,6 @@ const TABS: TabDef[] = [
   { id: "surat-kontrol", label: "Surat Kontrol",  icon: CalendarClock },
   { id: "resume-pulang", label: "Resume Pulang",  icon: FileText      },
 ];
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ── Banner "Pasien Sudah Dipulangkan" (dari disposisi persisted) ──────────────
 
@@ -154,10 +153,13 @@ function PasienPulangHeader({ data }: { data: PasienPulangData }) {
 export default function PasienPulangTab({
   patient,
   onComplete,
+  selesai,
 }: {
   patient: RawatInapPatientDetail;
   /** Selesaikan kunjungan (persist Disposisi + kunci) — diteruskan ke form disposisi. */
   onComplete?: DisposisiCompleteFn;
+  /** Data kepulangan tercatat + status kunci dari shell (satu sumber, dimuat ulang tiap transisi). */
+  selesai?: SelesaiInfo;
 }) {
   const initial: PasienPulangData = PASIEN_PULANG_MOCK[patient.noRM] ?? {
     status: "", tanggalPulang: "", jamPulang: "",
@@ -183,27 +185,9 @@ export default function PasienPulangTab({
 
   const [data,      setData]      = useState<PasienPulangData>(initial);
   const [activeTab, setActiveTab] = useState<TabId>("obat");
-  // Disposisi persisted (transisi complete) → banner "sudah dipulangkan" lintas sub-tab.
-  const [disposisi, setDisposisi] = useState<DisposisiDTO | null>(null);
-
-  useEffect(() => {
-    if (!UUID_RE.test(patient.id)) return;
-    const ac = new AbortController();
-    getDisposisi(patient.id, ac.signal)
-      .then((d) => { if (!ac.signal.aborted) setDisposisi(d); })
-      .catch(() => { /* belum diselesaikan → banner tak tampil */ });
-    return () => ac.abort();
-  }, [patient.id]);
-
-  // Bungkus onComplete: setelah selesai → refetch disposisi agar banner hijau muncul segera.
-  const handleComplete: DisposisiCompleteFn | undefined = onComplete
-    ? async (disp, waktu) => {
-        await onComplete(disp, waktu);
-        if (UUID_RE.test(patient.id)) {
-          getDisposisi(patient.id).then(setDisposisi).catch(() => {});
-        }
-      }
-    : undefined;
+  // Banner "sudah dipulangkan" lintas sub-tab: hanya selama waktu keluar berlaku (bukan sesudah
+  // Batal Selesai "ubah data kepulangan" yang mengosongkannya). Data dari shell, tanpa fetch sendiri.
+  const disposisi = selesai?.disposisi && selesai.selesaiAt ? selesai.disposisi : null;
 
   // Adapter RI → potongan pasien yang dibutuhkan form disposisi (reuse form IGD, tanpa fork).
   const pulangPatient: PulangPatient = useMemo(() => ({
@@ -272,7 +256,7 @@ export default function PasienPulangTab({
               transition={{ duration: 0.15, ease: "easeOut" }}
             >
               {activeTab === "status" && (
-                <DisposisiPane patient={pulangPatient} excludeStatus={["Rawat_Inap"]} onComplete={handleComplete} />
+                <DisposisiPane patient={pulangPatient} excludeStatus={["Rawat_Inap"]} onComplete={onComplete} selesai={selesai} />
               )}
               {activeTab === "surat-kontrol" && (
                 <SuratKontrolPane patient={patient} onBukaPasienPulang={() => setActiveTab("status")} />
