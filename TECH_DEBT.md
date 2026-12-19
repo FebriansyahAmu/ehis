@@ -153,6 +153,15 @@
 
 ## 🩻 Rekam Medis Klinis (shared IGD/RI/RJ)
 
+### Tab Terapi — cairan · oksigen · transfusi *(2026-12-20, branch `feat/rekam-terapi`)*
+- **Belum diuji**: migrasi `20261220140000_terapi` belum diterapkan, `prisma generate`/tsc/lint/vitest (`src/lib/terapi/aturanTerapi.test.ts`) belum dijalankan (RAM dev terbatas) — jalankan saat RAM cukup / di CI.
+- **TTV ganda**: TTV transfusi & SpO2 oksigen disimpan di `terapi_catatan` (wajib menempel pada kantong/alat menurut standar), tidak dikirim ke Observation/TTV. Pertimbangkan prefill TTV pra-transfusi dari TTV ≤ 60 menit (`ttvPraMasihBerlaku`) atau tulis ganda ke Observation.
+- **Nama dokter TBAK & pemeriksa kedua = teks bebas** — belum dari roster ruangan (`/kunjungan/:id/petugas`); belum ada verifikasi/tanda tangan dokter atas TBAK 1×24 jam.
+- **Belum ke SatuSehat**: oksigen/transfusi = Procedure, cairan = MedicationAdministration — catat di FHIR-GAP saat dipetakan.
+- **Belum ke billing**: kantong darah/cairan/oksigen tidak menjadi charge (tarif BDRS, O2 per jam).
+- **Interval penilaian lokasi infus** memakai kebijakan lokal 1× per shift (8 jam); angka INS 2024 belum terverifikasi (teks berbayar).
+- **Tanpa hubungan ke order BDRS**: permintaan darah ke Bank Darah RS & uji silang belum ada modulnya; checklist "uji silang kompatibel" masih konfirmasi perawat.
+
 ### Implementasi asuhan keperawatan *(2026-12-20, branch `feat/keperawatan-implementasi`)*
 - [ ] **Belum diuji** — migrasi `20261220120000_asuhan_implementasi` belum di-apply, uji unit [aturanImplementasi.test.ts](src/lib/keperawatan/implementasi/aturanImplementasi.test.ts) belum dijalankan, belum dicoba di browser (RAM dev 164 MB bebas). Jalankan `prisma db execute` + `migrate resolve --applied` + `generate`, lalu `npm run check:changed`.
 - [ ] **Belum terkirim ke SatuSehat** — implementasi tindakan keperawatan belum dipetakan ke FHIR (kandidat `Procedure` kategori keperawatan / `Observation`); catat di FHIR-GAP saat dikerjakan.

@@ -6,7 +6,7 @@ import {
   ClipboardList, HeartPulse, Stethoscope, Tag, FileText, Zap,
   Pill, FlaskConical, Radiation, Send, Home,
   Repeat, HeartHandshake, ScanLine, ClipboardCheck, ScanEye, ListChecks, ShieldCheck,
-  ArrowRightLeft, Lock, Package, BedDouble, Wind,
+  ArrowRightLeft, Lock, Package, BedDouble, Wind, Syringe,
   type LucideIcon,
 } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
@@ -38,6 +38,7 @@ import InformedConsentTab   from "./tabs/InformedConsentTab";
 import HandoverTab           from "./tabs/HandoverTab";
 import MutasiTab             from "@/components/shared/medical-records/mutasi/MutasiTab";
 import VentilatorTab         from "@/components/shared/medical-records/ventilator/VentilatorTab";
+import TerapiTab             from "@/components/shared/medical-records/terapi/TerapiTab";
 
 // ── Tab groups ────────────────────────────────────────────
 
@@ -50,6 +51,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "diagnosa",      label: "Diagnosa",        icon: Tag            },
   { id: "cppt",          label: "CPPT / SOAP",     icon: FileText       },
   { id: "tindakan",        label: "Tindakan IGD",      icon: Zap        },
+  { id: "terapi",          label: "Terapi",            icon: Syringe    },
   { id: "informed-consent", label: "Informed Consent", icon: ShieldCheck },
   { id: "rekonsiliasi",  label: "Rekonsiliasi",    icon: Repeat         },
   { id: "keperawatan",   label: "Keperawatan",     icon: HeartHandshake },
@@ -301,6 +303,7 @@ export default function IGDRecordTabs({
             {active === "penandaan"   && <PenandaanGambarTab patient={patient} />}
             {active === "handover"    && <HandoverTab        patient={patient} />}
             {active === "ventilator"  && <VentilatorTab      kunjunganId={patient.id} unitLabel="IGD" />}
+            {active === "terapi"      && <TerapiTab          kunjunganId={patient.id} unitLabel="IGD" />}
           </motion.div>
         </AnimatePresence>
         </div>

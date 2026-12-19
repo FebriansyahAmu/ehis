@@ -3082,6 +3082,76 @@ model Ventilasi {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+//  TERAPI (tab IGD/RI/RJ) — cairan infus (NICE CG174) · oksigen (BTS 2017) · transfusi (PMK 91/2015)
+//  Instruksi dokter (atau TBAK perawat ber-nama dokter) + catatan pelaksanaan append-only.
+//  Isi instruksi & data catatan = JSONB, divalidasi Zod per jenis (src/lib/schemas/terapi/terapi.ts).
+// ══════════════════════════════════════════════════════════════════════════════
+
+model Terapi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  jenis           String // Cairan | Oksigen | Transfusi
+  instruksi       Json   @db.JsonB
+  indikasi        String
+  sumber          String   @default("Langsung") // Langsung | Lisan | Telepon
+  dokterInstruksi String   @map("dokter_instruksi")
+  instruksiAt     DateTime @map("instruksi_at") @db.Timestamptz(3)
+
+  ditulisOleh        String  @map("ditulis_oleh")
+  ditulisByUserId    String? @map("ditulis_by_user_id") @db.Uuid
+  ditulisByPegawaiId String? @map("ditulis_by_pegawai_id") @db.Uuid
+
+  status         String    @default("Aktif") // Aktif | Selesai | Dihentikan
+  berakhirAt     DateTime? @map("berakhir_at") @db.Timestamptz(3)
+  berakhirOleh   String?   @map("berakhir_oleh")
+  alasanBerakhir String?   @map("alasan_berakhir")
+
+  version     Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  catatan TerapiCatatan[]
+
+  @@index([kunjunganId, deletedAt, instruksiAt])
+  @@map("terapi")
+  @@schema("medicalrecord")
+}
+
+model TerapiCatatan {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  terapiId    String    @map("terapi_id") @db.Uuid
+  terapi      Terapi    @relation(fields: [terapiId], references: [id], onDelete: Cascade)
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  jenis   String // Mulai | Observasi | Ubah | Reaksi | Lepas
+  waktu   DateTime @db.Timestamptz(3)
+  data    Json     @db.JsonB
+  catatan String?
+
+  oleh        String
+  byUserId    String? @map("by_user_id") @db.Uuid
+  byPegawaiId String? @map("by_pegawai_id") @db.Uuid
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  @@index([terapiId, deletedAt, waktu])
+  @@index([kunjunganId, deletedAt])
+  @@map("terapi_catatan")
+  @@schema("medicalrecord")
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 //  GIZI & NUTRISI (tab RI) — PAGT/PMK 78/2013 · SATUSEHAT NutritionOrder (RI langkah 20)
 //  Katalog kode bersama FE/server: src/lib/gizi/katalogGizi.ts.
 // ══════════════════════════════════════════════════════════════════════════════
