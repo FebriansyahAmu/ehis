@@ -26,7 +26,7 @@ export const STATUS_LUARAN_CONFIG: Record<StatusLuaran, {
   Teratasi:          { label: "Teratasi",           cls: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200", dotCls: "bg-emerald-500", icon: "✓" },
   Teratasi_Sebagian: { label: "Teratasi Sebagian",  cls: "bg-amber-100 text-amber-700 ring-1 ring-amber-200",     dotCls: "bg-amber-500",   icon: "⚡" },
   Belum_Teratasi:    { label: "Belum Teratasi",      cls: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",        dotCls: "bg-rose-500",    icon: "✗" },
-  Dipantau:          { label: "Dalam Pemantauan",    cls: "bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200",  dotCls: "bg-indigo-500",  icon: "●" },
+  Dipantau:          { label: "Dalam Pemantauan",    cls: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",           dotCls: "bg-sky-500",     icon: "●" },
 };
 
 export const SHIFT_CONFIG: Record<ShiftType, { label: string; badgeCls: string }> = {

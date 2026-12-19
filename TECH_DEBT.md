@@ -153,6 +153,14 @@
 
 ## 🩻 Rekam Medis Klinis (shared IGD/RI/RJ)
 
+### Implementasi asuhan keperawatan *(2026-12-20, branch `feat/keperawatan-implementasi`)*
+- [ ] **Belum diuji** — migrasi `20261220120000_asuhan_implementasi` belum di-apply, uji unit [aturanImplementasi.test.ts](src/lib/keperawatan/implementasi/aturanImplementasi.test.ts) belum dijalankan, belum dicoba di browser (RAM dev 164 MB bebas). Jalankan `prisma db execute` + `migrate resolve --applied` + `generate`, lalu `npm run check:changed`.
+- [ ] **Belum terkirim ke SatuSehat** — implementasi tindakan keperawatan belum dipetakan ke FHIR (kandidat `Procedure` kategori keperawatan / `Observation`); catat di FHIR-GAP saat dikerjakan.
+- [ ] **Pemberi instruksi = teks bebas** — dokter pemberi delegasi belum dipilih dari roster `/kunjungan/:id/petugas`; tidak ditautkan ke instruksi medis/CPPT (TBAK) yang sebenarnya.
+- [ ] **Tidak ikut CPPT** — catatan implementasi tidak otomatis menjadi entri CPPT perawat; pertimbangkan ringkasan per shift ke CPPT agar PPA lain membaca di satu tempat.
+- [ ] **Sisa indigo di AsuhanCard/AsuhanForm** (kategori Kolaborasi, mode edit) — belum diganti ke palet teal/sky seperti sub-tab Implementasi.
+- [ ] **File mati** `src/components/rawat-inap/tabs/keperawatan/{AsuhanCard,AsuhanForm}.tsx` — salinan lama, tak diimpor siapa pun; hapus.
+
 ### Mutasi ruangan/bed (IGD · RI) *(2026-11-23, branch `feat/klinis-mutasi-pasien`)*
 - [ ] **Akomodasi RI belum per segmen kelas** — mutasi selesai mengubah `kunjungan.kelas`; proyeksi billing menghitung akomodasi SELURUH lama rawat dengan kelas terakhir (kecuali titipan → `kelasHak`). Riwayat kelas tersedia di `encounter.mutasi` (`dariKelas`/`keKelas`/`selesaiAt`) → pecah akomodasi per periode di `billingProjectionService`.
 - [ ] **Belum ada inbox "mutasi masuk" di ruangan tujuan** — konfirmasi pindah dilakukan dari tab Mutasi pasien (petugas mana pun yang berwenang). Tambahkan daftar mutasi Diajukan per ruangan di landing RI/board IGD (pola RIOrderInbox).
