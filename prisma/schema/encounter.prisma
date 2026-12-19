@@ -183,6 +183,7 @@ model Kunjungan {
   informedConsent          InformedConsent[]
   rekonsiliasi             Rekonsiliasi[]
   asuhanKeperawatan        AsuhanKeperawatan[]
+  asuhanImplementasi       AsuhanImplementasi[]
   pemeriksaanFisik         PemeriksaanFisik[]
   penandaanAnatomi         PenandaanAnatomi[]
   pemeriksaanPenunjang     PemeriksaanPenunjang[]

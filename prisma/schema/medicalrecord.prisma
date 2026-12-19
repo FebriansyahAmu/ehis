@@ -1716,6 +1716,8 @@ model AsuhanKeperawatan {
 
   // ── Evaluasi shift (timeline) — tabel anak AsuhanEvaluasi (bukan lagi JSONB) ──
   evaluasiShift AsuhanEvaluasi[]
+  // ── Implementasi tindakan (SIKI OTEK) — tabel anak AsuhanImplementasi ──
+  implementasi AsuhanImplementasi[]
 
   // ── Waktu + perawat/author (dari actor) ──
   tanggalInput    DateTime @map("tanggal_input") @db.Timestamptz(3)
@@ -1769,6 +1771,51 @@ model AsuhanEvaluasi {
 
   @@index([asuhanId, waktu]) // timeline per asuhan (urut kronologis)
   @@map("asuhan_evaluasi")
+  @@schema("medicalrecord")
+}
+
+// ── Implementasi Asuhan Keperawatan (tahap ke-4 proses keperawatan) ─────────────
+//  1 baris = 1 tindakan SIKI yang dilaksanakan (atau tidak/ditunda) pada satu waktu, terkait
+//  satu diagnosa (AsuhanKeperawatan). Satu sesi pencatatan bisa berisi beberapa tindakan →
+//  `sesiId` sama. Append-only (medico-legal): tanpa edit; salah catat = hapus lunak beralasan
+//  (entered-in-error, hanya penulis/superuser) lalu catat ulang. Aturan isian bersama FE/server
+//  di lib/keperawatan/implementasi/aturanImplementasi.ts (Dilakukan → respon wajib; Ditunda /
+//  Tidak_Dilakukan → alasan wajib; Delegasi → pemberi instruksi wajib, PMK 26/2019).
+//  kunjunganId didenormalisasi (FK) agar daftar per kunjungan cukup satu indeks.
+
+model AsuhanImplementasi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String            @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan         @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  asuhanId    String            @map("asuhan_id") @db.Uuid
+  asuhan      AsuhanKeperawatan @relation(fields: [asuhanId], references: [id], onDelete: Cascade)
+  sesiId      String            @map("sesi_id") @db.Uuid
+
+  kategori         String  // Observasi/Terapeutik/Edukasi/Kolaborasi (Zod)
+  tindakan         String
+  dariRencana      Boolean @default(true) @map("dari_rencana") // false = tindakan di luar rencana intervensi
+  status           String  // Dilakukan/Ditunda/Tidak_Dilakukan (Zod)
+  respon           String?
+  alasan           String? // ALASAN_TIDAK (Zod)
+  alasanCatatan    String? @map("alasan_catatan")
+  sifat            String  @default("Mandiri") // Mandiri/Kolaborasi/Delegasi
+  pemberiInstruksi String? @map("pemberi_instruksi")
+
+  waktu           DateTime @db.Timestamptz(3)
+  shift           String
+  perawat         String
+  authorUserId    String?  @map("author_user_id") @db.Uuid
+  authorPegawaiId String?  @map("author_pegawai_id") @db.Uuid
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  @@index([kunjunganId, deletedAt, waktu])
+  @@index([asuhanId, waktu])
+  @@map("asuhan_implementasi")
   @@schema("medicalrecord")
 }
 

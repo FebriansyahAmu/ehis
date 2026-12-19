@@ -6,7 +6,7 @@ import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/sha
 import {
   Stethoscope, HeartPulse, FileText, Tag, ScanLine,
   MessageSquare, ShieldCheck, ListChecks, Pill,
-  FlaskConical, Radiation, ScrollText, Navigation, Lock, Package, Repeat, Zap, Send,
+  FlaskConical, Radiation, ScrollText, Navigation, Lock, Package, Repeat, Zap, Send, HeartHandshake,
   type LucideIcon,
 } from "lucide-react";
 import type { RJPatientDetail } from "@/lib/data";
@@ -30,6 +30,7 @@ import OrderRadTab       from "@/components/shared/medical-records/OrderRadTab";
 import SuratDokumenTab  from "@/components/shared/medical-records/SuratDokumenTab";
 import DisposisiRJTab  from "./tabs/DisposisiRJTab";
 import RujukanKeluarTab from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
+import KeperawatanTab   from "@/components/shared/medical-records/keperawatan/KeperawatanTab";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -42,6 +43,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "diagnosa",         label: "Diagnosa",          icon: Tag,           done: true  },
   { id: "pemeriksaan",      label: "Pemeriksaan Fisik", icon: ScanLine,      done: true  },
   { id: "tindakan",         label: "Tindakan",          icon: Zap,           done: true  },
+  { id: "keperawatan",      label: "Asuhan Keperawatan", icon: HeartHandshake, done: true },
   { id: "konsultasi",       label: "Konsultasi",        icon: MessageSquare, done: true  },
   { id: "informed-consent", label: "Informed Consent",  icon: ShieldCheck,   done: true  },
 ];
@@ -218,6 +220,7 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
             )}
             {active === "pemeriksaan" && <PemeriksaanRJTab patient={patient} />}
             {active === "tindakan"    && withIdentitas(<TindakanTab patient={patient} />)}
+            {active === "keperawatan" && <KeperawatanTab kunjunganId={patient.id} />}
             {active === "konsultasi"      && <KonsultasiTab noRM={patient.noRM} dokterPeminta={patient.dokter} kunjunganId={patient.id} />}
             {active === "informed-consent" && <InformedConsentTab patient={{ ...patient, dpjp: patient.dokter }} />}
             {active === "rekonsiliasi" && <RekonsiliasTab patient={patient} />}
