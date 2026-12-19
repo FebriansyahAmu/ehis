@@ -196,6 +196,8 @@ model Kunjungan {
   penandaanGambar          PenandaanGambar[]
   serahTerima              SerahTerima[]
   ventilasi                Ventilasi[]
+  terapi                   Terapi[]
+  terapiCatatan            TerapiCatatan[]
   resepOrder               ResepOrder[]
   bmhpOrder                BmhpOrder[]
   labOrder                 LabOrder[]

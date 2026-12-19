@@ -8,7 +8,7 @@ import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
   Pill, FlaskConical, Radiation, ClipboardList, LogOut,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
-  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, type LucideIcon,
+  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
@@ -42,6 +42,7 @@ import MARTab              from "@/components/shared/medical-records/MARTab";
 import KonselingTab        from "@/components/shared/medical-records/KonselingTab";
 import MutasiTab           from "@/components/shared/medical-records/mutasi/MutasiTab";
 import VentilatorTab       from "@/components/shared/medical-records/ventilator/VentilatorTab";
+import TerapiTab           from "@/components/shared/medical-records/terapi/TerapiTab";
 import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 
 // ── Tab definitions ───────────────────────────────────────
@@ -57,6 +58,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "keperawatan",  label: "Asuhan Keperawatan",   icon: HeartHandshake, done: true  },
   { id: "pemeriksaan",  label: "Pemeriksaan Fisik",    icon: ScanLine,       done: true  },
   { id: "tindakan",     label: "Tindakan",             icon: Zap,            done: true  },
+  { id: "terapi",       label: "Terapi",               icon: Syringe,        done: true  },
   { id: "penilaian",    label: "Penilaian",            icon: Gauge,          done: true  },
   { id: "intake-output",label: "Intake / Output",      icon: Droplets,       done: true  },
   { id: "gizi-nutrisi", label: "Gizi & Nutrisi",       icon: Salad,          done: true  },
@@ -292,6 +294,7 @@ export default function RIRecordTabs({
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "icu-scoring"   && <ICUScoringTab    patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
+            {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "handover"         && <HandoverTab         patient={patient} />}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}
             {active === "rekonsiliasi"     && <RekonsiliasTab       patient={patient} />}
