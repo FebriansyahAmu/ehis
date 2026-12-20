@@ -209,6 +209,13 @@ model Anamnesis {
   keluhanUtama    String @map("keluhan_utama")
   rps             String @map("riwayat_penyakit_sekarang")
 
+  // ── Kode keluhan utama (SNOMED, subset master.asesmen_item kategori KeluhanUtama) ──
+  //  Snapshot saat simpan; display diturunkan SERVER dari master (bukan klien). Opsional di form,
+  //  tetapi WAJIB untuk Encounter `finished` SatuSehat (Condition chief-complaint, FHIR L03/D4).
+  //  CHECK `anamnesis_keluhan_snomed_chk`: kode & display berpasangan, kode = SCTID.
+  keluhanSnomedKode    String? @map("keluhan_snomed_kode")
+  keluhanSnomedDisplay String? @map("keluhan_snomed_display")
+
   // ── Karakter keluhan (opsional) ──
   onsetDurasi     String? @map("onset_durasi")
   mekanismeCedera String? @map("mekanisme_cedera") // relevan bila trauma
@@ -252,8 +259,11 @@ model AsesmenPenyakitDahulu {
   kunjunganId String    @map("kunjungan_id") @db.Uuid
   kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
 
-  penyakit String[] // penyakit tercentang (Hipertensi/DM/PJK/…)
-  catatan  String? // keterangan tambahan (tahun diagnosis, komplikasi, dll)
+  penyakit     String[] // penyakit tercentang (Hipertensi/DM/PJK/…) — label snapshot
+  // Kode item katalog master.AsesmenItem (PD-NNN) SEJAJAR indeks dgn `penyakit`; "" = tak ada di katalog.
+  // Diturunkan Service saat simpan (D7, FHIR L04) — SNOMED diambil dari katalog saat kirim.
+  penyakitKode String[] @default([]) @map("penyakit_kode")
+  catatan      String? // keterangan tambahan (tahun diagnosis, komplikasi, dll)
 
   // ── Pemeriksa + author (dari actor) ──
   pemeriksa       String
@@ -416,7 +426,12 @@ model AsesmenObatItem {
   asesmenObatId String      @map("asesmen_obat_id") @db.Uuid
   asesmenObat   AsesmenObat @relation(fields: [asesmenObatId], references: [id], onDelete: Cascade)
 
-  nama      String
+  nama      String // label snapshot (dipilih dari rekomendasi atau diketik bebas)
+  // Tautan katalog master.Obat (soft-ref, tanpa FK lintas schema) — diisi bila dipilih dari rekomendasi
+  // formularium. Kode KFA (FHIR L07 MedicationStatement) diturunkan dari master SAAT KIRIM (pola D7);
+  // null = ketik bebas → ditahan sebagai Issue.
+  obatId    String?  @map("obat_id") @db.Uuid
+  status    String? // "aktif" (masih diminum) | "berhenti" — MedicationStatement.status active/completed
   dosis     String?
   frekuensi String?
   rute      String?
@@ -458,9 +473,11 @@ model AsesmenPenyakitKeluargaItem {
   asesmenPenyakitKeluargaId String                  @map("asesmen_penyakit_keluarga_id") @db.Uuid
   asesmenPenyakitKeluarga   AsesmenPenyakitKeluarga @relation(fields: [asesmenPenyakitKeluargaId], references: [id], onDelete: Cascade)
 
-  anggota    String // Ayah/Ibu/Kakak/…
-  penyakit   String[] // penyakit tercentang utk anggota itu
-  keterangan String?
+  anggota      String // Ayah/Ibu/Kakak/… — label snapshot
+  anggotaKode  String?  @map("anggota_kode") // kode katalog AK-NNN (null = tak ada di katalog) — D7
+  penyakit     String[] // penyakit tercentang utk anggota itu
+  penyakitKode String[] @default([]) @map("penyakit_kode") // PK-NNN sejajar `penyakit`; "" = tak ada di katalog (D7, FHIR L05)
+  keterangan   String?
   urutan     Int      @default(0)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1196,6 +1213,12 @@ model LabOrder {
   authorUserId    String? @map("author_user_id") @db.Uuid
   authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
 
+  // ── Penerimaan Lab (aksi "Terima", stamp sekali) — FHIR Specimen.receivedTime + ReceivedPerson (S6b) ──
+  //  Null = belum diterima lewat aksi Terima (RJ langsung "Diterima" saat order, atau data sebelum S6b).
+  diterimaAt            DateTime? @map("diterima_at") @db.Timestamptz(3)
+  diterimaOleh          String?   @map("diterima_oleh") // nama tampil penerima (actor login)
+  diterimaOlehPegawaiId String?   @map("diterima_oleh_pegawai_id") @db.Uuid
+
   items   LabOrderItem[]
   results LabResult[]
 
@@ -1357,10 +1380,24 @@ model RadOrderItem {
   persiapan    String? // ringkasan persiapan pasien
   harga        Int? // snapshot tarif (rupiah) saat order; null = belum bertarif
 
+  // ── Accession Number (ACSN) — nomor unik per pemeriksaan, dibangkitkan Service saat order ──
+  //  `R<YYMMDD WIB><seq ≥4 digit>` (≤16 karakter = batas DICOM SH). Diketik/di-worklist ke modalitas →
+  //  DICOM router mencocokkan ImagingStudy ke ServiceRequest (identifier ACSN, FHIR L17 / FG-54).
+  acsn String? @unique
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([radOrderId])
   @@map("rad_order_item")
+  @@schema("medicalrecord")
+}
+
+// Counter ACSN radiologi — scope = "R<YYMMDD>" (tanggal WIB, reset harian), seq naik atomik.
+model RadAcsnCounter {
+  scope String @id
+  seq   Int    @default(0)
+
+  @@map("rad_acsn_counter")
   @@schema("medicalrecord")
 }
 

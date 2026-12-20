@@ -1,13 +1,16 @@
 /**
  * Adapter Farmasi → FHIR rantai obat (FH5): Medication (master Obat + KFA) · MedicationRequest
  * (ResepItem) · MedicationDispense (ResepDispensing × item). Fungsi murni.
- * Contoh resmi: docs/fhir-postman/resources/{Medication,MedicationRequest,MedicationDispense}.json.
+ * Contoh resmi: docs/fhir-postman/bundles/bundle-rawat-jalan.json (Medication_forRequest / _forDispense).
  *
- * Medication dibuat SEKALI per master Obat (bukan per resep) — identifier RS `medication/{orgId}`
- * = id Obat; dirujuk semua MedicationRequest/Dispense. Racikan (compound) belum didukung (FG-46).
+ * Pola D6 (S3, docs/fhir-mapping/L18 · L20): **1 Medication per paket** — satu untuk tiap MedicationRequest
+ * dan satu untuk tiap MedicationDispense, dikirim bersama di Bundle (POST Medication berdiri sendiri tak
+ * dapat dipakai mulai 2025). Kode: Request boleh KFA virtual `92…` atau aktual `93…`; Dispense WAJIB `93…`.
+ * Racikan (compound) belum didukung (FG-46).
  */
 
 import { FHIR_SYSTEM, orgIdentifierSystem, toFhirDateTime, type FhirResourceBase } from "../fhirShared";
+import { MEDICATION_CATEGORY_DISPLAY, ORDER_PRIORITY, ROUTE_ATC, lookup, type KategoriResep } from "../conceptMap";
 
 type FhirRes = FhirResourceBase & Record<string, unknown>;
 type Ref = { ihsId: string; nama: string };
@@ -33,15 +36,36 @@ export interface LocalObat {
   kfa: KfaMapping;
 }
 
-/** Kode KFA produk: POA (produk aktual, 93xxx) diutamakan, fallback POV (virtual, 92xxx). */
-export function kfaProductOf(kfa: KfaMapping | null | undefined): { code: string; display: string } | null {
-  if (kfa?.poaKode) return { code: kfa.poaKode, display: kfa.poaNama ?? "" };
-  if (kfa?.povKode) return { code: kfa.povKode, display: kfa.povNama ?? "" };
+export type PemakaianMedication = "request" | "dispense";
+
+const KFA_AKTUAL = /^93\d+$/; // POA — produk aktual
+const KFA_VIRTUAL = /^92\d+$/; // POV — produk virtual
+
+/**
+ * Kode KFA produk menurut pemakaian paket. request: POA (93) diutamakan, cadangan POV (92).
+ * dispense: HANYA POA 93 (playbook) — null bila obat hanya ber-POV.
+ */
+export function kfaProductOf(
+  kfa: KfaMapping | null | undefined,
+  untuk: PemakaianMedication = "request",
+): { code: string; display: string } | null {
+  const poa = kfa?.poaKode?.trim();
+  const pov = kfa?.povKode?.trim();
+  if (poa && KFA_AKTUAL.test(poa)) return { code: poa, display: kfa?.poaNama ?? "" };
+  if (untuk === "request" && pov && KFA_VIRTUAL.test(pov)) return { code: pov, display: kfa?.povNama ?? "" };
   return null;
 }
 
-export function toFhirMedication(o: LocalObat, orgId: string): FhirRes | null {
-  const product = kfaProductOf(o.kfa);
+/**
+ * Medication satu paket. `paket.identifier` = id paket (unik per Org) — bukan id master obat, karena
+ * Medication tidak lagi dipakai ulang lintas resep. `deleted` → status entered-in-error.
+ */
+export function toFhirMedication(
+  o: LocalObat,
+  orgId: string,
+  paket: { identifier: string; untuk: PemakaianMedication; deleted?: boolean },
+): FhirRes | null {
+  const product = kfaProductOf(o.kfa, paket.untuk);
   if (!product) return null;
   const ingredient = (o.kfa.zatAktif ?? [])
     .filter((z) => z.kode)
@@ -56,9 +80,9 @@ export function toFhirMedication(o: LocalObat, orgId: string): FhirRes | null {
   return {
     resourceType: "Medication",
     meta: { profile: ["https://fhir.kemkes.go.id/r4/StructureDefinition/Medication"] },
-    identifier: [{ system: orgIdentifierSystem("medication", orgId), use: "official", value: o.id }],
+    identifier: [{ system: orgIdentifierSystem("medication", orgId), use: "official", value: paket.identifier }],
     code: { coding: [{ system: FHIR_SYSTEM.kfa, code: product.code, display: product.display || `${o.namaGenerik} (${o.namaDagang})` }] },
-    status: o.status === "Aktif" ? "active" : "inactive",
+    status: paket.deleted ? "entered-in-error" : o.status === "Aktif" ? "active" : "inactive",
     ...(o.kfa.bentukKode ? {
       form: { coding: [{ system: "http://terminology.kemkes.go.id/CodeSystem/medication-form", code: o.kfa.bentukKode, display: o.kfa.bentukNama ?? "" }] },
     } : {}),
@@ -103,23 +127,6 @@ export interface MedicationRefs {
   medication: Ref;
 }
 
-const PRIORITY: Record<string, string> = { CITO: "stat", Segera: "urgent", Rutin: "routine" };
-
-/** Rute lokal (FE union) → kode rute ATC (dipakai contoh resmi). Tak terpetakan → tanpa route. */
-const ROUTE_ATC: Record<string, { code: string; display: string }> = {
-  PO: { code: "O", display: "Oral" },
-  Oral: { code: "O", display: "Oral" },
-  SL: { code: "SL", display: "Sublingual" },
-  IV: { code: "P", display: "Parenteral" },
-  IM: { code: "P", display: "Parenteral" },
-  SC: { code: "P", display: "Parenteral" },
-  Rektal: { code: "R", display: "Rectal" },
-  Inhalasi: { code: "Inhal", display: "Inhalation" },
-  Nasal: { code: "N", display: "Nasal" },
-  Transdermal: { code: "TD", display: "Transdermal" },
-  Vaginal: { code: "V", display: "Vaginal" },
-};
-
 function statusOf(r: LocalResep): string {
   if (r.deleted) return "entered-in-error";
   if (r.status === "Dibatalkan") return "cancelled";
@@ -127,10 +134,9 @@ function statusOf(r: LocalResep): string {
   return "active";
 }
 
-function categoryOf(r: LocalResep, unit: MedicationRefs["unit"]): { code: string; display: string } {
-  if (r.isObatPulang) return { code: "discharge", display: "Discharge" };
-  if (unit === "RawatInap") return { code: "inpatient", display: "Inpatient" };
-  return { code: "outpatient", display: "Outpatient" };
+function categoryOf(r: LocalResep, unit: MedicationRefs["unit"]): { code: KategoriResep; display: string } {
+  const code: KategoriResep = r.isObatPulang ? "discharge" : unit === "RawatInap" ? "inpatient" : "outpatient";
+  return { code, display: MEDICATION_CATEGORY_DISPLAY[code] };
 }
 
 function dosageText(i: LocalResepItem): string {
@@ -143,7 +149,7 @@ export function toFhirMedicationRequest(
   refs: MedicationRefs,
   extra: { requester?: Ref; reason?: { kode: string; nama: string } },
 ): FhirRes {
-  const route = i.rute ? ROUTE_ATC[i.rute] : undefined;
+  const route = lookup(ROUTE_ATC, i.rute);
   const cat = categoryOf(r, refs.unit);
   return {
     resourceType: "MedicationRequest",
@@ -154,7 +160,7 @@ export function toFhirMedicationRequest(
     status: statusOf(r),
     intent: "order",
     category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/medicationrequest-category", ...cat }] }],
-    priority: PRIORITY[r.prioritas] ?? "routine",
+    priority: lookup(ORDER_PRIORITY, r.prioritas) ?? "routine",
     medicationReference: { reference: `Medication/${refs.medication.ihsId}`, display: refs.medication.nama },
     subject: { reference: `Patient/${refs.patient.ihsId}`, display: refs.patient.nama },
     encounter: { reference: `Encounter/${refs.encounter.ihsId}` },
@@ -165,7 +171,7 @@ export function toFhirMedicationRequest(
       sequence: 1,
       text: dosageText(i),
       ...(i.keterangan ? { additionalInstruction: [{ text: i.keterangan }] } : {}),
-      ...(route ? { route: { coding: [{ system: "http://www.whocc.no/atc", ...route }] } } : {}),
+      ...(route ? { route: { coding: [route] } } : {}),
     }],
     dispenseRequest: {
       quantity: { value: i.jumlah },
@@ -203,5 +209,57 @@ export function toFhirMedicationDispense(
     daysSupply: { value: i.durasiHari, unit: "Day", system: "http://unitsofmeasure.org", code: "d" },
     whenHandedOver: toFhirDateTime(d.createdAt),
     dosageInstruction: [{ sequence: 1, text: dosageText(i) }],
+  };
+}
+
+// ── MedicationAdministration (L21) ──────────────────────────
+
+/**
+ * 1 slot MAR → MedicationAdministration dengan Medication **contained** (contoh resmi RI: `medicationReference`
+ * `#<id>`; playbook RI §19: Medication + MedicationAdministration "1 paket"). `effectivePeriod` start = end
+ * (MAR mencatat jam pemberian, bukan durasi). `dose` hanya bila dosis teks terurai ke UCUM (links/mar.ts).
+ */
+export function toFhirMedicationAdministration(
+  m: { dosis: string; rute: string; perawat2: string; catatan: string },
+  plan: { status: "completed" | "not-done" | "entered-in-error"; alasan?: string; waktu: Date },
+  medication: FhirRes,
+  refs: MedicationRefs & { request: { ihsId: string } },
+  extra: { performer?: Ref; dose?: { value: number; unit: string; system: string; code: string } | null },
+): FhirRes {
+  const route = lookup(ROUTE_ATC, m.rute);
+  const when = toFhirDateTime(plan.waktu);
+  const inpatient = refs.unit === "RawatInap";
+  const note = [m.catatan.trim(), m.perawat2.trim() ? `Verifikator kedua (HAM): ${m.perawat2.trim()}` : ""].filter(Boolean);
+  return {
+    resourceType: "MedicationAdministration",
+    contained: [{ ...medication, id: "med" }],
+    status: plan.status,
+    ...(plan.status === "not-done" && plan.alasan ? { statusReason: [{ text: plan.alasan }] } : {}),
+    category: {
+      coding: [{
+        system: "http://terminology.hl7.org/CodeSystem/medication-admin-category",
+        code: inpatient ? "inpatient" : "outpatient",
+        display: inpatient ? "Inpatient" : "Outpatient",
+      }],
+    },
+    medicationReference: { reference: "#med", display: refs.medication.nama },
+    subject: { reference: `Patient/${refs.patient.ihsId}`, display: refs.patient.nama },
+    context: { reference: `Encounter/${refs.encounter.ihsId}` },
+    effectivePeriod: { start: when, end: when },
+    ...(extra.performer ? { performer: [{ actor: { reference: `Practitioner/${extra.performer.ihsId}`, display: extra.performer.nama } }] } : {}),
+    ...(plan.status === "completed"
+      ? { reasonCode: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/reason-medication-given", code: "b", display: "Given as Ordered" }] }] }
+      : {}),
+    request: { reference: `MedicationRequest/${refs.request.ihsId}` },
+    ...(m.dosis.trim() || route || extra.dose
+      ? {
+          dosage: {
+            ...(m.dosis.trim() ? { text: m.dosis.trim() } : {}),
+            ...(route ? { route: { coding: [route] } } : {}),
+            ...(extra.dose ? { dose: extra.dose } : {}),
+          },
+        }
+      : {}),
+    ...(note.length ? { note: note.map((text) => ({ text })) } : {}),
   };
 }
