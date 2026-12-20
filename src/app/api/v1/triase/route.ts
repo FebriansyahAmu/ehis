@@ -13,7 +13,7 @@ export const GET = route({
   action: "read",
   scopeKunjungan: false,
   query: TriasePraQuery,
-  handler: ({ query, actor }) => triaseService.listBelumTertaut(query, actor),
+  handler: ({ query }) => triaseService.listBelumTertaut(query),
 });
 
 export const POST = route({

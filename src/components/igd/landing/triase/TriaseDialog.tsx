@@ -28,7 +28,6 @@ import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
 import { listTriaseProtocols } from "@/lib/api/triaseProtocol";
 import type { TriaseRecordDTO } from "@/lib/schemas/triaseProtocol";
 import { toast } from "@/lib/ui/toastStore";
-import { cn } from "@/lib/ui/utils";
 import { TRIASE_CFG, type IgdItem } from "../igdLanding";
 import { TriaseLencana } from "../igdUi";
 import { PilihPasienTriase } from "./PilihPasienTriase";

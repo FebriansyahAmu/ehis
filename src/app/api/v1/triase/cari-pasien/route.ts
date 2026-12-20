@@ -11,5 +11,5 @@ export const GET = route({
   action: "read",
   scopeKunjungan: false,
   query: CariPasienTriaseQuery,
-  handler: ({ query, actor }) => triaseService.cariPasien(query, actor),
+  handler: ({ query }) => triaseService.cariPasien(query),
 });

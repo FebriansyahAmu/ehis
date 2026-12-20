@@ -12,5 +12,5 @@ export const GET = route({
   action: "create",
   scopeKunjungan: false,
   query: TriasePraQuery,
-  handler: ({ query, actor }) => triaseService.listBelumTertaut(query, actor),
+  handler: ({ query }) => triaseService.listBelumTertaut(query),
 });

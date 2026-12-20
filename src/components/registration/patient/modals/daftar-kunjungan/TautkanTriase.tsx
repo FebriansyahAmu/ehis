@@ -65,8 +65,13 @@ export function TautkanTriase({
   ket: string | undefined;
   onPilih: (t: TriasePraDTO | null) => void;
 }) {
-  const hariIni = localYmd(new Date());
-  const kemarin = localYmd(new Date(Date.now() - 86_400_000));
+  // Hari ini & kemarin dibekukan sekali per dialog (render harus murni); kemarin lewat setDate agar aman DST.
+  const [{ hariIni, kemarin }] = useState(() => {
+    const n = new Date();
+    const k = new Date(n);
+    k.setDate(n.getDate() - 1);
+    return { hariIni: localYmd(n), kemarin: localYmd(k) };
+  });
   const [tanggal, setTanggal] = useState(hariIni);
   const res = useMuat(`triase-igd:${tanggal}:${patientId}`, (s) => listTriaseUntukLoket(tanggal, patientId, s));
 

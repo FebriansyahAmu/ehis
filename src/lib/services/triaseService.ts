@@ -183,7 +183,7 @@ export function makeTriaseService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   /** Pengkajian triase terbaru kunjungan (null bila belum ada). */
-  async function getLatest(kunjunganId: string, _actor: Actor): Promise<TriaseDTO | null> {
+  async function getLatest(kunjunganId: string): Promise<TriaseDTO | null> {
     await assertKunjunganIGD(kunjunganId);
     const row = await dal.latestByKunjungan(kunjunganId);
     return row ? toDTO(row) : null;
@@ -220,7 +220,7 @@ export function makeTriaseService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   /** Triase belum tertaut pada satu hari RS; pasien yang disorot (pasienId) di urutan teratas. */
-  async function listBelumTertaut(q: TriasePraQuery, _actor: Actor): Promise<TriasePraDTO[]> {
+  async function listBelumTertaut(q: TriasePraQuery): Promise<TriasePraDTO[]> {
     const dari = rsStartOfDay(q.tanggal);
     const sampai = rsEndOfDay(q.tanggal);
     if (!dari || !sampai) throw Errors.validation("Tanggal tidak valid");
@@ -272,7 +272,7 @@ export function makeTriaseService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   /** Cari pasien master dari dialog triase (nama mengandung · No. RM / NIK persis), maks 8. */
-  async function cariPasien(q: CariPasienTriaseQuery, _actor: Actor): Promise<PasienTriaseDTO[]> {
+  async function cariPasien(q: CariPasienTriaseQuery): Promise<PasienTriaseDTO[]> {
     const { items } = await patientService.searchPatient({ q: q.q, limit: 8, urut: "terbaru", ringkas: "1" });
     return items.map((p) => {
       const t = p.kunjungan?.terakhir;
