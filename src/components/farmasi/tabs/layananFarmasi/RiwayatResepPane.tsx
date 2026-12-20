@@ -1,197 +1,150 @@
 "use client";
 
+// Riwayat resep Farmasi pasien (lintas kunjungan, berdasarkan No. RM). Saring per status, order yang
+// sedang dibuka ditandai, order lain bisa dibuka. Muat ulang tanpa setState sinkron di efek:
+// status "memuat" diturunkan dari kunci permintaan.
+
 import Link from "next/link";
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { ArrowUpRight, Pill, AlertTriangle, Handshake, Loader2, Ban } from "lucide-react";
-import { cn } from "@/lib/utils";
-import {
-  mapDbResepOrder, STATUS_CFG, PRIORITAS_CFG, DEPO_LABEL,
-  type FarmasiOrder,
-} from "@/components/farmasi/farmasiShared";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Ban, Handshake, Pill } from "lucide-react";
+import { cn } from "@/lib/ui/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
+import { Segmen } from "@/components/shared/landing/Segmen";
 import { listFarmasiResep } from "@/lib/api/resep/resep";
-import { ApiError } from "@/lib/api/client";
+import { STATUS_CFG, mapDbResepOrder, type FarmasiOrder } from "@/components/farmasi/farmasiShared";
+import { PRIORITAS_BADGE, UNIT_CFG } from "@/components/farmasi/landing/farmasiLanding";
 
-interface Props { order: FarmasiOrder }
+type Saring = "semua" | "berjalan" | "selesai" | "kembali" | "batal";
 
-// ── Depo color helper ─────────────────────────────────────
+const kelompok = (o: FarmasiOrder): Exclude<Saring, "semua"> =>
+  o.status === "Selesai" ? "selesai" : o.status === "Dikembalikan" ? "kembali" : o.status === "Dibatalkan" ? "batal" : "berjalan";
 
-function depoTextCls(depo: FarmasiOrder["depo"]): string {
-  if (depo === "Depo IGD")  return "text-rose-600";
-  if (depo === "Apotek RI") return "text-sky-600";
-  return "text-emerald-600";
-}
+const PENANDA = "h-5 gap-1 rounded-md px-1.5 text-[10px] font-semibold ring-1 ring-inset";
 
-// ── Per-order card ─────────────────────────────────────────
-
-function OrderHistCard({ h, isCurrent }: { h: FarmasiOrder; isCurrent: boolean }) {
-  const statusCfg   = STATUS_CFG[h.status];
-  const priorCfg    = PRIORITAS_CFG[h.prioritas];
-  const isCancelled = h.status === "Dibatalkan";
+function KartuRiwayat({ h, ini }: { h: FarmasiOrder; ini: boolean }) {
+  const st = STATUS_CFG[h.status];
+  const batal = h.status === "Dibatalkan";
+  const u = UNIT_CFG[h.unit];
 
   return (
-    <div className={cn(
-      "overflow-hidden rounded-xl border transition-all duration-200",
-      isCancelled
-        ? "border-rose-200 bg-rose-50/40"
-        : isCurrent
-          ? "border-sky-300 bg-sky-50/20 shadow-sm shadow-sky-100"
-          : "border-slate-200 bg-white hover:border-slate-300",
-    )}>
-      {/* ── Header ── */}
-      <div className="flex items-start gap-2.5 px-4 py-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isCurrent && (
-              <span className="rounded-full bg-sky-500 px-2 py-0.5 text-[9px] font-black text-white">Order Ini</span>
-            )}
-            {h.prioritas !== "Rutin" && !isCancelled && (
-              <span className={cn("rounded-full px-2 py-0.5 text-[9px] font-black", priorCfg.badge)}>{h.prioritas}</span>
-            )}
-            {h.hasHAM && !isCancelled && (
-              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[9px] font-semibold text-rose-600 ring-1 ring-rose-200">HAM</span>
-            )}
-            <span className={cn("font-mono text-xs font-bold", isCancelled ? "text-rose-400 line-through" : "text-slate-700")}>{h.noOrder}</span>
-            {isCancelled ? (
-              <span className="flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-300">
-                <Ban size={9} className="shrink-0" /> Order Dibatalkan
-              </span>
-            ) : (
-              <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", statusCfg.badge)}>
-                {statusCfg.label}
-              </span>
-            )}
-          </div>
-          <p className={cn("text-[11px]", isCancelled ? "text-rose-300" : "text-slate-400")}>
-            {h.dokterPeminta}
-            {" · "}
-            <span className={cn("font-medium", isCancelled ? "text-rose-400" : depoTextCls(h.depo))}>{DEPO_LABEL[h.depo]}</span>
-            {" · "}{h.tanggal}{h.jam ? ` · ${h.jam}` : ""}
+    <li className={cn("rounded-xl border bg-white", ini ? "border-emerald-300 ring-1 ring-emerald-100" : "border-slate-200")}>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 pt-3">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-1.5">
+            <span className={cn("text-xs font-semibold tabular-nums", batal ? "text-slate-500 line-through" : "text-slate-900")}>{h.noOrder}</span>
+            {ini && <Badge className={cn(PENANDA, "bg-emerald-50 text-emerald-800 ring-emerald-200")}>Order ini</Badge>}
+            <Badge className={cn(PENANDA, st.badge, "ring-1")}>{batal && <Ban aria-hidden="true" />}{st.label}</Badge>
+            {h.prioritas !== "Rutin" && <Badge className={cn(PENANDA, PRIORITAS_BADGE[h.prioritas])}>{h.prioritas}</Badge>}
+            {h.hasHAM && <Badge className={cn(PENANDA, "bg-rose-50 text-rose-800 ring-rose-200")}>HAM</Badge>}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className={cn("size-1.5 rounded-full", u.dot)} />{h.unit}</span>
+            <span aria-hidden="true">·</span><span>{h.dokterPeminta}</span>
+            <span aria-hidden="true">·</span><span className="tabular-nums">{h.tanggal} {h.jam}</span>
           </p>
         </div>
-
-        {!isCurrent && !isCancelled && (
-          <Link
-            href={`/ehis-care/farmasi/${h.id}`}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 transition-all hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
-          >
-            Detail <ArrowUpRight size={11} />
-          </Link>
+        {!ini && (
+          <Button asChild size="xs" variant="outline" className="bg-white">
+            <Link href={`/ehis-care/farmasi/${h.id}`} aria-label={`Buka resep ${h.noOrder}`}>
+              Buka<ArrowUpRight />
+            </Link>
+          </Button>
         )}
       </div>
-
-      {/* ── Item chips ── */}
-      <div className={cn("flex flex-wrap gap-1.5 border-t px-4 py-2.5", isCancelled ? "border-rose-100 opacity-60" : "border-slate-100")}>
-        {h.items.map((item) => (
-          <span key={item.id} className={cn(
-            "flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-medium",
-            isCancelled
-              ? "border-rose-100 bg-white text-rose-400 line-through"
-              : item.isHAM ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-100 bg-slate-50 text-slate-600",
-          )}>
-            {item.isHAM && !isCancelled && <AlertTriangle size={8} className="shrink-0 text-rose-500" />}
-            <span>{item.namaObat}</span>
-            {item.dosis && <span className={isCancelled ? "text-rose-300" : "text-slate-400"}>{item.dosis.split(" ").slice(0, 2).join(" ")}</span>}
-          </span>
+      <ul className={cn("flex flex-wrap gap-1.5 px-4 pt-2 pb-3", batal && "opacity-60")} aria-label="Obat">
+        {h.items.map((it) => (
+          <li key={it.id} className="rounded-md bg-slate-50 px-2 py-1 text-[11px] text-slate-700 ring-1 ring-slate-200 ring-inset">
+            <span className="font-medium">{it.namaObat}</span>
+            <span className="text-slate-500 tabular-nums"> · {it.jumlah}</span>
+          </li>
         ))}
-      </div>
-
-      {/* ── Penyerahan (bila sudah diserahkan) ── */}
+      </ul>
       {h.serahTerima && (
-        <div className="flex items-center gap-1.5 border-t border-slate-100 px-4 py-2.5">
-          <Handshake size={11} className="shrink-0 text-emerald-500" />
-          <span className="text-[11px] text-slate-600">
-            Diserahkan · {h.serahTerima.waktu}
-            {h.serahTerima.apoteker && <span className="text-slate-400"> · oleh {h.serahTerima.apoteker}</span>}
-          </span>
-        </div>
+        <p className="flex items-center gap-1.5 border-t border-slate-100 px-4 py-2 text-[11px] text-slate-600">
+          <Handshake aria-hidden="true" className="size-3.5 text-emerald-600" />
+          Diserahkan pukul <span className="tabular-nums">{h.serahTerima.waktu}</span>
+          {h.serahTerima.apoteker && <> oleh {h.serahTerima.apoteker}</>}
+        </p>
       )}
-    </div>
+    </li>
   );
 }
 
-// ── Main ──────────────────────────────────────────────────
-
-export default function RiwayatResepPane({ order }: Props) {
-  const [orders, setOrders] = useState<FarmasiOrder[] | null>(null);
-  const [err, setErr] = useState<string>();
+export default function RiwayatResepPane({ order }: { order: FarmasiOrder }) {
+  const [muat, setMuat] = useState(0);
+  const kunci = `${order.noRM}#${muat}`;
+  const [hasil, setHasil] = useState<{ kunci: string; data: FarmasiOrder[]; galat: string | null } | null>(null);
+  const [saring, setSaring] = useState<Saring>("semua");
 
   useEffect(() => {
     const ac = new AbortController();
-    const run = async () => {
-      try {
-        const rows = await listFarmasiResep({ noRM: order.noRM }, ac.signal);
-        if (!ac.signal.aborted) setOrders(rows.map(mapDbResepOrder));
-      } catch (e) {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        if (!ac.signal.aborted) { setErr(e instanceof ApiError ? e.message : "Gagal memuat riwayat"); setOrders([]); }
-      }
-    };
-    void run();
+    listFarmasiResep({ noRM: order.noRM }, ac.signal)
+      .then((rows) => setHasil({ kunci, data: rows.map(mapDbResepOrder), galat: null }))
+      .catch((e) => {
+        if (ac.signal.aborted) return;
+        setHasil((p) => ({ kunci, data: p?.data ?? [], galat: pesanGalat(e) }));
+      });
     return () => ac.abort();
-  }, [order.noRM]);
+  }, [order.noRM, kunci]);
 
-  if (orders === null) {
+  const memuat = hasil?.kunci !== kunci;
+
+  if (!hasil && memuat) {
     return (
-      <div className="flex items-center justify-center gap-2 py-14 text-slate-400">
-        <Loader2 size={16} className="animate-spin text-sky-500" /><span className="text-sm">Memuat riwayat resep…</span>
+      <div className="space-y-2" aria-busy="true" aria-label="Memuat riwayat resep">
+        <Skeleton className="h-7 w-80 max-w-full" />
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full rounded-xl" />)}
       </div>
     );
   }
 
-  const sorted = [...orders].sort((a, b) =>
-    b.tanggal.localeCompare(a.tanggal) || b.jam.localeCompare(a.jam),
-  );
-
-  if (sorted.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 py-14">
-        <Pill size={22} className="text-slate-300" />
-        <p className="text-sm text-slate-400">{err ?? "Belum ada riwayat resep farmasi untuk pasien ini."}</p>
-      </div>
-    );
-  }
-
-  const selesai = sorted.filter((o) => o.status === "Selesai").length;
-  const kembali = sorted.filter((o) => o.status === "Dikembalikan").length;
-  const batal   = sorted.filter((o) => o.status === "Dibatalkan").length;
-  const aktif   = sorted.filter((o) => o.status !== "Selesai" && o.status !== "Dikembalikan" && o.status !== "Dibatalkan").length;
-
-  const stats = [
-    { label: "Total",        count: sorted.length, cls: "text-slate-700  bg-white      border-slate-200"   },
-    { label: "Selesai",      count: selesai,        cls: "text-emerald-700 bg-emerald-50 border-emerald-200" },
-    { label: "Aktif",        count: aktif,          cls: "text-sky-700   bg-sky-50     border-sky-200"      },
-    ...(kembali > 0
-      ? [{ label: "Dikembalikan", count: kembali, cls: "text-rose-700 bg-rose-50 border-rose-200" }]
-      : []),
-    ...(batal > 0
-      ? [{ label: "Dibatalkan", count: batal, cls: "text-rose-700 bg-rose-100 border-rose-300" }]
-      : []),
-  ];
+  const data = [...(hasil?.data ?? [])].sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.jam.localeCompare(a.jam));
+  const n = (k: Exclude<Saring, "semua">) => data.filter((o) => kelompok(o) === k).length;
+  const tampil = saring === "semua" ? data : data.filter((o) => kelompok(o) === saring);
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        {stats.map(({ label, count, cls }) => (
-          <div key={label} className={cn("flex-1 rounded-xl border px-2 py-2 text-center", cls)}>
-            <p className="text-base font-black tabular-nums">{count}</p>
-            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide">{label}</p>
-          </div>
-        ))}
-      </div>
+      {hasil?.galat && (
+        <GalatSederhana judul="Riwayat resep gagal dimuat" pesan={hasil.galat} onUlang={() => setMuat((x) => x + 1)} />
+      )}
 
-      <div className="space-y-2">
-        {sorted.map((o, idx) => (
-          <motion.div
-            key={o.id}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: idx * 0.04 }}
-          >
-            <OrderHistCard h={o} isCurrent={o.id === order.id} />
-          </motion.div>
-        ))}
-      </div>
+      {data.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmen<Saring>
+            label="Saring status resep"
+            value={saring}
+            onChange={setSaring}
+            opsi={[
+              { value: "semua", label: "Semua", n: data.length },
+              { value: "berjalan", label: "Berjalan", n: n("berjalan") },
+              { value: "selesai", label: "Diserahkan", n: n("selesai") },
+              ...(n("kembali") > 0 ? [{ value: "kembali" as const, label: "Dikembalikan", n: n("kembali") }] : []),
+              ...(n("batal") > 0 ? [{ value: "batal" as const, label: "Dibatalkan", n: n("batal") }] : []),
+            ]}
+          />
+          {memuat && <span role="status" className="text-[11px] text-slate-500">Memuat ulang…</span>}
+        </div>
+      )}
+
+      {tampil.length === 0 && !hasil?.galat ? (
+        <Empty className="rounded-xl bg-white py-10 ring-1 ring-slate-200">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Pill aria-hidden="true" /></EmptyMedia>
+            <EmptyTitle className="text-sm">{data.length === 0 ? "Belum ada riwayat resep" : "Tidak ada resep di status ini"}</EmptyTitle>
+            <EmptyDescription className="text-xs">
+              {data.length === 0 ? "Resep pasien ini dari IGD, rawat inap, dan rawat jalan akan tampil di sini." : "Pilih saringan lain."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ul className="space-y-2">
+          {tampil.map((o) => <KartuRiwayat key={o.id} h={o} ini={o.id === order.id} />)}
+        </ul>
+      )}
     </div>
   );
 }

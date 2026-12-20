@@ -81,7 +81,7 @@ export async function listFarmasiResep(
   signal?: AbortSignal,
 ): Promise<ResepOrderFarmasiDTO[]> {
   const { data } = await api.get<ResepOrderFarmasiDTO[]>("/farmasi/resep", {
-    query: { depoKode: query.depoKode, status: query.status, noRM: query.noRM },
+    query: { depoKode: query.depoKode, status: query.status, noRM: query.noRM, aktif: query.aktif },
     signal,
   });
   return data;

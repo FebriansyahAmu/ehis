@@ -11,6 +11,7 @@
 import * as defaultDal from "@/lib/dal/bmhpOrder/bmhpOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
+import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import { Errors } from "@/lib/errors/appError";
@@ -121,7 +122,8 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
   /** Worklist Farmasi BMHP (lintas-kunjungan). Tanpa filter → order aktif (kecuali Dibatalkan).
    *  noRM → riwayat per pasien (semua status). */
   async function listForFarmasi(query: FarmasiBmhpQuery, _actor: Actor): Promise<BmhpOrderFarmasiDTO[]> {
-    const rows = await dal.listForFarmasi({ depoKode: query.depoKode, status: query.status, noRM: query.noRM });
+    const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(new Date())) ?? undefined : undefined;
+    const rows = await dal.listForFarmasi({ depoKode: query.depoKode, status: query.status, noRM: query.noRM, selesaiSejak });
     return rows.map(toFarmasiDTO);
   }
 

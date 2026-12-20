@@ -244,11 +244,6 @@ export function telaahGroupLulus(key: TelaahGroupKey, answers: Record<string, bo
   return TELAAH_GROUP_BY_KEY[key].items.every((it) => !!answers[it.linkId]);
 }
 
-// Backward-compat (string[]) — dipakai komponen modal legacy (TelaahModal/DispensasiModal).
-export const TELAAH_ADM_ITEMS  = TELAAH_GROUP_BY_KEY.administrasi.items.map((i) => i.text);
-export const TELAAH_FARM_ITEMS = TELAAH_GROUP_BY_KEY.farmasetik.items.map((i) => i.text);
-export const TELAAH_KLIN_ITEMS = TELAAH_GROUP_BY_KEY.klinis.items.map((i) => i.text);
-
 // ── LASA (Look-Alike Sound-Alike) — PMK 72/2016 Ps.8 · SKP 3 ───
 
 export const LASA_PAIRS: [string, string][] = [

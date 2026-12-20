@@ -1,41 +1,52 @@
 "use client";
 
-// Cetak Label Obat & Etiket Aturan Pakai (Farmasi) — modal preview + print. Pola infra print
-// global (`.print-area` isolasi · `.no-print` sembunyi toolbar) + injeksi @page dinamis agar
-// pas di Kertas Thermal (58/80 mm roll) maupun A4. Petugas pilih ukuran sesuai printer.
-// Etiket: putih = obat dalam/oral · biru = obat luar. Label: identitas pasien (SKP 1 dua
-// penanda) + obat + peringatan HAM/LASA. Thermal = 1 kolom stack (gunting per kartu di roll).
+// Cetak Label Obat & Etiket Aturan Pakai (Farmasi) — Dialog pratinjau + cetak. Infra cetak global:
+// `.print-area` (satu-satunya yang tercetak) + `.no-print`; @page disuntik sesuai kertas terpilih agar
+// pas di Thermal 58/80 mm (roll) maupun A4. Etiket: putih = obat dalam · biru = obat luar. Label:
+// identitas pasien (SKP 1, dua penanda) + obat + penanda HAM/LASA. Identitas RS dari Profil RS.
+// Kotak gulir pratinjau sengaja TIDAK `relative` agar `.print-area` berpatokan ke kotak dialog.
 
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { X, Printer, AlertTriangle, Scissors } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useState, type ReactNode } from "react";
+import { AlertTriangle, Printer, Scissors } from "lucide-react";
+import { cn } from "@/lib/ui/utils";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Segmen } from "@/components/shared/landing/Segmen";
+import { useRsProfil } from "@/lib/master/rsProfilClient";
 import type { FarmasiOrder, FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 
-const RS = { nama: "RS Harapan Sehat", alamat: "Jl. Kesehatan No. 1, Kota Sehat", telp: "(021) 123-4567" };
+function useRs() {
+  const rs = useRsProfil();
+  const a = rs.alamat;
+  return {
+    nama: rs.nama,
+    alamat: rs.kop.alamatKop || [a.jalan, a.kota].filter(Boolean).join(", "),
+    telp: rs.telp,
+  };
+}
 
 // ── Konfigurasi kertas ────────────────────────────────────
 // `printW` = lebar konten print-area (mm) · `page` = @page size · `margin` = @page margin.
-// Lebar mm dipakai langsung di layar (true-to-size preview) maupun saat cetak.
+// Lebar mm dipakai langsung di layar (pratinjau sesuai ukuran) maupun saat cetak.
 
 export type PaperSize = "t58" | "t80" | "A4";
 
 const PAPER: Record<PaperSize, {
   label: string;
-  printW: string;   // lebar konten (mm) — inline style print-area (layar + print)
-  page: string;     // @page size
-  margin: string;   // @page margin
-  pad: string;      // padding print-area
+  printW: string;
+  page: string;
+  margin: string;
+  pad: string;
   thermal: boolean;
 }> = {
-  t58: { label: "Thermal 58", printW: "54mm",  page: "58mm auto", margin: "2mm",       pad: "px-2 py-2",   thermal: true  },
-  t80: { label: "Thermal 80", printW: "76mm",  page: "80mm auto", margin: "2mm",       pad: "px-2.5 py-2.5", thermal: true },
-  A4:  { label: "A4",         printW: "190mm", page: "A4",        margin: "12mm 10mm", pad: "px-9 py-8",   thermal: false },
+  t58: { label: "Thermal 58", printW: "54mm",  page: "58mm auto", margin: "2mm",       pad: "px-2 py-2",     thermal: true  },
+  t80: { label: "Thermal 80", printW: "76mm",  page: "80mm auto", margin: "2mm",       pad: "px-2.5 py-2.5", thermal: true  },
+  A4:  { label: "A4",         printW: "190mm", page: "A4",        margin: "12mm 10mm", pad: "px-9 py-8",     thermal: false },
 };
 
 const PAPER_ORDER: PaperSize[] = ["t58", "t80", "A4"];
 
-// ── Modal shell (generik) ─────────────────────────────────
+// ── Dialog pratinjau (generik) ────────────────────────────
 
 interface ModalProps {
   open: boolean;
@@ -43,104 +54,47 @@ interface ModalProps {
   title: string;
   subtitle: string;
   defaultPaper?: PaperSize;
-  children: (paper: PaperSize) => React.ReactNode;
+  children: (paper: PaperSize) => ReactNode;
 }
 
 function DokumenCetakModal({ open, onClose, title, subtitle, defaultPaper = "t80", children }: ModalProps) {
   const [paper, setPaper] = useState<PaperSize>(defaultPaper);
   const cfg = PAPER[paper];
 
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [open, onClose]);
-
   return (
-    <AnimatePresence>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       {open && (
-        <>
-          {/* @page dinamis — override margin/size global saat cetak (di DOM hanya saat modal terbuka). */}
+        <DialogContent
+          data-accent="emerald"
+          className="top-3 right-3 bottom-3 left-3 flex w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none md:top-6 md:right-6 md:bottom-6 md:left-6"
+        >
           <style>{`@page { size: ${cfg.page}; margin: ${cfg.margin}; }`}</style>
-
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onClick={onClose}
-            className="no-print fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-[3px]"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 10 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-3 z-50 flex flex-col overflow-hidden rounded-xl bg-slate-100 shadow-2xl ring-1 ring-slate-200 md:inset-6"
-            role="dialog" aria-modal="true" aria-label={title}
-          >
-            <header className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-100 text-sky-700 ring-1 ring-sky-200">
-                  <Printer size={14} />
-                </span>
-                <div>
-                  <h2 className="text-[13px] font-semibold text-slate-800">{title}</h2>
-                  <p className="text-[10.5px] text-slate-500">{subtitle}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {/* Pemilih ukuran kertas */}
-                <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 ring-1 ring-slate-200">
-                  {PAPER_ORDER.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPaper(p)}
-                      className={cn(
-                        "rounded-md px-2.5 py-1 text-[10.5px] font-semibold transition-all",
-                        paper === p ? "bg-white text-sky-700 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-700",
-                      )}
-                      title={`Ukuran ${PAPER[p].label}`}
-                    >
-                      {PAPER[p].label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTimeout(() => window.print(), 60)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-sm transition-all hover:bg-sky-700 active:scale-[0.97]"
-                  title="Cetak / simpan PDF"
-                >
-                  <Printer size={12} /> Cetak
-                </button>
-                <button
-                  type="button" onClick={onClose} aria-label="Tutup"
-                  className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </header>
-
-            <div className="flex-1 overflow-auto bg-slate-200/60 px-3 py-5">
-              <div
-                className={cn("print-area mx-auto max-w-full bg-white shadow-sm", cfg.pad)}
-                style={{ width: cfg.printW }}
-                data-paper={paper}
-              >
-                {children(paper)}
-              </div>
+          <DialogHeader className="no-print flex-row flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-2.5 pr-12 text-left">
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-sm">{title}</DialogTitle>
+              <DialogDescription className="text-xs">{subtitle}</DialogDescription>
             </div>
+            <Segmen<PaperSize>
+              label="Ukuran kertas"
+              value={paper}
+              onChange={setPaper}
+              opsi={PAPER_ORDER.map((p) => ({ value: p, label: PAPER[p].label }))}
+            />
+            <Button size="xs" onClick={() => setTimeout(() => window.print(), 60)}><Printer />Cetak</Button>
+          </DialogHeader>
 
-            <footer className="no-print border-t border-slate-200 bg-white px-4 py-1.5 text-center text-[10px] text-slate-500">
-              Pilih ukuran sesuai printer · pada dialog cetak set kertas/Paper size yang sama (mis. {cfg.label}) ·
-              <kbd className="ml-1 rounded border border-slate-300 bg-slate-100 px-1 font-mono text-[9.5px]">Esc</kbd> untuk tutup
-            </footer>
-          </motion.div>
-        </>
+          <div className="min-h-0 flex-1 overflow-auto bg-slate-100 px-3 py-5">
+            <div className={cn("print-area mx-auto max-w-full bg-white shadow-sm ring-1 ring-slate-200", cfg.pad)} style={{ width: cfg.printW }} data-paper={paper}>
+              {children(paper)}
+            </div>
+          </div>
+
+          <p className="no-print border-t border-slate-200 bg-white px-4 py-1.5 text-center text-[11px] text-slate-500">
+            Pada dialog cetak browser, pilih ukuran kertas yang sama ({cfg.label}).
+          </p>
+        </DialogContent>
       )}
-    </AnimatePresence>
+    </Dialog>
   );
 }
 
@@ -158,6 +112,7 @@ function isObatLuar(rute?: string): boolean {
 }
 
 function SheetHeader({ judul, thermal }: { judul: string; thermal: boolean }) {
+  const RS = useRs();
   if (thermal) {
     return (
       <div className="mb-2 border-b border-dashed border-slate-300 pb-1.5 text-center">
@@ -170,7 +125,7 @@ function SheetHeader({ judul, thermal }: { judul: string; thermal: boolean }) {
     <div className="mb-4 flex items-end justify-between border-b-2 border-sky-600 pb-2">
       <div>
         <p className="text-base font-black leading-tight text-slate-900">{RS.nama}</p>
-        <p className="text-[10px] text-slate-500">{RS.alamat} · Telp. {RS.telp}</p>
+        <p className="text-[10px] text-slate-500">{RS.alamat}{RS.telp ? ` · Telp. ${RS.telp}` : ""}</p>
       </div>
       <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-sky-600">{judul}</p>
     </div>
@@ -188,7 +143,7 @@ function CutLine() {
 }
 
 /** Bungkus daftar kartu: A4 = grid 2 kolom · Thermal = 1 kolom stack + garis gunting. */
-function CardList({ thermal, children }: { thermal: boolean; children: React.ReactNode[] }) {
+function CardList({ thermal, children }: { thermal: boolean; children: ReactNode[] }) {
   if (thermal) {
     return (
       <div className="flex flex-col gap-1.5">
@@ -224,6 +179,7 @@ export function EtiketSheet({ order, paper = "A4" }: { order: FarmasiOrder; pape
 }
 
 function EtiketCard({ order, item, thermal }: { order: FarmasiOrder; item: FarmasiOrderItem; thermal: boolean }) {
+  const RS = useRs();
   const luar = isObatLuar(item.rute);
   return (
     <div className={cn(
@@ -233,7 +189,7 @@ function EtiketCard({ order, item, thermal }: { order: FarmasiOrder; item: Farma
       <div className="flex items-start justify-between gap-2 border-b border-dashed border-slate-300 pb-1.5">
         <p className="text-[10px] font-bold text-slate-700">{RS.nama}</p>
         <div className="text-right">
-          <p className="font-mono text-[9px] text-slate-500">No. {order.noOrder}</p>
+          <p className="tabular-nums text-[9px] text-slate-500">No. {order.noOrder}</p>
           <p className="text-[9px] text-slate-500">{fmtTanggal(order.tanggal)}</p>
         </div>
       </div>
@@ -279,6 +235,7 @@ export function LabelSheet({ order, paper = "A4" }: { order: FarmasiOrder; paper
 }
 
 function LabelCard({ order, item }: { order: FarmasiOrder; item: FarmasiOrderItem }) {
+  const RS = useRs();
   return (
     <div className="flex flex-col rounded-lg border border-slate-300 bg-white px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -288,7 +245,7 @@ function LabelCard({ order, item }: { order: FarmasiOrder; item: FarmasiOrderIte
 
       <div className="mt-1.5 flex items-baseline justify-between gap-2 border-y border-slate-100 py-1.5">
         <p className="text-[12px] font-black text-slate-900">{order.namaPasien}</p>
-        <p className="font-mono text-[10px] text-slate-600">RM: {order.noRM}</p>
+        <p className="tabular-nums text-[10px] text-slate-600">RM: {order.noRM}</p>
       </div>
 
       <div className="mt-1.5 flex items-end justify-between gap-2">
@@ -299,7 +256,7 @@ function LabelCard({ order, item }: { order: FarmasiOrder; item: FarmasiOrderIte
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="font-mono text-[9px] text-slate-400">No. {order.noOrder}</p>
+        <p className="tabular-nums text-[9px] text-slate-400">No. {order.noOrder}</p>
         <div className="flex items-center gap-1">
           {item.isHAM && (
             <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 text-[8px] font-black uppercase text-white">

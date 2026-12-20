@@ -1,139 +1,107 @@
 "use client";
 
+// Tab Layanan Farmasi: tiga langkah bernomor (Telaah → Siapkan & serahkan → Dokumen) + Riwayat resep.
+// Langkah awal mengikuti status order. Telaah & penyiapan tetap terpasang saat berpindah tab agar
+// isian tidak hilang; Riwayat dimuat saat dibuka. Sesudah telaah disetujui → pindah ke penyiapan;
+// sesudah diserahkan → pindah ke dokumen (hanya bila penyimpanan berhasil).
+
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ClipboardCheck, Package, FileText, History,
-  Check, type LucideIcon,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import {
-  type FarmasiOrder, type FarmasiOrderItem, type SerahTerima,
-} from "@/components/farmasi/farmasiShared";
+import { Check, CornerUpLeft, History } from "lucide-react";
+import { cn } from "@/lib/ui/utils";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { FarmasiOrder, FarmasiOrderItem, SerahTerima, TelaahData } from "@/components/farmasi/farmasiShared";
 import type { FarmasiOrderCallbacks } from "@/components/farmasi/FarmasiOrderTabs";
-import TelaahPane          from "./layananFarmasi/TelaahPane";
-import DispensingSerahPane from "./layananFarmasi/DispensingSerahPane";
-import DokumenPane         from "./layananFarmasi/DokumenPane";
-import RiwayatResepPane    from "./layananFarmasi/RiwayatResepPane";
+import TelaahPane from "./layananFarmasi/telaah/TelaahPane";
+import DispensingPane from "./layananFarmasi/dispensing/DispensingPane";
+import DokumenPane from "./layananFarmasi/DokumenPane";
+import RiwayatResepPane from "./layananFarmasi/RiwayatResepPane";
 
-// ── Tab definitions ───────────────────────────────────────
+type Langkah = "telaah" | "dispensing" | "dokumen" | "riwayat";
 
-type SubTabId = "telaah" | "dispensing" | "dokumen" | "riwayat";
-
-interface SubTab {
-  id:      SubTabId;
-  label:   string;
-  icon:    LucideIcon;
-  step:    number | null;
+function langkahAwal(o: FarmasiOrder): Langkah {
+  if (o.status === "Selesai") return "dokumen";
+  if (o.status === "Ditelaah" || o.status === "Siap Diserahkan") return "dispensing";
+  return "telaah";
 }
 
-const SUB_TABS: SubTab[] = [
-  { id: "telaah",     label: "Telaah Resep",      icon: ClipboardCheck, step: 1    },
-  { id: "dispensing", label: "Dispensing & Serah", icon: Package,        step: 2    },
-  { id: "dokumen",    label: "Dokumen",            icon: FileText,       step: 3    },
-  { id: "riwayat",    label: "Riwayat Resep",      icon: History,        step: null },
-];
+type Tanda = "selesai" | "kembali" | null;
 
-function isDone(tabId: string, order: FarmasiOrder): boolean {
-  if (tabId === "telaah")     return order.telaah?.result === "Disetujui";
-  if (tabId === "dispensing") return order.status === "Selesai";
-  return false;
-}
-
-// ── Tab button ────────────────────────────────────────────
-
-interface TabBtnProps { tab: SubTab; active: boolean; done: boolean; onClick: () => void }
-
-function TabBtn({ tab, active, done, onClick }: TabBtnProps) {
-  const Icon = tab.icon;
-  const isStep = tab.step !== null;
-
+function Nomor({ n, tanda }: { n: number; tanda: Tanda }) {
   return (
-    <motion.button
-      onClick={onClick}
-      whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.97 }}
+    <span
+      aria-hidden="true"
       className={cn(
-        "relative flex flex-1 items-center justify-center gap-2 rounded-xl border py-2.5 px-2 sm:px-3 transition-all duration-200 min-w-0",
-        active
-          ? "border-sky-500 bg-sky-600 text-white shadow-md shadow-sky-200"
-          : isStep && done
-          ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-          : "border-slate-200 bg-white text-slate-500 hover:border-sky-200 hover:bg-sky-50/60 hover:text-sky-700",
+        "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
+        tanda === "selesai" ? "bg-emerald-600 text-white"
+          : tanda === "kembali" ? "bg-rose-100 text-rose-700"
+          : "text-slate-600 ring-1 ring-slate-300 ring-inset",
       )}
     >
-      {isStep ? (
-        <div className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black transition-all",
-          active ? "bg-white/25 text-white"
-            : done  ? "bg-emerald-500 text-white"
-            : "bg-slate-100 text-slate-500",
-        )}>
-          {done && !active ? <Check size={9} /> : tab.step}
-        </div>
-      ) : (
-        <Icon size={13} className={cn("shrink-0", active ? "text-white" : "text-slate-400")} aria-hidden="true" />
-      )}
-
-      <p className={cn(
-        "hidden sm:block text-xs font-bold truncate",
-        active ? "text-white" : isStep && done ? "text-emerald-700" : "text-slate-700",
-      )}>{tab.label}</p>
-
-      {/* Mobile: show icon for step tabs (no badge on small screen) */}
-      {isStep && (
-        <Icon size={14} className={cn("sm:hidden shrink-0", active ? "text-white" : "")} aria-hidden="true" />
-      )}
-    </motion.button>
+      {tanda === "selesai" ? <Check className="size-2.5" strokeWidth={3} /> : tanda === "kembali" ? <CornerUpLeft className="size-2.5" /> : n}
+    </span>
   );
 }
 
-// ── Main ──────────────────────────────────────────────────
+const PEMICU = "flex-none px-2.5 text-xs data-[state=active]:text-emerald-800 after:bg-emerald-700 group-data-[orientation=horizontal]/tabs:after:bottom-0";
 
 interface Props {
-  order:     FarmasiOrder;
+  order: FarmasiOrder;
   callbacks: FarmasiOrderCallbacks;
 }
 
 export default function LayananFarmasiTab({ order, callbacks }: Props) {
-  const [active, setActive] = useState<SubTabId>("telaah");
+  const [aktif, setAktif] = useState<Langkah>(() => langkahAwal(order));
 
-  function handleDispensingSerah(orderId: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) {
-    callbacks.onDispensasiSubmit(orderId, items, serahTerima);
-    setActive("dokumen");
+  const tandaTelaah: Tanda = order.telaah?.result === "Disetujui" ? "selesai" : order.telaah?.result === "Dikembalikan" ? "kembali" : null;
+  const tandaSerah: Tanda = order.status === "Selesai" ? "selesai" : null;
+
+  async function telaah(orderId: string, data: TelaahData) {
+    const ok = await callbacks.onTelaahSubmit(orderId, data);
+    if (ok && data.result === "Disetujui") setAktif("dispensing");
+    return ok;
   }
 
-  return (
-    <div className="space-y-4">
-      {/* Tab nav */}
-      <div className="flex gap-2" role="tablist" aria-label="Langkah pelayanan farmasi">
-        {SUB_TABS.map((tab) => (
-          <TabBtn
-            key={tab.id}
-            tab={tab}
-            active={active === tab.id}
-            done={isDone(tab.id, order)}
-            onClick={() => setActive(tab.id)}
-          />
-        ))}
-      </div>
+  async function serahkan(orderId: string, items: FarmasiOrderItem[], st: SerahTerima) {
+    const ok = await callbacks.onDispensasiSubmit(orderId, items, st);
+    if (ok) setAktif("dokumen");
+    return ok;
+  }
 
-      {/* Content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={active}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.15 }}
-          role="tabpanel"
-        >
-          {active === "telaah"     && <TelaahPane          order={order} onSubmit={callbacks.onTelaahSubmit} />}
-          {active === "dispensing" && <DispensingSerahPane order={order} onSubmit={handleDispensingSerah} />}
-          {active === "dokumen"    && <DokumenPane         order={order} />}
-          {active === "riwayat"    && <RiwayatResepPane    order={order} />}
-        </motion.div>
-      </AnimatePresence>
-    </div>
+  const langkah: { value: Langkah; n: number; label: string; tanda: Tanda }[] = [
+    { value: "telaah", n: 1, label: "Telaah resep", tanda: tandaTelaah },
+    { value: "dispensing", n: 2, label: "Siapkan & serahkan", tanda: tandaSerah },
+    { value: "dokumen", n: 3, label: "Dokumen", tanda: null },
+  ];
+
+  return (
+    <Tabs value={aktif} onValueChange={(v) => setAktif(v as Langkah)} activationMode="manual" data-accent="emerald" className="gap-4">
+      <TabsList variant="line" aria-label="Langkah layanan farmasi" className="h-9 w-full justify-start overflow-x-auto border-b border-slate-200 p-0">
+        {langkah.map((l) => (
+          <TabsTrigger key={l.value} value={l.value} className={PEMICU}>
+            <Nomor n={l.n} tanda={l.tanda} />
+            {l.label}
+            {l.tanda && <span className="sr-only">{l.tanda === "selesai" ? " (selesai)" : " (dikembalikan)"}</span>}
+          </TabsTrigger>
+        ))}
+        <TabsTrigger value="riwayat" className={cn(PEMICU, "ml-auto")}>
+          <History aria-hidden="true" className="size-3.5" />
+          Riwayat resep
+        </TabsTrigger>
+      </TabsList>
+
+      {/* forceMount + disembunyikan saat tidak aktif → isian telaah/penyiapan bertahan antartab. */}
+      <TabsContent value="telaah" forceMount className="data-[state=inactive]:hidden">
+        <TelaahPane order={order} onSubmit={telaah} />
+      </TabsContent>
+      <TabsContent value="dispensing" forceMount className="data-[state=inactive]:hidden">
+        <DispensingPane order={order} onSubmit={serahkan} onKeTelaah={() => setAktif("telaah")} />
+      </TabsContent>
+      <TabsContent value="dokumen">
+        <DokumenPane order={order} />
+      </TabsContent>
+      <TabsContent value="riwayat">
+        <RiwayatResepPane order={order} />
+      </TabsContent>
+    </Tabs>
   );
 }

@@ -1,177 +1,115 @@
 "use client";
 
+// Antrean farmasi rawat jalan — proyeksi antreanStore (Task 5 poli selesai → masuk antrean). Panggil
+// & panggil ulang di sini; Task 6/7 mengikuti Worklist resep. Saringan status + cari; menunggu
+// diurutkan dari yang paling lama. Komponen shadcn: Input · Button · Empty.
+
 import { useEffect, useMemo, useState } from "react";
-import { Search, Pill, Clock3, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Search, Users, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Segmen } from "@/components/shared/landing/Segmen";
 import { toast } from "@/lib/ui/toastStore";
 import { seedAntrean } from "@/lib/antrean/antreanStore";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import {
-  useFarmasiQueue,
-  panggilFarmasi,
-  panggilUlangFarmasi,
-  FARMASI_QUEUE_CFG,
-  FARMASI_QUEUE_SEQUENCE,
-  type FarmasiQueueEntry,
-  type FarmasiQueueStatus,
+  useFarmasiQueue, panggilFarmasi, panggilUlangFarmasi, FARMASI_QUEUE_SEQUENCE,
+  type FarmasiQueueEntry, type FarmasiQueueStatus,
 } from "@/lib/farmasi/farmasiQueueStore";
-import FarmasiQueueCard from "./FarmasiQueueCard";
+import FarmasiQueueCard, { ANTREAN_TAMPIL } from "./FarmasiQueueCard";
 
-type FilterKey = "Semua" | FarmasiQueueStatus;
+type Saring = "aktif" | FarmasiQueueStatus | "semua";
+const cocok = (e: FarmasiQueueEntry, s: Saring) => s === "semua" || (s === "aktif" ? e.status !== "Selesai" : e.status === s);
+const URUT: Record<FarmasiQueueStatus, number> = { Dipanggil: 0, Menunggu_Farmasi: 1, Disiapkan: 2, Selesai: 3 };
 
-const FILTERS: FilterKey[] = ["Semua", ...FARMASI_QUEUE_SEQUENCE];
-
-export default function FarmasiQueueBoard() {
+export default function FarmasiQueueBoard({ now }: { now: number }) {
   const queue = useFarmasiQueue();
-  const [filter, setFilter] = useState<FilterKey>("Semua");
-  const [query, setQuery] = useState("");
+  const [saring, setSaring] = useState<Saring>("aktif");
+  const [q, setQ] = useState("");
 
   // Seed contoh saat store antrean kosong → worklist punya data untuk demo.
-  useEffect(() => {
-    seedAntrean(buildSeedAntrean());
-  }, []);
+  useEffect(() => { seedAntrean(buildSeedAntrean()); }, []);
 
-  const counts = useMemo(() => {
-    const c: Record<FilterKey, number> = {
-      Semua: queue.length,
-      Menunggu_Farmasi: 0,
-      Dipanggil: 0,
-      Disiapkan: 0,
-      Selesai: 0,
-    };
-    for (const e of queue) c[e.status]++;
-    return c;
-  }, [queue]);
+  const dasar = useMemo(() => {
+    const kata = q.trim().toLowerCase();
+    if (!kata) return queue;
+    return queue.filter((e) => [e.nama, e.noRM ?? "", e.nomorAntrean, e.poli, e.dokter].join(" ").toLowerCase().includes(kata));
+  }, [queue, q]);
+  const rows = useMemo(
+    () => dasar
+      .filter((e) => cocok(e, saring))
+      .sort((a, b) => URUT[a.status] - URUT[b.status] || (a.t5At ?? 0) - (b.t5At ?? 0)),
+    [dasar, saring],
+  );
+  const n = (s: Saring) => dasar.filter((e) => cocok(e, s)).length;
 
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return queue.filter((e) => {
-      if (filter !== "Semua" && e.status !== filter) return false;
-      if (!q) return true;
-      return (
-        e.nama.toLowerCase().includes(q) ||
-        (e.noRM ?? "").toLowerCase().includes(q) ||
-        e.nomorAntrean.toLowerCase().includes(q) ||
-        e.poli.toLowerCase().includes(q)
-      );
-    });
-  }, [queue, filter, query]);
-
-  // ── Handlers ─────────────────────────────────────────────
-  function handlePanggil(e: FarmasiQueueEntry) {
+  function panggil(e: FarmasiQueueEntry) {
     panggilFarmasi(e.kodebooking);
-    toast.success(`Memanggil ${e.nama} (${e.nomorAntrean}) ke loket farmasi`);
+    toast.success(`Memanggil ${e.nomorAntrean}`, `${e.nama} ke loket farmasi`);
   }
-  function handlePanggilUlang(e: FarmasiQueueEntry) {
-    const n = panggilUlangFarmasi(e.kodebooking);
-    toast.success(`Panggil ulang ${e.nomorAntrean}`, `Pemanggilan ke-${n + 1}`);
+  function panggilUlang(e: FarmasiQueueEntry) {
+    const k = panggilUlangFarmasi(e.kodebooking);
+    toast.success(`Panggil ulang ${e.nomorAntrean}`, `Pemanggilan ke-${k + 1}`);
   }
-
-  const aktif = counts.Menunggu_Farmasi + counts.Dipanggil + counts.Disiapkan;
 
   return (
-    <div className="flex w-full flex-col gap-4">
-      {/* Stat strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat icon={<Pill size={16} />} label="Total antrean" value={counts.Semua} tone="slate" />
-        <Stat icon={<Clock3 size={16} />} label="Menunggu" value={counts.Menunggu_Farmasi + counts.Dipanggil} tone="amber" />
-        <Stat icon={<Pill size={16} />} label="Disiapkan" value={counts.Disiapkan} tone="sky" />
-        <Stat icon={<CheckCircle2 size={16} />} label="Diserahkan" value={counts.Selesai} tone="emerald" />
-      </div>
+    <section aria-labelledby="antrean-farmasi" className="@container flex flex-col gap-3">
+      <h2 id="antrean-farmasi" className="sr-only">Antrean farmasi</h2>
 
-      {/* Filter + search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => {
-            const isActive = filter === f;
-            const label = f === "Semua" ? "Semua" : FARMASI_QUEUE_CFG[f].label;
-            return (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                  isActive
-                    ? "bg-sky-600 text-white shadow-sm"
-                    : "bg-white text-slate-500 ring-1 ring-slate-200 hover:bg-slate-50",
-                )}
-              >
-                {label}
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 text-[10px] font-bold tabular-nums",
-                    isActive ? "bg-white/25 text-white" : "bg-slate-100 text-slate-500",
-                  )}
-                >
-                  {counts[f]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="relative w-full sm:w-64">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama · No. RM · antrean…"
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-sky-300 focus:ring-2 focus:ring-sky-100"
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2.5 shadow-xs ring-1 ring-slate-200">
+        <Segmen
+          label="Status antrean"
+          value={saring}
+          onChange={setSaring}
+          opsi={[
+            { value: "aktif" as const, label: "Belum selesai", n: n("aktif") },
+            ...FARMASI_QUEUE_SEQUENCE.map((s) => ({ value: s, label: ANTREAN_TAMPIL[s].label, dot: ANTREAN_TAMPIL[s].dot, n: n(s) })),
+            { value: "semua" as const, label: "Semua", n: n("semua") },
+          ]}
+        />
+        <search className="relative ml-auto min-w-48 flex-1 basis-56">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari nama, No. RM, nomor antrean, poli…"
+            aria-label="Cari antrean"
+            className="h-7 bg-white pl-8 text-xs"
           />
-        </div>
+        </search>
+        {q && (
+          <Button variant="ghost" size="xs" onClick={() => setQ("")} className="text-slate-600">
+            <X aria-hidden="true" /> Bersihkan
+          </Button>
+        )}
       </div>
 
-      {/* Grid */}
+      <p role="status" className="text-[11px] text-muted-foreground tabular-nums">{rows.length} pasien</p>
+
       {rows.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-16 text-center">
-          <Pill size={28} className="text-slate-300" />
-          <p className="mt-3 text-sm font-semibold text-slate-500">Tidak ada antrean farmasi</p>
-          <p className="mt-1 max-w-sm text-xs text-slate-400">
-            Pasien muncul di sini otomatis setelah dokter poli menekan <span className="font-semibold">Selesai</span> (Task 5).
-          </p>
-        </div>
+        <Empty className="rounded-xl bg-white py-10 shadow-xs ring-1 ring-slate-200">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Users aria-hidden="true" /></EmptyMedia>
+            <EmptyTitle className="text-sm">{q ? "Tidak ada antrean yang cocok" : "Antrean farmasi kosong"}</EmptyTitle>
+            <EmptyDescription className="text-xs">Pasien rawat jalan masuk antrean otomatis setelah dokter poli menyelesaikan pemeriksaan.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((e, i) => (
-            <FarmasiQueueCard
-              key={e.kodebooking}
-              entry={e}
-              index={i}
-              onPanggil={handlePanggil}
-              onPanggilUlang={handlePanggilUlang}
-            />
+        <ul className="grid grid-cols-1 gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-3">
+          {rows.map((e) => (
+            <li key={e.kodebooking}>
+              <FarmasiQueueCard entry={e} now={now} onPanggil={panggil} onPanggilUlang={panggilUlang} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      {/* Footer note */}
-      <p className="text-[11px] text-slate-400">
-        {aktif} antrean aktif · <span className="font-semibold text-slate-500">Panggil</span> ke loket di sini · status{" "}
-        <span className="font-semibold text-slate-500">Disiapkan (Task 6)</span> &{" "}
-        <span className="font-semibold text-slate-500">Diserahkan (Task 7)</span> mengikuti telaah & serah terima di tab{" "}
-        <span className="font-semibold text-slate-500">Worklist Order</span>. Timeline task di <span className="font-semibold text-slate-500">Antrian · Monitoring</span>.
+      <p className="text-[11px] text-muted-foreground">
+        Status <b className="font-medium text-slate-700">Disiapkan</b> dan <b className="font-medium text-slate-700">Diserahkan</b> berubah sendiri
+        mengikuti telaah dan serah terima di Worklist resep.
       </p>
-    </div>
-  );
-}
-
-// ── Stat card ──────────────────────────────────────────────
-
-const STAT_TONE: Record<string, string> = {
-  slate: "border-slate-200 bg-white text-slate-600",
-  amber: "border-amber-200 bg-amber-50 text-amber-700",
-  sky: "border-sky-200 bg-sky-50 text-sky-700",
-  emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
-};
-
-function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: keyof typeof STAT_TONE }) {
-  return (
-    <div className={cn("flex items-center gap-3 rounded-xl border px-4 py-3", STAT_TONE[tone])}>
-      <span className="shrink-0 opacity-80">{icon}</span>
-      <div>
-        <p className="text-xl font-bold leading-none tabular-nums">{value}</p>
-        <p className="mt-0.5 text-[11px] font-medium opacity-80">{label}</p>
-      </div>
-    </div>
+    </section>
   );
 }

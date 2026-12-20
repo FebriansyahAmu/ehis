@@ -48,6 +48,8 @@ export const FarmasiBmhpQuery = z.object({
   depoKode: z.string().trim().optional(),
   status: z.string().trim().optional(),
   noRM: z.string().trim().optional(), // filter riwayat per pasien (lintas-kunjungan, semua status)
+  /** "1" = worklist berjalan: order Menunggu (tanpa batas tanggal) + yang selesai HARI INI (zona RS). */
+  aktif: z.enum(["1"]).optional(),
 });
 export type FarmasiBmhpQuery = z.infer<typeof FarmasiBmhpQuery>;
 

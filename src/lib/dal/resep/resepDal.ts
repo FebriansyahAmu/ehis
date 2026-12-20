@@ -92,10 +92,20 @@ export function findByIdWithKunjungan(id: string, tx?: Tx) {
   return db(tx).resepOrder.findFirst({ where: { id, deletedAt: null }, include: withKunjungan });
 }
 
-export function listForFarmasi(filter: { depoKode?: string; status?: string; noRM?: string }, tx?: Tx) {
+/** Status yang masih dikerjakan Farmasi (worklist berjalan tak dibatasi tanggal). */
+const STATUS_BERJALAN = ["Menunggu", "Diterima", "Ditelaah", "Siap Diserahkan"];
+
+export function listForFarmasi(
+  filter: { depoKode?: string; status?: string; noRM?: string; selesaiSejak?: Date },
+  tx?: Tx,
+) {
   return db(tx).resepOrder.findMany({
     where: {
       deletedAt: null,
+      // Worklist berjalan: belum selesai (kapan pun) ATAU berakhir sejak awal hari ini.
+      ...(filter.selesaiSejak && !filter.status && !filter.noRM
+        ? { OR: [{ status: { in: STATUS_BERJALAN } }, { updatedAt: { gte: filter.selesaiSejak } }] }
+        : {}),
       ...(filter.depoKode ? { depoKode: filter.depoKode } : {}),
       ...(filter.noRM ? { kunjungan: { pasien: { noRm: filter.noRM } } } : {}),
       // Status eksplisit → pakai. Riwayat pasien (noRM) → SEMUA status (termasuk Dibatalkan).
