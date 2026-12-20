@@ -36,6 +36,7 @@ import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, Wor
 import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivityDal";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
+import { triaseService } from "@/lib/services/triaseService";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KunjunganEntity, KunjunganListEntity, UpdateStatusPatch } from "@/lib/dal/kunjunganDal";
 
@@ -390,6 +391,13 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           // forceSep → kunjungan TETAP dibuat, SEP DITANGGUHKAN (tak persist; terbitkan ulang nanti).
           sepError = res.error;
         }
+      }
+      // IGD: tautkan triase pra-pendaftaran (stamp sekali) → kunjungan.triaseLevel ikut triase.
+      if (input.unit === "IGD" && input.triaseId) {
+        await triaseService.tautkanKeKunjungan(
+          { triaseId: input.triaseId, kunjunganId: k.id, patientId: patient.id, actor },
+          tx,
+        );
       }
       // RI: reserve bed terpilih saat daftar (Reserved). Bed sudah dipakai → P2002 → CONFLICT.
       if (input.unit === "RawatInap" && input.bedId) {

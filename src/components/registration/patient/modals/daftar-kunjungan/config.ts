@@ -70,6 +70,10 @@ export interface KunjunganForm {
   keluhan: string;
   /** Triase IGD — opsional (boleh ditentukan perawat IGD saat penilaian). */
   triase: TriaseLevel | null;
+  /** IGD — triase pra-pendaftaran yang ditautkan (medicalrecord.triase tanpa kunjungan). */
+  triaseId?: string;
+  /** Ringkasan triase tertaut (tampilan saja). */
+  triaseKet?: string;
   /** Poli tujuan (RJ) — NAMA poli (kontrak `kunjungan.poli`, dibaca worklist). */
   poli: string;
   /** Location id poli terpilih (RJ) → `ruanganId` + roster dokter poli. */

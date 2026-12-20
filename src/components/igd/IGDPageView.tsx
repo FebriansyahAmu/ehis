@@ -21,8 +21,12 @@ import { listKunjungan, transitionKunjungan, type KunjunganListItemDTO } from "@
 import { listRuanganByType } from "@/lib/api/ruangan";
 import { listDokter } from "@/lib/api/dokter";
 import { listActiveBedAllocations, type BedAllocationDTO } from "@/lib/api/bedAllocation";
+import { listTriaseBelumTertaut, type TriasePraDTO } from "@/lib/api/triase";
+import { localYmd } from "@/lib/time/localTime";
 import type { LocationNode } from "@/components/master/ruangan/ruanganShared";
-import { hitungOkupansi, hitungRingkasan, petaBed, toItem, type IgdItem, type TriaseKode } from "./landing/igdLanding";
+import { hitungOkupansi, hitungRingkasan, peringkat, petaBed, toItem, type IgdItem, type TriaseKode } from "./landing/igdLanding";
+import { TriaseBelumDaftar } from "./landing/TriaseBelumDaftar";
+import type { SubjekTriase } from "./landing/triase/subjekTriase";
 import { RingkasanIGD, type TujuanRingkasan } from "./landing/RingkasanIGD";
 import { WorklistIGD, type SaringTriase, type TahapPasien } from "./landing/WorklistIGD";
 import { RuanganIGD } from "./landing/RuanganIGD";
@@ -39,6 +43,9 @@ interface Data {
   rooms: LocationNode[] | null;
   galatRuang: string | null;
   alokasi: BedAllocationDTO[];
+  /** Triase pra-pendaftaran 24 jam terakhir yang belum ditautkan ke kunjungan. */
+  pra: TriasePraDTO[];
+  galatPra: string | null;
 }
 
 const BATAS = 50;
@@ -46,11 +53,15 @@ const INTERVAL_MS = 60_000;
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
 async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<Data> {
-  const [aktif, selesai, ruang, alok] = await Promise.allSettled([
+  const kini = Date.now();
+  const [aktif, selesai, ruang, alok, praHari, praKemarin] = await Promise.allSettled([
     listKunjungan({ unit: "IGD", status: "Registered,Queued,InService", limit: BATAS }, signal),
     listKunjungan({ unit: "IGD", status: "Completed", limit: BATAS }, signal),
     listRuanganByType("IGD", signal),
     listActiveBedAllocations("IGD", signal),
+    // Hari ini + kemarin (lewat tengah malam) → disaring 24 jam terakhir.
+    listTriaseBelumTertaut(localYmd(new Date(kini)), signal),
+    listTriaseBelumTertaut(localYmd(new Date(kini - 86_400_000)), signal),
   ]);
   if (aktif.status === "rejected") throw aktif.reason; // sumber utama
   const sudah = new Set(aktif.value.items.map((k) => k.id));
@@ -61,6 +72,13 @@ async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<D
     rooms: ruang.status === "fulfilled" ? ruang.value : sebelumnya?.rooms ?? null,
     galatRuang: ruang.status === "rejected" ? pesanGalat(ruang.reason) : null,
     alokasi: alok.status === "fulfilled" ? alok.value : sebelumnya?.alokasi ?? [],
+    pra:
+      praHari.status === "fulfilled"
+        ? [...praHari.value, ...(praKemarin.status === "fulfilled" ? praKemarin.value : [])]
+            .filter((t) => kini - Date.parse(t.waktuTriase) <= 86_400_000)
+            .sort((a, b) => peringkat(a.triageLevel) - peringkat(b.triageLevel) || a.waktuTriase.localeCompare(b.waktuTriase))
+        : sebelumnya?.pra ?? [],
+    galatPra: praHari.status === "rejected" ? pesanGalat(praHari.reason) : null,
   };
 }
 
@@ -179,6 +197,7 @@ export default function IGDPageView() {
   const aktif = useMemo(() => items.filter((it) => it.tahap !== "Selesai"), [items]);
   const ringkasan = useMemo(() => hitungRingkasan(items, now), [items, now]);
   const okupansi = useMemo(() => (rooms ? hitungOkupansi(rooms, dipakai) : null), [rooms, dipakai]);
+  const pra = useMemo(() => data?.pra ?? [], [data]);
 
   // ── Aksi ──
   const onAksi = useCallback((it: IgdItem, aksi: AksiIgd) => {
@@ -205,7 +224,10 @@ export default function IGDPageView() {
   }
 
   // Sesudah triase tersimpan: tambal level di item (tanpa menunggu muat ulang) lalu segarkan.
-  function sesudahTriase(it: IgdItem, level: TriaseKode) {
+  // Triase pra-pendaftaran → cukup muat ulang (masuk panel "Triase menunggu pendaftaran").
+  function sesudahTriase(sub: SubjekTriase, level: TriaseKode) {
+    if (sub.jenis !== "kunjungan") { setView("order"); void muat(); return; }
+    const it = sub.item;
     const n = Number(level.slice(1));
     setData((d) => d && { ...d, kunjungan: d.kunjungan.map((k) => (k.id === it.id ? { ...k, triaseLevel: n } : k)) });
     setTerima((t) => (t && t.id === it.id ? { ...t, triase: level } : t));
@@ -223,7 +245,10 @@ export default function IGDPageView() {
   }
 
   const tabs: { key: View; label: string; ikon: LucideIcon; n: number | null; sorot: "amber" | "rose" | null }[] = [
-    { key: "order", label: "Order masuk", ikon: Inbox, n: order.length, sorot: order.some((it) => it.triase === "P1") ? "rose" : order.length > 0 ? "amber" : null },
+    {
+      key: "order", label: "Order masuk", ikon: Inbox, n: order.length + pra.length,
+      sorot: order.some((it) => it.triase === "P1") || pra.some((t) => t.triageLevel === "P1") ? "rose" : order.length + pra.length > 0 ? "amber" : null,
+    },
     { key: "pasien", label: "Pasien di IGD", ikon: Users, n: ringkasan.dilayani, sorot: null },
     { key: "ruangan", label: "Ruangan & bed", ikon: BedDouble, n: okupansi ? okupansi.tersedia : null, sorot: null },
   ];
@@ -314,7 +339,8 @@ export default function IGDPageView() {
                 <p className="text-[11px] text-amber-800">Menampilkan {BATAS} kunjungan aktif pertama — sebagian pasien mungkin belum terlihat.</p>
               )}
 
-              <TabsContent value="order">
+              <TabsContent value="order" className="flex flex-col gap-3">
+                <TriaseBelumDaftar items={pra} now={now} galat={data?.galatPra ?? null} />
                 <WorklistIGD
                   mode="order" items={order} triase={triaseOrder} onTriase={setTriaseOrder}
                   tahap="Dilayani" onTahap={() => {}} now={now} memuat={memuat} {...aksiProps}
@@ -355,7 +381,7 @@ export default function IGDPageView() {
           kandidat={aktif}
           now={now}
           onClose={() => setTriase(null)}
-          onTersimpan={(it, dto) => sesudahTriase(it, dto.triageLevel)}
+          onTersimpan={(sub, dto) => sesudahTriase(sub, dto.triageLevel)}
         />
       </div>
     </TooltipProvider>

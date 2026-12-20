@@ -1,19 +1,21 @@
 "use client";
 
-// Dialog Triase IGD (shadcn Dialog) — pengkajian triase untuk kunjungan IGD terdaftar, disimpan ke
-// rekam medis (POST /kunjungan/:id/triase, append + sinkron level kunjungan). Dibuka dari kartu
-// pasien (pasien terpilih) atau dari kepala halaman (langkah pilih pasien dulu). Triase ulang memuat
-// pengkajian terakhir sebagai titik awal; waktu & perawat diganti yang sekarang.
+// Dialog Triase IGD (shadcn Dialog). Dibuka dari kartu pasien (pasien terpilih) atau dari kepala
+// halaman (langkah "Siapa yang ditriase?" dulu). Subjek:
+//   pasien IGD terdaftar → rekam medis kunjungan (POST /kunjungan/:id/triase, append + sinkron level)
+//   pasien RS / pasien baru (nama saja) → triase PRA-PENDAFTARAN (POST /triase); loket menautkannya
+//   di Daftar Kunjungan → Detail IGD, lalu level triase ikut ke kunjungan.
+// Triase ulang memuat pengkajian terakhir sebagai titik awal; waktu & perawat diganti yang sekarang.
 //
-// Tata letak: kepala (pasien + level terpilih) · navigasi bagian dengan penanda lengkap (kolom kiri
-// di wadah lebar, baris bergulir di wadah sempit) · isi bergulir · kaki lengket (progres + simpan).
+// Tata letak: kepala (pasien + level terpilih) · stepper horizontal (bagian aktif mengikuti gulir,
+// centang saat lengkap, progres isian wajib) · isi bergulir · kaki lengket (status + simpan).
 // Validasi saat simpan: galat tampil per isian & fokus pindah ke isian kosong pertama (tombol Simpan
 // tidak dinonaktifkan untuk validasi). Isian belum disimpan → tutup dialog meminta konfirmasi di kaki
 // (Escape, klik luar, tombol tutup, Batal), tanpa memindahkan tombol di bawah penunjuk.
 // Ctrl/⌘+Enter = simpan. Komponen shadcn: Dialog · Alert · Button · Spinner · Skeleton.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, CircleCheck, Save, Siren } from "lucide-react";
+import { AlertTriangle, ChevronLeft, Info, Save, Siren } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,15 +23,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import { ApiError } from "@/lib/api/client";
-import { getTriase, saveTriase, type TriaseDTO } from "@/lib/api/triase";
+import { getTriase, saveTriase, saveTriasePra, type TriaseDTO } from "@/lib/api/triase";
 import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
-import { PENJAMIN_LABEL, TRIASE_CFG, type IgdItem } from "../igdLanding";
+import { TRIASE_CFG, type IgdItem } from "../igdLanding";
 import { TriaseLencana } from "../igdUi";
 import { PilihPasienTriase } from "./PilihPasienTriase";
+import { NAMA_MIN, ketSubjek, namaSubjek, type SubjekTriase } from "./subjekTriase";
 import { SeksiKedatangan, SeksiKeluhan, SeksiSurvey } from "./SeksiTriase";
 import { KeputusanTriase } from "./KeputusanTriase";
+import { StepperTriase } from "./StepperTriase";
 import {
   BAGIAN, WAJIB, bagianLengkap, cekGalat, formDariDto, formKosong, idIsian, isiKosong, keInput, kondisiKritis,
   type Bagian, type FormTriase, type Kunci, type SetForm,
@@ -44,7 +48,7 @@ export function TriaseDialog({
   kandidat: readonly IgdItem[];
   now: number;
   onClose: () => void;
-  onTersimpan: (it: IgdItem, dto: TriaseDTO) => void;
+  onTersimpan: (s: SubjekTriase, dto: TriaseDTO) => void;
 }) {
   const [dirty, setDirty] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
@@ -94,12 +98,14 @@ function IsiTriase({
   onDirty: (v: boolean) => void;
   onSibuk: (v: boolean) => void;
   onTutup: () => void;
-  onTersimpan: (it: IgdItem, dto: TriaseDTO) => void;
+  onTersimpan: (s: SubjekTriase, dto: TriaseDTO) => void;
 }) {
   const uid = useId();
   const namaSaya = useSessionOptional()?.session?.namaTampil ?? "";
-  const [pilihId, setPilihId] = useState(awal?.id ?? "");
-  const [pasien, setPasien] = useState<IgdItem | null>(awal);
+  const [calon, setCalon] = useState<SubjekTriase | null>(null);
+  const [galatPilih, setGalatPilih] = useState<string | null>(null);
+  const [subjek, setSubjek] = useState<SubjekTriase | null>(awal ? { jenis: "kunjungan", item: awal } : null);
+  const item = subjek?.jenis === "kunjungan" ? subjek.item : null;
   const [form, setForm] = useState<FormTriase>(() => formKosong(awal?.keluhan ?? "", namaSaya));
   const [dasar, setDasar] = useState<string>(() => JSON.stringify(form));
   const [memuat, setMemuat] = useState(!!awal?.triase);
@@ -109,6 +115,9 @@ function IsiTriase({
   const [menyimpan, setMenyimpan] = useState(false);
   const [galatSimpan, setGalatSimpan] = useState<string | null>(null);
   const lanjutRef = useRef<HTMLButtonElement>(null);
+  const isiRef = useRef<HTMLDivElement>(null);
+  const gulirRaf = useRef(0);
+  const [aktif, setAktif] = useState<Bagian>("kedatangan");
   // Nama akun dibaca lewat ref agar sesi yang termuat belakangan tidak memicu muat ulang (menimpa isian).
   const namaRef = useRef(namaSaya);
   useEffect(() => { namaRef.current = namaSaya; }, [namaSaya]);
@@ -119,19 +128,22 @@ function IsiTriase({
   // Galat tampil sesudah percobaan simpan pertama, lalu mengikuti isian (hilang saat diperbaiki).
   const galat = useMemo<Partial<Record<Kunci, string>>>(() => (dicoba ? cekGalat(form) : {}), [dicoba, form]);
 
-  const dirty = pasien !== null && JSON.stringify(form) !== dasar;
+  const dirty = subjek !== null && JSON.stringify(form) !== dasar;
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   useEffect(() => { onSibuk(menyimpan); }, [menyimpan, onSibuk]);
   useEffect(() => { if (konfirmasi) lanjutRef.current?.focus(); }, [konfirmasi]);
   // Fokus awal ke isian pertama begitu form tampil (sesudah pasien dipilih / pengkajian lama termuat).
   useEffect(() => {
-    if (!pasien || memuat) return;
+    if (!subjek || memuat) return;
     document.querySelector<HTMLElement>(`#${idIsian("caraMasuk")} [role=radio]`)?.focus({ preventScroll: true });
-  }, [pasien, memuat]);
+  }, [subjek, memuat]);
 
-  // Muat pengkajian terakhir (triase ulang) + daftar perawat ruangan, sekali per pasien.
+  // Muat pengkajian terakhir (triase ulang) + daftar perawat ruangan, sekali per pasien IGD.
+  // Pra-pendaftaran belum punya ruangan → perawat = akun login (+ isian lama bila ada).
   useEffect(() => {
-    if (!pasien) return;
+    const it = subjek?.jenis === "kunjungan" ? subjek.item : null;
+    if (!it) return;
+    const pasien = it;
     const ac = new AbortController();
     listPetugasKunjungan(pasien.id, "Perawat", ac.signal)
       .then((rows) => { if (!ac.signal.aborted) setPerawat(rows.map((r) => r.namaTampil)); })
@@ -154,7 +166,7 @@ function IsiTriase({
         .finally(() => { if (!ac.signal.aborted) setMemuat(false); });
     }
     return () => ac.abort();
-  }, [pasien]);
+  }, [subjek]);
 
   const perawatOpsi = useMemo(() => {
     const s = new Set(perawat);
@@ -164,19 +176,46 @@ function IsiTriase({
   }, [perawat, namaSaya, form.perawatTriase]);
 
   function mulai() {
-    const it = kandidat.find((k) => k.id === pilihId);
-    if (!it) return;
-    const f = formKosong(it.keluhan, namaSaya);
-    setPasien(it);
+    if (!calon) { setGalatPilih("Pilih pasien, atau pilih “Triase dulu, daftar menyusul” dan isi nama."); return; }
+    if (calon.jenis === "baru" && calon.nama.length < NAMA_MIN) {
+      setGalatPilih(`Isi nama lengkap pasien (minimal ${NAMA_MIN} huruf).`);
+      document.getElementById(`${uid}-nama`)?.focus();
+      return;
+    }
+    setGalatPilih(null);
+    const f = formKosong(calon.jenis === "kunjungan" ? calon.item.keluhan : "", namaSaya);
+    setSubjek(calon);
     setForm(f);
     setDasar(JSON.stringify(f));
-    setMemuat(!!it.triase);
+    setDicoba(false);
+    setAktif("kedatangan");
+    setMemuat(calon.jenis === "kunjungan" && !!calon.item.triase);
   }
 
   function lompat(b: Bagian) {
+    setAktif(b);
     const el = document.getElementById(`bagian-${b}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  // Bagian aktif = bagian terakhir yang kepalanya sudah melewati sepertiga atas isi (dibatasi rAF);
+  // di dasar gulir → bagian terakhir.
+  function ikutiGulir() {
+    cancelAnimationFrame(gulirRaf.current);
+    gulirRaf.current = requestAnimationFrame(() => {
+      const root = isiRef.current;
+      if (!root) return;
+      const batas = root.getBoundingClientRect().top + root.clientHeight / 3;
+      let kini: Bagian = BAGIAN[0].id;
+      for (const b of BAGIAN) {
+        const el = document.getElementById(`bagian-${b.id}`);
+        if (el && el.getBoundingClientRect().top <= batas) kini = b.id;
+      }
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4) kini = BAGIAN[BAGIAN.length - 1].id;
+      setAktif(kini);
+    });
+  }
+  useEffect(() => () => cancelAnimationFrame(gulirRaf.current), []);
 
   function fokusIsian(k: Kunci) {
     const el = document.getElementById(idIsian(k));
@@ -190,7 +229,7 @@ function IsiTriase({
 
   async function simpan(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!pasien || menyimpan || memuat) return;
+    if (!subjek || menyimpan || memuat) return;
     setDicoba(true);
     const g = cekGalat(form);
     const pertama = [...WAJIB.map((w) => w.k), "waktuTriase" as Kunci].find((k) => g[k]);
@@ -198,9 +237,18 @@ function IsiTriase({
     setMenyimpan(true);
     setGalatSimpan(null);
     try {
-      const dto = await saveTriase(pasien.id, keInput(form));
-      toast.success("Triase tersimpan", `${pasien.nama} · ${dto.triageLevel} ${TRIASE_CFG[dto.triageLevel].warna}`);
-      onTersimpan(pasien, dto);
+      const isi = keInput(form);
+      const dto = subjek.jenis === "kunjungan"
+        ? await saveTriase(subjek.item.id, isi)
+        : await saveTriasePra({
+            ...isi,
+            pasienId: subjek.jenis === "pasien" ? subjek.pasien.id : undefined,
+            namaPasien: subjek.jenis === "baru" ? subjek.nama : undefined,
+          });
+      const level = `${dto.triageLevel} ${TRIASE_CFG[dto.triageLevel].warna}`;
+      if (subjek.jenis === "kunjungan") toast.success("Triase tersimpan", `${subjek.item.nama} · ${level}`);
+      else toast.success("Triase tersimpan", `${namaSubjek(subjek)} · ${level} — lanjutkan pendaftaran IGD di loket.`);
+      onTersimpan(subjek, dto);
       onTutup();
     } catch (err) {
       const pesan = err instanceof ApiError ? err.message : "Triase gagal disimpan";
@@ -225,17 +273,15 @@ function IsiTriase({
           <Siren className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <DialogTitle className="text-sm font-semibold">{pasien?.triase ? "Triase ulang" : "Triase IGD"}</DialogTitle>
+          <DialogTitle className="text-sm font-semibold">{item?.triase ? "Triase ulang" : "Triase IGD"}</DialogTitle>
           <DialogDescription className="truncate text-[11px] text-slate-500 tabular-nums">
-            {pasien
-              ? <>{pasien.nama} · {pasien.noRM} · {pasien.gender} · {pasien.umur === null ? "umur —" : `${pasien.umur} th`} · {PENJAMIN_LABEL[pasien.penjamin] ?? pasien.penjamin}</>
-              : "Pilih pasien IGD terdaftar untuk memulai pengkajian"}
+            {subjek ? <>{namaSubjek(subjek)} · {ketSubjek(subjek)}</> : "Cari pasien, atau triase dulu dengan nama saja"}
           </DialogDescription>
         </div>
-        {pasien && (
+        {subjek && (
           <div className="flex shrink-0 items-center gap-2">
             {!awal && !kunci && (
-              <Button variant="ghost" size="xs" onClick={() => { setPasien(null); setDicoba(false); }}>
+              <Button variant="ghost" size="xs" onClick={() => { setSubjek(null); setCalon(null); setDicoba(false); setGalatSimpan(null); }}>
                 <ChevronLeft aria-hidden="true" /> Ganti pasien
               </Button>
             )}
@@ -244,51 +290,33 @@ function IsiTriase({
         )}
       </div>
 
-      {!pasien ? (
+      {!subjek ? (
         <>
           <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-            <PilihPasienTriase kandidat={kandidat} value={pilihId} onChange={setPilihId} now={now} />
+            <PilihPasienTriase
+              kandidat={kandidat}
+              now={now}
+              onCalon={(c) => { setCalon(c); setGalatPilih(null); }}
+              galat={galatPilih}
+              idNama={`${uid}-nama`}
+            />
           </div>
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-white px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-white px-4 py-2.5">
+            <p role="status" className="min-w-0 flex-1 basis-48 text-[11px] text-slate-500">
+              {galatPilih && calon?.jenis !== "baru"
+                ? <span className="font-medium text-rose-700">{galatPilih}</span>
+                : calon ? <>Terpilih: <span className="font-medium text-slate-800">{namaSubjek(calon) || "pasien baru"}</span></> : "Belum ada pasien terpilih"}
+            </p>
             <Button variant="outline" size="xs" onClick={onTutup}>Batal</Button>
-            <Button size="xs" onClick={mulai} disabled={!pilihId}>Mulai triase</Button>
+            <Button size="xs" onClick={mulai}>Mulai triase</Button>
           </div>
         </>
       ) : (
         <>
-          <div className="@container flex min-h-0 flex-1 flex-col @4xl:flex-row">
-            {/* Navigasi bagian */}
-            <nav aria-label="Bagian triase" className="shrink-0 border-b border-slate-100 px-3 py-2 @4xl:w-52 @4xl:border-r @4xl:border-b-0 @4xl:py-4">
-              <ol className="flex gap-1 overflow-x-auto @4xl:flex-col">
-                {BAGIAN.map((b, i) => {
-                  const ok = lengkap(b.id);
-                  return (
-                    <li key={b.id} className="shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => lompat(b.id)}
-                        className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-slate-700 transition-colors outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums", ok ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500")}>
-                          {ok ? <CircleCheck className="size-3" /> : i + 1}
-                        </span>
-                        <span className="whitespace-nowrap">{b.label}</span>
-                        <span className="sr-only">{ok ? " — lengkap" : " — belum lengkap"}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-              <div className="mt-3 hidden @4xl:block">
-                <p className="text-[11px] text-slate-500 tabular-nums">{terisi} dari {WAJIB.length} isian wajib</p>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                  <div className="h-full rounded-full bg-sky-600 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(terisi / WAJIB.length) * 100}%` }} />
-                </div>
-              </div>
-            </nav>
-
+          <StepperTriase aktif={aktif} lengkap={lengkap} terisi={terisi} total={WAJIB.length} onLompat={lompat} />
+          <div className="flex min-h-0 flex-1 flex-col">
             {/* Isi bergulir */}
-            <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div ref={isiRef} onScroll={ikutiGulir} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {kritis && (
                 <div className="sticky top-0 z-10 bg-white/95 px-4 pt-3 backdrop-blur-sm">
                   <Alert role="alert" className="rounded-lg border-0 bg-rose-50 p-2.5 text-rose-900 [&>svg]:size-4 [&>svg]:text-rose-600">
@@ -313,9 +341,18 @@ function IsiTriase({
                   noValidate
                   onSubmit={simpan}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void simpan(); } }}
-                  aria-label={`Triase ${pasien.nama}`}
+                  aria-label={`Triase ${namaSubjek(subjek)}`}
                   className="flex flex-col gap-6 p-4"
                 >
+                  {subjek.jenis !== "kunjungan" && (
+                    <p className="flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-[11px] text-sky-900">
+                      <Info aria-hidden="true" className="mt-px size-3.5 shrink-0 text-sky-700" />
+                      <span>
+                        Pasien belum terdaftar di IGD — triase disimpan dulu tanpa kunjungan. Sesudah itu daftarkan di loket:
+                        triase ini dipilih di <span className="font-medium">Daftar Kunjungan → Detail IGD</span> agar tersambung ke rekam medis.
+                      </span>
+                    </p>
+                  )}
                   <SeksiKedatangan {...seksi} lengkap={lengkap("kedatangan")} />
                   <SeksiKeluhan {...seksi} lengkap={lengkap("keluhan")} />
                   <SeksiSurvey {...seksi} lengkap={lengkap("survey")} />

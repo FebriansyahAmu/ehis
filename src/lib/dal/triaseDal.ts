@@ -7,7 +7,10 @@ type TriaseLevelDb = "P1" | "P2" | "P3" | "P4";
 
 // Bentuk data create (nilai sudah dinormalisasi Service; null untuk kolom kosong).
 export interface CreateTriaseData {
-  kunjunganId: string;
+  /** null = triase pra-pendaftaran (subjek = pasienId / namaPasien). */
+  kunjunganId: string | null;
+  pasienId?: string | null;
+  namaPasien?: string | null;
   caraMasuk: string;
   kondisiTiba: string;
   keluhanUtama: string;
@@ -89,4 +92,52 @@ export function latestByKunjungan(kunjunganId: string, tx?: Tx) {
     orderBy: { createdAt: "desc" },
     include: withCriteria,
   });
+}
+
+// ── Pra-pendaftaran: triase yang belum ditautkan ke kunjungan ──────────────────
+
+/** Triase belum tertaut dalam rentang waktu triase [dari, sampai] (inklusif), terbaru dulu. */
+export function listBelumTertaut(dari: Date, sampai: Date, tx?: Tx) {
+  return db(tx).triase.findMany({
+    where: { kunjunganId: null, waktuTriase: { gte: dari, lte: sampai } },
+    orderBy: { waktuTriase: "desc" },
+    take: 200,
+    select: {
+      id: true,
+      pasienId: true,
+      namaPasien: true,
+      triageLevel: true,
+      keluhanUtama: true,
+      kondisiTiba: true,
+      caraMasuk: true,
+      perawatTriase: true,
+      waktuTriase: true,
+    },
+  });
+}
+
+export function findById(id: string, tx?: Tx) {
+  return db(tx).triase.findUnique({
+    where: { id },
+    select: { id: true, kunjunganId: true, pasienId: true, triageLevel: true },
+  });
+}
+
+/**
+ * Tautkan triase pra-pendaftaran ke kunjungan — STAMP SEKALI: hanya bila belum tertaut dan
+ * (subjek nama saja ATAU pasien yang sama). Kembalikan jumlah baris (0 = sudah tertaut/beda pasien).
+ */
+export async function tautkan(
+  args: { id: string; kunjunganId: string; pasienId: string; oleh: string | null; at: Date },
+  tx?: Tx,
+): Promise<number> {
+  const r = await db(tx).triase.updateMany({
+    where: {
+      id: args.id,
+      kunjunganId: null,
+      OR: [{ pasienId: null }, { pasienId: args.pasienId }],
+    },
+    data: { kunjunganId: args.kunjunganId, pasienId: args.pasienId, ditautkanAt: args.at, ditautkanOleh: args.oleh },
+  });
+  return r.count;
 }

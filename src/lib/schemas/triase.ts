@@ -99,7 +99,11 @@ export interface TriaseCriteriaDTO {
 
 export interface TriaseDTO {
   id: string;
-  kunjunganId: string;
+  /** null = triase pra-pendaftaran yang belum ditautkan ke kunjungan. */
+  kunjunganId: string | null;
+  pasienId: string | null;
+  namaPasien: string | null;
+  ditautkanAt: string | null; // ISO
   caraMasuk: string;
   kondisiTiba: string;
   keluhanUtama: string;
@@ -144,4 +148,62 @@ export interface TriaseDTO {
 /** P1..P4 → 1..4 (sinkron encounter.Kunjungan.triaseLevel). */
 export function triaseLevelToInt(level: TriaseLevel): number {
   return Number(level.slice(1));
+}
+
+// ── Triase PRA-PENDAFTARAN (pasien belum didaftarkan loket) ───────────────────
+//  POST /api/v1/triase — subjek = pasien master (pasienId) ATAU nama lengkap saja.
+//  Saat Daftar Kunjungan IGD, loket menautkan baris ini (RegisterKunjunganInput.triaseId).
+
+const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD");
+
+export const TriasePraInput = TriaseInput.extend({
+  pasienId: optUuid,
+  /** Wajib bila pasienId kosong (pasien belum punya No. RM). Pasien master → nama dari master. */
+  namaPasien: z
+    .string()
+    .trim()
+    .max(120, "Nama terlalu panjang")
+    .optional()
+    .transform((v) => (v ? v.replace(/\s+/g, " ") : undefined)),
+}).refine((v) => !!v.pasienId || (v.namaPasien?.length ?? 0) >= 3, {
+  message: "Nama lengkap pasien minimal 3 huruf",
+  path: ["namaPasien"],
+});
+export type TriasePraInput = z.infer<typeof TriasePraInput>;
+
+/** Daftar triase belum tertaut per hari RS (+ opsional sorot pasien tertentu). */
+export const TriasePraQuery = z.object({
+  tanggal: ISO_DATE,
+  pasienId: optUuid,
+});
+export type TriasePraQuery = z.infer<typeof TriasePraQuery>;
+
+/** Ringkasan triase belum tertaut — cukup untuk memilih/menautkan (tanpa isi klinis penuh). */
+export interface TriasePraDTO {
+  id: string;
+  pasienId: string | null;
+  namaPasien: string;
+  noRM: string | null;
+  triageLevel: TriaseLevel;
+  keluhanUtama: string;
+  kondisiTiba: string;
+  caraMasuk: string;
+  perawatTriase: string;
+  waktuTriase: string; // ISO
+}
+
+/** Cari pasien dari dialog triase (perawat IGD tak memegang izin registrasi). */
+export const CariPasienTriaseQuery = z.object({
+  q: z.string().trim().min(2, "Ketik minimal 2 huruf").max(120),
+});
+export type CariPasienTriaseQuery = z.infer<typeof CariPasienTriaseQuery>;
+
+export interface PasienTriaseDTO {
+  id: string;
+  noRM: string;
+  nama: string;
+  gender: "L" | "P";
+  umur: number | null;
+  /** Kunjungan berjalan (unit) — pasien IGD aktif ditriase lewat kunjungannya. */
+  kunjunganAktif: { id: string; unit: string } | null;
 }

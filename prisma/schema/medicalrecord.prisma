@@ -36,8 +36,19 @@ model Triase {
   id String @id @default(uuid(7)) @db.Uuid
 
   // ── Spine (FK riil, same DB / cross-schema ke encounter) ──
-  kunjunganId String    @map("kunjungan_id") @db.Uuid
-  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  //  NULL = triase PRA-PENDAFTARAN (pasien ditriase sebelum didaftarkan loket); ditautkan
+  //  sekali saat Daftar Kunjungan IGD (ditautkanAt/oleh). CHECK triase_subjek_chk: kunjungan
+  //  atau namaPasien wajib ada. Indeks parsial triase_belum_tertaut_idx (waktu_triase) di SQL.
+  kunjunganId String?    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan? @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  // ── Subjek pra-pendaftaran ──
+  /// Pasien master bila sudah punya No. RM (pointer lunak, divalidasi Service).
+  pasienId      String?   @map("pasien_id") @db.Uuid
+  /// Snapshot nama saat triase (pasien baru: cukup nama lengkap).
+  namaPasien    String?   @map("nama_pasien")
+  ditautkanAt   DateTime? @map("ditautkan_at") @db.Timestamptz(3)
+  ditautkanOleh String?   @map("ditautkan_oleh") @db.Uuid
 
   // ── Informasi kedatangan ──
   caraMasuk   String @map("cara_masuk")   // Jalan Kaki/Kursi Roda/Brankar/Ambulans…

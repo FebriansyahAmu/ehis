@@ -179,6 +179,22 @@ export default function PasienListPage() {
   const muatUlang = () => !memuat && setMuat((n) => n + 1);
   const bukaBaru = (prefill?: PasienBaruPrefill) => setModal({ prefill });
 
+  // Dari IGD "Triase menunggu pendaftaran" (?baru=1&nama=…) → langsung buka Pasien Baru berisi nama;
+  // parameter dibuang dari URL agar muat ulang tidak membuka dialog lagi.
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("baru") !== "1") return;
+    const nama = (u.searchParams.get("nama") ?? "").trim().slice(0, 120);
+    // URL dibersihkan di dalam timer (bukan sebelum) agar aman terhadap efek ganda StrictMode.
+    const t = setTimeout(() => {
+      u.searchParams.delete("baru");
+      u.searchParams.delete("nama");
+      window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}${u.hash}`);
+      setModal({ prefill: nama ? { nama } : undefined });
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
   function cari(e: FormEvent) {
     e.preventDefault();
     const sekarang = qInput.trim();

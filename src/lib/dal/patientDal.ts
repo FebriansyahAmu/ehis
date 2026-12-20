@@ -112,6 +112,15 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).pasien.findFirst({ where: { id, deletedAt: null }, include: detailInclude });
 }
 
+/** No. RM + nama ringkas untuk banyak pasien (tanpa PII lain) — label daftar triase pra-pendaftaran. */
+export function noRmByIds(ids: string[], tx?: Tx) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return db(tx).pasien.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, noRm: true, nama: true },
+  });
+}
+
 export function findByNoRm(noRm: string, tx?: Tx) {
   return db(tx).pasien.findFirst({ where: { noRm, deletedAt: null }, include: detailInclude });
 }

@@ -20,6 +20,7 @@ import { PilihLokasi } from "./PilihLokasi";
 import { PilihDokter } from "./PilihDokter";
 import { PilihBed, keadaanBed } from "./PilihBed";
 import { PilihTriase } from "./PilihTriase";
+import { TautkanTriase, ketTriase } from "./TautkanTriase";
 import { PaketLayanan } from "./PaketLayanan";
 import { RIKELAS_LABEL, type KunjunganForm, type SpriDpjpHint } from "./config";
 import type { GalatKunjungan } from "./validasiDaftar";
@@ -30,6 +31,9 @@ export interface PropsDetail {
   ubah: (patch: Partial<KunjunganForm>) => void;
   galat: GalatKunjungan;
   spri?: SpriDpjpHint;
+  /** Pasien DB (UUID) — untuk menautkan triase pra-pendaftaran IGD. Kosong = pasien contoh. */
+  patientId?: string;
+  patientNama?: string;
 }
 
 /** Dokter yang ditugaskan ke lokasi terpilih; auto-pilih bila hanya satu & DPJP masih kosong. */
@@ -47,13 +51,36 @@ const aktif = (r: LocationNode) => r.active !== false;
 
 // ── IGD ──────────────────────────────────────────────────────
 
-export function DetailIgd({ b, form, ubah }: PropsDetail) {
+export function DetailIgd({ b, form, ubah, patientId, patientNama }: PropsDetail) {
   const ruangan = useMuat("ruangan:IGD", (s) => listRuanganByType("IGD", s));
   const dokter = useDokterLokasi(form.ruanganId, form, ubah);
 
   return (
     <Bagian id={`${b}-h-unit`} ikon={AlertCircle} judul="Detail IGD" nada="rose" ket="Ruangan & dokter jaga boleh ditentukan saat pasien diterima IGD.">
-      <PilihTriase id={`${b}-triase`} value={form.triase} onChange={(v) => ubah({ triase: v })} />
+      {patientId && (
+        <TautkanTriase
+          id={`${b}-tautTriase`}
+          patientId={patientId}
+          patientNama={patientNama ?? ""}
+          value={form.triaseId}
+          ket={form.triaseKet}
+          onPilih={(t) =>
+            ubah(
+              t
+                ? {
+                    triaseId: t.id,
+                    triaseKet: ketTriase(t),
+                    triase: Number(t.triageLevel.slice(1)) as 1 | 2 | 3 | 4,
+                    keluhan: form.keluhan.trim() ? form.keluhan : t.keluhanUtama,
+                  }
+                : { triaseId: undefined, triaseKet: undefined, triase: null },
+            )
+          }
+        />
+      )}
+      {!form.triaseId && (
+        <PilihTriase id={`${b}-triase`} value={form.triase} onChange={(v) => ubah({ triase: v })} />
+      )}
       <PilihLokasi
         id={`${b}-ruangan`}
         label="Ruangan IGD"
