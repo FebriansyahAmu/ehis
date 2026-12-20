@@ -140,7 +140,9 @@ export function susunPeriksa(ctx: {
           ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${RIKELAS_LABEL[f.kelasKamar] ?? f.kelasKamar}` : ""}` : "Ditentukan kemudian" }]
           : []),
         ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama} (direservasi)` : "Belum direservasi" }] : []),
-        ...(f.unit === "IGD" ? [{ label: "Triase", nilai: triaseLabel(f.triase) || "Ditentukan perawat IGD" }] : []),
+        ...(f.unit === "IGD"
+          ? [{ label: "Triase", nilai: f.triaseId && f.triaseKet ? `Tertaut · ${f.triaseKet}` : triaseLabel(f.triase) || "Ditentukan perawat IGD" }]
+          : []),
         { label: "DPJP", nilai: f.dpjpNama || "Ditetapkan kemudian" },
         ...(f.paketNama ? [{ label: "Paket", nilai: f.paketNama }] : []),
         ...(f.keluhan.trim() ? [{ label: "Keluhan", nilai: f.keluhan.trim() }] : []),

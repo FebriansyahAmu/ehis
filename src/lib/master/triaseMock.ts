@@ -1,7 +1,7 @@
 /**
  * Master Triase IGD — types + mock data.
  *
- * Konsumen: IGD `TriaseTab` + `TriaseModal` · IGD Board urgensi indicator
+ * Konsumen: IGD `TriaseTab` + `TriaseDialog` (landing) · IGD Board urgensi indicator
  * Replace: `igd/tabs/TriaseTab.tsx` (`COL_HEADERS` + `CRITERIA_ROWS` hardcoded)
  *
  * Standar: ESI (Emergency Severity Index) · ATS (Australasian Triage Scale)

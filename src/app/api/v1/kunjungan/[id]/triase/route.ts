@@ -12,7 +12,7 @@ export const GET = route({
   resource: "clinical.igd",
   action: "read",
   params: IdParam,
-  handler: ({ params, actor }) => triaseService.getLatest(params.id, actor),
+  handler: ({ params }) => triaseService.getLatest(params.id),
 });
 
 export const POST = route({

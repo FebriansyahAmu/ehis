@@ -97,6 +97,8 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
     jam: form.jam || undefined,
     poli,
     triaseLevel: isIgd ? (form.triase ?? undefined) : undefined, // triase opsional di loket
+    // Triase pra-pendaftaran → ditautkan server dalam tx pendaftaran (level ikut triase itu).
+    triaseId: isIgd ? orUndef(form.triaseId) : undefined,
     // DPJP dari master (dokter ter-assign ruangan/poli) untuk SEMUA unit — RJ kini pilih dokter
     // ter-assign Poli Tujuan (fallback teks-bebas tak persist dpjpId → orUndef("") = undefined).
     dpjpId: orUndef(form.dpjpId),

@@ -897,6 +897,8 @@ export function DaftarKunjunganModal({
                               ubah={ubah}
                               galat={galatK}
                               spri={spri}
+                              patientId={isDb ? patient.id : undefined}
+                              patientNama={patient.name}
                               unitTerkunci={
                                 !!spri && initial?.unit === "Rawat Inap"
                               }
