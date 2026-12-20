@@ -20,6 +20,8 @@ export interface LogPIO {
   referensi?:       string[];
   waktuResponsMenit?: number;
   apoteker:         string;
+  /** Tujuan rujukan bila status Dirujuk (mis. DPJP, Pusat Informasi Obat BPOM). */
+  rujukanKe?:       string;
   status:           StatusPIO;
 }
 
@@ -144,14 +146,64 @@ export const PIO_MOCK: LogPIO[] = [
   },
 ];
 
-// ── Mutable store ─────────────────────────────────────────
+// ── Store (memori, mock) — reaktif via useSyncExternalStore ──────────────────
+// Snapshot diganti (referensi baru) tiap mutasi agar komponen pelanggan (lencana tab Farmasi, PIOPane)
+// ikut diperbarui. Data hilang saat muat ulang halaman (belum ada backend PIO).
 
-const _pioStore: LogPIO[] = [...PIO_MOCK];
+let _pioStore: LogPIO[] = [...PIO_MOCK];
+const _subs = new Set<() => void>();
+const _emit = () => { for (const cb of _subs) cb(); };
+
+export function subscribePIO(cb: () => void): () => void {
+  _subs.add(cb);
+  return () => { _subs.delete(cb); };
+}
+/** Snapshot stabil (referensi sama sampai ada mutasi) — untuk useSyncExternalStore. */
+export function getPIOSnapshot(): readonly LogPIO[] { return _pioStore; }
 
 export function getPIOLogs(): LogPIO[]                           { return [..._pioStore]; }
 export function getPIOLogsForRM(noRM: string): LogPIO[]          { return _pioStore.filter((l) => l.noRM === noRM); }
-export function addPIOEntry(entry: LogPIO): void                 { _pioStore.unshift(entry); }
+export function addPIOEntry(entry: LogPIO): void                 { _pioStore = [entry, ..._pioStore]; _emit(); }
 export function updatePIOEntry(id: string, patch: Partial<LogPIO>): void {
-  const idx = _pioStore.findIndex((l) => l.id === id);
-  if (idx !== -1) _pioStore[idx] = { ..._pioStore[idx], ...patch };
+  if (!_pioStore.some((l) => l.id === id)) return;
+  _pioStore = _pioStore.map((l) => (l.id === id ? { ...l, ...patch } : l));
+  _emit();
 }
+
+// ── Waktu respons (target PIO: Urgent ≤ 15 menit · Reguler ≤ 60 menit) ─────────
+export const TARGET_RESPONS_MENIT: Record<UrgensipIO, number> = { Urgent: 15, Reguler: 60 };
+
+/** Instan pertanyaan masuk (tanggal + jam lokal perangkat). */
+export function waktuMasuk(l: LogPIO): Date {
+  return new Date(`${l.tanggal}T${l.jam}`);
+}
+
+/** Menit menunggu (pertanyaan belum terjawab) atau waktu respons tercatat. */
+export function menitRespons(l: LogPIO, now: number): number {
+  if (l.waktuResponsMenit !== undefined) return l.waktuResponsMenit;
+  return Math.max(0, Math.round((now - waktuMasuk(l).getTime()) / 60_000));
+}
+
+export function dalamTarget(l: LogPIO, now: number): boolean {
+  return menitRespons(l, now) <= TARGET_RESPONS_MENIT[l.urgensi];
+}
+
+/** "8 mnt" · "2 j 5 mnt" · "3 hari". */
+export function fmtDurasi(menit: number): string {
+  if (menit < 60) return `${menit} mnt`;
+  if (menit < 24 * 60) { const j = Math.floor(menit / 60), m = menit % 60; return m ? `${j} j ${m} mnt` : `${j} j`; }
+  return `${Math.floor(menit / (24 * 60))} hari`;
+}
+
+/** Sumber rujukan yang lazim dipakai PIO (saran cepat — boleh ditulis bebas). */
+export const REFERENSI_SARAN = [
+  "IONI (Informatorium Obat Nasional Indonesia)",
+  "Formularium Nasional",
+  "MIMS Indonesia",
+  "BNF",
+  "Lexicomp",
+  "UpToDate",
+  "Stockley's Drug Interactions",
+  "Sanford Guide",
+  "Brosur produk",
+];

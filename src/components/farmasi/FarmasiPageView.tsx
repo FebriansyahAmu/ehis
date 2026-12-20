@@ -22,7 +22,7 @@ import { ApiError } from "@/lib/api/client";
 import { listFarmasiResep, receiveFarmasiResep } from "@/lib/api/resep/resep";
 import { listFarmasiBmhp, receiveFarmasiBmhp, type BmhpOrderFarmasiDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
 import { useFarmasiQueue } from "@/lib/farmasi/farmasiQueueStore";
-import { getPIOLogs } from "./pio/pioShared";
+import { usePIOLogs } from "./pio/pioUi";
 import { hitungRingkasan, toResepItem, type ResepItem } from "./landing/farmasiLanding";
 import { RingkasanFarmasi, type TujuanRingkasan } from "./landing/RingkasanFarmasi";
 import { WorklistResep, type PenandaResepSaring, type SaringTahap } from "./landing/WorklistResep";
@@ -75,7 +75,8 @@ export default function FarmasiPageView() {
   const [penanda, setPenanda] = useState<ReadonlySet<PenandaResepSaring>>(() => new Set<PenandaResepSaring>());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [umum, setUmum] = useState("");
-  const [pioPending, setPioPending] = useState(0);
+  const pioLogs = usePIOLogs();
+  const pioPending = useMemo(() => pioLogs.filter((l) => l.status === "Pending").length, [pioLogs]);
 
   const ctrlRef = useRef<AbortController | null>(null);
   const dataRef = useRef<Data | null>(null);
@@ -117,7 +118,6 @@ export default function FarmasiPageView() {
       setWaktu(t);
       setNow(t);
       setGalat(null);
-      setPioPending(getPIOLogs().filter((l) => l.status === "Pending").length);
     } catch (e) {
       if (isAbort(e) || ac.signal.aborted) return;
       setGalat(pesanGalat(e)); // data terakhir dipertahankan

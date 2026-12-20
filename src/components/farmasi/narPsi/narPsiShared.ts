@@ -1,65 +1,93 @@
-// Register Narkotika & Psikotropika — lapisan KEPATUHAN/LAPORAN (read-only).
+// Register Narkotika & Psikotropika — helper tampilan (murni, tanpa React).
 // UU 35/2009 · UU 5/1997 · PMK 3/2015 · SIPNAP (Dinkes/BPOM).
 //
-// BUKAN sumber stok. Single source:
-//   • Katalog N/P  → master.Obat (golongan Narkotika_*/Psikotropika_*)  via fetchAllObat
-//   • Saldo+mutasi → inventory.StockMovement/StockBalance               via getInvItemDetail
-//   • Identitas dispensing (pasien/dokter/resep) → Resep (menyusul saat dispensing→OUT)
-// Penerimaan, transfer, & stok opname dilakukan di modul Inventory (bukan di sini).
+// BUKAN sumber stok. Data dari GET /farmasi/register-np (katalog master.Obat golongan N/P +
+// ledger & saldo Inventory + identitas resep yang didispensasi). Penerimaan, transfer, dan stok
+// opname dilakukan di modul Inventory; pengeluaran ke pasien mengalir dari dispensing Resep.
 
-export type NarPsiKategori = "Narkotika" | "Psikotropika";
+import type { MutasiJenis, NarPsiKategori, RegisterNpObatDTO } from "@/lib/schemas/farmasi/registerNarPsi";
 
-/** Golongan legal (master.Obat.golongan) → kategori register, atau null bila bukan N/P. */
-export function narPsiKategoriOf(golongan?: string | null): NarPsiKategori | null {
-  if (!golongan) return null;
-  if (golongan.startsWith("Narkotika")) return "Narkotika";
-  if (golongan.startsWith("Psikotropika")) return "Psikotropika";
-  return null;
-}
+export type { NarPsiKategori };
 
-// ── Jenis mutasi ledger (inventory.MovementJenis) → label + warna ──────────────
-export const MUTASI_CFG: Record<string, { label: string; badge: string; arah: "in" | "out" | "net" }> = {
-  IN:       { label: "Masuk",       badge: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200", arah: "in"  },
-  OUT:      { label: "Keluar",      badge: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",          arah: "out" },
-  TRANSFER: { label: "Transfer",    badge: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",             arah: "net" },
-  ADJUST:   { label: "Penyesuaian", badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",       arah: "net" },
-  OPNAME:   { label: "Opname",      badge: "bg-slate-100 text-slate-700 ring-1 ring-slate-300",      arah: "net" },
+// ── Jenis mutasi ledger → label + lencana (warna lembut, tanpa ungu) ─────────────
+export const MUTASI_CFG: Record<MutasiJenis, { label: string; badge: string }> = {
+  IN:       { label: "Masuk",       badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  OUT:      { label: "Keluar",      badge: "bg-rose-50 text-rose-700 ring-rose-200" },
+  TRANSFER: { label: "Transfer",    badge: "bg-sky-50 text-sky-700 ring-sky-200" },
+  ADJUST:   { label: "Penyesuaian", badge: "bg-amber-50 text-amber-800 ring-amber-200" },
+  OPNAME:   { label: "Opname",      badge: "bg-slate-100 text-slate-700 ring-slate-200" },
 };
 
-export function mutasiCfg(jenis: string) {
-  return MUTASI_CFG[jenis] ?? { label: jenis, badge: "bg-slate-100 text-slate-600", arah: "net" as const };
+/** Golongan legal → singkatan + titik identitas (Narkotika rose · Psikotropika pink). */
+export function golonganTampil(golongan: string): { singkat: string; label: string; dot: string } {
+  const [jenis, gol] = golongan.split("_");
+  const n = jenis === "Narkotika";
+  return {
+    singkat: `${n ? "N" : "P"}-${gol ?? "?"}`,
+    label: `${jenis} Gol. ${gol ?? "?"}`,
+    dot: n ? "bg-rose-500" : "bg-pink-500",
+  };
 }
 
-// ── Aksen per kategori (TANPA purple — selaras palet golongan master) ──────────
-export const KATEGORI_ACCENT: Record<NarPsiKategori, { tab: string; chip: string; icon: string; dot: string }> = {
-  Narkotika: {
-    tab:  "bg-rose-600 text-white border-rose-600 shadow-sm",
-    chip: "border-rose-200 bg-rose-50 text-rose-700",
-    icon: "text-rose-500",
-    dot:  "bg-rose-500",
-  },
-  Psikotropika: {
-    tab:  "bg-pink-600 text-white border-pink-600 shadow-sm",
-    chip: "border-pink-200 bg-pink-50 text-pink-700",
-    icon: "text-pink-500",
-    dot:  "bg-pink-500",
-  },
+export type StatusStokNp = "habis" | "rendah" | "aman" | "tanpa";
+
+/** Status saldo kini: tanpa = belum tercatat di Inventory · rendah = ≤ ROP (bila ROP diatur). */
+export function statusStok(o: RegisterNpObatDTO): StatusStokNp {
+  if (!o.punyaStok) return "tanpa";
+  if (o.saldoKini <= 0) return "habis";
+  if (o.rop > 0 && o.saldoKini <= o.rop) return "rendah";
+  return "aman";
+}
+
+export const STATUS_STOK_CFG: Record<StatusStokNp, { label: string; badge: string }> = {
+  habis:  { label: "Habis",         badge: "bg-rose-50 text-rose-700 ring-rose-200" },
+  rendah: { label: "Stok rendah",   badge: "bg-amber-50 text-amber-800 ring-amber-200" },
+  aman:   { label: "Aman",          badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  tanpa:  { label: "Belum di stok", badge: "bg-slate-100 text-slate-600 ring-slate-200" },
 };
 
-// ── Date helpers ──────────────────────────────────────────────────────────────
+/** Angka dengan pemisah ribuan id-ID. */
+export const angka = (n: number) => n.toLocaleString("id-ID");
+/** Angka bertanda untuk kolom mutasi (+12 / −3 / 0). */
+export const bertanda = (n: number) => (n > 0 ? `+${angka(n)}` : n < 0 ? `−${angka(-n)}` : "0");
 
-export function getMonthLabel(yyyyMM: string): string {
-  const [y, m] = yyyyMM.split("-");
-  const d = new Date(parseInt(y), parseInt(m) - 1, 1);
-  return d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+// ── Bulan (kalender lokal perangkat; laporan dihitung server menurut zona RS) ─────
+
+export function kunciBulan(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-export function getAvailableMonths(): string[] {
-  const months: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
-  }
-  return months;
+export function geserBulan(bulan: string, n: number): string {
+  const [y, m] = bulan.split("-").map(Number);
+  return kunciBulan(new Date(y, m - 1 + n, 1));
+}
+
+export function labelBulan(bulan: string): string {
+  const [y, m] = bulan.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+}
+
+/** 12 bulan terakhir (terbaru dulu) untuk pilihan periode. */
+export function daftarBulan(kini: string, jumlah = 12): string[] {
+  return Array.from({ length: jumlah }, (_, i) => geserBulan(kini, -i));
+}
+
+/** Batas lapor SIPNAP: tanggal 10 bulan berikutnya. Mengembalikan sisa hari kalender dari `hariIni`. */
+export function batasSipnap(bulan: string, hariIni: Date): { tanggal: Date; sisaHari: number } {
+  const [y, m] = bulan.split("-").map(Number);
+  const tanggal = new Date(y, m, 10);
+  const awalHari = new Date(hariIni.getFullYear(), hariIni.getMonth(), hariIni.getDate());
+  return { tanggal, sisaHari: Math.round((tanggal.getTime() - awalHari.getTime()) / 86_400_000) };
+}
+
+export function fmtTanggal(d: Date | string): string {
+  return new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function fmtWaktu(iso: string): { tgl: string; jam: string } {
+  const d = new Date(iso);
+  return {
+    tgl: d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }),
+    jam: d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+  };
 }

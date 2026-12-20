@@ -1,507 +1,194 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  BookOpen, Clock, CheckCircle2, AlertCircle, Filter,
-  ChevronRight, Plus, Send, X, BookMarked, User,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import {
-  getPIOLogs, addPIOEntry, updatePIOEntry,
-  KATEGORI_CFG, STATUS_PIO_CFG, URGENSI_CFG, SUMBER_CFG,
-  KATEGORI_LIST, SUMBER_LIST,
-  type LogPIO, type KategoriPIO, type SumberPertanyaan,
-  type StatusPIO, type UrgensipIO,
-} from "./pioShared";
+// Pelayanan Informasi Obat (PIO) — PMK 72/2016 Ps. 27–29. Log pertanyaan dari dokter/perawat/pasien/
+// keluarga yang dijawab apoteker. Ringkasan (ubin = saringan) · saring status/kategori/cari · kartu
+// pertanyaan (urut: urgent menunggu → menunggu terlama → terbaru) · detail + form jawab/rujuk di Sheet ·
+// catat pertanyaan baru di Dialog. Target respons: Urgent ≤ 15 menit, Reguler ≤ 60 menit.
+// Data masih store memori (mock) — reaktif lewat usePIOLogs, belum ada backend PIO.
+// Komponen shadcn: Button · Input · Select · Empty · Sheet · Dialog.
 
-// ── Log list item ─────────────────────────────────────────
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, CheckCircle2, Hourglass, Plus, Search, Timer } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Segmen } from "@/components/shared/landing/Segmen";
+import { UbinSaring } from "../landing/UbinSaring";
+import { KATEGORI_LIST, dalamTarget, fmtDurasi, waktuMasuk, type KategoriPIO, type LogPIO } from "./pioShared";
+import { KartuPIO, usePIOLogs } from "./pioUi";
+import { PIODetailSheet } from "./PIODetailSheet";
+import { CatatPIODialog } from "./CatatPIODialog";
 
-function LogItem({
-  entry,
-  active,
-  onClick,
-}: {
-  entry: LogPIO;
-  active: boolean;
-  onClick: () => void;
-}) {
-  const kCfg = KATEGORI_CFG[entry.kategori];
-  const sCfg = STATUS_PIO_CFG[entry.status];
-  const uCfg = URGENSI_CFG[entry.urgensi];
+type SaringStatus = "Pending" | "lewat" | "Terjawab" | "Dirujuk" | "semua";
+const SEMUA_KATEGORI = "semua";
+const PER_HALAMAN = 12;
 
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "w-full rounded-xl border p-3 text-left transition-all",
-        active
-          ? "border-sky-300 bg-sky-50 ring-1 ring-sky-200"
-          : "border-slate-200 bg-white hover:bg-slate-50",
-      )}
-    >
-      <div className="flex items-start gap-2">
-        <span className={cn("mt-0.5 h-2 w-2 shrink-0 rounded-full", kCfg.dot)} />
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 mb-1">
-            {entry.urgensi === "Urgent" && (
-              <span className={cn("rounded-md px-1.5 py-0.5 text-[9px] font-bold", uCfg.badge)}>URGENT</span>
-            )}
-            <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-semibold", kCfg.badge)}>
-              {entry.kategori}
-            </span>
-            <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold", sCfg.badge)}>
-              {entry.status}
-            </span>
-          </div>
-          <p className="text-xs font-medium text-slate-700 line-clamp-2 leading-relaxed">
-            {entry.pertanyaan}
-          </p>
-          <div className="flex items-center gap-2 mt-1.5">
-            <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-semibold", SUMBER_CFG[entry.sumber])}>
-              {entry.sumber}
-            </span>
-            <span className="text-[10px] text-slate-400">{entry.jam} · {entry.tanggal}</span>
-            {entry.waktuResponsMenit && (
-              <span className="text-[10px] text-slate-400 ml-auto">{entry.waktuResponsMenit} mnt</span>
-            )}
-          </div>
-        </div>
-        <ChevronRight size={12} className={cn("shrink-0 mt-1", active ? "text-sky-500" : "text-slate-300")} />
-      </div>
-    </button>
-  );
-}
-
-// ── Detail panel ──────────────────────────────────────────
-
-function DetailPanel({
-  entry, onClose, onAnswer,
-}: {
-  entry:    LogPIO;
-  onClose:  () => void;
-  onAnswer: (id: string, jawaban: string, referensi: string[], apoteker: string) => void;
-}) {
-  const kCfg = KATEGORI_CFG[entry.kategori];
-  const sCfg = STATUS_PIO_CFG[entry.status];
-
-  const [jawaban,   setJawaban]   = useState(entry.jawaban  ?? "");
-  const [referensi, setReferensi] = useState(entry.referensi?.join(", ") ?? "");
-  const [apoteker,  setApoteker]  = useState(entry.apoteker === "—" ? "" : (entry.apoteker ?? ""));
-
-  const inputCls = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 placeholder:text-slate-400";
-  const canAnswer = jawaban.trim().length > 0 && apoteker.trim().length > 0;
-
-  return (
-    <motion.div
-      key={entry.id}
-      initial={{ opacity: 0, x: 12 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -8 }}
-      transition={{ duration: 0.15 }}
-      className="space-y-4"
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={cn("rounded-md px-2 py-0.5 text-[10px] font-bold", kCfg.badge)}>{entry.kategori}</span>
-            <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", sCfg.badge)}>{entry.status}</span>
-            {entry.urgensi === "Urgent" && (
-              <span className={cn("rounded-md px-1.5 py-0.5 text-[9px] font-bold", URGENSI_CFG.Urgent.badge)}>URGENT</span>
-            )}
-          </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400">
-            <span>{entry.tanggal}</span>
-            <span>·</span>
-            <span>{entry.jam}</span>
-            {entry.waktuResponsMenit && (
-              <>
-                <span>·</span>
-                <span className="flex items-center gap-1">
-                  <Clock size={10} />
-                  Respons {entry.waktuResponsMenit} mnt
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-        <button onClick={onClose} className="rounded-lg p-1 hover:bg-slate-100 transition-colors">
-          <X size={14} className="text-slate-400" />
-        </button>
-      </div>
-
-      {/* Penanya */}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-        <User size={13} className="text-slate-400 shrink-0" />
-        <div>
-          <p className="text-xs font-semibold text-slate-700">{entry.namaPenanya}</p>
-          <p className="text-[10px] text-slate-400">{entry.sumber}{entry.unitAsal ? ` · ${entry.unitAsal}` : ""}</p>
-        </div>
-        <span className={cn("ml-auto rounded-md px-2 py-0.5 text-[10px] font-semibold", SUMBER_CFG[entry.sumber])}>
-          {entry.sumber}
-        </span>
-      </div>
-
-      {/* Pertanyaan */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pertanyaan</p>
-        <p className="text-sm text-slate-700 leading-relaxed">{entry.pertanyaan}</p>
-      </div>
-
-      {/* Jawaban — sudah ada */}
-      {entry.status === "Terjawab" && entry.jawaban && (
-        <>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
-            <div className="flex items-center gap-2 mb-2">
-              <CheckCircle2 size={13} className="text-emerald-600" />
-              <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Jawaban Apoteker</p>
-              <span className="ml-auto text-[10px] text-emerald-600 font-medium">{entry.apoteker}</span>
-            </div>
-            <p className="text-sm text-emerald-800 leading-relaxed">{entry.jawaban}</p>
-          </div>
-
-          {entry.referensi && entry.referensi.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-              <div className="flex items-center gap-2">
-                <BookMarked size={12} className="text-slate-400" />
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Referensi</p>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {entry.referensi.map((r) => (
-                  <span key={r} className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">{r}</span>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Jawaban — form untuk Pending (sisi apoteker) */}
-      {entry.status === "Pending" && (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <AlertCircle size={13} className="text-amber-500 shrink-0" />
-            <p className="text-xs font-semibold text-slate-700">Belum dijawab — isi jawaban di bawah</p>
-          </div>
-          <div className="space-y-2">
-            <div>
-              <label className="text-[11px] font-semibold text-slate-500 block mb-1">Jawaban <span className="text-rose-400">*</span></label>
-              <textarea
-                value={jawaban}
-                onChange={(e) => setJawaban(e.target.value)}
-                rows={4}
-                placeholder="Tulis jawaban berbasis evidens..."
-                className={cn(inputCls, "resize-none")}
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold text-slate-500 block mb-1">Referensi (pisah koma)</label>
-              <input
-                value={referensi}
-                onChange={(e) => setReferensi(e.target.value)}
-                placeholder="UpToDate 2025, Sanford Guide, BNF 84"
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold text-slate-500 block mb-1">Apoteker <span className="text-rose-400">*</span></label>
-              <input
-                value={apoteker}
-                onChange={(e) => setApoteker(e.target.value)}
-                placeholder="Apt. nama S.Farm."
-                className={inputCls}
-              />
-            </div>
-            <button
-              disabled={!canAnswer}
-              onClick={() => {
-                const refs = referensi.split(",").map((r) => r.trim()).filter(Boolean);
-                onAnswer(entry.id, jawaban, refs, apoteker);
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Send size={13} />
-              Simpan Jawaban
-            </button>
-          </div>
-        </div>
-      )}
-    </motion.div>
-  );
-}
-
-// ── New entry form ────────────────────────────────────────
-
-function NewEntryForm({ onSubmit, onCancel }: {
-  onSubmit: (entry: LogPIO) => void;
-  onCancel: () => void;
-}) {
-  const [kategori,    setKategori]    = useState<KategoriPIO>("Dosis");
-  const [sumber,      setSumber]      = useState<SumberPertanyaan>("Dokter");
-  const [namaPenanya, setNamaPenanya] = useState("");
-  const [unitAsal,    setUnitAsal]    = useState("");
-  const [pertanyaan,  setPertanyaan]  = useState("");
-  const [urgensi,     setUrgensi]     = useState<UrgensipIO>("Reguler");
-  const [apoteker,    setApoteker]    = useState("");
-
-  function handleSubmit() {
-    if (!pertanyaan.trim() || !namaPenanya.trim() || !apoteker.trim()) return;
-    const now = new Date();
-    onSubmit({
-      id:          `pio-${Date.now()}`,
-      tanggal:     now.toISOString().slice(0, 10),
-      jam:         now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-      urgensi, sumber, namaPenanya, unitAsal: unitAsal || undefined,
-      kategori, pertanyaan,
-      apoteker, status: "Pending",
-    });
+function urutkan(a: LogPIO, b: LogPIO): number {
+  const pa = a.status === "Pending", pb = b.status === "Pending";
+  if (pa !== pb) return pa ? -1 : 1;
+  if (pa) {
+    const ua = a.urgensi === "Urgent", ub = b.urgensi === "Urgent";
+    if (ua !== ub) return ua ? -1 : 1;
+    return waktuMasuk(a).getTime() - waktuMasuk(b).getTime(); // menunggu terlama dulu
   }
-
-  const inputCls = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 placeholder:text-slate-400";
-  const labelCls = "text-[11px] font-semibold text-slate-500 block mb-1";
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      className="rounded-xl border border-sky-300 bg-sky-50 p-4 space-y-3"
-    >
-      <div className="flex items-center gap-2">
-        <Plus size={14} className="text-sky-600" />
-        <p className="text-sm font-bold text-sky-800">Catat Pertanyaan PIO Baru</p>
-        <button onClick={onCancel} className="ml-auto rounded-lg p-1 hover:bg-sky-100">
-          <X size={13} className="text-sky-500" />
-        </button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={labelCls}>Kategori</label>
-          <select value={kategori} onChange={(e) => setKategori(e.target.value as KategoriPIO)} className={inputCls}>
-            {KATEGORI_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Urgensi</label>
-          <select value={urgensi} onChange={(e) => setUrgensi(e.target.value as UrgensipIO)} className={inputCls}>
-            <option value="Reguler">Reguler</option>
-            <option value="Urgent">Urgent (&lt;15 mnt)</option>
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Sumber</label>
-          <select value={sumber} onChange={(e) => setSumber(e.target.value as SumberPertanyaan)} className={inputCls}>
-            {SUMBER_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Nama Penanya</label>
-          <input value={namaPenanya} onChange={(e) => setNamaPenanya(e.target.value)} placeholder="dr. / Ns. / nama pasien" className={inputCls} />
-        </div>
-        <div className="col-span-2">
-          <label className={labelCls}>Unit Asal</label>
-          <input value={unitAsal} onChange={(e) => setUnitAsal(e.target.value)} placeholder="Bangsal / Poli / IGD" className={inputCls} />
-        </div>
-        <div className="col-span-2">
-          <label className={labelCls}>Pertanyaan</label>
-          <textarea
-            value={pertanyaan}
-            onChange={(e) => setPertanyaan(e.target.value)}
-            rows={3}
-            placeholder="Tulis pertanyaan informasi obat secara lengkap"
-            className={cn(inputCls, "resize-none")}
-          />
-        </div>
-        <div className="col-span-2">
-          <label className={labelCls}>Apoteker Penerima</label>
-          <input value={apoteker} onChange={(e) => setApoteker(e.target.value)} placeholder="Apt. nama S.Farm." className={inputCls} />
-        </div>
-      </div>
-
-      <button
-        onClick={handleSubmit}
-        disabled={!pertanyaan.trim() || !namaPenanya.trim() || !apoteker.trim()}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        <Send size={13} />
-        Simpan Pertanyaan
-      </button>
-    </motion.div>
-  );
+  return waktuMasuk(b).getTime() - waktuMasuk(a).getTime(); // terjawab terbaru dulu
 }
 
-// ── Stats strip ───────────────────────────────────────────
-
-function StatsStrip({ logs }: { logs: LogPIO[] }) {
-  const stats = {
-    total:    logs.length,
-    terjawab: logs.filter((l) => l.status === "Terjawab").length,
-    pending:  logs.filter((l) => l.status === "Pending").length,
-    urgent:   logs.filter((l) => l.urgensi === "Urgent").length,
-    avgMenit: Math.round(
-      logs.filter((l) => l.waktuResponsMenit).reduce((s, l) => s + (l.waktuResponsMenit ?? 0), 0) /
-      (logs.filter((l) => l.waktuResponsMenit).length || 1)
-    ),
-  };
-
-  return (
-    <div className="grid grid-cols-4 gap-2">
-      {[
-        { label: "Total",       val: stats.total,                  cls: "text-slate-800"   },
-        { label: "Terjawab",    val: stats.terjawab,               cls: "text-emerald-700" },
-        { label: "Pending",     val: stats.pending,                cls: stats.pending > 0 ? "text-amber-600" : "text-slate-400" },
-        { label: "Rata Respons",val: `${stats.avgMenit}m`,         cls: "text-sky-700"     },
-      ].map(({ label, val, cls }) => (
-        <div key={label} className="rounded-xl border border-slate-200 bg-white p-3 text-center">
-          <p className={cn("text-xl font-bold tabular-nums leading-none", cls)}>{val}</p>
-          <p className="text-[10px] text-slate-400 mt-1">{label}</p>
-        </div>
-      ))}
-    </div>
-  );
+function median(xs: number[]): number | null {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
 }
-
-// ── Main ──────────────────────────────────────────────────
 
 export default function PIOPane() {
-  const [logs,        setLogs]        = useState<LogPIO[]>(() => getPIOLogs());
-  const [selected,    setSelected]    = useState<LogPIO | null>(logs[0] ?? null);
-  const [showForm,    setShowForm]    = useState(false);
-  const [filterK,     setFilterK]     = useState<KategoriPIO | "">("");
-  const [filterS,     setFilterS]     = useState<StatusPIO | "">("");
+  const logs = usePIOLogs();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
-  const filtered = useMemo(() =>
-    logs.filter((l) =>
-      (!filterK || l.kategori === filterK) &&
-      (!filterS || l.status   === filterS)
-    ),
-    [logs, filterK, filterS]
-  );
+  const [status, setStatus] = useState<SaringStatus>("Pending");
+  const [kategori, setKategori] = useState<string>(SEMUA_KATEGORI);
+  const [cari, setCari] = useState("");
+  const [halaman, setHalaman] = useState(1);
+  const [bukaId, setBukaId] = useState<string | null>(null);
+  const [catat, setCatat] = useState(false);
 
-  function handleNewEntry(entry: LogPIO) {
-    addPIOEntry(entry);
-    setLogs(getPIOLogs());
-    setSelected(entry);
-    setShowForm(false);
-  }
+  const r = useMemo(() => {
+    const pending = logs.filter((l) => l.status === "Pending");
+    const dijawab = logs.filter((l) => l.status !== "Pending" && l.waktuResponsMenit !== undefined);
+    const tepat = dijawab.filter((l) => dalamTarget(l, now)).length;
+    return {
+      pending: pending.length,
+      urgent: pending.filter((l) => l.urgensi === "Urgent").length,
+      lewat: pending.filter((l) => !dalamTarget(l, now)).length,
+      terjawab: logs.filter((l) => l.status === "Terjawab").length,
+      dirujuk: logs.filter((l) => l.status === "Dirujuk").length,
+      tepatPct: dijawab.length ? Math.round((tepat / dijawab.length) * 100) : null,
+      median: median(dijawab.map((l) => l.waktuResponsMenit!)),
+      total: logs.length,
+    };
+  }, [logs, now]);
 
-  function handleAnswer(id: string, jawaban: string, referensi: string[], apoteker: string) {
-    const now = new Date();
-    const original = logs.find((l) => l.id === id);
-    const submittedAt = original
-      ? Math.round((now.getTime() - new Date(`${original.tanggal}T${original.jam}`).getTime()) / 60000)
-      : undefined;
-    updatePIOEntry(id, { jawaban, referensi, apoteker, status: "Terjawab", waktuResponsMenit: submittedAt });
-    const updated = getPIOLogs();
-    setLogs(updated);
-    setSelected(updated.find((l) => l.id === id) ?? null);
-  }
+  const tampil = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    return logs
+      .filter((l) =>
+        (status === "semua" ||
+          (status === "lewat" ? l.status === "Pending" && !dalamTarget(l, now) : l.status === status)) &&
+        (kategori === SEMUA_KATEGORI || l.kategori === kategori) &&
+        (!q || `${l.pertanyaan} ${l.namaPenanya} ${l.unitAsal ?? ""} ${l.noRM ?? ""} ${l.jawaban ?? ""}`.toLowerCase().includes(q)),
+      )
+      .sort(urutkan);
+  }, [logs, status, kategori, cari, now]);
+
+  const jmlHalaman = Math.max(1, Math.ceil(tampil.length / PER_HALAMAN));
+  const hal = Math.min(halaman, jmlHalaman);
+  const potong = tampil.slice((hal - 1) * PER_HALAMAN, hal * PER_HALAMAN);
+  const terbuka = bukaId ? logs.find((l) => l.id === bukaId) ?? null : null;
+  const adaSaringan = status !== "Pending" || kategori !== SEMUA_KATEGORI || cari.trim() !== "";
+  const pilihStatus = (s: SaringStatus) => { setStatus(s); setHalaman(1); };
 
   return (
-    <div className="space-y-4">
+    <div className="@container flex flex-col gap-4">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+          <BookOpen className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-slate-900">Pelayanan informasi obat</h2>
+          <p className="text-[11px] text-muted-foreground">PMK 72/2016 Ps. 27–29 · target respons urgent ≤ 15 mnt, reguler ≤ 60 mnt</p>
+        </div>
+        <Button size="xs" onClick={() => setCatat(true)}><Plus />Catat pertanyaan</Button>
+      </header>
 
-      {/* Stats */}
-      <StatsStrip logs={logs} />
+      <ul aria-label="Ringkasan PIO" className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
+        <UbinSaring ikon={Hourglass} nada="bg-amber-100 text-amber-700" label="Menunggu jawaban" nilai={String(r.pending)}
+          ket={r.urgent > 0 ? `${r.urgent} urgent` : r.pending > 0 ? "Semua reguler" : "Tidak ada antrean"}
+          sorot={r.pending > 0 ? "amber" : undefined} aktif={status === "Pending"} onClick={() => pilihStatus("Pending")} />
+        <UbinSaring ikon={Timer} nada="bg-rose-100 text-rose-700" label="Lewat target" nilai={String(r.lewat)}
+          ket={r.lewat > 0 ? "Segera jawab atau rujuk" : "Semua dalam target"}
+          sorot={r.lewat > 0 ? "rose" : undefined} aktif={status === "lewat"} onClick={() => pilihStatus("lewat")} />
+        <UbinSaring ikon={CheckCircle2} nada="bg-emerald-100 text-emerald-700" label="Terjawab" nilai={String(r.terjawab)}
+          ket={r.tepatPct !== null ? `${r.tepatPct}% sesuai target${r.dirujuk ? ` · ${r.dirujuk} dirujuk` : ""}` : "Belum ada jawaban"}
+          aktif={status === "Terjawab"} onClick={() => pilihStatus("Terjawab")} />
+        <UbinSaring ikon={BookOpen} nada="bg-sky-100 text-sky-700" label="Median waktu respons" nilai={r.median !== null ? fmtDurasi(r.median) : "—"}
+          ket={`${r.total} pertanyaan tercatat`} aktif={status === "semua"} onClick={() => pilihStatus("semua")} />
+      </ul>
 
-      {/* Header + filters */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2">
-          <BookOpen size={14} className="text-sky-600" />
-          <span className="text-sm font-bold text-slate-700">Log PIO</span>
-          <span className="text-[11px] text-slate-400">PMK 72/2016 Ps. 27-29</span>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {/* Kategori filter */}
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-            <Filter size={11} className="text-slate-400" />
-            <select
-              value={filterK}
-              onChange={(e) => setFilterK(e.target.value as KategoriPIO | "")}
-              className="text-xs text-slate-600 bg-transparent focus:outline-none"
-            >
-              <option value="">Semua Kategori</option>
-              {KATEGORI_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
-            </select>
-          </div>
-          {/* Status filter */}
-          <select
-            value={filterS}
-            onChange={(e) => setFilterS(e.target.value as StatusPIO | "")}
-            className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 focus:outline-none"
-          >
-            <option value="">Semua Status</option>
-            {(["Terjawab", "Pending", "Dirujuk"] as StatusPIO[]).map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <button
-            onClick={() => { setShowForm(true); setSelected(null); }}
-            className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition-colors"
-          >
-            <Plus size={12} />
-            Catat PIO
-          </button>
-        </div>
+        <Segmen<SaringStatus>
+          label="Status pertanyaan"
+          value={status}
+          onChange={pilihStatus}
+          opsi={[
+            { value: "Pending", label: "Menunggu", n: r.pending, dot: "bg-amber-500" },
+            { value: "lewat", label: "Lewat target", n: r.lewat, dot: "bg-rose-500" },
+            { value: "Terjawab", label: "Terjawab", n: r.terjawab, dot: "bg-emerald-500" },
+            { value: "Dirujuk", label: "Dirujuk", n: r.dirujuk, dot: "bg-slate-400" },
+            { value: "semua", label: "Semua", n: r.total },
+          ]}
+        />
+        <Select value={kategori} onValueChange={(v) => { setKategori(v); setHalaman(1); }}>
+          <SelectTrigger size="sm" aria-label="Kategori" className="w-44 text-xs data-[size=sm]:h-7">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={SEMUA_KATEGORI} className="text-xs">Semua kategori</SelectItem>
+            {KATEGORI_LIST.map((k: KategoriPIO) => <SelectItem key={k} value={k} className="text-xs">{k}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <search className="relative ml-auto w-full max-w-64 @3xl:w-64">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            value={cari}
+            onChange={(e) => { setCari(e.target.value); setHalaman(1); }}
+            placeholder="Cari pertanyaan, penanya, No. RM"
+            aria-label="Cari pertanyaan"
+            className="h-7 pl-7 text-xs"
+          />
+        </search>
+        {adaSaringan && (
+          <Button size="xs" variant="ghost" onClick={() => { pilihStatus("Pending"); setKategori(SEMUA_KATEGORI); setCari(""); }}>
+            Bersihkan
+          </Button>
+        )}
       </div>
 
-      {/* Two-panel */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_340px]">
+      <p role="status" className="-mt-2 text-[11px] text-muted-foreground tabular-nums">{tampil.length} dari {r.total} pertanyaan</p>
 
-        {/* Left: list */}
-        <div className="space-y-2">
-          <AnimatePresence mode="popLayout">
-            {showForm && (
-              <motion.div key="form" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                <NewEntryForm onSubmit={handleNewEntry} onCancel={() => setShowForm(false)} />
-              </motion.div>
-            )}
-            {filtered.length === 0 && !showForm && (
-              <motion.div
-                key="empty"
-                className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 py-14"
-              >
-                <BookOpen size={24} className="text-slate-300" />
-                <p className="text-sm text-slate-400">Tidak ada log PIO yang cocok</p>
-              </motion.div>
-            )}
-            {filtered.map((entry, i) => (
-              <motion.div
-                key={entry.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.04 }}
-              >
-                <LogItem
-                  entry={entry}
-                  active={selected?.id === entry.id}
-                  onClick={() => { setSelected(entry); setShowForm(false); }}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
+      {potong.length === 0 ? (
+        <Empty className="rounded-xl border border-dashed border-slate-300 bg-white py-10">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><BookOpen /></EmptyMedia>
+            <EmptyTitle className="text-sm">{status === "Pending" && !cari && kategori === SEMUA_KATEGORI ? "Tidak ada pertanyaan menunggu" : "Tidak ada pertanyaan yang cocok"}</EmptyTitle>
+            <EmptyDescription className="text-xs">
+              {status === "Pending" ? "Pertanyaan baru dari unit klinis atau yang Anda catat akan muncul di sini." : "Ubah saringan atau kata kunci pencarian."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ul aria-label="Daftar pertanyaan" className="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3">
+          {potong.map((l) => (
+            <li key={l.id}><KartuPIO l={l} now={now} aktif={l.id === bukaId} onBuka={setBukaId} /></li>
+          ))}
+        </ul>
+      )}
 
-        {/* Right: detail */}
-        <aside className="sticky top-0 self-start">
-          <AnimatePresence mode="wait">
-            {selected ? (
-              <DetailPanel key={selected.id} entry={selected} onClose={() => setSelected(null)} onAnswer={handleAnswer} />
-            ) : (
-              <motion.div
-                key="empty-detail"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 py-16 text-center"
-              >
-                <BookOpen size={22} className="text-slate-300" />
-                <p className="text-xs text-slate-400">Pilih entri untuk melihat detail jawaban</p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </aside>
-      </div>
+      {jmlHalaman > 1 && (
+        <nav aria-label="Halaman pertanyaan" className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular-nums">
+          <Button size="xs" variant="outline" disabled={hal <= 1} onClick={() => setHalaman(hal - 1)}>Sebelumnya</Button>
+          <span className="px-1">Halaman {hal} dari {jmlHalaman}</span>
+          <Button size="xs" variant="outline" disabled={hal >= jmlHalaman} onClick={() => setHalaman(hal + 1)}>Berikutnya</Button>
+        </nav>
+      )}
+
+      <PIODetailSheet log={terbuka} now={now} onOpenChange={(b) => !b && setBukaId(null)} />
+      <CatatPIODialog open={catat} onOpenChange={setCatat} onTersimpan={(id) => { pilihStatus("Pending"); setBukaId(id); }} />
     </div>
   );
 }
