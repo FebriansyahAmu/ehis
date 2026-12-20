@@ -109,7 +109,7 @@ export function toFhirTindakLanjut(
     code: Coding;
     text: string;
     priority: "routine" | "urgent" | "stat";
-    /** dateTime FHIR atau tanggal saja (YYYY-MM-DD). */
+    /** dateTime FHIR `YYYY-MM-DDThh:mm:ss+00:00` — tanggal saja ditolak SatuSehat (RuleNumber 10360); pakai `occurrenceTindakLanjut`. */
     occurrence: string;
     authoredOn: Date;
     location?: { coding: Coding; text?: string };

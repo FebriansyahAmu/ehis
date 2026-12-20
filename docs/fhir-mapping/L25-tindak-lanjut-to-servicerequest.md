@@ -32,7 +32,7 @@ System `locationCode`: `http://terminology.hl7.org/CodeSystem/v3-RoleCode`.
 
 | Sumber | `code` | status | Lokasi · waktu |
 |---|---|---|---|
-| JadwalKontrol | `185389009` Follow-up visit, text "Kontrol <poli> — <dokter>" | terhapus → `revoked` | `locationCode` `OF` "Outpatient facility" + text poli · `occurrenceDateTime` = tanggal kontrol · performer = dokter kontrol (bila onboarding) |
+| JadwalKontrol | `185389009` Follow-up visit, text "Kontrol <poli> — <dokter>" | terhapus → `revoked` | `locationCode` `OF` "Outpatient facility" + text poli · `occurrenceDateTime` = tanggal kontrol · `occurrenceDateTime` tanggal-jam +00:00 (tanggal saja ditolak, RuleNumber 10360 → 00:00 hari RS) · requester & performer = dokter kontrol **wajib** (RuleNumber 10376/10377; tanpa Practitioner terpetakan → ditahan, FG-168) |
 | Konsultasi | `11429006` Consultation, text "Konsultasi <SMF>" | Selesai → `completed`, terhapus → `revoked` | priority CITO→stat · Urgen→urgent · performer = konsultan |
 | RujukanEksternal | `jnsPelayanan` "1" → `737481003` · "2" → `737492002` (lainnya = Issue) | terhapus → `revoked` | `HOSP` "Hospital" · `tipeRujukan` "2" (rujuk balik) → `PC` "Primary care clinic" · `occurrenceDateTime` = tgl rencana kunjungan · reasonCode = diagnosa rujukan |
 | Spri | — | ditahan (Issue `menunggu-keputusan`, D8) | — |

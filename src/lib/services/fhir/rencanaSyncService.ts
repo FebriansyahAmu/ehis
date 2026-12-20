@@ -16,8 +16,8 @@ import {
   type KunjunganUnit,
 } from "@/lib/fhir/conceptMap";
 import {
-  edukasiKodeOf, kriteriaPemulanganIssue, rencanaLocalId as lid, rencanaPemulanganTeks, rujukanDetailOf, rujukanKodeOf,
-  spriIssue, tanggalWib,
+  edukasiKodeOf, kriteriaPemulanganIssue, occurrenceTindakLanjut, rencanaLocalId as lid, rencanaPemulanganTeks,
+  rujukanDetailOf, rujukanKodeOf, rujukanPerformerIssue, spriIssue, tanggalWib, tindakLanjutNakesIssue,
 } from "@/lib/fhir/links/rencana";
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import * as clinicalSrc from "@/lib/dal/fhir/clinicalSourceDal";
@@ -171,31 +171,53 @@ export async function syncRencana(
   const kontakDarurat = rsKontak?.telp?.trim() ? `Dalam keadaan darurat dapat menghubungi ${rsKontak.nama} di nomor ${rsKontak.telp.trim()}` : "";
   const instruksi = (...xs: string[]) => xs.map((x) => x.trim()).filter(Boolean).join(". ");
 
+  // requester & performer wajib (RuleNumber 10376/10377) → tanpa Practitioner terpetakan = ditahan.
+  // Baris terhapus yang tertahan cukup dilewati (belum pernah terkirim lengkap → tak ada yang perlu di-revoke).
+  const nakesKurang = (requester: Ref | undefined, performer: Ref | undefined, peranPerformer: string) =>
+    [!requester && "pencatat (requester)", !performer && peranPerformer].filter((x): x is string => !!x);
+
   for (const j of jadwalKontrol) {
     const deleted = !!j.deletedAt;
-    const ihs = await submit("ServiceRequest", lid.kontrol(j.id), toFhirTindakLanjut(
+    const localId = lid.kontrol(j.id);
+    const requester = pracOf(j.authorPegawaiId);
+    const performer = pracOf(j.dokterPegawaiId);
+    const kurang = nakesKurang(requester, performer, j.dokterPegawaiId ? "dokter kontrol (performer)" : "dokter kontrol (performer, belum dipilih)");
+    if (kurang.length) {
+      if (!deleted) out.issues.push(tindakLanjutNakesIssue(localId, `Jadwal kontrol ${j.nomor}`, kurang));
+      continue;
+    }
+    const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: j.nomor, status: deleted ? "revoked" : "active", code: TINDAK_LANJUT.kontrol,
         text: `Kontrol ${j.poliNama}${j.dokterNama ? ` — ${j.dokterNama}` : ""}`, priority: "routine",
-        occurrence: j.tanggal, authoredOn: j.createdAt, location: { coding: LOKASI_TINDAK_LANJUT.poli, text: j.poliNama },
+        occurrence: occurrenceTindakLanjut(j.tanggal, j.createdAt), authoredOn: j.createdAt,
+        location: { coding: LOKASI_TINDAK_LANJUT.poli, text: j.poliNama },
         patientInstruction: instruksi(`Kontrol ${j.tanggal} di ${j.poliNama}`, j.catatan, kontakDarurat),
       },
       refs,
-      { requester: pracOf(j.authorPegawaiId), performer: pracOf(j.dokterPegawaiId), reason: ctx.reason },
+      { requester, performer, reason: ctx.reason },
     ), deleted);
     if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
   }
 
   for (const k of konsultasi) {
     const deleted = !!k.deletedAt;
-    const ihs = await submit("ServiceRequest", lid.konsultasi(k.id), toFhirTindakLanjut(
+    const localId = lid.konsultasi(k.id);
+    const requester = pracOf(k.authorPegawaiId);
+    const performer = pracOf(k.konsultanPegawaiId);
+    const kurang = nakesKurang(requester, performer, k.konsultanPegawaiId ? "konsultan (performer)" : "konsultan (performer, belum ditentukan)");
+    if (kurang.length) {
+      if (!deleted) out.issues.push(tindakLanjutNakesIssue(localId, `Konsultasi ${k.smfNama}`, kurang));
+      continue;
+    }
+    const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: k.id, status: deleted ? "revoked" : k.status === "Selesai" ? "completed" : "active",
         code: TINDAK_LANJUT.konsultasi, text: `Konsultasi ${k.smfNama}`, priority: PRIORITAS_KONSUL[k.urgency] ?? "routine",
         occurrence: toFhirDateTime(k.createdAt), authoredOn: k.createdAt,
       },
       refs,
-      { requester: pracOf(k.authorPegawaiId), performer: pracOf(k.konsultanPegawaiId), reason: ctx.reason },
+      { requester, performer, reason: ctx.reason },
     ), deleted);
     if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
   }
@@ -208,17 +230,27 @@ export async function syncRencana(
       if (!deleted) out.issues.push(kode.issue);
       continue;
     }
-    const ihs = await submit("ServiceRequest", lid.rujukan(r.id), toFhirTindakLanjut(
+    const localId = lid.rujukan(r.id);
+    const requester = pracOf(r.authorPegawaiId);
+    // Performer rujukan eksternal belum punya sumber (nakes tujuan di fasyankes lain) — titik sambung FG-168.
+    const performer: Ref | undefined = undefined;
+    if (!requester || !performer) {
+      if (!deleted) {
+        out.issues.push(performer ? tindakLanjutNakesIssue(localId, `Rujukan ${r.nomor}`, ["pencatat (requester)"]) : rujukanPerformerIssue(r.id));
+      }
+      continue;
+    }
+    const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: r.nomor, status: deleted ? "revoked" : "active", code: kode.coding,
         text: `Rujukan ke ${d.tujuan || "fasyankes lain"}${d.poli ? ` — ${d.poli}` : ""}`, priority: "routine",
-        occurrence: d.tglRencanaKunjungan || toFhirDateTime(r.createdAt), authoredOn: r.createdAt,
+        occurrence: occurrenceTindakLanjut(d.tglRencanaKunjungan, r.createdAt), authoredOn: r.createdAt,
         // BPJS tipeRujukan "2" = rujuk balik ke FKTP → Primary care clinic; selain itu Hospital.
         location: { coding: d.tipeRujukan === "2" ? LOKASI_TINDAK_LANJUT.faskesPrimer : LOKASI_TINDAK_LANJUT.rumahSakit, text: d.tujuan || undefined },
         patientInstruction: instruksi(`Rujukan ke ${d.tujuan || "fasyankes lain"}`, d.catatan, kontakDarurat),
       },
       refs,
-      { requester: pracOf(r.authorPegawaiId), reason: d.diagnosa ?? ctx.reason },
+      { requester, performer, reason: d.diagnosa ?? ctx.reason },
     ), deleted);
     if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
   }

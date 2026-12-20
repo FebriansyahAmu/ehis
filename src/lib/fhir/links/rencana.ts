@@ -5,7 +5,9 @@
  * Murni (tanpa I/O) — aman diimpor client maupun server.
  */
 
+import { rsStartOfDay } from "@/lib/time/rsTime";
 import { EDUKASI_TOPIK, TINDAK_LANJUT, lookup, type Coding } from "../conceptMap";
+import { toFhirDateTime } from "../fhirShared";
 import type { Issue } from "./types";
 
 /**
@@ -124,6 +126,44 @@ export function rujukanKodeOf(id: string, d: RujukanDetailLite): { ok: true; cod
       link: "L25", resourceType: "ServiceRequest", localId: rencanaLocalId.rujukan(id), code: "kode-tidak-valid",
       message: `Rujukan eksternal tanpa jenis pelayanan yang valid ("${d.jnsPelayanan}") — ditahan`,
     },
+  };
+}
+
+/**
+ * `occurrenceDateTime` tindak lanjut. SatuSehat menolak tanggal saja (RuleNumber 10360: wajib
+ * `YYYY-MM-DDThh:mm:ss+00:00`) → tanggal "YYYY-MM-DD" (hari RS, mis. tgl kontrol) dikirim sebagai awal hari 00:00 RS
+ * dalam UTC. Teks tanggal-jam ber-offset dipakai instannya; kosong/tak terbaca → `cadangan`.
+ */
+export function occurrenceTindakLanjut(raw: string, cadangan: Date): string {
+  const t = raw.trim();
+  const hari = rsStartOfDay(t);
+  if (hari) return toFhirDateTime(hari);
+  if (t.includes("T")) {
+    const d = new Date(t);
+    if (!Number.isNaN(d.getTime())) return toFhirDateTime(d);
+  }
+  return toFhirDateTime(cadangan);
+}
+
+/**
+ * `ServiceRequest.requester` & `performer` wajib (RuleNumber 10376/10377) → tindak lanjut tanpa Practitioner
+ * terpetakan ditahan, bukan dikirim lalu ditolak.
+ */
+export function tindakLanjutNakesIssue(localId: string, apa: string, kurang: string[]): Issue {
+  return {
+    link: "L25", resourceType: "ServiceRequest", localId, code: "nakes-tanpa-ihs",
+    message: `${apa} ditahan — ${kurang.join(" & ")} belum terpetakan ke Practitioner (ServiceRequest.requester & performer wajib)`,
+  };
+}
+
+/**
+ * Rujukan eksternal: `performer` wajib, tetapi tenaga kesehatan tujuan di fasyankes lain tidak dikenal EHIS — pola
+ * performer menunggu keputusan (FG-168), jadi ditahan alih-alih ditolak SatuSehat.
+ */
+export function rujukanPerformerIssue(id: string): Issue {
+  return {
+    link: "L25", resourceType: "ServiceRequest", localId: rencanaLocalId.rujukan(id), code: "menunggu-keputusan",
+    message: "Rujukan eksternal ditahan — ServiceRequest.performer wajib, sedangkan nakes/fasyankes tujuan belum terpetakan (FG-168)",
   };
 }
 

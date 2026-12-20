@@ -5,8 +5,8 @@ import { compositionSectionsOf } from "../adapters/composition";
 import { toFhirCarePlan, toFhirEdukasi, toFhirGoal, toFhirTindakLanjut } from "../adapters/rencana";
 import { CAREPLAN_CATEGORY, CAREPLAN_DISCHARGE, EDUKASI_TOPIK, GOAL_STATUS, LOKASI_TINDAK_LANJUT, TINDAK_LANJUT } from "../conceptMap";
 import {
-  edukasiKodeOf, kriteriaPemulanganIssue, rencanaLocalId, rencanaPemulanganTeks, rujukanDetailOf, rujukanKodeOf, spriIssue,
-  tanggalWib,
+  edukasiKodeOf, kriteriaPemulanganIssue, occurrenceTindakLanjut, rencanaLocalId, rencanaPemulanganTeks, rujukanDetailOf,
+  rujukanKodeOf, rujukanPerformerIssue, spriIssue, tanggalWib, tindakLanjutNakesIssue,
 } from "./rencana";
 import { LINK_BY_ID } from "./registry";
 
@@ -100,22 +100,34 @@ describe("L25 rencana tindak lanjut → ServiceRequest 3457005", () => {
     const r = toFhirTindakLanjut(
       {
         identifier: "JK-2601001", status: "active", code: TINDAK_LANJUT.kontrol, text: "Kontrol Poli Dalam", priority: "routine",
-        occurrence: "2026-01-10", authoredOn: t0, location: { coding: LOKASI_TINDAK_LANJUT.poli, text: "Poli Dalam" },
+        occurrence: occurrenceTindakLanjut("2026-01-10", t0), authoredOn: t0, location: { coding: LOKASI_TINDAK_LANJUT.poli, text: "Poli Dalam" },
         patientInstruction: "Kontrol 2026-01-10 di Poli Dalam",
       },
       refs,
-      { requester: dokter, reason: { kode: "J18.9", nama: "Pneumonia" } },
+      { requester: dokter, performer: { ihsId: "D2", nama: "dr. B" }, reason: { kode: "J18.9", nama: "Pneumonia" } },
     );
     expect(r).toMatchObject({
       identifier: [{ system: "http://sys-ids.kemkes.go.id/servicerequest/org", value: "JK-2601001" }],
       intent: "original-order", priority: "routine",
       category: [{ coding: [{ system: "http://snomed.info/sct", code: "3457005", display: "Patient referral" }] }],
       code: { coding: [{ code: "185389009", display: "Follow-up visit" }], text: "Kontrol Poli Dalam" },
-      occurrenceDateTime: "2026-01-10",
+      occurrenceDateTime: "2026-01-09T17:00:00+00:00",
       locationCode: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "OF", display: "Outpatient facility" }], text: "Poli Dalam" }],
       reasonCode: [{ coding: [{ system: "http://hl7.org/fhir/sid/icd-10", code: "J18.9" }] }],
       requester: { reference: "Practitioner/D1" },
+      performer: [{ reference: "Practitioner/D2" }],
     });
+  });
+  it("occurrenceDateTime selalu tanggal-jam +00:00 (RuleNumber 10360): tanggal saja = 00:00 hari RS", () => {
+    expect(occurrenceTindakLanjut("2026-12-22", t0)).toBe("2026-12-21T17:00:00+00:00");
+    expect(occurrenceTindakLanjut("2026-12-22T09:30:00+07:00", t0)).toBe("2026-12-22T02:30:00+00:00");
+    expect(occurrenceTindakLanjut("", t0)).toBe("2026-01-01T03:00:00+00:00");
+    expect(occurrenceTindakLanjut("22-12-2026", t0)).toBe("2026-01-01T03:00:00+00:00");
+  });
+  it("requester & performer wajib (RuleNumber 10376/10377) → tanpa Practitioner = ditahan, bukan dikirim", () => {
+    expect(tindakLanjutNakesIssue("jadwal-kontrol:J1", "Jadwal kontrol JK-1", ["dokter kontrol (performer)"]))
+      .toMatchObject({ link: "L25", resourceType: "ServiceRequest", localId: "jadwal-kontrol:J1", code: "nakes-tanpa-ihs" });
+    expect(rujukanPerformerIssue("R1")).toMatchObject({ localId: "rujukan:R1", code: "menunggu-keputusan" });
   });
   it("SPRI ditahan menunggu D8; localId berprefix tabel", () => {
     expect(spriIssue("S1")).toMatchObject({ localId: "spri:S1", code: "menunggu-keputusan" });
