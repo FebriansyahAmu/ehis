@@ -1,5 +1,5 @@
 // Zod schema + DTO Triase (pengkajian gawat darurat IGD). Vocab kanonik mirror
-// TriaseEntryForm (TriasePrimaryForm.tsx) & enum Prisma medicalrecord.TriaseLevel.
+// FormTriase (igd/landing/triase/triaseForm.ts) · TriaseTab & enum Prisma medicalrecord.TriaseLevel.
 // Field wajib = yang ber-asterisk di form; sisanya opsional. Multi-select = array.
 
 import { z } from "zod";

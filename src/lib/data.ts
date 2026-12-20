@@ -512,7 +512,7 @@ export const igdPatientDetails: Record<string, IGDPatientDetail> = {
   },
 };
 
-// Stat ringkas IGD kini dihitung dari data nyata (kunjungan IGD + ruangan master) di IGDWorkspace.
+// Stat ringkas IGD kini dihitung dari data nyata (kunjungan IGD + ruangan master) di IGDPageView (landing/igdLanding).
 
 // ── IGD Room Classification types ─────────────────────────
 
@@ -537,7 +537,7 @@ export interface IGDRuangan {
   beds: IGDBed[];
 }
 
-// Klasifikasi Ruangan IGD kini di-fetch dari master (Location tipe IGD) di IGDRuanganMasterPanel.
+// Klasifikasi Ruangan IGD kini di-fetch dari master (Location tipe IGD) di IGDPageView (landing/RuanganIGD).
 // Tipe IGDRuangan/IGDBed di atas dipertahankan untuk kompatibilitas; data ruangan tak lagi mock.
 
 // ── Patient Master types ──────────────────────────────────
