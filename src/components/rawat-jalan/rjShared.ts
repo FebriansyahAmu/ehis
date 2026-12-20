@@ -50,19 +50,20 @@ export const STATUS_CFG: Record<RJStatus, StatusDef> = {
 
 // ── Poli ──────────────────────────────────────────────────
 
-export interface PoliDef { label: string; badge: string; icon: string }
+export interface PoliDef { label: string; badge: string; dot: string; icon: string }
 
+// Warna poli = identitas ringan (titik + chip lembut); tanpa ungu/violet/indigo/fuchsia.
 export const POLI_CFG: Record<RJPoli, PoliDef> = {
-  Poli_Umum:    { label: "Poli Umum",      badge: "bg-slate-100 text-slate-600",   icon: "🏥" },
-  Poli_Dalam:   { label: "Poli Dalam",     badge: "bg-sky-100 text-sky-700",       icon: "🩺" },
-  Poli_Jantung: { label: "Poli Jantung",   badge: "bg-rose-100 text-rose-700",     icon: "❤️" },
-  Poli_Paru:    { label: "Poli Paru",      badge: "bg-teal-100 text-teal-700",     icon: "🫁" },
-  Poli_Bedah:   { label: "Poli Bedah",     badge: "bg-orange-100 text-orange-700", icon: "🔪" },
-  Poli_Saraf:   { label: "Poli Saraf",     badge: "bg-violet-100 text-violet-700", icon: "🧠" },
-  Poli_Anak:    { label: "Poli Anak",      badge: "bg-pink-100 text-pink-700",     icon: "👶" },
-  Poli_THT:     { label: "Poli THT",       badge: "bg-indigo-100 text-indigo-700", icon: "👂" },
-  Poli_Mata:    { label: "Poli Mata",      badge: "bg-cyan-100 text-cyan-700",     icon: "👁️" },
-  Poli_Obgyn:   { label: "Poli Kandungan", badge: "bg-fuchsia-100 text-fuchsia-700", icon: "🌸" },
+  Poli_Umum:    { label: "Poli Umum",      badge: "bg-slate-100 text-slate-700",   dot: "bg-slate-400",   icon: "🏥" },
+  Poli_Dalam:   { label: "Poli Dalam",     badge: "bg-sky-100 text-sky-800",       dot: "bg-sky-500",     icon: "🩺" },
+  Poli_Jantung: { label: "Poli Jantung",   badge: "bg-rose-100 text-rose-800",     dot: "bg-rose-500",    icon: "❤️" },
+  Poli_Paru:    { label: "Poli Paru",      badge: "bg-teal-100 text-teal-800",     dot: "bg-teal-500",    icon: "🫁" },
+  Poli_Bedah:   { label: "Poli Bedah",     badge: "bg-orange-100 text-orange-800", dot: "bg-orange-500",  icon: "🔪" },
+  Poli_Saraf:   { label: "Poli Saraf",     badge: "bg-amber-100 text-amber-800",   dot: "bg-amber-500",   icon: "🧠" },
+  Poli_Anak:    { label: "Poli Anak",      badge: "bg-lime-100 text-lime-800",     dot: "bg-lime-500",    icon: "👶" },
+  Poli_THT:     { label: "Poli THT",       badge: "bg-cyan-100 text-cyan-800",     dot: "bg-cyan-500",    icon: "👂" },
+  Poli_Mata:    { label: "Poli Mata",      badge: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500", icon: "👁️" },
+  Poli_Obgyn:   { label: "Poli Kandungan", badge: "bg-pink-100 text-pink-800",     dot: "bg-pink-500",    icon: "🌸" },
 };
 
 // ── Penjamin ──────────────────────────────────────────────
@@ -71,6 +72,6 @@ export const PENJAMIN_CFG: Record<TipePenjamin, { badge: string; label: string }
   BPJS_PBI:     { badge: "bg-emerald-100 text-emerald-700", label: "BPJS PBI"     },
   BPJS_Non_PBI: { badge: "bg-sky-100 text-sky-700",         label: "BPJS Non-PBI" },
   Umum:         { badge: "bg-slate-100 text-slate-600",     label: "Umum"         },
-  Asuransi:     { badge: "bg-violet-100 text-violet-700",   label: "Asuransi"     },
+  Asuransi:     { badge: "bg-cyan-100 text-cyan-800",       label: "Asuransi"     },
   Jamkesda:     { badge: "bg-teal-100 text-teal-700",       label: "Jamkesda"     },
 };
