@@ -6,7 +6,7 @@
 // akun login) · waktu triase (bawaan sekarang, jam dinding RS).
 // Komponen shadcn: RadioGroup · Select · Input · Button.
 
-import { CircleCheck, Lightbulb, RotateCcw } from "lucide-react";
+import { CircleCheck, ClipboardList, Lightbulb, RotateCcw } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,8 +29,13 @@ const PILIH: Record<TriaseKode, string> = {
 };
 
 export function KeputusanTriase({
-  perawatOpsi, lengkap, ...p
-}: SeksiProps & { perawatOpsi: string[]; lengkap: boolean }) {
+  perawatOpsi, lengkap, terberat, ...p
+}: SeksiProps & {
+  perawatOpsi: string[];
+  lengkap: boolean;
+  /** Level kriteria tabel triase terberat yang dicentang (bantuan, bukan pemetaan otomatis ke P1–P4). */
+  terberat?: { label: string; responsTime: string } | null;
+}) {
   const { f, set, galat, disabled } = p;
   const saran = saranLevel(f);
   const alasan = alasanSaran(f);
@@ -39,7 +44,7 @@ export function KeputusanTriase({
 
   return (
     <section id="bagian-keputusan" aria-labelledby="bagian-keputusan-judul" className="scroll-mt-3">
-      <KepalaBagian id="keputusan" no={4} judul="Keputusan triase" ket="Level prioritas dan penanggung jawab" lengkap={lengkap} />
+      <KepalaBagian id="keputusan" no={5} judul="Keputusan triase" ket="Level prioritas dan penanggung jawab" lengkap={lengkap} />
 
       {saran && (
         <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg bg-sky-50 px-3 py-2 text-[11px] text-sky-900" role="note">
@@ -54,6 +59,16 @@ export function KeputusanTriase({
             </Button>
           )}
         </div>
+      )}
+
+      {terberat && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-700" role="note">
+          <ClipboardList aria-hidden="true" className="size-3.5 shrink-0 text-slate-500" />
+          <span>
+            Kriteria terberat yang dicentang: <b className="font-semibold text-slate-900">{terberat.label}</b>
+            {terberat.responsTime && <> · waktu respons {terberat.responsTime}</>}
+          </span>
+        </p>
       )}
 
       <fieldset className="min-w-0">

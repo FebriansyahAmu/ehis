@@ -1,6 +1,7 @@
 // Modul murni form Triase landing IGD — bentuk isian, pilihan (kosakata SAMA dengan TriaseTab &
 // cetakan; nilai tersimpan di medicalrecord.triase), saran level dari primary survey, validasi isian
-// wajib (selaras Zod TriaseInput di server), dan konversi ke payload POST /kunjungan/:id/triase.
+// wajib (selaras Zod TriaseInput di server), kriteria tabel triase (protokol master, sama dengan
+// TriaseTab rekam medis) dan konversi ke payload POST /kunjungan/:id/triase · POST /triase.
 
 import type { TriaseDTO, TriaseInput } from "@/lib/schemas/triase";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
@@ -40,7 +41,25 @@ export interface FormTriase {
   triageLevel: TriaseKode | "";
   perawatTriase: string;
   waktuTriase: string;
+  /** Protokol master Triase IGD yang dipakai (snapshot kode/nama ikut tersimpan). */
+  protocolId: string;
+  protocolKode: string;
+  protocolNama: string;
+  /** Kriteria tabel triase yang dicentang (snapshot sel matrix). */
+  selectedCriteria: KriteriaTerpilih[];
 }
+
+/** Satu sel kriteria yang dicentang. Identitas natural = (parameterKode, levelKode, nilai). */
+export interface KriteriaTerpilih {
+  parameterKode: string;
+  parameterLabel: string;
+  levelKode: string;
+  levelLabel: string;
+  nilai: string;
+}
+
+export const kunciKriteria = (c: { parameterKode: string; levelKode: string; nilai: string }) =>
+  `${c.parameterKode}|${c.levelKode}|${c.nilai}`;
 
 export type Kunci = keyof FormTriase;
 export type SetForm = <K extends Kunci>(k: K, v: FormTriase[K]) => void;
@@ -59,6 +78,7 @@ export function formKosong(keluhan = "", perawat = ""): FormTriase {
     traumaLuka: "", lokasiLuka: "", suhuKulit: "",
     diagnosisSementara: "", tindakanTriase: [],
     triageLevel: "", perawatTriase: perawat, waktuTriase: sekarang(),
+    protocolId: "", protocolKode: "", protocolNama: "", selectedCriteria: [],
   };
 }
 
@@ -78,6 +98,11 @@ export function formDariDto(d: TriaseDTO, perawat: string): FormTriase {
     traumaLuka: s(d.traumaLuka), lokasiLuka: s(d.lokasiLuka), suhuKulit: s(d.suhuKulit),
     diagnosisSementara: s(d.diagnosisSementara), tindakanTriase: d.tindakanTriase,
     triageLevel: d.triageLevel, perawatTriase: perawat || d.perawatTriase, waktuTriase: sekarang(),
+    protocolId: s(d.protocolId), protocolKode: s(d.protocolKode), protocolNama: s(d.protocolNama),
+    selectedCriteria: d.selectedCriteria.map((c) => ({
+      parameterKode: c.parameterKode, parameterLabel: c.parameterLabel,
+      levelKode: c.levelKode, levelLabel: c.levelLabel, nilai: c.nilai,
+    })),
   };
 }
 
@@ -89,7 +114,8 @@ export function keInput(f: FormTriase): TriaseInput {
     lokasiLuka: f.traumaLuka === "Ada" ? f.lokasiLuka : "",
     // Jam form = jam lokal browser → kirim instan ISO (server membaca jam naif sebagai jam RS).
     waktuTriase: localInputToIso(f.waktuTriase) ?? "",
-    selectedCriteria: [],
+    // Kriteria hanya bermakna bersama protokolnya (matrix berbeda per protokol).
+    selectedCriteria: f.protocolId ? f.selectedCriteria : [],
   };
 }
 
@@ -154,12 +180,13 @@ export function alasanSaran(f: FormTriase): string[] {
 
 // ── Bagian & isian wajib ──────────────────────────────────────────────────────
 
-export type Bagian = "kedatangan" | "keluhan" | "survey" | "keputusan";
+export type Bagian = "kedatangan" | "keluhan" | "survey" | "kriteria" | "keputusan";
 
 export const BAGIAN: { id: Bagian; label: string }[] = [
   { id: "kedatangan", label: "Kedatangan" },
   { id: "keluhan", label: "Keluhan" },
   { id: "survey", label: "Primary survey" },
+  { id: "kriteria", label: "Kriteria" },
   { id: "keputusan", label: "Keputusan" },
 ];
 
@@ -182,6 +209,7 @@ export const isiKosong = (f: FormTriase, k: Kunci) => {
 };
 
 export function bagianLengkap(f: FormTriase, b: Bagian): boolean {
+  if (b === "kriteria") return f.selectedCriteria.length > 0; // opsional: "lengkap" bila ada yang dicentang
   return WAJIB.filter((w) => w.bagian === b).every((w) => !isiKosong(f, w.k));
 }
 

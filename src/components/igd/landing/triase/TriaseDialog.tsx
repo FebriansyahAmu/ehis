@@ -25,6 +25,8 @@ import { useSessionOptional } from "@/contexts/SessionContext";
 import { ApiError } from "@/lib/api/client";
 import { getTriase, saveTriase, saveTriasePra, type TriaseDTO } from "@/lib/api/triase";
 import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
+import { listTriaseProtocols } from "@/lib/api/triaseProtocol";
+import type { TriaseRecordDTO } from "@/lib/schemas/triaseProtocol";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { TRIASE_CFG, type IgdItem } from "../igdLanding";
@@ -34,6 +36,7 @@ import { NAMA_MIN, ketSubjek, namaSubjek, type SubjekTriase } from "./subjekTria
 import { SeksiKedatangan, SeksiKeluhan, SeksiSurvey } from "./SeksiTriase";
 import { KeputusanTriase } from "./KeputusanTriase";
 import { StepperTriase } from "./StepperTriase";
+import { KriteriaTriase, levelTerberat } from "./KriteriaTriase";
 import {
   BAGIAN, WAJIB, bagianLengkap, cekGalat, formDariDto, formKosong, idIsian, isiKosong, keInput, kondisiKritis,
   type Bagian, type FormTriase, type Kunci, type SetForm,
@@ -118,15 +121,46 @@ function IsiTriase({
   const isiRef = useRef<HTMLDivElement>(null);
   const gulirRaf = useRef(0);
   const [aktif, setAktif] = useState<Bagian>("kedatangan");
+  // Protokol master Triase IGD (aktif) — sumber Tabel kriteria, sama dengan TriaseTab rekam medis.
+  const [protokol, setProtokol] = useState<TriaseRecordDTO[] | null>(null);
+  const [memuatProtokol, setMemuatProtokol] = useState(true);
+  const [galatProtokol, setGalatProtokol] = useState<string | null>(null);
+  const [ulangProtokol, setUlangProtokol] = useState(0);
   // Nama akun dibaca lewat ref agar sesi yang termuat belakangan tidak memicu muat ulang (menimpa isian).
   const namaRef = useRef(namaSaya);
   useEffect(() => { namaRef.current = namaSaya; }, [namaSaya]);
   const formId = `${uid}-form`;
 
+  useEffect(() => {
+    const ac = new AbortController();
+    listTriaseProtocols(ac.signal)
+      .then((items) => {
+        if (ac.signal.aborted) return;
+        setProtokol(items.filter((p) => p.status === "Aktif"));
+        setGalatProtokol(null);
+      })
+      .catch((e) => { if (!ac.signal.aborted) setGalatProtokol(e instanceof ApiError ? e.message : "Periksa koneksi."); })
+      .finally(() => { if (!ac.signal.aborted) setMemuatProtokol(false); });
+    return () => ac.abort();
+  }, [ulangProtokol]);
+
   const set: SetForm = useCallback((k, v) => setForm((f) => ({ ...f, [k]: v })), []);
 
   // Galat tampil sesudah percobaan simpan pertama, lalu mengikuti isian (hilang saat diperbaiki).
   const galat = useMemo<Partial<Record<Kunci, string>>>(() => (dicoba ? cekGalat(form) : {}), [dicoba, form]);
+
+  // Protokol efektif: tersimpan (masih aktif) → itu; kosong → protokol bawaan; tersimpan tapi sudah
+  // nonaktif → bawaan dengan centang dikosongkan. Diturunkan saat render agar form tidak jadi "berubah".
+  const formEfektif = useMemo<FormTriase>(() => {
+    if (!protokol || protokol.length === 0) return form;
+    if (form.protocolId && protokol.some((p) => p.id === form.protocolId)) return form;
+    const def = protokol.find((p) => p.isDefault) ?? protokol[0];
+    return {
+      ...form,
+      protocolId: def.id, protocolKode: def.kode, protocolNama: def.nama,
+      selectedCriteria: form.protocolId ? [] : form.selectedCriteria,
+    };
+  }, [form, protokol]);
 
   const dirty = subjek !== null && JSON.stringify(form) !== dasar;
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
@@ -237,7 +271,7 @@ function IsiTriase({
     setMenyimpan(true);
     setGalatSimpan(null);
     try {
-      const isi = keInput(form);
+      const isi = keInput(formEfektif);
       const dto = subjek.jenis === "kunjungan"
         ? await saveTriase(subjek.item.id, isi)
         : await saveTriasePra({
@@ -261,9 +295,11 @@ function IsiTriase({
 
   const kritis = kondisiKritis(form);
   const terisi = WAJIB.filter((w) => !isiKosong(form, w.k)).length;
-  const lengkap = (b: Bagian) => bagianLengkap(form, b);
+  const lengkap = (b: Bagian) => bagianLengkap(formEfektif, b);
   const kunci = memuat || menyimpan;
   const seksi = { f: form, set, galat, disabled: kunci };
+  const protokolAktif = protokol?.find((p) => p.id === formEfektif.protocolId) ?? null;
+  const terberat = levelTerberat(protokolAktif, formEfektif.selectedCriteria);
 
   return (
     <>
@@ -356,7 +392,16 @@ function IsiTriase({
                   <SeksiKedatangan {...seksi} lengkap={lengkap("kedatangan")} />
                   <SeksiKeluhan {...seksi} lengkap={lengkap("keluhan")} />
                   <SeksiSurvey {...seksi} lengkap={lengkap("survey")} />
-                  <KeputusanTriase {...seksi} perawatOpsi={perawatOpsi} lengkap={lengkap("keputusan")} />
+                  <KriteriaTriase
+                    {...seksi}
+                    f={formEfektif}
+                    lengkap={lengkap("kriteria")}
+                    protokol={protokol}
+                    memuat={memuatProtokol}
+                    galat={galatProtokol}
+                    onUlang={() => { setMemuatProtokol(true); setUlangProtokol((n) => n + 1); }}
+                  />
+                  <KeputusanTriase {...seksi} perawatOpsi={perawatOpsi} lengkap={lengkap("keputusan")} terberat={terberat} />
                 </form>
               )}
             </div>
