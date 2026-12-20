@@ -23,7 +23,7 @@ export const MUTASI_CFG: Record<string, { label: string; badge: string; arah: "i
   OUT:      { label: "Keluar",      badge: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",          arah: "out" },
   TRANSFER: { label: "Transfer",    badge: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",             arah: "net" },
   ADJUST:   { label: "Penyesuaian", badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",       arah: "net" },
-  OPNAME:   { label: "Opname",      badge: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",    arah: "net" },
+  OPNAME:   { label: "Opname",      badge: "bg-slate-100 text-slate-700 ring-1 ring-slate-300",      arah: "net" },
 };
 
 export function mutasiCfg(jenis: string) {

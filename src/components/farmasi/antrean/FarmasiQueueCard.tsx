@@ -1,139 +1,106 @@
 "use client";
 
-import { motion } from "framer-motion";
-import {
-  Stethoscope, Clock, PhoneCall, BellRing, FlaskConical, Lock,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import {
-  FARMASI_QUEUE_CFG,
-  type FarmasiQueueEntry,
-} from "@/lib/farmasi/farmasiQueueStore";
+// Kartu antrean farmasi (pasien rawat jalan sesudah poli selesai · Task 5). Antrean hanya MEMANGGIL;
+// Disiapkan (Task 6) & Diserahkan (Task 7) mengikuti telaah & serah terima di Worklist resep.
+// Komponen shadcn: Button · Badge.
 
-interface Props {
-  entry: FarmasiQueueEntry;
-  index: number;
-  onPanggil: (e: FarmasiQueueEntry) => void;
-  onPanggilUlang: (e: FarmasiQueueEntry) => void;
-}
+import { BellRing, Clock, FlaskConical, PhoneCall, Stethoscope } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/ui/utils";
+import { fmtMenit } from "@/components/farmasi/landing/farmasiLanding";
+import type { FarmasiQueueEntry, FarmasiQueueStatus } from "@/lib/farmasi/farmasiQueueStore";
 
-function fmtClock(ms?: number): string {
-  if (!ms) return "—";
-  return new Date(ms).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-}
+export const ANTREAN_TAMPIL: Record<FarmasiQueueStatus, { label: string; badge: string; dot: string }> = {
+  Menunggu_Farmasi: { label: "Menunggu", badge: "bg-slate-100 text-slate-700 ring-slate-200", dot: "bg-slate-400" },
+  Dipanggil: { label: "Dipanggil", badge: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500" },
+  Disiapkan: { label: "Disiapkan", badge: "bg-sky-50 text-sky-800 ring-sky-200", dot: "bg-sky-500" },
+  Selesai: { label: "Diserahkan", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" },
+};
+
+const jam = (t?: number) => (t ? new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "—");
 
 export default function FarmasiQueueCard({
-  entry: e, index, onPanggil, onPanggilUlang,
-}: Props) {
-  const qc = FARMASI_QUEUE_CFG[e.status];
-  const dimmed = e.status === "Selesai";
+  entry: e, now, onPanggil, onPanggilUlang,
+}: {
+  entry: FarmasiQueueEntry;
+  now: number;
+  onPanggil: (e: FarmasiQueueEntry) => void;
+  onPanggilUlang: (e: FarmasiQueueEntry) => void;
+}) {
+  const t = ANTREAN_TAMPIL[e.status];
+  const menunggu = e.status === "Menunggu_Farmasi" || e.status === "Dipanggil";
+  const tunggu = menunggu && e.t5At ? Math.max(0, Math.floor((now - e.t5At) / 60_000)) : null;
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.04, duration: 0.2, ease: "easeOut" }}
+    <article
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-l-4 border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md",
-        qc.border,
-        dimmed && "opacity-75",
+        "flex h-full flex-col gap-2.5 rounded-xl bg-white p-3 shadow-xs ring-1 ring-slate-200",
+        e.status === "Dipanggil" && "ring-amber-200",
+        e.status === "Selesai" && "bg-slate-50/60",
       )}
     >
-      {/* Header */}
-      <div className="flex items-start gap-3 p-4 pb-2.5">
-        <div className="flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-slate-100">
-          <span className="text-[8px] font-bold uppercase tracking-widest text-slate-400">Antri</span>
-          <span className="text-base font-black leading-none text-slate-700">{e.nomorAntrean}</span>
-        </div>
-
+      <div className="flex items-start gap-2.5">
+        <span className="flex h-10 min-w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-emerald-50 px-1.5 text-emerald-900 ring-1 ring-emerald-200 ring-inset">
+          <span className="text-[9px] leading-none font-medium text-emerald-700">No.</span>
+          <span className="text-sm leading-tight font-semibold tabular-nums">{e.nomorAntrean}</span>
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-slate-900">{e.nama}</p>
-          <p className="text-[10px] text-slate-400">
-            <span className="font-mono">{e.noRM ?? "—"}</span>
-            <span className="mx-1 text-slate-300">·</span>
-            <span>{e.caraBayar}</span>
+          <h3 className="truncate text-[13px] leading-tight font-semibold text-slate-900">{e.nama}</h3>
+          <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+            {e.noRM ?? "—"} · {e.caraBayar}
           </p>
         </div>
-
-        <span className={cn("flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-bold", qc.badge)}>
-          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", qc.dot, e.status === "Dipanggil" && "animate-pulse")} />
-          {qc.label}
-        </span>
+        <Badge className={cn("h-5 gap-1.5 rounded-full px-2 text-[10px] font-semibold ring-1 ring-inset", t.badge)}>
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", t.dot, e.status === "Dipanggil" && "animate-pulse motion-reduce:animate-none")} />
+          {t.label}
+        </Badge>
       </div>
 
-      {/* Poli + recall */}
-      <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2.5">
-        <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">{e.poli}</span>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="rounded-md bg-sky-50 px-1.5 py-0.5 font-medium text-sky-800 ring-1 ring-sky-200 ring-inset">{e.poli}</span>
         {e.recalls > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-            <BellRing size={10} /> {e.recalls + 1}×
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200 ring-inset">
+            <BellRing aria-hidden="true" className="size-3" />Dipanggil {e.recalls + 1}×
           </span>
         )}
       </div>
 
-      {/* Dokter + waktu selesai poli */}
-      <div className="flex items-center gap-3 px-4 pb-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <Stethoscope size={11} className="shrink-0 text-slate-400" />
-          <p className="truncate text-[10px] text-slate-500">{e.dokter}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1 text-[10px] text-slate-400">
-          <Clock size={10} />
-          <span>selesai poli {fmtClock(e.t5At)}</span>
-        </div>
+      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
+        <span className="flex min-w-0 flex-1 basis-32 items-center gap-1">
+          <Stethoscope aria-hidden="true" className="size-3 shrink-0 text-slate-400" />
+          <span className="truncate">{e.dokter}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+          <Clock aria-hidden="true" className="size-3" />Selesai poli {jam(e.t5At)}
+        </span>
+        {tunggu !== null && (
+          <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset", tunggu >= 30 ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-slate-50 text-slate-600 ring-slate-200")}>
+            menunggu {fmtMenit(tunggu)}
+          </span>
+        )}
       </div>
 
-      {/* Action row — antrean hanya memanggil; T6/T7 dari Worklist Order */}
-      <div className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/60 px-3 py-2.5">
+      <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
         {e.status === "Menunggu_Farmasi" && (
-          <Btn icon={PhoneCall} label="Panggil" tone="sky" onClick={() => onPanggil(e)} />
+          <Button size="xs" onClick={() => onPanggil(e)}>
+            <PhoneCall aria-hidden="true" />Panggil<span className="sr-only"> {e.nomorAntrean} {e.nama}</span>
+          </Button>
         )}
         {e.status === "Dipanggil" && (
-          <Btn icon={BellRing} label="Panggil Ulang" tone="ghost-amber" onClick={() => onPanggilUlang(e)} />
+          <Button size="xs" variant="outline" onClick={() => onPanggilUlang(e)} className="bg-white text-amber-800">
+            <BellRing aria-hidden="true" />Panggil ulang<span className="sr-only"> {e.nomorAntrean} {e.nama}</span>
+          </Button>
         )}
         {e.status === "Disiapkan" && (
-          <span className="inline-flex items-center gap-1.5 px-1 text-[11px] font-medium text-sky-700">
-            <FlaskConical size={12} /> Disiapkan di worklist · sejak {fmtClock(e.t6At)}
+          <span className="mr-auto inline-flex items-center gap-1.5 text-[11px] text-sky-800">
+            <FlaskConical aria-hidden="true" className="size-3.5" />Disiapkan sejak {jam(e.t6At)}
           </span>
         )}
         {e.status === "Selesai" && (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
-            <Lock size={10} /> Diserahkan {fmtClock(e.t7At)}
-          </span>
+          <span className="mr-auto text-[11px] text-emerald-800 tabular-nums">Obat diserahkan {jam(e.t7At)}</span>
         )}
       </div>
-    </motion.article>
-  );
-}
-
-// ── Buttons ───────────────────────────────────────────────
-
-const TONE: Record<string, string> = {
-  sky: "bg-sky-600 text-white hover:bg-sky-700",
-  emerald: "bg-emerald-600 text-white hover:bg-emerald-700",
-  "ghost-sky": "bg-white text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50",
-  "ghost-amber": "bg-white text-amber-700 ring-1 ring-amber-200 hover:bg-amber-50",
-};
-
-function Btn({
-  icon: Icon, label, tone, onClick,
-}: {
-  icon: typeof PhoneCall;
-  label: string;
-  tone: keyof typeof TONE;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition active:scale-95",
-        TONE[tone],
-      )}
-    >
-      <Icon size={13} />
-      {label}
-    </button>
+    </article>
   );
 }

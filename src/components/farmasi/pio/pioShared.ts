@@ -31,7 +31,7 @@ export const KATEGORI_CFG: Record<KategoriPIO, { badge: string; dot: string }> =
   "Efek Samping":    { badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",    dot: "bg-amber-400"   },
   "Kontraindikasi":  { badge: "bg-orange-50 text-orange-700 ring-1 ring-orange-200", dot: "bg-orange-400"  },
   "Cara Pakai":      { badge: "bg-teal-50 text-teal-700 ring-1 ring-teal-200",       dot: "bg-teal-400"    },
-  "Farmakokinetik":  { badge: "bg-violet-50 text-violet-700 ring-1 ring-violet-200", dot: "bg-violet-400"  },
+  "Farmakokinetik":  { badge: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200",       dot: "bg-cyan-500"    },
   "Ketersediaan":    { badge: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",   dot: "bg-slate-400"   },
   "Lainnya":         { badge: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",   dot: "bg-slate-300"   },
 };
@@ -52,7 +52,7 @@ export const SUMBER_CFG: Record<SumberPertanyaan, string> = {
   Perawat:   "bg-teal-100 text-teal-700",
   Pasien:    "bg-emerald-100 text-emerald-700",
   Keluarga:  "bg-slate-100 text-slate-600",
-  Apoteker:  "bg-violet-100 text-violet-700",
+  Apoteker:  "bg-slate-200 text-slate-700",
 };
 
 export const KATEGORI_LIST: KategoriPIO[] = [

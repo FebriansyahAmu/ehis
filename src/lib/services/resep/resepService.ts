@@ -12,6 +12,7 @@ import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction } from "@/lib/db/prisma";
+import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -197,7 +198,8 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     query: FarmasiResepQuery,
     _actor: Actor,
   ): Promise<ResepOrderFarmasiDTO[]> {
-    const rows = await dal.listForFarmasi({ depoKode: query.depoKode, status: query.status, noRM: query.noRM });
+    const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
+    const rows = await dal.listForFarmasi({ depoKode: query.depoKode, status: query.status, noRM: query.noRM, selesaiSejak });
     return rows.map(toFarmasiDTO);
   }
 

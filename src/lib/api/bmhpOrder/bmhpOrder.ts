@@ -45,7 +45,7 @@ export async function listFarmasiBmhp(
   signal?: AbortSignal,
 ): Promise<BmhpOrderFarmasiDTO[]> {
   const { data } = await api.get<BmhpOrderFarmasiDTO[]>("/farmasi/bmhp", {
-    query: { depoKode: query.depoKode, status: query.status, noRM: query.noRM },
+    query: { depoKode: query.depoKode, status: query.status, noRM: query.noRM, aktif: query.aktif },
     signal,
   });
   return data;
