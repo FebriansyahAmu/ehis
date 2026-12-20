@@ -9,7 +9,7 @@ import type { Issue, IssueCode, LinkId } from "@/lib/fhir/links/types";
 import { LINK_BY_ID } from "@/lib/fhir/links/registry";
 import { Pill, SectionCard, type Tone } from "../fhirShared";
 
-const CODE: Record<IssueCode, { label: string; tone: Tone }> = {
+export const ISSUE_CODE: Record<IssueCode, { label: string; tone: Tone }> = {
   "syarat-finished": { label: "Syarat selesai", tone: "rose" },
   "kode-kosong": { label: "Kode kosong", tone: "amber" },
   "kode-tidak-valid": { label: "Kode tidak valid", tone: "rose" },
@@ -53,7 +53,7 @@ export function IssuePanel({ issues }: { issues: Issue[] }) {
               <ul className="mt-1.5 flex flex-col gap-1.5">
                 {items.map((i, n) => (
                   <li key={n} className="flex items-start gap-2 text-[11.5px] leading-snug text-slate-700">
-                    <Pill label={CODE[i.code].label} tone={CODE[i.code].tone} />
+                    <Pill label={ISSUE_CODE[i.code].label} tone={ISSUE_CODE[i.code].tone} />
                     <span className="min-w-0">{i.message}</span>
                   </li>
                 ))}

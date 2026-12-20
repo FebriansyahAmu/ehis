@@ -7,12 +7,17 @@
 //            ke ResourceMap; hash dihitung dari bentuk ber-id ASLI agar run berikutnya noop.
 //
 // Mode dari SATUSEHAT_SYNC_MODE (default bundle). Antarmuka sama → service FH4–FH6 tak peduli mode.
+//
+// Item DITAHAN (`held`, gerbang readiness yang payload-nya tetap bisa disusun, mis. ServiceRequest tanpa
+// Practitioner): job (single/bundle) TIDAK mengirimnya — hanya memakai id-nya bila sudah pernah terkirim —
+// sedangkan pratinjau menampilkannya sebagai kartu "Ditahan" dan kirim per item boleh MENCOBA mengirimnya.
 
 import "server-only";
 import { randomUUID } from "node:crypto";
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import { parseEntryResponse, type Bundle, type FhirError, type FhirResourceBase, type SatuSehatMode } from "@/lib/fhir/fhirShared";
 import { fhirRequest, type FhirRequestAudit } from "./transport";
+import type { Issue } from "@/lib/fhir/links/types";
 import { hashOf, upsertClinicalResource, type UpsertResult } from "./resourceUpsert";
 
 export interface SubmitArgs {
@@ -21,6 +26,14 @@ export interface SubmitArgs {
   resource: FhirResourceBase;
   /** false = hanya update bila sudah terpetakan (data terhapus → entered-in-error). */
   allowCreate?: boolean;
+  /** Ditahan gerbang readiness: tak ikut job, tampil di pratinjau, boleh dicoba lewat kirim per item. */
+  held?: Issue;
+}
+
+/** Item ditahan di job: tidak dikirim; bila sudah pernah terkirim, id-nya tetap bisa dirujuk. */
+async function heldInJob(env: SatuSehatMode, a: SubmitArgs): Promise<UpsertResult | null> {
+  const existing = await resourceMapDal.findByLocal(env, a.localType, a.localId);
+  return existing ? { ok: true, ihsId: existing.ihsId, op: "noop" } : null;
 }
 
 export type FlushResult =
@@ -44,7 +57,7 @@ export function makeSink(mode: "single" | "bundle", env: SatuSehatMode, audit: A
 function singleSink(env: SatuSehatMode, audit: Audit, kunjunganId?: string): ResourceSink {
   return {
     mode: "single",
-    submit: (a) => upsertClinicalResource({ env, audit, kunjunganId, ...a }),
+    submit: (a) => (a.held ? heldInJob(env, a) : upsertClinicalResource({ env, audit, kunjunganId, ...a })),
     flush: async () => ({ ok: true, resolved: new Map(), sent: 0 }),
   };
 }
@@ -66,6 +79,8 @@ export interface PreviewItem {
   resource: FhirResourceBase;
   lastSyncAt: Date | null;
   versionId: string | null;
+  /** Ditahan gerbang: tak ikut "Kirim semua", boleh dicoba kirim per item. */
+  held: Issue | null;
 }
 
 export interface PreviewSink extends ResourceSink {
@@ -109,6 +124,7 @@ export function makePreviewSink(env: SatuSehatMode): PreviewSink {
         resource: existing ? { ...a.resource, id: existing.ihsId } : a.resource,
         lastSyncAt: existing?.lastSyncAt ?? null,
         versionId: existing?.versionId ?? null,
+        held: a.held ?? null,
       }));
     },
   };
@@ -137,6 +153,7 @@ export function makeTargetedSink(
     mode: "single",
     async submit(a) {
       if (`${a.localType}|${a.localId}` === key) {
+        // Target DIKIRIM walau ditahan gerbang (`held`) — "Coba kirim": respons SatuSehat jadi penentunya.
         // Encounter bisa dikirim 2× dalam 1 alur (dibuat in-progress lalu status akhir) — hasil terakhir dipakai.
         result = await upsertClinicalResource({ env, audit, kunjunganId, ...a });
         return result;
@@ -179,6 +196,7 @@ function bundleSink(env: SatuSehatMode, audit: Audit, kunjunganId?: string): Res
         queued.resource = a.resource;
         return { ok: true, ihsId: queued.ihsId, op: queued.method === "POST" ? "create" : "update" };
       }
+      if (a.held) return heldInJob(env, a);
 
       const existing = await resourceMapDal.findByLocal(env, a.localType, a.localId);
       if (!existing && a.allowCreate === false) return null;

@@ -101,6 +101,8 @@ export interface EncounterResourceDTO {
   payload: unknown;
   /** Resource kunjungan ini yang dirujuk tapi BELUM terkirim — harus dikirim dulu (kirim per item). */
   dependsOn: string[];
+  /** Ditahan gerbang readiness: tak ikut "Kirim semua", boleh dicoba kirim per item. */
+  held: Issue | null;
 }
 
 /** Kirim SATU resource milik kunjungan (kartu di konsol). `localId` di body: bisa berisi ":" (TTV/dispense). */
@@ -166,5 +168,6 @@ export interface EncounterDetailDTO {
   /** Terpetakan di SatuSehat tapi tak lagi dibangun dari data terkini (sumber dihapus/diganti). */
   orphans: ResourceRowDTO[];
   jobs: EncounterJobDTO[];
+  /** Hanya resource yang ikut "Kirim semua" (tanpa item ditahan). */
   counts: Record<PayloadStatus, number>;
 }

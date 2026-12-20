@@ -21,6 +21,7 @@ import { fmtDateTime } from "../resource/resourceTime";
 import { EncounterResourceGrid } from "./EncounterResourceGrid";
 import { JobTimeline } from "./JobTimeline";
 import { IssuePanel } from "./IssuePanel";
+import { issueResourceType } from "./HeldIssueCard";
 import { ENCOUNTER_TARGET_LABEL, KUNJUNGAN_STATUS_LABEL, UNIT_LABEL } from "./kunjunganShared";
 
 const MODE: Record<string, { label: string; tone: "slate" | "amber" | "emerald" }> = {
@@ -106,7 +107,11 @@ export default function FhirKunjunganDetail({ kunjunganId }: { kunjunganId: stri
   }
 
   const k = d.kunjungan;
-  const total = d.resources.length;
+  // Progres = isi "Kirim semua"; item ditahan (kartu "Ditahan") tak ikut job → di luar hitungan.
+  const total = d.counts.synced + d.counts.changed + d.counts.new;
+  const resKeys = new Set(d.resources.map((r) => `${r.resourceType}|${r.localId}`));
+  const heldCount = d.resources.filter((r) => r.held).length
+    + d.issues.filter((i) => i.code !== "syarat-finished" && !resKeys.has(`${issueResourceType(i)}|${i.localId}`)).length;
   const pct = total ? Math.round((d.counts.synced / total) * 100) : 0;
   const mode = MODE[d.mode] ?? { label: d.mode, tone: "slate" as const };
   const canSend = can("fhir.sync", "create") && !!d.target;
@@ -185,6 +190,7 @@ export default function FhirKunjunganDetail({ kunjunganId }: { kunjunganId: stri
             <Legend dot="bg-emerald-500" label="Terkirim" n={d.counts.synced} />
             <Legend dot="bg-amber-400" label="Berubah — kirim ulang" n={d.counts.changed} />
             <Legend dot="bg-sky-300" label="Belum terkirim" n={d.counts.new} />
+            {heldCount > 0 && <Legend dot="border border-dashed border-amber-400 bg-white" label="Ditahan — tak ikut Kirim semua" n={heldCount} />}
           </div>
         </section>
       )}
@@ -204,6 +210,7 @@ export default function FhirKunjunganDetail({ kunjunganId }: { kunjunganId: stri
             <EncounterResourceGrid
               kunjunganId={d.kunjungan.id}
               resources={d.resources}
+              issues={d.issues}
               orphans={d.orphans}
               counts={d.counts}
               canSend={canSend && d.blockers.length === 0}

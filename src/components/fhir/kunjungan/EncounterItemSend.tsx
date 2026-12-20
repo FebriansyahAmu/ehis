@@ -10,7 +10,7 @@ import type { EncounterResourceDTO } from "@/lib/api/fhir/resources";
 import { Button, TONE_SOFT } from "../fhirShared";
 import type { ItemSendNotice, ItemSendTone } from "./useSendEncounterItem";
 
-type Item = Pick<EncounterResourceDTO, "status" | "dependsOn" | "localType" | "ihsId">;
+type Item = Pick<EncounterResourceDTO, "status" | "dependsOn" | "localType" | "ihsId" | "held">;
 
 const SEND_LABEL = { new: "Kirim", changed: "Kirim perubahan" } as const;
 
@@ -43,10 +43,11 @@ export function CardSendAction({ r, name, busy, disabled, onSend }: {
     );
   }
   // Di atas overlay klik-kartu (::after tombol judul) agar tetap bisa ditekan.
+  // Item ditahan: "Coba kirim" (sekunder) — tak ikut Kirim semua, respons SatuSehat jadi penentunya.
   return (
     <span className="relative z-10 inline-flex shrink-0">
-      <Button variant={r.status === "changed" ? "secondary" : "primary"} icon={Send} loading={busy} disabled={disabled} onClick={onSend}>
-        {busy ? "Mengirim…" : SEND_LABEL[r.status]}
+      <Button variant={r.held || r.status === "changed" ? "secondary" : "primary"} icon={Send} loading={busy} disabled={disabled} onClick={onSend}>
+        {busy ? "Mengirim…" : r.held ? "Coba kirim" : SEND_LABEL[r.status]}
         <span className="sr-only"> {name}</span>
       </Button>
     </span>
@@ -103,7 +104,9 @@ export function DrawerSendFooter({ r, busy, disabled, notice, onDismiss, onSend 
   const blocked = r.dependsOn.length > 0;
   const hint = r.status === "synced"
     ? "Sudah sama dengan yang diterima SatuSehat — tidak perlu dikirim."
-    : blocked
+    : r.held && !blocked
+      ? `Ditahan: ${r.held.message}. Tidak ikut "Kirim semua" — "Coba kirim" mengirim resource ini saja dan menampilkan respons SatuSehat.`
+      : blocked
       ? `${needsLabel(r.dependsOn)} — resource ini merujuknya, tapi belum terkirim.`
       : r.localType === "Encounter" && !r.ihsId
         ? "Kirim Encounter ini saja. Bila diagnosa belum terkirim, Encounter dibuat in-progress dulu."
@@ -118,7 +121,7 @@ export function DrawerSendFooter({ r, busy, disabled, notice, onDismiss, onSend 
         <p className="min-w-0 flex-1 text-[11px] text-slate-500">{hint}</p>
         {r.status !== "synced" && (
           <Button icon={Send} loading={busy} disabled={disabled || blocked} onClick={onSend}>
-            {busy ? "Mengirim…" : r.status === "changed" ? "Kirim perubahan" : "Kirim resource ini"}
+            {busy ? "Mengirim…" : r.held ? "Coba kirim" : r.status === "changed" ? "Kirim perubahan" : "Kirim resource ini"}
           </Button>
         )}
       </div>

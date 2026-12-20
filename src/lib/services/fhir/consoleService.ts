@@ -140,7 +140,8 @@ export async function getEncounter(kunjunganId: string, actor: Actor): Promise<E
   const planned = new Set(plan.items.map((i) => `${i.localType}|${i.localId}`));
   const orphans = await toRows(mapped.filter((m) => !planned.has(`${m.localType}|${m.localId}`)));
   const counts: Record<PayloadStatus, number> = { synced: 0, changed: 0, new: 0 };
-  for (const i of plan.items) counts[i.status]++;
+  // Progres = isi "Kirim semua"; item ditahan (`held`) tak ikut job → tidak dihitung.
+  for (const i of plan.items) if (!i.held) counts[i.status]++;
   const enc = plan.items.find((i) => i.localType === "Encounter")?.ihsId ?? mapped.find((m) => m.localType === "Encounter")?.ihsId ?? null;
   const pd = dokter?.pegawai;
 
@@ -169,6 +170,7 @@ export async function getEncounter(kunjunganId: string, actor: Actor): Promise<E
       localType: i.localType, localId: i.localId, resourceType: i.resourceType, status: i.status,
       ihsId: i.ihsId, versionId: i.versionId, lastSyncAt: iso(i.lastSyncAt), payload: i.resource,
       dependsOn: pendingDependencies(i),
+      held: i.held,
     })),
     orphans,
     jobs: jobs.map((j) => ({ ...j, createdAt: j.createdAt.toISOString(), updatedAt: j.updatedAt.toISOString() })),

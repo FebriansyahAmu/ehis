@@ -7,6 +7,8 @@
 // 2) Kirim nyata lewat alur builder yang SAMA dengan job (runEncounterWithSink) + TargetedSink: hanya
 //    resource target yang di-POST/PUT; resource lain tak disentuh. Pasien di-resolve by NIK bila perlu.
 // Dikunci per kunjungan → tak bersamaan dengan job Bundle / kirim per item lain untuk kunjungan sama.
+// Item DITAHAN gerbang (`held`) boleh dicoba di sini ("Coba kirim") — respons SatuSehat jadi penentunya;
+// "Kirim semua" tetap melewatinya.
 
 import "server-only";
 import { getSatuSehatConfig } from "@/lib/fhir/server/config";
@@ -83,8 +85,10 @@ export async function sendEncounterItem(
       return { ...found, outcome: "failed", message: jobMsg ?? "Resource tidak terkirim — alur kirim berhenti sebelum resource ini" };
     }
     if (r === null) return { ...found, outcome: "skipped", message: "Data sudah dihapus dan belum pernah terkirim — tidak ada yang dikirim" };
+    // Item ditahan yang dicoba kirim: alasan tahan disebut agar penolakan/penerimaan bisa dibaca dalam konteksnya.
+    const heldNote = item.held ? ` · Dicoba walau ditahan: ${item.held.message}` : "";
     if (!r.ok) {
-      return { ...found, outcome: "failed", message: `SatuSehat menolak: ${r.error.message}`, issues: issueTexts(r.error.issues) };
+      return { ...found, outcome: "failed", message: `SatuSehat menolak: ${r.error.message}${heldNote}`, issues: issueTexts(r.error.issues) };
     }
     if (r.op === "noop") return { ...found, ihsId: r.ihsId, outcome: "unchanged", message: "Sudah sama dengan yang diterima SatuSehat — tidak dikirim" };
 
@@ -98,7 +102,7 @@ export async function sendEncounterItem(
       ...found,
       ihsId: r.ihsId,
       outcome: r.op === "create" ? "created" : "updated",
-      message: `${verb} — ${item.resourceType}/${r.ihsId}${note}`,
+      message: `${verb} — ${item.resourceType}/${r.ihsId}${note}${item.held ? " · Masih ditahan gerbang — tidak ikut Kirim semua sampai datanya dilengkapi" : ""}`,
     };
   } finally {
     unlockKunjungan(kunjunganId);

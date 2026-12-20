@@ -19,6 +19,7 @@ import {
   edukasiKodeOf, kriteriaPemulanganIssue, occurrenceTindakLanjut, rencanaLocalId as lid, rencanaPemulanganTeks,
   rujukanDetailOf, rujukanKodeOf, rujukanPerformerIssue, spriIssue, tanggalWib, tindakLanjutNakesIssue,
 } from "@/lib/fhir/links/rencana";
+import type { Issue } from "@/lib/fhir/links/types";
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import * as clinicalSrc from "@/lib/dal/fhir/clinicalSourceDal";
 import type { UpsertResult } from "./resourceUpsert";
@@ -76,8 +77,8 @@ export async function syncRencana(
     out.failures.push({ resourceType, localId, message: r.error.message, retryable: r.error.retryable });
     return undefined;
   };
-  const submit = async (localType: string, localId: string, resource: SubmitArgs["resource"], deleted: boolean) =>
-    record(localType, localId, await ctx.sink.submit({ localType, localId, resource, allowCreate: !deleted }));
+  const submit = async (localType: string, localId: string, resource: SubmitArgs["resource"], deleted: boolean, held?: Issue) =>
+    record(localType, localId, await ctx.sink.submit({ localType, localId, resource, allowCreate: !deleted, held }));
   const section = (keys: ResumeSection[], resourceType: string, ihsId: string | undefined) => {
     if (ihsId) for (const k of keys) addSectionRef(out.sections, k, resourceType, ihsId);
   };
@@ -171,10 +172,17 @@ export async function syncRencana(
   const kontakDarurat = rsKontak?.telp?.trim() ? `Dalam keadaan darurat dapat menghubungi ${rsKontak.nama} di nomor ${rsKontak.telp.trim()}` : "";
   const instruksi = (...xs: string[]) => xs.map((x) => x.trim()).filter(Boolean).join(". ");
 
-  // requester & performer wajib (RuleNumber 10376/10377) → tanpa Practitioner terpetakan = ditahan.
-  // Baris terhapus yang tertahan cukup dilewati (belum pernah terkirim lengkap → tak ada yang perlu di-revoke).
+  // requester & performer wajib (RuleNumber 10376/10377) → tanpa Practitioner terpetakan = DITAHAN: payload tetap
+  // disusun (kartu "Ditahan" di konsol, boleh "Coba kirim" per item) tetapi tidak ikut job. Baris terhapus yang
+  // tertahan cukup dilewati (belum pernah terkirim lengkap → tak ada yang perlu di-revoke).
   const nakesKurang = (requester: Ref | undefined, performer: Ref | undefined, peranPerformer: string) =>
     [!requester && "pencatat (requester)", !performer && peranPerformer].filter((x): x is string => !!x);
+  /** Item ditahan → Issue (panel) + tanda `held` ke sink; tidak masuk section Composition. */
+  const tahan = (held: Issue | undefined, deleted: boolean): boolean => {
+    if (!held) return false;
+    if (!deleted) out.issues.push(held);
+    return true;
+  };
 
   for (const j of jadwalKontrol) {
     const deleted = !!j.deletedAt;
@@ -182,10 +190,8 @@ export async function syncRencana(
     const requester = pracOf(j.authorPegawaiId);
     const performer = pracOf(j.dokterPegawaiId);
     const kurang = nakesKurang(requester, performer, j.dokterPegawaiId ? "dokter kontrol (performer)" : "dokter kontrol (performer, belum dipilih)");
-    if (kurang.length) {
-      if (!deleted) out.issues.push(tindakLanjutNakesIssue(localId, `Jadwal kontrol ${j.nomor}`, kurang));
-      continue;
-    }
+    const held = kurang.length ? tindakLanjutNakesIssue(localId, `Jadwal kontrol ${j.nomor}`, kurang) : undefined;
+    if (tahan(held, deleted) && deleted) continue;
     const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: j.nomor, status: deleted ? "revoked" : "active", code: TINDAK_LANJUT.kontrol,
@@ -196,8 +202,8 @@ export async function syncRencana(
       },
       refs,
       { requester, performer, reason: ctx.reason },
-    ), deleted);
-    if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
+    ), deleted, held);
+    if (!deleted && !held) section(["tindakLanjut"], "ServiceRequest", ihs);
   }
 
   for (const k of konsultasi) {
@@ -206,10 +212,8 @@ export async function syncRencana(
     const requester = pracOf(k.authorPegawaiId);
     const performer = pracOf(k.konsultanPegawaiId);
     const kurang = nakesKurang(requester, performer, k.konsultanPegawaiId ? "konsultan (performer)" : "konsultan (performer, belum ditentukan)");
-    if (kurang.length) {
-      if (!deleted) out.issues.push(tindakLanjutNakesIssue(localId, `Konsultasi ${k.smfNama}`, kurang));
-      continue;
-    }
+    const held = kurang.length ? tindakLanjutNakesIssue(localId, `Konsultasi ${k.smfNama}`, kurang) : undefined;
+    if (tahan(held, deleted) && deleted) continue;
     const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: k.id, status: deleted ? "revoked" : k.status === "Selesai" ? "completed" : "active",
@@ -218,8 +222,8 @@ export async function syncRencana(
       },
       refs,
       { requester, performer, reason: ctx.reason },
-    ), deleted);
-    if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
+    ), deleted, held);
+    if (!deleted && !held) section(["tindakLanjut"], "ServiceRequest", ihs);
   }
 
   for (const r of rujukan) {
@@ -234,12 +238,10 @@ export async function syncRencana(
     const requester = pracOf(r.authorPegawaiId);
     // Performer rujukan eksternal belum punya sumber (nakes tujuan di fasyankes lain) — titik sambung FG-168.
     const performer: Ref | undefined = undefined;
-    if (!requester || !performer) {
-      if (!deleted) {
-        out.issues.push(performer ? tindakLanjutNakesIssue(localId, `Rujukan ${r.nomor}`, ["pencatat (requester)"]) : rujukanPerformerIssue(r.id));
-      }
-      continue;
-    }
+    const held = !performer ? rujukanPerformerIssue(r.id)
+      : !requester ? tindakLanjutNakesIssue(localId, `Rujukan ${r.nomor}`, ["pencatat (requester)"])
+      : undefined;
+    if (tahan(held, deleted) && deleted) continue;
     const ihs = await submit("ServiceRequest", localId, toFhirTindakLanjut(
       {
         identifier: r.nomor, status: deleted ? "revoked" : "active", code: kode.coding,
@@ -251,8 +253,8 @@ export async function syncRencana(
       },
       refs,
       { requester, performer, reason: d.diagnosa ?? ctx.reason },
-    ), deleted);
-    if (!deleted) section(["tindakLanjut"], "ServiceRequest", ihs);
+    ), deleted, held);
+    if (!deleted && !held) section(["tindakLanjut"], "ServiceRequest", ihs);
   }
 
   for (const s of spri) out.issues.push(spriIssue(s.id));
