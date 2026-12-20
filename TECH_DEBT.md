@@ -162,6 +162,11 @@
 - **Interval penilaian lokasi infus** memakai kebijakan lokal 1× per shift (8 jam); angka INS 2024 belum terverifikasi (teks berbayar).
 - **Tanpa hubungan ke order BDRS**: permintaan darah ke Bank Darah RS & uji silang belum ada modulnya; checklist "uji silang kompatibel" masih konfirmasi perawat.
 
+### Riwayat Obat — combobox rekomendasi (S5a FHIR L07, 2026-11-18)
+- [ ] **`ObatAllergenInput` (alergi obat) belum pola ARIA combobox** — tanpa `role=combobox`/`aria-activedescendant`/navigasi ↑↓/Enter/Esc. Samakan dengan [ObatKfaCombobox](src/components/shared/asesmen/riwayatObat/ObatKfaCombobox.tsx) (atau pakai ulang).
+- [ ] **Dropdown rekomendasi = absolut di dalam kartu** (pola picker lain) — belum flip di tepi viewport; CSS anchor positioning belum didukung Firefox (butuh polyfill/`@supports`).
+- [ ] **Pencarian KFA nasional (92/93) untuk obat di luar formularium** — menunggu API KFA nyata (FH8).
+
 ### Implementasi asuhan keperawatan *(2026-12-20, branch `feat/keperawatan-implementasi`)*
 - [ ] **Belum diuji** — migrasi `20261220120000_asuhan_implementasi` belum di-apply, uji unit [aturanImplementasi.test.ts](src/lib/keperawatan/implementasi/aturanImplementasi.test.ts) belum dijalankan, belum dicoba di browser (RAM dev 164 MB bebas). Jalankan `prisma db execute` + `migrate resolve --applied` + `generate`, lalu `npm run check:changed`.
 - [ ] **Belum terkirim ke SatuSehat** — implementasi tindakan keperawatan belum dipetakan ke FHIR (kandidat `Procedure` kategori keperawatan / `Observation`); catat di FHIR-GAP saat dikerjakan.

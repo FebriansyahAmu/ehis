@@ -89,6 +89,7 @@ export default function RIRecordShell({
       {dialog === "selesai" && (
         <SelesaikanDialog
           patientName={patient.name}
+          kunjunganId={patient.id}
           sebelumnya={sk.disposisi}
           excludeJenis={["Rawat_Inap"]}
           onSubmit={sk.complete}

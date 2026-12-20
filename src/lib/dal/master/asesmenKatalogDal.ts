@@ -10,6 +10,7 @@ export interface AsesmenData {
   kategori: string;
   deskripsi: string;
   snomedCode: string | null;
+  snomedDisplay: string | null;
   severityDefault: string | null;
   status: string;
 }
@@ -38,6 +39,24 @@ export function create(data: AsesmenData, tx?: Tx) {
 
 export function findById(id: string, tx?: Tx) {
   return db(tx).asesmenItem.findFirst({ where: { id, ...ALIVE } });
+}
+
+/** Item AKTIF suatu kategori ber-kode SNOMED tertentu (mis. keluhan utama terpilih di Anamnesis). */
+export function findActiveBySnomed(kategori: string, snomedCode: string, tx?: Tx) {
+  return db(tx).asesmenItem.findFirst({
+    where: { kategori, snomedCode, status: "Aktif", ...ALIVE },
+    select: { nama: true, snomedCode: true, snomedDisplay: true },
+  });
+}
+
+/** Kode + nama item hidup per kategori — padanan nama → kode saat simpan riwayat (D7). Termasuk Non_Aktif:
+ *  item yang dinonaktifkan tetap sah untuk data yang sudah dipilih sebelumnya. */
+export function listKodeNama(kategori: string, tx?: Tx) {
+  return db(tx).asesmenItem.findMany({
+    where: { kategori, ...ALIVE },
+    orderBy: { createdAt: "asc" },
+    select: { kode: true, nama: true },
+  });
 }
 
 export function update(id: string, data: AsesmenPatch, tx?: Tx) {

@@ -1,5 +1,7 @@
 // FG-161 — Instruksi diet rawat inap (`medicalrecord.gizi_instruksi`) → NutritionOrder SatuSehat.
-// Dipanggil dari encounterSyncService fase 2 (sesudah Encounter ada), sama seperti resource klinis lain.
+// Dipanggil dari encounterSyncService fase B (sesudah Encounter ada), sama seperti resource klinis lain.
+// Di luar kontrak link docs/fhir-mapping (L01–L27): orderer kosong BUKAN item ditahan (`Issue`) — diet
+// tetap terkirim, cukup dicatat sebagai `notes` untuk konsol.
 // - Semua instruksi dikirim (riwayat): berlaku = active, diganti = completed, dihentikan = revoked.
 //   Isi instruksi tak pernah diubah; perubahan status = PUT (hash berubah) lewat ResourceSink.
 // - Pemberi (orderer) hanya dicantumkan bila pegawainya sudah terpetakan ke Practitioner (FH1).
@@ -15,11 +17,16 @@ import type { ResourceSink } from "./resourceSink";
 
 type Ref = { ihsId: string; nama: string };
 
+export interface NutritionSyncOutcome extends Pick<ClinicalSyncOutcome, "refs" | "failures"> {
+  /** Catatan non-blokir (instruksi dikirim tanpa orderer). */
+  notes: string[];
+}
+
 export async function syncNutrition(
   kunjunganId: string,
   ctx: { env: SatuSehatMode; refs: NutritionRefs; sink: ResourceSink },
-): Promise<ClinicalSyncOutcome> {
-  const out: ClinicalSyncOutcome = { refs: [], failures: [], notes: [], conditionsOk: true };
+): Promise<NutritionSyncOutcome> {
+  const out: NutritionSyncOutcome = { refs: [], failures: [], notes: [] };
   const rows = await giziDal.listInstruksi(kunjunganId);
   if (!rows.length) return out;
 

@@ -16,6 +16,7 @@ import { cn } from "@/lib/ui/utils";
 import { Input } from "@/components/ui/input";
 import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/PilihTanggal";
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
+import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeWarning";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import { fmtWaktu, JENIS_DISPOSISI_LABEL, type DisposisiDTO } from "./selesaiShared";
 
@@ -42,12 +43,15 @@ function Pilihan({
 
 export default function SelesaikanDialog({
   patientName,
+  kunjunganId,
   sebelumnya,
   excludeJenis,
   onSubmit,
   onClose,
 }: {
   patientName: string;
+  /** Kunjungan (UUID) — untuk peringatan keluhan utama belum berkode SNOMED (FG-93). */
+  kunjunganId?: string;
   /** Data kepulangan lama (sesudah Batal Selesai "ubah data kepulangan") → isian awal. */
   sebelumnya?: DisposisiDTO | null;
   /** Jenis yang tak berlaku di unit ini (mis. RI menyembunyikan "Rawat_Inap"). */
@@ -210,6 +214,9 @@ export default function SelesaikanDialog({
             className="w-full resize-none rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-xs outline-none transition focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100"
           />
         </div>
+
+        {/* Peringatan non-blokir: keluhan utama belum berkode (SatuSehat) — FG-93 */}
+        {kunjunganId && <KeluhanKodeWarning kunjunganId={kunjunganId} />}
 
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">

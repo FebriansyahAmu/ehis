@@ -73,6 +73,8 @@ export async function sendEncounterItem(
     const r = sink.result();
     const jobMsg = run.result.kind === "failed" ? run.result.message : run.result.kind === "skipped" ? run.result.reason : null;
     const finishBlocked = item.localType === "Encounter" && run.target === "finished" && /Diagnosis \(Condition\)/.test(jobMsg ?? "");
+    // Gerbang "blokir finished" (keluhan utama / diagnosis Utama belum terpenuhi) → dikirim in-progress.
+    const finishHeld = item.localType === "Encounter" ? run.issues.filter((i) => i.code === "syarat-finished") : [];
 
     if (r === undefined) {
       if (finishBlocked) {
@@ -89,7 +91,9 @@ export async function sendEncounterItem(
     const verb = r.op === "create" ? "Terkirim" : "Diperbarui";
     const note = finishBlocked
       ? " · Encounter masih in-progress: kirim semua diagnosa (Condition), lalu kirim Encounter lagi untuk status selesai"
-      : "";
+      : finishHeld.length
+        ? ` · Encounter masih in-progress: ${finishHeld.map((i) => i.message).join("; ")}`
+        : "";
     return {
       ...found,
       ihsId: r.ihsId,

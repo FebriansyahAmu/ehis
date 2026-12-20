@@ -83,6 +83,7 @@ export default function IGDRecordShell({
       {dialog === "selesai" && (
         <SelesaikanDialog
           patientName={patient.name}
+          kunjunganId={patient.id}
           sebelumnya={sk.disposisi}
           onSubmit={sk.complete}
           onClose={tutup}

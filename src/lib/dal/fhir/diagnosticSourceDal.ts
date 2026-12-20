@@ -10,6 +10,7 @@ export function listLab(kunjunganId: string, tx?: Tx) {
     orderBy: { createdAt: "asc" },
     select: {
       id: true, prioritas: true, status: true, authorPegawaiId: true, catatan: true, createdAt: true, deletedAt: true,
+      diterimaAt: true, diterimaOlehPegawaiId: true, // S6b Specimen.receivedTime + ReceivedPerson
       items: { orderBy: { createdAt: "asc" }, select: { id: true, labTestId: true, kodeTes: true, namaTes: true } },
       results: {
         orderBy: { createdAt: "desc" },
@@ -32,7 +33,10 @@ export function listRad(kunjunganId: string, tx?: Tx) {
     orderBy: { createdAt: "asc" },
     select: {
       id: true, prioritas: true, status: true, authorPegawaiId: true, catatan: true, createdAt: true, deletedAt: true,
-      items: { orderBy: { createdAt: "asc" }, select: { id: true, radCatalogId: true, kode: true, nama: true } },
+      items: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, radCatalogId: true, kode: true, nama: true, modalitas: true, acsn: true },
+      },
       results: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -44,7 +48,19 @@ export function listRad(kunjunganId: string, tx?: Tx) {
 
 export function listLabTestLoinc(ids: string[], tx?: Tx) {
   if (!ids.length) return Promise.resolve([]);
-  return db(tx).labTest.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true, loincCode: true, loincDisplay: true } });
+  return db(tx).labTest.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, nama: true, kategori: true, loincCode: true, loincDisplay: true, spesimenSnomed: true },
+  });
+}
+
+/** Kategori Permintaan/Hasil kode lab di Lampiran LOINC Laboratorium resmi (master.terminologi_lab) — gerbang L16. */
+export function listTerminologiLabKategori(codes: string[], tx?: Tx) {
+  if (!codes.length) return Promise.resolve([]);
+  return db(tx).terminologiLab.findMany({
+    where: { code: { in: codes } },
+    select: { code: true, permintaanHasil: true },
+  });
 }
 
 /**

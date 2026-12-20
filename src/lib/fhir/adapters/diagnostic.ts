@@ -4,11 +4,12 @@
  * Fungsi murni; LOINC wajib (pemanggil melewati item tanpa LOINC).
  * Contoh resmi: docs/fhir-postman/resources/{ServiceRequest,DiagnosticReport,Observation}.json.
  *
- * Specimen (Lab) & ImagingStudy (Rad) ditunda — butuh data pengambilan sampel & DICOM UID dari
- * PACS/router yang belum ada (FHIR-GAP FG-53/FG-54).
+ * Specimen (Lab, S6b): dikirim SESUDAH ServiceRequest (request → SR). ImagingStudy dikirim DICOM router/PACS, bukan EHIS: EHIS cukup
+ * membawa ACSN di ServiceRequest rad (S6a) agar router dapat mencocokkan studi ke order (FG-54).
  */
 
 import { FHIR_SYSTEM, orgIdentifierSystem, toFhirDateTime, type FhirResourceBase } from "../fhirShared";
+import { ORDER_PRIORITY, lookup, type Coding } from "../conceptMap";
 
 type FhirRes = FhirResourceBase & Record<string, unknown>;
 type Ref = { ihsId: string; nama: string };
@@ -29,12 +30,13 @@ const subject = (r: DiagRefs) => ({ reference: `Patient/${r.patient.ihsId}`, dis
 const encounter = (r: DiagRefs) => ({ reference: `Encounter/${r.encounter.ihsId}` });
 const coding = (l: Loinc) => ({ coding: [{ system: FHIR_SYSTEM.loinc, code: l.code, display: l.display }] });
 
+/** DICOM Controlled Terminology — kode Modality di `ServiceRequest.orderDetail` (contoh resmi rad). */
+const DICOM_SYSTEM = "http://dicom.nema.org/resources/ontology/DCM";
+
 const SR_CATEGORY: Record<DiagKind, { code: string; display: string }> = {
   lab: { code: "108252007", display: "Laboratory procedure" },
   rad: { code: "363679005", display: "Imaging" },
 };
-
-const PRIORITY: Record<string, string> = { CITO: "stat", Segera: "urgent", Rutin: "routine" };
 
 export interface LocalDiagOrder {
   id: string;
@@ -58,16 +60,37 @@ export function toFhirServiceRequest(
   item: { id: string; nama: string },
   loinc: Loinc,
   r: DiagRefs,
-  extra: { requester?: Ref; reason?: { kode: string; nama: string } },
+  extra: {
+    requester?: Ref;
+    reason?: { kode: string; nama: string };
+    /** Rad: Accession Number (wajib — pemanggil menahan item tanpa ACSN). */
+    acsn?: string;
+    /** Rad: kode DICOM Modality (null/absen → orderDetail dilewati). AE title belum ada master (FG-138). */
+    modality?: string | null;
+  },
 ): FhirRes {
   return {
     resourceType: "ServiceRequest",
-    identifier: [{ system: orgIdentifierSystem("servicerequest", r.orgId), value: item.id }],
+    identifier: [
+      { system: orgIdentifierSystem("servicerequest", r.orgId), value: item.id },
+      // Contoh resmi rad: identifier[1] ACSN — kunci pencocokan ImagingStudy oleh DICOM router.
+      ...(extra.acsn
+        ? [{
+            use: "usual",
+            type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0203", code: "ACSN" }] },
+            system: orgIdentifierSystem("acsn", r.orgId),
+            value: extra.acsn,
+          }]
+        : []),
+    ],
     status: srStatus(o),
     intent: "original-order",
-    priority: PRIORITY[o.prioritas] ?? "routine",
+    priority: lookup(ORDER_PRIORITY, o.prioritas) ?? "routine",
     category: [{ coding: [{ system: FHIR_SYSTEM.snomed, ...SR_CATEGORY[kind] }] }],
     code: { ...coding(loinc), text: item.nama },
+    ...(extra.modality
+      ? { orderDetail: [{ coding: [{ system: DICOM_SYSTEM, code: extra.modality }], text: `Modality Code: ${extra.modality}` }] }
+      : {}),
     subject: subject(r),
     encounter: encounter(r),
     occurrenceDateTime: toFhirDateTime(o.createdAt),
@@ -96,7 +119,7 @@ export function toFhirLabObservation(
   v: { nilai: string; satuan: string; rujukanStr: string; flag: string | null; numerik: boolean },
   loinc: Loinc,
   r: DiagRefs,
-  extra: { serviceRequestIhsId: string; issued: Date; performer?: Ref },
+  extra: { serviceRequestIhsId: string; issued: Date; performer?: Ref; specimenIhsId?: string },
 ): FhirRes {
   const num = v.numerik ? Number(v.nilai.replace(",", ".")) : NaN;
   const interp = v.flag ? INTERPRETATION[v.flag.toUpperCase()] : undefined;
@@ -108,6 +131,7 @@ export function toFhirLabObservation(
     subject: subject(r),
     encounter: encounter(r),
     basedOn: [{ reference: `ServiceRequest/${extra.serviceRequestIhsId}` }],
+    ...(extra.specimenIhsId ? { specimen: { reference: `Specimen/${extra.specimenIhsId}` } } : {}),
     ...(extra.performer ? { performer: [{ reference: `Practitioner/${extra.performer.ihsId}` }] } : {}),
     effectiveDateTime: toFhirDateTime(extra.issued),
     issued: toFhirDateTime(extra.issued),
@@ -159,13 +183,17 @@ export function toFhirDiagnosticReport(
     serviceRequestIhsIds: string[];
     performer?: Ref;
     conclusion?: string | null;
+    /** Lab: kategori per bagian (LAB_REPORT_CATEGORY — HM/CH/…, L16); absen → LAB/RAD umum. */
+    category?: Coding;
+    /** Lab: Specimen terkirim (`specimen*` wajib playbook — pemanggil menahan DR lab tanpa Specimen, S6b). */
+    specimenIhsIds?: string[];
   },
 ): FhirRes {
   return {
     resourceType: "DiagnosticReport",
     identifier: [{ system: `${orgIdentifierSystem("diagnostic", r.orgId)}/${kind}`, use: "official", value: localId }],
     status: extra.deleted ? "entered-in-error" : "final",
-    category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0074", ...DR_CATEGORY[kind] }] }],
+    category: [{ coding: [extra.category ?? { system: "http://terminology.hl7.org/CodeSystem/v2-0074", ...DR_CATEGORY[kind] }] }],
     code: coding(loinc),
     subject: subject(r),
     encounter: encounter(r),
@@ -177,6 +205,44 @@ export function toFhirDiagnosticReport(
     ],
     ...(extra.observationIhsIds.length ? { result: extra.observationIhsIds.map((id) => ({ reference: `Observation/${id}` })) } : {}),
     basedOn: extra.serviceRequestIhsIds.map((id) => ({ reference: `ServiceRequest/${id}` })),
+    ...(extra.specimenIhsIds?.length ? { specimen: extra.specimenIhsIds.map((id) => ({ reference: `Specimen/${id}` })) } : {}),
     ...(extra.conclusion ? { conclusion: extra.conclusion } : {}),
+  };
+}
+
+// ── Specimen (Lab, S6b) ─────────────────────────────────────
+
+/**
+ * Specimen per item tes (1 tes = 1 SR + 1 Specimen, playbook L16). Bentuk = contoh resmi IGD: identifier
+ * `…/specimen/{Org_id}` + assigner · status · type SNOMED · subject · `request` → ServiceRequest yang SUDAH
+ * terkirim · receivedTime + extension ReceivedPerson (aksi Terima Lab). `collection` (waktu/petugas ambil,
+ * status puasa) tidak dikirim — pengambilan sampel di luar aplikasi (FG-143).
+ */
+export function toFhirSpecimen(
+  itemId: string,
+  type: Coding,
+  r: DiagRefs,
+  extra: { serviceRequestIhsId: string; deleted: boolean; receivedTime?: Date | null; receivedBy?: Ref },
+): FhirRes {
+  return {
+    resourceType: "Specimen",
+    identifier: [{
+      system: orgIdentifierSystem("specimen", r.orgId),
+      value: itemId,
+      assigner: { reference: `Organization/${r.orgId}` },
+    }],
+    status: extra.deleted ? "entered-in-error" : "available",
+    type: { coding: [type] },
+    subject: subject(r),
+    request: [{ reference: `ServiceRequest/${extra.serviceRequestIhsId}` }],
+    ...(extra.receivedTime ? { receivedTime: toFhirDateTime(extra.receivedTime) } : {}),
+    ...(extra.receivedBy
+      ? {
+          extension: [{
+            url: "https://fhir.kemkes.go.id/r4/StructureDefinition/ReceivedPerson",
+            valueReference: { reference: `Practitioner/${extra.receivedBy.ihsId}`, display: extra.receivedBy.nama },
+          }],
+        }
+      : {}),
   };
 }
