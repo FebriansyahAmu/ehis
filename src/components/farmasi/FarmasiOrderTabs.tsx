@@ -72,8 +72,9 @@ function GroupSeparator({ label }: { label: string }) {
 // ── Callback types ────────────────────────────────────────
 
 export interface FarmasiOrderCallbacks {
-  onTelaahSubmit:     (orderId: string, data: TelaahData) => void;
-  onDispensasiSubmit: (orderId: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) => void;
+  /** Resolve true bila tersimpan (galat sudah ditampilkan lewat toast). */
+  onTelaahSubmit:     (orderId: string, data: TelaahData) => Promise<boolean>;
+  onDispensasiSubmit: (orderId: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) => Promise<boolean>;
   onCatatanAdd:       (orderId: string, catatan: CatatanFarmasi) => void;
 }
 
@@ -92,7 +93,7 @@ export default function FarmasiOrderTabs({
   // di-overlay client-side (fondasi: belum dipersist) agar tampil selama sesi. mapDbResepOrder
   // membangun ulang order dari DTO segar → overlay data isian + catatan yang sudah ada.
 
-  async function handleTelaahSubmit(id: string, data: TelaahData) {
+  async function handleTelaahSubmit(id: string, data: TelaahData): Promise<boolean> {
     try {
       const body: FarmasiTelaahBody = {
         result:            data.result,
@@ -113,12 +114,14 @@ export default function FarmasiOrderTabs({
       } else {
         toast.success("Resep dikembalikan", "Dikembalikan ke DPJP");
       }
+      return true;
     } catch (e) {
       toast.error("Gagal menyimpan telaah", e instanceof ApiError ? e.message : undefined);
+      return false;
     }
   }
 
-  async function handleDispensasiSubmit(id: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) {
+  async function handleDispensasiSubmit(id: string, items: FarmasiOrderItem[], serahTerima: SerahTerima): Promise<boolean> {
     try {
       const dto  = await dispensingFarmasiResep(id, {
         edukasi:           serahTerima.edukasi,
@@ -135,8 +138,10 @@ export default function FarmasiOrderTabs({
       emitFarmasiTask(order.noRM, 7); // Antrol T7 — obat diserahkan = akhir layan farmasi
       // Billing = PROYEKSI order server-side (billingProjectionService) → tak perlu ingest client.
       toast.success("Obat diserahkan", `${next.noOrder} selesai`);
+      return true;
     } catch (e) {
       toast.error("Gagal menyelesaikan dispensing", e instanceof ApiError ? e.message : undefined);
+      return false;
     }
   }
 
