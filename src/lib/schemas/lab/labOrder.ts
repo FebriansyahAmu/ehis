@@ -53,6 +53,8 @@ export const LabWorklistQuery = z.object({
   labKode: z.string().trim().optional(),
   status: z.string().trim().optional(),
   noRM: z.string().trim().optional(), // filter riwayat per pasien (lintas-kunjungan, semua status)
+  /** "1" = worklist berjalan: order belum selesai (tanpa batas tanggal) + yang selesai HARI INI (zona RS). */
+  aktif: z.enum(["1"]).optional(),
 });
 export type LabWorklistQuery = z.infer<typeof LabWorklistQuery>;
 
@@ -99,8 +101,25 @@ export interface LabPetugasDTO {
   profesi: string | null;
 }
 
+/** Ringkasan hasil terbaru order (lab_result append-only, latest wins) — untuk worklist:
+ *  waktu layanan (TAT) order → hasil dirilis, dan penanda nilai kritis. */
+export interface LabHasilRingkasDTO {
+  /** Entry hasil terakhir disimpan (ISO). */
+  at: string;
+  analis: string;
+  /** Hasil divalidasi & dirilis SpPK (ISO) — null = menunggu validasi. */
+  validatedAt: string | null;
+  validator: string | null;
+  /** Jumlah parameter ber-flag kritis (C). */
+  kritis: number;
+  /** Notifikasi nilai kritis ke dokter pengirim yang belum dikonfirmasi. */
+  kritisBelumKonfirmasi: number;
+}
+
 /** Order untuk worklist Lab — header + pasien (join kunjungan) + items. */
 export interface LabOrderWorklistDTO extends LabOrderDTO {
+  /** Hasil terbaru (null = belum ada entry hasil). */
+  hasil: LabHasilRingkasDTO | null;
   noOrder: string;     // = noKunjungan order ref (snapshot tampil)
   noRM: string;
   namaPasien: string;

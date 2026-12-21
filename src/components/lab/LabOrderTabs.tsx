@@ -3,15 +3,14 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ShieldCheck, FlaskConical, Award, History,
+  FlaskConical, Award, History,
   ClipboardList, TrendingUp, Activity, PlusCircle,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { type LabOrder, LAB_STATUS_CFG } from "./labShared";
+import { type LabOrder, type LabStatus, LAB_STATUS_CFG } from "./labShared";
 
-import PenerimaanPane from "./tabs/PenerimaanPane";
-import HasilPane      from "./tabs/HasilPane";
+import ProsesSampelPane from "./tabs/proses/ProsesSampelPane";
 import ValidasiPane   from "./tabs/ValidasiPane";
 import RiwayatPane    from "./tabs/RiwayatPane";
 import TrendPane      from "./tabs/TrendPane";
@@ -29,9 +28,10 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: "penerimaan", label: "Penerimaan",  icon: ShieldCheck,  step: 1, group: "workflow" },
-  { id: "hasil",      label: "Entry Hasil", icon: FlaskConical, step: 2, group: "workflow" },
-  { id: "validasi",   label: "Validasi",    icon: Award,        step: 3, group: "workflow" },
+  // Penerimaan + entry hasil = satu tab berlangkah (dikerjakan analis yang sama, berurutan).
+  // Validasi tetap terpisah: peran & kewenangan berbeda (dokter penanggung jawab Lab).
+  { id: "proses",     label: "Penerimaan & hasil", icon: FlaskConical, step: 1, group: "workflow" },
+  { id: "validasi",   label: "Validasi",    icon: Award,        step: 2, group: "workflow" },
   { id: "trend",      label: "Trend & Delta",         icon: TrendingUp,            group: "klinis"   },
   { id: "poct",       label: "POCT Bedside",          icon: Activity,              group: "klinis"   },
   { id: "addon",      label: "Add-on Test",           icon: PlusCircle,            group: "klinis"   },
@@ -39,6 +39,20 @@ const TABS: TabDef[] = [
 ];
 
 type TabId = typeof TABS[number]["id"];
+
+/** Posisi alur kerja dari status order: 1 proses sampel · 2 validasi · 3 selesai. */
+function langkahKini(status: LabStatus): number {
+  if (status === "Selesai") return 3;
+  if (status === "Divalidasi") return 2;
+  return 1;
+}
+
+/** Tab pembuka sesuai status: menunggu validasi → Validasi, selesai → Riwayat & cetak. */
+function tabAwal(status: LabStatus): TabId {
+  if (status === "Divalidasi") return "validasi";
+  if (status === "Selesai") return "riwayat";
+  return "proses";
+}
 
 // ── Nav Item ──────────────────────────────────────────────
 
@@ -98,9 +112,9 @@ function NavDivider({ label }: { label: string }) {
 // ── Main ──────────────────────────────────────────────────
 
 export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; onRefresh: () => void }) {
-  const [active, setActive] = useState<TabId>("penerimaan");
+  const [active, setActive] = useState<TabId>(() => tabAwal(order.status));
 
-  const currentStep = LAB_STATUS_CFG[order.status].step;
+  const currentStep = langkahKini(order.status);
   const refresh = onRefresh;
 
   const WORKFLOW = TABS.filter((t) => t.group === "workflow");
@@ -216,8 +230,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
           >
-            {active === "penerimaan" && <PenerimaanPane order={order} onStatusChange={refresh} />}
-            {active === "hasil"      && <HasilPane       order={order} onStatusChange={refresh} />}
+            {active === "proses"     && <ProsesSampelPane order={order} onStatusChange={refresh} onBukaValidasi={() => setActive("validasi")} />}
             {active === "validasi"   && <ValidasiPane    order={order} onStatusChange={refresh} />}
             {active === "trend"      && <TrendPane       order={order} />}
             {active === "poct"       && <POCTPane        order={order} />}

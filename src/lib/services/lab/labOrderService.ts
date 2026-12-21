@@ -9,9 +9,12 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { labRoster, assertActorAssignedToLab } from "@/lib/services/lab/labAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { systemClock, type Clock } from "@/lib/core/clock";
+import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   LabOrderInput, LabOrderDTO, LabOrderItemDTO, LabOrderWorklistDTO, LabWorklistQuery, LabPetugasDTO,
+  LabHasilRingkasDTO,
 } from "@/lib/schemas/lab/labOrder";
 import type { LabOrderEntity, LabOrderWorklistEntity } from "@/lib/dal/lab/labOrderDal";
 
@@ -54,9 +57,29 @@ function unitToFe(unit: string): string {
   return UNIT_FE_LABEL[unit] ?? unit;
 }
 
+/** criticalNotifs JSONB (array snapshot) → jumlah notifikasi yang belum dikonfirmasi ke dokter. */
+function hitungBelumKonfirmasi(json: unknown): number {
+  if (!Array.isArray(json)) return 0;
+  return json.filter((n) => n && typeof n === "object" && (n as { confirmed?: unknown }).confirmed !== true).length;
+}
+
+function toHasilRingkas(o: LabOrderWorklistEntity): LabHasilRingkasDTO | null {
+  const r = o.results[0];
+  if (!r) return null;
+  return {
+    at: r.createdAt.toISOString(),
+    analis: r.analis,
+    validatedAt: r.validatedAt ? r.validatedAt.toISOString() : null,
+    validator: r.validator ?? null,
+    kritis: r.values.length,
+    kritisBelumKonfirmasi: hitungBelumKonfirmasi(r.criticalNotifs),
+  };
+}
+
 function toWorklistDTO(o: LabOrderWorklistEntity): LabOrderWorklistDTO {
   return {
     ...toDTO(o),
+    hasil: toHasilRingkas(o),
     noOrder: o.kunjungan.noKunjungan,
     noRM: o.kunjungan.pasien.noRm,
     namaPasien: o.kunjungan.pasien.nama,
@@ -66,8 +89,9 @@ function toWorklistDTO(o: LabOrderWorklistEntity): LabOrderWorklistDTO {
   };
 }
 
-export function makeLabOrderService(deps: { dal?: Dal } = {}) {
+export function makeLabOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
   const dal = deps.dal ?? defaultDal;
+  const clock = deps.clock ?? systemClock;
 
   async function assertKunjungan(kunjunganId: string) {
     const k = await kunjunganDal.findById(kunjunganId);
@@ -115,7 +139,9 @@ export function makeLabOrderService(deps: { dal?: Dal } = {}) {
   }
 
   async function listForLab(query: LabWorklistQuery, _actor: Actor): Promise<LabOrderWorklistDTO[]> {
-    const rows = await dal.listForLab({ labKode: query.labKode, status: query.status, noRM: query.noRM });
+    // aktif=1 → order berjalan + yang berakhir sejak awal hari ini (zona RS).
+    const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
+    const rows = await dal.listForLab({ labKode: query.labKode, status: query.status, noRM: query.noRM, selesaiSejak });
     return rows.map(toWorklistDTO);
   }
 

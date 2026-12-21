@@ -50,6 +50,19 @@ export function findById(id: string, tx?: Tx) {
 
 const withKunjungan = {
   ...withItems,
+  // Hasil terbaru saja (append-only latest wins) — ringkasan TAT & nilai kritis di worklist.
+  results: {
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: {
+      createdAt: true,
+      analis: true,
+      validatedAt: true,
+      validator: true,
+      criticalNotifs: true,
+      values: { where: { flag: "C" }, select: { id: true } },
+    },
+  },
   kunjungan: {
     select: {
       unit: true,
@@ -64,10 +77,20 @@ export function findByIdWithKunjungan(id: string, tx?: Tx) {
   return db(tx).labOrder.findFirst({ where: { id, deletedAt: null }, include: withKunjungan });
 }
 
-export function listForLab(filter: { labKode?: string; status?: string; noRM?: string }, tx?: Tx) {
+/** Status yang masih dikerjakan Lab (worklist berjalan tak dibatasi tanggal). */
+const STATUS_BERJALAN = ["Menunggu", "Diterima", "Sampel Diterima", "Dianalisa", "Divalidasi"];
+
+export function listForLab(
+  filter: { labKode?: string; status?: string; noRM?: string; selesaiSejak?: Date },
+  tx?: Tx,
+) {
   return db(tx).labOrder.findMany({
     where: {
       deletedAt: null,
+      // Worklist berjalan: belum selesai (kapan pun) ATAU berakhir sejak awal hari ini.
+      ...(filter.selesaiSejak && !filter.status && !filter.noRM
+        ? { OR: [{ status: { in: STATUS_BERJALAN } }, { updatedAt: { gte: filter.selesaiSejak } }] }
+        : {}),
       ...(filter.labKode ? { labKode: filter.labKode } : {}),
       ...(filter.noRM ? { kunjungan: { pasien: { noRm: filter.noRM } } } : {}),
       // Status eksplisit → pakai. Riwayat pasien (noRM) → SEMUA status (termasuk Dibatalkan).
