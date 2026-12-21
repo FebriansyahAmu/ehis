@@ -16,7 +16,8 @@ type View =
   | { kind: "error"; msg: string };
 
 // Detail order Lab (client) — fetch dari DB (medicalrecord.LabOrder via /lab/orders/:id), map ke
-// LabOrder + tempel overlay workflow sesi. refresh = re-apply overlay (status/hasil/sampel terbaru).
+// LabOrder + tempel overlay workflow sesi. refresh = ambil ulang order dari server (status/penerima
+// terbaru sesudah aksi) lalu tempel overlay; tampilan lama dipertahankan selama memuat.
 
 export default function LabOrderDetail({ id }: { id: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
@@ -40,11 +41,25 @@ export default function LabOrderDetail({ id }: { id: string }) {
     return () => ac.abort();
   }, [id]);
 
-  // Workflow pane mengubah overlay sesi (updateLabWorkflow) → re-map dari DTO + overlay terbaru.
+  // Sesudah aksi (terima / simpan hasil / validasi): ambil ulang order — dulu hanya re-map DTO lama,
+  // sehingga status tetap "Menunggu" sesudah diterima dan entry hasil masih terkunci. Gagal ambil
+  // ulang → pakai DTO terakhir + overlay sesi.
+  const refreshAc = useRef<AbortController | null>(null);
+  useEffect(() => () => refreshAc.current?.abort(), []);
   const refresh = useCallback(() => {
-    if (!dtoRef.current) return;
-    setView({ kind: "ready", order: applyWorkflowOverlay(mapDbLabOrder(dtoRef.current)) });
-  }, []);
+    refreshAc.current?.abort();
+    const ac = new AbortController();
+    refreshAc.current = ac;
+    void (async () => {
+      try {
+        dtoRef.current = await getLabOrder(id, ac.signal);
+      } catch {
+        if (ac.signal.aborted) return;
+      }
+      if (ac.signal.aborted || !dtoRef.current) return;
+      setView({ kind: "ready", order: applyWorkflowOverlay(mapDbLabOrder(dtoRef.current)) });
+    })();
+  }, [id]);
 
   if (view.kind === "loading") {
     return (
