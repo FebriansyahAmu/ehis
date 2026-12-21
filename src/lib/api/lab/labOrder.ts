@@ -5,10 +5,10 @@
 import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
-  LabOrderBody, LabOrderDTO, LabOrderWorklistDTO, LabWorklistQuery,
+  LabOrderBody, LabOrderDTO, LabOrderWorklistDTO, LabWorklistQuery, LabHasilRingkasDTO,
 } from "@/lib/schemas/lab/labOrder";
 
-export type { LabOrderBody, LabOrderDTO, LabOrderWorklistDTO, LabWorklistQuery };
+export type { LabOrderBody, LabOrderDTO, LabOrderWorklistDTO, LabWorklistQuery, LabHasilRingkasDTO };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/lab`;
 
@@ -46,7 +46,7 @@ export async function listLabWorklist(
   signal?: AbortSignal,
 ): Promise<LabOrderWorklistDTO[]> {
   const { data } = await api.get<LabOrderWorklistDTO[]>("/lab/orders", {
-    query: { labKode: query.labKode, status: query.status, noRM: query.noRM },
+    query: { labKode: query.labKode, status: query.status, noRM: query.noRM, aktif: query.aktif },
     signal,
   });
   return data;

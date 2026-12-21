@@ -155,7 +155,7 @@ export const LAB_STATUS_CFG: Record<LabStatus, {
   // Pengambilan/registrasi sampel dilakukan di luar aplikasi (step dihapus). Status berikut
   // dipertahankan untuk kompatibilitas tipe (tak lagi dihasilkan UI) → step disetarakan "Diterima".
   "Ambil Sampel":    { label: "Ambil Sampel",      badge: "bg-blue-50 text-blue-700 ring-1 ring-blue-200",           dot: "bg-blue-400",     step: 1, action: "Entry Hasil"     },
-  "Sampel Diterima": { label: "Sampel Diterima",   badge: "bg-violet-50 text-violet-700 ring-1 ring-violet-200",     dot: "bg-violet-400",   step: 1, action: "Entry Hasil"     },
+  "Sampel Diterima": { label: "Sampel Diterima",   badge: "bg-blue-50 text-blue-700 ring-1 ring-blue-200",           dot: "bg-blue-400",     step: 1, action: "Entry Hasil"     },
   "Dianalisa":       { label: "Dianalisa",         badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",        dot: "bg-amber-400",    step: 2, action: "Validasi Hasil"  },
   "Divalidasi":      { label: "Menunggu Validasi", badge: "bg-orange-50 text-orange-700 ring-1 ring-orange-200",     dot: "bg-orange-400",   step: 3, action: "Rilis Hasil"     },
   "Selesai":         { label: "Selesai",           badge: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",  dot: "bg-emerald-400",  step: 4, action: ""               },
@@ -172,11 +172,11 @@ export const KATEGORI_CFG: Record<KategoriLab, { badge: string; dot: string; abb
   "Kimia Klinik":      { badge: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",           dot: "bg-sky-400",     abbrev: "Kimia" },
   "Urinalisis":        { badge: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",     dot: "bg-amber-400",   abbrev: "Urin"  },
   "Mikrobiologi":      { badge: "bg-teal-50 text-teal-700 ring-1 ring-teal-200",        dot: "bg-teal-400",    abbrev: "Mikro" },
-  "Serologi":          { badge: "bg-violet-50 text-violet-700 ring-1 ring-violet-200",  dot: "bg-violet-400",  abbrev: "Sero"  },
+  "Serologi":          { badge: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200",        dot: "bg-cyan-500",  abbrev: "Sero"  },
   "Koagulasi":         { badge: "bg-orange-50 text-orange-700 ring-1 ring-orange-200",  dot: "bg-orange-400",  abbrev: "Koag"  },
   "Analisa Gas Darah": { badge: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",    dot: "bg-slate-500",   abbrev: "AGD"   },
   "Feses":             { badge: "bg-stone-100 text-stone-700 ring-1 ring-stone-200",    dot: "bg-stone-400",   abbrev: "Feses" },
-  "Imunologi":         { badge: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",  dot: "bg-indigo-400",  abbrev: "Imuno" },
+  "Imunologi":         { badge: "bg-blue-50 text-blue-700 ring-1 ring-blue-200",        dot: "bg-blue-500",  abbrev: "Imuno" },
   "Toksikologi":       { badge: "bg-lime-50 text-lime-700 ring-1 ring-lime-200",        dot: "bg-lime-500",    abbrev: "Toks"  },
 };
 
