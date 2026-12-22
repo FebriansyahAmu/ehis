@@ -1,9 +1,9 @@
 "use client";
 
-// ANT7 — Tema Display antrean: token warna terang & gelap + pilihan tersimpan per perangkat.
-// Proporsi sama di kedua tema: latar ±70% · panel ±25% · aksen sky ±5% (loket tujuan);
-// amber khusus panggilan ulang. Semua pasangan teks lolos kontras 4.5:1 di atas panel.
-// `color-scheme: only …` dipasang bersama latar agar scrollbar/kontrol bawaan ikut tema.
+// ANT7 — Tema Display antrean (terang/gelap) + pilihan tersimpan per perangkat. Yang ditimpa adalah
+// token shadcn (`--ui-*`), jadi komponen di dalamnya cukup memakai kelas semantik (bg-card,
+// text-muted-foreground, …). Semua netral; satu-satunya warna aksen = hijau laut di panel panggilan.
+// Pasangan teks lolos kontras 4.5:1. `color-scheme: only …` agar scrollbar bawaan ikut tema.
 
 import { useCallback, useSyncExternalStore, type CSSProperties } from "react";
 
@@ -12,27 +12,35 @@ export type DisplayTema = "terang" | "gelap";
 export const TEMA_TOKENS: Record<DisplayTema, CSSProperties> = {
   terang: {
     colorScheme: "only light",
-    "--d-bg": "#f2f4f7",
-    "--d-panel": "#ffffff",
-    "--d-raised": "#e9edf2",
-    "--d-line": "rgb(15 23 42 / 0.08)",
-    "--d-text": "#0f172a",
-    "--d-text-2": "#475569",
-    "--d-muted": "#64748b",
-    "--d-accent": "#0369a1",
-    "--d-recall": "#b45309",
+    "--ui-background": "#f5f7f6",
+    "--ui-foreground": "#17211f",
+    "--ui-card": "#ffffff",
+    "--ui-card-foreground": "#17211f",
+    "--ui-muted": "#f3f6f5",
+    "--ui-muted-foreground": "#566360",
+    "--ui-secondary": "#e8f1ef",
+    "--ui-secondary-foreground": "#115e59",
+    "--ui-accent": "#edf2f0",
+    "--ui-accent-foreground": "#17211f",
+    "--ui-border": "#e2e8e6",
+    "--ui-primary": "#115e59",
+    "--ui-primary-foreground": "#ffffff",
   } as CSSProperties,
   gelap: {
     colorScheme: "only dark",
-    "--d-bg": "#0b0f17",
-    "--d-panel": "#111723",
-    "--d-raised": "#1a2130",
-    "--d-line": "rgb(226 232 240 / 0.08)",
-    "--d-text": "#eef2f7",
-    "--d-text-2": "#aab4c3",
-    "--d-muted": "#7f8a9c",
-    "--d-accent": "#7dd3fc",
-    "--d-recall": "#fcd34d",
+    "--ui-background": "#0b100f",
+    "--ui-foreground": "#edf3f1",
+    "--ui-card": "#131a19",
+    "--ui-card-foreground": "#edf3f1",
+    "--ui-muted": "#1a2321",
+    "--ui-muted-foreground": "#a2b0ac",
+    "--ui-secondary": "#183330",
+    "--ui-secondary-foreground": "#a5e3d8",
+    "--ui-accent": "#1f2a28",
+    "--ui-accent-foreground": "#edf3f1",
+    "--ui-border": "#24302d",
+    "--ui-primary": "#115e59",
+    "--ui-primary-foreground": "#ffffff",
   } as CSSProperties,
 };
 

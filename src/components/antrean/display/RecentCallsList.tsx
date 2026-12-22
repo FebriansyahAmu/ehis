@@ -1,53 +1,58 @@
 "use client";
 
-// ANT7 — Panggilan sebelumnya: baris tenang dipisah garis tipis, nomor besar di kiri,
-// loket + poli di kanan. Panggilan ulang ditandai teks amber (bukan warna saja).
+// ANT7 — Panggilan sebelumnya: nomor di kiri, loket di kanan. Jumlah baris mengikuti ruang yang ada,
+// jadi tidak pernah terpotong di layar mana pun.
 
 import { AnimatePresence, motion } from "framer-motion";
-import type { DisplayCall } from "./displayShared";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
+import { cn } from "@/lib/ui/utils";
+import { useKisi, type DisplayCall } from "./displayShared";
+import css from "./display.module.css";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function RecentCallsList({ calls }: { calls: DisplayCall[] }) {
+  const [ref, kisi] = useKisi({ kolomMin: 13, barisMin: 2.7, celah: 0.5 });
+  const tampil = kisi ? calls.slice(0, kisi.kolom * kisi.baris) : [];
   return (
-    <section
-      aria-labelledby="sebelumnya-judul"
-      className="flex min-h-0 flex-col overflow-hidden rounded-3xl bg-(--d-panel) ring-1 ring-(--d-line)"
-    >
-      <h2 id="sebelumnya-judul" className="shrink-0 px-8 pt-6 text-xl font-medium text-(--d-text-2)">
-        Panggilan sebelumnya
-      </h2>
-
-      {calls.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center px-8 py-10 text-center text-xl text-(--d-muted)">
-          Belum ada panggilan sebelumnya
-        </p>
-      ) : (
-        <ul className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden px-8 pb-4">
-          <AnimatePresence initial={false}>
-            {calls.map((c) => (
-              <motion.li
-                key={c.kodebooking}
-                layout
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.4, ease: EASE }}
-                className="flex items-center justify-between gap-6 border-b border-(--d-line) py-4 last:border-b-0"
-              >
-                <span className="text-5xl leading-none font-semibold tabular-nums text-(--d-text)">{c.nomorAntrean}</span>
-                <span className="min-w-0 text-right">
-                  <span className="block truncate text-xl text-(--d-text)">{c.loket}</span>
-                  <span className="block truncate text-base text-(--d-muted)">
-                    {c.poli}
-                    {c.recalls > 0 && <span className="text-(--d-recall)"> · dipanggil {c.recalls + 1}×</span>}
-                  </span>
-                </span>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      )}
-    </section>
+    <Card role="region" aria-labelledby="sebelumnya-judul" className={cn(css.riwayat, "gap-[calc(var(--j)*0.6)] rounded-2xl p-(--j) shadow-none")}>
+      <CardHeader className="block px-0">
+        <CardTitle className="text-(length:--t-judul) leading-tight">
+          <h2 id="sebelumnya-judul">Panggilan sebelumnya</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent ref={ref} className="relative min-h-0 flex-1 px-0 text-(length:--t-isi)">
+        {calls.length === 0 ? (
+          <p className="absolute inset-0 flex items-center justify-center text-center text-muted-foreground">Belum ada panggilan sebelumnya</p>
+        ) : (
+          <ul
+            className="absolute inset-0 grid gap-[0.5em]"
+            style={kisi ? { gridTemplateColumns: `repeat(${kisi.kolom}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${kisi.baris}, minmax(0, 1fr))` } : undefined}
+          >
+            <AnimatePresence initial={false} mode="popLayout">
+              {tampil.map((c) => (
+                <motion.li
+                  key={c.kodebooking}
+                  layout
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.4, ease: EASE }}
+                  className="min-w-0"
+                >
+                  <Item className="h-full flex-nowrap gap-[0.6em] rounded-xl bg-muted px-[0.8em] py-0">
+                    <ItemContent className="flex-none">
+                      <ItemTitle className="text-(length:--t-besar) leading-none font-semibold tracking-tight tabular-nums">{c.nomorAntrean}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions className="ml-auto block min-w-0 truncate text-(length:--t-isi) text-muted-foreground">{c.loket}</ItemActions>
+                  </Item>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
