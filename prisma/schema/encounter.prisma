@@ -97,8 +97,8 @@ model Kunjungan {
   /// FHIR Encounter statusHistory (arrived → in-progress). Null pada data lama → fallback waktuKunjungan.
   dilayaniAt     DateTime?       @map("dilayani_at") @db.Timestamptz(3)
 
-  /// Link spine TaskID antrol (RJ/onsite/MJKN). FK→Antrean saat modul siap.
-  antreanKodebooking String? @unique @map("antrean_kodebooking")
+  antreanKodebooking String?  @unique @map("antrean_kodebooking")
+  antrean            Antrean? @relation(fields: [antreanKodebooking], references: [kodebooking], onDelete: Restrict)
   /// DPJP/dokter. FK→master Dokter (via master.Pegawai.practitionerId) saat siap.
   dpjpId             String? @map("dpjp_id") @db.Uuid
   /// Ruangan layanan (IGD: bay/zona triase; RJ: poli-room). FK→master Location saat siap.

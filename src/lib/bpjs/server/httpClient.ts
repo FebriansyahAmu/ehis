@@ -137,7 +137,8 @@ function finalize<T>(
   consSecret: string,
   timestamp: string,
 ): Result<BPJSEnvelope<T>, BPJSError> {
-  let outer: { metaData?: { code?: string | number; message?: string }; response?: unknown };
+  type Meta = { code?: string | number; message?: string };
+  let outer: { metaData?: Meta; metadata?: Meta; response?: unknown };
   try {
     outer = JSON.parse(bodyText);
   } catch {
@@ -145,8 +146,9 @@ function finalize<T>(
     return Err(makeBPJSMetaError("500", path, "Response BPJS bukan JSON"));
   }
 
-  const code = String(outer.metaData?.code ?? "ERR");
-  const message = outer.metaData?.message ?? "";
+  const meta = outer.metaData ?? outer.metadata;
+  const code = String(meta?.code ?? "ERR");
+  const message = meta?.message ?? "";
 
   if (code !== "200") {
     const bpjsCode = isBPJSCode(code) ? code : "500";

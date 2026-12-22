@@ -176,6 +176,7 @@ model Pasien {
   kontakDarurat PasienKontakDarurat[]
   /// Kunjungan pasien (back-relation; FK di encounter.Kunjungan.patientId, lintas-schema).
   kunjungan     Kunjungan[]
+  antrean       Antrean[]
 
   // GIN trigram (pg_trgm) → search nama typo-tolerant. Butuh extension pg_trgm.
   @@index([nama(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -250,6 +251,7 @@ model PasienPenjamin {
   kunjungan Kunjungan[]
 
   @@index([pasienId])
+  @@index([nomorHash])
   @@map("pasien_penjamin")
   @@schema("pendaftaran")
 }

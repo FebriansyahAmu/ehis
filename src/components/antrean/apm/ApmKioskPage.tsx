@@ -6,9 +6,8 @@
 //   Mobile JKN  → kode booking → periksa → check-in
 // Nomor terbit = pasien hadir: Baru → T1 (tunggu admisi) · Lama → T3 (tunggu poli).
 
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { checkin, createAntrean, getAllAntrean, getAntrean, seedAntrean, tempatkanLoket } from "@/lib/antrean/antreanStore";
+import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
+import { checkin, createAntrean, getAllAntrean, getAntrean, tempatkanLoket } from "@/lib/antrean/antreanStore";
 import { pasienAnjungan } from "@/lib/antrean/apm/contohPasien";
 import {
   cariDokter, dasarDipakai, gantiPenjamin, perluPilihRujukan, pilihTujuan, rencanaAwal, susunRencana, type PasienAnjungan, type Rencana,
@@ -104,8 +103,6 @@ export default function ApmKioskPage() {
   const layarPenuh = useFullscreen();
   const daftarPos = usePosStore();
   useLayarMenyala();
-  // Booking Mobile JKN contoh harus ada di sini juga: tab anjungan punya penyimpanan sendiri.
-  useEffect(() => seedAntrean(buildSeedAntrean()), []);
 
   const ulang = useCallback(() => kirim({ type: "ulang" }), []);
   const { sisa, lanjut } = useDiam({ aktif: s.layar !== "beranda" && s.layar !== "tiket", batas: BATAS_DIAM, hitung: HITUNG_DIAM, onHabis: ulang });

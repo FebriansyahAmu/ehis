@@ -1,17 +1,11 @@
 "use client";
 
-// Beranda modul Antrean: siapa yang sedang menunggu, apa yang perlu ditindaklanjuti, lalu alur, poli,
-// dan loket hari ini. Reaktif dari store antrean, loket, pos, dan jadwal dokter; lama tunggu berdetak
-// tiap 30 detik. Data masih contoh di peramban (belum ada backend antrean).
-
-import { useEffect } from "react";
 import Link from "next/link";
 import { ExternalLink, LayoutGrid, MonitorPlay, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSkeletonDelay } from "@/components/master/shared";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { seedAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
+import { useAntreanStore } from "@/lib/antrean/antreanStore";
 import { alurPasien, antreanHariIni, jumlahSumber, loketHariIni, penunggu, perluPerhatian, poliHariIni } from "@/lib/antrean/beranda/ringkasan";
 import { useLoketStore } from "@/lib/antrean/loketStore";
 import { ringkasMonitor, tungguSampaiPoli } from "@/lib/antrean/monitorTask";
@@ -38,11 +32,6 @@ export default function AntrianBerandaPage() {
   const jadwal = useJadwalDokter();
   const loaded = useSkeletonDelay(500);
   const sekarang = useSekarang();
-
-  // Data contoh hanya mengisi store yang kosong; nomor dari anjungan tidak tertimpa.
-  useEffect(() => {
-    seedAntrean(buildSeedAntrean());
-  }, []);
 
   if (!loaded) return <Kerangka />;
 

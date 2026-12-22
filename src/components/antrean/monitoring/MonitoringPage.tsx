@@ -4,7 +4,7 @@
 // tahap mana yang paling lama, dan kirim ulang/koreksi waktu. Daftar di kiri, rincian menempel di
 // kanan pada layar lebar (Sheet bila sempit). Pengiriman masih simulasi di peramban (antreanStore).
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { Activity, RotateCw, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { KepalaKartu, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, KARTU, KolomSaring } from "@/components/bpjs/shared/vclaimUi";
 import { useSkeletonDelay } from "@/components/master/shared";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { editTaskWaktu, resendBelumTerkirim, resendTask, seedAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
+import { editTaskWaktu, resendBelumTerkirim, resendTask, useAntreanStore } from "@/lib/antrean/antreanStore";
 import { jumlahKirim, keadaanKirim, lamaTahap, ringkasMonitor, siapLapor, tungguSampaiPoli, urutkanMonitor } from "@/lib/antrean/monitorTask";
 import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { TaskId } from "@/lib/antrean/types";
@@ -40,10 +39,6 @@ export function MonitoringPage() {
   const [sheet, setSheet] = useState(false);
   /** `n` membuat dialog dirakit ulang tiap dibuka (isian selalu mulai dari waktu tersimpan). */
   const [koreksi, setKoreksi] = useState<{ kode: string; taskid: TaskId; buka: boolean; n: number } | null>(null);
-
-  useEffect(() => {
-    seedAntrean(buildSeedAntrean());
-  }, []);
 
   const semua = useMemo(() => urutkanMonitor(Object.values(store.byKode)), [store.byKode]);
   const ringkas = useMemo(() => ringkasMonitor(semua), [semua]);

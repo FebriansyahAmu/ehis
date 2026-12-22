@@ -67,6 +67,14 @@ export function listByKunjungan(kunjunganId: string, tx?: Tx) {
   });
 }
 
+export async function listStatusByKunjungan(kunjunganId: string, tx?: Tx): Promise<string[]> {
+  const baris = await db(tx).resepOrder.findMany({
+    where: { kunjunganId, deletedAt: null },
+    select: { status: true },
+  });
+  return baris.map((b) => b.status);
+}
+
 export function findById(id: string, tx?: Tx) {
   return db(tx).resepOrder.findUnique({ where: { id }, include: withItems });
 }

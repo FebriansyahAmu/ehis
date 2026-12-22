@@ -18,9 +18,7 @@ import {
   TASK_SEQUENCE,
 } from "./types";
 
-// v5: nomor loket admisi memakai huruf loketnya (A-01), nomor poli memakai kode poli (JAN-01).
-// Bump key → sesi lama yang ter-seed versi awal di-reset agar seed baru ter-load.
-const STORAGE_KEY = "ehis.antrean.v5";
+const STORAGE_KEY = "ehis.antrean.v6";
 
 interface StoreState {
   byKode: Record<string, AntreanRecord>;
@@ -126,23 +124,6 @@ export function createAntrean(input: CreateAntreanInput): AntreanRecord {
     seq,
   });
   return rec;
-}
-
-/**
- * Seed antrean contoh — hanya bila store kosong (tak menimpa data nyata dari kiosk).
- * Dipakai board untuk menampilkan layout saat belum ada antrean. Idempoten.
- */
-export function seedAntrean(records: AntreanRecord[]) {
-  if (typeof window === "undefined") return;
-  if (Object.keys(state.byKode).length > 0) return;
-  const byKode: Record<string, AntreanRecord> = {};
-  const counters: Record<string, number> = {};
-  for (const r of records) {
-    byKode[r.kodebooking] = r;
-    const awalan = r.nomorAntrean.split("-")[0];
-    counters[awalan] = Math.max(counters[awalan] ?? 0, r.angkaAntrean);
-  }
-  commit({ byKode, counters, seq: records.length });
 }
 
 // ── TaskID engine ──────────────────────────────────────────

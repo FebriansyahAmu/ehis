@@ -1,0 +1,147 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { db, type Tx } from "@/lib/db/prisma";
+
+const sertakanPos = {
+  loket: { where: { deletedAt: null }, orderBy: [{ urutan: "asc" }, { huruf: "asc" }] },
+  poli: { select: { poliId: true } },
+} satisfies Prisma.AntreanPosInclude;
+
+const sertakanPoli = {
+  location: { select: { id: true, nama: true, active: true, deletedAt: true } },
+} satisfies Prisma.AntreanPoliInclude;
+
+export type PosEntity = Prisma.AntreanPosGetPayload<{ include: typeof sertakanPos }>;
+export type PoliEntity = Prisma.AntreanPoliGetPayload<{ include: typeof sertakanPoli }>;
+export type LoketEntity = PosEntity["loket"][number];
+
+export interface DataPos {
+  nama?: string;
+  urutan?: number;
+  kelompokPasienBaru?: string[];
+}
+
+export interface DataLoket {
+  nama?: string;
+  huruf?: string;
+  terimaNomor?: boolean;
+  urutan?: number;
+}
+
+export interface DataPoli {
+  kode?: string;
+  kodeBpjs?: string | null;
+  aktif?: boolean;
+}
+
+const naikVersi = { version: { increment: 1 } } as const;
+
+export function listPos(tx?: Tx): Promise<PosEntity[]> {
+  return db(tx).antreanPos.findMany({
+    where: { deletedAt: null },
+    include: sertakanPos,
+    orderBy: [{ urutan: "asc" }, { nama: "asc" }],
+  });
+}
+
+export function findPos(id: string, tx?: Tx): Promise<PosEntity | null> {
+  return db(tx).antreanPos.findFirst({ where: { id, deletedAt: null }, include: sertakanPos });
+}
+
+export function createPos(data: DataPos & { nama: string }, tx: Tx): Promise<PosEntity> {
+  return tx.antreanPos.create({ data, include: sertakanPos });
+}
+
+export async function ubahPos(id: string, version: number, data: DataPos, tx: Tx): Promise<boolean> {
+  const { count } = await tx.antreanPos.updateMany({
+    where: { id, version, deletedAt: null },
+    data: { ...data, ...naikVersi },
+  });
+  return count === 1;
+}
+
+export async function gantiPoliPos(posId: string, poliIds: string[], tx: Tx): Promise<void> {
+  await tx.antreanPosPoli.deleteMany({ where: { posId } });
+  await tx.antreanPosPoli.createMany({ data: [...new Set(poliIds)].map((poliId) => ({ posId, poliId })) });
+}
+
+export async function hapusPos(id: string, version: number, kini: Date, tx: Tx): Promise<boolean> {
+  const { count } = await tx.antreanPos.updateMany({
+    where: { id, version, deletedAt: null },
+    data: { deletedAt: kini, ...naikVersi },
+  });
+  return count === 1;
+}
+
+export function findLoket(id: string, tx?: Tx) {
+  return db(tx).antreanLoket.findFirst({
+    where: { id, deletedAt: null },
+    include: { pos: { select: { id: true, nama: true } } },
+  });
+}
+
+export function listLoketPos(posId: string, tx?: Tx): Promise<{ id: string; nama: string }[]> {
+  return db(tx).antreanLoket.findMany({ where: { posId, deletedAt: null }, select: { id: true, nama: true } });
+}
+
+export async function listHuruf(tx: Tx): Promise<string[]> {
+  const baris = await tx.antreanLoket.findMany({ where: { deletedAt: null }, select: { huruf: true } });
+  return baris.map((b) => b.huruf);
+}
+
+export function createLoket(
+  data: { posId: string; nama: string; huruf: string; terimaNomor: boolean; urutan: number },
+  tx: Tx,
+): Promise<LoketEntity> {
+  return tx.antreanLoket.create({ data });
+}
+
+export async function ubahLoket(id: string, version: number, data: DataLoket): Promise<boolean> {
+  const { count } = await db().antreanLoket.updateMany({
+    where: { id, version, deletedAt: null },
+    data: { ...data, ...naikVersi },
+  });
+  return count === 1;
+}
+
+export async function hapusLoket(id: string, version: number, kini: Date, tx: Tx): Promise<boolean> {
+  const { count } = await tx.antreanLoket.updateMany({
+    where: { id, version, deletedAt: null },
+    data: { deletedAt: kini, ...naikVersi },
+  });
+  return count === 1;
+}
+
+export function listCalonLoket(tx?: Tx) {
+  return db(tx).antreanLoket.findMany({
+    where: { deletedAt: null, terimaNomor: true, pos: { deletedAt: null } },
+    select: { id: true, nama: true, huruf: true, pos: { select: { kelompokPasienBaru: true } } },
+    orderBy: [{ pos: { urutan: "asc" } }, { urutan: "asc" }, { huruf: "asc" }],
+  });
+}
+
+export function listPoli(tx?: Tx): Promise<PoliEntity[]> {
+  return db(tx).antreanPoli.findMany({ include: sertakanPoli, orderBy: { kode: "asc" } });
+}
+
+export function findPoli(id: string, tx?: Tx): Promise<PoliEntity | null> {
+  return db(tx).antreanPoli.findUnique({ where: { id }, include: sertakanPoli });
+}
+
+export function findPoliByLokasi(
+  lokasi: { locationId?: string | null; nama?: string | null },
+  tx?: Tx,
+): Promise<PoliEntity | null> {
+  const where = lokasi.locationId
+    ? { locationId: lokasi.locationId }
+    : { location: { nama: lokasi.nama ?? "", deletedAt: null } };
+  return db(tx).antreanPoli.findFirst({ where, include: sertakanPoli });
+}
+
+export function createPoli(data: DataPoli & { locationId: string; kode: string }): Promise<PoliEntity> {
+  return db().antreanPoli.create({ data, include: sertakanPoli });
+}
+
+export async function ubahPoli(id: string, version: number, data: DataPoli): Promise<boolean> {
+  const { count } = await db().antreanPoli.updateMany({ where: { id, version }, data: { ...data, ...naikVersi } });
+  return count === 1;
+}

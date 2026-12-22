@@ -184,8 +184,7 @@ export const MODULES: readonly ModuleDescriptor[] = [
     href: "/ehis-antrian",
     icon: Ticket,
     accent: { bg: "bg-indigo-50", text: "text-indigo-600", ring: "ring-indigo-100" },
-    // Antrean = klaster loket → gate `registration.loket` (sama dengan modul Registrasi).
-    perms: ["registration.loket"],
+    perms: ["antrean.view"],
   },
   {
     key: "billing",
@@ -421,16 +420,16 @@ export const antrianNav: readonly NavGroup[] = [
   {
     label: "Operasional",
     items: [
-      { label: "Antrean List", href: "/ehis-antrian/antrean", icon: ListChecks },
-      { label: "Monitoring", href: "/ehis-antrian/monitoring", icon: Activity },
-      { label: "Display", href: "/ehis-antrian/display", icon: MonitorPlay },
+      { label: "Antrean List", href: "/ehis-antrian/antrean", icon: ListChecks, perm: "antrean.antrean" },
+      { label: "Monitoring", href: "/ehis-antrian/monitoring", icon: Activity, perm: "antrean.monitoring" },
+      { label: "Display", href: "/ehis-antrian/display", icon: MonitorPlay, perm: "antrean.display" },
     ],
   },
   {
     label: "Konfigurasi",
     items: [
-      { label: "Pengaturan", href: "/ehis-antrian/pengaturan", icon: SlidersHorizontal },
-      { label: "Referensi", href: "/ehis-antrian/referensi", icon: BookMarked },
+      { label: "Pengaturan", href: "/ehis-antrian/pengaturan", icon: SlidersHorizontal, perm: "antrean.pengaturan" },
+      { label: "Referensi", href: "/ehis-antrian/referensi", icon: BookMarked, perm: "antrean.pengaturan" },
     ],
   },
 ] as const;

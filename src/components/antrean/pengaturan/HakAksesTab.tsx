@@ -1,9 +1,5 @@
 "use client";
 
-// ANT3.3 — Hak akses antrean. Yang BERLAKU: satu gerbang modul `registration.loket` (RBAC server,
-// diatur di Mapping Hub). Matriks peran × izin di bawahnya masih rancangan dan belum ditegakkan —
-// ditulis terang agar tidak dikira sudah membatasi petugas. TODO(RBAC): resource `antrean.*`.
-
 import { useId, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, RotateCcw, ShieldCheck } from "lucide-react";
@@ -33,7 +29,7 @@ export function HakAksesTab() {
               <BadgeNada tone="emerald">Berlaku sekarang</BadgeNada>
             </h2>
             <p className="max-w-prose text-xs/relaxed text-muted-foreground">
-              Peran yang punya izin baca Loket pendaftaran bisa membuka seluruh modul Antrean, termasuk halaman Pengaturan ini. Bawaannya: Registrasi dan Admin.
+              Peran dengan izin Akses Modul Antrean bisa membuka modul ini, dan tiap menu mengikuti izinnya sendiri. Bawaannya: Registrasi dan Admin.
             </p>
           </div>
           <Button asChild variant="secondary" size="xs">

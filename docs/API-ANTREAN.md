@@ -3,7 +3,8 @@
 > Kontrak WS modul `/ehis-antrian` yang RS **ekspos** untuk dipanggil Mobile JKN (inbound).
 > Sumber otoritatif payload/response: [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md).
 > Pendamping: [TODO-ANTREAN.md](../TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) (REG1.1) · [TODOS_BACKEND.md](../TODOS_BACKEND.md).
-> **Last updated:** 2026-05-30.
+> API internal modul Antrean (tabel, status, endpoint): [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md).
+> **Last updated:** 2026-12-23.
 
 ---
 

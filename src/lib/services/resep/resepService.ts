@@ -10,6 +10,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
+import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction } from "@/lib/db/prisma";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
@@ -252,6 +253,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
       }, tx);
+      await antreanKunjunganService.ikutiResep(order.kunjunganId, actor, tx);
     });
     return freshFarmasi(resepId);
   }
@@ -285,6 +287,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
       }, tx);
       // SatuSehat (FH5/R4): MedicationRequest+Dispense ikut job sinkron kunjungan (outbox).
       await fhirOutbox.enqueueEncounterSync(order.kunjunganId, "dispense", tx);
+      await antreanKunjunganService.ikutiResep(order.kunjunganId, actor, tx);
     });
     // Pengeluaran stok (OUT) dari depo atas obat yang diserahkan — best-effort, NON-BLOCKING (dispensing
     // sudah commit; stok kurang/tak ada tak menggagalkannya). Obat di-resolve by kode, lokasi by depoKode.
@@ -314,13 +317,16 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
 
   /** Batalkan order resep (retraksi DPJP) — hanya saat "Menunggu" (Farmasi belum menerima).
    *  status → Dibatalkan (tetap terlihat di rekam medis sbg audit, hilang dari worklist Farmasi). */
-  async function cancel(kunjunganId: string, resepId: string, _actor: Actor): Promise<ResepOrderDTO> {
+  async function cancel(kunjunganId: string, resepId: string, actor: Actor): Promise<ResepOrderDTO> {
     await assertKunjungan(kunjunganId);
     const order = await dal.findById(resepId);
     if (!order || order.kunjunganId !== kunjunganId || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
     if (order.status !== "Menunggu") throw Errors.conflict("Hanya order yang belum diterima Farmasi yang dapat dibatalkan");
-    const n = await dal.cancel(resepId, kunjunganId);
-    if (n === 0) throw Errors.conflict("Order sudah diproses Farmasi — tak bisa dibatalkan");
+    await transaction(async (tx) => {
+      const n = await dal.cancel(resepId, kunjunganId, tx);
+      if (n === 0) throw Errors.conflict("Order sudah diproses Farmasi — tak bisa dibatalkan");
+      await antreanKunjunganService.ikutiResep(kunjunganId, actor, tx);
+    });
     const fresh = await dal.findById(resepId);
     return toDTO(fresh!);
   }

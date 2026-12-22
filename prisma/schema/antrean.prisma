@@ -1,0 +1,196 @@
+model AntreanPoli {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  locationId String   @unique @map("location_id") @db.Uuid
+  location   Location @relation("AntreanPoliLokasi", fields: [locationId], references: [id], onDelete: Restrict)
+
+  kode     String  @unique
+  kodeBpjs String? @map("kode_bpjs")
+  aktif    Boolean @default(true)
+
+  version   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pos     AntreanPosPoli[]
+  antrean Antrean[]
+
+  @@map("poli")
+  @@schema("antrean")
+}
+
+model AntreanPos {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  nama               String
+  urutan             Int      @default(0)
+  kelompokPasienBaru String[] @default([]) @map("kelompok_pasien_baru")
+
+  version   Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  loket AntreanLoket[]
+  poli  AntreanPosPoli[]
+
+  @@map("pos")
+  @@schema("antrean")
+}
+
+model AntreanPosPoli {
+  posId  String      @map("pos_id") @db.Uuid
+  pos    AntreanPos  @relation(fields: [posId], references: [id], onDelete: Cascade)
+  poliId String      @map("poli_id") @db.Uuid
+  poli   AntreanPoli @relation(fields: [poliId], references: [id], onDelete: Cascade)
+
+  @@id([posId, poliId])
+  @@index([poliId])
+  @@map("pos_poli")
+  @@schema("antrean")
+}
+
+model AntreanLoket {
+  id    String     @id @default(uuid(7)) @db.Uuid
+  posId String     @map("pos_id") @db.Uuid
+  pos   AntreanPos @relation(fields: [posId], references: [id], onDelete: Restrict)
+
+  nama        String
+  huruf       String
+  terimaNomor Boolean @default(true) @map("terima_nomor")
+  urutan      Int     @default(0)
+
+  version   Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  sesi    AntreanSesiLoket[]
+  antrean Antrean[]
+  riwayat AntreanRiwayat[]
+
+  @@index([posId])
+  @@map("loket")
+  @@schema("antrean")
+}
+
+model AntreanSesiLoket {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  loketId String       @map("loket_id") @db.Uuid
+  loket   AntreanLoket @relation(fields: [loketId], references: [id], onDelete: Restrict)
+
+  petugas       String
+  petugasUserId String    @map("petugas_user_id") @db.Uuid
+  jenisPasien   String    @default("Semua") @map("jenis_pasien")
+  dibukaAt      DateTime  @default(now()) @map("dibuka_at") @db.Timestamptz(3)
+  ditutupAt     DateTime? @map("ditutup_at") @db.Timestamptz(3)
+
+  @@index([loketId, dibukaAt])
+  @@map("sesi_loket")
+  @@schema("antrean")
+}
+
+model Antrean {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  kodebooking String   @unique
+  tanggal     DateTime @db.Date
+
+  sumber      String
+  jenisPasien String  @map("jenis_pasien")
+  caraBayar   String  @map("cara_bayar")
+  prioritas   Boolean @default(false)
+
+  pasienId String?      @map("pasien_id") @db.Uuid
+  pasien   Pasien?      @relation(fields: [pasienId], references: [id], onDelete: Restrict)
+  poliId   String?      @map("poli_id") @db.Uuid
+  poli     AntreanPoli? @relation(fields: [poliId], references: [id], onDelete: Restrict)
+  dokterId String?      @map("dokter_id") @db.Uuid
+  dokter   Dokter?      @relation(fields: [dokterId], references: [id], onDelete: Restrict)
+  slotId   String?      @map("slot_id") @db.Uuid
+  slot     JadwalSlot?  @relation(fields: [slotId], references: [id], onDelete: Restrict)
+
+  jenisKunjungan Int?    @map("jenis_kunjungan")
+  nomorReferensi String? @map("nomor_referensi")
+
+  awalan  String
+  angka   Int
+  loketId String?       @map("loket_id") @db.Uuid
+  loket   AntreanLoket? @relation(fields: [loketId], references: [id], onDelete: Restrict)
+
+  estimasiAt   DateTime? @map("estimasi_at") @db.Timestamptz(3)
+  status       String    @default("Booked")
+  statusAt     DateTime  @default(now()) @map("status_at") @db.Timestamptz(3)
+  panggilanKe  Int       @default(0) @map("panggilan_ke")
+  dipanggilAt  DateTime? @map("dipanggil_at") @db.Timestamptz(3)
+  alasanBatal  String?   @map("alasan_batal")
+  didaftarkanAt DateTime? @map("didaftarkan_at") @db.Timestamptz(3)
+  didaftarkanMode String? @map("didaftarkan_mode")
+
+  version   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  kunjungan Kunjungan?
+  tasks     AntreanTask[]
+  riwayat   AntreanRiwayat[]
+
+  @@unique([tanggal, awalan, angka])
+  @@index([tanggal, status])
+  @@index([slotId, tanggal])
+  @@index([pasienId, tanggal])
+  @@map("antrean")
+  @@schema("antrean")
+}
+
+model AntreanPenghitung {
+  tanggal DateTime @db.Date
+  awalan  String
+  angka   Int      @default(0)
+
+  @@id([tanggal, awalan])
+  @@map("penghitung")
+  @@schema("antrean")
+}
+
+model AntreanTask {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  antreanId String  @map("antrean_id") @db.Uuid
+  antrean   Antrean @relation(fields: [antreanId], references: [id], onDelete: Restrict)
+
+  taskid     Int
+  waktu      DateTime  @db.Timestamptz(3)
+  kirim      String    @default("menunggu")
+  percobaan  Int       @default(0)
+  jadwalAt   DateTime  @default(now()) @map("jadwal_at") @db.Timestamptz(3)
+  mulaiAt    DateTime? @map("mulai_at") @db.Timestamptz(3)
+  terkirimAt DateTime? @map("terkirim_at") @db.Timestamptz(3)
+  mode       String?
+  galat      String?
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([antreanId, taskid])
+  @@index([kirim, jadwalAt])
+  @@map("task")
+  @@schema("antrean")
+}
+
+model AntreanRiwayat {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  antreanId String?       @map("antrean_id") @db.Uuid
+  antrean   Antrean?      @relation(fields: [antreanId], references: [id], onDelete: Restrict)
+  loketId   String?       @map("loket_id") @db.Uuid
+  loket     AntreanLoket? @relation(fields: [loketId], references: [id], onDelete: Restrict)
+
+  aksi       String
+  keterangan String?
+  data       Json?
+  oleh       String
+  olehUserId String?  @map("oleh_user_id") @db.Uuid
+  waktu      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([antreanId, waktu])
+  @@index([loketId, waktu])
+  @@index([aksi, waktu])
+  @@map("riwayat")
+  @@schema("antrean")
+}

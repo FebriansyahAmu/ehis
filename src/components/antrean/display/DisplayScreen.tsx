@@ -6,8 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
-import { useAntreanStore, seedAntrean } from "@/lib/antrean/antreanStore";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
+import { useAntreanStore } from "@/lib/antrean/antreanStore";
 import { useAturanDisplay } from "@/lib/antrean/display/aturDisplayStore";
 import { orientasi } from "@/lib/antrean/display/susunan";
 import { useVideoDisplay } from "@/lib/antrean/display/videoStore";
@@ -54,10 +53,6 @@ export default function DisplayScreen() {
   const [contoh, setContoh] = useState<DisplayCall | null>(null);
   const { umumkan, bicara } = useAnnouncer(sound);
   const putar = useDaftarPutar(video.daftar);
-
-  useEffect(() => {
-    seedAntrean(buildSeedAntrean());
-  }, []);
 
   const nyata = useMemo(() => buildCalls(antrean.byKode, loket.panggilan, daftarPos), [antrean.byKode, loket.panggilan, daftarPos]);
   const menunggu = useMemo(() => Object.values(antrean.byKode).filter((r) => r.status === "MenungguAdmisi").length, [antrean.byKode]);

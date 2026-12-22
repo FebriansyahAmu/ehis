@@ -393,7 +393,7 @@ Setiap `BACKEND-{DOMAIN}.md` mengikuti struktur ini (lihat [BACKEND-ENCOUNTER.md
 | Auth & session                 | [BACKEND-AUTH](BACKEND-AUTH.md)           | ✅ spec            |
 | Patient                        | [BACKEND-PATIENT](BACKEND-PATIENT.md)     | ✅ spec            |
 | Master · Sumber Daya (`master`) | [BACKEND-MASTER-SUMBER-DAYA](BACKEND-MASTER-SUMBER-DAYA.md) | 🚧 spec (Unit & Ruangan) · 1 file/grup |
-| Antrean (TaskID)               | BACKEND-ANTREAN                           | 📋                 |
+| Antrean (TaskID)               | [BACKEND-ANTREAN](BACKEND-ANTREAN.md)     | ✅ (UI belum)      |
 | Order (Lab/Rad/Resep/Tindakan) | BACKEND-ORDER                             | 📋                 |
 | Billing (Invoice/Payment)      | BACKEND-BILLING                           | 📋                 |
 | Claim (iDRG) + SEP/BPJS        | BACKEND-CLAIM                             | 📋                 |

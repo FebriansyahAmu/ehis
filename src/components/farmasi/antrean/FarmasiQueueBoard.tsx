@@ -4,15 +4,13 @@
 // & panggil ulang di sini; Task 6/7 mengikuti Worklist resep. Saringan status + cari; menunggu
 // diurutkan dari yang paling lama. Komponen shadcn: Input · Button · Empty.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Search, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Segmen } from "@/components/shared/landing/Segmen";
 import { toast } from "@/lib/ui/toastStore";
-import { seedAntrean } from "@/lib/antrean/antreanStore";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import {
   useFarmasiQueue, panggilFarmasi, panggilUlangFarmasi, FARMASI_QUEUE_SEQUENCE,
   type FarmasiQueueEntry, type FarmasiQueueStatus,
@@ -27,9 +25,6 @@ export default function FarmasiQueueBoard({ now }: { now: number }) {
   const queue = useFarmasiQueue();
   const [saring, setSaring] = useState<Saring>("aktif");
   const [q, setQ] = useState("");
-
-  // Seed contoh saat store antrean kosong → worklist punya data untuk demo.
-  useEffect(() => { seedAntrean(buildSeedAntrean()); }, []);
 
   const dasar = useMemo(() => {
     const kata = q.trim().toLowerCase();

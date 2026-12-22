@@ -128,13 +128,18 @@ export function tungguSampaiPoli(list: readonly AntreanRecord[]): { n: number; t
 
 // ── Koreksi waktu ──────────────────────────────────────────
 
+export interface UrutanWaktu {
+  jenisPasien: AntreanRecord["jenisPasien"];
+  tasks: readonly Pick<TaskLog, "taskid" | "waktu">[];
+}
+
 export interface BatasWaktu {
   min?: { taskid: TaskId; waktu: number };
   max?: { taskid: TaskId; waktu: number };
 }
 
 /** Tetangga terdekat yang membatasi koreksi: task sebelum (≥) dan sesudah (≤) yang sudah terjadi. */
-export function batasWaktu(rec: Pick<AntreanRecord, "jenisPasien" | "tasks">, taskid: TaskId): BatasWaktu {
+export function batasWaktu(rec: UrutanWaktu, taskid: TaskId): BatasWaktu {
   const seq = TASK_SEQUENCE[rec.jenisPasien];
   const pos = (id: TaskId) => (id === 99 ? seq.length : seq.indexOf(id));
   const batas: BatasWaktu = {};
@@ -158,7 +163,7 @@ export type HasilWaktu = { ok: true; waktu: number } | { ok: false; error: strin
  * jatuh di detik yang sama dengan tetangganya dijepit ke tetangga itu, bukan ditolak.
  */
 export function periksaWaktu(
-  rec: Pick<AntreanRecord, "jenisPasien" | "tasks">,
+  rec: UrutanWaktu,
   taskid: TaskId,
   waktu: number,
   sekarang: number,

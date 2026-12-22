@@ -1,7 +1,3 @@
-// Rancangan hak akses Antrean (peran × izin). BELUM ditegakkan: yang berlaku hanya gerbang modul
-// `registration.loket` (RBAC server). Disimpan di sesi peramban agar rancangan tak hilang saat pindah
-// tab. TODO(RBAC): pindah ke resource `antrean.*` + PermissionMatrix di Mapping Hub, lalu hapus store ini.
-
 "use client";
 
 import { useSyncExternalStore } from "react";

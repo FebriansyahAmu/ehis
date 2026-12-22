@@ -7,7 +7,7 @@
 // "Panggil berikutnya" & pasien yang sedang dipanggil di panel loket, umpan balik lewat toast global.
 // Aksi ditekan saat loket tertutup → petugas diarahkan ke form Buka loket (fokus ke dropdown Pos).
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
@@ -22,8 +22,7 @@ import { useSkeletonDelay } from "@/components/master/shared";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
 import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
-import { batalAntrean, emitTask, lengkapiAntrean, seedAntrean, setStatus as setStatusAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
-import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
+import { batalAntrean, emitTask, lengkapiAntrean, setStatus as setStatusAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
 import { cariLoket, giliranLoket, samaLoket } from "@/lib/antrean/loketAntrean";
 import { logBatal, logRespon, recordPanggil, recordPanggilUlang, useLoketStore } from "@/lib/antrean/loketStore";
 import { usePosStore } from "@/lib/antrean/posStore";
@@ -78,11 +77,6 @@ export function AntreanListPage() {
   const pilihPosRef = useRef<HTMLButtonElement>(null);
   /** Dijalankan saat Sheet detail selesai menutup, menggantikan kembalinya fokus ke pemicu. */
   const sesudahSheet = useRef<(() => void) | null>(null);
-
-  // Seed contoh saat store kosong → board punya data untuk menampilkan layout.
-  useEffect(() => {
-    seedAntrean(buildSeedAntrean());
-  }, []);
 
   const session = loket.session;
   const jenisSesi = session && session.jenisPasien !== "Semua" ? session.jenisPasien : null;

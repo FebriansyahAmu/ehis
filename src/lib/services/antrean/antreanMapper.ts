@@ -1,0 +1,57 @@
+import { formatNomor } from "@/lib/antrean/loketAntrean";
+import { kunciTanggal } from "@/lib/antrean/aturan/tanggal";
+import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
+import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
+import type {
+  CaraBayar,
+  JenisPasien,
+  KirimTask,
+  StatusAntrean,
+  SumberAntrean,
+  TaskId,
+} from "@/lib/schemas/antrean/nilai";
+import { namaTampilPegawai } from "@/lib/services/actorName";
+
+type TaskEntity = AntreanEntity["tasks"][number];
+
+const iso = (d: Date | null): string | null => d?.toISOString() ?? null;
+
+function toTaskDTO(t: TaskEntity): TaskDTO {
+  return {
+    id: t.id,
+    taskid: t.taskid as TaskId,
+    waktu: t.waktu.toISOString(),
+    kirim: t.kirim as KirimTask,
+    percobaan: t.percobaan,
+    terkirimAt: iso(t.terkirimAt),
+    mode: t.mode,
+    galat: t.galat,
+  };
+}
+
+export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
+  return {
+    id: a.id,
+    kodebooking: a.kodebooking,
+    nomor: formatNomor(a.awalan, a.angka),
+    tanggal: kunciTanggal(a.tanggal),
+    sumber: a.sumber as SumberAntrean,
+    jenisPasien: a.jenisPasien as JenisPasien,
+    caraBayar: a.caraBayar as CaraBayar,
+    prioritas: a.prioritas,
+    status: a.status as StatusAntrean,
+    statusAt: a.statusAt.toISOString(),
+    panggilanKe: a.panggilanKe,
+    dipanggilAt: iso(a.dipanggilAt),
+    estimasiAt: iso(a.estimasiAt),
+    alasanBatal: a.alasanBatal,
+    pasien: a.pasien,
+    poli: a.poli ? { id: a.poli.id, kode: a.poli.kode, nama: a.poli.location.nama } : null,
+    dokter: a.dokter ? { id: a.dokter.id, nama: namaTampilPegawai(a.dokter.pegawai) } : null,
+    loket: a.loket,
+    kunjunganId: a.kunjungan?.id ?? null,
+    tasks: a.tasks.map(toTaskDTO),
+    version: a.version,
+    createdAt: a.createdAt.toISOString(),
+  };
+}

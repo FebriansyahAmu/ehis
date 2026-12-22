@@ -1,0 +1,45 @@
+model JadwalDokter {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  dokterId   String   @map("dokter_id") @db.Uuid
+  dokter     Dokter   @relation(fields: [dokterId], references: [id], onDelete: Restrict)
+  locationId String   @map("location_id") @db.Uuid
+  location   Location @relation("JadwalDokterLokasi", fields: [locationId], references: [id], onDelete: Restrict)
+
+  status   String    @default("Aktif")
+  sumber   String    @default("Manual")
+  syncedAt DateTime? @map("synced_at") @db.Timestamptz(3)
+
+  version   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  slots JadwalSlot[]
+
+  @@unique([dokterId, locationId])
+  @@index([locationId])
+  @@map("jadwal_dokter")
+  @@schema("master")
+}
+
+model JadwalSlot {
+  id       String       @id @default(uuid(7)) @db.Uuid
+  jadwalId String       @map("jadwal_id") @db.Uuid
+  jadwal   JadwalDokter @relation(fields: [jadwalId], references: [id], onDelete: Restrict)
+
+  hari           Int
+  jamMulai       String @map("jam_mulai")
+  jamSelesai     String @map("jam_selesai")
+  kuotaJkn       Int    @default(0) @map("kuota_jkn")
+  kuotaNonJkn    Int    @default(0) @map("kuota_non_jkn")
+  menitPerPasien Int    @default(10) @map("menit_per_pasien")
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  antrean Antrean[]
+
+  @@index([jadwalId, hari])
+  @@map("jadwal_slot")
+  @@schema("master")
+}
