@@ -123,7 +123,7 @@ src/app/ehis-antrian/
 - [x] `AntreanRecord` · `TaskLog` · `TaskId` · `AntreanStatus` · `CreateAntreanInput` · `AntreanOnlineRef` + `TASK_SEQUENCE`/`TASK_LABEL` di [src/lib/antrean/types.ts](src/lib/antrean/types.ts).
 - [x] **TaskID engine** [src/lib/antrean/antreanStore.ts](src/lib/antrean/antreanStore.ts) — `emitTask(kodebooking, taskid, waktu?)`: idempoten per `(kode,taskid)` · guard urutan (`TASK_SEQUENCE` Baru 1→7 / Lama 3→7, 99 kapan saja) · clamp monoton (`waktu ≥ last+1ms`) · `nextExpectedTask()`.
 - [x] **Outbox stub** — `sendToOutbox()` (mock WS sukses; status per task pending→terkirim). *(retry/gagal + edit manual → ANT5 Monitoring.)*
-- [x] `antreanStore` (sessionStorage `ehis.antrean.v4`, `useSyncExternalStore`) — `createAntrean()` · `checkin()` (Baru→T1/MenungguAdmisi, Lama→T3/MenungguPoli) · `setStatus()` · `batalAntrean()` (T99) · `getAntrean()`/`getAllAntrean()`/`getAntreanByPasien()` · `toOnlineRef()`.
+- [x] `antreanStore` (sessionStorage `ehis.antrean.v5`, `useSyncExternalStore`) — `createAntrean()` · `checkin()` (Baru→T1/MenungguAdmisi, Lama→T3/MenungguPoli) · `setStatus()` · `batalAntrean()` (T99) · `getAntrean()`/`getAllAntrean()`/`getAntreanByPasien()` · `toOnlineRef()`.
 - [ ] **Mock seed** — ditunda ke ANT-ONSITE/ANT2 (kiosk akan mengisi antrean nyata; seed kalau perlu data board awal).
 
 ---
@@ -157,7 +157,7 @@ src/app/ehis-antrian/
 5. [x] **Ambil nomor** → `createAntrean` → `addKunjungan` RJ + SEP contoh (hanya BPJS ber-rujukan) → **Task 3** → tiket. BPJS tanpa rujukan → tiket mengarahkan ke loket admisi.
 
 ### ANT-ONSITE.Baru — Pasien Baru *(alur baru 2026-12-22)*
-1. [x] Satu layar tanpa mengetik: sentuh **BPJS** atau **Umum** → **nomor loket admisi `L-n`** + jumlah orang di depan + yang perlu disiapkan → **Task 1**, status `MenungguAdmisi`.
+1. [x] Satu layar tanpa mengetik: sentuh **BPJS** atau **Umum** (+ centang prioritas) → **nomor berhuruf loketnya** (Loket 1 `A-01`, Loket 2 `B-01`), loket dipilih yang antreannya paling pendek + jumlah orang di depan + yang perlu disiapkan → **Task 1**, status `MenungguAdmisi`.
 2. [x] Nama, poli, dan dokter **kosong** sampai diisi loket: tampil "Pasien baru" / "Poli belum dipilih" ([tampil.ts](src/lib/antrean/tampil.ts)). Task disimpan tetapi **belum dikirim** ke Antrol (`siapLapor`).
 3. [x] Di loket: buka Lengkapi Data → **Task 2** · daftarkan kunjungan → `lengkapiAntrean` mengisi nama, No. RM, poli, dokter → T1 & T2 dikirim dengan jam aslinya → **Task 3**.
 4. [ ] Pasien baru dari kiosk ke loket nyata: antrean masih per tab browser → lihat TECH_DEBT "Anjungan APM".
@@ -196,6 +196,8 @@ src/app/ehis-antrian/
 > **Status ANT3: ✅ (2026-05-31).** Tabbed UI di [src/components/antrean/pengaturan/](src/components/antrean/pengaturan/) — `PengaturanPage` (4 tab + DensityToggle + skeleton) · `MappingPosTab` (toggle poli per pos) · `PosLoketTab` (CRUD pos+loket inline edit + reset) · `HakAksesTab` (matriks 4 peran × 5 izin, enforcement stub) · `JadwalDokterTab` (read-only consume `onsiteMock` + cross-link Master). Konfigurasi pos/loket/poli diangkat ke store reaktif [posStore.ts](src/lib/antrean/posStore.ts) (`useSyncExternalStore`+sessionStorage, seed dari loketMock) → **board "Buka Loket" consume store ini** (LoketControlBar + AntreanTable loketLabel). TSC + ESLint clean.
 
 > **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Tab di URL `?tab=pos|poli|akses|jadwal` ([antreanUi](src/components/antrean/shared/antreanUi.tsx) bersama Monitoring & Referensi). [PosLoketTab](src/components/antrean/pengaturan/PosLoketTab.tsx) kartu per pos (ubah nama di tempat, dialog tambah pos, hapus/kembalikan bawaan berkonfirmasi, loket yang sedang dibuka tak bisa dihapus) · [PemetaanPoliTab](src/components/antrean/pengaturan/PemetaanPoliTab.tsx) matriks poli × pos (menggantikan `MappingPosTab`; penanda "Belum dilayani") · [HakAksesTab](src/components/antrean/pengaturan/HakAksesTab.tsx) memisahkan yang berlaku (`registration.loket`) dari rancangan ([aksesStore](src/lib/antrean/aksesStore.ts)) · [JadwalDokterTab](src/components/antrean/pengaturan/JadwalDokterTab.tsx) sepekan, hari ini disorot. **Bug diperbaiki:** kode loket ganda sesudah ada loket yang dihapus.
+
+> **Nomor struk per loket ✅ (2026-12-22, `feat/antrean-nomor-loket`).** Tiap loket punya huruf sendiri lintas pos (A, B, C, … lalu AA), diberikan otomatis saat loket dibuat dan bisa diubah; huruf yang sudah dipakai loket lain bertukar. Nomor `A-01`, dihitung per loket; nomor poli memakai kode poli (`JAN-01`) supaya tidak tertukar dengan huruf loket. Per pos: kelompok pasien baru yang diterima dari anjungan (BPJS · Umum · Prioritas); per loket: sakelar **Terima nomor** ([BarisLoket](src/components/antrean/pengaturan/BarisLoket.tsx)). Aturan murni + uji di [loketAntrean](src/lib/antrean/loketAntrean.ts): `pilihLoket` (antrean terpendek; kelompoknya tutup semua → loket lain) dan `giliranLoket` (antrean sendiri dulu, bila kosong **Bantu** loket lain di pos yang sama). Board: saring per loket. Pengaturan pos kini di `localStorage` (`ehis.pos.v2`), selaras antartab.
 
 - [x] **Mapping Pos Antrian** (pos → loket → poli) — toggle chip poli per pos, live ke board. (2026-05-31)
 - [x] **Tambah Pos Antrian** (CRUD pos & loket) — add/rename/hapus pos + add/hapus loket + reset. (2026-05-31)

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAturanApm } from "@/lib/antrean/apm/aturApmStore";
 import { arahanTiket, perkiraanLayan } from "@/lib/antrean/apm/tiket";
+import { cariLoket } from "@/lib/antrean/loketAntrean";
+import { usePosStore } from "@/lib/antrean/posStore";
 import { cn } from "@/lib/ui/utils";
 import { fmtJam } from "../../board/boardShared";
 import { useWaktu } from "../../display/displayShared";
@@ -30,7 +32,8 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
   const refJudul = useRef<HTMLHeadingElement>(null);
   const sudahCetak = useRef(false);
   const kini = useWaktu(60_000)?.getTime() ?? 0;
-  const arahan = arahanTiket(rec);
+  const tempat = cariLoket(usePosStore(), rec.loket);
+  const arahan = arahanTiket(rec, tempat?.loket.nama);
   const perkiraan = perkiraanLayan(rec, kini);
   const Ikon = IKON[arahan.tujuan];
   const hadir = rec.tasks[0]?.waktu;
@@ -65,12 +68,12 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
           <Card className="gap-0 overflow-hidden rounded-3xl py-0 shadow-xs">
             <CardContent className="grid px-0 @2xl:grid-cols-[minmax(16rem,2fr)_3fr]">
               <div className="flex flex-col justify-center border-b border-dashed border-slate-300 bg-primary/5 p-8 @2xl:border-r @2xl:border-b-0">
-                <p className="text-lg text-muted-foreground">{labelNomor(rec)}</p>
-                <p className="text-8xl leading-none font-semibold tracking-tight text-primary tabular-nums">{rec.nomorAntrean}</p>
+                <p className="text-lg text-muted-foreground">{labelNomor(rec, tempat)}</p>
+                <p className={cn("leading-none font-semibold tracking-tight whitespace-nowrap text-primary tabular-nums", rec.nomorAntrean.length > 5 ? "text-7xl" : "text-8xl")}>{rec.nomorAntrean}</p>
                 {perkiraan !== null && <p className="mt-4 text-lg">Perkiraan dilayani <strong className="font-semibold tabular-nums">{fmtJam(perkiraan)}</strong></p>}
                 {diDepan !== undefined && <p className="mt-4 text-lg tabular-nums">{diDepan > 0 ? <><strong className="font-semibold">{diDepan} orang</strong> menunggu di depan Anda</> : "Anda di urutan paling depan"}</p>}
               </div>
-              <div className="flex flex-col justify-center p-8"><RincianAntrean rec={rec} denganKode /></div>
+              <div className="flex flex-col justify-center p-8"><RincianAntrean rec={rec} tempat={tempat} denganKode /></div>
             </CardContent>
           </Card>
 
@@ -93,7 +96,7 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
         <Button variant="outline" className={cn(TOMBOL, "px-8 has-[>svg]:px-8")} onClick={cetak}><Printer aria-hidden />Cetak tiket</Button>
         <Selesai key={putaran} onSelesai={onSelesai} />
       </footer>
-      <TiketCetak rec={rec} arahan={arahan} perkiraan={perkiraan} diDepan={diDepan} lebar={lebar} />
+      <TiketCetak rec={rec} tempat={tempat} tujuan={arahan.judul} perkiraan={perkiraan} lebar={lebar} />
     </div>
   );
 }

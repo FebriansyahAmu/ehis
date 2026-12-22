@@ -135,8 +135,9 @@
   gap: 5cqh;
   text-align: center;
 }
+/* --huruf = panjang nomor: "A-01" ukuran penuh, "JAN-03" mengecil supaya muat. */
 .nomor {
-  font-size: min(27cqw, 38cqh);
+  font-size: min(27cqw * 5 / max(5, var(--huruf, 5)), 38cqh);
 }
 .loket {
   font-size: min(10cqw, 13cqh);
@@ -152,7 +153,7 @@
     gap: 3cqw;
   }
   .nomor {
-    font-size: min(17cqw, 52cqh);
+    font-size: min(17cqw * 5 / max(5, var(--huruf, 5)), 52cqh);
   }
   .pisah {
     width: 1px;

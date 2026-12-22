@@ -4,6 +4,7 @@
 // jadi mata langsung menuju ke sini. Panggilan ulang ditandai lencana kuning bertuliskan
 // "Panggilan ulang". Nama pasien tidak ditampilkan (layar publik).
 
+import type { CSSProperties } from "react";
 import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -75,7 +76,12 @@ function Panggilan({ call }: { call: DisplayCall }) {
       >
         <div>
           <p className="text-(length:--t-isi) text-primary-foreground/80">Nomor antrean</p>
-          <p className={cn(css.nomor, "leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums")}>{call.nomorAntrean}</p>
+          <p
+            style={{ "--huruf": call.nomorAntrean.length } as CSSProperties}
+            className={cn(css.nomor, "leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums")}
+          >
+            {call.nomorAntrean}
+          </p>
         </div>
         <Separator className={cn(css.pisah, "bg-primary-foreground/25")} />
         <div className="min-w-0">

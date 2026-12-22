@@ -5,6 +5,10 @@
 export interface LoketRef {
   kode: string;
   nama: string;
+  /** Huruf nomor struk, unik di semua pos: "A" → A-01, A-02. Diisi posStore. */
+  huruf: string;
+  /** Tidak menerima nomor baru dari anjungan (mis. tidak dijaga hari ini). */
+  tutup?: boolean;
 }
 
 export interface PosAntrian {
@@ -13,7 +17,7 @@ export interface PosAntrian {
   loket: LoketRef[];
 }
 
-export const POS_ANTRIAN: ReadonlyArray<PosAntrian> = [
+export const POS_ANTRIAN: ReadonlyArray<Omit<PosAntrian, "loket"> & { loket: Omit<LoketRef, "huruf">[] }> = [
   {
     kode: "RJ",
     nama: "Pendaftaran Rawat Jalan",
@@ -37,21 +41,3 @@ export const POS_ANTRIAN: ReadonlyArray<PosAntrian> = [
     loket: [{ kode: "PRI-01", nama: "Loket Prioritas" }],
   },
 ];
-
-// ── Helpers ────────────────────────────────────────────────
-
-export function getPos(kode: string): PosAntrian | undefined {
-  return POS_ANTRIAN.find((p) => p.kode === kode);
-}
-
-export function getLoket(posKode: string, loketKode: string): LoketRef | undefined {
-  return getPos(posKode)?.loket.find((l) => l.kode === loketKode);
-}
-
-/** Label gabungan "Pendaftaran BPJS · Loket BPJS 1". */
-export function loketLabel(posKode: string, loketKode: string): string {
-  const pos = getPos(posKode);
-  const loket = pos?.loket.find((l) => l.kode === loketKode);
-  if (!pos || !loket) return "—";
-  return `${pos.nama} · ${loket.nama}`;
-}

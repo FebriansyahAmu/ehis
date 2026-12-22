@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { susunKisi, type Kisi, type OpsiKisi } from "@/lib/antrean/display/susunan";
-import type { PosConfig } from "@/lib/antrean/posStore";
+import { cariLoket, type PosConfig } from "@/lib/antrean/loketAntrean";
 import type { PanggilanRef } from "@/lib/antrean/loketStore";
 import type { AntreanRecord } from "@/lib/antrean/types";
 
@@ -29,7 +29,7 @@ export function callSignature(call: DisplayCall | undefined): string {
 
 /**
  * Susun daftar panggilan untuk Display dari status `DipanggilAdmisi`.
- * Loket diambil dari panggilan loket bila ada; fallback "Loket Pendaftaran".
+ * Loket = yang memanggil; tanpa catatan panggilan, loket tempat pasien mengantre.
  * Urut terbaru di depan (calls[0] = panggilan utama).
  */
 export function buildCalls(
@@ -41,15 +41,14 @@ export function buildCalls(
   for (const rec of Object.values(byKode)) {
     if (rec.status !== "DipanggilAdmisi") continue;
     const p = panggilan[rec.kodebooking];
-    const pos = daftarPos.find((x) => x.kode === p?.pos);
-    const loket = pos?.loket.find((l) => l.kode === p?.loket);
+    const tempat = cariLoket(daftarPos, p) ?? cariLoket(daftarPos, rec.loket);
     const lastTaskWaktu = rec.tasks.reduce((m, t) => Math.max(m, t.waktu), 0);
     out.push({
       kodebooking: rec.kodebooking,
       nomorAntrean: rec.nomorAntrean,
       poli: rec.poli || "pendaftaran pasien baru",
-      loket: loket?.nama ?? "Loket Pendaftaran",
-      pos: loket && pos ? pos.nama : "",
+      loket: tempat?.loket.nama ?? "Loket Pendaftaran",
+      pos: tempat?.pos.nama ?? "",
       calledAt: p?.calledAt ?? (lastTaskWaktu || rec.createdAt),
       recalls: p?.recalls ?? 0,
     });

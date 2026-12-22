@@ -1,29 +1,41 @@
 "use client";
 
-// ANT3.2 — Pos & loket: satu kartu per pos (ubah nama di tempat, tambah/hapus loket). Loket yang
+// ANT3.2 — Pos & loket: satu kartu per pos (ubah nama di tempat, tambah/hapus loket). Tiap loket punya
+// huruf struk sendiri (A-01, B-01) dan bisa berhenti menerima nomor saat tidak dijaga. Loket yang
 // sedang dibuka tidak bisa dihapus; menghapus pos dan mengembalikan bawaan selalu dikonfirmasi.
 
 import { useState } from "react";
-import { DoorOpen, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { adaLoket, formatNomor } from "@/lib/antrean/loketAntrean";
 import { useLoketStore } from "@/lib/antrean/loketStore";
 import { POLI_ONSITE } from "@/lib/antrean/onsiteMock";
-import { addLoket, namaPosTerpakai, removeLoket, removePos, renameLoket, renamePos, resetPosConfig, usePosStore, type PosConfig } from "@/lib/antrean/posStore";
+import { addLoket, namaPosTerpakai, removeLoket, removePos, renamePos, resetPosConfig, togglePasienBaru, usePosStore, type PosConfig } from "@/lib/antrean/posStore";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
-import { DialogKonfirmasi, SENTUH, TOMBOL_UTAMA } from "../shared/antreanUi";
+import { Catatan, DialogKonfirmasi, SENTUH, TOMBOL_UTAMA } from "../shared/antreanUi";
+import { BarisLoket } from "./BarisLoket";
+import { PilihKelompok } from "./PilihKelompok";
 import { PosBaruDialog } from "./PosBaruDialog";
 import { UbahNama } from "./UbahNama";
 
-type Hapus = { jenis: "pos"; pos: PosConfig } | { jenis: "loket"; pos: PosConfig; kode: string; nama: string } | { jenis: "reset" };
+type Hapus = { jenis: "pos"; pos: PosConfig } | { jenis: "loket"; pos: PosConfig; kode: string; nama: string; huruf: string } | { jenis: "reset" };
 
 /** "Loket 4" bila ada 3 loket; melompati nama yang sudah dipakai. */
 function namaLoketBaru(pos: PosConfig): string {
   let n = pos.loket.length + 1;
   while (pos.loket.some((l) => l.nama === `Loket ${n}`)) n += 1;
   return `Loket ${n}`;
+}
+
+/** Akibat bagi pasien baru di anjungan; null bila BPJS dan Umum sama-sama punya loket. */
+function peringatanAnjungan(pos: PosConfig[]): string | null {
+  if (!adaLoket(pos)) return "Tidak ada loket yang menerima nomor. Pasien baru belum bisa mengambil nomor di anjungan.";
+  const tanpa = (["BPJS", "Umum"] as const).filter((k) => !adaLoket(pos, k));
+  if (tanpa.length === 0) return null;
+  return `Belum ada loket untuk pasien baru ${tanpa.join(" dan ")}. Anjungan memberinya nomor loket lain yang masih menerima.`;
 }
 
 export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
@@ -41,9 +53,9 @@ export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
     minta({ jenis: "pos", pos: p });
   }
 
-  function mintaHapusLoket(p: PosConfig, kode: string, nama: string) {
+  function mintaHapusLoket(p: PosConfig, { kode, nama, huruf }: PosConfig["loket"][number]) {
     if (session?.pos === p.kode && session.loket === kode) return toast.info("Loket sedang dibuka", `Tutup ${nama} dahulu dari Antrean list.`);
-    minta({ jenis: "loket", pos: p, kode, nama });
+    minta({ jenis: "loket", pos: p, kode, nama, huruf });
   }
 
   function mintaReset() {
@@ -67,12 +79,13 @@ export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
   }
 
   const teks = teksKonfirmasi(hapus?.isi);
+  const peringatan = peringatanAnjungan(pos);
 
   return (
     <div className="@container flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground tabular-nums">
-          {pos.length} pos dengan {totalLoket} loket. Petugas memilih loketnya di Antrean list.
+          {pos.length} pos dengan {totalLoket} loket. Tiap loket punya huruf nomor struk sendiri.
         </p>
         <Button variant="ghost" size="xs" className={SENTUH} onClick={mintaReset}>
           <RotateCcw aria-hidden="true" />
@@ -83,6 +96,8 @@ export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
           Tambah pos
         </Button>
       </div>
+
+      {peringatan && <Catatan nada="amber">{peringatan}</Catatan>}
 
       <ul className="grid grid-cols-1 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {pos.map((p) => {
@@ -122,42 +137,28 @@ export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
                     </Button>
                   </div>
 
+                  <PilihKelompok nilai={p.pasienBaru} onGanti={(k) => togglePasienBaru(p.kode, k)} />
+
                   {p.loket.length === 0 ? (
                     <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Belum ada loket. Pos ini belum bisa dipakai memanggil antrean.</p>
                   ) : (
-                    <ul aria-label={`Loket di ${p.nama}`} className="flex flex-col gap-1">
-                      {p.loket.map((l) => {
-                        const aktif = dibuka && session?.loket === l.kode;
-                        return (
-                          <li key={l.kode} className={cn("rounded-lg px-2.5 py-1.5", aktif ? "bg-emerald-50" : "bg-slate-50")}>
-                            <UbahNama
-                              nilai={l.nama}
-                              label={`nama ${l.nama}`}
-                              periksa={(v) => (p.loket.some((x) => x.kode !== l.kode && x.nama.toLowerCase() === v.toLowerCase()) ? "Nama ini sudah dipakai loket lain di pos ini" : null)}
-                              onSimpan={(v) => renameLoket(p.kode, l.kode, v)}
-                              aksi={
-                                <Button
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  className={cn(SENTUH, "text-muted-foreground hover:text-rose-700")}
-                                  onClick={() => mintaHapusLoket(p, l.kode, l.nama)}
-                                >
-                                  <Trash2 aria-hidden="true" />
-                                  <span className="sr-only">Hapus {l.nama}</span>
-                                </Button>
-                              }
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <DoorOpen className={cn("size-3.5 shrink-0", aktif ? "text-emerald-700" : "text-slate-400")} aria-hidden="true" />
-                                <span className="truncate text-xs font-medium">{l.nama}</span>
-                                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{l.kode}</span>
-                                {aktif && <span className="truncate text-[11px] text-emerald-800">dibuka {session?.petugas}</span>}
-                              </span>
-                            </UbahNama>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <div className="flex flex-col gap-1">
+                      <p aria-hidden="true" className="flex justify-between pr-17 pl-2.5 text-[11px] text-muted-foreground">
+                        <span>Loket dan nomor struk</span>
+                        <span>Terima nomor</span>
+                      </p>
+                      <ul aria-label={`Loket di ${p.nama}`} className="flex flex-col gap-1">
+                        {p.loket.map((l) => (
+                          <BarisLoket
+                            key={l.kode}
+                            pos={p}
+                            loket={l}
+                            dibukaOleh={dibuka && session?.loket === l.kode ? session.petugas : undefined}
+                            onHapus={() => mintaHapusLoket(p, l)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
                   )}
                   <Button
                     variant="secondary"
@@ -165,8 +166,8 @@ export function PosLoketTab({ onAturPoli }: { onAturPoli: () => void }) {
                     className={cn(SENTUH, "self-start")}
                     onClick={() => {
                       const nama = namaLoketBaru(p);
-                      addLoket(p.kode, nama);
-                      toast.success(`${nama} ditambahkan`, p.nama);
+                      const huruf = addLoket(p.kode, nama);
+                      toast.success(`${nama} ditambahkan`, huruf && `Nomor struknya mulai ${formatNomor(huruf, 1)}`);
                     }}
                   >
                     <Plus aria-hidden="true" />
@@ -197,6 +198,6 @@ function teksKonfirmasi(h: Hapus | undefined): { judul: string; isi: string; aks
   if (!h) return { judul: "", isi: "", aksi: "" };
   if (h.jenis === "pos")
     return { judul: `Hapus ${h.pos.nama}?`, isi: `${h.pos.loket.length} loket dan pemetaan ${h.pos.poli.length} poli di pos ini ikut terhapus.`, aksi: "Hapus pos" };
-  if (h.jenis === "loket") return { judul: `Hapus ${h.nama}?`, isi: `Petugas tidak bisa lagi membuka loket ini di ${h.pos.nama}.`, aksi: "Hapus loket" };
-  return { judul: "Kembalikan pengaturan bawaan?", isi: "Semua pos, loket, dan pemetaan poli yang sudah diubah akan hilang.", aksi: "Kembalikan bawaan" };
+  if (h.jenis === "loket") return { judul: `Hapus ${h.nama}?`, isi: `Petugas tidak bisa lagi membuka loket ini di ${h.pos.nama}. Pasien yang sudah memegang nomor ${h.huruf} bisa dipanggil loket lain.`, aksi: "Hapus loket" };
+  return { judul: "Kembalikan pengaturan bawaan?", isi: "Semua pos, loket, huruf struk, dan pemetaan poli yang sudah diubah akan hilang.", aksi: "Kembalikan bawaan" };
 }

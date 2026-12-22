@@ -17,7 +17,7 @@ export interface Tiket {
   rec: AntreanRecord;
   /** Nomor baru · check-in booking · nomor yang sudah dipunyai dan dilihat lagi. */
   asal: "ambil" | "checkin" | "ulang";
-  /** Orang yang lebih dulu menunggu loket admisi (nomor loket saja). */
+  /** Orang yang lebih dulu menunggu di loket yang sama (hanya selama menunggu loket). */
   diDepan?: number;
 }
 

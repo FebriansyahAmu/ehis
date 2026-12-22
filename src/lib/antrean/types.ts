@@ -38,6 +38,12 @@ export interface PasienRefAntrean {
   kontak?: string;
 }
 
+/** Loket admisi tempat pasien mengantre (kode pos + kode loket di posStore). */
+export interface LoketAntrean {
+  pos: string;
+  loket: string;
+}
+
 export interface AntreanRecord {
   kodebooking: string;
   tanggal: string;              // display id (hari ini)
@@ -52,8 +58,10 @@ export interface AntreanRecord {
   poli: string;
   kodedokter?: string;
   dokter: string;
-  nomorAntrean: string;         // "A-12"
+  nomorAntrean: string;         // loket admisi "A-12" · poliklinik "JAN-03"
   angkaAntrean: number;
+  /** Antrean loket yang diikuti pasien baru; pasien lama langsung ke poli tanpa loket. */
+  loket?: LoketAntrean;
   estimasiDilayani?: number;    // ms
   status: AntreanStatus;
   tasks: TaskLog[];
@@ -81,6 +89,8 @@ export interface CreateAntreanInput {
   dokter: string;
   kodedokter?: string;
   estimasiDilayani?: number;
+  /** Loket admisi beserta huruf struknya; tanpa ini nomornya memakai kode poli. */
+  loket?: LoketAntrean & { huruf: string };
 }
 
 // Urutan sah TaskID per jenis pasien (99 boleh kapan saja).

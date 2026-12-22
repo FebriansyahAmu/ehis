@@ -2,19 +2,21 @@
 
 // ANT-ONSITE — Anjungan pendaftaran mandiri (docs/FLOW-RJ-ONSITE.md).
 //   Pasien lama → nomor + tanggal lahir → periksa → tiket (booking, surat kontrol, rujukan dicari sistem)
-//   Pasien baru → nomor loket admisi (biodata diisi petugas)
+//   Pasien baru → nomor loket admisi (A-01 = Loket 1), loketnya dipilihkan sistem; biodata diisi petugas
 //   Mobile JKN  → kode booking → periksa → check-in
 // Nomor terbit = pasien hadir: Baru → T1 (tunggu admisi) · Lama → T3 (tunggu poli).
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { checkin, createAntrean, getAllAntrean, getAntrean, seedAntrean } from "@/lib/antrean/antreanStore";
+import { checkin, createAntrean, getAllAntrean, getAntrean, seedAntrean, tempatkanLoket } from "@/lib/antrean/antreanStore";
 import { pasienAnjungan } from "@/lib/antrean/apm/contohPasien";
 import {
   cariDokter, dasarDipakai, gantiPenjamin, perluPilihRujukan, pilihTujuan, rencanaAwal, susunRencana, type PasienAnjungan, type Rencana,
 } from "@/lib/antrean/apm/rencana";
 import { antreanPasien, orangDiDepan, periksaBooking, type HasilBooking } from "@/lib/antrean/apm/tiket";
+import { adaLoket, pilihLoket, type KelompokPasien } from "@/lib/antrean/loketAntrean";
 import { estimasiDilayani, getPoli } from "@/lib/antrean/onsiteMock";
+import { getPosList, usePosStore } from "@/lib/antrean/posStore";
 import type { AntreanRecord, CaraBayar } from "@/lib/antrean/types";
 import type { PatientMaster } from "@/lib/data";
 import { addKunjungan } from "@/lib/registration/registrationStore";
@@ -54,6 +56,11 @@ function contohSep(): string {
 
 /** Tandai hadir; pasien lama langsung punya kunjungan rawat jalan tanpa melewati loket. */
 function hadirkan(rec: AntreanRecord): AntreanRecord {
+  // Booking pasien baru sudah bernomor, tetapi tetap harus mengantre di salah satu loket.
+  if (rec.jenisPasien === "Baru" && !rec.loket) {
+    const t = pilihLoket(getPosList(), rec.caraBayar, getAllAntrean());
+    if (t) tempatkanLoket(rec.kodebooking, { pos: t.pos.kode, loket: t.loket.kode });
+  }
   if (rec.jenisPasien === "Lama" && rec.pasien.noRM) {
     const bpjs = rec.caraBayar === "BPJS";
     addKunjungan(rec.pasien.noRM, {
@@ -82,13 +89,20 @@ function ambilNomor(p: PasienAnjungan, r: Rencana): AntreanRecord | null {
   }));
 }
 
-/** Pasien baru: nomor loket admisi. Identitas, poliklinik, dan dokter dilengkapi petugas. */
-const ambilNomorLoket = (caraBayar: CaraBayar) =>
-  hadirkan(createAntrean({ jenisPasien: "Baru", sumber: "Onsite", caraBayar, pasien: { nama: "" }, poli: "", dokter: "" }));
+/** Pasien baru: nomor loket yang antreannya paling pendek. Identitas, poliklinik, dan dokter dilengkapi petugas. */
+function ambilNomorLoket(caraBayar: CaraBayar, kelompok: KelompokPasien): AntreanRecord | null {
+  const t = pilihLoket(getPosList(), kelompok, getAllAntrean());
+  if (!t) return null;
+  return hadirkan(createAntrean({
+    jenisPasien: "Baru", sumber: "Onsite", caraBayar, pasien: { nama: "" }, poli: "", dokter: "",
+    loket: { pos: t.pos.kode, loket: t.loket.kode, huruf: t.loket.huruf },
+  }));
+}
 
 export default function ApmKioskPage() {
   const [s, kirim] = useReducer(reducer, AWAL);
   const layarPenuh = useFullscreen();
+  const daftarPos = usePosStore();
   useLayarMenyala();
   // Booking Mobile JKN contoh harus ada di sini juga: tab anjungan punya penyimpanan sendiri.
   useEffect(() => seedAntrean(buildSeedAntrean()), []);
@@ -111,8 +125,10 @@ export default function ApmKioskPage() {
     kirim({ type: "ke", layar });
   };
 
-  const terbitkan = (rec: AntreanRecord, asal: Tiket["asal"], diDepan?: number) =>
+  const terbitkan = (rec: AntreanRecord, asal: Tiket["asal"]) => {
+    const diDepan = rec.status === "MenungguAdmisi" ? orangDiDepan(rec, getAllAntrean()) : undefined;
     kirim({ type: "ke", layar: "tiket", ubah: { tiket: { rec, asal, diDepan } } });
+  };
 
   /** Pasien cocok → langsung ke layar yang masih perlu jawabannya; yang bisa dicari sistem tidak ditanyakan. */
   const bukaPasien = (data: PatientMaster) => {
@@ -185,9 +201,11 @@ export default function ApmKioskPage() {
       case "baru":
         return (
           <LayarPasienBaru
-            onAmbil={(c) => {
-              const rec = ambilNomorLoket(c);
-              terbitkan(rec, "ambil", orangDiDepan(rec, getAllAntrean()));
+            tutup={!adaLoket(daftarPos)}
+            adaPrioritas={adaLoket(daftarPos, "Prioritas")}
+            onAmbil={(c, prioritas) => {
+              const rec = ambilNomorLoket(c, prioritas ? "Prioritas" : c);
+              if (rec) terbitkan(rec, "ambil");
             }}
             onKembali={kembali}
           />

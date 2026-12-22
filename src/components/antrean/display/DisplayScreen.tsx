@@ -11,6 +11,7 @@ import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import { useAturanDisplay } from "@/lib/antrean/display/aturDisplayStore";
 import { orientasi } from "@/lib/antrean/display/susunan";
 import { useVideoDisplay } from "@/lib/antrean/display/videoStore";
+import { formatNomor } from "@/lib/antrean/loketAntrean";
 import { useLoketStore } from "@/lib/antrean/loketStore";
 import { usePosStore } from "@/lib/antrean/posStore";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
@@ -29,9 +30,10 @@ import css from "./display.module.css";
 
 const LAMA_CONTOH = 10_000;
 
-/** "A-12" → "A 12" agar TTS membaca huruf & angka terpisah. */
+/** "A-07" → "A 7", "JAN-03" → "J A N 3": huruf dieja, nol di depan tidak dibaca. */
 function spellNomor(nomor: string): string {
-  return nomor.replace(/-/g, " ");
+  const [awalan, angka = ""] = nomor.split("-");
+  return `${[...awalan].join(" ")} ${Number(angka)}`;
 }
 
 export default function DisplayScreen() {
@@ -88,7 +90,7 @@ export default function DisplayScreen() {
     setAtur(false);
     setContoh({
       kodebooking: `contoh-${now}`,
-      nomorAntrean: "A-000",
+      nomorAntrean: formatNomor(l?.huruf ?? "A", 0),
       poli: "contoh panggilan",
       loket: l?.nama ?? "Loket Pendaftaran",
       pos: l ? pos.nama : "",
