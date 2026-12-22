@@ -22,8 +22,10 @@ const JUDUL: Record<Tiket["asal"], string> = {
   ulang: "Anda sudah punya nomor antrean",
 };
 const IKON = { admisi: ClipboardList, poli: Stethoscope, farmasi: Pill };
-/** Cukup untuk membaca dan mencetak, lalu layar kembali untuk pasien berikutnya. */
-const DETIK_KEMBALI = 40;
+/** Struk sudah tercetak sendiri, jadi cukup untuk membaca arahan sebelum layar dipakai pasien berikutnya. */
+const DETIK_KEMBALI = 15;
+/** Layar nomor selesai muncul dulu (animasi 300 ms): mencetak menahan halaman sampai selesai. */
+const JEDA_CETAK = 350;
 
 export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () => void }) {
   const { rec, asal, diDepan } = tiket;
@@ -37,6 +39,7 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
   const perkiraan = perkiraanLayan(rec, kini);
   const Ikon = IKON[arahan.tujuan];
   const hadir = rec.tasks[0]?.waktu;
+  const pernahCetak = cetakOtomatis || asal === "ulang" || putaran > 0;
 
   useEffect(() => {
     refJudul.current?.focus({ preventScroll: true });
@@ -44,8 +47,11 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
 
   useEffect(() => {
     if (!cetakOtomatis || asal === "ulang" || sudahCetak.current) return;
-    sudahCetak.current = true;
-    window.print();
+    const id = setTimeout(() => {
+      sudahCetak.current = true;
+      window.print();
+    }, JEDA_CETAK);
+    return () => clearTimeout(id);
   }, [cetakOtomatis, asal]);
 
   const cetak = () => {
@@ -93,7 +99,7 @@ export function LayarTiket({ tiket, onSelesai }: { tiket: Tiket; onSelesai: () =
       </div>
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-border bg-background px-6 py-4">
-        <Button variant="outline" className={cn(TOMBOL, "px-8 has-[>svg]:px-8")} onClick={cetak}><Printer aria-hidden />Cetak tiket</Button>
+        <Button variant="outline" className={cn(TOMBOL, "px-8 has-[>svg]:px-8")} onClick={cetak}><Printer aria-hidden />{pernahCetak ? "Cetak ulang struk" : "Cetak struk"}</Button>
         <Selesai key={putaran} onSelesai={onSelesai} />
       </footer>
       <TiketCetak rec={rec} tempat={tempat} tujuan={arahan.judul} perkiraan={perkiraan} lebar={lebar} />

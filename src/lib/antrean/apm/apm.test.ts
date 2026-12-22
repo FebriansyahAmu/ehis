@@ -194,7 +194,12 @@ describe("pengaturan anjungan", () => {
   it("nilai rusak kembali ke bawaan", () => {
     expect(bacaAturanApm(null)).toEqual(ATURAN_APM_BAWAAN);
     expect(bacaAturanApm("{rusak")).toEqual(ATURAN_APM_BAWAAN);
-    expect(bacaAturanApm('{"cetakOtomatis":true,"lebar":58}')).toEqual({ cetakOtomatis: true, lebar: 58 });
     expect(bacaAturanApm('{"cetakOtomatis":"ya","lebar":100}')).toEqual(ATURAN_APM_BAWAAN);
+  });
+
+  it("struk dicetak otomatis kecuali petugas mematikannya", () => {
+    expect(ATURAN_APM_BAWAAN.cetakOtomatis).toBe(true);
+    expect(bacaAturanApm('{"lebar":58}')).toEqual({ cetakOtomatis: true, lebar: 58 });
+    expect(bacaAturanApm('{"cetakOtomatis":false,"lebar":58}')).toEqual({ cetakOtomatis: false, lebar: 58 });
   });
 });
