@@ -25,7 +25,7 @@ import {
   type CriticalNotif, type HasilItem, type LabOrder,
 } from "../../labShared";
 import { KonfirmasiKritisDialog } from "./KonfirmasiKritisDialog";
-import { Langkah } from "./Langkah";
+import { Langkah } from "@/components/shared/langkah/Langkah";
 import { TabelHasil } from "./TabelHasil";
 import { useHasilSebelumnya } from "./useHasilSebelumnya";
 import { ambangKritis, flagDari, hasilKey, normalAngka, ringkasHasil, terisi } from "./prosesShared";

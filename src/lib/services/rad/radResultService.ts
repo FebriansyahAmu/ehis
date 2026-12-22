@@ -1,13 +1,14 @@
 // radResultService — Ekspertise/Hasil Radiologi (laporan tunggal per RadOrder). Save = insert hasil
 // (append-only "latest wins"); finalize=true → transisi RadOrder Diterima/Diperiksa → Divalidasi
-// (atomik). Validate = stamp validator + transisi Divalidasi → Selesai. Radiolog = input.radiolog
-// (nama SpRad, desain free-text). RBAC di Route: ancillary.rad.expertise. Lintas-kunjungan
+// (atomik). Validate = stamp validator + transisi Divalidasi → Selesai. Terbit: identitas pasien wajib
+// sudah diverifikasi (SKP 1) dan nama radiolog diturunkan dari roster (anti-spoof), bukan dari klien. RBAC di Route: ancillary.rad.expertise. Lintas-kunjungan
 // (scopeKunjungan:false). ABAC SDM Assignment: aktor HARUS ter-assign Radiologi. Selaras labResultService.
 
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/rad/radResultDal";
 import * as radOrderDal from "@/lib/dal/rad/radOrderDal";
-import { assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
+import { assertActorAssignedToRad, resolveValidatorNama } from "@/lib/services/rad/radAssignment";
+import { resolveActorNama } from "@/lib/services/actorName";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
@@ -99,8 +100,19 @@ export function makeRadResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
     await assertActorAssignedToRad(actor, order.radKode);
     if (input.finalize) {
       if (!input.temuan.trim() || !input.kesan.trim()) throw Errors.validation("Temuan & Kesan wajib diisi sebelum diterbitkan");
-      if (!input.radiolog.trim()) throw Errors.validation("Nama SpRad wajib diisi");
+      if (!order.verifikasiAt) throw Errors.conflict("Verifikasi identitas pasien dulu sebelum menerbitkan laporan");
+      if ((input.criticalFindings ?? []).some((f) => !f.confirmed || !f.namaDokter)) {
+        throw Errors.validation("Temuan kritis harus sudah dilaporkan ke dokter pengirim sebelum diterbitkan");
+      }
     }
+    // Penanda tangan = radiolog ter-assign yang dipilih (nama dari roster); draf menyimpan nama apa adanya.
+    const radiolog = input.finalize
+      ? await resolveValidatorNama(
+          actor, order.radKode,
+          { pegawaiId: input.radiologPegawaiId, nama: input.radiolog },
+          () => resolveActorNama(actor),
+        )
+      : input.radiolog;
 
     const signedAt = input.finalize ? clock.now() : null;
 
@@ -114,14 +126,14 @@ export function makeRadResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
           temuan: input.temuan ?? null,
           kesan: input.kesan ?? null,
           saran: input.saran ?? null,
-          radiolog: input.radiolog ?? "",
+          radiolog,
           radiologSip: input.radiologSip ?? null,
           radiografer: input.radiografer ?? null,
           authorUserId: actor.userId,
           authorPegawaiId: actor.pegawaiId,
           criticalNotifs: input.criticalFindings ?? null,
           // Terbit = sekaligus tervalidasi (penanda tangan = radiolog penulis).
-          validator: input.finalize ? input.radiolog.trim() || null : null,
+          validator: input.finalize ? radiolog : null,
           validatorUserId: input.finalize ? actor.userId : null,
           validatedAt: signedAt,
         },

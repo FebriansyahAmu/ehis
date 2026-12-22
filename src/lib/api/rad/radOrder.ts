@@ -6,10 +6,12 @@ import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
   RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery, RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
+  RadOrderDetailDTO, PenandaIdentitas,
 } from "@/lib/schemas/rad/radOrder";
 
 export type {
   RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery, RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
+  RadOrderDetailDTO, PenandaIdentitas,
 };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/rad`;
@@ -55,13 +57,19 @@ export async function listRadWorklist(
 }
 
 /** GET — detail satu order rad (halaman Rad). */
-export async function getRadOrder(radId: string, signal?: AbortSignal): Promise<RadOrderWorklistDTO> {
-  const { data } = await api.get<RadOrderWorklistDTO>(`/rad/orders/${encodeURIComponent(radId)}`, { signal });
+export async function getRadOrder(radId: string, signal?: AbortSignal): Promise<RadOrderDetailDTO> {
+  const { data } = await api.get<RadOrderDetailDTO>(`/rad/orders/${encodeURIComponent(radId)}`, { signal });
   return data;
 }
 
 /** POST — Rad menerima order non-Poli (Menunggu → Diterima) → masuk worklist. */
 export async function receiveRadOrder(radId: string, signal?: AbortSignal): Promise<RadOrderDTO> {
   const { data } = await api.post<RadOrderDTO>(`/rad/orders/${encodeURIComponent(radId)}/receive`, {}, { signal });
+  return data;
+}
+
+/** POST — verifikasi identitas pasien di Radiologi (SKP 1); order Menunggu sekaligus diterima. */
+export async function verifikasiIdentitasRad(radId: string, penanda: PenandaIdentitas[]): Promise<RadOrderDTO> {
+  const { data } = await api.post<RadOrderDTO>(`/rad/orders/${encodeURIComponent(radId)}/verifikasi`, { penanda });
   return data;
 }

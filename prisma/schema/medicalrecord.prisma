@@ -1361,9 +1361,18 @@ model RadOrder {
   authorUserId    String? @map("author_user_id") @db.Uuid
   authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
 
+  // ── Verifikasi identitas pasien (SKP 1) — stamp sekali di Radiologi, syarat menerbitkan laporan ──
+  verifikasiAt            DateTime? @map("verifikasi_at") @db.Timestamptz(3)
+  verifikasiOleh          String?   @map("verifikasi_oleh") // nama akun login (server)
+  verifikasiOlehPegawaiId String?   @map("verifikasi_oleh_pegawai_id") @db.Uuid
+  verifikasiPenanda       String[]  @default([]) @map("verifikasi_penanda") // nama | tglLahir | noRm
+
   items    RadOrderItem[]
   results  RadResult[]
   akuisisi RadAkuisisi[]
+  kontrasSkrining  RadKontrasSkrining[]
+  kontrasPemberian RadKontrasPemberian[]
+  kontrasReaksi    ReaksiKontras[]
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1521,6 +1530,119 @@ model RadAkuisisi {
 
   @@index([radOrderId, createdAt])
   @@map("rad_akuisisi")
+  @@schema("medicalrecord")
+}
+
+// ── Media kontras (tab Alergi Kontras) — aturan & katalog zat/gejala: src/lib/radiologi/kontras ──
+
+/// Skrining sebelum kontras per order. Append-only, terbaru berlaku. Rekomendasi = snapshot saat dinilai.
+model RadKontrasSkrining {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  radOrderId  String   @map("rad_order_id") @db.Uuid
+  order       RadOrder @relation(fields: [radOrderId], references: [id], onDelete: Cascade)
+  kunjunganId String   @map("kunjungan_id") @db.Uuid
+
+  golongan    String // Iodium | Gadolinium | Oral
+  isian       Json // IsianSkrining
+  egfr        Int? // CKD-EPI 2021, dihitung server
+  rekomendasi Json // Rekomendasi[]
+  tingkat     String // larang | dokter | siap | info
+
+  keputusan       String // lanjut | tunda | tanpaKontras
+  pencegahan      String[] @default([])
+  regimen         String?
+  alasan          String?
+  dokterPegawaiId String?  @map("dokter_pegawai_id") @db.Uuid
+  dokterNama      String?  @map("dokter_nama") // dari roster (server)
+
+  petugas         String
+  authorUserId    String?  @map("author_user_id") @db.Uuid
+  authorPegawaiId String?  @map("author_pegawai_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([radOrderId, createdAt])
+  @@map("rad_kontras_skrining")
+  @@schema("medicalrecord")
+}
+
+/// Zat kontras yang diberikan. Koreksi = hapus lunak beralasan + catat ulang; hasil observasi distempel sekali.
+model RadKontrasPemberian {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  radOrderId  String   @map("rad_order_id") @db.Uuid
+  order       RadOrder @relation(fields: [radOrderId], references: [id], onDelete: Cascade)
+  kunjunganId String   @map("kunjungan_id") @db.Uuid
+
+  golongan    String
+  zat         String // kode katalogKontras
+  konsentrasi String?
+  dosisMl     Float    @map("dosis_ml")
+  rute        String
+  noBatch     String?  @map("no_batch")
+  diberikanAt DateTime @map("diberikan_at") @db.Timestamptz(3)
+  alasanZat   String?  @map("alasan_zat") // wajib bila zat pernah memicu reaksi
+
+  observasiHasil String?   @map("observasi_hasil") // TidakAdaReaksi | AdaReaksi
+  observasiAt    DateTime? @map("observasi_at") @db.Timestamptz(3)
+  observasiOleh  String?   @map("observasi_oleh")
+
+  reaksi ReaksiKontras[]
+
+  petugas         String
+  authorUserId    String?   @map("author_user_id") @db.Uuid
+  authorPegawaiId String?   @map("author_pegawai_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  dihapusOleh     String?   @map("dihapus_oleh")
+  alasanHapus     String?   @map("alasan_hapus")
+
+  @@index([radOrderId, deletedAt])
+  @@map("rad_kontras_pemberian")
+  @@schema("medicalrecord")
+}
+
+/// Reaksi terhadap kontras, milik PASIEN (terbaca di semua order berikutnya). pemberianId terisi = terjadi di
+/// RS ini; kosong = riwayat dari pasien. Reaksi alergi ikut masuk AsesmenAlergi kunjungan (asesmenAlergiId).
+model ReaksiKontras {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  pasienId    String               @map("pasien_id") @db.Uuid
+  pasien      Pasien               @relation(fields: [pasienId], references: [id], onDelete: Restrict)
+  kunjunganId String               @map("kunjungan_id") @db.Uuid
+  radOrderId  String               @map("rad_order_id") @db.Uuid
+  order       RadOrder             @relation(fields: [radOrderId], references: [id], onDelete: Restrict)
+  pemberianId String?              @map("pemberian_id") @db.Uuid
+  pemberian   RadKontrasPemberian? @relation(fields: [pemberianId], references: [id], onDelete: SetNull)
+
+  golongan     String
+  zat          String? // null = tidak diketahui
+  waktuRiwayat String?   @map("waktu_riwayat") // perkiraan, mis. "2023"
+  mulaiAt      DateTime? @map("mulai_at") @db.Timestamptz(3)
+  awitan       String // segera | lambat | tidakTahu
+  gejala       String[]  @default([])
+  jenis        String // Hipersensitivitas | Fisiologis
+  derajat      String // Ringan | Sedang | Berat | TidakDiketahui
+  bahayaKulit  Boolean   @default(false) @map("bahaya_kulit")
+  penanganan   String[]  @default([])
+  vital        Json? // {td,nadi,napas,spo2}
+  luaran       String
+  triptase     Boolean   @default(false)
+  rujukAlergi  Boolean   @default(false) @map("rujuk_alergi")
+  catatan      String?
+
+  asesmenAlergiId String? @map("asesmen_alergi_id") @db.Uuid
+
+  petugas         String
+  authorUserId    String?   @map("author_user_id") @db.Uuid
+  authorPegawaiId String?   @map("author_pegawai_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  dihapusOleh     String?   @map("dihapus_oleh")
+  alasanHapus     String?   @map("alasan_hapus")
+
+  @@index([pasienId, deletedAt])
+  @@map("reaksi_kontras")
   @@schema("medicalrecord")
 }
 

@@ -228,9 +228,18 @@
 
 ### Landing & detail order *(2026-12-22, branch `feat/rad-landing-redesign`)*
 
-- [ ] **P1 — Riwayat radiologi pasien masih data contoh** — `src/components/rad/tabs/RiwayatRadPane.tsx` membaca `deriveRadOrders()` (mock), jadi pasien nyata selalu tampak tanpa riwayat. Ganti ke `listRadWorklist({ noRM })`, lalu hapus `deriveRadOrders` dari `radShared.ts`.
-- [ ] **P1 — Verifikasi identitas (SKP 1) tampil sudah selesai begitu order `Diterima`** — `VerifikasiPane` tidak menyimpan checklist ke server, dan tombol Terima di landing tidak melewatinya. Perlu stempel verifikasi (siapa, kapan) terpisah dari penerimaan order.
-- [ ] Pane Kontras dan Viewer di detail order hanya lokal (tidak tersimpan).
+- [x] Riwayat radiologi pasien & verifikasi identitas (SKP 1) dari/ke server — ✅ 2026-12-22 (`feat/rad-detail-redesign`).
+- [x] Riwayat reaksi kontras tersambung ke alergi pasien + skrining, pemberian, dan observasi — ✅ 2026-12-22 (`feat/rad-detail-redesign`).
+- [ ] **P1 — Aturan kontras belum disahkan dokter radiologi RS** — kelompok zat pengganti, batas eGFR, jadwal premedikasi, dan dosis adrenalin di [katalogKontras.ts](src/lib/radiologi/kontras/katalogKontras.ts) + [aturanKontras.ts](src/lib/radiologi/kontras/aturanKontras.ts) diambil dari ESUR 2025/ACR. Cocokkan dengan protokol RS sebelum dipakai.
+- [ ] Order radiologi di IGD/RI/RJ belum menampilkan riwayat reaksi kontras secara khusus saat dokter memilih pemeriksaan berkontras (hanya terlihat di daftar alergi kunjungan yang mencatatnya).
+- [ ] Alergi dari reaksi kontras belum terkirim ke SATUSEHAT: L06 menahan alergi obat tanpa kode KFA zat aktif; katalog kontras belum punya kode KFA.
+- [ ] Ekstravasasi kontras belum punya pencatatan tersendiri. Premedikasi dicatat sebagai rencana di skrining, belum menjadi order obat.
+- [ ] `DateTimePicker` global dirender ke `body`, jadi tidak bisa diklik di dalam Dialog Radix: masih dipakai di `terapi/CatatDialog`, `terapi/InstruksiDialog`, `ventilator/AksiVentilasiDialog`. Ganti dengan `PilihTanggal` + jam ketik (contoh `SelesaikanDialog`, `ReaksiDialog`).
+- [ ] Tab Citra menampilkan gambar contoh berlabel; penampil belum tersambung ke PACS (DICOMweb via ACSN).
+- [ ] Tombol Terima di landing tetap bisa menerima order tanpa verifikasi identitas (verifikasi baru diwajibkan saat merilis laporan).
+- [ ] Dokter penanda tangan laporan dipilih dari roster dan boleh berbeda dari akun login (sama seperti validasi Lab). Untuk TTE tersertifikasi, penanda tangan harus akun login.
+- [ ] QR pada cetakan hasil hanya gambar (`TteQr`), tidak bisa dipindai untuk verifikasi.
+- [ ] `POST /rad/orders/:id/validasi` dan `validateRadResult` tidak dipakai lagi oleh UI (rilis = tanda tangan). Hapus bila tidak ada pemakai lain.
 - [ ] QC & manajemen: Log dosis, EQA, Laporan masih data contoh; QC pesawat belum diaktifkan. Log dosis bisa dibaca dari `medicalrecord.rad_akuisisi` yang sudah tersimpan.
 - [ ] Register pemeriksaan mengambil paling banyak 200 order terbaru → volume bulanan bisa kurang; perlu saringan periode di server.
 - [ ] `GET /rad/orders?aktif=1` juga dibatasi 200 baris (terbaru dulu) → bila order berjalan > 200, yang terlama tidak tampil.

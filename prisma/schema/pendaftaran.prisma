@@ -172,6 +172,7 @@ model Pasien {
   alamat        PasienAlamat[]
   penjamin      PasienPenjamin[]
   alergiAwal    PasienAlergiAwal[]
+  reaksiKontras ReaksiKontras[]
   kontakDarurat PasienKontakDarurat[]
   /// Kunjungan pasien (back-relation; FK di encounter.Kunjungan.patientId, lintas-schema).
   kunjungan     Kunjungan[]

@@ -7,6 +7,7 @@ import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/rad/radAkuisisiDal";
 import * as radOrderDal from "@/lib/dal/rad/radOrderDal";
 import { assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
+import { parseClientDateTime } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -37,11 +38,8 @@ function asObj<T>(v: unknown): T | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as T) : null;
 }
 
-function toDate(s?: string): Date | null {
-  if (!s) return null;
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
+/** Jam form tanpa offset = jam dinding RS (bukan zona server). */
+const toDate = (s?: string): Date | null => (s ? parseClientDateTime(s) : null);
 
 function toDTO(e: RadAkuisisiEntity): RadAkuisisiDTO {
   return {
