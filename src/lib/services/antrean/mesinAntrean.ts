@@ -8,6 +8,8 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import * as defaultAntreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity, BuatAntrean, PatchAntrean } from "@/lib/dal/antrean/antreanDal";
 import * as defaultRiwayatDal from "@/lib/dal/antrean/riwayatDal";
+import type { CatatRiwayat } from "@/lib/dal/antrean/riwayatDal";
+import * as defaultSiaranDal from "@/lib/dal/antrean/siaranDal";
 import * as defaultTaskDal from "@/lib/dal/antrean/taskDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -36,6 +38,7 @@ interface Deps {
   antreanDal?: Pick<typeof defaultAntreanDal, "create" | "findById" | "ubah">;
   taskDal?: Pick<typeof defaultTaskDal, "create" | "lepasTertahan" | "lewati">;
   riwayatDal?: Pick<typeof defaultRiwayatDal, "create">;
+  siaranDal?: Pick<typeof defaultSiaranDal, "siarkan">;
 }
 
 const keadaanLapor = (a: AntreanEntity, patch: PatchAntrean): KeadaanLapor => ({
@@ -51,6 +54,15 @@ export function makeMesinAntrean(deps: Deps = {}) {
   const antreanDal = deps.antreanDal ?? defaultAntreanDal;
   const taskDal = deps.taskDal ?? defaultTaskDal;
   const riwayatDal = deps.riwayatDal ?? defaultRiwayatDal;
+  const siaranDal = deps.siaranDal ?? defaultSiaranDal;
+
+  async function catatRiwayat(catatan: Omit<CatatRiwayat, "oleh" | "olehUserId" | "waktu">, pelaku: Pelaku, tx: Tx) {
+    await riwayatDal.create(
+      { ...catatan, oleh: pelaku.nama, olehUserId: pelaku.userId, waktu: clock.now() },
+      tx,
+    );
+    await siaranDal.siarkan(tx);
+  }
 
   async function catatTask(a: AntreanEntity, patch: PatchAntrean, hasil: HasilLangkah, kini: Date, tx: Tx) {
     const lapor = keadaanLapor(a, patch);
@@ -70,17 +82,7 @@ export function makeMesinAntrean(deps: Deps = {}) {
       { ...data, tanggal: tanggalDb(data.tanggal), kodebooking: buatKodebooking(data.tanggal, randomInt) },
       tx,
     );
-    await riwayatDal.create(
-      {
-        antreanId: antrean.id,
-        loketId: data.loketId,
-        aksi: "ambilNomor",
-        oleh: pelaku.nama,
-        olehUserId: pelaku.userId,
-        waktu: clock.now(),
-      },
-      tx,
-    );
+    await catatRiwayat({ antreanId: antrean.id, loketId: data.loketId, aksi: "ambilNomor" }, pelaku, tx);
     return antrean;
   }
 
@@ -90,22 +92,10 @@ export function makeMesinAntrean(deps: Deps = {}) {
     patch: PatchAntrean,
     pelaku: Pelaku,
     tx: Tx,
-    { loketId, keterangan, data }: Catatan = {},
+    catatan: Catatan = {},
   ): Promise<void> {
     if (!(await antreanDal.ubah(a.id, a.version, patch, tx))) throw Errors.conflictVersion();
-    await riwayatDal.create(
-      {
-        antreanId: a.id,
-        loketId,
-        aksi,
-        keterangan,
-        data,
-        oleh: pelaku.nama,
-        olehUserId: pelaku.userId,
-        waktu: clock.now(),
-      },
-      tx,
-    );
+    await catatRiwayat({ antreanId: a.id, aksi, ...catatan }, pelaku, tx);
   }
 
   async function langkah(

@@ -66,7 +66,7 @@ function ensureRefresh(): Promise<boolean> {
   return refreshInFlight;
 }
 
-function buildUrl(path: string, query?: Query): string {
+export function buildUrl(path: string, query?: Query): string {
   if (!query) return BASE + path;
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {

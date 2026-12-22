@@ -2,7 +2,8 @@
 // alur pasien per tahap, keadaan tiap poli, dan antrean tiap loket. Komponen hanya menyusun teksnya.
 
 import type { JadwalDokter } from "@/lib/master/jadwalDokterStore";
-import { hariFromTanggal } from "@/lib/master/jadwalDokterStore";
+import { HARI_ALL, hariFromTanggal } from "@/lib/master/jadwalDokterStore";
+import type { JadwalDisplayDTO } from "@/lib/schemas/antrean/display";
 import { praktikPada } from "../display/jadwalDisplay";
 import { kapasitasPoli } from "../kapasitas";
 import { adaLoket, cariLoket, samaLoket, type PosConfig } from "../loketAntrean";
@@ -206,9 +207,19 @@ export interface PoliHariIni {
 
 const URUT_PRAKTIK: Record<PraktikPoli["keadaan"], number> = { berlangsung: 0, akan: 1, selesai: 2, tidakAda: 3 };
 
+const jadwalAktif = (jadwal: readonly JadwalDokter[]): JadwalDisplayDTO[] =>
+  jadwal
+    .filter((d) => d.status === "Aktif")
+    .map((d) => ({
+      dokter: d.dokterNama,
+      poli: d.poliNama,
+      poliKode: d.poliKode,
+      slots: d.slots.map(({ id, hari, jamMulai, jamSelesai }) => ({ id, hari: HARI_ALL.indexOf(hari) + 1, jamMulai, jamSelesai })),
+    }));
+
 /** Poli yang praktik hari ini atau punya antrean; yang paling banyak menunggu di atas. */
 export function poliHariIni(list: readonly AntreanRecord[], jadwal: readonly JadwalDokter[], sekarang: Date): PoliHariIni[] {
-  const praktik = praktikPada(jadwal, sekarang, sekarang);
+  const praktik = praktikPada(jadwalAktif(jadwal), sekarang, sekarang);
   const kini = sekarang.getTime();
 
   return kapasitasPoli(jadwal, hariFromTanggal(sekarang))

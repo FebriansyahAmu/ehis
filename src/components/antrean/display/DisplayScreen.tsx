@@ -1,19 +1,20 @@
 "use client";
 
-// ANT7 — Display antrean (layar TV ruang tunggu, satu layar penuh): panggilan utama, area video
-// (susunan mengikuti orientasi videonya), panggilan sebelumnya, jadwal dokter bergantian, dan teks
-// berjalan. Tema & pengaturan tersimpan per perangkat. Nomor saja, nama pasien tidak ditampilkan.
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "framer-motion";
-import { useAntreanStore } from "@/lib/antrean/antreanStore";
-import { useAturanDisplay } from "@/lib/antrean/display/aturDisplayStore";
+import { ubahAturan, useAturanDisplay } from "@/lib/antrean/display/aturDisplayStore";
+import {
+  JUDUL_TAHAP,
+  PANGGILAN_CONTOH,
+  jumlahMenunggu,
+  panggilanTampil,
+  panggilanUtama,
+  sesuaiTahap,
+} from "@/lib/antrean/display/panggilan";
 import { orientasi } from "@/lib/antrean/display/susunan";
 import { useVideoDisplay } from "@/lib/antrean/display/videoStore";
-import { formatNomor } from "@/lib/antrean/loketAntrean";
-import { useLoketStore } from "@/lib/antrean/loketStore";
-import { usePosStore } from "@/lib/antrean/posStore";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
+import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
 import { cn } from "@/lib/ui/utils";
 import { useFullscreen } from "../apm/useFullscreen";
 import { AturDisplaySheet } from "./AturDisplaySheet";
@@ -23,23 +24,18 @@ import { JadwalPanel } from "./JadwalPanel";
 import { KepalaDisplay } from "./KepalaDisplay";
 import { PanelMedia, useDaftarPutar } from "./PanelMedia";
 import { RecentCallsList } from "./RecentCallsList";
-import { buildCalls, callSignature, useAnnouncer, useIdle, useLayarMenyala, type DisplayCall } from "./displayShared";
+import { StatusLayar } from "./StatusLayar";
+import { useIdle, useLayarMenyala } from "./displayShared";
 import { TEMA_TOKENS, useDisplayTema } from "./displayTema";
+import { usePengumuman } from "./usePengumuman";
+import { useSiaranDisplay } from "./useSiaranDisplay";
 import css from "./display.module.css";
 
-const LAMA_CONTOH = 10_000;
-
-/** "A-07" → "A 7", "JAN-03" → "J A N 3": huruf dieja, nol di depan tidak dibaca. */
-function spellNomor(nomor: string): string {
-  const [awalan, angka = ""] = nomor.split("-");
-  return `${[...awalan].join(" ")} ${Number(angka)}`;
-}
+const LAMA_CONTOH_MS = 10_000;
 
 export default function DisplayScreen() {
-  const antrean = useAntreanStore();
-  const loket = useLoketStore();
-  const daftarPos = usePosStore();
   const aturan = useAturanDisplay();
+  const { tahap, suaraPanggilan } = aturan;
   const video = useVideoDisplay();
   const rs = useRsProfil();
   const idle = useIdle(3000);
@@ -47,53 +43,38 @@ export default function DisplayScreen() {
   const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
   useLayarMenyala();
 
-  const [sound, setSound] = useState(false);
   const [paused, setPaused] = useState(false);
   const [atur, setAtur] = useState(false);
-  const [contoh, setContoh] = useState<DisplayCall | null>(null);
-  const { umumkan, bicara } = useAnnouncer(sound);
+  const [contoh, setContoh] = useState<PanggilanDTO | null>(null);
   const putar = useDaftarPutar(video.daftar);
+  const pengumuman = usePengumuman(suaraPanggilan);
 
-  const nyata = useMemo(() => buildCalls(antrean.byKode, loket.panggilan, daftarPos), [antrean.byKode, loket.panggilan, daftarPos]);
-  const menunggu = useMemo(() => Object.values(antrean.byKode).filter((r) => r.status === "MenungguAdmisi").length, [antrean.byKode]);
-  // Panggilan nyata yang lebih baru selalu mengalahkan contoh dari panel pengaturan.
-  const calls = contoh && contoh.calledAt > (nyata[0]?.calledAt ?? 0) ? [contoh, ...nyata] : nyata;
-  const hero = calls[0];
-  const sig = callSignature(hero);
-  const announceText = hero ? `Nomor antrean ${spellNomor(hero.nomorAntrean)}. Menuju ${hero.loket}.` : "";
-
-  // Umumkan hanya panggilan yang lebih baru. Saat pasien di panel utama selesai dilayani, panggilan
-  // lama naik kembali ke panel itu dan tidak boleh diumumkan ulang.
-  const terakhirDiumumkan = useRef(0);
-  const calledAt = hero?.calledAt ?? 0;
-  useEffect(() => {
-    if (calledAt <= terakhirDiumumkan.current) return;
-    terakhirDiumumkan.current = calledAt;
-    umumkan(announceText);
-  }, [calledAt, announceText, umumkan]);
+  const { isi, putus } = useSiaranDisplay((baru) => {
+    const milikLayar = baru.filter((p) => sesuaiTahap(tahap, p.tahap));
+    if (milikLayar.length === 0) return;
+    setContoh(null);
+    if (suaraPanggilan) pengumuman.umumkan(milikLayar);
+  });
 
   useEffect(() => {
     if (!contoh) return;
-    const t = setTimeout(() => setContoh(null), LAMA_CONTOH);
+    const t = setTimeout(() => setContoh(null), LAMA_CONTOH_MS);
     return () => clearTimeout(t);
   }, [contoh]);
 
-  function panggilContoh() {
-    const pos = daftarPos[0];
-    const l = pos?.loket[0];
-    const now = Date.now();
+  const panggilan = useMemo(() => panggilanTampil(isi?.panggilan ?? [], tahap), [isi, tahap]);
+  const { kini } = pengumuman;
+  const hero = kini ?? contoh ?? panggilanUtama(panggilan);
+  const sebelumnya = panggilan.filter((p) => p.id !== hero?.id && (!kini || p.dipanggilAt <= kini.dipanggilAt));
+
+  function tampilkanContoh() {
+    const panggilanContoh = { ...PANGGILAN_CONTOH, dipanggilAt: new Date().toISOString() };
     setAtur(false);
-    setContoh({
-      kodebooking: `contoh-${now}`,
-      nomorAntrean: formatNomor(l?.huruf ?? "A", 0),
-      poli: "contoh panggilan",
-      loket: l?.nama ?? "Loket Pendaftaran",
-      pos: l ? pos.nama : "",
-      calledAt: now,
-      recalls: 0,
-    });
+    setContoh(panggilanContoh);
+    if (suaraPanggilan) pengumuman.umumkan([panggilanContoh]);
   }
 
+  const ubahSuara = (nyala: boolean) => ubahAturan({ suaraPanggilan: nyala });
   const bentuk = aturan.bentuk !== "otomatis" ? aturan.bentuk : putar.kini ? orientasi(putar.kini.lebar, putar.kini.tinggi) : "landscape";
 
   return (
@@ -105,9 +86,10 @@ export default function DisplayScreen() {
         className={cn(css.layar, "bg-background text-foreground transition-colors duration-500", idle && !atur && "cursor-none")}
       >
         <KepalaDisplay
+          judul={JUDUL_TAHAP[tahap]}
           diam={idle && !atur}
-          suara={sound}
-          onSuara={() => setSound((s) => !s)}
+          suara={suaraPanggilan}
+          onSuara={() => ubahSuara(!suaraPanggilan)}
           paused={paused}
           onPaused={() => setPaused((p) => !p)}
           tema={tema}
@@ -116,18 +98,34 @@ export default function DisplayScreen() {
           onPenuh={toggleFullscreen}
           onAtur={() => setAtur(true)}
         />
+        <StatusLayar putus={putus} terkunci={pengumuman.terkunci} />
 
         <main className={css.kisi} data-bentuk={bentuk} data-jadwal={aturan.jadwal ? "ya" : "tidak"}>
-          <CurrentCallHero call={hero} signature={sig} announceText={announceText} menunggu={menunggu} />
-          <PanelMedia putar={putar} isi={aturan.isi} suara={aturan.suaraVideo} redam={bicara} jeda={aturan.jeda} paused={paused} />
-          <RecentCallsList calls={calls.slice(1)} />
+          <CurrentCallHero call={hero} menunggu={isi ? jumlahMenunggu(isi.menunggu, tahap) : 0} memuat={!isi} />
+          <PanelMedia
+            putar={putar}
+            isi={aturan.isi}
+            suara={aturan.suaraVideo}
+            redam={kini !== null}
+            jeda={aturan.jeda}
+            paused={paused}
+          />
+          <RecentCallsList calls={sebelumnya} />
           {aturan.jadwal && <JadwalPanel berikut={aturan.berikut} jeda={aturan.jeda} paused={paused} />}
         </main>
 
         <DisplayTicker namaRs={rs.nama} pesan={aturan.pesan} paused={paused} />
       </div>
 
-      <AturDisplaySheet open={atur} onOpenChange={setAtur} aturan={aturan} video={video} suara={sound} onSuara={setSound} onContoh={panggilContoh} />
+      <AturDisplaySheet
+        open={atur}
+        onOpenChange={setAtur}
+        aturan={aturan}
+        video={video}
+        sumberSuara={pengumuman.sumber}
+        onSuara={ubahSuara}
+        onContoh={tampilkanContoh}
+      />
     </MotionConfig>
   );
 }

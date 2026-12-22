@@ -1,8 +1,5 @@
 "use client";
 
-// Panel "Atur tampilan" layar display: video, susunan, jadwal dokter, teks berjalan, dan uji
-// panggilan. Perubahan langsung terlihat dan tersimpan di perangkat ini saja.
-
 import { useId, useState, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +11,8 @@ import { Segmen } from "@/components/shared/landing/Segmen";
 import {
   JEDA_OPSI, MAKS_PESAN, rapikanPesan, ubahAturan, type AturanDisplay, type BentukMedia, type IsiVideo,
 } from "@/lib/antrean/display/aturDisplayStore";
+import type { TahapTampil } from "@/lib/antrean/display/panggilan";
+import type { SumberSuara } from "@/lib/antrean/display/pengumuman";
 import type { useVideoDisplay } from "@/lib/antrean/display/videoStore";
 import { AturVideo } from "./AturVideo";
 
@@ -22,12 +21,18 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   aturan: AturanDisplay;
   video: ReturnType<typeof useVideoDisplay>;
-  suara: boolean;
+  sumberSuara: SumberSuara | null;
   onSuara: (v: boolean) => void;
   onContoh: () => void;
 }
 
-export function AturDisplaySheet({ open, onOpenChange, aturan, video, suara, onSuara, onContoh }: Props) {
+const KET_SUARA: Record<SumberSuara, string> = {
+  server: "Bel, lalu nomor dibacakan.",
+  peramban: "Server suara tidak menjawab. Nomor dibacakan oleh suara browser.",
+  bel: "Server suara tidak menjawab dan browser ini tidak punya suara bahasa Indonesia. Hanya bel yang berbunyi.",
+};
+
+export function AturDisplaySheet({ open, onOpenChange, aturan, video, sumberSuara, onSuara, onContoh }: Props) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent data-accent="teal" className="w-full gap-0 border-0 p-0 sm:max-w-md">
@@ -36,6 +41,27 @@ export function AturDisplaySheet({ open, onOpenChange, aturan, video, suara, onS
           <SheetDescription className="text-xs/relaxed">Langsung diterapkan dan tersimpan di perangkat ini saja.</SheetDescription>
         </SheetHeader>
         <div className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6">
+          <Bagian judul="Panggilan">
+            <Pilihan label="Panggilan yang tampil" ket="Pilih sesuai ruang tunggu tempat layar ini dipasang.">
+              <Segmen<TahapTampil>
+                label="Panggilan yang tampil"
+                value={aturan.tahap}
+                onChange={(tahap) => ubahAturan({ tahap })}
+                opsi={[
+                  { value: "Admisi", label: "Pendaftaran" },
+                  { value: "Poli", label: "Poliklinik" },
+                  { value: "Farmasi", label: "Farmasi" },
+                  { value: "Semua", label: "Semua" },
+                ]}
+              />
+            </Pilihan>
+            <Sakelar label="Suara panggilan" ket={KET_SUARA[sumberSuara ?? "server"]} checked={aturan.suaraPanggilan} onChange={onSuara} />
+            <Button type="button" variant="secondary" size="xs" className="self-start" onClick={onContoh}>
+              <Megaphone aria-hidden="true" />
+              Tampilkan contoh panggilan
+            </Button>
+          </Bagian>
+
           <Bagian judul="Video">
             <AturVideo video={video} />
             <Pilihan label="Bentuk area video" ket="Otomatis mengikuti orientasi video yang sedang diputar.">
@@ -90,19 +116,6 @@ export function AturDisplaySheet({ open, onOpenChange, aturan, video, suara, onS
 
           <Bagian judul="Teks berjalan">
             <TeksBerjalan pesan={aturan.pesan} />
-          </Bagian>
-
-          <Bagian judul="Panggilan">
-            <Sakelar
-              label="Suara panggilan"
-              ket="Perlu dinyalakan lagi setiap halaman dibuka ulang; browser tidak mengizinkan suara sebelum layar disentuh."
-              checked={suara}
-              onChange={onSuara}
-            />
-            <Button type="button" variant="secondary" size="xs" className="self-start" onClick={onContoh}>
-              <Megaphone aria-hidden="true" />
-              Tampilkan contoh panggilan
-            </Button>
           </Bagian>
         </div>
       </SheetContent>

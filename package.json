@@ -10,6 +10,8 @@
     "typecheck": "node --max-old-space-size=2048 node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "suara:pasang": "node scripts/suara-piper.mjs pasang",
+    "suara:jalan": "node scripts/suara-piper.mjs jalan",
     "check:changed": "node scripts/check-changed.mjs",
     "ui:add": "node scripts/shadcn-add.mjs",
     "eklaim:uji-kontrak": "node --no-warnings scripts/eklaim-uji-kontrak.mts"
@@ -27,6 +29,7 @@
     "lucide-react": "^1.8.0",
     "lz-string": "^1.5.0",
     "next": "16.2.3",
+    "pg": "^8.21.0",
     "radix-ui": "^1.8.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -43,6 +46,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.20.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.184.1",

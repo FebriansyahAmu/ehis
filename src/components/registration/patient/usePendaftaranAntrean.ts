@@ -10,6 +10,8 @@ export interface PendaftaranAntrean {
   pasienId: string;
   kodebooking: string;
   initial: Partial<KunjunganForm>;
+  terbuka: boolean;
+  terpakai: boolean;
 }
 
 function alasanTertutup(a: AntreanDTO, pasienId: string): string | null {
@@ -35,7 +37,7 @@ export function usePendaftaranAntrean(antreanId: string | null, pasienId: string
       .then((a) => {
         const alasan = alasanTertutup(a, pasienId);
         if (alasan) toast.info("Antrean tidak bisa didaftarkan", alasan);
-        else setAntrean({ pasienId, kodebooking: a.kodebooking, initial: isianAwal(a) });
+        else setAntrean({ pasienId, kodebooking: a.kodebooking, initial: isianAwal(a), terbuka: true, terpakai: false });
       })
       .catch((e) => {
         if (!kontrol.signal.aborted) toast.error("Data antrean belum bisa dimuat", pesanGalat(e));
@@ -46,5 +48,10 @@ export function usePendaftaranAntrean(antreanId: string | null, pasienId: string
     return () => kontrol.abort();
   }, [antreanId, pasienId]);
 
-  return { antrean, memuatAntrean: antreanId !== selesaiDimuat, tutupAntrean: () => setAntrean(null) };
+  return {
+    antrean,
+    memuatAntrean: antreanId !== selesaiDimuat,
+    tutupAntrean: () => setAntrean((a) => (a && !a.terpakai ? { ...a, terbuka: false } : null)),
+    pakaiAntrean: () => setAntrean((a) => a && { ...a, terpakai: true }),
+  };
 }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({}));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
+vi.mock("@/lib/dal/antrean/siaranDal", () => ({}));
 vi.mock("@/lib/dal/antrean/taskDal", () => ({}));
 
 import { fixedClock } from "@/lib/core/clock";
@@ -32,7 +33,8 @@ const antrean = (ubah: Partial<AntreanEntity> = {}): AntreanEntity =>
 const antreanDal = { create: vi.fn(), findById: vi.fn(), ubah: vi.fn() };
 const taskDal = { create: vi.fn(), lepasTertahan: vi.fn(), lewati: vi.fn() };
 const riwayatDal = { create: vi.fn() };
-const mesin = makeMesinAntrean({ clock: fixedClock(KINI), antreanDal, taskDal, riwayatDal });
+const siaranDal = { siarkan: vi.fn() };
+const mesin = makeMesinAntrean({ clock: fixedClock(KINI), antreanDal, taskDal, riwayatDal, siaranDal });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -57,6 +59,7 @@ describe("mesinAntrean", () => {
       expect.objectContaining({ aksi: "panggilPoli", oleh: "Petugas A", olehUserId: "u-1" }),
       TX,
     );
+    expect(siaranDal.siarkan).toHaveBeenCalledExactlyOnceWith(TX);
   });
 
   it("aksi yang tidak cocok dengan status tidak menulis apa pun", async () => {
@@ -82,6 +85,7 @@ describe("mesinAntrean", () => {
     });
     expect(taskDal.create).not.toHaveBeenCalled();
     expect(riwayatDal.create).not.toHaveBeenCalled();
+    expect(siaranDal.siarkan).not.toHaveBeenCalled();
   });
 
   it("task yang tertahan dilepas begitu poli dan dokter terisi", async () => {

@@ -1,7 +1,7 @@
 // Turunan jadwal dokter untuk layar ruang tunggu (murni, diuji): praktik hari ini beserta statusnya,
 // lalu hari praktik berikutnya, dipotong per halaman sesuai ruang yang tersedia di layar.
 
-import { hariFromTanggal, type JadwalDokter } from "@/lib/master/jadwalDokterStore";
+import type { JadwalDisplayDTO } from "@/lib/schemas/antrean/display";
 
 export type StatusPraktik = "berlangsung" | "akan" | "selesai";
 
@@ -28,6 +28,7 @@ export interface HalamanJadwal {
   baris: BarisPraktik[];
 }
 
+const HARI_MINGGU = 7;
 const URUT: Record<StatusPraktik, number> = { berlangsung: 0, akan: 1, selesai: 2 };
 
 function menit(jam: string): number {
@@ -41,19 +42,17 @@ export function statusPraktik(jamMulai: string, jamSelesai: string, sekarang: Da
   return kini < menit(jamSelesai) ? "berlangsung" : "selesai";
 }
 
-/** Dokter berstatus Aktif yang praktik pada `tanggal`. Isi `sekarang` hanya bila tanggalnya hari ini. */
-export function praktikPada(jadwal: readonly JadwalDokter[], tanggal: Date, sekarang: Date | null): BarisPraktik[] {
-  const hari = hariFromTanggal(tanggal);
+export function praktikPada(jadwal: readonly JadwalDisplayDTO[], tanggal: Date, sekarang: Date | null): BarisPraktik[] {
+  const hari = tanggal.getDay() || HARI_MINGGU;
   return jadwal
-    .filter((d) => d.status === "Aktif")
     .flatMap((d) =>
       d.slots
         .filter((s) => s.hari === hari)
         .map((s) => ({
           kunci: s.id,
-          dokterNama: d.dokterNama,
+          dokterNama: d.dokter,
           poliKode: d.poliKode,
-          poliNama: d.poliNama,
+          poliNama: d.poli,
           jamMulai: s.jamMulai,
           jamSelesai: s.jamSelesai,
           status: sekarang ? statusPraktik(s.jamMulai, s.jamSelesai, sekarang) : null,
@@ -71,7 +70,7 @@ export function praktikPada(jadwal: readonly JadwalDokter[], tanggal: Date, seka
  * Hari yang ditampilkan: hari ini, lalu hari praktik berikutnya bila diminta. Hari berikutnya juga
  * tetap ditampilkan bila hari ini tidak ada praktik atau semuanya sudah selesai.
  */
-export function hariTampil(jadwal: readonly JadwalDokter[], sekarang: Date, denganBerikut: boolean): HariPraktik[] {
+export function hariTampil(jadwal: readonly JadwalDisplayDTO[], sekarang: Date, denganBerikut: boolean): HariPraktik[] {
   const out: HariPraktik[] = [];
   const kini = praktikPada(jadwal, sekarang, sekarang);
   if (kini.length > 0) out.push({ label: "Hari ini", tanggal: sekarang, baris: kini });

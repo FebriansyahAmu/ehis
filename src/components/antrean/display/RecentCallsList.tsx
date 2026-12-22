@@ -1,18 +1,16 @@
 "use client";
 
-// ANT7 — Panggilan sebelumnya: nomor di kiri, loket di kanan. Jumlah baris mengikuti ruang yang ada,
-// jadi tidak pernah terpotong di layar mana pun.
-
 import { AnimatePresence, motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
+import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
 import { cn } from "@/lib/ui/utils";
-import { useKisi, type DisplayCall } from "./displayShared";
+import { useKisi } from "./displayShared";
 import css from "./display.module.css";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-export function RecentCallsList({ calls }: { calls: DisplayCall[] }) {
+export function RecentCallsList({ calls }: { calls: PanggilanDTO[] }) {
   const [ref, kisi] = useKisi({ kolomMin: 13, barisMin: 2.7, celah: 0.5 });
   const tampil = kisi ? calls.slice(0, kisi.kolom * kisi.baris) : [];
   return (
@@ -33,7 +31,7 @@ export function RecentCallsList({ calls }: { calls: DisplayCall[] }) {
             <AnimatePresence initial={false} mode="popLayout">
               {tampil.map((c) => (
                 <motion.li
-                  key={c.kodebooking}
+                  key={c.id}
                   layout
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -43,9 +41,9 @@ export function RecentCallsList({ calls }: { calls: DisplayCall[] }) {
                 >
                   <Item className="h-full flex-nowrap gap-[0.6em] rounded-xl bg-muted px-[0.8em] py-0">
                     <ItemContent className="flex-none">
-                      <ItemTitle className="text-(length:--t-besar) leading-none font-semibold tracking-tight tabular-nums">{c.nomorAntrean}</ItemTitle>
+                      <ItemTitle className="text-(length:--t-besar) leading-none font-semibold tracking-tight tabular-nums">{c.nomor}</ItemTitle>
                     </ItemContent>
-                    <ItemActions className="ml-auto block min-w-0 truncate text-(length:--t-isi) text-muted-foreground">{c.loket}</ItemActions>
+                    <ItemActions className="ml-auto block min-w-0 truncate text-(length:--t-isi) text-muted-foreground">{c.tujuan}</ItemActions>
                   </Item>
                 </motion.li>
               ))}
