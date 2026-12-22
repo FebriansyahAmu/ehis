@@ -62,10 +62,17 @@ const securityHeaders = [
     : []),
 ];
 
-const allowedDevOrigins = (process.env.ALLOWED_DEV_ORIGINS ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+// Hanya berlaku di `next dev`. Subdomain ngrok paket gratis berganti-ganti → pakai wildcard.
+// Asal lain (mis. IP LAN) lewat env ALLOWED_DEV_ORIGINS, dipisah koma, tanpa "https://".
+const NGROK_DEV_ORIGINS = ["*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app", "*.ngrok.io"];
+
+const allowedDevOrigins = [
+  ...NGROK_DEV_ORIGINS,
+  ...(process.env.ALLOWED_DEV_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+];
 
 const nextConfig: NextConfig = {
   allowedDevOrigins,
