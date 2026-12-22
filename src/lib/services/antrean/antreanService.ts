@@ -1,9 +1,10 @@
-import type { AksiAntrean } from "@/lib/antrean/aturan/alur";
+import { SEBELUM_POLI, type AksiAntrean } from "@/lib/antrean/aturan/alur";
 import { hariIni, samaHari, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { assertCan, type Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
+import * as identitasDal from "@/lib/dal/antrean/identitasDal";
 import * as riwayatDal from "@/lib/dal/antrean/riwayatDal";
 import * as sesiLoketDal from "@/lib/dal/antrean/sesiLoketDal";
 import { transaction } from "@/lib/db/prisma";
@@ -14,10 +15,13 @@ import type {
   AntreanDTO,
   BatalAntreanInput,
   DaftarAntreanQuery,
+  TautkanPasienInput,
   UbahStatusInput,
 } from "@/lib/schemas/antrean/antrean";
+import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { toAntreanDTO } from "./antreanMapper";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
+import { pastikanUntukPasien } from "./pasienAntrean";
 import { pelakuDari } from "./pelaku";
 
 const DI_FARMASI = ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"];
@@ -63,10 +67,9 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     };
   }
 
-  async function loketPetugas(antrean: AntreanEntity, actor: Actor): Promise<string | undefined> {
+  async function loketDibuka(actor: Actor): Promise<string | undefined> {
     const sesi = await sesiLoketDal.findTerbukaPetugas(actor.userId);
-    if (sesi && samaHari(sesi.dibukaAt, clock.now())) return sesi.loketId;
-    return antrean.loketId ?? undefined;
+    return sesi && samaHari(sesi.dibukaAt, clock.now()) ? sesi.loketId : undefined;
   }
 
   async function ubahStatus(id: string, input: UbahStatusInput, actor: Actor): Promise<AntreanDTO> {
@@ -75,8 +78,27 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     const diFarmasi = aksi === "panggilFarmasi";
     if (!diFarmasi) assertCan(actor, "antrean.loket", "create");
     const pelaku = await pelakuDari(actor);
-    const loketId = diFarmasi ? undefined : await loketPetugas(antrean, actor);
+    const loketId = diFarmasi ? undefined : ((await loketDibuka(actor)) ?? antrean.loketId ?? undefined);
     return toAntreanDTO(await transaction((tx) => mesin.langkahWajib(antrean, aksi, pelaku, tx, { loketId })));
+  }
+
+  async function tautkanPasien(id: string, input: TautkanPasienInput, actor: Actor): Promise<AntreanDTO> {
+    assertCan(actor, "antrean.loket", "create");
+    const [antrean, pasien] = await Promise.all([
+      wajibAda(id, input.expectedVersion),
+      identitasDal.findPasien({ noRm: input.noRm }),
+    ]);
+    if (!pasien) throw Errors.notFound("Pasien tidak ditemukan");
+    if (antrean.pasien?.id === pasien.id) return toAntreanDTO(antrean);
+    if (!SEBELUM_POLI.includes(antrean.status as StatusAntrean)) {
+      throw Errors.forbiddenState("Data pasien hanya bisa diisi selama antrean masih di admisi");
+    }
+    const [pelaku, loketId] = await Promise.all([pelakuDari(actor), loketDibuka(actor)]);
+    await transaction(async (tx) => {
+      await pastikanUntukPasien(antreanDal, antrean, pasien.id, tx);
+      await mesin.perbarui(antrean, "tautkanPasien", { pasienId: pasien.id }, pelaku, tx, { loketId });
+    });
+    return toAntreanDTO(await wajibAda(id));
   }
 
   async function batal(id: string, input: BatalAntreanInput, actor: Actor): Promise<AntreanDTO> {
@@ -84,9 +106,10 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     if (antrean.kunjungan) {
       throw Errors.forbiddenState("Pasien sudah terdaftar di poli. Batalkan lewat kunjungannya");
     }
-    const pelaku = await pelakuDari(actor);
+    const [pelaku, loketId] = await Promise.all([pelakuDari(actor), loketDibuka(actor)]);
     const hasil = await transaction((tx) =>
       mesin.langkahWajib(antrean, "batal", pelaku, tx, {
+        loketId,
         keterangan: input.alasan,
         patch: { alasanBatal: input.alasan },
       }),
@@ -94,7 +117,7 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     return toAntreanDTO(hasil);
   }
 
-  return { list, detail, ubahStatus, batal };
+  return { list, detail, ubahStatus, tautkanPasien, batal };
 }
 
 export const antreanService = makeAntreanService();

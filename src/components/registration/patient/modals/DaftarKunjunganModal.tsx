@@ -79,7 +79,6 @@ import {
 import type { DpjpTersediaDTO } from "@/lib/schemas/bpjs/dpjpMapping";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import type { PatientMaster, TipePenjamin } from "@/lib/data";
-import { emitTask, lengkapiAntrean, setStatus } from "@/lib/antrean/antreanStore";
 import { registerKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
@@ -193,7 +192,6 @@ export function DaftarKunjunganModal({
 }: {
   patient: PatientMaster;
   onClose: () => void;
-  /** Dipicu dari Respon Kedatangan antrean → teruskan status booking. */
   kodebooking?: string;
   /** Sesudah kunjungan tersimpan → dasbor memuat ulang riwayat & jaminan. */
   onRegistered?: (kunjungan: KunjunganDTO) => void;
@@ -312,7 +310,10 @@ export function DaftarKunjunganModal({
 
   // ── Galat (tampil sesudah Lanjut) ──
   const [coba, setCoba] = useState<Partial<Record<LangkahDaftar, boolean>>>({});
-  const galatK: GalatKunjungan = coba.kunjungan ? validasiKunjungan(form) : {};
+  const wajibDpjp = kodebooking !== undefined;
+  const galatK: GalatKunjungan = coba.kunjungan
+    ? validasiKunjungan(form, wajibDpjp)
+    : {};
   const galatP: GalatPenjamin = coba.penjamin
     ? validasiPenjamin(penjamin, peserta)
     : {};
@@ -321,6 +322,12 @@ export function DaftarKunjunganModal({
     ? validasiKelas(kelasBeda, kelasKep)
     : undefined;
   const [pesanPeserta, setPesanPeserta] = useState<string | null>(null);
+
+  const alasanUnitTerkunci = kodebooking
+    ? "Nomor antrean hanya berlaku untuk rawat jalan."
+    : spri && initial?.unit === "Rawat Inap"
+      ? "Admisi dari SPRI, unit rawat inap."
+      : undefined;
 
   // ── Kirim ──
   const [mengirim, setMengirim] = useState(false);
@@ -514,7 +521,7 @@ export function DaftarKunjunganModal({
     if (sedangBeralih()) return;
     setGalatKirim(null);
     if (kini === "kunjungan") {
-      const g = validasiKunjungan(form);
+      const g = validasiKunjungan(form, wajibDpjp);
       const pertama = URUTAN_KUNJUNGAN.find((m) => g[m]);
       if (pertama) {
         setCoba((c) => ({ ...c, kunjungan: true }));
@@ -577,6 +584,7 @@ export function DaftarKunjunganModal({
     try {
       const input = buildRegisterInput({
         patientId: patient.id,
+        kodebooking,
         form,
         penjamin,
         rujukan,
@@ -602,16 +610,6 @@ export function DaftarKunjunganModal({
             ? `SEP ${kunjungan.sep.noSep} terbit`
             : `No. ${kunjungan.noKunjungan}`,
         );
-      if (kodebooking) {
-        lengkapiAntrean(kodebooking, {
-          noRM: patient.noRM,
-          nama: patient.name,
-          poli: form.poli,
-          dokter: form.dpjpNama,
-        });
-        emitTask(kodebooking, 3);
-        setStatus(kodebooking, "MenungguPoli");
-      }
       setTolak(null);
       setTanyaBuang(false);
       setArah(1);
@@ -905,9 +903,8 @@ export function DaftarKunjunganModal({
                               spri={spri}
                               patientId={isDb ? patient.id : undefined}
                               patientNama={patient.name}
-                              unitTerkunci={
-                                !!spri && initial?.unit === "Rawat Inap"
-                              }
+                              wajibDpjp={wajibDpjp}
+                              alasanUnitTerkunci={alasanUnitTerkunci}
                             />
                           )}
 

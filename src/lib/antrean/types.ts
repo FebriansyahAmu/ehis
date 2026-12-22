@@ -68,31 +68,6 @@ export interface AntreanRecord {
   createdAt: number;
 }
 
-// Kontrak ringan untuk di-consume modul lain (registrasi/RJ).
-export interface AntreanOnlineRef {
-  kodebooking: string;
-  nomorAntrean: string;
-  jamEstimasi?: string;
-  taskTerakhir?: TaskId;
-  status: AntreanStatus;
-}
-
-export interface CreateAntreanInput {
-  jenisPasien: JenisPasienAntrean;
-  sumber?: SumberAntrean;       // default "Onsite"
-  caraBayar: CaraBayar;
-  pasien: PasienRefAntrean;
-  noKartu?: string;
-  noRujukan?: string;
-  poli: string;
-  kodepoli?: string;
-  dokter: string;
-  kodedokter?: string;
-  estimasiDilayani?: number;
-  /** Loket admisi beserta huruf struknya; tanpa ini nomornya memakai kode poli. */
-  loket?: LoketAntrean & { huruf: string };
-}
-
 // Urutan sah TaskID per jenis pasien (99 boleh kapan saja).
 export const TASK_SEQUENCE: Record<JenisPasienAntrean, TaskId[]> = {
   Baru: [1, 2, 3, 4, 5, 6, 7],

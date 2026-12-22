@@ -14,7 +14,7 @@ interface Langkah {
   memanggil?: true;
 }
 
-const SEBELUM_POLI: readonly StatusAntrean[] = ["Booked", "MenungguAdmisi", "DipanggilAdmisi", "DilayaniAdmisi"];
+export const SEBELUM_POLI: readonly StatusAntrean[] = ["Booked", "MenungguAdmisi", "DipanggilAdmisi", "DilayaniAdmisi"];
 const BELUM_SELESAI: readonly StatusAntrean[] = [
   ...SEBELUM_POLI,
   "MenungguPoli",

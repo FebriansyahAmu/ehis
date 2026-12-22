@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   CaraBayar,
   JenisPasien,
+  NoRm,
   StatusAntrean,
   TANGGAL,
   Versi,
@@ -22,6 +23,7 @@ export const DaftarAntreanQuery = z.object({
   caraBayar: CaraBayar.optional(),
   poliId: z.uuid().optional(),
   loketId: z.uuid().optional(),
+  diubahSejak: z.iso.datetime().transform((s) => new Date(s)).optional(),
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
@@ -41,6 +43,12 @@ export const BatalAntreanInput = z.object({
   alasan: z.string().trim().min(5, "Alasan pembatalan minimal 5 huruf").max(200),
 });
 export type BatalAntreanInput = z.infer<typeof BatalAntreanInput>;
+
+export const TautkanPasienInput = z.object({
+  expectedVersion: Versi,
+  noRm: NoRm,
+});
+export type TautkanPasienInput = z.infer<typeof TautkanPasienInput>;
 
 export interface TaskDTO {
   id: string;
@@ -69,13 +77,15 @@ export interface AntreanDTO {
   estimasiAt: string | null;
   alasanBatal: string | null;
   pasien: { id: string; noRm: string; nama: string } | null;
-  poli: { id: string; kode: string; nama: string } | null;
+  poli: { id: string; kode: string; nama: string; locationId: string } | null;
   dokter: { id: string; nama: string } | null;
   loket: { id: string; nama: string; huruf: string } | null;
+  loketPemanggil: { id: string; nama: string } | null;
   kunjunganId: string | null;
   tasks: TaskDTO[];
   version: number;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface RiwayatAntreanDTO {

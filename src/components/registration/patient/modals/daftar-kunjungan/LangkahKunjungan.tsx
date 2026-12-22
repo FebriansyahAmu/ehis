@@ -16,8 +16,8 @@ import { CARA_MASUK, UNIT_OPTS, type UnitDaftar } from "./config";
 
 const MAKS_KELUHAN = 1000;
 
-export function LangkahKunjungan(props: PropsDetail & { unitTerkunci?: boolean }) {
-  const { b, form, ubah, galat, unitTerkunci } = props;
+export function LangkahKunjungan(props: PropsDetail & { alasanUnitTerkunci?: string }) {
+  const { b, form, ubah, galat, alasanUnitTerkunci } = props;
 
   const gantiUnit = (u: UnitDaftar) => {
     if (u === form.unit) return;
@@ -41,7 +41,7 @@ export function LangkahKunjungan(props: PropsDetail & { unitTerkunci?: boolean }
 
   return (
     <div className="flex flex-col gap-3">
-      <Bagian id={`${b}-h-layanan`} ikon={LayoutGrid} judul="Unit layanan" ket={unitTerkunci ? "Admisi dari SPRI — unit rawat inap." : undefined}>
+      <Bagian id={`${b}-h-layanan`} ikon={LayoutGrid} judul="Unit layanan" ket={alasanUnitTerkunci}>
         <GrupKartu
           id={`${b}-unit`}
           label="Daftarkan ke"
@@ -52,7 +52,7 @@ export function LangkahKunjungan(props: PropsDetail & { unitTerkunci?: boolean }
           {UNIT_OPTS.map((u) => {
             const Ikon = u.icon;
             return (
-              <KartuOpsi key={u.id} value={u.id} disabled={unitTerkunci && u.id !== form.unit}>
+              <KartuOpsi key={u.id} value={u.id} disabled={alasanUnitTerkunci !== undefined && u.id !== form.unit}>
                 <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", u.ikon)}>
                   <Ikon />
                 </span>

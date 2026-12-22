@@ -1,4 +1,5 @@
-import { hariIni, samaHari, tanggalDb } from "@/lib/antrean/aturan/tanggal";
+import { awalHari, hariIni, samaHari, tanggalDb } from "@/lib/antrean/aturan/tanggal";
+import { formatNomor } from "@/lib/antrean/loketAntrean";
 import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
@@ -9,12 +10,21 @@ import * as sesiLoketDal from "@/lib/dal/antrean/sesiLoketDal";
 import type { SesiLoketEntity } from "@/lib/dal/antrean/sesiLoketDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors, isAppError } from "@/lib/errors/appError";
-import type { BukaSesiInput, PanggilanLoketDTO, SaringJenisPasien, SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
+import {
+  AKSI_DI_LOKET,
+  type AksiDiLoket,
+  type BukaSesiInput,
+  type PanggilanLoketDTO,
+  type RiwayatLoketDTO,
+  type SaringJenisPasien,
+  type SesiLoketDTO,
+} from "@/lib/schemas/antrean/sesiLoket";
 import { toAntreanDTO } from "./antreanMapper";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pelakuDari, type Pelaku } from "./pelaku";
 
 const CALON_PER_LOKET = 5;
+const RIWAYAT_MAKS = 500;
 const DITUTUP_OTOMATIS = "Ditutup otomatis: sesi hari sebelumnya belum ditutup";
 
 const toDTO = (s: SesiLoketEntity, actor: Actor): SesiLoketDTO => ({
@@ -61,15 +71,39 @@ export function makeSesiLoketService(deps: { clock?: Clock; mesin?: MesinAntrean
       tx,
     );
 
-  async function sesiTerbuka(id: string): Promise<SesiLoketEntity> {
+  async function wajibAda(id: string): Promise<SesiLoketEntity> {
     const sesi = await sesiLoketDal.findById(id);
     if (!sesi) throw Errors.notFound("Sesi loket tidak ditemukan");
+    return sesi;
+  }
+
+  async function sesiTerbuka(id: string): Promise<SesiLoketEntity> {
+    const sesi = await wajibAda(id);
     if (sesi.ditutupAt) throw Errors.forbiddenState("Sesi loket sudah ditutup");
     return sesi;
   }
 
   async function list(actor: Actor): Promise<SesiLoketDTO[]> {
-    return (await sesiLoketDal.listTerbuka()).map((s) => toDTO(s, actor));
+    return (await sesiLoketDal.listTerbuka(awalHari(clock.now()))).map((s) => toDTO(s, actor));
+  }
+
+  async function riwayat(id: string): Promise<RiwayatLoketDTO[]> {
+    const { loketId, dibukaAt, ditutupAt } = await wajibAda(id);
+    const baris = await riwayatDal.listDiLoket({
+      loketId,
+      aksi: AKSI_DI_LOKET,
+      sejak: dibukaAt,
+      sampai: ditutupAt,
+      limit: RIWAYAT_MAKS,
+    });
+    return baris.map((r) => ({
+      id: r.id,
+      aksi: r.aksi as AksiDiLoket,
+      nomor: r.antrean ? formatNomor(r.antrean.awalan, r.antrean.angka) : null,
+      keterangan: r.keterangan,
+      oleh: r.oleh,
+      waktu: r.waktu.toISOString(),
+    }));
   }
 
   async function lepaskanSesiLama(sesi: SesiLoketEntity, pesan: string, pelaku: Pelaku, kini: Date, tx: Tx) {
@@ -147,7 +181,7 @@ export function makeSesiLoketService(deps: { clock?: Clock; mesin?: MesinAntrean
     throw Errors.notFound("Belum ada pasien yang menunggu di loket ini");
   }
 
-  return { list, buka, tutup, panggilBerikutnya };
+  return { list, riwayat, buka, tutup, panggilBerikutnya };
 }
 
 export const sesiLoketService = makeSesiLoketService();

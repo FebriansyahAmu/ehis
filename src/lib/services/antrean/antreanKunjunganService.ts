@@ -2,7 +2,6 @@ import type { AksiAntrean } from "@/lib/antrean/aturan/alur";
 import { keadaanResep, type KeadaanResep } from "@/lib/antrean/aturan/farmasi";
 import { estimasiDilayani, slotTerdekat } from "@/lib/antrean/aturan/jadwal";
 import { hariIni, jamKini, kunciTanggal } from "@/lib/antrean/aturan/tanggal";
-import { formatNomor } from "@/lib/antrean/loketAntrean";
 import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as defaultAntreanDal from "@/lib/dal/antrean/antreanDal";
@@ -14,6 +13,7 @@ import { Errors } from "@/lib/errors/appError";
 import type { KunjunganActionName, RegisterKunjunganInput } from "@/lib/schemas/kunjungan";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
+import { antreanAktifLain, pastikanUntukPasien } from "./pasienAntrean";
 import { pelakuDari } from "./pelaku";
 import { slotTanggal } from "./slotHariIni";
 
@@ -68,19 +68,12 @@ export function makeAntreanKunjunganService(
   const mesin = deps.mesin ?? mesinAntrean;
   const antreanDal = deps.antreanDal ?? defaultAntreanDal;
 
-  async function antreanAktifLain(a: AntreanEntity, pasienId: string, tx: Tx): Promise<AntreanEntity | null> {
-    const aktif = await antreanDal.findAktifPasien(pasienId, a.tanggal, tx);
-    return aktif?.id === a.id ? null : aktif;
-  }
-
   async function pastikanBisaDitautkan(a: AntreanEntity, pasienId: string, waktu: Date, tx: Tx): Promise<void> {
     if (a.kunjungan) throw Errors.conflict("Antrean ini sudah dipakai untuk kunjungan lain");
-    if (a.pasien && a.pasien.id !== pasienId) throw Errors.conflict("Antrean ini milik pasien lain");
     if (kunciTanggal(a.tanggal) !== rsDayKey(waktu)) {
       throw Errors.validation("Tanggal kunjungan berbeda dengan tanggal antrean");
     }
-    const lain = await antreanAktifLain(a, pasienId, tx);
-    if (lain) throw Errors.conflict(`Pasien masih punya antrean ${formatNomor(lain.awalan, lain.angka)} hari ini`);
+    await pastikanUntukPasien(antreanDal, a, pasienId, tx);
   }
 
   async function tentukanTujuan(a: AntreanEntity, data: DataPendaftaran, tx: Tx): Promise<TujuanPoli> {
@@ -151,7 +144,7 @@ export function makeAntreanKunjunganService(
 
   async function bisaDibukaLagi(a: AntreanEntity, tx: Tx): Promise<boolean> {
     if (kunciTanggal(a.tanggal) !== hariIni(clock.now())) return false;
-    return !a.pasien || (await antreanAktifLain(a, a.pasien.id, tx)) === null;
+    return !a.pasien || (await antreanAktifLain(antreanDal, a, a.pasien.id, tx)) === null;
   }
 
   async function ikutiKunjungan(

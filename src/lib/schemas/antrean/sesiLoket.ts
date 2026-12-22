@@ -20,6 +20,25 @@ export interface SesiLoketDTO {
   ditutupAt: string | null;
 }
 
+export const AKSI_DI_LOKET = [
+  "bukaLoket",
+  "tutupLoket",
+  "panggilAdmisi",
+  "layaniAdmisi",
+  "tidakHadir",
+  "batal",
+] as const;
+export type AksiDiLoket = (typeof AKSI_DI_LOKET)[number];
+
+export interface RiwayatLoketDTO {
+  id: string;
+  aksi: AksiDiLoket;
+  nomor: string | null;
+  keterangan: string | null;
+  oleh: string;
+  waktu: string;
+}
+
 export interface PanggilanLoketDTO {
   antrean: AntreanDTO;
   membantuLoket: string | null;

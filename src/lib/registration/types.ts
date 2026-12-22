@@ -3,15 +3,9 @@
 
 import type {
   PatientMaster,
-  UnitKunjungan,
   GolonganDarah,
   StatusPerkawinan,
 } from "@/lib/data";
-
-// Subset unit yang bisa didaftarkan sebagai kunjungan baru (Lab/Rad = order, bukan kunjungan).
-export type JenisKunjunganUnit = Extract<UnitKunjungan, "IGD" | "Rawat Jalan" | "Rawat Inap">;
-
-export type JenisKunjungan = "Baru" | "Lanjutan";
 
 // ── Pasien baru ────────────────────────────────────────────
 // Input minimal untuk membentuk PatientMaster. Field turunan (id, noRM, age,
@@ -53,30 +47,6 @@ export interface NewPatientInput {
 
   // Asal pendaftaran
   sumber?: "Walk-in" | "MJKN";
-}
-
-// ── Pendaftaran kunjungan ──────────────────────────────────
-// Input untuk membentuk KunjunganRecord baru pada seorang pasien (seed maupun baru).
-export interface PendaftaranKunjunganInput {
-  unit: JenisKunjunganUnit;
-  tanggal?: string;                // default: hari ini
-  dokter: string;
-  keluhan: string;
-  caraMasuk?: string;
-  jenisKunjungan?: JenisKunjungan;
-
-  poli?: string;                   // Rawat Jalan
-  kelas?: string;                  // Rawat Inap
-  triase?: number;                 // IGD (1..5)
-
-  penjamin?: string;
-  noPenjamin?: string;
-  noSEP?: string;
-  noRujukan?: string;
-  kodeICD?: string;
-  diagnosa?: string;
-
-  kodebooking?: string;            // link ke antrean (spine TaskID — docs/API-ANTREAN.md)
 }
 
 // ── WS Pasien Baru (Mobile JKN → RS) ───────────────────────

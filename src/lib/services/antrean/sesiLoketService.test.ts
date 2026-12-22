@@ -10,6 +10,8 @@ const palsu = vi.hoisted(() => ({
   create: vi.fn(),
   tutup: vi.fn(),
   catat: vi.fn(),
+  listTerbuka: vi.fn(),
+  listDiLoket: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({ listMenungguLoket: palsu.listMenungguLoket }));
@@ -17,13 +19,14 @@ vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
   findLoket: palsu.findLoket,
   listLoketPos: palsu.listLoketPos,
 }));
-vi.mock("@/lib/dal/antrean/riwayatDal", () => ({ create: palsu.catat }));
+vi.mock("@/lib/dal/antrean/riwayatDal", () => ({ create: palsu.catat, listDiLoket: palsu.listDiLoket }));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({
   findTerbukaLoket: palsu.findTerbukaLoket,
   findTerbukaPetugas: palsu.findTerbukaPetugas,
   findById: palsu.findById,
   create: palsu.create,
   tutup: palsu.tutup,
+  listTerbuka: palsu.listTerbuka,
 }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
@@ -81,6 +84,28 @@ describe("buka loket", () => {
     await expect(buka()).resolves.toMatchObject({ petugas: "Petugas B", milikSaya: true });
     expect(palsu.tutup).toHaveBeenCalledWith("s-1", KINI, expect.anything());
     expect(palsu.catat.mock.calls.map(([c]) => c.aksi)).toEqual(["tutupLoket", "bukaLoket"]);
+  });
+});
+
+describe("daftar dan riwayat", () => {
+  it("hanya memuat sesi yang dibuka sejak awal hari di zona waktu rumah sakit", async () => {
+    palsu.listTerbuka.mockResolvedValue([{ ...sesi(KINI), petugasUserId: "u-2" }]);
+    await expect(service.list(ACTOR)).resolves.toMatchObject([{ id: "s-1", milikSaya: true }]);
+    expect(palsu.listTerbuka).toHaveBeenCalledWith(new Date("2026-12-22T17:00:00.000Z"));
+  });
+
+  it("riwayat dibatasi ke loket dan jam sesinya", async () => {
+    palsu.findById.mockResolvedValue({ ...sesi(KEMARIN), ditutupAt: KINI });
+    palsu.listDiLoket.mockResolvedValue([
+      { id: "r-2", aksi: "panggilAdmisi", keterangan: null, oleh: "Petugas A", waktu: KINI, antrean: { awalan: "A", angka: 3 } },
+      { id: "r-1", aksi: "bukaLoket", keterangan: null, oleh: "Petugas A", waktu: KEMARIN, antrean: null },
+    ]);
+    const riwayat = await service.riwayat("s-1");
+    expect(riwayat.map((r) => [r.aksi, r.nomor])).toEqual([
+      ["panggilAdmisi", "A-03"],
+      ["bukaLoket", null],
+    ]);
+    expect(palsu.listDiLoket.mock.calls[0][0]).toMatchObject({ loketId: "l-1", sejak: KEMARIN, sampai: KINI });
   });
 });
 

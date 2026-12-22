@@ -1,12 +1,11 @@
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
-import { hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
+import { awalHari, hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { formatNomor } from "@/lib/antrean/loketAntrean";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hitungStatus } from "@/lib/dal/antrean/antreanDal";
 import { listPanggilan, type PanggilanEntity } from "@/lib/dal/antrean/riwayatDal";
 import type { DisplayDTO, DisplayQuery, PanggilanDTO } from "@/lib/schemas/antrean/display";
 import { TahapPanggil, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
-import { rsStartOfDay } from "@/lib/time/rsTime";
 
 const MENUNGGU: Record<TahapPanggil, StatusAntrean> = {
   Admisi: "MenungguAdmisi",
@@ -43,11 +42,10 @@ export function makeDisplayService(deps: { clock?: Clock } = {}) {
 
   async function tampil({ tahap, limit }: DisplayQuery): Promise<DisplayDTO> {
     const kini = clock.now();
-    const tanggal = hariIni(kini);
     const dipilih = tahap ? [tahap] : TahapPanggil.options;
     const [panggilan, jumlah] = await Promise.all([
-      listPanggilan(dipilih.map((t) => AKSI_PANGGIL[t]), rsStartOfDay(tanggal) ?? kini, RIWAYAT_DIBACA),
-      hitungStatus(tanggalDb(tanggal), dipilih.map((t) => MENUNGGU[t])),
+      listPanggilan(dipilih.map((t) => AKSI_PANGGIL[t]), awalHari(kini), RIWAYAT_DIBACA),
+      hitungStatus(tanggalDb(hariIni(kini)), dipilih.map((t) => MENUNGGU[t])),
     ]);
     const terbaru = new Map<string, PanggilanDTO>();
     for (const p of panggilan.flatMap(toPanggilan)) {

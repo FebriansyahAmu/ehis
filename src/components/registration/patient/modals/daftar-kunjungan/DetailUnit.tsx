@@ -30,6 +30,7 @@ export interface PropsDetail {
   form: KunjunganForm;
   ubah: (patch: Partial<KunjunganForm>) => void;
   galat: GalatKunjungan;
+  wajibDpjp?: boolean;
   spri?: SpriDpjpHint;
   /** Pasien DB (UUID) — untuk menautkan triase pra-pendaftaran IGD. Kosong = pasien contoh. */
   patientId?: string;
@@ -114,7 +115,7 @@ export function DetailIgd({ b, form, ubah, patientId, patientNama }: PropsDetail
 
 // ── Rawat jalan ──────────────────────────────────────────────
 
-export function DetailRawatJalan({ b, form, ubah, galat }: PropsDetail) {
+export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetail) {
   const poli = useMuat("ruangan:Rawat_Jalan", (s) => listRuanganByType("Rawat_Jalan", s));
   const dokter = useDokterLokasi(form.poliRuanganId, form, ubah);
   const [paket, setPaket] = useState(!!form.paketId);
@@ -158,6 +159,8 @@ export function DetailRawatJalan({ b, form, ubah, galat }: PropsDetail) {
           />
           <PilihDokter
             id={`${b}-dpjp`}
+            wajib={wajibDpjp}
+            galat={galat.dpjp}
             lokasiTerpilih={!!form.poliRuanganId}
             namaLokasi="poli"
             data={dokter.data}

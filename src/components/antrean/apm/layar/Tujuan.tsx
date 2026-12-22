@@ -1,58 +1,77 @@
-"use client";
-
 import { useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarX, Ticket } from "lucide-react";
 import { FieldError } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { cariDokter, type Rencana } from "@/lib/antrean/apm/rencana";
-import { teksJam } from "@/lib/antrean/apm/tiket";
-import { estimasiDilayani, getPoli, listDokterByPoli, POLI_ONSITE, sisaKuota, type DokterOnsite } from "@/lib/antrean/onsiteMock";
-import type { CaraBayar } from "@/lib/antrean/types";
+import { cariPilihan, poliBuka, sisaPoli, sisaSlot, slotTersedia, type Rencana } from "@/lib/antrean/apm/rencana";
+import { perkiraanLayan, teksJam, teksPenjamin } from "@/lib/antrean/apm/tiket";
+import type { JadwalAnjunganDTO, SlotAnjunganDTO } from "@/lib/schemas/antrean/anjungan";
+import type { CaraBayar } from "@/lib/schemas/antrean/nilai";
 import { fmtJam } from "../../board/boardShared";
 import { useWaktu } from "../../display/displayShared";
+import { ikonPoli } from "../IkonPoli";
 import { KartuRadio } from "../KartuRadio";
 import { Layar } from "../Layar";
-import { POLI_IKON } from "../poliIkon";
+import { Pemberitahuan } from "../Pemberitahuan";
 
-const tersedia = (poliKode: string, caraBayar: CaraBayar) => listDokterByPoli(poliKode).filter((d) => sisaKuota(d, caraBayar) > 0);
-
-/** Poliklinik dan dokter dalam satu layar: dokter muncul begitu polikliniknya disentuh. */
-export function LayarTujuan({ rencana, onPilih, onKembali, onMulaiLagi }: {
+interface Props {
+  jadwal: JadwalAnjunganDTO[];
   rencana: Rencana;
-  onPilih: (d: DokterOnsite) => void;
+  onPilih: (slotId: string) => void;
+  onLoket: () => void;
   onKembali: () => void;
   onMulaiLagi: () => void;
-}) {
+}
+
+export function LayarTujuan(props: Props) {
+  const { jadwal, onLoket, onKembali, onMulaiLagi } = props;
+  const daftar = poliBuka(jadwal);
+  if (daftar.length > 0) return <PilihTujuan {...props} jadwal={daftar} />;
+
+  return (
+    <Layar
+      judul="Belum ada jadwal dokter hari ini"
+      onKembali={onKembali}
+      onMulaiLagi={onMulaiLagi}
+      utama={{ label: "Ambil nomor loket admisi", ikon: <Ticket aria-hidden />, onTekan: onLoket }}
+    >
+      <Pemberitahuan ikon={CalendarX} judul="Nomor poliklinik belum bisa diambil di sini">
+        Ambil nomor loket admisi, petugas akan membantu memilih poliklinik dan dokter.
+      </Pemberitahuan>
+    </Layar>
+  );
+}
+
+function PilihTujuan({ jadwal, rencana, onPilih, onKembali, onMulaiLagi }: Props) {
   const { caraBayar } = rencana;
-  const [poli, setPoli] = useState(rencana.poliKode ?? "");
-  const [dokter, setDokter] = useState(tersedia(poli, caraBayar).some((d) => d.kode === rencana.kodeDokter) ? (rencana.kodeDokter ?? "") : "");
+  const awal = cariPilihan(jadwal, rencana.slotId);
+  const [poliId, setPoliId] = useState(awal?.poli.poliId ?? "");
+  const [slotId, setSlotId] = useState(awal && sisaSlot(awal.slot, caraBayar) > 0 ? awal.slot.slotId : "");
   const [galat, setGalat] = useState<"poli" | "dokter" | null>(null);
   const refDokter = useRef<HTMLElement>(null);
-  const kini = useWaktu(60_000)?.getTime() ?? 0;
+  const poli = jadwal.find((p) => p.poliId === poliId);
 
-  const gantiPoli = (kode: string) => {
-    const ada = tersedia(kode, caraBayar);
-    setPoli(kode);
-    setDokter(ada.length === 1 ? ada[0].kode : "");
+  const gantiPoli = (id: string) => {
+    const tersedia = slotTersedia(jadwal.find((p) => p.poliId === id), caraBayar);
+    setPoliId(id);
+    setSlotId(tersedia.length === 1 ? tersedia[0].slotId : "");
     setGalat(null);
-    // Layar potret: daftar dokter ada di bawah poliklinik.
     requestAnimationFrame(() => refDokter.current?.scrollIntoView({ block: "nearest" }));
   };
 
   const lanjut = () => {
-    const d = cariDokter(dokter);
-    if (d) return onPilih(d);
-    const kurang = poli ? "dokter" : "poli";
-    setGalat(kurang);
-    const pertama = poli ? tersedia(poli, caraBayar)[0]?.kode : POLI_ONSITE.find((p) => tersedia(p.kode, caraBayar).length > 0)?.kode;
-    document.getElementById(`${kurang}-${pertama}`)?.focus();
+    if (slotId) return onPilih(slotId);
+    setGalat(poli ? "dokter" : "poli");
+    const pertama = poli
+      ? `slot-${slotTersedia(poli, caraBayar)[0]?.slotId}`
+      : `poli-${jadwal.find((p) => sisaPoli(p, caraBayar) > 0)?.poliId}`;
+    document.getElementById(pertama)?.focus();
   };
 
   return (
     <Layar
       luas
       judul="Pilih poliklinik dan dokter"
-      ket={`Sisa nomor yang tampil untuk pasien ${caraBayar === "BPJS" ? "BPJS Kesehatan" : "Umum"}.`}
+      ket={`Sisa nomor yang tampil untuk pasien ${teksPenjamin(rencana)}.`}
       utama={{ label: "Lanjut", ikon: <ArrowRight aria-hidden /> }}
       onKirim={lanjut}
       onKembali={onKembali}
@@ -62,39 +81,79 @@ export function LayarTujuan({ rencana, onPilih, onKembali, onMulaiLagi }: {
         <section aria-labelledby="judul-poli">
           <h2 id="judul-poli" className="sr-only">Poliklinik</h2>
           {galat === "poli" && <FieldError className="mb-3 text-lg">Pilih poliklinik dulu.</FieldError>}
-          <RadioGroup value={poli} onValueChange={gantiPoli} aria-labelledby="judul-poli" className="grid-cols-1 gap-2 @lg:grid-cols-2">
-            {POLI_ONSITE.map((p) => {
-              const sisa = tersedia(p.kode, caraBayar).reduce((n, d) => n + sisaKuota(d, caraBayar), 0);
+          <RadioGroup
+            value={poliId}
+            onValueChange={gantiPoli}
+            aria-labelledby="judul-poli"
+            className="grid-cols-1 gap-2 @lg:grid-cols-2"
+          >
+            {jadwal.map((p) => {
+              const sisa = sisaPoli(p, caraBayar);
               return (
-                <KartuRadio key={p.kode} id={`poli-${p.kode}`} nilai={p.kode} judul={p.nama} ikon={POLI_IKON[p.icon]} nonaktif={sisa === 0} ket={sisa === 0 ? "Penuh hari ini" : `Sisa ${sisa} nomor`} />
+                <KartuRadio
+                  key={p.poliId}
+                  id={`poli-${p.poliId}`}
+                  nilai={p.poliId}
+                  judul={p.nama}
+                  ikon={ikonPoli(p.kode)}
+                  nonaktif={sisa === 0}
+                  ket={sisa === 0 ? "Penuh hari ini" : `Sisa ${sisa} nomor`}
+                />
               );
             })}
           </RadioGroup>
         </section>
 
-        <section ref={refDokter} aria-labelledby="judul-dokter" className="scroll-my-4 rounded-3xl bg-slate-100 p-5 @4xl:sticky @4xl:top-6">
+        <section
+          ref={refDokter}
+          aria-labelledby="judul-dokter"
+          className="scroll-my-4 rounded-3xl bg-slate-100 p-5 @4xl:sticky @4xl:top-6"
+        >
           <h2 id="judul-dokter" aria-live="polite" className="text-xl leading-snug font-semibold">
-            {poli ? `Dokter ${getPoli(poli)?.nama ?? ""}` : "Dokter"}
+            {poli ? `Dokter ${poli.nama}` : "Dokter"}
           </h2>
           {galat === "dokter" && <FieldError className="mt-2 text-lg">Pilih salah satu dokter.</FieldError>}
           {poli ? (
-            <RadioGroup value={dokter} onValueChange={(v) => { setDokter(v); setGalat(null); }} aria-labelledby="judul-dokter" className="mt-3 gap-2">
-              {listDokterByPoli(poli).map((d) => {
-                const sisa = sisaKuota(d, caraBayar);
-                const perkiraan = estimasiDilayani(d, caraBayar);
-                return (
-                  <KartuRadio
-                    key={d.kode} id={`dokter-${d.kode}`} nilai={d.kode} judul={d.nama} nonaktif={sisa === 0}
-                    ket={<>Praktik {teksJam(d.jamPraktik)}<span className="block">{sisa === 0 ? "Penuh hari ini" : perkiraan > kini ? `Perkiraan dilayani ${fmtJam(perkiraan)}` : `Sisa ${sisa} nomor`}</span></>}
-                  />
-                );
-              })}
+            <RadioGroup
+              value={slotId}
+              onValueChange={(id) => {
+                setSlotId(id);
+                setGalat(null);
+              }}
+              aria-labelledby="judul-dokter"
+              className="mt-3 gap-2"
+            >
+              {poli.slots.map((slot) => <KartuSlot key={slot.slotId} slot={slot} caraBayar={caraBayar} />)}
             </RadioGroup>
           ) : (
-            <p className="mt-2 text-lg leading-snug text-muted-foreground">Sentuh poliklinik, lalu pilih dokternya di sini.</p>
+            <p className="mt-2 text-lg leading-snug text-muted-foreground">
+              Sentuh poliklinik, lalu pilih dokternya di sini.
+            </p>
           )}
         </section>
       </div>
     </Layar>
+  );
+}
+
+function KartuSlot({ slot, caraBayar }: { slot: SlotAnjunganDTO; caraBayar: CaraBayar }) {
+  const kini = useWaktu(60_000)?.getTime() ?? 0;
+  const sisa = sisaSlot(slot, caraBayar);
+  const perkiraan = perkiraanLayan(slot.estimasiAt, kini);
+  const tersedia = perkiraan === null ? `Sisa ${sisa} nomor` : `Perkiraan dilayani ${fmtJam(perkiraan)}`;
+
+  return (
+    <KartuRadio
+      id={`slot-${slot.slotId}`}
+      nilai={slot.slotId}
+      judul={slot.dokter}
+      nonaktif={sisa === 0}
+      ket={
+        <>
+          Praktik {teksJam(`${slot.jamMulai}–${slot.jamSelesai}`)}
+          <span className="block">{sisa === 0 ? "Penuh hari ini" : tersedia}</span>
+        </>
+      }
+    />
   );
 }

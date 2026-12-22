@@ -5,14 +5,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { formatNomor } from "./loketAntrean";
 import { periksaWaktu, siapLapor } from "./monitorTask";
 import {
   type AntreanRecord,
-  type AntreanOnlineRef,
   type AntreanStatus,
-  type CreateAntreanInput,
-  type LoketAntrean,
   type TaskId,
   type TaskLog,
   TASK_SEQUENCE,
@@ -73,63 +69,10 @@ function patchRecord(kodebooking: string, patch: Partial<AntreanRecord>) {
   });
 }
 
-// ── Helpers ────────────────────────────────────────────────
-
-function todayID(): string {
-  return new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-}
-
-/** Huruf loket admisi, atau kode poli 3 huruf untuk pasien yang langsung ke poli. */
-function awalanNomor(input: CreateAntreanInput): string {
-  if (input.loket) return input.loket.huruf;
-  return input.kodepoli || input.poli.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "REG";
-}
-
-function generateKodebooking(prefix: string, seq: number): string {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  return `${ymd}${prefix}${String(seq).padStart(3, "0")}`;
-}
-
-// ── Create ─────────────────────────────────────────────────
-
-export function createAntrean(input: CreateAntreanInput): AntreanRecord {
-  const awalan = awalanNomor(input);
-  const angka = (state.counters[awalan] ?? 0) + 1;
-  const seq = state.seq + 1;
-  const rec: AntreanRecord = {
-    kodebooking: generateKodebooking(awalan.charAt(0), seq),
-    tanggal: todayID(),
-    jenisPasien: input.jenisPasien,
-    sumber: input.sumber ?? "Onsite",
-    caraBayar: input.caraBayar,
-    pasien: input.pasien,
-    noKartu: input.noKartu,
-    noRujukan: input.noRujukan,
-    kodepoli: input.kodepoli,
-    poli: input.poli,
-    kodedokter: input.kodedokter,
-    dokter: input.dokter,
-    nomorAntrean: formatNomor(awalan, angka),
-    angkaAntrean: angka,
-    loket: input.loket && { pos: input.loket.pos, loket: input.loket.loket },
-    estimasiDilayani: input.estimasiDilayani,
-    status: "Booked",
-    tasks: [],
-    createdAt: Date.now(),
-  };
-  commit({
-    byKode: { ...state.byKode, [rec.kodebooking]: rec },
-    counters: { ...state.counters, [awalan]: angka },
-    seq,
-  });
-  return rec;
-}
-
 // ── TaskID engine ──────────────────────────────────────────
 
 /** TaskID berikutnya yang sah untuk record ini (null bila sudah selesai semua). */
-export function nextExpectedTask(rec: AntreanRecord): TaskId | null {
+function nextExpectedTask(rec: AntreanRecord): TaskId | null {
   const emitted = new Set(rec.tasks.map((t) => t.taskid));
   const seq = TASK_SEQUENCE[rec.jenisPasien];
   return seq.find((id) => !emitted.has(id)) ?? null;
@@ -185,53 +128,6 @@ function sendToOutbox(kodebooking: string, taskid: TaskId) {
 
 export function setStatus(kodebooking: string, status: AntreanStatus) {
   patchRecord(kodebooking, { status });
-}
-
-/** Pasien yang sudah punya nomor (booking) mengantre di loket ini; nomornya tidak berubah. */
-export function tempatkanLoket(kodebooking: string, loket: LoketAntrean) {
-  patchRecord(kodebooking, { loket });
-}
-
-export interface IsianLoket {
-  noRM?: string;
-  nama?: string;
-  poli?: string;
-  dokter?: string;
-}
-
-/**
- * Loket melengkapi antrean yang terbit tanpa identitas atau poli. Hanya mengisi yang masih kosong; begitu
- * poli dan dokter ada, task yang tertahan ikut terkirim dengan waktu kejadian aslinya.
- */
-export function lengkapiAntrean(kodebooking: string, isian: IsianLoket) {
-  const rec = state.byKode[kodebooking];
-  if (!rec) return;
-  const p = rec.pasien;
-  patchRecord(kodebooking, {
-    pasien: { ...p, noRM: p.noRM || isian.noRM, nama: p.nama || isian.nama || "" },
-    poli: rec.poli || isian.poli || "",
-    dokter: rec.dokter || isian.dokter || "",
-  });
-  if (!siapLapor(rec)) resendBelumTerkirim(kodebooking);
-}
-
-/** Check-in (pasien hadir): Baru → T1 + MenungguAdmisi · Lama → T3 + MenungguPoli. */
-export function checkin(kodebooking: string, waktu: number = Date.now()) {
-  const rec = state.byKode[kodebooking];
-  if (!rec) return;
-  if (rec.jenisPasien === "Baru") {
-    emitTask(kodebooking, 1, waktu);
-    setStatus(kodebooking, "MenungguAdmisi");
-  } else {
-    emitTask(kodebooking, 3, waktu);
-    setStatus(kodebooking, "MenungguPoli");
-  }
-}
-
-/** Batal / no-show → T99. */
-export function batalAntrean(kodebooking: string, alasan: "Batal" | "TidakHadir" = "Batal") {
-  emitTask(kodebooking, 99);
-  setStatus(kodebooking, alasan);
 }
 
 // ── Monitoring (ANT5) ──────────────────────────────────────
@@ -299,29 +195,12 @@ export function editTaskWaktu(
 
 // ── Reads ──────────────────────────────────────────────────
 
-export function getAntrean(kodebooking: string): AntreanRecord | undefined {
-  return state.byKode[kodebooking];
-}
-
-export function getAllAntrean(): AntreanRecord[] {
+function getAllAntrean(): AntreanRecord[] {
   return Object.values(state.byKode).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function getAntreanByPasien(noRM: string): AntreanRecord[] {
   return getAllAntrean().filter((a) => a.pasien.noRM === noRM);
-}
-
-export function toOnlineRef(rec: AntreanRecord): AntreanOnlineRef {
-  const last = rec.tasks[rec.tasks.length - 1];
-  return {
-    kodebooking: rec.kodebooking,
-    nomorAntrean: rec.nomorAntrean,
-    jamEstimasi: rec.estimasiDilayani
-      ? new Date(rec.estimasiDilayani).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
-      : undefined,
-    taskTerakhir: last?.taskid,
-    status: rec.status,
-  };
 }
 
 // ── Subscription / hook ────────────────────────────────────

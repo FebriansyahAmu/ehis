@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import type { PatientMaster, KunjunganRecord } from "@/lib/data";
 import { patientMasterData } from "@/lib/data";
-import type { NewPatientInput, PendaftaranKunjunganInput } from "./types";
+import type { NewPatientInput } from "./types";
 
 const STORAGE_KEY = "ehis.registration.v1";
 
@@ -98,26 +98,6 @@ function generateNoRM(): string {
   return `${prefix}${String(max + 1).padStart(3, "0")}`;
 }
 
-function generateNoPendaftaran(): string {
-  const now = new Date();
-  const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const seq = String(Math.floor(Math.random() * 90000) + 10000);
-  return `REG-${ym.replace("/", "-")}-${seq}`;
-}
-
-const UNIT_PREFIX: Record<PendaftaranKunjunganInput["unit"], string> = {
-  "IGD": "IGD",
-  "Rawat Jalan": "RJ",
-  "Rawat Inap": "RI",
-};
-
-function generateNoKunjungan(unit: PendaftaranKunjunganInput["unit"]): string {
-  const now = new Date();
-  const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const seq = String(Math.floor(Math.random() * 9000) + 1000);
-  return `${UNIT_PREFIX[unit]}/${ym}/${seq}`;
-}
-
 // ── Mutations ──────────────────────────────────────────────
 
 /** Buat pasien baru → simpan ke store → kembalikan PatientMaster lengkap. */
@@ -156,31 +136,6 @@ export function addPatient(input: NewPatientInput): PatientMaster {
   };
   commit({ ...state, patients: { ...state.patients, [noRM]: patient } });
   return patient;
-}
-
-/** Buat kunjungan baru untuk pasien (seed maupun baru) → overlay di store. */
-export function addKunjungan(noRM: string, input: PendaftaranKunjunganInput): KunjunganRecord {
-  const id = `kreg-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
-  const kunjungan: KunjunganRecord = {
-    id,
-    noPendaftaran: generateNoPendaftaran(),
-    noKunjungan: generateNoKunjungan(input.unit),
-    tanggal: input.tanggal ?? todayID(),
-    unit: input.unit,
-    dokter: input.dokter,
-    keluhan: input.keluhan,
-    diagnosa: input.diagnosa ?? "",
-    penjamin: input.penjamin,
-    noPenjamin: input.noPenjamin,
-    noSEP: input.noSEP,
-    kodeICD: input.kodeICD,
-    caraMasuk: input.caraMasuk,
-    status: "Aktif",
-    detailPath: `/ehis-registration/pasien/${encodeURIComponent(noRM)}/kunjungan/${id}`,
-  };
-  const list = state.kunjungan[noRM] ?? [];
-  commit({ ...state, kunjungan: { ...state.kunjungan, [noRM]: [kunjungan, ...list] } });
-  return kunjungan;
 }
 
 // ── Reads (resolver dipakai REG0.3) ────────────────────────

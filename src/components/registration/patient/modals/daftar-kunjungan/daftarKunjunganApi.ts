@@ -16,6 +16,7 @@ const orUndef = (v?: string): string | undefined => (v && v.trim() ? v : undefin
 
 export interface BuildRegisterArgs {
   patientId: string;
+  kodebooking?: string;
   form: KunjunganForm;
   penjamin: PenjaminForm;
   rujukan: RujukanPick;
@@ -33,7 +34,7 @@ export interface BuildRegisterArgs {
 }
 
 export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganInput {
-  const { patientId, form, penjamin, rujukan, sepDraft, issueSep, needsRujukan, noKartu, forceSep, titipan, titipanAlasan } = args;
+  const { patientId, kodebooking, form, penjamin, rujukan, sepDraft, issueSep, needsRujukan, noKartu, forceSep, titipan, titipanAlasan } = args;
 
   const isIgd = form.unit === "IGD";
   const isRi = form.unit === "Rawat Inap";
@@ -93,6 +94,7 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
   return {
     patientId,
     unit,
+    kodebooking: unit === "RawatJalan" ? kodebooking : undefined,
     tanggal: form.tanggal,
     jam: form.jam || undefined,
     poli,
