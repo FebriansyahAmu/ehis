@@ -101,7 +101,7 @@ Endpoint & payload 1:1 lihat [docs/API-ANTREAN.md](docs/API-ANTREAN.md) §4–5:
 ```
 src/app/ehis-antrian/
 ├── (main)/                  ← layout admin (Navbar + Sidebar + tabs)
-│   ├── page.tsx             → Beranda (+ tombol "Buka Mode APM")
+│   ├── page.tsx             → Beranda (+ tombol "Buka anjungan" dan "Layar display")
 │   ├── antrean/page.tsx     → Tab Antrean List (ANT2, petugas admisi)
 │   ├── pengaturan/…         → ANT3
 │   ├── referensi/…          → ANT6
@@ -132,7 +132,7 @@ src/app/ehis-antrian/
 
 **Effort:** 3–4 hari · **inti channel onsite.** UI kiosk besar/touch, dibantu pasien/security. Depend: ANT1 ✅ (store+types), `addPatient` minimal (REG), mock V-Claim (cek peserta/rujukan) + jadwal dokter.
 
-**Lokasi:** `/ehis-antrian/(fullpage)/apm` — **layar full-screen TANPA sidebar** (mesin kiosk). Diluncurkan dari Beranda (tombol "Buka Mode APM"). Hasil `AntreanRecord` tampil di **Tab Antrean List** (`(main)/antrean`) untuk diproses admisi.
+**Lokasi:** `/ehis-antrian/(fullpage)/apm` — **layar full-screen TANPA sidebar** (mesin kiosk). Diluncurkan dari Beranda (tombol "Buka anjungan"). Hasil `AntreanRecord` tampil di **Tab Antrean List** (`(main)/antrean`) untuk diproses admisi.
 
 **Pilihan awal: Pasien Lama / Pasien Baru.**
 
@@ -342,7 +342,7 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 > **Redesign shadcn + video + jadwal dokter ✅ (2026-12-22, `feat/antrean-display-redesign`).** Netral dengan satu aksen: hanya panel panggilan yang berwarna (hijau laut), panggilan ulang = lencana kuning; panel memakai Card/Item/Badge/Separator shadcn, tema terang/gelap ([displayTema](src/components/antrean/display/displayTema.ts), [display.module.css](src/components/antrean/display/display.module.css) mengatur susunan TV mendatar · TV tegak · bertumpuk). **Video:** [PanelMedia](src/components/antrean/display/PanelMedia.tsx) memutar daftar berkas yang disimpan di browser TV itu, orientasi dibaca dari videonya, video rusak dilewati, suara dipelankan saat nomor diumumkan. **Jadwal:** [JadwalPanel](src/components/antrean/display/JadwalPanel.tsx) dari Master Jadwal Dokter, status praktik berjalan, lalu hari praktik berikutnya. **Pengaturan:** [AturDisplaySheet](src/components/antrean/display/AturDisplaySheet.tsx). Logika murni + uji di [lib/antrean/display](src/lib/antrean/display/). **Bug diperbaiki:** panggilan lama diumumkan ulang saat pasien di panel utama selesai dilayani.
 
 - [x] **Display antrean** (layar tunggu): nomor dipanggil per loket + animasi flash + **TTS opsional** (toggle suara) + recall flash. (2026-05-31)
-- [x] **Beranda** modul: KPI + quick-nav + sumber bar — sudah dibangun di ANT0 ([AntrianBerandaPage](src/components/antrean/beranda/AntrianBerandaPage.tsx)).
+- [x] **Beranda** modul: KPI + quick-nav + sumber bar — sudah dibangun di ANT0 ([AntrianBerandaPage](src/components/antrean/beranda/AntrianBerandaPage.tsx)). **Didesain ulang 2026-12-23**: sorotan pasien menunggu · perlu ditindaklanjuti · alur pasien · poli dan loket hari ini · menu; pratinjau struk dihapus.
 - [ ] **Audit trail** antrean (filter + export) — konsisten pola audit BPJS. **Sisa.**
 - [~] Skeleton 500ms + density tokens + animasi stagger — diterapkan per-tab (board/monitoring/pengaturan/referensi); audit trail belum.
 
