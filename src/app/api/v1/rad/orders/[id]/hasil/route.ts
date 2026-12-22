@@ -1,6 +1,6 @@
 // REST: /api/v1/rad/orders/:id/hasil — ekspertise/hasil radiologi (laporan tunggal).
 //   GET  → hasil terbaru order (null bila belum ada)
-//   POST → simpan ekspertise; finalize=true → transisi order → Divalidasi (atomik)
+//   POST → simpan ekspertise; finalize=true → tanda tangan + rilis: order → Selesai (atomik)
 // RBAC: ancillary.rad.expertise (read/create) — radiolog SpRad. Lintas-kunjungan (scopeKunjungan:false).
 
 import { route, reply } from "@/lib/http/route";
@@ -24,6 +24,6 @@ export const POST = route({
   body: SaveRadResultInput,
   handler: async ({ params, body, actor }) =>
     reply(await radResultService.saveHasil(params.id, body, actor), {
-      message: body.finalize ? "Laporan diterbitkan — menunggu validasi" : "Draft ekspertise tersimpan",
+      message: body.finalize ? "Laporan ditandatangani & dirilis" : "Draft ekspertise tersimpan",
     }),
 });

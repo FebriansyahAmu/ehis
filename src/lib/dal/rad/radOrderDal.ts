@@ -135,6 +135,35 @@ export async function receive(id: string, tx?: Tx) {
   return r.count;
 }
 
+/** Stamp verifikasi identitas — sekali saja, hanya order yang masih berjalan. Order "Menunggu"
+ *  sekaligus diterima (pasien sudah di Radiologi). Atomic guard; return count: 0 = sudah diverifikasi/berubah. */
+export async function stampVerifikasi(
+  id: string,
+  statusKini: string,
+  data: { at: Date; oleh: string; pegawaiId: string | null; penanda: string[] },
+  tx?: Tx,
+) {
+  const r = await db(tx).radOrder.updateMany({
+    where: { id, deletedAt: null, status: statusKini, verifikasiAt: null },
+    data: {
+      verifikasiAt: data.at,
+      verifikasiOleh: data.oleh,
+      verifikasiOlehPegawaiId: data.pegawaiId,
+      verifikasiPenanda: data.penanda,
+      ...(statusKini === "Menunggu" ? { status: "Diterima" } : {}),
+    },
+  });
+  return r.count;
+}
+
+/** Acuan katalog (kerangka laporan, kontras, persiapan, DRL) sekumpulan pemeriksaan — termasuk nonaktif. */
+export function listAcuan(radCatalogIds: string[], tx?: Tx) {
+  return db(tx).radCatalog.findMany({
+    where: { id: { in: radCatalogIds } },
+    select: { id: true, reportingTemplate: true, kontras: true, persiapan: true, drlReferensi: true },
+  });
+}
+
 /** Batalkan order — hanya saat masih "Menunggu" (belum disentuh Rad). Atomic guard via where.
  *  Return count: 1 = berhasil, 0 = tak ada / status sudah lanjut (race). */
 export async function cancel(id: string, kunjunganId: string, tx?: Tx) {

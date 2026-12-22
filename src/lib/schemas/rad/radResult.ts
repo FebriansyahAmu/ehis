@@ -20,7 +20,7 @@ export const RadCriticalFindingInput = z.object({
 export type RadCriticalFindingInput = z.infer<typeof RadCriticalFindingInput>;
 
 // ── Simpan ekspertise (POST /rad/orders/:id/hasil) ──
-// finalize=false → simpan draft (status order tetap); finalize=true → terbitkan (→ Divalidasi).
+// finalize=false → simpan draft (status order tetap); finalize=true → tanda tangan + rilis (→ Selesai).
 export const SaveRadResultInput = z.object({
   indikasiKlinis: z.string().trim().max(4000).default(""),
   teknik: z.string().trim().max(4000).default(""),
@@ -28,6 +28,8 @@ export const SaveRadResultInput = z.object({
   kesan: z.string().trim().max(4000).default(""),
   saran: optStr,
   radiolog: z.string().trim().max(200).default(""), // spradNama (boleh kosong saat draft)
+  /** Radiolog penanda tangan (roster Radiologi) — wajib saat terbit; NAMA diturunkan server dari roster. */
+  radiologPegawaiId: z.string().uuid().optional(),
   radiologSip: optStr,                              // spradSIP
   radiografer: optStr,
   criticalFindings: z.array(RadCriticalFindingInput).optional(),

@@ -1,25 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+// Rangka detail order: navigasi (samping di layar lebar, geser di layar sempit) + area isi. Isi tiap tab
+// dikirim lewat children oleh RadOrderWorkspace.
+
+import type { ReactNode, Ref } from "react";
 import {
-  ShieldCheck, Camera, FileText,
+  Camera, FileText,
   History, Radiation, Monitor, Syringe, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { type RadOrder, RAD_STATUS_CFG } from "./radShared";
-
-import VerifikasiPane  from "./tabs/VerifikasiPane";
-import AkuisisiPane    from "./tabs/AkuisisiPane";
-import EkspertasiPane  from "./tabs/EkspertasiPane";
-import RiwayatRadPane  from "./tabs/RiwayatRadPane";
-import ViewerPane      from "./tabs/ViewerPane";
-import KontrasPane     from "./tabs/KontrasPane";
+import { STATUS_RAD, statusTampil, sudahTerbit, type DetailRad, type TabRad } from "./detail/radDetail";
 
 // ── Tab definitions ───────────────────────────────────────
 
 interface TabDef {
-  id:    string;
+  id:    TabRad;
   label: string;
   icon:  LucideIcon;
   step?: number;
@@ -27,27 +22,29 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: "verifikasi",  label: "Verifikasi Identitas",   icon: ShieldCheck, step: 1, group: "workflow" },
-  { id: "akuisisi",    label: "Akuisisi & Dosis",       icon: Camera,      step: 3, group: "workflow" },
-  { id: "ekspertasi",  label: "Expertise & Validasi",   icon: FileText,    step: 4, group: "workflow" },
-  { id: "viewer",      label: "Image Viewer",            icon: Monitor,              group: "klinis"   },
-  { id: "kontras",     label: "Alergi Kontras",          icon: Syringe,              group: "klinis"   },
-  { id: "riwayat",     label: "Riwayat & Cetak",         icon: History,              group: "dokumen"  },
+  { id: "laporan",  label: "Verifikasi & Expertise", icon: FileText, step: 1, group: "workflow" },
+  { id: "akuisisi", label: "Akuisisi & Dosis",       icon: Camera,   step: 2, group: "workflow" },
+  { id: "citra",    label: "Image Viewer",           icon: Monitor,           group: "klinis"   },
+  { id: "kontras",  label: "Alergi Kontras",         icon: Syringe,           group: "klinis"   },
+  { id: "riwayat",  label: "Riwayat & Cetak",        icon: History,           group: "dokumen"  },
 ];
 
-type TabId = typeof TABS[number]["id"];
+const WORKFLOW = TABS.filter((t) => t.group === "workflow");
+const KLINIS   = TABS.filter((t) => t.group === "klinis");
+const DOKUMEN  = TABS.filter((t) => t.group === "dokumen");
 
 // ── Nav Item ──────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick, currentStep }: {
-  tab: TabDef; active: boolean; onClick: () => void; currentStep: number;
+function NavItem({ tab, active, onClick, isCompleted, kotor }: {
+  tab: TabDef; active: boolean; onClick: () => void; isCompleted: boolean; kotor: boolean;
 }) {
-  const Icon        = tab.icon;
-  const isCompleted = tab.step !== undefined && tab.step < currentStep;
-  const isCurrent   = tab.step !== undefined && tab.step === currentStep;
+  const Icon = tab.icon;
+  const isCurrent = tab.step === 1 && !isCompleted; // langkah wajib yang belum tuntas
 
   return (
     <button
+      type="button"
+      aria-current={active ? "true" : undefined}
       onClick={onClick}
       className={cn(
         "mx-2 flex w-[calc(100%-16px)] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12px] font-medium transition-all duration-150",
@@ -60,6 +57,7 @@ function NavItem({ tab, active, onClick, currentStep }: {
     >
       <Icon size={13} className="shrink-0" />
       <span className="flex-1 truncate">{tab.label}</span>
+      {kotor && <span title="Belum disimpan" className="size-1.5 shrink-0 rounded-full bg-amber-400"><span className="sr-only">belum disimpan</span></span>}
 
       {tab.step && (
         <span className={cn(
@@ -69,7 +67,7 @@ function NavItem({ tab, active, onClick, currentStep }: {
           isCurrent   ? "bg-teal-100 text-teal-700"       :
           "bg-slate-100 text-slate-400",
         )}>
-          {isCompleted ? "✓" : tab.step}
+          {isCompleted ? <><span aria-hidden="true">✓</span><span className="sr-only">selesai</span></> : tab.step}
         </span>
       )}
       {active && !tab.step && (
@@ -89,24 +87,23 @@ function NavDivider({ label }: { label: string }) {
   );
 }
 
-/** Tab pembuka mengikuti tahap order: draf/laporan ada atau citra siap baca → ekspertise; selain itu
- *  mulai dari verifikasi identitas (SKP 1). */
-function tabAwal(order: RadOrder): TabId {
-  if (order.status === "Menunggu" || order.status === "Ditolak") return "verifikasi";
-  return order.ekspertasi || order.akuisisi || order.status !== "Akuisisi" ? "ekspertasi" : "verifikasi";
-}
-
 // ── Main ──────────────────────────────────────────────────
 
-export default function RadOrderTabs({ order, onRefresh }: { order: RadOrder; onRefresh: () => void }) {
-  const [active, setActive] = useState<TabId>(() => tabAwal(order));
-
-  const currentStep = RAD_STATUS_CFG[order.status].step;
-  const refresh = onRefresh;
-
-  const WORKFLOW = TABS.filter((t) => t.group === "workflow");
-  const KLINIS   = TABS.filter((t) => t.group === "klinis");
-  const DOKUMEN  = TABS.filter((t) => t.group === "dokumen");
+export default function RadOrderTabs({ detail, active, onTab, kotor, refIsi, children }: {
+  detail: DetailRad;
+  active: TabRad;
+  onTab: (t: TabRad) => void;
+  /** Tab dengan isian belum disimpan. */
+  kotor: readonly TabRad[];
+  /** Kotak gulir area isi. */
+  refIsi: Ref<HTMLElement>;
+  children: ReactNode;
+}) {
+  const status = STATUS_RAD[statusTampil(detail.order.status)];
+  const selesai = (id: TabRad) => (id === "laporan" ? sudahTerbit(detail.order.status) : id === "akuisisi" && detail.akuisisi !== null);
+  const butir = (tab: TabDef) => (
+    <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => onTab(tab.id)} isCompleted={selesai(tab.id)} kotor={kotor.includes(tab.id)} />
+  );
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
@@ -121,7 +118,9 @@ export default function RadOrderTabs({ order, onRefresh }: { order: RadOrder; on
           return (
             <button
               key={tab.id}
-              onClick={() => setActive(tab.id)}
+              type="button"
+              aria-current={active === tab.id ? "true" : undefined}
+              onClick={() => onTab(tab.id)}
               className={cn(
                 "my-1.5 flex shrink-0 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all",
                 active === tab.id
@@ -158,71 +157,35 @@ export default function RadOrderTabs({ order, onRefresh }: { order: RadOrder; on
         <div className="mb-2 px-3">
           <div className={cn(
             "flex items-center gap-2 rounded-lg px-2.5 py-1.5",
-            RAD_STATUS_CFG[order.status].badge,
+            status.badge,
           )}>
-            <span className={cn("h-1.5 w-1.5 rounded-full", RAD_STATUS_CFG[order.status].dot)} />
-            <span className="text-[11px] font-semibold">{RAD_STATUS_CFG[order.status].label}</span>
+            <span className={cn("h-1.5 w-1.5 rounded-full", status.dot)} />
+            <span className="text-[11px] font-semibold">{status.label}</span>
           </div>
         </div>
 
         {/* Workflow group */}
         <div className="mb-1">
           <p className="mb-1 px-4 text-[9px] font-bold uppercase tracking-widest text-slate-400">Proses Radiologi</p>
-          {WORKFLOW.map((tab) => (
-            <NavItem
-              key={tab.id} tab={tab}
-              active={active === tab.id}
-              onClick={() => setActive(tab.id)}
-              currentStep={currentStep}
-            />
-          ))}
+          {WORKFLOW.map(butir)}
         </div>
 
         <NavDivider label="Klinis" />
 
         <div className="mb-1">
-          {KLINIS.map((tab) => (
-            <NavItem
-              key={tab.id} tab={tab}
-              active={active === tab.id}
-              onClick={() => setActive(tab.id)}
-              currentStep={currentStep}
-            />
-          ))}
+          {KLINIS.map(butir)}
         </div>
 
         <NavDivider label="Dokumen" />
 
         <div>
-          {DOKUMEN.map((tab) => (
-            <NavItem
-              key={tab.id} tab={tab}
-              active={active === tab.id}
-              onClick={() => setActive(tab.id)}
-              currentStep={currentStep}
-            />
-          ))}
+          {DOKUMEN.map(butir)}
         </div>
       </nav>
 
-      {/* Content */}
-      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 md:p-5">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`${active}-${order.status}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-          >
-            {active === "verifikasi"  && <VerifikasiPane  order={order} onStatusChange={refresh} />}
-            {active === "akuisisi"    && <AkuisisiPane    order={order} onStatusChange={refresh} />}
-            {active === "ekspertasi"  && <EkspertasiPane  order={order} onStatusChange={refresh} />}
-            {active === "viewer"      && <ViewerPane      order={order} />}
-            {active === "kontras"     && <KontrasPane     order={order} />}
-            {active === "riwayat"     && <RiwayatRadPane  order={order} />}
-          </motion.div>
-        </AnimatePresence>
+      {/* Content — padding di pembungkus dalam supaya bilah lengket menempel ke tepi */}
+      <main ref={refIsi} data-accent="teal" className="relative min-h-0 min-w-0 flex-1 scroll-pb-16 overflow-y-auto bg-slate-50 text-foreground">
+        <div className="p-4 md:p-5">{children}</div>
       </main>
     </div>
   );

@@ -21,7 +21,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { receiveLabOrder } from "@/lib/api/lab/labOrder";
 import type { LabOrder } from "../../labShared";
-import { Langkah } from "./Langkah";
+import { Langkah } from "@/components/shared/langkah/Langkah";
 import { identitasCukup, KRITERIA_TOLAK, type PenandaIdentitas } from "./prosesShared";
 
 type Kelayakan = "layak" | "tidak";

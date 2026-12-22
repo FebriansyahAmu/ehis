@@ -17,6 +17,7 @@ function dto(p: Partial<RadOrderWorklistDTO> & { id: string }, hasil: Partial<Ra
     status: "Diterima",
     penulis: "dr. Ani",
     penulisKontak: null,
+    verifikasi: null,
     items: modalitas.map((m, i) => ({
       id: `${p.id}-${i}`, radCatalogId: null, kode: "RAD-0001", nama: `Periksa ${m}`, modalitas: m, region: "Thorax",
       waktuTunggu: null, persiapan: null, harga: null, acsn: `R261222000${i}`,

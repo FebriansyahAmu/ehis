@@ -51,6 +51,29 @@ export const RadOrderIdParam = z.object({
 });
 export type RadOrderIdParam = z.infer<typeof RadOrderIdParam>;
 
+// ── Verifikasi identitas (POST /rad/orders/:id/verifikasi) — SKP 1: minimal 2 penanda ─────────
+export const PENANDA_IDENTITAS = ["nama", "tglLahir", "noRm"] as const;
+export type PenandaIdentitas = (typeof PENANDA_IDENTITAS)[number];
+
+/** Nama wajib dicocokkan + minimal satu penanda lain (tanggal lahir / No. RM). */
+export function penandaCukup(p: readonly PenandaIdentitas[]): boolean {
+  return p.includes("nama") && (p.includes("tglLahir") || p.includes("noRm"));
+}
+
+export const VerifikasiIdentitasInput = z.object({
+  penanda: z
+    .array(z.enum(PENANDA_IDENTITAS))
+    .transform((p) => PENANDA_IDENTITAS.filter((x) => p.includes(x)))
+    .refine(penandaCukup, "Cocokkan nama dan minimal satu penanda lain (tanggal lahir atau No. RM)"),
+});
+export type VerifikasiIdentitasInput = z.infer<typeof VerifikasiIdentitasInput>;
+
+export interface RadVerifikasiDTO {
+  at: string; // ISO
+  oleh: string;
+  penanda: PenandaIdentitas[];
+}
+
 // ── Rad worklist query (GET /rad/orders) ──────────────────────────────────────
 export const RadWorklistQuery = z.object({
   radKode: z.string().trim().optional(),
@@ -86,6 +109,8 @@ export interface RadOrderDTO {
   status: string;
   penulis: string;
   penulisKontak: string | null;
+  /** Identitas pasien sudah dicocokkan petugas Radiologi (SKP 1) — null = belum. */
+  verifikasi: RadVerifikasiDTO | null;
   items: RadOrderItemDTO[];
   createdAt: string; // ISO
 }
@@ -132,4 +157,31 @@ export interface RadOrderWorklistDTO extends RadOrderDTO {
   tanggalLahir: string | null; // ISO date (FE hitung usia)
   gender: "L" | "P";
   unit: string;        // "IGD" | "Rawat Inap" | "Rawat Jalan"
+}
+
+/** Acuan dosis pemeriksaan (DRL) dari Katalog Radiologi — satuan mengikuti isian akuisisi. */
+export interface RadDrlDTO {
+  ctdiVol: number | null;      // mGy
+  dlp: number | null;          // mGy·cm
+  dap: number | null;          // mGy·cm²
+  waktuFluoro: number | null;  // detik
+  doseEntrance: number | null; // mGy
+}
+
+/** Acuan Katalog Radiologi untuk satu pemeriksaan order: kerangka laporan, kontras, persiapan, DRL. */
+export interface RadAcuanDTO {
+  itemId: string;
+  nama: string;
+  /** Kerangka bagian Temuan ("" = katalog tidak punya). */
+  temuan: string;
+  /** null = pemeriksaan tanpa kontras. */
+  kontras: { jenis: string; dosisMl: number | null; premedikasiBilaAlergi: boolean; catatan: string | null } | null;
+  kontraindikasi: string[];
+  instruksiPasien: string | null;
+  drl: RadDrlDTO | null;
+}
+
+/** Detail satu order (GET /rad/orders/:id) = baris worklist + acuan katalog per pemeriksaan. */
+export interface RadOrderDetailDTO extends RadOrderWorklistDTO {
+  acuan: RadAcuanDTO[];
 }

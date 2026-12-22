@@ -1,5 +1,8 @@
 "use client";
 
+// Kepala detail order: identitas pasien, dokter pengirim, No. ACSN, waktu layanan, dan kemajuan langkah.
+
+import type { MouseEvent } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -8,62 +11,55 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AcsnChip from "@/components/shared/rad/AcsnChip";
-import {
-  type RadOrder, type RadStatus, RAD_STATUS_CFG, MODALITAS_CFG, URGENSI_CFG,
-  calcTATMenit, getTATStatus, fmtTimestamp,
-} from "./radShared";
+import { fmtMenit, labelModalitas, menitLayanan, statusTat } from "./landing/radLanding";
+import { useKini } from "./detail/useKini";
+import { STATUS_RAD, statusTampil, sudahTerbit, type DetailRad } from "./detail/radDetail";
 
-// ── Timeline step — 3 langkah alur (selaras tab Proses Radiologi) ──────────
-//  Verifikasi → Akuisisi → Expertise & Validasi. Ekspertise = sekaligus tanda tangan & rilis;
-//  Selesai = ketiganya tuntas.
+// ── Tampilan ────────────────────────────────────────────
 
-const STEPS: { key: keyof RadOrder["timestamps"]; label: string }[] = [
-  { key: "verifikasi",    label: "Verifikasi" },
-  { key: "akuisisiMulai", label: "Akuisisi"   },
-  { key: "rilis",         label: "Expertise & Validasi" },
-];
-
-const STEP_COUNT = STEPS.length; // 3
-
-// Status order (vokabuler desain) → indeks langkah tuntas (0..3). DB (ekspertise & validasi disatukan)
-// menghasilkan Menunggu/Akuisisi/Selesai/Ditolak; status lokal lain dipetakan utuh.
-const STEP_BY_STATUS: Record<RadStatus, number> = {
-  Menunggu: 0,
-  Dijadwalkan: 0,
-  Verifikasi: 0,
-  Persiapan: 1,
-  Akuisisi: 1,
-  Expertise: 2,
-  Verifikasi_Hasil: 2,
-  Selesai: 3,
-  Ditolak: -1,
+const MODALITAS_CLS: Record<string, string> = {
+  XR: "bg-slate-100 text-slate-700", US: "bg-sky-100 text-sky-700", CT: "bg-teal-100 text-teal-700",
+  MR: "bg-emerald-100 text-emerald-700", RF: "bg-amber-100 text-amber-700", MG: "bg-rose-100 text-rose-700",
+  DXA: "bg-orange-100 text-orange-700",
 };
+const URGENSI_CLS = {
+  CITO: "bg-rose-500 text-white", Segera: "bg-amber-500 text-white", Rutin: "bg-slate-200 text-slate-700",
+} as const;
+
+const jam = (iso: string | null | undefined): string =>
+  iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "—";
+
+// ── Timeline — 3 langkah: Verifikasi → Akuisisi (opsional) → Expertise & Validasi ──
+
+const STEP_COUNT = 3;
+
+/** Langkah yang sudah dilalui (0–3), dari data tersimpan. */
+function langkahKini({ order, akuisisi }: DetailRad): number {
+  if (sudahTerbit(order.status)) return 3;
+  if (!order.verifikasi) return 0;
+  return akuisisi ? 2 : 1;
+}
 
 // ── TAT display ───────────────────────────────────────────
 
-function TATDisplay({ order }: { order: RadOrder }) {
-  const menit  = calcTATMenit(order);
-  const status = getTATStatus(order);
-  const target = { CITO: 60, Semi_Cito: 180, Rutin: 360 }[order.prioritas];
+function TATDisplay({ detail: { item } }: { detail: DetailRad }) {
+  const kini = useKini();
+  const menit = menitLayanan(item, kini);
+  const status = statusTat(item, kini);
+  if (menit === null || status === null) return null;
 
   const cfg = {
-    ok:      { cls: "text-emerald-700 bg-emerald-50 border-emerald-200", label: "Dalam Target" },
-    warning: { cls: "text-amber-700 bg-amber-50 border-amber-200",       label: "Mendekati Batas" },
-    over:    { cls: "text-rose-700 bg-rose-50 border-rose-200",          label: "Melebihi Target" },
+    aman:  { cls: "text-emerald-700 bg-emerald-50 border-emerald-200", label: "Dalam Target" },
+    dekat: { cls: "text-amber-700 bg-amber-50 border-amber-200",       label: "Mendekati Batas" },
+    lewat: { cls: "text-rose-700 bg-rose-50 border-rose-200",          label: "Melebihi Target" },
   }[status];
-
-  if (menit === null) return null;
-
-  const hrs = Math.floor(menit / 60);
-  const min = menit % 60;
-  const label = hrs > 0 ? `${hrs}j ${min}m` : `${min}m`;
 
   return (
     <div className={cn("flex items-center gap-2 rounded-xl border px-3 py-2", cfg.cls)}>
-      <Clock size={13} />
+      <Clock size={13} aria-hidden="true" />
       <div>
-        <p className="text-[11px] font-bold">{label} / {target}m {cfg.label}</p>
-        <p className="text-[10px] opacity-70">TAT {order.prioritas.replace("_", "-")}</p>
+        <p className="text-[11px] font-bold tabular-nums">{fmtMenit(menit)} / {fmtMenit(item.targetMenit)} {cfg.label}</p>
+        <p className="text-[10px] opacity-70">TAT {item.prioritas}</p>
       </div>
     </div>
   );
@@ -71,12 +67,22 @@ function TATDisplay({ order }: { order: RadOrder }) {
 
 // ── Main ──────────────────────────────────────────────────
 
-export default function RadOrderHeader({ order }: { order: RadOrder }) {
-  const statusCfg = RAD_STATUS_CFG[order.status];
-  const modItem   = order.items[0];
-  const modCfg    = modItem ? MODALITAS_CFG[modItem.modalitas] : null;
-  const urgCfg    = URGENSI_CFG[order.prioritas];
-  const curStep   = STEP_BY_STATUS[order.status];
+export default function RadOrderHeader({ detail, onKeluar }: {
+  detail: DetailRad;
+  /** Penjaga isian belum disimpan — boleh membatalkan navigasi. */
+  onKeluar: (e: MouseEvent) => void;
+}) {
+  const { order, item, akuisisi } = detail;
+  const status    = statusTampil(order.status);
+  const statusCfg = STATUS_RAD[status];
+  const curStep   = langkahKini(detail);
+  const selesai   = curStep === STEP_COUNT;
+  const ditolak   = status === "ditolak";
+  const steps = [
+    { label: "Verifikasi",           at: order.verifikasi?.at },
+    { label: "Akuisisi",             at: akuisisi?.mulaiAt ?? akuisisi?.createdAt },
+    { label: "Expertise & Validasi", at: order.hasil?.validatedAt },
+  ];
 
   return (
     <header className="shrink-0 border-b border-slate-200 bg-white">
@@ -84,6 +90,8 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
       <div className="flex items-center gap-3 px-4 pt-3 pb-2">
         <Link
           href="/ehis-care/radiologi"
+          onClick={onKeluar}
+          aria-label="Kembali ke Radiologi"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50"
         >
           <ArrowLeft size={15} />
@@ -97,14 +105,14 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
 
         {/* Badges */}
         <div className="flex items-center gap-2">
-          <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", urgCfg.badge)}>
-            {urgCfg.label}
+          <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", URGENSI_CLS[item.prioritas])}>
+            {item.prioritas}
           </span>
-          {modCfg && (
-            <span className={cn("rounded-lg px-2 py-1 text-[11px] font-semibold", modCfg.bgColor, modCfg.textColor)}>
-              {modCfg.label}
+          {item.modalitas.map((m) => (
+            <span key={m} className={cn("rounded-lg px-2 py-1 text-[11px] font-semibold", MODALITAS_CLS[m] ?? "bg-slate-100 text-slate-700")}>
+              {labelModalitas(m)}
             </span>
-          )}
+          ))}
           <span className={cn("flex items-center gap-1.5 rounded-xl px-2.5 py-1", statusCfg.badge)}>
             <span className={cn("h-1.5 w-1.5 rounded-full", statusCfg.dot)} />
             <span className="text-[11px] font-semibold">{statusCfg.label}</span>
@@ -118,7 +126,7 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
           <User size={12} className="shrink-0 text-slate-400" />
           <div>
             <p className="text-xs font-bold text-slate-900">{order.namaPasien}</p>
-            <p className="text-[10px] text-slate-400">{order.usia}th · {order.gender === "L" ? "Laki-laki" : "Perempuan"}</p>
+            <p className="text-[10px] text-slate-400">{item.usia !== null && `${item.usia}th · `}{order.gender === "L" ? "Laki-laki" : "Perempuan"}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -131,15 +139,15 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
         <div className="flex items-center gap-2">
           <Stethoscope size={12} className="shrink-0 text-slate-400" />
           <div>
-            <p className="text-xs font-semibold text-slate-700 truncate">{order.dokter}</p>
+            <p className="text-xs font-semibold text-slate-700 truncate">{order.penulis}</p>
             <p className="text-[10px] text-slate-400">Dokter Pengirim</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <MapPin size={12} className="shrink-0 text-slate-400" />
           <div>
-            <p className="text-xs font-semibold text-slate-700">{order.unitAsal}{order.noBed ? ` · ${order.noBed}` : ""}</p>
-            <p className="text-[10px] text-slate-400">{order.ruangan ?? "—"}</p>
+            <p className="text-xs font-semibold text-slate-700">{order.unit}</p>
+            <p className="text-[10px] text-slate-400">Unit Asal</p>
           </div>
         </div>
       </div>
@@ -160,28 +168,28 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
 
       {/* TAT + Progress bar */}
       <div className="flex items-center gap-3 px-4 pb-3">
-        <TATDisplay order={order} />
+        <TATDisplay detail={detail} />
 
         <div className="flex flex-1 items-center gap-2">
           <AlertTriangle size={11} className={cn(
             "shrink-0",
-            order.status === "Ditolak" ? "text-rose-500" : "text-slate-300",
+            ditolak ? "text-rose-500" : "text-slate-300",
           )} />
           <div className="flex-1">
             <div className="relative h-1.5 overflow-hidden rounded-full bg-slate-100">
               <motion.div
                 className={cn("absolute inset-y-0 left-0 rounded-full",
-                  order.status === "Selesai"  ? "bg-emerald-500" :
-                  order.status === "Ditolak"  ? "bg-rose-400"    :
-                  order.prioritas === "CITO"  ? "bg-rose-500"    : "bg-teal-500",
+                  selesai                    ? "bg-emerald-500" :
+                  ditolak                    ? "bg-rose-400"    :
+                  item.prioritas === "CITO"  ? "bg-rose-500"    : "bg-teal-500",
                 )}
                 initial={{ width: 0 }}
-                animate={{ width: `${Math.max(0, curStep) / STEP_COUNT * 100}%` }}
+                animate={{ width: `${curStep / STEP_COUNT * 100}%` }}
                 transition={{ duration: 0.8, ease: "easeOut" }}
               />
             </div>
             <p className="mt-0.5 text-[10px] text-slate-400">
-              Langkah {Math.max(0, curStep)} / {STEP_COUNT}
+              Langkah {curStep} / {STEP_COUNT}
             </p>
           </div>
         </div>
@@ -190,14 +198,12 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
       {/* TAT Timeline */}
       <div className="overflow-x-auto border-t border-slate-100 bg-slate-50/60 px-4 py-2">
         <div className="flex min-w-max items-start gap-0">
-          {STEPS.map((s, i) => {
-            const ts = order.timestamps[s.key as keyof typeof order.timestamps];
-            const stepNum = i;
-            const isDone = curStep > stepNum || order.status === "Selesai";
-            const isCur  = curStep === stepNum && order.status !== "Selesai" && order.status !== "Ditolak";
+          {steps.map((s, i) => {
+            const isDone = curStep > i;
+            const isCur  = curStep === i && !ditolak;
 
             return (
-              <div key={s.key} className="flex items-center">
+              <div key={s.label} className="flex items-center">
                 <div className="flex flex-col items-center gap-1">
                   <div className={cn(
                     "flex h-5 w-5 items-center justify-center rounded-full",
@@ -218,9 +224,9 @@ export default function RadOrderHeader({ order }: { order: RadOrder }) {
                   )}>
                     {s.label}
                   </p>
-                  <p className="text-[9px] text-slate-400">{fmtTimestamp(ts)}</p>
+                  <p className="text-[9px] text-slate-400">{jam(s.at)}</p>
                 </div>
-                {i < STEPS.length - 1 && (
+                {i < steps.length - 1 && (
                   <div className={cn("mx-1 h-px w-8 transition-colors", isDone ? "bg-teal-400" : "bg-slate-200")} />
                 )}
               </div>

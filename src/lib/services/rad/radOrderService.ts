@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/rad/radOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { radRoster, assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { toAcuan } from "@/lib/services/rad/radAcuan";
 import { acsnScope, formatAcsn } from "@/lib/services/rad/acsn";
 import { transaction } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -16,7 +17,8 @@ import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   RadOrderInput, RadOrderDTO, RadOrderItemDTO, RadOrderWorklistDTO, RadWorklistQuery, RadPetugasDTO,
-  RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
+  RadAkuisisiRingkasDTO, RadHasilRingkasDTO, RadVerifikasiDTO, RadOrderDetailDTO,
+  VerifikasiIdentitasInput, PenandaIdentitas,
 } from "@/lib/schemas/rad/radOrder";
 import type { RadOrderEntity, RadOrderWorklistEntity } from "@/lib/dal/rad/radOrderDal";
 
@@ -38,6 +40,15 @@ function toItemDTO(i: ItemEntity): RadOrderItemDTO {
   };
 }
 
+function toVerifikasi(o: RadOrderEntity): RadVerifikasiDTO | null {
+  if (!o.verifikasiAt) return null;
+  return {
+    at: o.verifikasiAt.toISOString(),
+    oleh: o.verifikasiOleh ?? "",
+    penanda: o.verifikasiPenanda as PenandaIdentitas[],
+  };
+}
+
 function toDTO(o: RadOrderEntity): RadOrderDTO {
   return {
     id: o.id,
@@ -49,6 +60,7 @@ function toDTO(o: RadOrderEntity): RadOrderDTO {
     status: o.status,
     penulis: o.penulis,
     penulisKontak: o.penulisKontak ?? null,
+    verifikasi: toVerifikasi(o),
     items: o.items.map(toItemDTO),
     createdAt: o.createdAt.toISOString(),
   };
@@ -166,11 +178,22 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return rows.map(toWorklistDTO);
   }
 
+  /** Acuan Katalog Radiologi per pemeriksaan (kerangka laporan, kontras, persiapan, DRL). */
+  async function acuanFor(items: ItemEntity[]) {
+    const ids = [...new Set(items.map((i) => i.radCatalogId).filter((x): x is string => !!x))];
+    if (ids.length === 0) return [];
+    const katalog = new Map((await dal.listAcuan(ids)).map((k) => [k.id, k]));
+    return items.flatMap((i) => {
+      const k = i.radCatalogId ? katalog.get(i.radCatalogId) : undefined;
+      return k ? [toAcuan(i.id, i.nama, k)] : [];
+    });
+  }
+
   /** Detail satu order utk halaman Rad. Lintas-kunjungan. */
-  async function getRadOne(radId: string, _actor: Actor): Promise<RadOrderWorklistDTO> {
+  async function getRadOne(radId: string, _actor: Actor): Promise<RadOrderDetailDTO> {
     const row = await dal.findByIdWithKunjungan(radId);
     if (!row) throw Errors.notFound("Order radiologi tidak ditemukan");
-    return toWorklistDTO(row);
+    return { ...toWorklistDTO(row), acuan: await acuanFor(row.items) };
   }
 
   /** Terima order (Rad) — non-Poli "Menunggu" → "Diterima" → masuk worklist. Lintas-kunjungan
@@ -183,6 +206,27 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     await assertActorAssignedToRad(actor, order.radKode);
     const n = await dal.receive(radId);
     if (n === 0) throw Errors.conflict("Order sudah diterima / diproses Rad");
+    const fresh = await dal.findById(radId);
+    return toDTO(fresh!);
+  }
+
+  /** Verifikasi identitas pasien (SKP 1) sebelum pemeriksaan — stamp SEKALI (nama akun login + penanda
+   *  yang dicocokkan). Order "Menunggu" sekaligus diterima. ABAC SDM Assignment seperti receive. */
+  async function verifikasiIdentitas(radId: string, input: VerifikasiIdentitasInput, actor: Actor): Promise<RadOrderDTO> {
+    const order = await dal.findById(radId);
+    if (!order || order.deletedAt) throw Errors.notFound("Order radiologi tidak ditemukan");
+    if (order.verifikasiAt) throw Errors.conflict("Identitas pasien sudah diverifikasi — muat ulang halaman");
+    if (!["Menunggu", "Diterima", "Diperiksa"].includes(order.status)) {
+      throw Errors.conflict("Order sudah selesai atau dibatalkan");
+    }
+    await assertActorAssignedToRad(actor, order.radKode);
+    const n = await dal.stampVerifikasi(radId, order.status, {
+      at: clock.now(),
+      oleh: await resolveActorNama(actor),
+      pegawaiId: actor.pegawaiId,
+      penanda: input.penanda,
+    });
+    if (n === 0) throw Errors.conflict("Status order berubah — muat ulang halaman");
     const fresh = await dal.findById(radId);
     return toDTO(fresh!);
   }
@@ -211,7 +255,7 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return toDTO(fresh!);
   }
 
-  return { list, create, listForRad, getRadOne, receive, listPetugas, cancel };
+  return { list, create, listForRad, getRadOne, receive, verifikasiIdentitas, listPetugas, cancel };
 }
 
 export const radOrderService = makeRadOrderService();

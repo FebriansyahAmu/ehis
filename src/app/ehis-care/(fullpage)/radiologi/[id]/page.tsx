@@ -3,8 +3,7 @@ import RadOrderWorkspace from "@/components/rad/RadOrderWorkspace";
 
 export const metadata: Metadata = { title: "Rad · Detail Order" };
 
-// Order rad dibaca dari DB (medicalrecord.RadOrder) di client (auth cookie + ABAC). Desain
-// RadOrderHeader + RadOrderTabs dipertahankan; data dipetakan dari DB di RadOrderWorkspace.
+// Order, ekspertise, dan akuisisi dibaca di client (auth cookie + ABAC) oleh RadOrderWorkspace.
 export default async function RadOrderDetailPage(
   { params }: { params: Promise<{ id: string }> },
 ) {
