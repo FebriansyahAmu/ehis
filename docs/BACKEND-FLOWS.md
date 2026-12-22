@@ -289,6 +289,7 @@ Service melempar `AppError(code, httpStatus, message, details?)`. **Satu** `hand
 - **Scope di SSE** — subscriber hanya terima channel sesuai unit/role (authz juga di koneksi SSE).
 - **Client**: TanStack Query untuk cache + optimistic update; SSE event → `queryClient.invalidateQueries`. Polling = fallback saja.
 - **Cleanup**: unsubscribe Redis + tutup stream saat client disconnect (anti memory leak).
+- **Display antrean (2026-12-23) memakai PostgreSQL `LISTEN/NOTIFY`, bukan Redis**, karena Redis belum ada di stack ini dan pemberitahuannya ikut transaksi. Setiap instance server mendengarkan sendiri, jadi lebih dari satu instance tetap berjalan. Isinya kecil dan sama untuk semua layar, sehingga dikirim lengkap. Rincian: [BACKEND-ANTREAN.md §4](BACKEND-ANTREAN.md#display). Aliran SSE baru memakai [sse.ts](../src/lib/http/sse.ts) dan [pendengar.ts](../src/lib/db/pendengar.ts) yang sama.
 
 ---
 

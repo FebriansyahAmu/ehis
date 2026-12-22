@@ -13,6 +13,7 @@ import { useWaktu } from "./displayShared";
 import type { DisplayTema } from "./displayTema";
 
 export interface KontrolDisplay {
+  judul: string;
   diam: boolean;
   suara: boolean;
   onSuara: () => void;
@@ -36,7 +37,7 @@ export function KepalaDisplay(k: KontrolDisplay) {
         )}
         <div className="min-w-0">
           <h1 className="truncate leading-tight font-semibold">{rs.nama}</h1>
-          <p className="text-(length:--t-isi) leading-tight text-muted-foreground">Antrean pendaftaran</p>
+          <p className="text-(length:--t-isi) leading-tight text-muted-foreground">{k.judul}</p>
         </div>
       </div>
 

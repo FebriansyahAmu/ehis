@@ -1,28 +1,39 @@
 import { z } from "zod";
-import { TahapPanggil } from "./nilai";
+import type { TahapPanggil } from "./nilai";
 
-export const DisplayQuery = z.object({
-  tahap: TahapPanggil.optional(),
-  limit: z.coerce.number().int().min(1).max(30).default(12),
-});
-export type DisplayQuery = z.infer<typeof DisplayQuery>;
+export const SuaraQuery = z.object({ panggilan: z.uuid("Panggilan tidak valid").optional() });
+export type SuaraQuery = z.infer<typeof SuaraQuery>;
 
 export interface PanggilanDTO {
   id: string;
   nomor: string;
   tahap: TahapPanggil;
   tujuan: string;
+  poli: string | null;
   panggilanKe: number;
+  masihDipanggil: boolean;
   dipanggilAt: string;
 }
 
-export interface MenungguDTO {
-  tahap: TahapPanggil;
-  jumlah: number;
+export interface IsiDisplay {
+  panggilan: PanggilanDTO[];
+  menunggu: Record<TahapPanggil, number>;
 }
 
-export interface DisplayDTO {
+export interface DisplayDTO extends IsiDisplay {
   waktu: string;
-  panggilan: PanggilanDTO[];
-  menunggu: MenungguDTO[];
+}
+
+export interface SlotDisplayDTO {
+  id: string;
+  hari: number;
+  jamMulai: string;
+  jamSelesai: string;
+}
+
+export interface JadwalDisplayDTO {
+  dokter: string;
+  poli: string;
+  poliKode: string;
+  slots: SlotDisplayDTO[];
 }

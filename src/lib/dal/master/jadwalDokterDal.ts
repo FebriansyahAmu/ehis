@@ -55,6 +55,23 @@ export function listHari(
   });
 }
 
+export function listPraktikPoli() {
+  return db().jadwalDokter.findMany({
+    where: {
+      status: "Aktif",
+      dokter: { deletedAt: null, statusPraktik: "Aktif" },
+      location: { antreanPoli: { aktif: true } },
+      slots: { some: { deletedAt: null } },
+    },
+    orderBy: [{ location: { nama: "asc" } }, { createdAt: "asc" }],
+    select: {
+      dokter: { select: { pegawai: { select: { gelarDepan: true, namaLengkap: true, gelarBelakang: true } } } },
+      location: { select: { nama: true, antreanPoli: { select: { kode: true } } } },
+      slots: { ...slotHidup, select: { id: true, hari: true, jamMulai: true, jamSelesai: true } },
+    },
+  });
+}
+
 export function findSlot(slotId: string, tx?: Tx) {
   return db(tx).jadwalSlot.findFirst({
     where: { id: slotId, deletedAt: null, jadwal: { status: "Aktif" } },

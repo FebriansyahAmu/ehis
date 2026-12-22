@@ -1,18 +1,15 @@
 "use client";
 
-// Jadwal dokter bergantian: hari ini (yang sedang praktik di depan), lalu hari praktik berikutnya.
-// Jumlah dokter per halaman mengikuti ruang yang ada. Sumber = Master Jadwal Dokter.
-
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { halamanJadwal, hariTampil, type BarisPraktik, type StatusPraktik } from "@/lib/antrean/display/jadwalDisplay";
-import { useJadwalDokter } from "@/lib/master/jadwalDokterStore";
 import { cn } from "@/lib/ui/utils";
 import { IkonPoli } from "../apm/IkonPoli";
 import { useKisi, useWaktu } from "./displayShared";
+import { useJadwalDisplay } from "./useJadwalDisplay";
 import css from "./display.module.css";
 
 const STATUS: Record<StatusPraktik, { teks: string; varian: "default" | "outline" }> = {
@@ -24,13 +21,13 @@ const STATUS: Record<StatusPraktik, { teks: string; varian: "default" | "outline
 const jamTeks = (jam: string) => jam.replace(":", ".");
 
 export function JadwalPanel({ berikut, jeda, paused }: { berikut: boolean; jeda: number; paused: boolean }) {
-  const jadwal = useJadwalDokter();
+  const jadwal = useJadwalDisplay();
   const kini = useWaktu(60_000);
   const [ref, kisi] = useKisi({ kolomMin: 15, barisMin: 4.5, celah: 0.6 });
   const [ke, setKe] = useState(0);
 
   const halaman = useMemo(
-    () => (kini && kisi ? halamanJadwal(hariTampil(jadwal, kini, berikut), kisi.kolom * kisi.baris) : []),
+    () => (jadwal && kini && kisi ? halamanJadwal(hariTampil(jadwal, kini, berikut), kisi.kolom * kisi.baris) : []),
     [jadwal, kini, kisi, berikut],
   );
   const n = halaman.length;
@@ -87,7 +84,7 @@ export function JadwalPanel({ berikut, jeda, paused }: { berikut: boolean; jeda:
             </motion.ul>
           )}
         </AnimatePresence>
-        {kini && kisi && n === 0 && (
+        {jadwal && kini && kisi && n === 0 && (
           <p className="absolute inset-0 flex items-center justify-center text-center text-muted-foreground">Belum ada jadwal praktik pekan ini</p>
         )}
       </CardContent>

@@ -130,7 +130,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const { antrean, memuatAntrean, tutupAntrean } = usePendaftaranAntrean(searchParams.get("antrean"), init.id);
+  const { antrean, memuatAntrean, tutupAntrean, pakaiAntrean } = usePendaftaranAntrean(searchParams.get("antrean"), init.id);
   const antreanPasien = antrean?.pasienId === patient.id ? antrean : null;
 
   // ── Riwayat kunjungan (DB). Tandai sudah dimuat SETELAH sukses (StrictMode meng-abort run-1). ──
@@ -418,10 +418,10 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
         <UbahDataDialog open={ubahBuka} onOpenChange={setUbahBuka} patientId={patient.id} onTersimpan={tersimpan} />
       )}
 
-      {(daftarBuka || antreanPasien) && (
+      {(daftarBuka || antreanPasien?.terbuka) && (
         <DaftarKunjunganModal
           patient={patient}
-          kodebooking={antreanPasien?.kodebooking}
+          kodebooking={ranapMode ? undefined : antreanPasien?.kodebooking}
           initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antreanPasien?.initial}
           spriDpjp={
             ranapMode && ranapSpri
@@ -440,7 +440,14 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
             setRanapMode(false);
             setRanapSpriId(undefined);
           }}
-          onRegistered={ranapMode ? ranapTerdaftar : () => segarkan(patient.id)}
+          onRegistered={
+            ranapMode
+              ? ranapTerdaftar
+              : () => {
+                  pakaiAntrean();
+                  return segarkan(patient.id);
+                }
+          }
         />
       )}
     </div>

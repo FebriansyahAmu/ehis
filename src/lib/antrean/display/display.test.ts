@@ -1,24 +1,24 @@
 import { describe, expect, it } from "vitest";
-import type { Hari, JadwalDokter } from "@/lib/master/jadwalDokterStore";
+import type { JadwalDisplayDTO } from "@/lib/schemas/antrean/display";
 import { bacaAturan, ATURAN_BAWAAN, rapikanPesan } from "./aturDisplayStore";
 import { halamanJadwal, hariTampil, praktikPada, statusPraktik } from "./jadwalDisplay";
 import { orientasi, susunKisi, teksDurasi } from "./susunan";
 
-// 22 Des 2026 = Selasa.
+const SELASA = 2;
+const KAMIS = 4;
 const jam = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
 
-function dokter(kode: string, hari: Hari[], mulai: string, selesai: string, status: JadwalDokter["status"] = "Aktif"): JadwalDokter {
-  return {
-    dokterKode: kode, dokterNama: `dr. ${kode}`, poliKode: "UMU", poliNama: "Poli Umum", spesialis: "Umum", status, sumber: "HFIS",
-    slots: hari.map((h) => ({ id: `${kode}-${h}`, hari: h, jamMulai: mulai, jamSelesai: selesai, kuotaJKN: 1, kuotaNonJKN: 1, menitPerPasien: 10 })),
-  };
-}
+const dokter = (nama: string, hari: number, jamMulai: string, jamSelesai: string): JadwalDisplayDTO => ({
+  dokter: `dr. ${nama}`,
+  poli: "Poli Umum",
+  poliKode: "UMU",
+  slots: [{ id: `${nama}-${hari}`, hari, jamMulai, jamSelesai }],
+});
 
 const JADWAL = [
-  dokter("Pagi", ["Selasa"], "08:00", "12:00"),
-  dokter("Siang", ["Selasa"], "13:00", "17:00"),
-  dokter("Cuti", ["Selasa"], "08:00", "12:00", "Cuti"),
-  dokter("Kamis", ["Kamis"], "08:00", "12:00"),
+  dokter("Pagi", SELASA, "08:00", "12:00"),
+  dokter("Siang", SELASA, "13:00", "17:00"),
+  dokter("Kamis", KAMIS, "08:00", "12:00"),
 ];
 
 describe("jadwalDisplay", () => {
@@ -28,8 +28,13 @@ describe("jadwalDisplay", () => {
     expect(statusPraktik("08:00", "12:00", jam(12))).toBe("selesai");
   });
 
-  it("yang sedang praktik di depan, yang selesai di belakang, dokter cuti tidak tampil", () => {
+  it("yang sedang praktik di depan, yang selesai di belakang", () => {
     expect(praktikPada(JADWAL, jam(14), jam(14)).map((b) => b.dokterNama)).toEqual(["dr. Siang", "dr. Pagi"]);
+  });
+
+  it("hari Minggu dibaca sebagai hari ke-7", () => {
+    const minggu = new Date(2026, 11, 27, 9);
+    expect(praktikPada([dokter("Minggu", 7, "08:00", "12:00")], minggu, minggu)).toHaveLength(1);
   });
 
   it("melompati hari tanpa praktik saat mencari hari berikutnya", () => {
@@ -75,7 +80,11 @@ describe("aturDisplayStore", () => {
   it("memakai bawaan untuk isi yang rusak atau tak dikenal", () => {
     expect(bacaAturan("bukan json")).toEqual(ATURAN_BAWAAN);
     expect(bacaAturan(null)).toEqual(ATURAN_BAWAAN);
-    expect(bacaAturan('{"bentuk":"bulat","jeda":99,"jadwal":false}')).toEqual({ ...ATURAN_BAWAAN, jadwal: false });
+    expect(bacaAturan('{"tahap":"Kasir","bentuk":"bulat","jeda":99,"jadwal":false}')).toEqual({ ...ATURAN_BAWAAN, jadwal: false });
+  });
+
+  it("menyimpan tahap dan suara panggilan per layar", () => {
+    expect(bacaAturan('{"tahap":"Farmasi","suaraPanggilan":false}')).toMatchObject({ tahap: "Farmasi", suaraPanggilan: false });
   });
 
   it("merapikan teks berjalan", () => {

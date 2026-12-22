@@ -3,7 +3,7 @@
 Kontrak backend modul `/ehis-antrian`: tabel, aturan status, endpoint, dan pengiriman task ke BPJS Antrean RS.
 Pendamping: [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) (alur pelayanan) · [API-ANTREAN.md](API-ANTREAN.md) (web service BPJS dua arah) · [BACKEND-FLOWS.md](BACKEND-FLOWS.md) (layering, galat, DoD).
 
-Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Antrean list dan anjungan sudah memakai API ini.** Beranda, Monitoring, Display, Pengaturan, dan Referensi belum (lihat §8).
+Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Antrean list, anjungan, dan Display sudah memakai API ini.** Beranda, Monitoring, Pengaturan, dan Referensi belum (lihat §8).
 
 ## 1. Tabel
 
@@ -74,7 +74,10 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/anjungan/kesiapan`, `/jadwal` | GET | `antrean.anjungan:read` |
 | `/antrean/anjungan/pasien`, `/booking` | POST | `antrean.anjungan:read` |
 | `/antrean/anjungan/pasien-baru`, `/pasien-lama`, `/checkin` | POST | `antrean.anjungan:create` |
-| `/antrean/display` | GET | `antrean.display:read` |
+| `/antrean/display` (panggilan terakhir dan jumlah menunggu) | GET | `antrean.display:read` |
+| `/antrean/display/siaran` (SSE) | GET | `antrean.display:read` |
+| `/antrean/display/suara` (`panggilan`, WAV; tanpa `panggilan` = contoh) | GET | `antrean.display:read` |
+| `/antrean/display/jadwal` (jadwal praktik per poli) | GET | `antrean.display:read` |
 | `/antrean/monitoring` | GET | `antrean.monitoring:read` |
 | `/antrean/monitoring/kirim-ulang`, `/antrean/task/:id/waktu` | POST, PATCH | `antrean.monitoring:update` |
 | `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH | `master.dokter:*` |
@@ -107,6 +110,43 @@ Layarnya satu reducer murni ([apmState](../src/components/antrean/apm/apmState.t
 
 Respon kedatangan membuka pendaftaran lewat `/ehis-registration/pasien/:noRm?antrean=<id>`. Dasbor pasien membaca antrean itu dari server, mengisi poli dan dokternya, lalu mengirim `kodebooking` saat kunjungan disimpan. Pasien baru dicatat di antreannya begitu No. RM terbit, jadi pendaftaran yang terputus bisa dilanjutkan tanpa membuat pasien kedua.
 
+### Display
+
+Alur satu panggilan:
+
+1. Petugas memanggil. Status, task, dan riwayat disimpan dalam satu transaksi, dan `pg_notify` ikut di transaksi itu. PostgreSQL mengirimkannya hanya bila transaksinya jadi, sehingga layar tidak pernah mengumumkan panggilan yang batal tersimpan.
+2. [siaranDisplay](../src/lib/services/antrean/siaranDisplay.ts) mendengarkan lewat satu koneksi `LISTEN` untuk semua layar. Koneksi itu dibuka saat layar pertama tersambung dan dilepas saat layar terakhir pergi. Pemberitahuan yang datang beruntun digabung, lalu isi dibaca ulang dan dikirim bila berbeda.
+3. Layar menerima isi lengkap, bukan potongan perubahan, jadi tidak perlu mengejar peristiwa yang terlewat.
+4. Layar membunyikan bel ([bell-antrian.mp3](../public/ringtone/bell-antrian.mp3)), lalu nomornya dibacakan. Beberapa panggilan sekaligus diumumkan satu per satu.
+
+Yang menjaga layar tetap benar:
+
+- Setiap menyambung, layar memuat `/antrean/display` lebih dulu. Permintaan itu juga memperpanjang sesi, karena aliran SSE tidak bisa melakukannya sendiri. Server menutup aliran tiap 15 menit supaya izinnya diperiksa ulang.
+- Server mengirim detak tiap 20 detik. Layar yang tidak menerima apa pun selama 50 detik menyambung ulang. Bila SSE diblokir proxy, layar tetap terbarui lewat pemuatan ulang.
+- Server membaca ulang isi tiap 60 detik, sehingga layar tetap berjalan walaupun koneksi `LISTEN` putus.
+- Panggilan yang lebih tua dari 60 detik ditampilkan tanpa diumumkan. Layar yang baru dibuka juga tidak mengumumkan panggilan lama.
+- Peramban menolak suara sebelum halaman disentuh. Layar menampilkan petunjuknya sampai suara menyala. Di mini PC, jalankan Chrome dengan `--autoplay-policy=no-user-gesture-required` supaya tidak perlu disentuh.
+
+Panel utama menampilkan panggilan terbaru yang pasiennya belum dilayani. Bila semuanya sudah dilayani, panel itu berganti keterangan menjadi "Panggilan terakhir".
+
+Tiap TV memilih panggilan yang ditampilkan (pendaftaran, poliklinik, farmasi, atau semua) di Atur tampilan. Pilihannya tersimpan di TV itu.
+
+Dua hal pada infrastruktur:
+
+- Proxy di depan aplikasi tidak boleh menahan (*buffering*) jawaban `/antrean/display/siaran`. Nginx mengikuti header `X-Accel-Buffering: no` yang sudah dikirim.
+- `LISTEN` membutuhkan koneksi langsung ke PostgreSQL. Bila `DATABASE_URL` melewati PgBouncer mode transaksi, pemberitahuan tidak sampai dan layar hanya terbarui tiap 60 detik.
+
+### Suara panggilan
+
+[Piper](https://github.com/OHF-Voice/piper1-gpl) berjalan sebagai proses terpisah di mesin server dan hanya mendengarkan di `127.0.0.1`. Aplikasi memanggilnya lewat HTTP ([piper.ts](../src/lib/suara/piper.ts)).
+
+- Peramban hanya mengirim id panggilan. Teksnya disusun server dari panggilan hari itu, jadi layar tidak bisa dipakai untuk membacakan teks lain.
+- Suara yang sama untuk beberapa TV dibuat sekali. Server menyimpan 48 suara terakhir di memori.
+- Bila Piper mati atau belum diatur, nomor dibacakan suara bahasa Indonesia milik peramban. Bila itu juga tidak ada, hanya bel yang berbunyi. Atur tampilan menyebutkan suara mana yang sedang dipakai.
+- "Loket" diberi lafal khusus karena Piper membacanya dengan e pepet. Kata lain yang salah lafal ditambahkan di daftar `LAFAL`.
+
+**Lisensi, perlu diputuskan sebelum dipakai di rumah sakit.** Program Piper berlisensi GPL-3.0-or-later dan dijalankan terpisah dari EHIS. Satu-satunya suara bahasa Indonesia yang disediakan, `id_ID-news_tts-medium`, dilatih dari data berlisensi CC BY-NC-SA 4.0 yang melarang pemakaian komersial, dan suara itu tidak ada di daftar suara Piper yang boleh dipakai komersial. Pilihannya: meminta kajian hukum, melatih suara sendiri dari rekaman petugas, atau memakai suara peramban.
+
 ## 5. Pengiriman ke BPJS
 
 [taskKirimService](../src/lib/services/antrean/taskKirimService.ts) berjalan di server setiap `ANTREAN_TASK_INTERVAL_MS` (bawaan 30000, `0` = mati).
@@ -129,7 +169,9 @@ Respon kedatangan membuka pendaftaran lewat `/ehis-registration/pasien/:noRm?ant
 | Menebak data pasien lewat anjungan | nomor dan tanggal lahir harus cocok, jawaban galat sama untuk semua sebab, nama disamarkan, 8 percobaan per nomor per 15 menit, 120 permintaan per akun per 10 menit |
 | Mesin anjungan atau TV dibuka orang lain | peran `Anjungan` dan `Display` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Keduanya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
 | Kode booking ditebak | 6 karakter acak dari `crypto.randomInt`, hanya berlaku hari itu, dibatasi per akun |
-| Nama pasien tampil di layar umum | `/antrean/display` hanya mengembalikan nomor dan tujuan |
+| Nama pasien tampil di layar umum | `/antrean/display` dan siarannya hanya mengembalikan nomor dan tujuan |
+| Server suara dipakai untuk membacakan teks sembarang | teks disusun server dari id panggilan hari ini, Piper hanya mendengarkan di `127.0.0.1` |
+| Koneksi siaran menumpuk | paling banyak 100 layar per proses, layar yang tidak lagi membaca diputus, aliran berumur 15 menit |
 | Riwayat diubah | trigger database, nama petugas diambil dari sesi |
 | NIK dan nomor kartu bocor | dicari lewat hash, didekripsi hanya saat menyusun kiriman, tidak ditulis ke log |
 
@@ -150,15 +192,33 @@ node --env-file=.env prisma/scripts/seed-antrean.mts
 - Seed mengisi pos, loket A sampai F, dan kode poli hanya bila tabelnya masih kosong. Jadwal dokter diisi lewat API.
 - Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan` dan `Display`.
 
+Suara panggilan membutuhkan Python 3.9 atau lebih baru di mesin server:
+
+```bash
+npm run suara:pasang
+npm run suara:jalan
+```
+
+Lalu isi `.env` dan jalankan ulang aplikasi:
+
+```
+PIPER_URL=http://127.0.0.1:5000
+```
+
+- `suara:pasang` membuat lingkungan Python di `.piper/` dan mengunduh suara 63 MB. Unduhan yang putus dilanjutkan, dan isinya dicocokkan dengan SHA-256.
+- `suara:jalan` harus terus berjalan, jadi daftarkan sebagai layanan sistem di server. Piper memakai sekitar 240 MB RAM dan membuat satu kalimat dalam 0,1 sampai 0,3 detik.
+- Port lain diatur dengan `PIPER_PORT` saat menjalankan, dan lokasi Python dengan `PIPER_PYTHON` saat memasang.
+
 ## 8. Belum ada
 
-- **Display, Beranda, Monitoring, Pengaturan, dan Referensi masih membaca store peramban**, dan tidak ada lagi yang mengisi store itu. Panggilan dari Antrean list belum tampil atau diumumkan di layar TV, dan pos/loket yang diubah di Pengaturan tidak sampai ke server. Endpoint untuk Display, Monitoring, dan Pengaturan sudah ada di §3. Sesudah tersambung, `antreanStore`, `loketStore`, `posStore`, `loketMock`, dan `onsiteMock` bisa dihapus.
+- **Beranda, Monitoring, Pengaturan, dan Referensi masih membaca store peramban**, dan tidak ada lagi yang mengisi store itu. Pos dan loket yang diubah di Pengaturan tidak sampai ke server. Endpoint untuk Monitoring dan Pengaturan sudah ada di §3. Sesudah tersambung, `antreanStore`, `loketStore`, `posStore`, `loketMock`, dan `onsiteMock` bisa dihapus.
 - Antrean farmasi ([farmasiQueueStore](../src/lib/farmasi/farmasiQueueStore.ts)) dan store jadwal dokter di Master masih data peramban. Jadwal dokter di database kosong sampai diisi lewat API.
 - Menu di beranda antrean belum disaring menurut izin.
 - Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.
 - Rujukan V-Claim dan SEP otomatis di anjungan. Pasien BPJS lama selalu lewat loket.
 - Jadwal susulan: antrean yang didaftarkan saat dokternya belum punya jadwal hari itu tetap `gagal` dikirim meskipun jadwalnya diisi kemudian.
 - Tarik jadwal dan kuota dari HFIS (kolom `sumber` dan `synced_at` sudah disiapkan).
-- Siaran langsung ke layar TV. Sementara ini layar memuat ulang berkala.
+- Pilihan poli per TV. Layar bertahap Poliklinik menampilkan dan mengumumkan panggilan semua poli.
+- Antrean list masih memuat perubahan tiap 10 detik, belum memakai siaran.
 - Penutupan harian antrean yang tertinggal, dan pembatas percobaan yang dibagi antarproses (sekarang per proses).
 - Kunjungan yang dibatalkan ikut membatalkan antreannya, jadi pasien perlu mengambil nomor baru.

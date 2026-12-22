@@ -3,6 +3,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { TAHAP_TAMPIL, type TahapTampil } from "./panggilan";
 
 export type BentukMedia = "otomatis" | "landscape" | "potret";
 export type IsiVideo = "utuh" | "penuh";
@@ -11,6 +12,8 @@ export type Jeda = (typeof JEDA_OPSI)[number];
 export const MAKS_PESAN = 12;
 
 export interface AturanDisplay {
+  tahap: TahapTampil;
+  suaraPanggilan: boolean;
   bentuk: BentukMedia;
   isi: IsiVideo;
   suaraVideo: boolean;
@@ -24,6 +27,7 @@ export interface AturanDisplay {
 }
 
 export const ATURAN_BAWAAN: AturanDisplay = {
+  tahap: "Admisi", suaraPanggilan: true,
   bentuk: "otomatis", isi: "utuh", suaraVideo: false, jadwal: true, berikut: true, jeda: 12, pesan: [],
 };
 
@@ -39,8 +43,10 @@ export function bacaAturan(mentah: string | null): AturanDisplay {
     /* JSON rusak → bawaan */
   }
   const b = ATURAN_BAWAAN;
-  const ya = (k: "suaraVideo" | "jadwal" | "berikut") => (typeof o[k] === "boolean" ? (o[k] as boolean) : b[k]);
+  const ya = (k: "suaraPanggilan" | "suaraVideo" | "jadwal" | "berikut") => (typeof o[k] === "boolean" ? (o[k] as boolean) : b[k]);
   return {
+    tahap: TAHAP_TAMPIL.find((t) => t === o.tahap) ?? b.tahap,
+    suaraPanggilan: ya("suaraPanggilan"),
     bentuk: o.bentuk === "landscape" || o.bentuk === "potret" ? o.bentuk : b.bentuk,
     isi: o.isi === "penuh" ? "penuh" : b.isi,
     suaraVideo: ya("suaraVideo"),

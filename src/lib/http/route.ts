@@ -201,6 +201,7 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
         }
       }
 
+      if (result instanceof Response) return result;
       if (isBerkas(result)) return jawabBerkas(result);
       const fallback = config.status ?? 200;
       if (isReply(result)) {

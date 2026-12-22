@@ -42,27 +42,36 @@ export function listDiLoket(
   });
 }
 
-export function listPanggilan(aksi: readonly string[], sejak: Date, limit: number) {
-  return db().antreanRiwayat.findMany({
-    where: { aksi: { in: [...aksi] }, waktu: { gte: sejak }, antreanId: { not: null } },
-    orderBy: { waktu: "desc" },
-    take: limit,
+const PANGGILAN = {
+  id: true,
+  aksi: true,
+  waktu: true,
+  loket: { select: { nama: true } },
+  antrean: {
     select: {
       id: true,
-      aksi: true,
-      waktu: true,
-      loket: { select: { nama: true } },
-      antrean: {
-        select: {
-          id: true,
-          awalan: true,
-          angka: true,
-          panggilanKe: true,
-          poli: { select: { location: { select: { nama: true } } } },
-        },
-      },
+      status: true,
+      awalan: true,
+      angka: true,
+      poli: { select: { location: { select: { nama: true } } } },
     },
+  },
+} satisfies Prisma.AntreanRiwayatSelect;
+
+export type PanggilanEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN }>;
+
+export function listPanggilan(aksi: string, sejak: Date, limit: number): Promise<PanggilanEntity[]> {
+  return db().antreanRiwayat.findMany({
+    where: { aksi, waktu: { gte: sejak }, antreanId: { not: null } },
+    orderBy: [{ waktu: "desc" }, { id: "desc" }],
+    take: limit,
+    select: PANGGILAN,
   });
 }
 
-export type PanggilanEntity = Awaited<ReturnType<typeof listPanggilan>>[number];
+export function findPanggilan(id: string, aksi: readonly string[], sejak: Date): Promise<PanggilanEntity | null> {
+  return db().antreanRiwayat.findFirst({
+    where: { id, aksi: { in: [...aksi] }, waktu: { gte: sejak }, antreanId: { not: null } },
+    select: PANGGILAN,
+  });
+}

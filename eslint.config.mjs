@@ -35,6 +35,7 @@ const eslintConfig = defineConfig([
     "src/generated/**",
     // Cache/log lokal.
     ".codenpm/**",
+    ".piper/**",
     "coverage/**",
   ]),
 ]);

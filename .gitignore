@@ -63,3 +63,5 @@ skills-lock.json
 
 # lampiran terminologi resmi SatuSehat (LOINC lab, dst.) — unduhan lokal, di-seed via prisma/scripts/seed-*.mts
 /docs/terminologi/
+
+/.piper/
