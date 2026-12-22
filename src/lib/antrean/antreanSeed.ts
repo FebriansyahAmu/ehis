@@ -36,6 +36,8 @@ interface SeedSpec {
   status: AntreanStatus;
   tasksDone: TaskId[];
   minsAgo: number;
+  /** Menit tiap task sesudah ambil antrean (sejajar `tasksDone`); bawaan berjarak 1 menit. */
+  menitTask?: number[];
   taskKirim?: TaskKirimOverride;
 }
 
@@ -111,6 +113,7 @@ const SPECS: SeedSpec[] = [
     status: "Selesai",
     tasksDone: [3, 4, 5],
     minsAgo: 95,
+    menitTask: [2, 41, 56],
     // Demo Monitoring: T5 belum sempat terkirim (pending di outbox).
     taskKirim: { 5: { kirim: "pending", attempts: 0 } },
   },
@@ -130,6 +133,7 @@ const SPECS: SeedSpec[] = [
     status: "MenungguFarmasi",
     tasksDone: [3, 4, 5],
     minsAgo: 38,
+    menitTask: [1, 16, 28],
   },
   {
     // Demo Antrean Farmasi: pasien kedua dengan resep di Worklist (rj1-rx-1, RM-2025-021).
@@ -146,6 +150,7 @@ const SPECS: SeedSpec[] = [
     status: "MenungguFarmasi",
     tasksDone: [3, 4, 5],
     minsAgo: 52,
+    menitTask: [3, 27, 44],
   },
 ];
 
@@ -157,7 +162,7 @@ function build(spec: SeedSpec): AntreanRecord {
     const o = spec.taskKirim?.[taskid];
     return {
       taskid,
-      waktu: createdAt + i * 60_000,
+      waktu: createdAt + (spec.menitTask?.[i] ?? i) * 60_000,
       kirim: o?.kirim ?? "terkirim",
       attempts: o?.attempts ?? 1,
       error: o?.error,

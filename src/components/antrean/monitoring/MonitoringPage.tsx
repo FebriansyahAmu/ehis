@@ -1,227 +1,190 @@
 "use client";
 
-// ANT5 — Monitoring Status Antrian: timeline TaskID per antrean + monitoring
-// pengiriman outbox BPJS + koreksi/re-send + KPI compliance.
+// ANT5 — Monitoring task Antrol: apakah tiap waktu pelayanan (task 1–7/99) sudah diterima BPJS,
+// tahap mana yang paling lama, dan kirim ulang/koreksi waktu. Daftar di kiri, rincian menempel di
+// kanan pada layar lebar (Sheet bila sempit). Pengiriman masih simulasi di peramban (antreanStore).
 
-import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Activity, Search, CheckCircle2, AlertTriangle, Clock3, Gauge } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useEffect, useId, useMemo, useState } from "react";
+import Link from "next/link";
+import { Activity, RotateCw, Ticket } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { KepalaKartu, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
+import { BadgeNada, KARTU, KolomSaring } from "@/components/bpjs/shared/vclaimUi";
 import { useSkeletonDelay } from "@/components/master/shared";
-import { useAntreanStore, seedAntrean } from "@/lib/antrean/antreanStore";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { TASK_SEQUENCE, type AntreanRecord, type TaskLog } from "@/lib/antrean/types";
-import { StatusBadge, JenisBadge } from "../board/boardShared";
-import { TaskTimeline } from "./TaskTimeline";
-import { TaskEditModal } from "./TaskEditModal";
-import { KIRIM_META, fmtDur } from "./monitoringShared";
-
-interface EditTarget {
-  rec: AntreanRecord;
-  task: TaskLog;
-}
-
-const FILTERS = [
-  { key: "semua", label: "Semua" },
-  { key: "gagal", label: "Ada Gagal" },
-  { key: "pending", label: "Ada Pending" },
-  { key: "lengkap", label: "Semua Terkirim" },
-] as const;
+import { editTaskWaktu, resendBelumTerkirim, resendTask, seedAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
+import { keadaanKirim, lamaTahap, ringkasMonitor, tungguSampaiPoli, urutkanMonitor } from "@/lib/antrean/monitorTask";
+import type { TaskId } from "@/lib/antrean/types";
+import { toast } from "@/lib/ui/toastStore";
+import { useMediaQuery } from "@/lib/ui/useMediaQuery";
+import { cn } from "@/lib/ui/utils";
+import { Halaman, KepalaHalaman, KerangkaHalaman, SENTUH, TOMBOL_UTAMA } from "../shared/antreanUi";
+import { DaftarMonitor } from "./DaftarMonitor";
+import { DetailMonitor, type AksiTask } from "./DetailMonitor";
+import { KoreksiWaktuDialog } from "./KoreksiWaktuDialog";
+import { RingkasanKirim, type SaringKirim } from "./RingkasanKirim";
+import { WaktuTahap } from "./WaktuTahap";
 
 export function MonitoringPage() {
+  const id = useId();
   const store = useAntreanStore();
   const loaded = useSkeletonDelay(500);
+  const lebar = useMediaQuery("(min-width: 80rem)");
 
-  const [filter, setFilter] = useState<string>("semua");
-  const [query, setQuery] = useState("");
-  const [edit, setEdit] = useState<EditTarget | null>(null);
+  const [saring, setSaring] = useState<SaringKirim>("semua");
+  const [q, setQ] = useState("");
+  const [pilih, setPilih] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  /** `n` membuat dialog dirakit ulang tiap dibuka (isian selalu mulai dari waktu tersimpan). */
+  const [koreksi, setKoreksi] = useState<{ kode: string; taskid: TaskId; buka: boolean; n: number } | null>(null);
 
   useEffect(() => {
     seedAntrean(buildSeedAntrean());
   }, []);
 
-  const list = useMemo<AntreanRecord[]>(
-    () => Object.values(store.byKode).sort((a, b) => b.createdAt - a.createdAt),
-    [store.byKode],
-  );
+  const semua = useMemo(() => urutkanMonitor(Object.values(store.byKode)), [store.byKode]);
+  const ringkas = useMemo(() => ringkasMonitor(semua), [semua]);
+  const tahap = useMemo(() => lamaTahap(semua), [semua]);
+  const tungguPoli = useMemo(() => tungguSampaiPoli(semua), [semua]);
 
-  const kpi = useMemo(() => {
-    let total = 0, terkirim = 0, gagal = 0, pending = 0;
-    const gaps: number[] = [];
-    for (const rec of list) {
-      const seq = TASK_SEQUENCE[rec.jenisPasien];
-      const ordered = [...rec.tasks].sort((a, b) => seq.indexOf(a.taskid) - seq.indexOf(b.taskid));
-      for (const t of rec.tasks) {
-        total++;
-        if (t.kirim === "terkirim") terkirim++;
-        else if (t.kirim === "gagal") gagal++;
-        else pending++;
-      }
-      for (let i = 1; i < ordered.length; i++) {
-        const d = ordered[i].waktu - ordered[i - 1].waktu;
-        if (d > 0) gaps.push(d);
-      }
-    }
-    const avgGap = gaps.length ? gaps.reduce((s, n) => s + n, 0) / gaps.length : 0;
-    return {
-      total,
-      terkirim,
-      gagal,
-      pending,
-      compliance: total ? Math.round((terkirim / total) * 100) : 100,
-      avgGap,
-    };
-  }, [list]);
+  const kata = q.trim().toLowerCase();
+  const rows = semua.filter((r) => {
+    if (saring !== "semua" && keadaanKirim(r.tasks) !== saring) return false;
+    return !kata || [r.nomorAntrean, r.kodebooking, r.pasien.nama, r.pasien.noRM, r.poli, r.dokter].filter(Boolean).join(" ").toLowerCase().includes(kata);
+  });
+  const adaSaring = saring !== "semua" || kata !== "";
+  // Antrean terpilih tetap tampil walau keluar dari saringan (mis. sesudah berhasil dikirim ulang).
+  const rec = (pilih ? store.byKode[pilih] : undefined) ?? rows[0] ?? null;
+  const belumTerkirim = ringkas.task.gagal + ringkas.task.pending;
 
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return list.filter((rec) => {
-      if (filter === "gagal" && !rec.tasks.some((t) => t.kirim === "gagal")) return false;
-      if (filter === "pending" && !rec.tasks.some((t) => t.kirim === "pending")) return false;
-      if (filter === "lengkap" && (rec.tasks.length === 0 || !rec.tasks.every((t) => t.kirim === "terkirim"))) return false;
-      if (q && !`${rec.nomorAntrean} ${rec.pasien.nama} ${rec.kodebooking} ${rec.poli}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [list, filter, query]);
+  const recKoreksi = koreksi ? store.byKode[koreksi.kode] : undefined;
+  const taskKoreksi = recKoreksi?.tasks.find((t) => t.taskid === koreksi?.taskid);
 
-  if (!loaded) return <Skeleton />;
+  const aksi: AksiTask = {
+    onKirimUlang: (r, taskid) => {
+      if (resendTask(r.kodebooking, taskid)) toast.success(`Task ${taskid} terkirim`, `Antrean ${r.nomorAntrean}, ${r.pasien.nama}`);
+    },
+    onKirimSemua: (r) => {
+      const n = resendBelumTerkirim(r.kodebooking);
+      toast.success(`${n} task terkirim`, `Antrean ${r.nomorAntrean}, ${r.pasien.nama}`);
+    },
+    onKoreksi: (r, task) => setKoreksi((k) => ({ kode: r.kodebooking, taskid: task.taskid, buka: true, n: (k?.n ?? 0) + 1 })),
+  };
+
+  function simpanKoreksi(waktu: number, kirim: boolean): string | null {
+    if (!koreksi) return null;
+    const hasil = editTaskWaktu(koreksi.kode, koreksi.taskid, waktu);
+    if (!hasil.ok) return hasil.error ?? "Waktu tidak bisa disimpan";
+    if (kirim) resendTask(koreksi.kode, koreksi.taskid);
+    setKoreksi({ ...koreksi, buka: false });
+    toast.success(`Waktu task ${koreksi.taskid} dikoreksi`, kirim ? "Waktu baru sudah dikirim." : "Belum dikirim: BPJS masih mencatat waktu lama.");
+    return null;
+  }
+
+  if (!loaded) return <KerangkaHalaman />;
 
   return (
-    <div className="flex w-full flex-col gap-5 p-6">
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-800">
-          <Activity className="h-6 w-6 text-sky-600" /> Monitoring Status Antrian
-        </h1>
-        <p className="m-xs text-slate-500">Timeline TaskID Antrol BPJS per antrean, status pengiriman outbox, koreksi & kirim ulang.</p>
-      </header>
+    <Halaman>
+      <KepalaHalaman ikon={Activity} judul="Monitoring" deskripsi="Kiriman waktu pelayanan (task) tiap antrean ke Antrol BPJS">
+        <BadgeNada tone="slate">Kiriman simulasi</BadgeNada>
+        {belumTerkirim > 0 && (
+          <Button
+            size="xs"
+            className={cn(SENTUH, TOMBOL_UTAMA)}
+            onClick={() => toast.success(`${resendBelumTerkirim()} task terkirim`, "Semua task yang gagal dan antre sudah dikirim ulang.")}
+          >
+            <RotateCw aria-hidden="true" />
+            Kirim ulang semua ({belumTerkirim})
+          </Button>
+        )}
+      </KepalaHalaman>
 
-      {/* KPI compliance */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi icon={Gauge} label="Compliance Kirim" value={`${kpi.compliance}%`} sub={`${kpi.terkirim}/${kpi.total} task`} tone="bg-sky-100 text-sky-600" />
-        <Kpi icon={AlertTriangle} label="Task Gagal" value={`${kpi.gagal}`} sub="perlu re-send" tone="bg-rose-100 text-rose-600" />
-        <Kpi icon={Clock3} label="Task Pending" value={`${kpi.pending}`} sub="antre di outbox" tone="bg-amber-100 text-amber-600" />
-        <Kpi icon={CheckCircle2} label="Rata-rata Jeda Tahap" value={fmtDur(kpi.avgGap)} sub="antar TaskID" tone="bg-emerald-100 text-emerald-600" />
-      </section>
+      <RingkasanKirim data={ringkas} saring={saring} onSaring={setSaring} />
+      <WaktuTahap tahap={tahap} tungguPoli={tungguPoli} />
 
-      {/* Filter + search */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => setFilter(f.key)}
-              className={cn(
-                "rounded-full px-3 py-1.5 m-tiny font-semibold transition",
-                filter === f.key ? "bg-sky-600 text-white shadow-sm" : "bg-white text-slate-500 ring-1 ring-slate-200 hover:bg-slate-50",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="relative ml-auto">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nomor / nama / kode booking…"
-            className="w-72 rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 m-sm text-slate-700 shadow-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-          />
-        </div>
-      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className={KARTU}>
+          <section aria-labelledby={`${id}-daftar`} className="flex flex-col gap-3 py-4">
+            <KepalaKartu judulId={`${id}-daftar`} judul="Antrean hari ini" deskripsi="Yang gagal terkirim di atas, lalu yang terbaru" />
+            {semua.length === 0 ? (
+              <KosongData ikon={Ticket} judul="Belum ada antrean hari ini" deskripsi="Task mulai tercatat begitu pasien mengambil nomor antrean.">
+                <Button asChild size="xs" variant="secondary">
+                  <Link href="/ehis-antrian/antrean">Buka antrean list</Link>
+                </Button>
+              </KosongData>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2 px-4">
+                  <KolomSaring id={`${id}-cari`} value={q} onChange={setQ} label="Cari antrean" placeholder="Nomor, nama, No. RM, atau kode booking" />
+                  <p role="status" className="text-[11px] text-muted-foreground tabular-nums">
+                    {adaSaring ? `${rows.length} dari ${semua.length}` : semua.length} antrean
+                  </p>
+                </div>
+                {rows.length === 0 ? (
+                  <SaringKosong
+                    pesan="Tidak ada antrean yang cocok dengan saringan."
+                    onReset={() => {
+                      setSaring("semua");
+                      setQ("");
+                    }}
+                  />
+                ) : (
+                  <DaftarMonitor
+                    rows={rows}
+                    terpilih={lebar ? (rec?.kodebooking ?? null) : null}
+                    onPilih={(kode) => {
+                      setPilih(kode);
+                      if (!lebar) setSheet(true);
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </section>
+        </Card>
 
-      {/* List */}
-      {rows.length === 0 ? (
-        <div className="rounded-2xl bg-white py-16 text-center m-sm text-slate-400 ring-1 ring-slate-200">
-          Tidak ada antrean sesuai filter.
-        </div>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {rows.map((rec) => (
-            <AntreanMonitorCard key={rec.kodebooking} rec={rec} onEdit={(task) => setEdit({ rec, task })} />
-          ))}
-        </div>
-      )}
-
-      {edit && (
-        <TaskEditModal rec={edit.rec} task={edit.task} onClose={() => setEdit(null)} />
-      )}
-    </div>
-  );
-}
-
-function AntreanMonitorCard({ rec, onEdit }: { rec: AntreanRecord; onEdit: (t: TaskLog) => void }) {
-  const counts = rec.tasks.reduce(
-    (acc, t) => { acc[t.kirim]++; return acc; },
-    { terkirim: 0, gagal: 0, pending: 0 } as Record<string, number>,
-  );
-  return (
-    <motion.section
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="m-base font-extrabold tabular-nums text-sky-700">{rec.nomorAntrean}</span>
-          <div>
-            <p className="m-sm font-bold text-slate-800">{rec.pasien.nama}</p>
-            <p className="m-mini font-mono text-slate-400">{rec.kodebooking}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <JenisBadge jenis={rec.jenisPasien} />
-          <StatusBadge status={rec.status} />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {(["terkirim", "gagal", "pending"] as const).map((k) =>
-          counts[k] > 0 ? (
-            <span key={k} className={cn("rounded-md px-2 py-0.5 m-mini font-semibold", KIRIM_META[k].badge)}>
-              {counts[k]} {KIRIM_META[k].label.toLowerCase()}
-            </span>
-          ) : null,
+        {lebar && rec && (
+          <Card className={cn(KARTU, "sticky top-4 max-h-[calc(100dvh-6rem)] overflow-y-auto")}>
+            <section aria-labelledby={`${id}-rinci`} className="flex flex-col gap-2 p-4">
+              <h2 id={`${id}-rinci`} className="text-sm font-semibold tabular-nums">
+                {rec.nomorAntrean}, {rec.pasien.nama}
+              </h2>
+              <DetailMonitor rec={rec} aksi={aksi} />
+            </section>
+          </Card>
         )}
       </div>
 
-      <div className="border-t border-slate-100 pt-3">
-        <TaskTimeline rec={rec} onEdit={onEdit} />
-      </div>
-    </motion.section>
-  );
-}
+      <Sheet open={sheet && !lebar && rec !== null} onOpenChange={setSheet}>
+        <SheetContent data-accent="emerald" className="w-full gap-0 border-0 sm:max-w-md">
+          {rec && (
+            <>
+              <SheetHeader className="gap-0.5 pr-12 pb-2">
+                <SheetTitle className="text-sm font-semibold tabular-nums">
+                  {rec.nomorAntrean}, {rec.pasien.nama}
+                </SheetTitle>
+                <SheetDescription className="text-xs">Garis waktu task dan status kirimnya</SheetDescription>
+              </SheetHeader>
+              <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+                <DetailMonitor rec={rec} aksi={aksi} />
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
-function Kpi({ icon: Icon, label, value, sub, tone }: { icon: typeof Gauge; label: string; value: string; sub: string; tone: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", tone)}>
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0">
-        <p className="m-tiny font-medium text-slate-500">{label}</p>
-        <p className="text-2xl font-extrabold leading-tight text-slate-800 tabular-nums">{value}</p>
-        <p className="m-mini text-slate-400">{sub}</p>
-      </div>
-    </div>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="flex w-full flex-col gap-5 p-6">
-      <div className="h-10 w-80 animate-pulse rounded-xl bg-slate-100" />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-100" />
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-56 animate-pulse rounded-2xl bg-slate-100" />
-        ))}
-      </div>
-    </div>
+      {koreksi && recKoreksi && taskKoreksi && (
+        <KoreksiWaktuDialog
+          key={koreksi.n}
+          rec={recKoreksi}
+          task={taskKoreksi}
+          open={koreksi.buka}
+          onOpenChange={(buka) => setKoreksi({ ...koreksi, buka })}
+          onSimpan={simpanKoreksi}
+        />
+      )}
+    </Halaman>
   );
 }

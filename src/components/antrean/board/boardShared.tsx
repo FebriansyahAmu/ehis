@@ -18,7 +18,7 @@ export const STATUS_META: Record<AntreanStatus, { label: string; tone: BadgeTone
   DilayaniAdmisi: { label: "Dilayani admisi", tone: "cyan" },
   MenungguPoli: { label: "Menunggu poli", tone: "sky" },
   DilayaniPoli: { label: "Dilayani poli", tone: "teal" },
-  MenungguFarmasi: { label: "Menunggu farmasi", tone: "indigo" },
+  MenungguFarmasi: { label: "Menunggu farmasi", tone: "amber" },
   Selesai: { label: "Selesai", tone: "emerald" },
   TidakHadir: { label: "Tidak hadir", tone: "rose" },
   Batal: { label: "Batal", tone: "rose" },

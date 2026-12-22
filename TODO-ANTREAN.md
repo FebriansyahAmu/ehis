@@ -191,6 +191,8 @@ src/app/ehis-antrian/
 
 > **Status ANT3: ✅ (2026-05-31).** Tabbed UI di [src/components/antrean/pengaturan/](src/components/antrean/pengaturan/) — `PengaturanPage` (4 tab + DensityToggle + skeleton) · `MappingPosTab` (toggle poli per pos) · `PosLoketTab` (CRUD pos+loket inline edit + reset) · `HakAksesTab` (matriks 4 peran × 5 izin, enforcement stub) · `JadwalDokterTab` (read-only consume `onsiteMock` + cross-link Master). Konfigurasi pos/loket/poli diangkat ke store reaktif [posStore.ts](src/lib/antrean/posStore.ts) (`useSyncExternalStore`+sessionStorage, seed dari loketMock) → **board "Buka Loket" consume store ini** (LoketControlBar + AntreanTable loketLabel). TSC + ESLint clean.
 
+> **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Tab di URL `?tab=pos|poli|akses|jadwal` ([antreanUi](src/components/antrean/shared/antreanUi.tsx) bersama Monitoring & Referensi). [PosLoketTab](src/components/antrean/pengaturan/PosLoketTab.tsx) kartu per pos (ubah nama di tempat, dialog tambah pos, hapus/kembalikan bawaan berkonfirmasi, loket yang sedang dibuka tak bisa dihapus) · [PemetaanPoliTab](src/components/antrean/pengaturan/PemetaanPoliTab.tsx) matriks poli × pos (menggantikan `MappingPosTab`; penanda "Belum dilayani") · [HakAksesTab](src/components/antrean/pengaturan/HakAksesTab.tsx) memisahkan yang berlaku (`registration.loket`) dari rancangan ([aksesStore](src/lib/antrean/aksesStore.ts)) · [JadwalDokterTab](src/components/antrean/pengaturan/JadwalDokterTab.tsx) sepekan, hari ini disorot. **Bug diperbaiki:** kode loket ganda sesudah ada loket yang dihapus.
+
 - [x] **Mapping Pos Antrian** (pos → loket → poli) — toggle chip poli per pos, live ke board. (2026-05-31)
 - [x] **Tambah Pos Antrian** (CRUD pos & loket) — add/rename/hapus pos + add/hapus loket + reset. (2026-05-31)
 - [x] **Hak Akses Antrian** — UI matriks peran×izin disiapkan, gating nyata `// TODO(RBAC-B0)`. (2026-05-31)
@@ -289,6 +291,8 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 
 > **Status ANT5: ✅ (2026-05-31).** [src/components/antrean/monitoring/](src/components/antrean/monitoring/) — `MonitoringPage` (KPI compliance + filter kirim + search + grid kartu) · `TaskTimeline` (sequence 1..7/99 per kodebooking, node terisi/belum + waktu + attempt + error) · `TaskEditModal` (koreksi waktu monoton + kirim ulang) · `monitoringShared` (KirimBadge + fmt). Store: `resendTask` (mock sukses, attempts+1) + `editTaskWaktu` (validasi monoton) di [antreanStore](src/lib/antrean/antreanStore.ts). Seed diberi variasi `gagal`/`pending` ([antreanSeed](src/lib/antrean/antreanSeed.ts)) untuk demo. TSC + ESLint clean.
 
+> **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Ubin status = saringan · [lama tiap tahap](src/components/antrean/monitoring/WaktuTahap.tsx) (median jarak antar task + tunggu poli ≤ 60 menit) · daftar dengan jejak task 1–7, yang gagal di atas · rincian menempel di kanan (Sheet bila < 1280 px) · kirim ulang per task / per antrean / semua · koreksi waktu diketik. Logika murni + uji [monitorTask](src/lib/antrean/monitorTask.ts). **Bug diperbaiki:** koreksi waktu kini menolak waktu yang belum terjadi, dan task yang waktunya berubah kembali "Antre kirim" (dulu tetap "Terkirim" padahal BPJS memegang waktu lama). `TaskTimeline`/`TaskEditModal` dihapus.
+
 - [x] List antrean + **Task Antrian** per kodebooking (timeline task 1..7/99 + waktu). (2026-05-31)
 - [x] **Monitoring pengiriman task** — status terkirim/gagal/pending per task, jumlah attempt, error WS. (2026-05-31)
 - [x] **Task editable** — koreksi waktu manual + **re-send** (perbaiki compliance bila WS gagal). Validasi monoton. (2026-05-31)
@@ -301,6 +305,8 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 **Effort:** 1 hari.
 
 > **Status ANT6: ✅ (2026-05-31).** [src/components/antrean/referensi/](src/components/antrean/referensi/) — `ReferensiPage` (3 tab) · `PoliHfisTab` (mapping RS↔BPJS dari [refMock.ts](src/lib/antrean/refMock.ts) + search) · `MobileJknTab` (kapasitas/kuota per poli **derive dari Master Jadwal Dokter** + summary) · `JadwalHfisTab` (tombol Tarik & Sinkron → `syncFromHFIS` mengisi Master + last-synced + cross-link). Semua read-only / consume Master. TSC + ESLint clean.
+
+> **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Tab di URL `?tab=poli|mjkn|jadwal`: padanan kode poli (kode berbeda disorot, salin) · kapasitas per hari/sepekan per poli ([kapasitas](src/lib/antrean/kapasitas.ts) + uji; dokter cuti/nonaktif tak lagi dihitung) · tarik jadwal HFIS menampilkan & mengonfirmasi dulu jadwal yang akan tertimpa.
 
 - [x] **Referensi Poli HFIS** (mock) — mapping poli RS ↔ poli BPJS + search. (2026-05-31)
 - [x] **Referensi Mobile JKN** — kapasitas/kuota JKN & non-JKN per poli + jam praktik (derive dari Master). (2026-05-31)

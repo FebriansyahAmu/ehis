@@ -1,112 +1,115 @@
 "use client";
 
-// ANT3.3 — Hak Akses Antrian: matriks peran × izin. UI disiapkan; gating nyata
-// menunggu RBAC backend. // TODO(RBAC-B0): sambungkan ke enforcement server-side.
+// ANT3.3 — Hak akses antrean. Yang BERLAKU: satu gerbang modul `registration.loket` (RBAC server,
+// diatur di Mapping Hub). Matriks peran × izin di bawahnya masih rancangan dan belum ditegakkan —
+// ditulis terang agar tidak dikira sudah membatasi petugas. TODO(RBAC): resource `antrean.*`.
 
-import { useState } from "react";
-import { ShieldCheck, Check, Info } from "lucide-react";
-import { cn } from "@/lib/utils";
-
-interface Role {
-  kode: string;
-  nama: string;
-  desc: string;
-}
-
-interface Permission {
-  kode: string;
-  nama: string;
-}
-
-const ROLES: Role[] = [
-  { kode: "admin", nama: "Admin Antrean", desc: "Kelola pengaturan & semua aksi" },
-  { kode: "admisi", nama: "Petugas Admisi", desc: "Operasional loket harian" },
-  { kode: "supervisor", nama: "Supervisor", desc: "Pantau & batalkan antrean" },
-  { kode: "viewer", nama: "Viewer / Display", desc: "Hanya lihat board & display" },
-];
-
-const PERMISSIONS: Permission[] = [
-  { kode: "loket", nama: "Buka / Tutup Loket" },
-  { kode: "panggil", nama: "Panggil Antrean" },
-  { kode: "respon", nama: "Respon Kedatangan" },
-  { kode: "batal", nama: "Batal / No-show" },
-  { kode: "pengaturan", nama: "Kelola Pengaturan" },
-];
-
-// Seed default matriks izin (kode role → set kode permission).
-const DEFAULT: Record<string, string[]> = {
-  admin: ["loket", "panggil", "respon", "batal", "pengaturan"],
-  admisi: ["loket", "panggil", "respon", "batal"],
-  supervisor: ["panggil", "batal"],
-  viewer: [],
-};
+import { useId, useState } from "react";
+import Link from "next/link";
+import { ExternalLink, RotateCcw, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { KepalaKartu } from "@/components/bpjs/shared/daftarUi";
+import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { IZIN_ANTREAN, PERAN_ANTREAN, jumlahUbahan, resetRancangan, toggleIzin, useRancanganAkses } from "@/lib/antrean/aksesStore";
+import { toast } from "@/lib/ui/toastStore";
+import { Catatan, DialogKonfirmasi, SENTUH } from "../shared/antreanUi";
 
 export function HakAksesTab() {
-  const [matrix, setMatrix] = useState<Record<string, string[]>>(DEFAULT);
-
-  const toggle = (role: string, perm: string) => {
-    setMatrix((prev) => {
-      const cur = prev[role] ?? [];
-      const has = cur.includes(perm);
-      return { ...prev, [role]: has ? cur.filter((p) => p !== perm) : [...cur, perm] };
-    });
-  };
+  const id = useId();
+  const akses = useRancanganAkses();
+  const [reset, setReset] = useState(false);
+  const ubahan = jumlahUbahan(akses);
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-        <p className="m-xs text-amber-800">
-          Matriks ini menyiapkan UI hak akses. <span className="font-semibold">Penegakan (enforcement) belum aktif</span> —
-          akan disambungkan ke RBAC server-side pada fase backend (<span className="font-mono">TODO(RBAC-B0)</span>).
-        </p>
-      </div>
+      <Card className={KARTU}>
+        <section aria-labelledby={`${id}-berlaku`} className="flex flex-wrap items-start gap-3 p-4">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+            <h2 id={`${id}-berlaku`} className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+              Akses modul Antrean
+              <BadgeNada tone="emerald">Berlaku sekarang</BadgeNada>
+            </h2>
+            <p className="max-w-prose text-xs/relaxed text-muted-foreground">
+              Peran yang punya izin baca Loket pendaftaran bisa membuka seluruh modul Antrean, termasuk halaman Pengaturan ini. Bawaannya: Registrasi dan Admin.
+            </p>
+          </div>
+          <Button asChild variant="secondary" size="xs">
+            <Link href="/ehis-master/mapping?sub=rbac">
+              Atur peran di Mapping Hub
+              <ExternalLink aria-hidden="true" />
+            </Link>
+          </Button>
+        </section>
+      </Card>
 
-      <section className="overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80">
-              <th className="px-5 py-3 m-tiny font-bold uppercase tracking-wide text-slate-400">Peran</th>
-              {PERMISSIONS.map((p) => (
-                <th key={p.kode} className="px-4 py-3 text-center m-tiny font-bold uppercase tracking-wide text-slate-400">
-                  {p.nama}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ROLES.map((role) => (
-              <tr key={role.kode} className="border-b border-slate-100 last:border-0 hover:bg-sky-50/30">
-                <td className="px-5 py-3">
-                  <p className="flex items-center gap-2 m-sm font-bold text-slate-800">
-                    <ShieldCheck className="h-4 w-4 text-sky-500" /> {role.nama}
-                  </p>
-                  <p className="m-tiny text-slate-400">{role.desc}</p>
-                </td>
-                {PERMISSIONS.map((perm) => {
-                  const on = (matrix[role.kode] ?? []).includes(perm.kode);
-                  return (
-                    <td key={perm.kode} className="px-4 py-3 text-center">
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={`${role.nama}: ${perm.nama}`}
-                        onClick={() => toggle(role.kode, perm.kode)}
-                        className={cn(
-                          "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition",
-                          on ? "border-sky-500 bg-sky-500 text-white" : "border-slate-200 text-transparent hover:border-slate-300",
-                        )}
-                      >
-                        <Check className="h-4 w-4" strokeWidth={3} />
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <Card className={KARTU}>
+        <section aria-labelledby={`${id}-rancang`} className="flex flex-col gap-3 py-4">
+          <KepalaKartu judulId={`${id}-rancang`} judul="Pembagian izin per peran" deskripsi="Bahan untuk memecah izin modul Antrean menurut tugas">
+            <BadgeNada tone="amber">Rancangan</BadgeNada>
+            {ubahan > 0 && (
+              <Button variant="ghost" size="xs" className={SENTUH} onClick={() => setReset(true)}>
+                <RotateCcw aria-hidden="true" />
+                Batalkan {ubahan} ubahan
+              </Button>
+            )}
+          </KepalaKartu>
+          <div className="px-4">
+            <Catatan nada="amber">Centang di sini belum membatasi siapa pun dan hanya tersimpan di peramban ini.</Catatan>
+          </div>
+          <div role="region" tabIndex={0} aria-labelledby={`${id}-rancang`} className="@container relative overflow-x-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <table className="w-full border-collapse text-left text-xs @max-2xl:block">
+              <thead className="@max-2xl:sr-only">
+                <tr className="border-b border-slate-200 text-[11px] text-muted-foreground">
+                  <th scope="col" className="px-4 py-2 font-medium">
+                    Peran
+                  </th>
+                  {IZIN_ANTREAN.map((i) => (
+                    <th key={i.kode} scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
+                      {i.nama}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="@max-2xl:block">
+                {PERAN_ANTREAN.map((p) => (
+                  <tr key={p.kode} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 @max-2xl:block @max-2xl:px-4 @max-2xl:py-3">
+                    <th scope="row" className="px-4 py-2 font-medium @max-2xl:block @max-2xl:p-0 @max-2xl:pb-1">
+                      {p.nama}
+                      <span className="block text-[11px] font-normal text-muted-foreground">{p.ket}</span>
+                    </th>
+                    {IZIN_ANTREAN.map((i) => (
+                      <td key={i.kode} className="p-0 @max-2xl:block">
+                        <label className="flex min-h-10 cursor-pointer items-center gap-2 px-3 @max-2xl:min-h-8 @max-2xl:px-0">
+                          <Checkbox checked={(akses[p.kode] ?? []).includes(i.kode)} onCheckedChange={() => toggleIzin(p.kode, i.kode)} aria-label={`${i.nama} untuk ${p.nama}`} />
+                          <span aria-hidden="true" className="@2xl:hidden">
+                            {i.nama}
+                          </span>
+                        </label>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </Card>
+
+      <DialogKonfirmasi
+        open={reset}
+        onOpenChange={setReset}
+        judul="Batalkan ubahan rancangan?"
+        deskripsi={`${ubahan} centang kembali ke rancangan awal.`}
+        aksi="Batalkan ubahan"
+        bahaya
+        onSetuju={() => {
+          resetRancangan();
+          toast.success("Rancangan kembali ke awal");
+        }}
+      />
     </div>
   );
 }

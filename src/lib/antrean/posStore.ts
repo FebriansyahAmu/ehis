@@ -89,11 +89,19 @@ function slugKode(nama: string, taken: string[]): string {
 
 // ── CRUD Pos ───────────────────────────────────────────────
 
-export function addPos(nama: string): PosConfig {
+export function addPos(nama: string, awal: { loket?: number; poli?: string[] } = {}): PosConfig {
   const kode = slugKode(nama, state.pos.map((p) => p.kode));
-  const pos: PosConfig = { kode, nama, loket: [], poli: [] };
+  const loket: LoketRef[] = [];
+  for (let i = 1; i <= (awal.loket ?? 0); i++) loket.push({ kode: kodeLoketBaru(kode, loket), nama: `Loket ${i}` });
+  const pos: PosConfig = { kode, nama, loket, poli: awal.poli ?? [] };
   setPos([...state.pos, pos]);
   return pos;
+}
+
+/** Nama pos sudah dipakai pos lain (huruf besar/kecil dan spasi tepi diabaikan). */
+export function namaPosTerpakai(nama: string, kecualiKode?: string): boolean {
+  const n = nama.trim().toLowerCase();
+  return state.pos.some((p) => p.kode !== kecualiKode && p.nama.trim().toLowerCase() === n);
 }
 
 export function renamePos(kode: string, nama: string) {
@@ -106,13 +114,25 @@ export function removePos(kode: string) {
 
 // ── CRUD Loket ─────────────────────────────────────────────
 
+/** Nomor urut tertinggi + 1 — bukan jumlah loket + 1, yang menghasilkan kode ganda sesudah ada yang dihapus. */
+function kodeLoketBaru(posKode: string, loket: readonly LoketRef[]): string {
+  const maks = loket.reduce((m, l) => Math.max(m, Number(/(\d+)$/.exec(l.kode)?.[1] ?? 0)), 0);
+  return `${posKode}-${String(maks + 1).padStart(2, "0")}`;
+}
+
 export function addLoket(posKode: string, nama: string) {
   setPos(
-    state.pos.map((p) => {
-      if (p.kode !== posKode) return p;
-      const seq = String(p.loket.length + 1).padStart(2, "0");
-      return { ...p, loket: [...p.loket, { kode: `${posKode}-${seq}`, nama }] };
-    }),
+    state.pos.map((p) =>
+      p.kode === posKode ? { ...p, loket: [...p.loket, { kode: kodeLoketBaru(posKode, p.loket), nama }] } : p,
+    ),
+  );
+}
+
+export function renameLoket(posKode: string, loketKode: string, nama: string) {
+  setPos(
+    state.pos.map((p) =>
+      p.kode === posKode ? { ...p, loket: p.loket.map((l) => (l.kode === loketKode ? { ...l, nama } : l)) } : p,
+    ),
   );
 }
 
@@ -134,6 +154,11 @@ export function togglePoli(posKode: string, poliKode: string) {
       return { ...p, poli: has ? p.poli.filter((k) => k !== poliKode) : [...p.poli, poliKode] };
     }),
   );
+}
+
+/** Tetapkan sekaligus poli yang dilayani satu pos (pilih semua / kosongkan). */
+export function setPoliPos(posKode: string, poli: string[]) {
+  setPos(state.pos.map((p) => (p.kode === posKode ? { ...p, poli } : p)));
 }
 
 export function resetPosConfig() {

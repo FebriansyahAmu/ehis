@@ -1,126 +1,101 @@
 "use client";
 
-// ANT6 — Referensi Mobile JKN: kapasitas/kuota JKN & non-JKN per poli + jam praktik.
-// Derive dari Master Jadwal Dokter (single source) — bukan data terpisah.
+// ANT6 — Kapasitas per poli (kuota JKN & non-JKN) pada satu hari atau sepekan, diturunkan dari Master
+// Jadwal Dokter: hanya dokter Aktif yang dihitung. Panjang bilah sebanding dengan poli terbesar.
 
-import { useMemo } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
-import { Smartphone, Info, ExternalLink, ShieldCheck, Wallet, Clock, Users } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { useJadwalDokter } from "@/lib/master/jadwalDokterStore";
-
-interface PoliCap {
-  poliKode: string;
-  poliNama: string;
-  dokter: number;
-  kuotaJKN: number;
-  kuotaNonJKN: number;
-  jamMin: string;
-  jamMax: string;
-}
+import { CalendarOff, ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { KepalaKartu, KosongData, UbinAngka } from "@/components/bpjs/shared/daftarUi";
+import { KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { Segmen } from "@/components/shared/landing/Segmen";
+import { kapasitasPoli } from "@/lib/antrean/kapasitas";
+import { HARI_ALL, hariFromTanggal, useJadwalDokter, type Hari } from "@/lib/master/jadwalDokterStore";
 
 export function MobileJknTab() {
+  const id = useId();
   const jadwal = useJadwalDokter();
+  const hariIni = hariFromTanggal(new Date());
+  const [hari, setHari] = useState<Hari | "pekan">(hariIni);
 
-  const caps = useMemo<PoliCap[]>(() => {
-    const map = new Map<string, PoliCap>();
-    for (const d of jadwal) {
-      const c = map.get(d.poliKode) ?? {
-        poliKode: d.poliKode,
-        poliNama: d.poliNama,
-        dokter: 0,
-        kuotaJKN: 0,
-        kuotaNonJKN: 0,
-        jamMin: "23:59",
-        jamMax: "00:00",
-      };
-      c.dokter += 1;
-      for (const s of d.slots) {
-        c.kuotaJKN += s.kuotaJKN;
-        c.kuotaNonJKN += s.kuotaNonJKN;
-        if (s.jamMulai < c.jamMin) c.jamMin = s.jamMulai;
-        if (s.jamSelesai > c.jamMax) c.jamMax = s.jamSelesai;
-      }
-      map.set(d.poliKode, c);
-    }
-    return Array.from(map.values()).sort((a, b) => a.poliNama.localeCompare(b.poliNama));
-  }, [jadwal]);
-
-  const totalJKN = caps.reduce((n, c) => n + c.kuotaJKN, 0);
-  const totalNon = caps.reduce((n, c) => n + c.kuotaNonJKN, 0);
+  const semua = kapasitasPoli(jadwal, hari === "pekan" ? null : hari);
+  const buka = semua.filter((p) => p.sesi > 0);
+  const tutup = semua.filter((p) => p.sesi === 0);
+  const jkn = buka.reduce((n, p) => n + p.kuotaJKN, 0);
+  const non = buka.reduce((n, p) => n + p.kuotaNonJKN, 0);
+  const maks = Math.max(1, ...buka.map((p) => p.kuotaJKN + p.kuotaNonJKN));
+  const lingkup = hari === "pekan" ? "sepekan" : hari === hariIni ? "hari ini" : `hari ${hari}`;
+  const lebar = (n: number) => `${(n / maks) * 100}%`;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-500" />
-        <p className="m-xs text-sky-800">
-          Kapasitas yang dipublikasikan ke <span className="font-semibold">Mobile JKN</span> diturunkan dari{" "}
-          <span className="font-mono font-semibold">/ehis-master/jadwal-dokter</span> (kuota mingguan per poli). Read-only.
-        </p>
-      </div>
+    <Card className={KARTU}>
+      <section aria-labelledby={`${id}-judul`} className="@container flex flex-col gap-3 py-4">
+        <KepalaKartu judulId={`${id}-judul`} judul="Kapasitas per poli" deskripsi="Kuota yang ditawarkan ke pasien, dihitung dari dokter yang aktif praktik">
+          <Button asChild variant="secondary" size="xs">
+            <Link href="/ehis-master/jadwal-dokter">
+              Atur kuota di Master
+              <ExternalLink aria-hidden="true" />
+            </Link>
+          </Button>
+        </KepalaKartu>
+        <div className="px-4">
+          <Segmen<Hari | "pekan">
+            label="Pilih hari"
+            value={hari}
+            onChange={setHari}
+            opsi={[...HARI_ALL.map((h) => ({ value: h, label: h === hariIni ? `${h} (hari ini)` : h })), { value: "pekan", label: "Sepekan" }]}
+          />
+        </div>
+        <dl className="grid grid-cols-2 gap-2 px-4 lg:grid-cols-4" aria-live="polite">
+          <UbinAngka label="Poli buka" nilai={buka.length} ket={`dari ${semua.length} poli`} nada={buka.length === 0 ? "amber" : undefined} />
+          <UbinAngka label={`Kuota JKN ${lingkup}`} nilai={jkn} />
+          <UbinAngka label={`Kuota non-JKN ${lingkup}`} nilai={non} />
+          <UbinAngka label="Porsi JKN" nilai={jkn + non === 0 ? "0%" : `${Math.round((jkn / (jkn + non)) * 100)}%`} ket="dari seluruh kuota" />
+        </dl>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <Summary icon={Users} label="Poli Terlayani" value={caps.length} tone="bg-sky-100 text-sky-600" />
-        <Summary icon={ShieldCheck} label="Kuota JKN / Minggu" value={totalJKN} tone="bg-emerald-100 text-emerald-600" />
-        <Summary icon={Wallet} label="Kuota Non-JKN / Minggu" value={totalNon} tone="bg-slate-100 text-slate-600" />
-      </div>
-
-      <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80">
-              <th className="px-4 py-3 m-tiny font-bold uppercase tracking-wide text-slate-400">Poli</th>
-              <th className="px-4 py-3 text-center m-tiny font-bold uppercase tracking-wide text-slate-400">Dokter</th>
-              <th className="px-4 py-3 text-center m-tiny font-bold uppercase tracking-wide text-slate-400">Jam Praktik</th>
-              <th className="px-4 py-3 text-center m-tiny font-bold uppercase tracking-wide text-slate-400">Kuota JKN</th>
-              <th className="px-4 py-3 text-center m-tiny font-bold uppercase tracking-wide text-slate-400">Kuota Non-JKN</th>
-            </tr>
-          </thead>
-          <tbody>
-            {caps.map((c) => (
-              <tr key={c.poliKode} className="border-b border-slate-100 last:border-0 hover:bg-sky-50/30">
-                <td className="px-4 py-3">
-                  <p className="m-sm font-semibold text-slate-700">{c.poliNama}</p>
-                  <p className="m-tiny font-mono text-slate-400">{c.poliKode}</p>
-                </td>
-                <td className="px-4 py-3 text-center m-sm font-semibold text-slate-600 tabular-nums">{c.dokter}</td>
-                <td className="px-4 py-3 text-center">
-                  <span className="inline-flex items-center gap-1 m-xs text-slate-500">
-                    <Clock className="h-3.5 w-3.5" /> {c.jamMin}–{c.jamMax}
+        {buka.length === 0 ? (
+          <KosongData ikon={CalendarOff} judul={`Tidak ada poli yang buka ${lingkup}`} deskripsi="Pilih hari lain, atau tambahkan jadwal di Master Jadwal Dokter." />
+        ) : (
+          <>
+            <p aria-hidden="true" className="flex gap-4 px-4 text-[11px] text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-emerald-600" />
+                JKN
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-sky-400" />
+                Non-JKN
+              </span>
+            </p>
+            <ul className="flex flex-col px-4">
+              {buka.map((p) => (
+                <li key={p.poliKode} className="grid grid-cols-1 gap-x-4 gap-y-1.5 border-b border-slate-100 py-2.5 text-xs last:border-0 @2xl:grid-cols-[13rem_minmax(0,1fr)_11rem] @2xl:items-center">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.poliNama}</span>
+                    <span className="block text-[11px] text-muted-foreground tabular-nums">
+                      {p.dokter} dokter, {hari === "pekan" ? `${p.sesi} sesi` : `${p.jamMulai}–${p.jamSelesai}`}
+                    </span>
                   </span>
-                </td>
-                <td className="px-4 py-3 text-center">
-                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 m-xs font-bold text-emerald-700 tabular-nums">{c.kuotaJKN}</span>
-                </td>
-                <td className="px-4 py-3 text-center">
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 m-xs font-bold text-slate-600 tabular-nums">{c.kuotaNonJKN}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <Link
-        href="/ehis-master/jadwal-dokter"
-        className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 m-xs font-semibold text-sky-700 ring-1 ring-sky-200 transition hover:bg-sky-50"
-      >
-        <Smartphone className="h-3.5 w-3.5" /> Atur kuota di Master Jadwal Dokter <ExternalLink className="h-3.5 w-3.5" />
-      </Link>
-    </div>
-  );
-}
-
-function Summary({ icon: Icon, label, value, tone }: { icon: typeof Users; label: string; value: number; tone: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tone)}>
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0">
-        <p className="m-tiny font-medium text-slate-500">{label}</p>
-        <p className="text-xl font-extrabold leading-tight text-slate-800 tabular-nums">{value}</p>
-      </div>
-    </div>
+                  <span aria-hidden="true" className="flex h-2.5 gap-0.5">
+                    <span className="rounded-sm bg-emerald-600 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: lebar(p.kuotaJKN) }} />
+                    <span className="rounded-sm bg-sky-400 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: lebar(p.kuotaNonJKN) }} />
+                  </span>
+                  <span className="tabular-nums @2xl:text-right">
+                    <span className="font-semibold">{p.kuotaJKN}</span> JKN, <span className="font-semibold">{p.kuotaNonJKN}</span> non-JKN
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {tutup.length > 0 && (
+              <p className="px-4 text-xs/relaxed text-muted-foreground">
+                Tidak buka {lingkup}: {tutup.map((p) => p.poliNama).join(", ")}.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </Card>
   );
 }
