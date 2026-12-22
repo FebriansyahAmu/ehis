@@ -224,6 +224,19 @@
 
 ---
 
+## 🩻 Radiologi
+
+### Landing & detail order *(2026-12-22, branch `feat/rad-landing-redesign`)*
+
+- [ ] **P1 — Riwayat radiologi pasien masih data contoh** — `src/components/rad/tabs/RiwayatRadPane.tsx` membaca `deriveRadOrders()` (mock), jadi pasien nyata selalu tampak tanpa riwayat. Ganti ke `listRadWorklist({ noRM })`, lalu hapus `deriveRadOrders` dari `radShared.ts`.
+- [ ] **P1 — Verifikasi identitas (SKP 1) tampil sudah selesai begitu order `Diterima`** — `VerifikasiPane` tidak menyimpan checklist ke server, dan tombol Terima di landing tidak melewatinya. Perlu stempel verifikasi (siapa, kapan) terpisah dari penerimaan order.
+- [ ] Pane Kontras dan Viewer di detail order hanya lokal (tidak tersimpan).
+- [ ] QC & manajemen: Log dosis, EQA, Laporan masih data contoh; QC pesawat belum diaktifkan. Log dosis bisa dibaca dari `medicalrecord.rad_akuisisi` yang sudah tersimpan.
+- [ ] Register pemeriksaan mengambil paling banyak 200 order terbaru → volume bulanan bisa kurang; perlu saringan periode di server.
+- [ ] `GET /rad/orders?aktif=1` juga dibatasi 200 baris (terbaru dulu) → bila order berjalan > 200, yang terlama tidak tampil.
+
+---
+
 ## 🗄 Master Data
 
 ### Unit & Ruangan (backend ✅ 2026-06-06)

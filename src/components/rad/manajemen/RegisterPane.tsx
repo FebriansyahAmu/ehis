@@ -18,7 +18,7 @@ const MOD_LABEL: Record<string, string> = {
   XR: "X-Ray", CT: "CT Scan", MR: "MRI", RF: "Fluoroskopi", US: "USG", MG: "Mammografi", DXA: "Densitometri", NM: "Ked. Nuklir",
 };
 const MOD_COLOR: Record<string, string> = {
-  XR: "bg-teal-500", CT: "bg-sky-500", US: "bg-violet-500", MR: "bg-rose-500",
+  XR: "bg-teal-500", CT: "bg-sky-500", US: "bg-emerald-500", MR: "bg-rose-500",
   MG: "bg-pink-400", RF: "bg-orange-400", DXA: "bg-lime-500", NM: "bg-amber-500",
 };
 const modLabel = (m: string) => MOD_LABEL[m] ?? (m || "Lainnya");

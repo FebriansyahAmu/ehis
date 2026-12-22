@@ -5,10 +5,12 @@
 import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
-  RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery,
+  RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery, RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
 } from "@/lib/schemas/rad/radOrder";
 
-export type { RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery };
+export type {
+  RadOrderBody, RadOrderDTO, RadOrderWorklistDTO, RadWorklistQuery, RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
+};
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/rad`;
 
@@ -46,7 +48,7 @@ export async function listRadWorklist(
   signal?: AbortSignal,
 ): Promise<RadOrderWorklistDTO[]> {
   const { data } = await api.get<RadOrderWorklistDTO[]>("/rad/orders", {
-    query: { radKode: query.radKode, status: query.status, noRM: query.noRM },
+    query: { radKode: query.radKode, status: query.status, noRM: query.noRM, aktif: query.aktif },
     signal,
   });
   return data;

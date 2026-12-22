@@ -205,7 +205,7 @@ export const RAD_STATUS_CFG: Record<RadStatus, {
 }> = {
   Menunggu:         { label: "Menunggu",          badge: "bg-slate-100 text-slate-600",     dot: "bg-slate-400",   step: 0 },
   Dijadwalkan:      { label: "Dijadwalkan",        badge: "bg-sky-100 text-sky-700",         dot: "bg-sky-500",     step: 1 },
-  Verifikasi:       { label: "Verifikasi",         badge: "bg-violet-100 text-violet-700",   dot: "bg-violet-500",  step: 2 },
+  Verifikasi:       { label: "Verifikasi",         badge: "bg-blue-100 text-blue-700",       dot: "bg-blue-500",    step: 2 },
   Persiapan:        { label: "Persiapan Pasien",   badge: "bg-amber-100 text-amber-700",     dot: "bg-amber-500",   step: 3 },
   Akuisisi:         { label: "Akuisisi",           badge: "bg-orange-100 text-orange-700",   dot: "bg-orange-500",  step: 4 },
   Expertise:        { label: "Expertise SpRad",    badge: "bg-teal-100 text-teal-700",       dot: "bg-teal-500",    step: 5 },
@@ -218,7 +218,7 @@ export const MODALITAS_CFG: Record<Modalitas, { label: string; textColor: string
   Konvensional: { label: "X-Ray",        textColor: "text-slate-700",  bgColor: "bg-slate-100"  },
   USG:          { label: "USG",          textColor: "text-sky-700",    bgColor: "bg-sky-100"    },
   CT:           { label: "CT Scan",      textColor: "text-teal-700",   bgColor: "bg-teal-100"   },
-  MRI:          { label: "MRI",          textColor: "text-violet-700", bgColor: "bg-violet-100" },
+  MRI:          { label: "MRI",          textColor: "text-emerald-700", bgColor: "bg-emerald-100" },
   Fluoroskopi:  { label: "Fluoroskopi",  textColor: "text-amber-700",  bgColor: "bg-amber-100"  },
   Mammografi:   { label: "Mammografi",   textColor: "text-rose-700",   bgColor: "bg-rose-100"   },
   DEXA:         { label: "Densitometri", textColor: "text-orange-700", bgColor: "bg-orange-100" },

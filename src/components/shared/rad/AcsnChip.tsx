@@ -57,7 +57,7 @@ export default function AcsnChip({ acsn, pemeriksaan, copyable = true, className
   if (!acsn) {
     return (
       <span className={cn("inline-flex items-center gap-1 text-[10px] text-slate-400", className)}>
-        ACSN <span className="font-mono">—</span>
+        ACSN <span>—</span>
       </span>
     );
   }
@@ -90,7 +90,7 @@ export default function AcsnChip({ acsn, pemeriksaan, copyable = true, className
       )}
     >
       <span className="font-semibold uppercase tracking-wide text-sky-700/70">ACSN</span>
-      <span className="font-mono font-semibold tabular-nums text-sky-900 select-all">{value}</span>
+      <span className="font-semibold tabular-nums text-sky-900 select-all">{value}</span>
       {copyable && (
         <>
           <button
