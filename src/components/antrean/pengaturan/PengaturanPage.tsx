@@ -1,101 +1,60 @@
 "use client";
 
-// ANT3 — Pengaturan Antrian (tabbed): Mapping Pos→Loket→Poli · CRUD Pos/Loket ·
-// Hak Akses (RBAC stub) · Jadwal Dokter (consume Master, jangan duplikasi).
+// ANT3 — Pengaturan antrean: pos & loket, pemetaan poli per pos, hak akses, dan jadwal dokter
+// (baca saja dari Master). Tab tersimpan di URL (?tab=).
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { SlidersHorizontal, Network, DoorOpen, ShieldCheck, CalendarClock } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { CalendarClock, MapPin, ShieldCheck, SlidersHorizontal, Stethoscope } from "lucide-react";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useSkeletonDelay } from "@/components/master/shared";
-import DensityToggle, { type DensityLevel } from "@/components/master/mapping/DensityToggle";
-import { MappingPosTab } from "./MappingPosTab";
-import { PosLoketTab } from "./PosLoketTab";
+import { POLI_ONSITE } from "@/lib/antrean/onsiteMock";
+import { usePosStore } from "@/lib/antrean/posStore";
+import { DeretTab, Halaman, KepalaHalaman, KerangkaHalaman, useTabUrl } from "../shared/antreanUi";
 import { HakAksesTab } from "./HakAksesTab";
 import { JadwalDokterTab } from "./JadwalDokterTab";
+import { PemetaanPoliTab } from "./PemetaanPoliTab";
+import { PosLoketTab } from "./PosLoketTab";
 
-type TabKey = "mapping" | "posloket" | "akses" | "jadwal";
-
-const TABS: { key: TabKey; label: string; icon: typeof Network; desc: string }[] = [
-  { key: "mapping", label: "Mapping Pos Antrian", icon: Network, desc: "Pos → Loket → Poli" },
-  { key: "posloket", label: "Pos & Loket", icon: DoorOpen, desc: "Tambah / ubah / hapus" },
-  { key: "akses", label: "Hak Akses", icon: ShieldCheck, desc: "Peran & izin antrean" },
-  { key: "jadwal", label: "Jadwal Dokter", icon: CalendarClock, desc: "Konsumsi dari Master" },
-];
+const TAB = ["pos", "poli", "akses", "jadwal"] as const;
 
 export function PengaturanPage() {
   const loaded = useSkeletonDelay(500);
-  const [tab, setTab] = useState<TabKey>("mapping");
-  const [density, setDensity] = useState<DensityLevel>("comfortable");
+  const [tab, setTab] = useTabUrl(TAB);
+  const pos = usePosStore();
+  const tanpaPos = POLI_ONSITE.filter((p) => !pos.some((x) => x.poli.includes(p.kode))).length;
 
-  if (!loaded) return <Skeleton />;
+  if (!loaded) return <KerangkaHalaman />;
 
   return (
-    <div data-density={density} className="flex w-full flex-col gap-5 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-800">
-            <SlidersHorizontal className="h-6 w-6 text-sky-600" />
-            Pengaturan Antrian
-          </h1>
-          <p className="m-xs text-slate-500">Konfigurasi pos antrian, loket, hak akses petugas, dan referensi jadwal dokter.</p>
-        </div>
-        <DensityToggle density={density} onChange={setDensity} />
-      </header>
-
-      {/* Tab bar */}
-      <nav className="flex flex-wrap gap-2">
-        {TABS.map((t) => {
-          const active = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={cn(
-                "group flex items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-left transition",
-                active
-                  ? "border-sky-300 bg-sky-50 shadow-sm"
-                  : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-xl",
-                  active ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-500",
-                )}
-              >
-                <t.icon className="h-5 w-5" />
-              </span>
-              <span className="leading-tight">
-                <span className={cn("block m-sm font-bold", active ? "text-sky-700" : "text-slate-700")}>{t.label}</span>
-                <span className="block m-tiny text-slate-400">{t.desc}</span>
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
-        {tab === "mapping" && <MappingPosTab />}
-        {tab === "posloket" && <PosLoketTab />}
-        {tab === "akses" && <HakAksesTab />}
-        {tab === "jadwal" && <JadwalDokterTab />}
-      </motion.div>
-    </div>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="flex w-full flex-col gap-5 p-6">
-      <div className="h-10 w-72 animate-pulse rounded-xl bg-slate-100" />
-      <div className="flex gap-2">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-14 w-44 animate-pulse rounded-2xl bg-slate-100" />
-        ))}
-      </div>
-      <div className="h-96 animate-pulse rounded-2xl bg-slate-100" />
-    </div>
+    <Halaman>
+      <KepalaHalaman ikon={SlidersHorizontal} judul="Pengaturan" deskripsi="Pos antrean, loket, dan poli yang dilayani" />
+      <Tabs value={tab} onValueChange={setTab} activationMode="manual" className="gap-4">
+        <DeretTab
+          label="Bagian pengaturan"
+          opsi={[
+            { value: "pos", label: "Pos dan loket", ikon: MapPin, lencana: { teks: pos.length, tone: "slate", ket: "pos" } },
+            {
+              value: "poli",
+              label: "Pemetaan poli",
+              ikon: Stethoscope,
+              lencana: tanpaPos > 0 ? { teks: tanpaPos, tone: "amber", ket: "poli belum dilayani pos mana pun" } : undefined,
+            },
+            { value: "akses", label: "Hak akses", ikon: ShieldCheck },
+            { value: "jadwal", label: "Jadwal dokter", ikon: CalendarClock },
+          ]}
+        />
+        <TabsContent value="pos">
+          <PosLoketTab onAturPoli={() => setTab("poli")} />
+        </TabsContent>
+        <TabsContent value="poli">
+          <PemetaanPoliTab onTambahPos={() => setTab("pos")} />
+        </TabsContent>
+        <TabsContent value="akses">
+          <HakAksesTab />
+        </TabsContent>
+        <TabsContent value="jadwal">
+          <JadwalDokterTab />
+        </TabsContent>
+      </Tabs>
+    </Halaman>
   );
 }

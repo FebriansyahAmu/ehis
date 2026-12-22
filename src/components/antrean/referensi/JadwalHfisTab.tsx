@@ -1,102 +1,139 @@
 "use client";
 
-// ANT6 — Jadwal Dokter HFIS: tarik/sinkron jadwal dari HFIS → mengisi Master
-// (single source /ehis-master/jadwal-dokter). Antrean & RJ consume dari Master.
+// ANT6 — Tarik jadwal dokter dari HFIS ke Master (sumber tunggal). Penarikan MENIMPA perubahan manual
+// dan mengaktifkan lagi dokter cuti/nonaktif, jadi yang terdampak ditampilkan dan dikonfirmasi dulu.
+// Penarikan masih simulasi (syncFromHFIS = jadwal contoh) sampai WS HFIS tersambung.
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, RefreshCw, Wifi, ExternalLink, Info, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { useJadwalDokter, syncFromHFIS } from "@/lib/master/jadwalDokterStore";
+import { CheckCheck, ExternalLink, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
+import { KepalaKartu, KosongData, UbinAngka } from "@/components/bpjs/shared/daftarUi";
+import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { akanTertimpa } from "@/lib/antrean/kapasitas";
+import { syncFromHFIS, useJadwalDokter, type JadwalDokter } from "@/lib/master/jadwalDokterStore";
+import { toast } from "@/lib/ui/toastStore";
+import { DialogKonfirmasi, SENTUH, TOMBOL_UTAMA } from "../shared/antreanUi";
+import { cn } from "@/lib/ui/utils";
 
-export function JadwalHfisTab() {
-  const jadwal = useJadwalDokter();
-  const [syncing, setSyncing] = useState(false);
-  const [justSynced, setJustSynced] = useState(false);
-
-  const stats = useMemo(() => {
-    const lastSync = jadwal.reduce((mx, d) => Math.max(mx, d.syncedAt ?? 0), 0);
-    const slots = jadwal.reduce((n, d) => n + d.slots.length, 0);
-    const fromHfis = jadwal.filter((d) => d.sumber === "HFIS").length;
-    return { dokter: jadwal.length, slots, lastSync, fromHfis };
-  }, [jadwal]);
-
-  const handleSync = () => {
-    setSyncing(true);
-    setJustSynced(false);
-    setTimeout(() => {
-      syncFromHFIS();
-      setSyncing(false);
-      setJustSynced(true);
-      setTimeout(() => setJustSynced(false), 2500);
-    }, 1100);
-  };
-
+function Penanda({ d }: { d: JadwalDokter }) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-        <p className="m-xs text-amber-800">
-          Jadwal dokter <span className="font-semibold">tidak disimpan di modul antrean</span>. Sinkronisasi HFIS mengisi{" "}
-          <span className="font-mono font-semibold">/ehis-master/jadwal-dokter</span> sebagai sumber tunggal — Antrean & Rawat Jalan consume dari sana.
-        </p>
-      </div>
-
-      <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
-              <CalendarClock className="h-6 w-6" />
-            </span>
-            <div>
-              <p className="m-base font-bold text-slate-800">Sinkron Jadwal dari HFIS</p>
-              <p className="flex items-center gap-1.5 m-tiny text-slate-500">
-                <Wifi className="h-3.5 w-3.5" />
-                {stats.lastSync
-                  ? `Terakhir: ${new Date(stats.lastSync).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
-                  : "Belum pernah sinkron"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleSync}
-            disabled={syncing}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 m-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
-          >
-            <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
-            {syncing ? "Menarik dari HFIS…" : "Tarik & Sinkron"}
-          </button>
-        </div>
-
-        {justSynced && (
-          <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 m-xs font-semibold text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" /> Sinkron selesai — {stats.dokter} dokter · {stats.slots} slot diperbarui di Master.
-          </p>
-        )}
-
-        <div className="mt-4 grid grid-cols-3 gap-3">
-          <Stat label="Dokter" value={stats.dokter} />
-          <Stat label="Slot Mingguan" value={stats.slots} />
-          <Stat label="Sumber HFIS" value={stats.fromHfis} />
-        </div>
-      </div>
-
-      <Link
-        href="/ehis-master/jadwal-dokter"
-        className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 m-xs font-semibold text-sky-700 ring-1 ring-sky-200 transition hover:bg-sky-50"
-      >
-        Buka Master Jadwal Dokter <ExternalLink className="h-3.5 w-3.5" />
-      </Link>
-    </div>
+    <span className="flex flex-wrap gap-1">
+      {d.sumber === "Manual" && <BadgeNada tone="sky">Jadwal diubah manual</BadgeNada>}
+      {d.status !== "Aktif" && <BadgeNada tone={d.status === "Cuti" ? "amber" : "slate"}>{d.status}</BadgeNada>}
+    </span>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function waktuTarik(ms: number): { nilai: string; ket: string } {
+  if (!ms) return { nilai: "Belum pernah", ket: "" };
+  const d = new Date(ms);
+  return {
+    nilai: d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+    ket: d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }),
+  };
+}
+
+export function JadwalHfisTab() {
+  const id = useId();
+  const jadwal = useJadwalDokter();
+  const [menarik, setMenarik] = useState(false);
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const berbeda = akanTertimpa(jadwal);
+  const terakhir = waktuTarik(jadwal.reduce((m, d) => Math.max(m, d.syncedAt ?? 0), 0));
+  const slot = jadwal.reduce((n, d) => n + d.slots.length, 0);
+
+  function tarik() {
+    setMenarik(true);
+    timer.current = window.setTimeout(() => {
+      syncFromHFIS();
+      setMenarik(false);
+      toast.success("Jadwal dokter diperbarui", "Master Jadwal Dokter kini sama dengan HFIS.");
+    }, 1100);
+  }
+
   return (
-    <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-center">
-      <p className="text-xl font-extrabold leading-none text-slate-800 tabular-nums">{value}</p>
-      <p className="mt-1 m-tiny text-slate-400">{label}</p>
+    <div className="flex flex-col gap-4">
+      <Card className={KARTU}>
+        <section aria-labelledby={`${id}-tarik`} aria-busy={menarik} className="flex flex-col gap-3 py-4">
+          <KepalaKartu judulId={`${id}-tarik`} judul="Tarik jadwal dari HFIS" deskripsi="Mengisi Master Jadwal Dokter, yang dipakai Antrean dan Rawat Jalan">
+            <BadgeNada tone="slate">Penarikan simulasi</BadgeNada>
+            <Button
+              size="xs"
+              className={cn(SENTUH, TOMBOL_UTAMA, "aria-disabled:opacity-60")}
+              aria-disabled={menarik}
+              onClick={() => {
+                if (menarik) return;
+                if (berbeda.length > 0) setKonfirmasi(true);
+                else tarik();
+              }}
+            >
+              {menarik ? <Spinner aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+              {menarik ? "Menarik jadwal" : "Tarik jadwal"}
+            </Button>
+          </KepalaKartu>
+          <dl className="grid grid-cols-2 gap-2 px-4 lg:grid-cols-4">
+            <UbinAngka label="Terakhir ditarik" nilai={terakhir.nilai} ket={terakhir.ket} />
+            <UbinAngka label="Dokter" nilai={jadwal.length} />
+            <UbinAngka label="Sesi praktik sepekan" nilai={slot} />
+            <UbinAngka label="Berbeda dari HFIS" nilai={berbeda.length} nada={berbeda.length > 0 ? "amber" : undefined} ket={berbeda.length > 0 ? "tertimpa bila ditarik ulang" : "tidak ada"} />
+          </dl>
+        </section>
+      </Card>
+
+      <Card className={KARTU}>
+        <section aria-labelledby={`${id}-beda`} className="flex flex-col gap-2 py-4">
+          <KepalaKartu judulId={`${id}-beda`} judul="Berbeda dari HFIS" deskripsi="Jadwal yang diubah di Master, dan dokter yang sedang cuti atau nonaktif">
+            <Button asChild variant="ghost" size="xs">
+              <Link href="/ehis-master/jadwal-dokter">
+                Buka Master
+                <ExternalLink aria-hidden="true" />
+              </Link>
+            </Button>
+          </KepalaKartu>
+          {berbeda.length === 0 ? (
+            <KosongData ikon={CheckCheck} judul="Semua jadwal sama dengan HFIS" deskripsi="Perubahan yang dibuat di Master akan tampil di sini." />
+          ) : (
+            <ul className="flex flex-col px-4">
+              {berbeda.map((d) => (
+                <li key={d.dokterKode} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 py-2.5 text-xs last:border-0">
+                  <span className="min-w-0 flex-1 basis-48">
+                    <span className="block font-medium">{d.dokterNama}</span>
+                    <span className="block text-[11px] text-muted-foreground tabular-nums">
+                      {d.poliNama}, {d.slots.length} hari praktik
+                    </span>
+                  </span>
+                  <Penanda d={d} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </Card>
+
+      <DialogKonfirmasi
+        open={konfirmasi}
+        onOpenChange={setKonfirmasi}
+        judul={`Timpa jadwal ${berbeda.length} dokter?`}
+        deskripsi="Perubahan manual akan hilang, dan dokter yang cuti atau nonaktif kembali aktif menerima antrean."
+        aksi="Timpa dengan HFIS"
+        bahaya
+        onSetuju={tarik}
+      >
+        <ul className="relative flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-lg bg-slate-50 p-3">
+          {berbeda.map((d) => (
+            <li key={d.dokterKode} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+              <span className="font-medium">{d.dokterNama}</span>
+              <Penanda d={d} />
+            </li>
+          ))}
+        </ul>
+      </DialogKonfirmasi>
     </div>
   );
 }

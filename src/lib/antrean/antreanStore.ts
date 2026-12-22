@@ -5,6 +5,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { periksaWaktu } from "./monitorTask";
 import {
   type AntreanRecord,
   type AntreanOnlineRef,
@@ -241,9 +242,29 @@ export function resendTask(kodebooking: string, taskid: TaskId): boolean {
   return true;
 }
 
+/** Kirim ulang semua task yang belum diterima BPJS (seluruh antrean, atau satu). Mengembalikan jumlahnya. */
+export function resendBelumTerkirim(kodebooking?: string): number {
+  let n = 0;
+  const byKode = { ...state.byKode };
+  for (const rec of Object.values(state.byKode)) {
+    if (kodebooking && rec.kodebooking !== kodebooking) continue;
+    const belum = rec.tasks.filter((t) => t.kirim !== "terkirim").length;
+    if (belum === 0) continue;
+    n += belum;
+    byKode[rec.kodebooking] = {
+      ...rec,
+      tasks: rec.tasks.map((t) =>
+        t.kirim === "terkirim" ? t : { ...t, kirim: "terkirim" as const, attempts: t.attempts + 1, error: undefined },
+      ),
+    };
+  }
+  if (n > 0) commit({ ...state, byKode });
+  return n;
+}
+
 /**
- * Koreksi waktu sebuah task secara manual. Validasi monoton: waktu harus ≥ task
- * sebelumnya & ≤ task berikutnya (urutan TASK_SEQUENCE). Mengembalikan error bila gagal.
+ * Koreksi waktu sebuah task secara manual (aturan batas: monitorTask.periksaWaktu). Task yang
+ * waktunya berubah kembali "pending": BPJS masih memegang waktu lama sampai dikirim ulang.
  */
 export function editTaskWaktu(
   kodebooking: string,
@@ -252,17 +273,14 @@ export function editTaskWaktu(
 ): { ok: boolean; error?: string } {
   const rec = state.byKode[kodebooking];
   if (!rec) return { ok: false, error: "Antrean tidak ditemukan" };
-  const seq = TASK_SEQUENCE[rec.jenisPasien];
-  const pos = (id: TaskId) => (id === 99 ? 999 : seq.indexOf(id));
-  const others = rec.tasks.filter((t) => t.taskid !== taskid);
-  const lower = others.filter((t) => pos(t.taskid) < pos(taskid)).map((t) => t.waktu);
-  const upper = others.filter((t) => pos(t.taskid) > pos(taskid)).map((t) => t.waktu);
-  const lowerMax = lower.length ? Math.max(...lower) : -Infinity;
-  const upperMin = upper.length ? Math.min(...upper) : Infinity;
-  if (waktu < lowerMax) return { ok: false, error: "Waktu lebih awal dari task sebelumnya" };
-  if (waktu > upperMin) return { ok: false, error: "Waktu melampaui task berikutnya" };
+  const hasil = periksaWaktu(rec, taskid, waktu, Date.now());
+  if (!hasil.ok) return hasil;
   patchRecord(kodebooking, {
-    tasks: rec.tasks.map((t) => (t.taskid === taskid ? { ...t, waktu } : t)),
+    tasks: rec.tasks.map((t) =>
+      t.taskid === taskid && t.waktu !== hasil.waktu
+        ? { ...t, waktu: hasil.waktu, kirim: "pending" as const, error: undefined }
+        : t,
+    ),
   });
   return { ok: true };
 }
