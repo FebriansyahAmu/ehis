@@ -7,7 +7,8 @@
 import { Pencil, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/bpjs/shared/CopyButton";
-import { jumlahKirim, urutanTask } from "@/lib/antrean/monitorTask";
+import { jumlahKirim, siapLapor, urutanTask } from "@/lib/antrean/monitorTask";
+import { tujuanAntrean } from "@/lib/antrean/tampil";
 import { TASK_LABEL, type AntreanRecord, type TaskId, type TaskLog } from "@/lib/antrean/types";
 import { cn } from "@/lib/ui/utils";
 import { BayarBadge, JenisBadge, SUMBER_LABEL, StatusBadge } from "../board/boardShared";
@@ -23,6 +24,7 @@ export interface AksiTask {
 export function DetailMonitor({ rec, aksi }: { rec: AntreanRecord; aksi: AksiTask }) {
   const n = jumlahKirim(rec.tasks);
   const belum = n.gagal + n.pending;
+  const siap = siapLapor(rec);
   // Pasangkan tiap task dengan waktu task terakhir sebelum dia (untuk menampilkan jeda).
   const baris = urutanTask(rec).map((id, i, seq) => {
     const cari = (x: TaskId) => rec.tasks.find((t) => t.taskid === x);
@@ -45,13 +47,18 @@ export function DetailMonitor({ rec, aksi }: { rec: AntreanRecord; aksi: AksiTas
         </dd>
         <dt className="text-muted-foreground">Tujuan</dt>
         <dd className="min-w-0">
-          {rec.poli}, {rec.dokter}
+          {tujuanAntrean(rec)}
         </dd>
         <dt className="text-muted-foreground">Sumber</dt>
         <dd>{SUMBER_LABEL[rec.sumber]}</dd>
       </dl>
 
-      {belum > 0 && (
+      {belum > 0 && !siap && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs/relaxed text-amber-950">
+          Pasien baru, polinya dipilih di loket. {belum} task terkirim sendiri sesudah poli dan dokter diisi, dengan jam kejadian aslinya.
+        </p>
+      )}
+      {belum > 0 && siap && (
         <Button size="xs" className={cn("self-start", SENTUH, TOMBOL_UTAMA)} onClick={() => aksi.onKirimSemua(rec)}>
           <RotateCw aria-hidden="true" />
           Kirim {belum} task yang belum diterima
@@ -96,7 +103,7 @@ export function DetailMonitor({ rec, aksi }: { rec: AntreanRecord; aksi: AksiTas
                     </div>
                     {task.error && <p className="mt-1 rounded-md bg-rose-50 px-2 py-1 text-[11px]/relaxed text-rose-900">{task.error}</p>}
                     <div className="mt-1 -ml-1.5 flex flex-wrap gap-1">
-                      {task.kirim !== "terkirim" && (
+                      {siap && task.kirim !== "terkirim" && (
                         <Button variant="ghost" size="xs" className={cn(SENTUH, "text-emerald-800")} onClick={() => aksi.onKirimUlang(rec, id)}>
                           <RotateCw aria-hidden="true" />
                           Kirim ulang<span className="sr-only"> task {id}</span>

@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/ui/utils";
+import { namaAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord } from "@/lib/antrean/types";
 
 export type BatalMode = "Batal" | "TidakHadir";
@@ -73,7 +74,7 @@ export function BatalModal({
               <div className="min-w-0">
                 <DialogTitle className="text-sm font-semibold">Batalkan antrean</DialogTitle>
                 <DialogDescription className="truncate text-xs tabular-nums">
-                  {record.nomorAntrean} · {record.pasien.nama}
+                  {record.nomorAntrean} · {namaAntrean(record)}
                 </DialogDescription>
               </div>
             </div>

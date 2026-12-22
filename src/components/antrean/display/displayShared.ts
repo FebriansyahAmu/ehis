@@ -13,6 +13,7 @@ import type { AntreanRecord } from "@/lib/antrean/types";
 export interface DisplayCall {
   kodebooking: string;
   nomorAntrean: string;
+  /** Poliklinik tujuan, atau "pendaftaran pasien baru" bila polinya belum dipilih. */
   poli: string;
   loket: string;
   /** Nama pos tempat loket berada; kosong bila panggilan tidak mencatat loketnya. */
@@ -46,7 +47,7 @@ export function buildCalls(
     out.push({
       kodebooking: rec.kodebooking,
       nomorAntrean: rec.nomorAntrean,
-      poli: rec.poli,
+      poli: rec.poli || "pendaftaran pasien baru",
       loket: loket?.nama ?? "Loket Pendaftaran",
       pos: loket && pos ? pos.nama : "",
       calledAt: p?.calledAt ?? (lastTaskWaktu || rec.createdAt),

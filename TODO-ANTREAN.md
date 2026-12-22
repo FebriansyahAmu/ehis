@@ -123,7 +123,7 @@ src/app/ehis-antrian/
 - [x] `AntreanRecord` · `TaskLog` · `TaskId` · `AntreanStatus` · `CreateAntreanInput` · `AntreanOnlineRef` + `TASK_SEQUENCE`/`TASK_LABEL` di [src/lib/antrean/types.ts](src/lib/antrean/types.ts).
 - [x] **TaskID engine** [src/lib/antrean/antreanStore.ts](src/lib/antrean/antreanStore.ts) — `emitTask(kodebooking, taskid, waktu?)`: idempoten per `(kode,taskid)` · guard urutan (`TASK_SEQUENCE` Baru 1→7 / Lama 3→7, 99 kapan saja) · clamp monoton (`waktu ≥ last+1ms`) · `nextExpectedTask()`.
 - [x] **Outbox stub** — `sendToOutbox()` (mock WS sukses; status per task pending→terkirim). *(retry/gagal + edit manual → ANT5 Monitoring.)*
-- [x] `antreanStore` (sessionStorage `ehis.antrean.v1`, `useSyncExternalStore`) — `createAntrean()` · `checkin()` (Baru→T1/MenungguAdmisi, Lama→T3/MenungguPoli) · `setStatus()` · `batalAntrean()` (T99) · `getAntrean()`/`getAllAntrean()`/`getAntreanByPasien()` · `toOnlineRef()`.
+- [x] `antreanStore` (sessionStorage `ehis.antrean.v4`, `useSyncExternalStore`) — `createAntrean()` · `checkin()` (Baru→T1/MenungguAdmisi, Lama→T3/MenungguPoli) · `setStatus()` · `batalAntrean()` (T99) · `getAntrean()`/`getAllAntrean()`/`getAntreanByPasien()` · `toOnlineRef()`.
 - [ ] **Mock seed** — ditunda ke ANT-ONSITE/ANT2 (kiosk akan mengisi antrean nyata; seed kalau perlu data board awal).
 
 ---
@@ -136,27 +136,31 @@ src/app/ehis-antrian/
 
 **Pilihan awal: Pasien Lama / Pasien Baru.**
 
-> **Status ANT-ONSITE: ✅ (2026-05-31).** Kiosk wizard di [src/components/antrean/apm/](src/components/antrean/apm/) — `ApmKioskPage` (orchestrator `useReducer` + idle-reset 120s) · `ApmShell` (header jam live + **toggle fullscreen** + stepper 5-fase + footer **Kembali prominent**/Mulai Ulang) · 6 step (`StepWelcome`/`StepCariPasien`/`StepInputBaru`/`StepPenjamin`/`StepPoliDokter`/`StepStruk`) · primitif `apmUi` (KioskButton/ChoiceCard/KioskField/KuotaBar/PoliIcon). Mock katalog [onsiteMock.ts](src/lib/antrean/onsiteMock.ts) (12 poli + 15 dokter + kuota JKN/non-JKN + estimasi jam). Helper `findPatient`/`findPatientByNik` di registrationStore. Cetak struk thermal 58mm via `print:` variant. TSC + ESLint clean.
+> **Status ANT-ONSITE: ✅ (2026-05-31) · redesign shadcn + check-in Mobile JKN ✅ (2026-12-22, `feat/antrean-apm-redesign`).** [ApmKioskPage](src/components/antrean/apm/ApmKioskPage.tsx) mengatur langkah (reducer [apmState](src/components/antrean/apm/apmState.ts)); tiap langkah = satu berkas di [layar/](src/components/antrean/apm/layar/) dalam kerangka bersama [Layar](src/components/antrean/apm/Layar.tsx). Papan ketik layar di [papan/](src/components/antrean/apm/papan/) (angka · kode). Aturan murni + uji di [lib/antrean/apm](src/lib/antrean/apm/). Katalog poli/dokter/kuota masih [onsiteMock.ts](src/lib/antrean/onsiteMock.ts).
 >
-> **Touch UX (2026-05-31):** On-screen keyboard [keyboard/](src/components/antrean/apm/keyboard/) — `ApmKeyboardProvider` (registry field + active state) · `KioskInput` (daftar ke keyboard; di tablet produksi set `readOnly` untuk tekan OS keyboard) · `ApmKeyboard` (numpad / QWERTY caps, muncul dari bawah saat field di-tap). Fullscreen [useFullscreen.ts](src/components/antrean/apm/useFullscreen.ts) — auto-enter pada tap pertama (browser wajib user gesture, tak bisa auto saat load) + toggle header. Input `date` tetap native picker.
+> **Alur dipersingkat ✅ (2026-12-22, branch sama)** — layar sebelum tiket: pasien lama **2** (3 bila poli atau rujukan perlu dipilih) · pasien baru **1** · check-in Mobile JKN **2**. Yang bisa dicari sistem tidak ditanyakan: booking hari ini, surat kontrol, rujukan, penjamin, dan dokter diisi [rencana.ts](src/lib/antrean/apm/rencana.ts) (murni + uji), pasien tinggal memeriksa.
+>
+> **Perbaikan ikut serta:** tanggal lahir pasien lama kini benar-benar dicocokkan (dulu hanya diminta) · tiket cetak tidak lagi kosong (`.print-area` di `document.body`) · kunjungan dibuat saat nomor diambil, bukan di tengah alur · BPJS tanpa rujukan diarahkan ke loket admisi, tanpa SEP contoh · layar yang ditinggal bertanya dulu sebelum menghapus isian.
 
-### ANT-ONSITE.Lama — Pasien Lama
-1. [x] **Cari** (NIK / noRM) + **tanggal lahir** → temukan rekam (registrationStore `findPatient` + seed) → kartu konfirmasi identitas.
-2. [x] Pilih **penjamin** (BPJS) → **no. kartu autofill** via `findPesertaByNik`. *(Cabang **Umum** → lewati rujukan → langsung poli/dokter, kuota non-JKN.)*
-3. [x] **Cek rujukan/surat kontrol** by kartu (`findRujukansByKartu`, filter non-Expired) → **pilih rujukan** (poli rujukan auto-preselect di langkah poli).
-4. [x] Pilih **poli** → pilih **dokter** (`KuotaBar` sisa kuota JKN/non-JKN + estimasi jam dilayani).
-5. [x] **Ambil antrian** → `createAntrean` (`kodebooking`) → **auto-terbit SEP + `addKunjungan` RJ di APM** → **cetak struk + SEP**.
-6. [x] **emit Task 3 di APM** (`checkin` Lama = T3) → status `MenungguPoli` → instruksi struk "langsung ke ruang tunggu poli, SKIP loket".
+### ANT-ONSITE.MJKN — Check-in Mobile JKN *(2026-12-22)*
+1. [x] Beranda → **Check-in Mobile JKN** → masukkan **kode booking** (huruf kecil/spasi/tanda hubung diabaikan).
+2. [x] Periksa kode: tidak ditemukan · dibatalkan · selesai · untuk tanggal lain → pesan masing-masing; 3 kali gagal → arahkan ke petugas. Sudah check-in → tiket lama ditampilkan & bisa dicetak lagi.
+3. [x] Konfirmasi data (nama disamarkan) → `checkin()` → Task 3 (pasien lama) / Task 1 (pasien baru) → nomor + arahan (ruang tunggu poli / loket admisi).
+4. [ ] Booking nyata dari Mobile JKN masuk lewat web service RS yang dipanggil Mobile JKN (`antrean/tambah`, backend — [TODOS_BACKEND.md](TODOS_BACKEND.md)); sampai itu ada, booking contoh ada di [antreanSeed](src/lib/antrean/antreanSeed.ts) (`bookingMobileJkn`).
+5. [ ] Batas waktu check-in sebelum jam praktik belum ditegakkan (menunggu kebijakan RS).
 
-### ANT-ONSITE.Baru — Pasien Baru
-1. [x] **Input minimal**: NIK · Nama · Tempat Lahir · Tanggal Lahir · No HP (gender derive dari NIK). → **NIK dedup**: bila NIK sudah ada → interstitial alihkan ke jalur Lama.
-2. [x] Buat **draft patient** (`addPatient` minimal, norm terbit; alamat/dll placeholder dilengkapi di loket). *TODO(REG) flag `dataLengkap:false` saat field tersedia di schema.*
-3. [x] Pilih **penjamin** (BPJS) → **no. kartu manual / autofill by NIK**. *(Cabang Umum → lewati cek rujukan.)*
-4. [x] **Cek rujukan/surat kontrol** by kartu (filter aktif).
-5. [x] Pilih **poli** → pilih **dokter** (sisa kuota).
-6. [x] **Ambil antrian** → `AntreanRecord` + `kodebooking` → **cetak struk**.
-7. [x] **emit Task 1 di APM** (`checkin` Baru = T1) → status `MenungguAdmisi` → instruksi struk "menunggu dipanggil ke loket admisi".
-8. [ ] Di loket admisi: **buka modal Lengkapi Data → Task 2** · **Simpan & Terbitkan SEP → Task 3**. *(Scope `/ehis-registration` ANT4/REG — di luar batch kiosk ini.)*
+### ANT-ONSITE.Lama — Pasien Lama *(alur baru 2026-12-22)*
+1. [x] **Cari** (No. RM / NIK / kartu BPJS) + **tanggal lahir**, satu layar ketik. Tidak cocok → tawarkan jalur pasien baru.
+2. [x] **Booking hari ini** → langsung periksa & check-in; sudah punya nomor aktif → tiketnya ditampilkan lagi.
+3. [x] **Terisi otomatis**: surat kontrol hari ini (poli + dokter) → satu rujukan berlaku (poli, dokter dengan giliran tercepat). Lebih dari satu rujukan → pasien memilih. Tanpa keduanya / Umum → satu layar [Tujuan](src/components/antrean/apm/layar/Tujuan.tsx) (poli + dokter).
+4. [x] **Periksa** ([Periksa](src/components/antrean/apm/layar/Periksa.tsx)): poli, dokter, perkiraan jam, asal rujukan, penjamin bisa diganti di tempat, tombol Ubah. Kuota habis → diberi tahu, pilihan pasien tidak diganti diam-diam. Asuransi lain → loket admisi.
+5. [x] **Ambil nomor** → `createAntrean` → `addKunjungan` RJ + SEP contoh (hanya BPJS ber-rujukan) → **Task 3** → tiket. BPJS tanpa rujukan → tiket mengarahkan ke loket admisi.
+
+### ANT-ONSITE.Baru — Pasien Baru *(alur baru 2026-12-22)*
+1. [x] Satu layar tanpa mengetik: sentuh **BPJS** atau **Umum** → **nomor loket admisi `L-n`** + jumlah orang di depan + yang perlu disiapkan → **Task 1**, status `MenungguAdmisi`.
+2. [x] Nama, poli, dan dokter **kosong** sampai diisi loket: tampil "Pasien baru" / "Poli belum dipilih" ([tampil.ts](src/lib/antrean/tampil.ts)). Task disimpan tetapi **belum dikirim** ke Antrol (`siapLapor`).
+3. [x] Di loket: buka Lengkapi Data → **Task 2** · daftarkan kunjungan → `lengkapiAntrean` mengisi nama, No. RM, poli, dokter → T1 & T2 dikirim dengan jam aslinya → **Task 3**.
+4. [ ] Pasien baru dari kiosk ke loket nyata: antrean masih per tab browser → lihat TECH_DEBT "Anjungan APM".
 
 > **SEP**: Pasien **Lama** auto-terbit di **APM** (skip loket). Pasien **Baru** terbit+cetak di **loket admisi** (T3). T2 di-lock saat **modal dibuka** (Opsi A). Lihat [docs/FLOW-RJ-ONSITE.md](docs/FLOW-RJ-ONSITE.md).
 

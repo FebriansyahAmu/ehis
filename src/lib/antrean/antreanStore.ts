@@ -5,7 +5,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { periksaWaktu } from "./monitorTask";
+import { periksaWaktu, siapLapor } from "./monitorTask";
 import {
   type AntreanRecord,
   type AntreanOnlineRef,
@@ -16,9 +16,9 @@ import {
   TASK_SEQUENCE,
 } from "./types";
 
-// v2: seed diperluas (pasien tahap farmasi SEED-FAR-101/102 + repoint SEED-MAT-002).
+// v4: pasien baru dari kiosk memakai nomor loket admisi (L-1) tanpa nama dan poli.
 // Bump key → sesi lama yang ter-seed versi awal di-reset agar seed baru ter-load.
-const STORAGE_KEY = "ehis.antrean.v2";
+const STORAGE_KEY = "ehis.antrean.v4";
 
 interface StoreState {
   byKode: Record<string, AntreanRecord>;
@@ -79,10 +79,13 @@ function todayID(): string {
   return new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
+/** Nomor loket admisi: poli belum dipilih, jadi tidak memakai huruf poli mana pun. */
+const PREFIX_LOKET = "L";
+
 function poliPrefix(input: CreateAntreanInput): string {
   const src = input.kodepoli || input.poli;
   const ch = src.replace(/[^A-Za-z]/g, "").charAt(0).toUpperCase();
-  return ch || "A";
+  return ch || PREFIX_LOKET;
 }
 
 function generateKodebooking(prefix: string, seq: number): string {
@@ -186,10 +189,10 @@ export function emitTask(kodebooking: string, taskid: TaskId, waktu: number = Da
   return task;
 }
 
-/** Stub outbox: mock WS selalu sukses. Monitoring (ANT5) akan simulasikan gagal/retry. */
+/** Stub outbox: mock WS selalu sukses. Antrean yang belum punya poli & dokter tetap "pending". */
 function sendToOutbox(kodebooking: string, taskid: TaskId) {
   const rec = state.byKode[kodebooking];
-  if (!rec) return;
+  if (!rec || !siapLapor(rec)) return;
   patchRecord(kodebooking, {
     tasks: rec.tasks.map((t) =>
       t.taskid === taskid ? { ...t, kirim: "terkirim" as const, attempts: t.attempts + 1 } : t,
@@ -201,6 +204,29 @@ function sendToOutbox(kodebooking: string, taskid: TaskId) {
 
 export function setStatus(kodebooking: string, status: AntreanStatus) {
   patchRecord(kodebooking, { status });
+}
+
+export interface IsianLoket {
+  noRM?: string;
+  nama?: string;
+  poli?: string;
+  dokter?: string;
+}
+
+/**
+ * Loket melengkapi antrean yang terbit tanpa identitas atau poli. Hanya mengisi yang masih kosong; begitu
+ * poli dan dokter ada, task yang tertahan ikut terkirim dengan waktu kejadian aslinya.
+ */
+export function lengkapiAntrean(kodebooking: string, isian: IsianLoket) {
+  const rec = state.byKode[kodebooking];
+  if (!rec) return;
+  const p = rec.pasien;
+  patchRecord(kodebooking, {
+    pasien: { ...p, noRM: p.noRM || isian.noRM, nama: p.nama || isian.nama || "" },
+    poli: rec.poli || isian.poli || "",
+    dokter: rec.dokter || isian.dokter || "",
+  });
+  if (!siapLapor(rec)) resendBelumTerkirim(kodebooking);
 }
 
 /** Check-in (pasien hadir): Baru → T1 + MenungguAdmisi · Lama → T3 + MenungguPoli. */
@@ -226,11 +252,11 @@ export function batalAntrean(kodebooking: string, alasan: "Batal" | "TidakHadir"
 
 /**
  * Kirim ulang task ke outbox BPJS (perbaiki compliance bila WS sempat gagal).
- * Mock: selalu sukses → kirim "terkirim", attempts+1, error dibersihkan.
+ * Mock: selalu sukses → kirim "terkirim", attempts+1, error dibersihkan. `false` bila belum siap dilaporkan.
  */
 export function resendTask(kodebooking: string, taskid: TaskId): boolean {
   const rec = state.byKode[kodebooking];
-  if (!rec) return false;
+  if (!rec || !siapLapor(rec)) return false;
   if (!rec.tasks.some((t) => t.taskid === taskid)) return false;
   patchRecord(kodebooking, {
     tasks: rec.tasks.map((t) =>
@@ -242,12 +268,12 @@ export function resendTask(kodebooking: string, taskid: TaskId): boolean {
   return true;
 }
 
-/** Kirim ulang semua task yang belum diterima BPJS (seluruh antrean, atau satu). Mengembalikan jumlahnya. */
+/** Kirim ulang semua task yang belum diterima BPJS dan sudah siap dilaporkan (seluruh antrean, atau satu). Mengembalikan jumlahnya. */
 export function resendBelumTerkirim(kodebooking?: string): number {
   let n = 0;
   const byKode = { ...state.byKode };
   for (const rec of Object.values(state.byKode)) {
-    if (kodebooking && rec.kodebooking !== kodebooking) continue;
+    if ((kodebooking && rec.kodebooking !== kodebooking) || !siapLapor(rec)) continue;
     const belum = rec.tasks.filter((t) => t.kirim !== "terkirim").length;
     if (belum === 0) continue;
     n += belum;

@@ -1,303 +1,222 @@
 "use client";
 
-// ANT-ONSITE — Orchestrator kiosk APM. State machine wizard + jembatan ke
-// antreanStore (createAntrean/checkin) & registrationStore (addPatient/addKunjungan).
-//
-// Alur (lihat docs/FLOW-RJ-ONSITE.md):
-//   welcome → [Lama: cari | Baru: inputBaru] → penjamin → poliDokter → struk
-//   Ambil Antrean:
-//     Lama → createAntrean + (BPJS auto-SEP) + kunjungan + checkin (T3, MenungguPoli)
-//     Baru → createAntrean + checkin (T1, MenungguAdmisi) → menunggu loket admisi
+// ANT-ONSITE — Anjungan pendaftaran mandiri (docs/FLOW-RJ-ONSITE.md).
+//   Pasien lama → nomor + tanggal lahir → periksa → tiket (booking, surat kontrol, rujukan dicari sistem)
+//   Pasien baru → nomor loket admisi (biodata diisi petugas)
+//   Mobile JKN  → kode booking → periksa → check-in
+// Nomor terbit = pasien hadir: Baru → T1 (tunggu admisi) · Lama → T3 (tunggu poli).
 
-import { useCallback, useEffect, useReducer } from "react";
-import { useRouter } from "next/navigation";
-import { createAntrean, checkin } from "@/lib/antrean/antreanStore";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
+import { checkin, createAntrean, getAllAntrean, getAntrean, seedAntrean } from "@/lib/antrean/antreanStore";
+import { pasienAnjungan } from "@/lib/antrean/apm/contohPasien";
 import {
-  DOKTER_ONSITE,
-  estimasiDilayani,
-  getPoli,
-} from "@/lib/antrean/onsiteMock";
-import { addPatient, addKunjungan } from "@/lib/registration/registrationStore";
+  cariDokter, dasarDipakai, gantiPenjamin, perluPilihRujukan, pilihTujuan, rencanaAwal, susunRencana, type PasienAnjungan, type Rencana,
+} from "@/lib/antrean/apm/rencana";
+import { antreanPasien, orangDiDepan, periksaBooking, type HasilBooking } from "@/lib/antrean/apm/tiket";
+import { estimasiDilayani, getPoli } from "@/lib/antrean/onsiteMock";
+import type { AntreanRecord, CaraBayar } from "@/lib/antrean/types";
 import type { PatientMaster } from "@/lib/data";
-import { ApmShell } from "./ApmShell";
-import { PasienRingkasanPanel } from "./PasienRingkasanPanel";
-import { ApmKeyboardProvider } from "./keyboard/ApmKeyboardProvider";
-import { ApmKeyboard } from "./keyboard/ApmKeyboard";
+import { addKunjungan } from "@/lib/registration/registrationStore";
+import { cn } from "@/lib/ui/utils";
+import { useLayarMenyala } from "../display/displayShared";
+import { AWAL, reducer, type Isian, type Tiket } from "./apmState";
+import { DialogDiam } from "./DialogDiam";
+import { KepalaApm } from "./KepalaApm";
+import { LangkahApm } from "./LangkahApm";
+import { Beranda, type PilihanAwal } from "./layar/Beranda";
+import { LayarBooking } from "./layar/Booking";
+import { CariPasien } from "./layar/CariPasien";
+import { LayarPasienBaru } from "./layar/PasienBaru";
+import { PeriksaBooking, PeriksaRencana } from "./layar/Periksa";
+import { LayarRujukan } from "./layar/Rujukan";
+import { LayarTiket } from "./layar/LayarTiket";
+import { LayarTujuan } from "./layar/Tujuan";
+import { MenuPetugas } from "./MenuPetugas";
+import { PapanKetikProvider } from "./papan/konteks";
+import { useDiam } from "./useDiam";
 import { useFullscreen } from "./useFullscreen";
-import {
-  INITIAL_WIZARD,
-  type ApmPasien,
-  type ApmRujukan,
-  type ApmStep,
-  type ApmWizardState,
-} from "./apmTypes";
-import { StepWelcome } from "./steps/StepWelcome";
-import { StepCariPasien } from "./steps/StepCariPasien";
-import { StepInputBaru, type InputBaruValue } from "./steps/StepInputBaru";
-import { StepPenjamin, type PenjaminValue } from "./steps/StepPenjamin";
-import { StepPoliDokter } from "./steps/StepPoliDokter";
-import { StepStruk } from "./steps/StepStruk";
 
-// ── Reducer ────────────────────────────────────────────────
+/** Tanpa sentuhan selama ini → pasien ditanya; tanpa jawaban → layar kembali ke awal. */
+const BATAS_DIAM = 60_000;
+const HITUNG_DIAM = 20;
+/** Sentuhan ganda tidak boleh ikut menekan tombol di layar berikutnya. */
+const JEDA_SENTUH = 400;
 
-type Action =
-  | { type: "reset" }
-  | { type: "goto"; step: ApmStep }
-  | { type: "patch"; patch: Partial<ApmWizardState> };
+const teksHariIni = () => new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
-function reducer(state: ApmWizardState, action: Action): ApmWizardState {
-  switch (action.type) {
-    case "reset":
-      return INITIAL_WIZARD;
-    case "goto":
-      return { ...state, step: action.step };
-    case "patch":
-      return { ...state, ...action.patch };
-  }
-}
-
-// ── Helpers ────────────────────────────────────────────────
-
-/** Jenis kelamin dari NIK (digit 7-8 = tanggal; +40 = perempuan). Fallback "L". */
-function genderFromNik(nik: string): "L" | "P" {
-  const dd = parseInt(nik.slice(6, 8), 10);
-  if (Number.isNaN(dd)) return "L";
-  return dd > 40 ? "P" : "L";
-}
-
-function genSEP(): string {
+/** Nomor SEP contoh: penerbitan nyata menunggu V-Claim. Hanya untuk BPJS yang rujukannya sudah ada. */
+function contohSep(): string {
   const d = new Date();
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const seq = String(Math.floor(Math.random() * 9000) + 1000);
-  return `SEP-${ymd}-${seq}`;
+  return `SEP-${ymd}-${Math.floor(Math.random() * 9000) + 1000}`;
 }
 
-function patientToPasien(p: PatientMaster): ApmPasien {
-  return {
-    noRM: p.noRM,
-    nik: p.nik,
-    nama: p.name,
-    tglLahir: p.tanggalLahir,
-    kontak: p.noHp,
-    tempatLahir: p.tempatLahir,
-  };
+/** Tandai hadir; pasien lama langsung punya kunjungan rawat jalan tanpa melewati loket. */
+function hadirkan(rec: AntreanRecord): AntreanRecord {
+  if (rec.jenisPasien === "Lama" && rec.pasien.noRM) {
+    const bpjs = rec.caraBayar === "BPJS";
+    addKunjungan(rec.pasien.noRM, {
+      unit: "Rawat Jalan", dokter: rec.dokter, poli: rec.poli, keluhan: "",
+      penjamin: bpjs ? "BPJS" : "Umum/Mandiri", noPenjamin: rec.noKartu,
+      noSEP: bpjs && rec.noRujukan ? contohSep() : undefined,
+      noRujukan: rec.noRujukan, kodebooking: rec.kodebooking,
+    });
+  }
+  checkin(rec.kodebooking);
+  return getAntrean(rec.kodebooking) ?? rec;
 }
 
-const BACK_MAP: Partial<Record<ApmStep, ApmStep>> = {
-  cari: "welcome",
-  inputBaru: "welcome",
-  penjamin: "welcome", // di-override dinamis di handler
-  poliDokter: "penjamin",
-};
+/** Pasien lama: nomor antrean poliklinik. */
+function ambilNomor(p: PasienAnjungan, r: Rencana): AntreanRecord | null {
+  const dokter = cariDokter(r.kodeDokter);
+  const poli = getPoli(dokter?.poliKode ?? "");
+  if (!dokter || !poli) return null;
+  return hadirkan(createAntrean({
+    jenisPasien: "Lama", sumber: "Onsite", caraBayar: r.caraBayar,
+    pasien: { noRM: p.noRM, nik: p.nik, nama: p.nama, tglLahir: p.tglLahir, kontak: p.kontak },
+    noKartu: r.caraBayar === "BPJS" ? p.bpjs?.noKartu : undefined,
+    noRujukan: dasarDipakai(r)?.nomor,
+    kodepoli: poli.kode, poli: poli.nama, kodedokter: dokter.kode, dokter: dokter.nama,
+    estimasiDilayani: estimasiDilayani(dokter, r.caraBayar),
+  }));
+}
 
-const IDLE_MS = 120_000;
-
-// ── Component ──────────────────────────────────────────────
+/** Pasien baru: nomor loket admisi. Identitas, poliklinik, dan dokter dilengkapi petugas. */
+const ambilNomorLoket = (caraBayar: CaraBayar) =>
+  hadirkan(createAntrean({ jenisPasien: "Baru", sumber: "Onsite", caraBayar, pasien: { nama: "" }, poli: "", dokter: "" }));
 
 export default function ApmKioskPage() {
-  const router = useRouter();
-  const [state, dispatch] = useReducer(reducer, INITIAL_WIZARD);
-  const { isFullscreen, toggle: toggleFullscreen, enter: enterFullscreen } = useFullscreen();
+  const [s, kirim] = useReducer(reducer, AWAL);
+  const layarPenuh = useFullscreen();
+  useLayarMenyala();
+  // Booking Mobile JKN contoh harus ada di sini juga: tab anjungan punya penyimpanan sendiri.
+  useEffect(() => seedAntrean(buildSeedAntrean()), []);
 
-  const reset = useCallback(() => dispatch({ type: "reset" }), []);
+  const ulang = useCallback(() => kirim({ type: "ulang" }), []);
+  const { sisa, lanjut } = useDiam({ aktif: s.layar !== "beranda" && s.layar !== "tiket", batas: BATAS_DIAM, hitung: HITUNG_DIAM, onHabis: ulang });
 
-  // Auto-reset kiosk setelah idle (kecuali di layar mulai).
-  useEffect(() => {
-    if (state.step === "welcome") return;
-    const t = setTimeout(reset, IDLE_MS);
-    return () => clearTimeout(t);
-  }, [state, reset]);
-
-  // ── Step handlers ────────────────────────────────────────
-
-  const handleChooseJenis = (jenis: "Lama" | "Baru") => {
-    // Tap pertama = user gesture → masuk fullscreen (browser tak izinkan auto saat load).
-    enterFullscreen();
-    dispatch({
-      type: "patch",
-      patch: { jenisPasien: jenis, step: jenis === "Lama" ? "cari" : "inputBaru" },
-    });
+  const berpindah = useRef(0);
+  useLayoutEffect(() => {
+    berpindah.current = performance.now();
+  }, [s.layar]);
+  const tahanSentuhanGanda = (e: React.SyntheticEvent) => {
+    if (performance.now() - berpindah.current > JEDA_SENTUH) return;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
-  const handleFoundLama = (p: PatientMaster) => {
-    dispatch({
-      type: "patch",
-      patch: { jenisPasien: "Lama", pasien: patientToPasien(p), step: "penjamin" },
-    });
+  const mulai = (layar: PilihanAwal) => {
+    layarPenuh.enter(); // hanya boleh diminta browser saat ada sentuhan
+    kirim({ type: "ke", layar });
   };
 
-  // Pasien baru benar-benar baru → draft minimal (dilengkapi di loket admisi).
-  const handleProceedNew = (value: InputBaruValue) => {
-    // TODO(REG): set dataLengkap:false saat field tersedia di schema.
-    const created = addPatient({
-      nik: value.nik,
-      name: value.nama,
-      gender: genderFromNik(value.nik),
-      tanggalLahir: value.tglLahir,
-      tempatLahir: value.tempatLahir,
-      alamat: "-",
-      kota: "-",
-      provinsi: "-",
-      noHp: value.noHp,
-      kontakDarurat: { nama: "-", hubungan: "-", noHp: "-" },
-      sumber: "Walk-in",
-    });
-    dispatch({
-      type: "patch",
-      patch: { pasien: patientToPasien(created), step: "penjamin" },
-    });
+  const terbitkan = (rec: AntreanRecord, asal: Tiket["asal"], diDepan?: number) =>
+    kirim({ type: "ke", layar: "tiket", ubah: { tiket: { rec, asal, diDepan } } });
+
+  /** Pasien cocok → langsung ke layar yang masih perlu jawabannya; yang bisa dicari sistem tidak ditanyakan. */
+  const bukaPasien = (data: PatientMaster) => {
+    const kini = new Date();
+    const pasien = pasienAnjungan(data, kini);
+    const punya = antreanPasien(pasien.nik, getAllAntrean(), teksHariIni());
+    if (punya?.status === "Booked") return kirim({ type: "ke", layar: "periksa", ubah: { pasien, rencana: null, booking: punya } });
+    if (punya) return terbitkan(punya, "ulang");
+    // Kembali lalu maju lagi dengan pasien yang sama: pilihannya jangan hilang.
+    const lama = s.pasien?.nik === pasien.nik ? s.rencana : null;
+    if (perluPilihRujukan(pasien)) return kirim({ type: "ke", layar: "rujukan", ubah: { pasien, rencana: lama, booking: null } });
+    const rencana = lama ?? rencanaAwal(pasien, kini);
+    kirim({ type: "ke", layar: rencana.poliKode ? "periksa" : "tujuan", ubah: { pasien, rencana, booking: null } });
   };
 
-  // NIK ternyata sudah terdaftar → alihkan ke jalur Lama (cegah double-MRN).
-  const handleProceedExisting = (p: PatientMaster) => {
-    dispatch({
-      type: "patch",
-      patch: { jenisPasien: "Lama", pasien: patientToPasien(p), step: "penjamin" },
-    });
+  const cekBooking = (kode: string): HasilBooking => {
+    const hasil = periksaBooking(kode, getAllAntrean(), teksHariIni());
+    if (hasil.jenis === "siap") kirim({ type: "ke", layar: "periksa", ubah: { pasien: null, rencana: null, booking: hasil.rec } });
+    if (hasil.jenis === "sudahCheckin") terbitkan(hasil.rec, "ulang");
+    return hasil;
   };
 
-  const handlePenjamin = (value: PenjaminValue) => {
-    dispatch({
-      type: "patch",
-      patch: {
-        caraBayar: value.caraBayar,
-        noKartu: value.noKartu,
-        rujukan: value.rujukan,
-        // Poli rujukan jadi pilihan awal → panel ringkasan langsung sinkron.
-        poliKode: value.rujukan?.poliKode,
-        kodedokter: undefined,
-        step: "poliDokter",
-      },
-    });
+  const checkinBooking = (kode: string) => {
+    // Diperiksa lagi: loket bisa saja membatalkan atau melayani booking ini sesudah layar dibuka.
+    const hasil = periksaBooking(kode, getAllAntrean(), teksHariIni());
+    if (hasil.jenis === "siap") terbitkan(hadirkan(hasil.rec), "checkin");
+    else if (hasil.jenis === "sudahCheckin") terbitkan(hasil.rec, "ulang");
+    else kirim({ type: "mundur" });
   };
 
-  // Sinkronkan pilihan poli/dokter ke wizard state agar panel ringkasan live.
-  const handlePoliDokterChange = (poliKode?: string, kodedokter?: string) => {
-    dispatch({ type: "patch", patch: { poliKode, kodedokter } });
-  };
+  const isi = (isian: Partial<Isian>) => kirim({ type: "isi", isian });
+  const kembali = () => kirim({ type: "mundur" });
+  const dasar = { onKembali: kembali, onMulaiLagi: ulang };
+  const { pasien, rencana, booking } = s;
 
-  const handleAmbilAntrean = (poliKode: string, kodedokter: string) => {
-    const poli = getPoli(poliKode);
-    const dokter = DOKTER_ONSITE.find((d) => d.kode === kodedokter);
-    const { pasien, caraBayar, jenisPasien } = state;
-    if (!poli || !dokter || !pasien || !caraBayar || !jenisPasien) return;
-
-    const est = estimasiDilayani(dokter, caraBayar);
-    const rec = createAntrean({
-      jenisPasien,
-      sumber: "Onsite",
-      caraBayar,
-      pasien: {
-        noRM: pasien.noRM,
-        nik: pasien.nik,
-        nama: pasien.nama,
-        tglLahir: pasien.tglLahir,
-        kontak: pasien.kontak,
-      },
-      noKartu: state.noKartu,
-      noRujukan: state.rujukan?.noRujukan,
-      poli: poli.nama,
-      kodepoli: poli.kode,
-      dokter: dokter.nama,
-      kodedokter: dokter.kode,
-      estimasiDilayani: est,
-    });
-
-    if (jenisPasien === "Lama" && pasien.noRM) {
-      // Auto-terbit kunjungan RJ di APM (+ SEP bila BPJS), skip loket.
-      addKunjungan(pasien.noRM, {
-        unit: "Rawat Jalan",
-        dokter: dokter.nama,
-        keluhan: state.rujukan?.diagnosa ?? "",
-        poli: poli.nama,
-        penjamin: caraBayar === "BPJS" ? "BPJS" : "Umum/Mandiri",
-        noPenjamin: state.noKartu,
-        noSEP: caraBayar === "BPJS" ? genSEP() : undefined,
-        noRujukan: state.rujukan?.noRujukan,
-        kodebooking: rec.kodebooking,
-      });
-    }
-    // checkin: Lama → T3 (MenungguPoli) · Baru → T1 (MenungguAdmisi)
-    checkin(rec.kodebooking);
-
-    dispatch({ type: "patch", patch: { result: rec, step: "struk" } });
-  };
-
-  // ── Back / reset ─────────────────────────────────────────
-
-  const handleBack = () => {
-    if (state.step === "penjamin") {
-      dispatch({ type: "goto", step: state.jenisPasien === "Lama" ? "cari" : "inputBaru" });
-      return;
-    }
-    const prev = BACK_MAP[state.step];
-    if (prev) dispatch({ type: "goto", step: prev });
-  };
-
-  const canBack = state.step !== "welcome" && state.step !== "struk";
-
-  // ── Render ───────────────────────────────────────────────
-
-  const renderStep = () => {
-    switch (state.step) {
-      case "welcome":
-        return <StepWelcome onChoose={handleChooseJenis} onExit={() => router.push("/ehis-antrian")} />;
+  const tampil = () => {
+    switch (s.layar) {
+      case "beranda":
+        return <Beranda onPilih={mulai} />;
       case "cari":
-        return <StepCariPasien onFound={handleFoundLama} onSwitchToBaru={() => handleChooseJenis("Baru")} />;
-      case "inputBaru":
-        return <StepInputBaru onProceedNew={handleProceedNew} onProceedExisting={handleProceedExisting} />;
-      case "penjamin":
-        return state.pasien ? (
-          <StepPenjamin pasien={state.pasien} jenisPasien={state.jenisPasien!} onSubmit={handlePenjamin} />
-        ) : null;
-      case "poliDokter":
-        return state.caraBayar ? (
-          <StepPoliDokter
-            caraBayar={state.caraBayar}
-            rujukan={state.rujukan}
-            onSelectionChange={handlePoliDokterChange}
-            onAmbil={handleAmbilAntrean}
+        return <CariPasien isian={s.isian} onIsi={isi} onKembali={kembali} onKetemu={bukaPasien} onPasienBaru={() => mulai("baru")} />;
+      case "rujukan":
+        return pasien && (
+          <LayarRujukan
+            daftar={pasien.dasar} pilihan={rencana?.dasar ?? null}
+            onPilih={(r) => kirim({ type: "ke", layar: r ? "periksa" : "tujuan", ubah: { rencana: susunRencana(pasien, r, new Date()) } })}
+            {...dasar}
           />
-        ) : null;
-      case "struk":
-        return state.result ? <StepStruk record={state.result} onSelesai={reset} /> : null;
+        );
+      case "tujuan":
+        return pasien && rencana && (
+          <LayarTujuan rencana={rencana} onPilih={(d) => kirim({ type: "ke", layar: "periksa", ubah: { rencana: pilihTujuan(rencana, d, pasien) } })} {...dasar} />
+        );
+      case "periksa":
+        if (booking) {
+          return <PeriksaBooking rec={booking} dariKode={s.riwayat.includes("booking")} onCheckin={() => checkinBooking(booking.kodebooking)} onKembali={kembali} />;
+        }
+        return pasien && rencana && (
+          <PeriksaRencana
+            pasien={pasien} rencana={rencana}
+            onPenjamin={(c) => kirim({ type: "ubah", rencana: gantiPenjamin(rencana, c, new Date()) })}
+            onUbah={() => kirim({ type: "ke", layar: "tujuan" })}
+            onAmbil={() => {
+              const rec = ambilNomor(pasien, rencana);
+              if (rec) terbitkan(rec, "ambil");
+            }}
+            {...dasar}
+          />
+        );
+      case "baru":
+        return (
+          <LayarPasienBaru
+            onAmbil={(c) => {
+              const rec = ambilNomorLoket(c);
+              terbitkan(rec, "ambil", orangDiDepan(rec, getAllAntrean()));
+            }}
+            onKembali={kembali}
+          />
+        );
+      case "booking":
+        return <LayarBooking kode={s.isian.kode} onIsi={(kode) => isi({ kode })} onPeriksa={cekBooking} onKembali={kembali} />;
+      case "tiket":
+        return s.tiket && <LayarTiket tiket={s.tiket} onSelesai={ulang} />;
     }
   };
-
-  // Panel ringkasan tampil di samping saat data pasien sudah ada (Penjamin → Poli/Dokter).
-  const showPanel = (state.step === "penjamin" || state.step === "poliDokter") && state.pasien !== null;
 
   return (
-    <ApmKeyboardProvider>
-      <ApmShell
-        step={state.step}
-        onReset={reset}
-        onBack={handleBack}
-        canBack={canBack}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={toggleFullscreen}
-        wide={showPanel}
-      >
-        {showPanel && state.pasien ? (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="min-w-0">{renderStep()}</div>
-            <PasienRingkasanPanel
-              pasien={state.pasien}
-              jenisPasien={state.jenisPasien!}
-              caraBayar={state.caraBayar}
-              noKartu={state.noKartu}
-              rujukan={state.rujukan}
-              poliKode={state.poliKode}
-              kodedokter={state.kodedokter}
-            />
+    <PapanKetikProvider>
+      <div data-accent="teal" className="@container flex h-full flex-col bg-slate-50 text-foreground">
+        <KepalaApm>{s.layar === "beranda" && <MenuPetugas layarPenuh={layarPenuh} />}</KepalaApm>
+        <LangkahApm state={s} onKe={(layar) => kirim({ type: "ke", layar, arah: "mundur" })} />
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden" onClickCapture={tahanSentuhanGanda} onPointerDownCapture={tahanSentuhanGanda}>
+          <div
+            key={s.layar}
+            className={cn(
+              "flex min-h-0 flex-1 animate-in flex-col duration-300 ease-out fade-in-0 motion-reduce:animate-none",
+              s.arah === "maju" ? "slide-in-from-right-6" : "slide-in-from-left-6",
+            )}
+          >
+            {tampil()}
           </div>
-        ) : (
-          renderStep()
-        )}
-      </ApmShell>
-      <ApmKeyboard />
-    </ApmKeyboardProvider>
+        </main>
+      </div>
+      <DialogDiam sisa={sisa} onLanjut={lanjut} onSelesai={ulang} />
+    </PapanKetikProvider>
   );
 }
-
-export type { ApmRujukan };

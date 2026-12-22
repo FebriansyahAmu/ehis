@@ -1,0 +1,67 @@
+// Pengaturan anjungan, tersimpan per perangkat (localStorage): tiap mesin bisa punya printer berbeda.
+
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+export const LEBAR_KERTAS = [58, 80] as const;
+export type LebarKertas = (typeof LEBAR_KERTAS)[number];
+
+export interface AturanApm {
+  /** Langsung cetak tiket begitu nomor terbit. */
+  cetakOtomatis: boolean;
+  /** Lebar kertas printer termal (mm). */
+  lebar: LebarKertas;
+}
+
+export const ATURAN_APM_BAWAAN: AturanApm = { cetakOtomatis: false, lebar: 80 };
+
+const KEY = "ehis.apm.atur.v1";
+
+/** Baca JSON tersimpan; bagian yang hilang atau rusak memakai nilai bawaan. */
+export function bacaAturanApm(mentah: string | null): AturanApm {
+  try {
+    const v: unknown = JSON.parse(mentah ?? "null");
+    if (v === null || typeof v !== "object") return ATURAN_APM_BAWAAN;
+    const o = v as Record<string, unknown>;
+    return {
+      cetakOtomatis: o.cetakOtomatis === true,
+      lebar: LEBAR_KERTAS.find((l) => l === o.lebar) ?? ATURAN_APM_BAWAAN.lebar,
+    };
+  } catch {
+    return ATURAN_APM_BAWAAN;
+  }
+}
+
+let state: AturanApm | null = null;
+const listeners = new Set<() => void>();
+
+function snapshot(): AturanApm {
+  if (state === null) {
+    try {
+      state = bacaAturanApm(localStorage.getItem(KEY));
+    } catch {
+      state = ATURAN_APM_BAWAAN; // localStorage diblokir
+    }
+  }
+  return state;
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+export function ubahAturanApm(patch: Partial<AturanApm>) {
+  state = { ...snapshot(), ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* tetap berlaku di memori untuk sesi ini */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function useAturanApm(): AturanApm {
+  return useSyncExternalStore(subscribe, snapshot, () => ATURAN_APM_BAWAAN);
+}

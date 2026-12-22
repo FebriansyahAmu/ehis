@@ -32,6 +32,7 @@ export interface TaskLog {
 export interface PasienRefAntrean {
   noRM?: string;        // kosong bila pasien baru belum punya norm
   nik?: string;
+  /** "" sampai loket mengisinya (nomor loket admisi untuk pasien baru). Tampilkan lewat `tampil.ts`. */
   nama: string;
   tglLahir?: string;
   kontak?: string;
@@ -47,6 +48,7 @@ export interface AntreanRecord {
   noKartu?: string;             // BPJS
   noRujukan?: string;           // rujukan/surat kontrol
   kodepoli?: string;
+  /** "" sampai dipilih di loket; begitu juga `dokter`. Tampilkan lewat `tampil.ts`. */
   poli: string;
   kodedokter?: string;
   dokter: string;
