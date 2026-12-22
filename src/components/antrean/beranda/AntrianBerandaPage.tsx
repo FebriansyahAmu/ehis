@@ -9,7 +9,6 @@ import Link from "next/link";
 import { ExternalLink, LayoutGrid, MonitorPlay, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { useSkeletonDelay } from "@/components/master/shared";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import { seedAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
@@ -58,7 +57,6 @@ export default function AntrianBerandaPage() {
   return (
     <Halaman>
       <KepalaHalaman ikon={LayoutGrid} judul="Beranda antrean" deskripsi={`Rawat jalan, ${tanggal}`}>
-        <BadgeNada tone="slate">Data contoh</BadgeNada>
         <Button asChild variant="secondary" size="xs" className={cn(SENTUH, "bg-white shadow-xs")}>
           <Link href="/ehis-antrian/display" target="_blank" rel="noopener">
             <MonitorPlay aria-hidden="true" />
