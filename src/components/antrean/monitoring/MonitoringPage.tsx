@@ -15,7 +15,8 @@ import { BadgeNada, KARTU, KolomSaring } from "@/components/bpjs/shared/vclaimUi
 import { useSkeletonDelay } from "@/components/master/shared";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
 import { editTaskWaktu, resendBelumTerkirim, resendTask, seedAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
-import { keadaanKirim, lamaTahap, ringkasMonitor, tungguSampaiPoli, urutkanMonitor } from "@/lib/antrean/monitorTask";
+import { jumlahKirim, keadaanKirim, lamaTahap, ringkasMonitor, siapLapor, tungguSampaiPoli, urutkanMonitor } from "@/lib/antrean/monitorTask";
+import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { TaskId } from "@/lib/antrean/types";
 import { toast } from "@/lib/ui/toastStore";
 import { useMediaQuery } from "@/lib/ui/useMediaQuery";
@@ -52,23 +53,23 @@ export function MonitoringPage() {
   const kata = q.trim().toLowerCase();
   const rows = semua.filter((r) => {
     if (saring !== "semua" && keadaanKirim(r.tasks) !== saring) return false;
-    return !kata || [r.nomorAntrean, r.kodebooking, r.pasien.nama, r.pasien.noRM, r.poli, r.dokter].filter(Boolean).join(" ").toLowerCase().includes(kata);
+    return !kata || [r.nomorAntrean, r.kodebooking, namaAntrean(r), r.pasien.noRM, poliAntrean(r), dokterAntrean(r)].filter(Boolean).join(" ").toLowerCase().includes(kata);
   });
   const adaSaring = saring !== "semua" || kata !== "";
   // Antrean terpilih tetap tampil walau keluar dari saringan (mis. sesudah berhasil dikirim ulang).
   const rec = (pilih ? store.byKode[pilih] : undefined) ?? rows[0] ?? null;
-  const belumTerkirim = ringkas.task.gagal + ringkas.task.pending;
+  const bisaDikirim = semua.filter(siapLapor).reduce((n, r) => n + r.tasks.length - jumlahKirim(r.tasks).terkirim, 0);
 
   const recKoreksi = koreksi ? store.byKode[koreksi.kode] : undefined;
   const taskKoreksi = recKoreksi?.tasks.find((t) => t.taskid === koreksi?.taskid);
 
   const aksi: AksiTask = {
     onKirimUlang: (r, taskid) => {
-      if (resendTask(r.kodebooking, taskid)) toast.success(`Task ${taskid} terkirim`, `Antrean ${r.nomorAntrean}, ${r.pasien.nama}`);
+      if (resendTask(r.kodebooking, taskid)) toast.success(`Task ${taskid} terkirim`, `Antrean ${r.nomorAntrean}, ${namaAntrean(r)}`);
     },
     onKirimSemua: (r) => {
       const n = resendBelumTerkirim(r.kodebooking);
-      toast.success(`${n} task terkirim`, `Antrean ${r.nomorAntrean}, ${r.pasien.nama}`);
+      toast.success(`${n} task terkirim`, `Antrean ${r.nomorAntrean}, ${namaAntrean(r)}`);
     },
     onKoreksi: (r, task) => setKoreksi((k) => ({ kode: r.kodebooking, taskid: task.taskid, buka: true, n: (k?.n ?? 0) + 1 })),
   };
@@ -77,9 +78,9 @@ export function MonitoringPage() {
     if (!koreksi) return null;
     const hasil = editTaskWaktu(koreksi.kode, koreksi.taskid, waktu);
     if (!hasil.ok) return hasil.error ?? "Waktu tidak bisa disimpan";
-    if (kirim) resendTask(koreksi.kode, koreksi.taskid);
+    const terkirim = kirim && resendTask(koreksi.kode, koreksi.taskid);
     setKoreksi({ ...koreksi, buka: false });
-    toast.success(`Waktu task ${koreksi.taskid} dikoreksi`, kirim ? "Waktu baru sudah dikirim." : "Belum dikirim: BPJS masih mencatat waktu lama.");
+    toast.success(`Waktu task ${koreksi.taskid} dikoreksi`, terkirim ? "Waktu baru sudah dikirim." : kirim ? "Dikirim sesudah poli dan dokter dipilih di loket." : "Belum dikirim: BPJS masih mencatat waktu lama.");
     return null;
   }
 
@@ -89,14 +90,14 @@ export function MonitoringPage() {
     <Halaman>
       <KepalaHalaman ikon={Activity} judul="Monitoring" deskripsi="Kiriman waktu pelayanan (task) tiap antrean ke Antrol BPJS">
         <BadgeNada tone="slate">Kiriman simulasi</BadgeNada>
-        {belumTerkirim > 0 && (
+        {bisaDikirim > 0 && (
           <Button
             size="xs"
             className={cn(SENTUH, TOMBOL_UTAMA)}
             onClick={() => toast.success(`${resendBelumTerkirim()} task terkirim`, "Semua task yang gagal dan antre sudah dikirim ulang.")}
           >
             <RotateCw aria-hidden="true" />
-            Kirim ulang semua ({belumTerkirim})
+            Kirim ulang semua ({bisaDikirim})
           </Button>
         )}
       </KepalaHalaman>
@@ -149,7 +150,7 @@ export function MonitoringPage() {
           <Card className={cn(KARTU, "sticky top-4 max-h-[calc(100dvh-6rem)] overflow-y-auto")}>
             <section aria-labelledby={`${id}-rinci`} className="flex flex-col gap-2 p-4">
               <h2 id={`${id}-rinci`} className="text-sm font-semibold tabular-nums">
-                {rec.nomorAntrean}, {rec.pasien.nama}
+                {rec.nomorAntrean}, {namaAntrean(rec)}
               </h2>
               <DetailMonitor rec={rec} aksi={aksi} />
             </section>
@@ -163,7 +164,7 @@ export function MonitoringPage() {
             <>
               <SheetHeader className="gap-0.5 pr-12 pb-2">
                 <SheetTitle className="text-sm font-semibold tabular-nums">
-                  {rec.nomorAntrean}, {rec.pasien.nama}
+                  {rec.nomorAntrean}, {namaAntrean(rec)}
                 </SheetTitle>
                 <SheetDescription className="text-xs">Garis waktu task dan status kirimnya</SheetDescription>
               </SheetHeader>

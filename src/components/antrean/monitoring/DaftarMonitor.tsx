@@ -5,6 +5,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { jumlahKirim, keadaanKirim, urutanTask } from "@/lib/antrean/monitorTask";
+import { namaAntrean, tujuanAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord, KirimStatus, TaskId } from "@/lib/antrean/types";
 import { cn } from "@/lib/ui/utils";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
@@ -75,9 +76,9 @@ export function DaftarMonitor({ rows, terpilih, onPilih }: { rows: AntreanRecord
               <span className="flex min-w-0 flex-1 basis-56 items-center gap-3">
                 <span className="min-w-11 shrink-0 text-sm font-semibold tabular-nums">{rec.nomorAntrean}</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-medium">{rec.pasien.nama}</span>
+                  <span className="block truncate text-xs font-medium">{namaAntrean(rec)}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {rec.poli}, {rec.dokter}
+                    {tujuanAntrean(rec)}
                   </span>
                 </span>
               </span>

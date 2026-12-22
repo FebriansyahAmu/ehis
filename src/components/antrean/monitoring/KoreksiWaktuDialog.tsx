@@ -11,12 +11,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MEDAN_INPUT } from "@/components/inventory/barang/InputAngka";
 import { batasWaktu, parseJam, periksaWaktu, type HasilWaktu } from "@/lib/antrean/monitorTask";
+import { namaAntrean } from "@/lib/antrean/tampil";
 import { TASK_LABEL, type AntreanRecord, type TaskLog } from "@/lib/antrean/types";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH, TOMBOL_UTAMA } from "../shared/antreanUi";
 import { fmtJamDetik } from "./monitoringShared";
 
 const GESER = [-5, -1, 1, 5];
+
+function periksaJam(rec: AntreanRecord, task: TaskLog, teks: string): HasilWaktu {
+  const ms = parseJam(teks, task.waktu);
+  if (ms === null) return { ok: false, error: "Tulis jam seperti 08.05 atau 08.05.30" };
+  return periksaWaktu(rec, task.taskid, ms, Date.now());
+}
 
 export function KoreksiWaktuDialog({ rec, task, open, onOpenChange, onSimpan }: {
   rec: AntreanRecord;
@@ -36,11 +43,7 @@ export function KoreksiWaktuDialog({ rec, task, open, onOpenChange, onSimpan }: 
     .filter(Boolean)
     .join(", ");
 
-  function periksa(v: string): HasilWaktu {
-    const ms = parseJam(v, task.waktu);
-    if (ms === null) return { ok: false, error: "Tulis jam seperti 08.05 atau 08.05.30" };
-    return periksaWaktu(rec, task.taskid, ms, Date.now());
-  }
+  const periksa = (v: string) => periksaJam(rec, task, v);
 
   function geser(menit: number) {
     const v = fmtJamDetik((parseJam(teks, task.waktu) ?? task.waktu) + menit * 60_000);
@@ -74,7 +77,7 @@ export function KoreksiWaktuDialog({ rec, task, open, onOpenChange, onSimpan }: 
           <DialogHeader className="gap-1.5 pr-6 text-left">
             <DialogTitle className="text-sm/snug font-semibold">Koreksi waktu task {task.taskid}</DialogTitle>
             <DialogDescription className="text-xs/relaxed">
-              {TASK_LABEL[task.taskid]}, antrean {rec.nomorAntrean} ({rec.pasien.nama}). Tercatat {fmtJamDetik(task.waktu)}.
+              {TASK_LABEL[task.taskid]}, antrean {rec.nomorAntrean} ({namaAntrean(rec)}). Tercatat {fmtJamDetik(task.waktu)}.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">

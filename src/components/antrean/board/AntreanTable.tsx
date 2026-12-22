@@ -24,9 +24,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { cn } from "@/lib/ui/utils";
-import { getPoli } from "@/lib/antrean/onsiteMock";
 import { getPosConfig } from "@/lib/antrean/posStore";
 import type { LoketSession, PanggilanRef } from "@/lib/antrean/loketStore";
+import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord } from "@/lib/antrean/types";
 import {
   BayarBadge,
@@ -141,7 +141,6 @@ function Baris({
 }) {
   const a = aksiAntrean(rec);
   const loketAktif = session !== null;
-  const poliNama = rec.kodepoli ? (getPoli(rec.kodepoli)?.nama ?? rec.poli) : rec.poli;
   const tunggu = STATUS_TUNGGU.includes(rec.status) ? menitSejak(rec.createdAt, sekarang) : null;
   const usia = usiaTahun(rec.pasien.tglLahir, sekarang);
   const recalls = panggilanRef?.recalls ?? 0;
@@ -156,7 +155,7 @@ function Baris({
   const utama = a.panggil
     ? { label: "Panggil", ikon: PhoneCall, sr: ` ${rec.nomorAntrean} ke loket`, run: jalankan(aksi.onPanggil) }
     : a.respon
-      ? { label: "Respon", ikon: UserCheck, sr: ` kedatangan ${rec.pasien.nama}`, run: jalankan(aksi.onRespon) }
+      ? { label: "Respon", ikon: UserCheck, sr: ` kedatangan ${namaAntrean(rec)}`, run: jalankan(aksi.onRespon) }
       : null;
 
   return (
@@ -194,7 +193,7 @@ function Baris({
           aria-haspopup="dialog"
           className="max-w-full truncate rounded-sm text-left text-xs font-medium underline-offset-2 outline-none hover:text-emerald-800 hover:underline focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
-          {rec.pasien.nama}
+          {namaAntrean(rec)}
           <span className="sr-only">, lihat detail antrean {rec.nomorAntrean}</span>
         </button>
         <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground tabular-nums">
@@ -210,8 +209,8 @@ function Baris({
 
       {/* Poli & dokter */}
       <td data-label="Poli & dokter" className={cn(SEL, "min-w-0 @max-4xl:col-span-2")}>
-        <p className="truncate font-medium">{poliNama}</p>
-        <p className="max-w-56 truncate text-[11px] text-muted-foreground">{rec.dokter}</p>
+        <p className="truncate font-medium">{poliAntrean(rec)}</p>
+        <p className="max-w-56 truncate text-[11px] text-muted-foreground">{dokterAntrean(rec)}</p>
       </td>
 
       {/* Bayar */}
@@ -228,7 +227,7 @@ function Baris({
         ) : (
           <p>Ambil {fmtJam(rec.createdAt)}</p>
         )}
-        <p className="text-[11px] text-muted-foreground">Est. poli {fmtJam(rec.estimasiDilayani)}</p>
+        {rec.estimasiDilayani !== undefined && <p className="text-[11px] text-muted-foreground">Est. poli {fmtJam(rec.estimasiDilayani)}</p>}
       </td>
 
       {/* Status */}
@@ -262,7 +261,7 @@ function Baris({
             </Button>
           ) : (
             <BadgeNada tone="slate" className="bg-transparent px-0 text-muted-foreground">
-              {a.diLayanan ? "Di layanan" : "Selesai diproses"}
+              {a.diLayanan ? "Di layanan" : rec.status === "Booked" ? "Menunggu check-in" : "Selesai diproses"}
             </BadgeNada>
           )}
           <MenuBaris rec={rec} loketAktif={loketAktif} aksi={aksi} jalankan={jalankan} />

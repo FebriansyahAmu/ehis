@@ -6,6 +6,7 @@
 // bayangan lewat drop-shadow di pembungkus agar mengikuti bentuk yang ter-mask.
 
 import type { CSSProperties } from "react";
+import { dokterAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord } from "@/lib/antrean/types";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
 import { fmtJam } from "@/components/antrean/board/boardShared";
@@ -44,11 +45,15 @@ export function StrukKiosk({ record, tanggal }: { record: AntreanRecord | null; 
           {record ? (
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 m-tiny">
               <dt className="text-slate-500">Poli</dt>
-              <dd className="truncate">{record.poli}</dd>
+              <dd className="truncate">{poliAntrean(record)}</dd>
               <dt className="text-slate-500">Dokter</dt>
-              <dd className="truncate">{record.dokter}</dd>
-              <dt className="text-slate-500">Estimasi</dt>
-              <dd className="tabular-nums">± {fmtJam(record.estimasiDilayani)}</dd>
+              <dd className="truncate">{dokterAntrean(record)}</dd>
+              {record.estimasiDilayani !== undefined && (
+                <>
+                  <dt className="text-slate-500">Estimasi</dt>
+                  <dd className="tabular-nums">± {fmtJam(record.estimasiDilayani)}</dd>
+                </>
+              )}
               <dt className="text-slate-500">Penjamin</dt>
               <dd>{record.caraBayar}</dd>
             </dl>

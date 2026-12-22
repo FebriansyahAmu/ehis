@@ -17,9 +17,9 @@ import { UbinAngka } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
 import { cn } from "@/lib/ui/utils";
-import { getPoli } from "@/lib/antrean/onsiteMock";
 import { loketLabel } from "@/lib/antrean/posStore";
 import type { LoketSession, PanggilanRef } from "@/lib/antrean/loketStore";
+import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import { TASK_LABEL, TASK_SEQUENCE, type AntreanRecord, type KirimStatus, type TaskId } from "@/lib/antrean/types";
 import type { AksiBaris } from "./AntreanTable";
 import {
@@ -91,7 +91,7 @@ export default function AntreanSheet({
           </SheetDescription>
           <SheetTitle className="flex min-w-0 items-baseline gap-2 text-sm">
             <span className="text-base font-semibold tabular-nums">{rec?.nomorAntrean}</span>
-            <span className="truncate">{rec?.pasien.nama}</span>
+            <span className="truncate">{rec && namaAntrean(rec)}</span>
           </SheetTitle>
           {rec && (
             <>
@@ -162,7 +162,6 @@ export default function AntreanSheet({
 }
 
 function IsiDetail({ rec, panggilanRef, sekarang }: { rec: AntreanRecord; panggilanRef?: PanggilanRef; sekarang: number }) {
-  const poliNama = rec.kodepoli ? (getPoli(rec.kodepoli)?.nama ?? rec.poli) : rec.poli;
   const tunggu = STATUS_TUNGGU.includes(rec.status) ? menitSejak(rec.createdAt, sekarang) : null;
   const usia = usiaTahun(rec.pasien.tglLahir, sekarang);
   const recalls = panggilanRef?.recalls ?? 0;
@@ -209,8 +208,8 @@ function IsiDetail({ rec, panggilanRef, sekarang }: { rec: AntreanRecord; panggi
       </Bagian>
 
       <Bagian judul="Kunjungan">
-        <Baris label="Poli">{poliNama}</Baris>
-        <Baris label="Dokter">{rec.dokter}</Baris>
+        <Baris label="Poli">{poliAntrean(rec)}</Baris>
+        <Baris label="Dokter">{dokterAntrean(rec)}</Baris>
         <Baris label="Cara bayar">{rec.caraBayar === "BPJS" ? "BPJS Kesehatan" : "Umum"}</Baris>
         {rec.caraBayar === "BPJS" && <Baris label="No. kartu">{rec.noKartu ?? "—"}</Baris>}
         {rec.noRujukan && <Baris label="No. rujukan">{rec.noRujukan}</Baris>}

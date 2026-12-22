@@ -21,6 +21,7 @@ import { useSessionOptional } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
 import { usePosStore, loketLabel } from "@/lib/antrean/posStore";
 import { bukaLoket, tutupLoket, type JenisFilter, type LoketSession, type PanggilanRef } from "@/lib/antrean/loketStore";
+import { namaAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord } from "@/lib/antrean/types";
 import { fmtJam, todayISO } from "./boardShared";
 
@@ -305,7 +306,7 @@ function LoketAktif({
                   Sedang dipanggil{dipanggilRef ? ` · ${fmtJam(dipanggilRef.calledAt)}` : ""}
                   {recalls > 0 && ` · ${recalls + 1}× dipanggil`}
                 </p>
-                <p className="truncate text-xs font-medium">{dipanggil.pasien.nama}</p>
+                <p className="truncate text-xs font-medium">{namaAntrean(dipanggil)}</p>
               </div>
               <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="xs" onClick={() => onPanggilUlang(dipanggil)} className="text-amber-800 hover:bg-amber-50 hover:text-amber-900">
@@ -315,7 +316,7 @@ function LoketAktif({
                 <Button type="button" size="xs" onClick={() => onRespon(dipanggil)} className={TOMBOL_EMERALD}>
                   <UserCheck aria-hidden="true" />
                   Respon
-                  <span className="sr-only"> kedatangan {dipanggil.pasien.nama}</span>
+                  <span className="sr-only"> kedatangan {namaAntrean(dipanggil)}</span>
                 </Button>
               </div>
             </>

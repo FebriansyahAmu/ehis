@@ -22,10 +22,10 @@ import { useSkeletonDelay } from "@/components/master/shared";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
 import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
-import { batalAntrean, emitTask, seedAntrean, setStatus as setStatusAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
+import { batalAntrean, emitTask, lengkapiAntrean, seedAntrean, setStatus as setStatusAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
-import { getPoli } from "@/lib/antrean/onsiteMock";
 import { logBatal, logRespon, recordPanggil, recordPanggilUlang, useLoketStore } from "@/lib/antrean/loketStore";
+import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord, AntreanStatus, SumberAntrean } from "@/lib/antrean/types";
 import { AntreanTable, type AksiBaris } from "./AntreanTable";
 import AntreanSheet from "./AntreanSheet";
@@ -53,10 +53,6 @@ function prefillFromAntrean(rec: AntreanRecord): PasienBaruPrefill {
     penjamin:
       rec.caraBayar === "BPJS" ? { tipe: "BPJS_Non_PBI", nama: "BPJS Kesehatan Non-PBI", nomor: rec.noKartu } : undefined,
   };
-}
-
-function namaPoli(a: AntreanRecord): string {
-  return a.kodepoli ? (getPoli(a.kodepoli)?.nama ?? a.poli) : a.poli;
 }
 
 export function AntreanListPage() {
@@ -96,17 +92,15 @@ export function AntreanListPage() {
 
   // ── Saringan ───────────────────────────────────────────
 
-  const opsiPoli = [...new Map(base.map((a) => [a.kodepoli ?? a.poli, namaPoli(a)])).entries()]
-    .map(([value, label]) => ({ value, label }))
-    .toSorted((a, b) => a.label.localeCompare(b.label, "id"));
-  const poliAktif = opsiPoli.some((o) => o.value === poli) ? poli : "semua";
+  const opsiPoli = [...new Set(base.map(poliAntrean))].toSorted((a, b) => a.localeCompare(b, "id"));
+  const poliAktif = opsiPoli.includes(poli) ? poli : "semua";
 
   const kata = q.trim().toLowerCase();
   const praStatus = base.filter((a) => {
-    if (poliAktif !== "semua" && (a.kodepoli ?? a.poli) !== poliAktif) return false;
+    if (poliAktif !== "semua" && poliAntrean(a) !== poliAktif) return false;
     if (sumber !== "semua" && a.sumber !== sumber) return false;
     if (!kata) return true;
-    const hay = [a.nomorAntrean, a.kodebooking, a.pasien.nama, a.pasien.noRM, a.pasien.nik, a.noKartu, a.dokter, namaPoli(a)]
+    const hay = [a.nomorAntrean, a.kodebooking, namaAntrean(a), a.pasien.noRM, a.pasien.nik, a.noKartu, dokterAntrean(a), poliAntrean(a)]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -177,20 +171,20 @@ export function AntreanListPage() {
     if (!session) return perluLoket();
     setStatusAntrean(rec.kodebooking, "DipanggilAdmisi");
     recordPanggil(rec.kodebooking, rec.nomorAntrean);
-    toast.success(`Memanggil ${rec.nomorAntrean}`, rec.pasien.nama);
+    toast.success(`Memanggil ${rec.nomorAntrean}`, namaAntrean(rec));
   }
 
   // Panggil ulang: pasien sudah dipanggil tapi belum hadir → ulangi panggilan.
   function handlePanggilUlang(rec: AntreanRecord) {
     if (!session) return perluLoket();
     const n = recordPanggilUlang(rec.kodebooking, rec.nomorAntrean);
-    toast.info(`Panggil ulang ${rec.nomorAntrean}`, `Panggilan ke-${n + 1} · ${rec.pasien.nama}`);
+    toast.info(`Panggil ulang ${rec.nomorAntrean}`, `Panggilan ke-${n + 1} · ${namaAntrean(rec)}`);
   }
 
   // ANT4 — Respon Kedatangan mencabang berdasarkan ada/tidaknya No. RM.
   function handleRespon(rec: AntreanRecord) {
     if (!session) return perluLoket();
-    logRespon(rec.kodebooking, rec.pasien.nama);
+    logRespon(rec.kodebooking, namaAntrean(rec));
     const norm = rec.pasien.noRM;
     if (norm) {
       // Lama → T3 (check-in). Baru-online (sudah punya norm) → T1 lalu T2.
@@ -214,6 +208,8 @@ export function AntreanListPage() {
     const rec = pasienBaruFor;
     setPasienBaruFor(null);
     if (!rec) return;
+    // Respon berikutnya tidak boleh mendaftarkan pasien yang sama dua kali.
+    lengkapiAntrean(rec.kodebooking, { noRM });
     emitTask(rec.kodebooking, 1);
     emitTask(rec.kodebooking, 2);
     router.push(daftarKunjunganUrl(noRM, rec.kodebooking));
@@ -358,8 +354,8 @@ export function AntreanListPage() {
                         Semua poli
                       </SelectItem>
                       {opsiPoli.map((o) => (
-                        <SelectItem key={o.value} value={o.value} className={ITEM_SELECT}>
-                          {o.label}
+                        <SelectItem key={o} value={o} className={ITEM_SELECT}>
+                          {o}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -79,7 +79,7 @@ import {
 import type { DpjpTersediaDTO } from "@/lib/schemas/bpjs/dpjpMapping";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import type { PatientMaster, TipePenjamin } from "@/lib/data";
-import { emitTask, setStatus } from "@/lib/antrean/antreanStore";
+import { emitTask, lengkapiAntrean, setStatus } from "@/lib/antrean/antreanStore";
 import { registerKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
@@ -603,6 +603,12 @@ export function DaftarKunjunganModal({
             : `No. ${kunjungan.noKunjungan}`,
         );
       if (kodebooking) {
+        lengkapiAntrean(kodebooking, {
+          noRM: patient.noRM,
+          nama: patient.name,
+          poli: form.poli,
+          dokter: form.dpjpNama,
+        });
         emitTask(kodebooking, 3);
         setStatus(kodebooking, "MenungguPoli");
       }

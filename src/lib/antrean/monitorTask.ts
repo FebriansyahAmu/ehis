@@ -12,6 +12,9 @@ export function urutanTask(rec: Pick<AntreanRecord, "jenisPasien" | "tasks">): T
   return rec.tasks.some((t) => t.taskid === 99) ? [...seq, 99] : [...seq];
 }
 
+/** Antrol BPJS menolak antrean tanpa poli dan dokter; task-nya menunggu sampai loket mengisinya. */
+export const siapLapor = (rec: Pick<AntreanRecord, "poli" | "dokter">): boolean => rec.poli !== "" && rec.dokter !== "";
+
 export type JumlahKirim = Record<KirimStatus, number>;
 
 export function jumlahKirim(tasks: readonly TaskLog[]): JumlahKirim {

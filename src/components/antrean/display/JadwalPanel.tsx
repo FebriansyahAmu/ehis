@@ -12,7 +12,7 @@ import { halamanJadwal, hariTampil, type BarisPraktik, type StatusPraktik } from
 import { getPoli } from "@/lib/antrean/onsiteMock";
 import { useJadwalDokter } from "@/lib/master/jadwalDokterStore";
 import { cn } from "@/lib/ui/utils";
-import { PoliIcon } from "../apm/apmUi";
+import { POLI_IKON } from "../apm/poliIkon";
 import { useKisi, useWaktu } from "./displayShared";
 import css from "./display.module.css";
 
@@ -97,6 +97,7 @@ export function JadwalPanel({ berikut, jeda, paused }: { berikut: boolean; jeda:
 }
 
 function KartuDokter({ b }: { b: BarisPraktik }) {
+  const Ikon = POLI_IKON[getPoli(b.poliKode)?.icon ?? "stethoscope"];
   return (
     <Item asChild className="min-w-0 flex-nowrap gap-[0.7em] overflow-hidden rounded-xl bg-muted px-[0.8em] py-0 text-(length:--t-isi)">
       <li className={cn(b.status === "selesai" && "text-muted-foreground")}>
@@ -104,7 +105,7 @@ function KartuDokter({ b }: { b: BarisPraktik }) {
           aria-hidden="true"
           className="size-[2.5em] rounded-xl bg-secondary text-secondary-foreground group-has-[[data-slot=item-description]]/item:translate-y-0 group-has-[[data-slot=item-description]]/item:self-center"
         >
-          <PoliIcon icon={getPoli(b.poliKode)?.icon ?? "stethoscope"} className="size-[1.35em] stroke-[1.5]" />
+          <Ikon className="size-[1.35em] stroke-[1.5]" />
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0">
           <ItemTitle className="block w-full truncate text-(length:--t-isi) leading-snug">{b.dokterNama}</ItemTitle>
