@@ -91,6 +91,7 @@ export const RegisterKunjunganInput = z
     triaseLevel: z.number().int().min(1).max(4).optional(), // IGD prioritas P1..P4
     /** IGD — tautkan triase PRA-PENDAFTARAN (medicalrecord.triase tanpa kunjungan); level ikut triase. */
     triaseId: z.string().uuid("triaseId tidak valid").optional(),
+    kodebooking: z.string().trim().regex(/^[A-Z0-9]{8,32}$/, "Kode booking tidak valid").optional(),
     dpjpId: z.string().uuid().optional(), // DPJP master (Dokter id, bukan nama bebas)
     ruanganId: z.string().uuid().optional(), // ruangan layanan (master Location) — IGD bay / RI bangsal
     kelas: KelasRawat.optional(), // RI — kelas KAMAR (placement fisik; ikut ruangan)
@@ -127,6 +128,9 @@ export const RegisterKunjunganInput = z
       if (isBpjs && !v.rujukan) ctx.addIssue({ code: "custom", path: ["rujukan"], message: "Rujukan wajib untuk BPJS Rawat Jalan" });
     }
     // IGD = kegawatdaruratan: triase opsional di loket; rujukan TIDAK wajib (emergency).
+    if (v.kodebooking && v.unit !== "RawatJalan") {
+      ctx.addIssue({ code: "custom", path: ["kodebooking"], message: "Antrean hanya untuk kunjungan Rawat Jalan" });
+    }
     if (v.triaseId && v.unit !== "IGD") {
       ctx.addIssue({ code: "custom", path: ["triaseId"], message: "Tautan triase hanya untuk kunjungan IGD" });
     }

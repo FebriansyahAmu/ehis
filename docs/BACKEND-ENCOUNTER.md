@@ -51,7 +51,7 @@
 | `noKunjungan` | string unique | mirror `KunjunganRecord.noKunjungan` (`RJ/2026/xxxx`) |
 | `noPendaftaran` | string | `REG-...` |
 | `waktuKunjungan` | datetime (timestamptz) | tanggal + jam modal, digabung di Service |
-| `antreanKodebooking` | FK→Antrean nullable unique | **idx** · link spine TaskID (RJ/onsite/MJKN) |
+| `antreanKodebooking` | FK→`antrean.antrean.kodebooking`, nullable unique | **idx** · link spine TaskID (RJ/onsite/MJKN) · [BACKEND-ANTREAN](BACKEND-ANTREAN.md) |
 | `dpjpId` | FK→Practitioner nullable | DPJP/dokter — **idx** |
 | `poli` | string nullable | RJ — poli tujuan |
 | `kelas` | enum `KelasRawat` nullable | RI only (VIP/Kelas_1.. /ICU/HCU/Isolasi) |

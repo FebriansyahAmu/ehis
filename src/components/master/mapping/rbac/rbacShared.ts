@@ -93,6 +93,19 @@ export const PERMISSION_TREE: PermissionModule[] = [
     ],
   },
   {
+    key: "antrean",
+    label: "Antrean",
+    leaves: [
+      { key: "antrean.view",          label: "Antrean — Akses Modul",        actions: ["read"] },
+      { key: "antrean.antrean",       label: "Daftar Antrean (Panggil / Layani / Batal)", actions: ["read", "update", "delete"] },
+      { key: "antrean.loket",         label: "Buka & Tutup Loket",           actions: ["read", "create", "update"] },
+      { key: "antrean.pengaturan",    label: "Pengaturan Pos, Loket & Poli", actions: ["read", "create", "update", "delete"] },
+      { key: "antrean.monitoring",    label: "Monitoring Task BPJS",         actions: ["read", "update"] },
+      { key: "antrean.anjungan",      label: "Anjungan Mandiri (APM)",       actions: ["read", "create"] },
+      { key: "antrean.display",       label: "Layar Display",                actions: ["read"] },
+    ],
+  },
+  {
     key: "master",
     label: "Master Data",
     leaves: [
@@ -199,6 +212,7 @@ export const ACTION_CFG: Record<
 
 export const ROLE_ORDER: UserRole[] = [
   "Admin", "Dokter", "Perawat", "Apoteker", "Radiografer", "Analis", "SpPK", "SpRad", "Kasir", "Registrasi",
+  "Anjungan", "Display",
 ];
 
 // ── Helpers ───────────────────────────────────────────────
@@ -283,6 +297,7 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "clinical.rekonsiliasi": ["read", "create"],
     "ancillary.farmasi.telaah": ["read", "update"],
     "ancillary.farmasi.serah": ["read", "update"],
+    "antrean.antrean": ["read", "update"],
     "master.view": ["read"], // gate modul Master (kelola katalog)
     "master.katalog": ["read", "update"],
     // Inventory/Logistik = tanggung jawab Apoteker sampai role Logistik dedikasi dibuat.
@@ -348,6 +363,21 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "registration.pasien": ["read", "create", "update"],
     "registration.kunjungan": ["read", "create", "update"],
     "clinical.rj": ["read"],
+    "antrean.view": ["read"],
+    "antrean.antrean": ["read", "update", "delete"],
+    "antrean.loket": ["read", "create", "update"],
+    "antrean.pengaturan": ["read"],
+    "antrean.monitoring": ["read", "update"],
+    "antrean.anjungan": ["read", "create"],
+    "antrean.display": ["read"],
+  },
+  Anjungan: {
+    "antrean.view": ["read"],
+    "antrean.anjungan": ["read", "create"],
+  },
+  Display: {
+    "antrean.view": ["read"],
+    "antrean.display": ["read"],
   },
 };
 

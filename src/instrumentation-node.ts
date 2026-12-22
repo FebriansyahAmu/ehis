@@ -7,7 +7,12 @@
 // antrean hanya lewat POST /api/v1/eklaim/antrean/proses). Tanpa runner klaim gagal kirim diam di antrean.
 
 type Timer = ReturnType<typeof setInterval>;
-const g = globalThis as unknown as { __ehisFhirOutboxTimer?: Timer; __ehisEklaimAntreanTimer?: Timer };
+const g = globalThis as unknown as {
+  __ehisFhirOutboxTimer?: Timer;
+  __ehisEklaimAntreanTimer?: Timer;
+  __ehisAntreanTaskTimer?: Timer;
+};
+const TASK_ANTREAN_PER_PUTARAN = 50;
 
 export async function mulai() {
   // SG-03: production selalu menegakkan auth (lib/auth/enforce.ts). Ingatkan bila flag tak eksplisit.
@@ -18,6 +23,27 @@ export async function mulai() {
   }
   await mulaiRunnerEklaim();
   await mulaiOutboxFhir();
+  await mulaiPengirimTaskAntrean();
+}
+
+async function mulaiPengirimTaskAntrean() {
+  const { intervalKirimMs } = await import("@/lib/antrean/aturan/kirim");
+  const interval = intervalKirimMs(process.env.ANTREAN_TASK_INTERVAL_MS);
+  if (interval <= 0 || g.__ehisAntreanTaskTimer) return;
+
+  const { prosesJatuhTempo } = await import("@/lib/services/antrean/taskKirimService");
+  let berjalan = false;
+  g.__ehisAntreanTaskTimer = setInterval(async () => {
+    if (berjalan) return;
+    berjalan = true;
+    try {
+      await prosesJatuhTempo(TASK_ANTREAN_PER_PUTARAN);
+    } catch (e) {
+      console.error("[antrean-task] putaran gagal:", (e as Error).message);
+    } finally {
+      berjalan = false;
+    }
+  }, interval);
 }
 
 async function mulaiRunnerEklaim() {

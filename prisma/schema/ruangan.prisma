@@ -177,6 +177,8 @@ model Location {
   formularium FormulariumObat[] @relation("FormulariumLokasi")
   /// BMHP yang distok di ruangan ini (Mapping Hub → Ketersediaan Farmasi, sub BMHP); N:M via master.FormulariumBmhp.
   formulariumBmhp FormulariumBmhp[] @relation("FormulariumBmhpLokasi")
+  antreanPoli     AntreanPoli?      @relation("AntreanPoliLokasi")
+  jadwalDokter    JadwalDokter[]    @relation("JadwalDokterLokasi")
 
   @@index([organizationId])
   @@index([locationType])

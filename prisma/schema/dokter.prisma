@@ -83,6 +83,9 @@ model Dokter {
 
   statusPraktik StatusPraktik @default(Aktif) @map("status_praktik")
 
+  jadwal  JadwalDokter[]
+  antrean Antrean[]
+
   /// SatuSehat Practitioner IHS — diisi/sync di modul /ehis-fhir (anchor = NIK Pegawai).
   ihsPractitionerId String? @map("ihs_practitioner_id")
 

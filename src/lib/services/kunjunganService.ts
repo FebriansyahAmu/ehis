@@ -21,7 +21,7 @@ import * as spriDal from "@/lib/dal/spri/spriDal";
 import * as paketLayananDal from "@/lib/dal/master/paketLayananDal";
 import { issueSpriRef } from "@/lib/services/spri/spriBpjsMock";
 import { resolveKodeDpjpBpjs, resolveKodeDpjpBpjsByPegawai } from "@/lib/services/bpjs/referensiDpjp";
-import { makeBpjsService, toSepDTO, toRujukanDTO } from "@/lib/services/bpjsService";
+import { makeBpjsService } from "@/lib/services/bpjsService";
 import { makeBedAllocationService } from "@/lib/services/bedAllocationService";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { systemClock, type Clock } from "@/lib/core/clock";
@@ -37,8 +37,10 @@ import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivit
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
+import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
+import { toKunjunganDTO as toDTO, toKunjunganListDTO as toListDTO } from "@/lib/services/kunjunganMapper";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
-import type { KunjunganEntity, KunjunganListEntity, UpdateStatusPatch } from "@/lib/dal/kunjunganDal";
+import type { KunjunganEntity, UpdateStatusPatch } from "@/lib/dal/kunjunganDal";
 
 type Dal = typeof defaultDal;
 type Bpjs = ReturnType<typeof makeBpjsService>;
@@ -128,89 +130,6 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     if (!raw) return undefined;
     const list = raw.split(",").map((s) => s.trim()).filter((s) => KNOWN_STATUS.has(s));
     return list.length ? (list as NonNullEntity["status"][]) : undefined;
-  }
-
-  // ── DTO mapping (entity Prisma TIDAK bocor) ───────────────────────────────--
-  function toDTO(k: NonNullEntity): KunjunganDTO {
-    return {
-      id: k.id,
-      noKunjungan: k.noKunjungan,
-      noPendaftaran: k.noPendaftaran,
-      unit: k.unit,
-      status: k.status,
-      waktuKunjungan: k.waktuKunjungan.toISOString(),
-      poli: k.poli,
-      dpjpId: k.dpjpId,
-      ruanganId: k.ruanganId,
-      kelas: k.kelas,
-      kelasHak: k.kelasHak,
-      titipan: k.titipan,
-      titipanAlasan: k.titipanAlasan,
-      triaseLevel: k.triaseLevel,
-      caraMasuk: k.caraMasuk,
-      caraDatang: k.caraDatang,
-      asalMasuk: k.asalMasuk,
-      callState: k.callState,
-      recallCount: k.recallCount,
-      keluhan: k.keluhan,
-      diagnosaMasuk: k.diagnosaMasuk,
-      kodeIcdMasuk: k.kodeIcdMasuk,
-      penjaminTipe: k.penjaminTipe,
-      penjaminId: k.penjaminId,
-      paketLayananId: k.paketLayananId ?? null,
-      pasien: {
-        id: k.pasien.id,
-        noRm: k.pasien.noRm,
-        nama: k.pasien.nama,
-        gender: k.pasien.gender,
-        tanggalLahir: k.pasien.tanggalLahir ? k.pasien.tanggalLahir.toISOString().slice(0, 10) : null,
-      },
-      rujukan: k.rujukan ? toRujukanDTO(k.rujukan) : null,
-      sep: k.sep ? toSepDTO(k.sep) : null,
-      sepError: null, // di-set use-case bila SEP ditolak BPJS tapi kunjungan tetap didaftarkan
-      lockedAt: k.lockedAt ? k.lockedAt.toISOString() : null,
-      selesaiAt: k.selesaiAt ? k.selesaiAt.toISOString() : null,
-      selesaiPertamaAt: k.selesaiPertamaAt ? k.selesaiPertamaAt.toISOString() : null,
-      disposisi: k.disposisi,
-      alasanReopen: k.alasanReopen,
-      version: k.version,
-      createdAt: k.createdAt.toISOString(),
-    };
-  }
-
-  function toListDTO(k: KunjunganListEntity): KunjunganListItemDTO {
-    return {
-      id: k.id,
-      noKunjungan: k.noKunjungan,
-      unit: k.unit,
-      status: k.status,
-      waktuKunjungan: k.waktuKunjungan.toISOString(),
-      poli: k.poli,
-      dpjpId: k.dpjpId,
-      ruanganId: k.ruanganId,
-      kelas: k.kelas,
-      kelasHak: k.kelasHak,
-      titipan: k.titipan,
-      triaseLevel: k.triaseLevel,
-      callState: k.callState,
-      recallCount: k.recallCount,
-      penjaminTipe: k.penjaminTipe,
-      penjaminId: k.penjaminId,
-      keluhan: k.keluhan,
-      diagnosaMasuk: k.diagnosaMasuk,
-      kodeIcdMasuk: k.kodeIcdMasuk,
-      pasien: {
-        id: k.pasien.id,
-        noRm: k.pasien.noRm,
-        nama: k.pasien.nama,
-        gender: k.pasien.gender,
-        tanggalLahir: k.pasien.tanggalLahir ? k.pasien.tanggalLahir.toISOString().slice(0, 10) : null,
-      },
-      sep: k.sep ? { id: k.sep.id, noSep: k.sep.noSep, status: k.sep.status } : null,
-      selesaiAt: k.selesaiAt ? k.selesaiAt.toISOString() : null,
-      version: k.version,
-      createdAt: k.createdAt.toISOString(),
-    };
   }
 
   // ── Operasi ─────────────────────────────────────────────────────────────---
@@ -323,6 +242,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         );
       }
 
+      if (input.kodebooking) await antreanKunjunganService.tautkan(input.kodebooking, input, waktu, actor, tx);
       const k = await dal.create(
         {
           patientId: patient.id,
@@ -331,6 +251,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           status: "Registered",
           noKunjungan: formatNoKunjungan(input.unit, seq),
           waktuKunjungan: waktu,
+          antreanKodebooking: input.kodebooking,
           poli: input.unit === "RawatJalan" ? input.poli : undefined,
           triaseLevel: input.unit === "IGD" ? input.triaseLevel : undefined,
           kelas: input.unit === "RawatInap" ? input.kelas : undefined,
@@ -510,6 +431,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       }
 
       await dal.updatePenjamin(kunjunganId, { penjaminTipe: input.penjaminTipe, penjaminId: penjaminId ?? null }, tx);
+      await antreanKunjunganService.ikutiPenjamin(kunjunganId, input, actor, tx);
 
       if (willIssue && input.sep) {
         // Poli tujuan SEP: RJ = poli kunjungan; IGD gawat darurat = kode poli "IGD" (referensi
@@ -835,6 +757,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       if (count === 0) throw Errors.conflictVersion();
       // SatuSehat (FH3/R4): catat intent sinkron Encounter di tx yang sama; kirim oleh outbox worker.
       await fhirOutbox.enqueueEncounterSync(id, action, tx);
+      if (k.antreanKodebooking) await antreanKunjunganService.ikutiKunjungan(id, action, actor, tx);
       const fresh = await dal.findById(id, tx);
       if (!fresh) throw Errors.internal("Gagal memuat kunjungan setelah transisi");
       return fresh;
@@ -940,6 +863,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       }, tx);
       if (count === 0) throw Errors.conflictVersion();
       await fhirOutbox.enqueueEncounterSync(id, "cancel", tx);
+      if (k.antreanKodebooking) {
+        await antreanKunjunganService.ikutiKunjungan(id, "cancel", actor, tx, input.alasan.trim());
+      }
       const fresh = await dal.findById(id, tx);
       if (!fresh) throw Errors.internal("Gagal memuat kunjungan setelah pembatalan");
       return fresh;

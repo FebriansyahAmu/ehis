@@ -1,0 +1,146 @@
+# Backend Antrean: skema, kontrak, dan alur
+
+Kontrak backend modul `/ehis-antrian`: tabel, aturan status, endpoint, dan pengiriman task ke BPJS Antrean RS.
+Pendamping: [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) (alur pelayanan) · [API-ANTREAN.md](API-ANTREAN.md) (web service BPJS dua arah) · [BACKEND-FLOWS.md](BACKEND-FLOWS.md) (layering, galat, DoD).
+
+Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Halaman `/ehis-antrian` masih membaca store di peramban (data contohnya sudah dihapus)** dan disambungkan pada tahap berikutnya.
+
+## 1. Tabel
+
+Schema Postgres `antrean` (migrasi `20261223120000_antrean`), jadwal dokter di schema `master`.
+
+| Tabel | Isi | Aturan yang dijaga database |
+|---|---|---|
+| `antrean.poli` | Poliklinik yang memakai antrean: ruangan, kode 3 huruf untuk nomor, kode poli BPJS | satu baris per ruangan, kode unik |
+| `antrean.pos`, `pos_poli` | Pos pelayanan, kelompok pasien baru yang diterima, poli yang dilayani | nama unik selama belum dihapus |
+| `antrean.loket` | Loket dan huruf nomornya (`A` → `A-01`) | huruf unik di semua pos selama belum dihapus |
+| `antrean.sesi_loket` | Siapa membuka loket mana, sejak kapan | satu sesi terbuka per loket dan per petugas |
+| `antrean.antrean` | Satu nomor antrean beserta statusnya | nomor unik per tanggal, satu antrean aktif per pasien per hari, pasien lama wajib punya data pasien |
+| `antrean.penghitung` | Angka terakhir per tanggal dan awalan | dinaikkan atomik, mulai dari 01 tiap hari |
+| `antrean.task` | Task 1–7 dan 99, sekaligus antrean kirim ke BPJS | satu baris per task per antrean |
+| `antrean.riwayat` | Siapa melakukan apa dan kapan | hanya bisa ditambah (trigger menolak ubah dan hapus) |
+| `master.jadwal_dokter`, `jadwal_slot` | Jadwal praktik, kuota JKN dan non-JKN, menit per pasien | satu jadwal per dokter per poli |
+
+`encounter.kunjungan.antrean_kodebooking` menjadi foreign key ke `antrean.antrean.kodebooking`.
+
+## 2. Status dan task
+
+Satu berkas menentukan semua perpindahan status: [alur.ts](../src/lib/antrean/aturan/alur.ts). Aksi yang tidak cocok dengan status sekarang ditolak.
+
+| Aksi | Dari | Menjadi | Task | Pemicu |
+|---|---|---|:---:|---|
+| `hadirAdmisi` | Booked | MenungguAdmisi | 1 | anjungan mencetak nomor loket |
+| `panggilAdmisi` | MenungguAdmisi, DipanggilAdmisi | DipanggilAdmisi | | panggil berikutnya atau panggil ulang |
+| `layaniAdmisi` | DipanggilAdmisi | DilayaniAdmisi | 2 | petugas membuka data pasien |
+| `daftarPoli` | sebelum poli | MenungguPoli | 3 | pendaftaran kunjungan menyertakan `kodebooking` |
+| `panggilPoli` | MenungguPoli, DipanggilPoli | DipanggilPoli | 4 | kunjungan `call` / `recall` |
+| `layaniPoli` | MenungguPoli, DipanggilPoli | DilayaniPoli | 4 | kunjungan `receive` |
+| `selesaiPoli` | DilayaniPoli | Selesai | 5 | kunjungan `complete`, tidak ada resep berjalan |
+| `keFarmasi` | DilayaniPoli | MenungguFarmasi | 5 | kunjungan `complete`, ada resep berjalan |
+| `bukaLagi` | tahap farmasi, Selesai | DilayaniPoli | | kunjungan `reopen` (batal selesai) di hari yang sama |
+| `panggilFarmasi` | tahap farmasi | DipanggilFarmasi | | petugas farmasi memanggil |
+| `layaniFarmasi` | MenungguFarmasi, DipanggilFarmasi | DilayaniFarmasi | 6 | telaah resep |
+| `selesaiFarmasi` | tahap farmasi | Selesai | 7 | semua resep diserahkan |
+| `tutupFarmasi` | tahap farmasi | Selesai | | semua resep dibatalkan |
+| `tidakHadir` | sebelum poli | TidakHadir | 99 | petugas loket |
+| `batal` | sebelum poli selesai | Batal | 99 | petugas, atau kunjungan dibatalkan |
+
+- Pasien lama tidak mencatat task 1 dan 2.
+- Waktu task selalu sesudah task sebelumnya, dan tiap task dicatat sekali. Panggil ulang hanya menaikkan `panggilan_ke`.
+- Task yang terlewat ikut dicatat supaya urutannya utuh. Contoh: pasien baru didaftarkan tanpa menekan Layani, maka task 2 dan 3 dicatat bersamaan.
+- Poli dan farmasi tidak punya tombol sendiri di API antrean. Statusnya mengikuti kunjungan dan resep dalam transaksi yang sama ([antreanKunjunganService](../src/lib/services/antrean/antreanKunjunganService.ts)). Baris antrean dikunci lebih dulu, sehingga panggilan yang datang bersamaan tidak membatalkan telaah atau penyerahan obat.
+- Batal selesai tidak membuka antrean hari sebelumnya, atau bila pasien sudah punya antrean aktif lain.
+- Antrean yang sudah terhubung ke kunjungan dibatalkan lewat kunjungannya.
+- Penjamin kunjungan yang diubah ikut mengubah cara bayar dan nomor rujukan antreannya. Bila antrean sudah diterima BPJS, data di sisi BPJS tidak ikut berubah.
+
+## 3. Endpoint
+
+Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod, amplop jawaban). Skema dan DTO ada di [src/lib/schemas/antrean/](../src/lib/schemas/antrean/), klien peramban di [src/lib/api/antrean/](../src/lib/api/antrean/).
+
+| Endpoint | Metode | Izin |
+|---|---|---|
+| `/antrean` (saring tanggal, status, jenis, cara bayar, poli, loket; cursor) | GET | `antrean.antrean:read` |
+| `/antrean/:id` (dengan riwayat) | GET | `antrean.antrean:read` |
+| `/antrean/:id/status` (`panggil`, `layani`, `tidakHadir`) | PATCH | `antrean.antrean:update`, tahap loket juga `antrean.loket:create` |
+| `/antrean/:id/batal` (alasan wajib) | POST | `antrean.antrean:delete` |
+| `/antrean/sesi` | GET, POST | `antrean.loket:read`, `:create` |
+| `/antrean/sesi/:id/tutup` | POST | `antrean.loket:update` |
+| `/antrean/sesi/:id/panggil-berikutnya` | POST | `antrean.antrean:update` |
+| `/antrean/pos`, `/antrean/pos/:id`, `/antrean/pos/:id/loket` | GET, POST, PATCH, DELETE | `antrean.pengaturan:*` |
+| `/antrean/loket/:id` | PATCH, DELETE | `antrean.pengaturan:*` |
+| `/antrean/poli`, `/antrean/poli/:id` | GET, POST, PATCH | `antrean.pengaturan:*` |
+| `/antrean/anjungan/jadwal` | GET | `antrean.anjungan:read` |
+| `/antrean/anjungan/pasien`, `/booking` | POST | `antrean.anjungan:read` |
+| `/antrean/anjungan/pasien-baru`, `/pasien-lama`, `/checkin` | POST | `antrean.anjungan:create` |
+| `/antrean/display` | GET | `antrean.display:read` |
+| `/antrean/monitoring` | GET | `antrean.monitoring:read` |
+| `/antrean/monitoring/kirim-ulang`, `/antrean/task/:id/waktu` | POST, PATCH | `antrean.monitoring:update` |
+| `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH | `master.dokter:*` |
+
+Pendaftaran rawat jalan (`POST /kunjungan`) menerima `kodebooking` opsional. Nomor yang milik pasien lain, sudah dipakai, berbeda tanggal, atau menuju poli yang belum diatur ditolak bersama seluruh pendaftarannya. Dokter pilihan di anjungan dipertahankan bila DPJP tidak dikirim. Bila antreannya belum punya dokter, DPJP wajib dikirim, karena BPJS menolak antrean tanpa dokter. Bila dokternya diganti, jadwal dan perkiraan jam dihitung ulang.
+
+Ubah dan hapus memakai `expectedVersion`. Dua petugas yang memanggil bersamaan tidak akan mendapat pasien yang sama. Sesi loket yang tertinggal dari hari sebelumnya tidak bisa dipakai memanggil, dan ditutup otomatis saat loket itu dibuka lagi.
+
+## 4. Anjungan
+
+1. **Pasien baru** memilih cara bayar dan mendapat nomor loket dengan antrean terpendek untuk kelompoknya. Loket yang sedang dibuka didahulukan.
+2. **Pasien lama** memasukkan No. RM, NIK, atau nomor kartu BPJS beserta tanggal lahir, lalu memilih jadwal.
+   - Penjamin Umum dengan data lengkap langsung didaftarkan ke poli.
+   - BPJS, asuransi, dan data yang belum lengkap diarahkan ke loket. Bila pendaftaran otomatis ditolak, alasannya tercatat di riwayat.
+   - Surat kontrol hari itu dicocokkan dengan dokter dan kode poli BPJS. Hanya surat yang sudah bernomor BPJS yang dicatat sebagai kunjungan kontrol.
+   - Pasien yang sudah punya nomor dan memilih jadwal atau cara bayar lain ditolak dengan menyebut nomornya. Perubahan dilakukan di loket.
+3. **Check-in** memakai kode booking, hanya untuk hari itu.
+
+## 5. Pengiriman ke BPJS
+
+[taskKirimService](../src/lib/services/antrean/taskKirimService.ts) berjalan di server setiap `ANTREAN_TASK_INTERVAL_MS` (bawaan 30000, `0` = mati).
+
+- Setiap antrean mengirim satu task per putaran, berurutan. `antrean/add` dikirim lebih dulu, kecuali untuk booking Mobile JKN.
+- `tertahan`: poli atau dokter belum diisi. `gagal`: ditolak BPJS atau data kurang, alasannya ada di `galat`.
+- Gangguan jaringan diulang dengan jeda 1 sampai 30 menit, paling banyak 8 kali.
+- Antrean yang batal sebelum dikenal BPJS tidak dikirim (`dilewati`).
+- Koreksi waktu harus tetap pada tanggal antreannya. Kirim ulang tanpa pilihan berlaku untuk hari ini, sedangkan task yang dipilih dikirim ulang dari tanggal mana pun.
+- Koreksi waktu yang ditolak BPJS tetap `terkirim` dengan alasan di `galat`, sehingga task berikutnya tidak tertahan.
+- Mengikuti `BPJS_MODE`. Pada mode `mock` tidak ada panggilan keluar. Kolom `didaftarkan_mode` dan `task.mode` mencatat mode saat diterima, dan antrean didaftarkan ulang bila modenya berubah.
+- Ganti `BPJS_MODE` di luar jam pelayanan. Task yang sudah terkirim pada mode lama tidak dikirim ulang.
+
+**Belum diuji ke BPJS:** payload `antrean/add` ([payloadTambah](../src/lib/services/antrean/payloadTambah.ts)) disusun tanpa contoh resmi di repo, jadi perlu dicocokkan dengan dokumen Antrean RS dan diuji di sandbox. Payload `antrean/updatewaktu` sesuai [TODO-ANTREAN.md](../TODO-ANTREAN.md), tetapi field `jenisresep` untuk farmasi belum dikirim.
+
+## 6. Keamanan
+
+| Risiko | Penjaga |
+|---|---|
+| Menebak data pasien lewat anjungan | nomor dan tanggal lahir harus cocok, jawaban galat sama untuk semua sebab, nama disamarkan, 8 percobaan per nomor per 15 menit, 120 permintaan per akun per 10 menit |
+| Mesin anjungan atau TV dibuka orang lain | peran `Anjungan` dan `Display` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Keduanya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
+| Kode booking ditebak | 6 karakter acak dari `crypto.randomInt`, hanya berlaku hari itu, dibatasi per akun |
+| Nama pasien tampil di layar umum | `/antrean/display` hanya mengembalikan nomor dan tujuan |
+| Riwayat diubah | trigger database, nama petugas diambil dari sesi |
+| NIK dan nomor kartu bocor | dicari lewat hash, didekripsi hanya saat menyusun kiriman, tidak ditulis ke log |
+
+## 7. Pemasangan
+
+Kedua migrasi dan seed sudah terpasang di database pengembangan (2026-12-23). Untuk lingkungan lain:
+
+```bash
+npx prisma db execute --file prisma/migrations/20261223120000_antrean/migration.sql
+npx prisma migrate resolve --applied 20261223120000_antrean
+npx prisma db execute --file prisma/migrations/20261223130000_rbac_antrean/migration.sql
+npx prisma migrate resolve --applied 20261223130000_rbac_antrean
+npx prisma generate
+node --env-file=.env prisma/scripts/seed-antrean.mts
+```
+
+- Terapkan migrasi izin bersama kodenya. Menu Antrean sekarang memakai `antrean.view`, dan tanpa migrasi itu petugas loket kehilangan menunya.
+- Seed mengisi pos, loket A sampai F, dan kode poli hanya bila tabelnya masih kosong. Jadwal dokter diisi lewat API.
+- Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan` dan `Display`.
+
+## 8. Belum ada
+
+- Halaman `/ehis-antrian` dan anjungan belum memanggil API ini. Menu di beranda antrean juga belum disaring menurut izin.
+- Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.
+- Rujukan V-Claim dan SEP otomatis di anjungan. Pasien BPJS lama selalu lewat loket.
+- Jadwal susulan: antrean yang didaftarkan saat dokternya belum punya jadwal hari itu tetap `gagal` dikirim meskipun jadwalnya diisi kemudian.
+- Tarik jadwal dan kuota dari HFIS (kolom `sumber` dan `synced_at` sudah disiapkan).
+- Siaran langsung ke layar TV. Sementara ini layar memuat ulang berkala.
+- Penutupan harian antrean yang tertinggal, dan pembatas percobaan yang dibagi antarproses (sekarang per proses).
+- Kunjungan yang dibatalkan ikut membatalkan antreannya, jadi pasien perlu mengambil nomor baru.

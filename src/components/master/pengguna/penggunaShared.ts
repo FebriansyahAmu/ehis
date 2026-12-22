@@ -10,7 +10,9 @@ export type UserRole =
   | "SpPK"      // Sp Patologi Klinik (validator lab)
   | "SpRad"     // Sp Radiologi (validator radiologi)
   | "Kasir"
-  | "Registrasi";
+  | "Registrasi"
+  | "Anjungan"
+  | "Display";
 
 export type UserStatus = "Aktif" | "Suspended" | "Non_Aktif";
 
@@ -149,6 +151,8 @@ export const ROLE_CFG: Record<
   SpRad:       { label: "Sp. Radiologi",desc: "Pembaca expertise rad",      bg: "bg-pink-50",     text: "text-pink-700" },
   Kasir:       { label: "Kasir",        desc: "Billing & pembayaran",       bg: "bg-yellow-50",   text: "text-yellow-700" },
   Registrasi:  { label: "Registrasi",   desc: "Pendaftaran pasien",         bg: "bg-cyan-50",     text: "text-cyan-700" },
+  Anjungan:    { label: "Anjungan",     desc: "Akun mesin anjungan (APM)",  bg: "bg-lime-50",     text: "text-lime-700" },
+  Display:     { label: "Display",      desc: "Akun layar TV antrean",      bg: "bg-slate-100",   text: "text-slate-700" },
 };
 
 export const STATUS_CFG: Record<

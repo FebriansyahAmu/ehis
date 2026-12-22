@@ -79,7 +79,7 @@ export interface BPJSEnvelope<T> {
  * - 500 Server error BPJS
  * - 503 Service unavailable
  */
-export type BPJSCode = "200" | "201" | "202" | "203" | "204" | "500" | "503";
+export type BPJSCode = "200" | "201" | "202" | "203" | "204" | "208" | "500" | "503";
 
 export const BPJS_CODE_MESSAGES: Record<BPJSCode, string> = {
   "200": "Sukses",
@@ -87,6 +87,7 @@ export const BPJS_CODE_MESSAGES: Record<BPJSCode, string> = {
   "202": "Data sudah pernah dimasukkan",
   "203": "Eligibility expired",
   "204": "Validasi gagal",
+  "208": "Data sudah terdaftar",
   "500": "Server error BPJS",
   "503": "Service unavailable",
 };

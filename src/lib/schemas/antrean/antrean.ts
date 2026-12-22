@@ -1,0 +1,92 @@
+import { z } from "zod";
+import {
+  CaraBayar,
+  JenisPasien,
+  StatusAntrean,
+  TANGGAL,
+  Versi,
+  type KirimTask,
+  type SumberAntrean,
+  type TaskId,
+} from "./nilai";
+
+const daftarStatus = z
+  .string()
+  .transform((s) => s.split(",").filter(Boolean))
+  .pipe(z.array(StatusAntrean).max(13));
+
+export const DaftarAntreanQuery = z.object({
+  tanggal: TANGGAL.optional(),
+  status: daftarStatus.optional(),
+  jenisPasien: JenisPasien.optional(),
+  caraBayar: CaraBayar.optional(),
+  poliId: z.uuid().optional(),
+  loketId: z.uuid().optional(),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+export type DaftarAntreanQuery = z.infer<typeof DaftarAntreanQuery>;
+
+export const AksiManual = z.enum(["panggil", "layani", "tidakHadir"]);
+export type AksiManual = z.infer<typeof AksiManual>;
+
+export const UbahStatusInput = z.object({
+  aksi: AksiManual,
+  expectedVersion: Versi,
+});
+export type UbahStatusInput = z.infer<typeof UbahStatusInput>;
+
+export const BatalAntreanInput = z.object({
+  expectedVersion: Versi,
+  alasan: z.string().trim().min(5, "Alasan pembatalan minimal 5 huruf").max(200),
+});
+export type BatalAntreanInput = z.infer<typeof BatalAntreanInput>;
+
+export interface TaskDTO {
+  id: string;
+  taskid: TaskId;
+  waktu: string;
+  kirim: KirimTask;
+  percobaan: number;
+  terkirimAt: string | null;
+  mode: string | null;
+  galat: string | null;
+}
+
+export interface AntreanDTO {
+  id: string;
+  kodebooking: string;
+  nomor: string;
+  tanggal: string;
+  sumber: SumberAntrean;
+  jenisPasien: JenisPasien;
+  caraBayar: CaraBayar;
+  prioritas: boolean;
+  status: StatusAntrean;
+  statusAt: string;
+  panggilanKe: number;
+  dipanggilAt: string | null;
+  estimasiAt: string | null;
+  alasanBatal: string | null;
+  pasien: { id: string; noRm: string; nama: string } | null;
+  poli: { id: string; kode: string; nama: string } | null;
+  dokter: { id: string; nama: string } | null;
+  loket: { id: string; nama: string; huruf: string } | null;
+  kunjunganId: string | null;
+  tasks: TaskDTO[];
+  version: number;
+  createdAt: string;
+}
+
+export interface RiwayatAntreanDTO {
+  id: string;
+  aksi: string;
+  keterangan: string | null;
+  data: unknown;
+  oleh: string;
+  waktu: string;
+}
+
+export interface AntreanDetailDTO extends AntreanDTO {
+  riwayat: RiwayatAntreanDTO[];
+}

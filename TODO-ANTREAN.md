@@ -6,6 +6,7 @@
 > **Workflow docs:**
 > - [docs/FLOW-RJ-ONSITE.md](docs/FLOW-RJ-ONSITE.md) — **Algoritma alur RJ onsite + TaskID** (acuan implementasi)
 > - [docs/API-ANTREAN.md](docs/API-ANTREAN.md) — **Kontrak API edge BPJS ↔ REST internal** (adapter, method, mapping)
+> - [docs/BACKEND-ANTREAN.md](docs/BACKEND-ANTREAN.md) — **Backend internal** (tabel, status, endpoint, pengirim task, pemasangan)
 > - [CLAUDE.md](CLAUDE.md) — current state + module map
 > - [TODO-REGISTRASI.md](TODO-REGISTRASI.md) — **Loket Pendaftaran** — modal yang di-*trigger* dari "Respon Kedatangan" + cetak SEP RJ
 > - [TODO-BPJS.md](TODO-BPJS.md) — V-Claim & bridging WS BPJS (Antrol sejajar tapi WS terpisah)
@@ -14,6 +15,7 @@
 >
 > **Last updated:** 2026-05-31
 > **Status:** 🚧 **In progress.** `REG0` ✅ · `ANT1` ✅ (store+TaskID engine) · `ANT0` ✅ (scaffold modul) · `ANT-ONSITE` ✅ (kiosk APM Lama+Baru → ambil antrean → struk) · `ANT2` ✅ (Antrean List board: Buka Loket + tabel + filter + aksi Panggil/Respon/Batal) · `ANT3` ✅ (Pengaturan 4-tab: Mapping/CRUD Pos-Loket/Hak Akses/Jadwal · posStore reaktif) · Master Jadwal Dokter ✅ (dependency) · `ANT4` ✅ (Respon Kedatangan → bridge registrasi: PasienBaru/DaftarKunjungan persist + deep-link + emit task) · `ANT5` ✅ (Monitoring: timeline TaskID + outbox kirim/gagal/pending + koreksi/re-send + KPI compliance) · `ANT6` ✅ (Referensi 3-tab: Poli HFIS · Mobile JKN · Jadwal HFIS sync) · `ANT7` Display ✅ (layar full-screen + TTS + recall flash; Beranda dari ANT0) · `ANT-RJ` ✅ (Care RJ worklist actionable + emit T4/T5 + finalize/lock) · `ANT-FAR` ✅ (Antrean Farmasi: panggil → siapkan T6 → serah T7). **Sisa:** ANT7 Audit trail · read-only per-tab pasca-lock (follow-up) · MJKN API wrapper. Spec TaskID Antrol BPJS dikunci (2026-05-30).
+> **Backend ✅ (2026-12-23, `feat/antrean-backend`):** schema `antrean` + jadwal dokter, service, API `/api/v1/antrean/*`, izin `antrean.*`, pengirim task. **Berikutnya:** sambungkan halaman `/ehis-antrian` & anjungan ke API, lalu web service untuk Mobile JKN.
 > **Target effort:** ~2–2.5 minggu (frontend, mock-first).
 
 > ### 🚦 Urutan Build (disepakati 2026-05-30)
@@ -124,7 +126,7 @@ src/app/ehis-antrian/
 - [x] **TaskID engine** [src/lib/antrean/antreanStore.ts](src/lib/antrean/antreanStore.ts) — `emitTask(kodebooking, taskid, waktu?)`: idempoten per `(kode,taskid)` · guard urutan (`TASK_SEQUENCE` Baru 1→7 / Lama 3→7, 99 kapan saja) · clamp monoton (`waktu ≥ last+1ms`) · `nextExpectedTask()`.
 - [x] **Outbox stub** — `sendToOutbox()` (mock WS sukses; status per task pending→terkirim). *(retry/gagal + edit manual → ANT5 Monitoring.)*
 - [x] `antreanStore` (sessionStorage `ehis.antrean.v5`, `useSyncExternalStore`) — `createAntrean()` · `checkin()` (Baru→T1/MenungguAdmisi, Lama→T3/MenungguPoli) · `setStatus()` · `batalAntrean()` (T99) · `getAntrean()`/`getAllAntrean()`/`getAntreanByPasien()` · `toOnlineRef()`.
-- [ ] **Mock seed** — ditunda ke ANT-ONSITE/ANT2 (kiosk akan mengisi antrean nyata; seed kalau perlu data board awal).
+- [x] **Data contoh antrean dihapus (2026-12-23)** — `antreanSeed.ts` dan `seedAntrean` dicabut dari Antrean List, Beranda, Monitoring, Display, anjungan, dan Antrean farmasi; layar kosong sampai ada nomor yang diambil. Kode `SEED-*` di catatan lama di bawah sudah tidak ada.
 
 ---
 
@@ -146,7 +148,7 @@ src/app/ehis-antrian/
 1. [x] Beranda → **Check-in Mobile JKN** → masukkan **kode booking** (huruf kecil/spasi/tanda hubung diabaikan).
 2. [x] Periksa kode: tidak ditemukan · dibatalkan · selesai · untuk tanggal lain → pesan masing-masing; 3 kali gagal → arahkan ke petugas. Sudah check-in → tiket lama ditampilkan & bisa dicetak lagi.
 3. [x] Konfirmasi data (nama disamarkan) → `checkin()` → Task 3 (pasien lama) / Task 1 (pasien baru) → nomor + arahan (ruang tunggu poli / loket admisi).
-4. [ ] Booking nyata dari Mobile JKN masuk lewat web service RS yang dipanggil Mobile JKN (`antrean/tambah`, backend — [TODOS_BACKEND.md](TODOS_BACKEND.md)); sampai itu ada, booking contoh ada di [antreanSeed](src/lib/antrean/antreanSeed.ts) (`bookingMobileJkn`).
+4. [ ] Booking nyata dari Mobile JKN masuk lewat web service RS yang dipanggil Mobile JKN (`antrean/tambah`, backend — [TODOS_BACKEND.md](TODOS_BACKEND.md)); booking contoh sudah dihapus (2026-12-23), jadi check-in belum punya kode yang bisa dipakai sampai web service itu ada.
 5. [ ] Batas waktu check-in sebelum jam praktik belum ditegakkan (menunggu kebijakan RS).
 
 ### ANT-ONSITE.Lama — Pasien Lama *(alur baru 2026-12-22)*
@@ -276,7 +278,7 @@ Tombol **Selesaikan** di header [RJPatientHeader](src/components/rawat-jalan/RJP
 
 **Effort:** ~0.5 hari · **Modul:** `/ehis-care/farmasi` (sumber emit T6/T7). **Depend:** `emitTask` ANT1 + T5 dari ANT-RJ.
 
-> **Status ANT-FAR: ✅ (2026-06-01).** Sumbu **Antrean-Farmasi** = proyeksi reaktif dari `antreanStore` (membership = T5 done & T7 belum & bukan batal), bukan store paralel — T6/T7 jadi state ASLI di antrean. Sub-state panggil/recall (tanpa TaskID) disimpan lokal di [farmasiQueueStore.ts](src/lib/farmasi/farmasiQueueStore.ts) (`useSyncExternalStore`+sessionStorage, `getServerSnapshot` EMPTY → SSR-safe). Tab baru **"Antrean Farmasi"** ([FarmasiViewTabs](src/components/farmasi/FarmasiViewTabs.tsx)) → board [FarmasiQueueBoard](src/components/farmasi/antrean/FarmasiQueueBoard.tsx) (stat strip + filter status + search + toast) + kartu [FarmasiQueueCard](src/components/farmasi/antrean/FarmasiQueueCard.tsx) dengan aksi per status. RJ `selesaikanPoli` kini set status antrean → `MenungguFarmasi` saat T5. Seed 2 pasien tahap farmasi (SEED-FAR-101 T5, SEED-FAR-102 T6) di [antreanSeed](src/lib/antrean/antreanSeed.ts). TSC + ESLint clean.
+> **Status ANT-FAR: ✅ (2026-06-01).** Sumbu **Antrean-Farmasi** = proyeksi reaktif dari `antreanStore` (membership = T5 done & T7 belum & bukan batal), bukan store paralel — T6/T7 jadi state ASLI di antrean. Sub-state panggil/recall (tanpa TaskID) disimpan lokal di [farmasiQueueStore.ts](src/lib/farmasi/farmasiQueueStore.ts) (`useSyncExternalStore`+sessionStorage, `getServerSnapshot` EMPTY → SSR-safe). Tab baru **"Antrean Farmasi"** ([FarmasiViewTabs](src/components/farmasi/FarmasiViewTabs.tsx)) → board [FarmasiQueueBoard](src/components/farmasi/antrean/FarmasiQueueBoard.tsx) (stat strip + filter status + search + toast) + kartu [FarmasiQueueCard](src/components/farmasi/antrean/FarmasiQueueCard.tsx) dengan aksi per status. RJ `selesaikanPoli` kini set status antrean → `MenungguFarmasi` saat T5. Seed 2 pasien tahap farmasi (SEED-FAR-101 T5, SEED-FAR-102 T6) di `antreanSeed` (dihapus 2026-12-23). TSC + ESLint clean.
 
 Sumbu Antrean-Farmasi (T6/T7 = state asli antrean, di-drive Worklist):
 ```
@@ -295,7 +297,7 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 
 **Effort:** 1.5 hari.
 
-> **Status ANT5: ✅ (2026-05-31).** [src/components/antrean/monitoring/](src/components/antrean/monitoring/) — `MonitoringPage` (KPI compliance + filter kirim + search + grid kartu) · `TaskTimeline` (sequence 1..7/99 per kodebooking, node terisi/belum + waktu + attempt + error) · `TaskEditModal` (koreksi waktu monoton + kirim ulang) · `monitoringShared` (KirimBadge + fmt). Store: `resendTask` (mock sukses, attempts+1) + `editTaskWaktu` (validasi monoton) di [antreanStore](src/lib/antrean/antreanStore.ts). Seed diberi variasi `gagal`/`pending` ([antreanSeed](src/lib/antrean/antreanSeed.ts)) untuk demo. TSC + ESLint clean.
+> **Status ANT5: ✅ (2026-05-31).** [src/components/antrean/monitoring/](src/components/antrean/monitoring/) — `MonitoringPage` (KPI compliance + filter kirim + search + grid kartu) · `TaskTimeline` (sequence 1..7/99 per kodebooking, node terisi/belum + waktu + attempt + error) · `TaskEditModal` (koreksi waktu monoton + kirim ulang) · `monitoringShared` (KirimBadge + fmt). Store: `resendTask` (mock sukses, attempts+1) + `editTaskWaktu` (validasi monoton) di [antreanStore](src/lib/antrean/antreanStore.ts). Seed demo sudah dihapus (2026-12-23). TSC + ESLint clean.
 
 > **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Ubin status = saringan · [lama tiap tahap](src/components/antrean/monitoring/WaktuTahap.tsx) (median jarak antar task + tunggu poli ≤ 60 menit) · daftar dengan jejak task 1–7, yang gagal di atas · rincian menempel di kanan (Sheet bila < 1280 px) · kirim ulang per task / per antrean / semua · koreksi waktu diketik. Logika murni + uji [monitorTask](src/lib/antrean/monitorTask.ts). **Bug diperbaiki:** koreksi waktu kini menolak waktu yang belum terjadi, dan task yang waktunya berubah kembali "Antre kirim" (dulu tetap "Terkirim" padahal BPJS memegang waktu lama). `TaskTimeline`/`TaskEditModal` dihapus.
 
