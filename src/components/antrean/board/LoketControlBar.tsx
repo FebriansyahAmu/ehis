@@ -4,8 +4,8 @@
 // • Tertutup → form "Buka loket" (Pos · Loket · Tanggal · Jenis pasien, dropdown Select shadcn).
 //   Petugas = akun yang login (bukan teks tetap).
 // • Terbuka → identitas loket + pasien yang SEDANG DIPANGGIL di loket ini (panggil ulang / respon
-//   langsung dari sini) + "Panggil berikutnya" (antrean menunggu admisi paling lama, FIFO), riwayat
-//   shift, dan tutup loket.
+//   langsung dari sini) + "Panggil berikutnya" (yang paling lama menunggu di antrean loket ini; bila
+//   kosong, membantu loket lain di pos yang sama), riwayat shift, dan tutup loket.
 // Fokus dipindah ke judul panel sesudah buka/tutup karena kontrol pemicunya hilang dari DOM.
 // Komponen shadcn: Card · Select · Label · Button · Badge.
 
@@ -19,6 +19,7 @@ import { DatePicker } from "@/components/shared/inputs";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
+import type { GiliranLoket } from "@/lib/antrean/loketAntrean";
 import { usePosStore, loketLabel } from "@/lib/antrean/posStore";
 import { bukaLoket, tutupLoket, type JenisFilter, type LoketSession, type PanggilanRef } from "@/lib/antrean/loketStore";
 import { namaAntrean } from "@/lib/antrean/tampil";
@@ -40,8 +41,7 @@ export function LoketControlBar({
   shiftLogCount,
   dipanggil,
   dipanggilRef,
-  berikutnya,
-  jumlahMenunggu,
+  giliran,
   pilihPosRef,
   onPanggil,
   onPanggilUlang,
@@ -53,9 +53,8 @@ export function LoketControlBar({
   /** Pasien berstatus Dipanggil yang terakhir dipanggil di loket aktif. */
   dipanggil: AntreanRecord | null;
   dipanggilRef?: PanggilanRef;
-  /** Antrean menunggu admisi berikutnya (paling lama menunggu). */
-  berikutnya: AntreanRecord | null;
-  jumlahMenunggu: number;
+  /** Antrean loket yang sedang dibuka; null selama loket tertutup. */
+  giliran: GiliranLoket | null;
   /** Pemicu dropdown Pos — difokus saat petugas mencoba aksi sebelum loket dibuka. */
   pilihPosRef: RefObject<HTMLButtonElement | null>;
   onPanggil: (rec: AntreanRecord) => void;
@@ -74,7 +73,7 @@ export function LoketControlBar({
     judulRef.current?.focus();
   }, [terbuka]);
 
-  if (session) {
+  if (session && giliran) {
     return (
       <LoketAktif
         session={session}
@@ -82,8 +81,7 @@ export function LoketControlBar({
         shiftLogCount={shiftLogCount}
         dipanggil={dipanggil}
         dipanggilRef={dipanggilRef}
-        berikutnya={berikutnya}
-        jumlahMenunggu={jumlahMenunggu}
+        giliran={giliran}
         onPanggil={onPanggil}
         onPanggilUlang={onPanggilUlang}
         onRespon={onRespon}
@@ -185,7 +183,9 @@ function FormBukaLoket({
               <SelectContent position="popper">
                 {posObj?.loket.map((l) => (
                   <SelectItem key={l.kode} value={l.kode} className={ITEM_SELECT}>
-                    {l.nama}
+                    <span>
+                      {l.nama} <span className="text-muted-foreground">nomor {l.huruf}</span>
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -229,6 +229,9 @@ function FormBukaLoket({
             Pos ini belum punya loket. Tambahkan loket di menu Pengaturan.
           </p>
         )}
+        {loketObj?.tutup && (
+          <p className="text-[11px] text-amber-800">{loketObj.nama} sedang tidak menerima nomor baru dari anjungan. Nyalakan di menu Pengaturan bila loket ini dijaga.</p>
+        )}
       </form>
     </Card>
   );
@@ -253,8 +256,7 @@ function LoketAktif({
   shiftLogCount,
   dipanggil,
   dipanggilRef,
-  berikutnya,
-  jumlahMenunggu,
+  giliran,
   onPanggil,
   onPanggilUlang,
   onRespon,
@@ -266,8 +268,7 @@ function LoketAktif({
   shiftLogCount: number;
   dipanggil: AntreanRecord | null;
   dipanggilRef?: PanggilanRef;
-  berikutnya: AntreanRecord | null;
-  jumlahMenunggu: number;
+  giliran: GiliranLoket;
   onPanggil: (rec: AntreanRecord) => void;
   onPanggilUlang: (rec: AntreanRecord) => void;
   onRespon: (rec: AntreanRecord) => void;
@@ -277,6 +278,7 @@ function LoketAktif({
   const id = useId();
   const jenis = JENIS_OPTS.find((j) => j.value === session.jenisPasien)?.label ?? session.jenisPasien;
   const recalls = dipanggilRef?.recalls ?? 0;
+  const { milik, berikutnya, bantu } = giliran;
 
   return (
     <Card className={KARTU}>
@@ -335,11 +337,11 @@ function LoketAktif({
             className={TOMBOL_EMERALD}
           >
             <PhoneCall aria-hidden="true" />
-            Panggil berikutnya
+            {bantu ? `Bantu ${bantu}` : "Panggil berikutnya"}
             {berikutnya && <span className="tabular-nums opacity-80">{berikutnya.nomorAntrean}</span>}
           </Button>
           <span id={`${id}-menunggu`} className="text-[11px] text-muted-foreground tabular-nums">
-            {jumlahMenunggu > 0 ? `${jumlahMenunggu} menunggu` : "Tidak ada yang menunggu"}
+            {milik.length > 0 ? `${milik.length} menunggu di loket ini` : "Antrean loket ini kosong"}
           </span>
           <Button type="button" variant="ghost" size="xs" onClick={onBukaRiwayat} aria-haspopup="dialog">
             <History aria-hidden="true" />

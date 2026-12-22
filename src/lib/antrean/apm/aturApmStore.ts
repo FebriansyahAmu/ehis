@@ -8,15 +8,17 @@ export const LEBAR_KERTAS = [58, 80] as const;
 export type LebarKertas = (typeof LEBAR_KERTAS)[number];
 
 export interface AturanApm {
-  /** Langsung cetak tiket begitu nomor terbit. */
+  /** Langsung cetak struk begitu nomor terbit. */
   cetakOtomatis: boolean;
   /** Lebar kertas printer termal (mm). */
   lebar: LebarKertas;
 }
 
-export const ATURAN_APM_BAWAAN: AturanApm = { cetakOtomatis: false, lebar: 80 };
+export const ATURAN_APM_BAWAAN: AturanApm = { cetakOtomatis: true, lebar: 80 };
 
-const KEY = "ehis.apm.atur.v1";
+const KEY = "ehis.apm.atur.v2";
+/** Di v1 cetak otomatis bawaannya mati, jadi nilai tersimpannya belum tentu pilihan petugas: hanya lebar kertas yang dibawa. */
+const KEY_LAMA = "ehis.apm.atur.v1";
 
 /** Baca JSON tersimpan; bagian yang hilang atau rusak memakai nilai bawaan. */
 export function bacaAturanApm(mentah: string | null): AturanApm {
@@ -25,7 +27,7 @@ export function bacaAturanApm(mentah: string | null): AturanApm {
     if (v === null || typeof v !== "object") return ATURAN_APM_BAWAAN;
     const o = v as Record<string, unknown>;
     return {
-      cetakOtomatis: o.cetakOtomatis === true,
+      cetakOtomatis: o.cetakOtomatis !== false,
       lebar: LEBAR_KERTAS.find((l) => l === o.lebar) ?? ATURAN_APM_BAWAAN.lebar,
     };
   } catch {
@@ -39,7 +41,10 @@ const listeners = new Set<() => void>();
 function snapshot(): AturanApm {
   if (state === null) {
     try {
-      state = bacaAturanApm(localStorage.getItem(KEY));
+      const simpanan = localStorage.getItem(KEY);
+      state = simpanan !== null
+        ? bacaAturanApm(simpanan)
+        : { ...ATURAN_APM_BAWAAN, lebar: bacaAturanApm(localStorage.getItem(KEY_LAMA)).lebar };
     } catch {
       state = ATURAN_APM_BAWAAN; // localStorage diblokir
     }

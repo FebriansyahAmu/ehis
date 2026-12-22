@@ -74,7 +74,7 @@ export function DaftarMonitor({ rows, terpilih, onPilih }: { rows: AntreanRecord
               )}
             >
               <span className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-                <span className="min-w-11 shrink-0 text-sm font-semibold tabular-nums">{rec.nomorAntrean}</span>
+                <span className="min-w-14 shrink-0 text-sm font-semibold tabular-nums">{rec.nomorAntrean}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-medium">{namaAntrean(rec)}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">

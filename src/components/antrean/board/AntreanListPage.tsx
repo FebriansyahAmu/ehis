@@ -24,7 +24,9 @@ import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { batalAntrean, emitTask, lengkapiAntrean, seedAntrean, setStatus as setStatusAntrean, useAntreanStore } from "@/lib/antrean/antreanStore";
 import { buildSeedAntrean } from "@/lib/antrean/antreanSeed";
+import { cariLoket, giliranLoket, samaLoket } from "@/lib/antrean/loketAntrean";
 import { logBatal, logRespon, recordPanggil, recordPanggilUlang, useLoketStore } from "@/lib/antrean/loketStore";
+import { usePosStore } from "@/lib/antrean/posStore";
 import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
 import type { AntreanRecord, AntreanStatus, SumberAntrean } from "@/lib/antrean/types";
 import { AntreanTable, type AksiBaris } from "./AntreanTable";
@@ -60,12 +62,14 @@ export function AntreanListPage() {
   const router = useRouter();
   const antrean = useAntreanStore();
   const loket = useLoketStore();
+  const daftarPos = usePosStore();
   const loaded = useSkeletonDelay(500);
   const sekarang = useSekarang();
 
   const [status, setSaringStatus] = useState<KunciSaringStatus>("semua");
   const [poli, setPoli] = useState("semua");
   const [sumber, setSumber] = useState<SaringSumber>("semua");
+  const [antreLoket, setAntreLoket] = useState("semua");
   const [q, setQ] = useState("");
   const [sheet, setSheet] = useState<{ kode: string; buka: boolean } | null>(null);
   const [batal, setBatal] = useState<{ kode: string; buka: boolean; n: number } | null>(null);
@@ -94,13 +98,16 @@ export function AntreanListPage() {
 
   const opsiPoli = [...new Set(base.map(poliAntrean))].toSorted((a, b) => a.localeCompare(b, "id"));
   const poliAktif = opsiPoli.includes(poli) ? poli : "semua";
+  const opsiLoket = daftarPos.flatMap((p) => p.loket.map((l) => ({ pos: p.kode, loket: l.kode, huruf: l.huruf, nama: l.nama })));
+  const loketDipilih = opsiLoket.find((o) => o.huruf === antreLoket);
 
   const kata = q.trim().toLowerCase();
   const praStatus = base.filter((a) => {
     if (poliAktif !== "semua" && poliAntrean(a) !== poliAktif) return false;
     if (sumber !== "semua" && a.sumber !== sumber) return false;
+    if (loketDipilih && !samaLoket(a.loket, loketDipilih)) return false;
     if (!kata) return true;
-    const hay = [a.nomorAntrean, a.kodebooking, namaAntrean(a), a.pasien.noRM, a.pasien.nik, a.noKartu, dokterAntrean(a), poliAntrean(a)]
+    const hay = [a.nomorAntrean, a.kodebooking, cariLoket(daftarPos, a.loket)?.loket.nama, namaAntrean(a), a.pasien.noRM, a.pasien.nik, a.noKartu, dokterAntrean(a), poliAntrean(a)]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -112,12 +119,13 @@ export function AntreanListPage() {
     jumlah: praStatus.filter((a) => cocokStatus(a.status, f.key)).length,
   }));
   const rows = praStatus.filter((a) => cocokStatus(a.status, status));
-  const adaSaring = status !== "semua" || poliAktif !== "semua" || sumber !== "semua" || kata !== "";
+  const adaSaring = status !== "semua" || poliAktif !== "semua" || sumber !== "semua" || loketDipilih !== undefined || kata !== "";
 
   function resetSaring() {
     setSaringStatus("semua");
     setPoli("semua");
     setSumber("semua");
+    setAntreLoket("semua");
     setQ("");
   }
 
@@ -141,7 +149,7 @@ export function AntreanListPage() {
         })
         .toSorted((a, b) => (loket.panggilan[b.kodebooking]?.calledAt ?? 0) - (loket.panggilan[a.kodebooking]?.calledAt ?? 0))[0] ?? null)
     : null;
-  const berikutnya = menunggu[0] ?? null;
+  const giliran = session ? giliranLoket(menunggu, session, daftarPos) : null;
 
   // ── Aksi ───────────────────────────────────────────────
 
@@ -276,8 +284,7 @@ export function AntreanListPage() {
           shiftLogCount={loket.shiftLog.length}
           dipanggil={dipanggil}
           dipanggilRef={dipanggil ? loket.panggilan[dipanggil.kodebooking] : undefined}
-          berikutnya={berikutnya}
-          jumlahMenunggu={menunggu.length}
+          giliran={giliran}
           pilihPosRef={pilihPosRef}
           onPanggil={handlePanggil}
           onPanggilUlang={handlePanggilUlang}
@@ -345,6 +352,21 @@ export function AntreanListPage() {
                     label="Cari nama, No. RM, NIK, atau nomor antrean"
                     placeholder="Cari nama, No. RM, NIK, atau nomor antrean"
                   />
+                  <Select value={loketDipilih?.huruf ?? "semua"} onValueChange={setAntreLoket}>
+                    <SelectTrigger size="sm" aria-label="Saring antrean loket" className={cn(PEMICU_SELECT, "w-full sm:w-40")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="end">
+                      <SelectItem value="semua" className={ITEM_SELECT}>
+                        Semua loket
+                      </SelectItem>
+                      {opsiLoket.map((o) => (
+                        <SelectItem key={o.huruf} value={o.huruf} className={ITEM_SELECT}>
+                          {o.huruf}, {o.nama}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Select value={poliAktif} onValueChange={setPoli}>
                     <SelectTrigger size="sm" aria-label="Saring poli" className={cn(PEMICU_SELECT, "w-full sm:w-44")}>
                       <SelectValue />

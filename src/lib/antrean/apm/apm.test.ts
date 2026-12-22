@@ -14,7 +14,7 @@ const HARI_INI = "22 Desember 2026";
 function rec(ubah: Partial<AntreanRecord> = {}): AntreanRecord {
   return {
     kodebooking: "20261222J101", tanggal: HARI_INI, jenisPasien: "Lama", sumber: "MJKN", caraBayar: "BPJS",
-    pasien: { nama: "Joko Prasetyo" }, noRujukan: "R1", poli: "Jantung", dokter: "dr. A", nomorAntrean: "J-3",
+    pasien: { nama: "Joko Prasetyo" }, noRujukan: "R1", poli: "Jantung", dokter: "dr. A", nomorAntrean: "JAN-03",
     angkaAntrean: 3, status: "Booked", tasks: [], createdAt: 0, ...ubah,
   };
 }
@@ -87,10 +87,11 @@ describe("antrean milik pasien", () => {
     expect(antreanPasien("9999", [aktif, booking], HARI_INI)).toBeUndefined();
   });
 
-  it("menghitung orang yang lebih dulu menunggu loket", () => {
-    const loket = (kodebooking: string, createdAt: number, status: AntreanRecord["status"] = "MenungguAdmisi") => rec({ kodebooking, createdAt, status });
-    const saya = loket("L3", 30);
-    expect(orangDiDepan(saya, [loket("L1", 10, "DipanggilAdmisi"), loket("L2", 20), saya, loket("L4", 40)])).toBe(1);
+  it("menghitung orang yang lebih dulu menunggu di loket yang sama", () => {
+    const loket = (kodebooking: string, createdAt: number, status: AntreanRecord["status"] = "MenungguAdmisi", kode = "RJ-01") =>
+      rec({ kodebooking, createdAt, status, loket: { pos: "RJ", loket: kode } });
+    const saya = loket("A3", 30);
+    expect(orangDiDepan(saya, [loket("A1", 10, "DipanggilAdmisi"), loket("A2", 20), loket("B1", 5, "MenungguAdmisi", "RJ-02"), saya, loket("A4", 40)])).toBe(1);
   });
 });
 
@@ -173,6 +174,7 @@ describe("arahan tiket", () => {
     const loket = { status: "MenungguAdmisi", jenisPasien: "Baru", poli: "", dokter: "", noRujukan: undefined } as const;
     expect(arahanTiket(rec(loket)).isi).toContain("membantu memilih poliklinik. Siapkan KTP, kartu BPJS, dan surat rujukan.");
     expect(arahanTiket(rec({ ...loket, caraBayar: "Umum" })).isi).toMatch(/Siapkan KTP\.$/);
+    expect(arahanTiket(rec(loket), "Loket 2").judul).toBe("Tunggu dipanggil di Loket 2");
     expect(arahanTiket(rec({ status: "MenungguAdmisi", jenisPasien: "Baru" })).isi).toContain("Siapkan KTP dan kartu BPJS.");
   });
 
@@ -192,7 +194,12 @@ describe("pengaturan anjungan", () => {
   it("nilai rusak kembali ke bawaan", () => {
     expect(bacaAturanApm(null)).toEqual(ATURAN_APM_BAWAAN);
     expect(bacaAturanApm("{rusak")).toEqual(ATURAN_APM_BAWAAN);
-    expect(bacaAturanApm('{"cetakOtomatis":true,"lebar":58}')).toEqual({ cetakOtomatis: true, lebar: 58 });
     expect(bacaAturanApm('{"cetakOtomatis":"ya","lebar":100}')).toEqual(ATURAN_APM_BAWAAN);
+  });
+
+  it("struk dicetak otomatis kecuali petugas mematikannya", () => {
+    expect(ATURAN_APM_BAWAAN.cetakOtomatis).toBe(true);
+    expect(bacaAturanApm('{"lebar":58}')).toEqual({ cetakOtomatis: true, lebar: 58 });
+    expect(bacaAturanApm('{"cetakOtomatis":false,"lebar":58}')).toEqual({ cetakOtomatis: false, lebar: 58 });
   });
 });

@@ -1,6 +1,7 @@
 // Aturan anjungan sesudah nomor diketahui: boleh check-in atau tidak, pasien harus ke mana, dan
 // jam apa yang jujur ditampilkan. Murni: waktu & daftar antrean dikirim pemanggil.
 
+import { samaLoket } from "../loketAntrean";
 import { DOKTER_ONSITE } from "../onsiteMock";
 import type { AntreanRecord } from "../types";
 import { normalKode } from "./isian";
@@ -31,9 +32,9 @@ export function antreanPasien(nik: string, daftar: readonly AntreanRecord[], har
   return milik.find((r) => r.status === "Booked") ?? milik[0];
 }
 
-/** Berapa orang yang lebih dulu menunggu loket admisi. */
+/** Berapa orang yang lebih dulu menunggu di antrean loket yang sama. */
 export const orangDiDepan = (rec: AntreanRecord, daftar: readonly AntreanRecord[]): number =>
-  daftar.filter((r) => r.status === "MenungguAdmisi" && r.kodebooking !== rec.kodebooking && r.createdAt <= rec.createdAt).length;
+  daftar.filter((r) => r.status === "MenungguAdmisi" && samaLoket(r.loket, rec.loket) && r.kodebooking !== rec.kodebooking && r.createdAt <= rec.createdAt).length;
 
 /** "Jantung" → "Poli Jantung"; nama yang sudah memuat kata poli dibiarkan. */
 export const sebutPoli = (nama: string) => (/^poli/i.test(nama) ? nama : `Poli ${nama}`);
@@ -44,8 +45,8 @@ export interface Arahan {
   isi: string;
 }
 
-/** Ke mana pasien harus pergi sekarang, menurut tahap antreannya. */
-export function arahanTiket(rec: AntreanRecord): Arahan {
+/** Ke mana pasien harus pergi sekarang, menurut tahap antreannya. `loket` = nama loket tempat ia mengantre. */
+export function arahanTiket(rec: AntreanRecord, loket = "loket admisi"): Arahan {
   switch (rec.status) {
     case "DipanggilAdmisi":
     case "DilayaniAdmisi":
@@ -67,7 +68,7 @@ export function arahanTiket(rec: AntreanRecord): Arahan {
       const siapkan = ["KTP", ...(rec.caraBayar === "BPJS" ? ["kartu BPJS", ...(rec.noRujukan ? [] : ["surat rujukan"])] : [])];
       return {
         tujuan: "admisi",
-        judul: "Tunggu dipanggil loket admisi",
+        judul: `Tunggu dipanggil di ${loket}`,
         isi: `${rec.poli ? "Petugas akan melengkapi data Anda sebelum ke poliklinik." : "Petugas akan mengisi data Anda dan membantu memilih poliklinik."} Siapkan ${new Intl.ListFormat("id-ID").format(siapkan)}.`,
       };
     }

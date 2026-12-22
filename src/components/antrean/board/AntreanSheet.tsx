@@ -213,6 +213,7 @@ function IsiDetail({ rec, panggilanRef, sekarang }: { rec: AntreanRecord; panggi
         <Baris label="Cara bayar">{rec.caraBayar === "BPJS" ? "BPJS Kesehatan" : "Umum"}</Baris>
         {rec.caraBayar === "BPJS" && <Baris label="No. kartu">{rec.noKartu ?? "—"}</Baris>}
         {rec.noRujukan && <Baris label="No. rujukan">{rec.noRujukan}</Baris>}
+        {rec.loket && <Baris label="Antrean loket">{loketLabel(rec.loket.pos, rec.loket.loket)}</Baris>}
         <Baris label="Loket pemanggil">{panggilanRef ? loketLabel(panggilanRef.pos, panggilanRef.loket) : "—"}</Baris>
       </Bagian>
 

@@ -2,13 +2,16 @@
 // Hanya dipakai bila store kosong (lihat seedAntrean di antreanStore). Saat backend
 // ready → hapus seed; data nyata datang dari kiosk APM + WS Mobile JKN.
 
+import { cariLoket, formatNomor } from "./loketAntrean";
 import { DOKTER_ONSITE, getPoli, estimasiDilayani } from "./onsiteMock";
+import { getPosList } from "./posStore";
 import type {
   AntreanRecord,
   AntreanStatus,
   CaraBayar,
   JenisPasienAntrean,
   KirimStatus,
+  LoketAntrean,
   PasienRefAntrean,
   SumberAntrean,
   TaskId,
@@ -32,7 +35,8 @@ interface SeedSpec {
   noRujukan?: string;
   /** Kosong = nomor loket admisi: poli dan dokter dipilih di loket. */
   kodedokter?: string;
-  nomorAntrean: string;
+  /** Loket yang antreannya diikuti pasien; hurufnya mengikuti Pengaturan. */
+  loket?: LoketAntrean;
   angkaAntrean: number;
   status: AntreanStatus;
   tasksDone: TaskId[];
@@ -52,7 +56,6 @@ const SPECS: SeedSpec[] = [
     noKartu: "0001234567893",
     noRujukan: "RJKT/0001/0526",
     kodedokter: "D-INT-1",
-    nomorAntrean: "I-3",
     angkaAntrean: 3,
     status: "MenungguPoli",
     tasksDone: [3],
@@ -67,11 +70,24 @@ const SPECS: SeedSpec[] = [
     sumber: "Onsite",
     caraBayar: "Umum",
     pasien: { nama: "" },
-    nomorAntrean: "L-2",
-    angkaAntrean: 2,
+    loket: { pos: "RJ", loket: "RJ-01" },
+    angkaAntrean: 1,
     status: "MenungguAdmisi",
     tasksDone: [1],
     minsAgo: 9,
+    taskKirim: { 1: { kirim: "pending", attempts: 0 } },
+  },
+  {
+    kodebooking: "SEED-LOKET-003",
+    jenisPasien: "Baru",
+    sumber: "Onsite",
+    caraBayar: "Umum",
+    pasien: { nama: "" },
+    loket: { pos: "RJ", loket: "RJ-02" },
+    angkaAntrean: 1,
+    status: "MenungguAdmisi",
+    tasksDone: [1],
+    minsAgo: 5,
     taskKirim: { 1: { kirim: "pending", attempts: 0 } },
   },
   {
@@ -80,7 +96,7 @@ const SPECS: SeedSpec[] = [
     sumber: "Onsite",
     caraBayar: "BPJS",
     pasien: { nama: "" },
-    nomorAntrean: "L-1",
+    loket: { pos: "BPJS", loket: "BPJS-01" },
     angkaAntrean: 1,
     status: "DipanggilAdmisi",
     tasksDone: [1],
@@ -94,7 +110,6 @@ const SPECS: SeedSpec[] = [
     caraBayar: "Umum",
     pasien: { noRM: "RM-2025-022", nik: "3171043005720001", nama: "Slamet Riyadi", tglLahir: "1972-05-30", kontak: "0821-4455-6677" },
     kodedokter: "D-MAT-1",
-    nomorAntrean: "M-2",
     angkaAntrean: 2,
     status: "MenungguPoli",
     tasksDone: [3],
@@ -109,7 +124,6 @@ const SPECS: SeedSpec[] = [
     noKartu: "0001234567894",
     noRujukan: "RJKT/0007/0526",
     kodedokter: "D-JAN-1",
-    nomorAntrean: "J-1",
     angkaAntrean: 1,
     status: "Selesai",
     tasksDone: [3, 4, 5],
@@ -129,7 +143,6 @@ const SPECS: SeedSpec[] = [
     noKartu: "0001234567895",
     noRujukan: "RJKT/0011/0526",
     kodedokter: "D-UMU-1",
-    nomorAntrean: "U-8",
     angkaAntrean: 8,
     status: "MenungguFarmasi",
     tasksDone: [3, 4, 5],
@@ -146,7 +159,6 @@ const SPECS: SeedSpec[] = [
     noKartu: "0001234567896",
     noRujukan: "RJKT/0012/0526",
     kodedokter: "D-JAN-1",
-    nomorAntrean: "J-2",
     angkaAntrean: 2,
     status: "MenungguFarmasi",
     tasksDone: [3, 4, 5],
@@ -172,7 +184,6 @@ function bookingMobileJkn(): SeedSpec[] {
       noKartu: "0001234567891",
       noRujukan: "RJKT/0021/1226",
       kodedokter: "D-JAN-2",
-      nomorAntrean: "J-3",
       angkaAntrean: 3,
       minsAgo: 14 * 60,
     },
@@ -184,7 +195,6 @@ function bookingMobileJkn(): SeedSpec[] {
       pasien: { noRM: "RM-2025-012", nik: "7172056207880012", nama: "Kartini Wulandari", tglLahir: "1988-07-22", kontak: "0813-7788-9900" },
       noKartu: "0001234567892",
       kodedokter: "D-INT-1",
-      nomorAntrean: "I-4",
       angkaAntrean: 4,
       minsAgo: 11 * 60,
     },
@@ -196,7 +206,6 @@ function bookingMobileJkn(): SeedSpec[] {
       noKartu: "0001234567898",
       noRujukan: "RJKT/0024/1226",
       kodedokter: "D-MAT-1",
-      nomorAntrean: "M-3",
       angkaAntrean: 3,
       minsAgo: 9 * 60,
     },
@@ -208,7 +217,6 @@ function bookingMobileJkn(): SeedSpec[] {
       noKartu: "0001234567899",
       noRujukan: "RJKT/0026/1226",
       kodedokter: "D-PAR-1",
-      nomorAntrean: "P-1",
       angkaAntrean: 1,
       status: "Batal",
       tasksDone: [99],
@@ -221,6 +229,7 @@ function bookingMobileJkn(): SeedSpec[] {
 function build(spec: SeedSpec): AntreanRecord {
   const dokter = DOKTER_ONSITE.find((d) => d.kode === spec.kodedokter);
   const poli = getPoli(dokter?.poliKode ?? "");
+  const awalan = cariLoket(getPosList(), spec.loket)?.loket.huruf ?? poli?.kode ?? "REG";
   const createdAt = Date.now() - spec.minsAgo * 60_000;
   const tasks: TaskLog[] = spec.tasksDone.map((taskid, i) => {
     const o = spec.taskKirim?.[taskid];
@@ -245,8 +254,9 @@ function build(spec: SeedSpec): AntreanRecord {
     poli: poli?.nama ?? "",
     kodedokter: dokter?.kode,
     dokter: dokter?.nama ?? "",
-    nomorAntrean: spec.nomorAntrean,
+    nomorAntrean: formatNomor(awalan, spec.angkaAntrean),
     angkaAntrean: spec.angkaAntrean,
+    loket: spec.loket,
     estimasiDilayani: dokter && estimasiDilayani(dokter, spec.caraBayar),
     status: spec.status,
     tasks,

@@ -60,7 +60,9 @@ PROSEDUR KioskAmbilAntrean():
 
   JIKA "Pasien Baru":                                 # 1 layar, tanpa mengetik
     penjamin ← "BPJS" | "Umum"
-    antrean ← ambilAntrean({jenis:Baru, penjamin})    # nomor loket "L-n"; nama, poli, dokter KOSONG
+    prioritas? ← centang "Lansia, penyandang disabilitas, atau ibu hamil"
+    loket ← pilihLoket(prioritas ? "Prioritas" : penjamin)   # loket penerima yang antreannya paling pendek
+    antrean ← ambilAntrean({jenis:Baru, penjamin, loket})    # nomor = huruf loket: Loket 1 "A-01", Loket 2 "B-01"; nama, poli, dokter KOSONG
     emitTask(kodebooking, 1)                          # ⏱ T1 = check-in/hadir, mulai tunggu admisi
       → disimpan, BELUM dikirim ke Antrol sampai poli + dokter diisi di loket
     antrean.status ← MenungguAdmisi
@@ -83,7 +85,7 @@ PROSEDUR AdmisiProses(antrean):                       # HANYA pasien BARU (Lama 
 
   di dalam modal: isiBiodata(pasien)                  # pasien baru tidak mengetik apa pun di kiosk
   daftarkanKunjungan(poli, dokter)
-    → lengkapiAntrean(kodebooking, {noRM, nama, poli, dokter})   # nomor loket L-n kini punya tujuan
+    → lengkapiAntrean(kodebooking, {noRM, nama, poli, dokter})   # nomor loket (A-01) kini punya tujuan
     → T1 & T2 yang tertahan dikirim dengan jam aslinya
   [Simpan & Terbitkan SEP]:
     buatKunjungan(unit=RJ, kodebooking)               # = order ke poli

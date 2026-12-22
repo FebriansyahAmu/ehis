@@ -9,10 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InputAngka, MEDAN_INPUT } from "@/components/inventory/barang/InputAngka";
+import type { KelompokPasien } from "@/lib/antrean/loketAntrean";
 import { POLI_ONSITE } from "@/lib/antrean/onsiteMock";
 import { addPos, namaPosTerpakai } from "@/lib/antrean/posStore";
 import { toast } from "@/lib/ui/toastStore";
 import { TOMBOL_UTAMA } from "../shared/antreanUi";
+import { PilihKelompok } from "./PilihKelompok";
 
 const MAKS_LOKET = 20;
 
@@ -23,6 +25,7 @@ export function PosBaruDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const [nama, setNama] = useState("");
   const [loket, setLoket] = useState("1");
   const [semuaPoli, setSemuaPoli] = useState(true);
+  const [kelompok, setKelompok] = useState<KelompokPasien[]>(["BPJS", "Umum"]);
   const [dikirim, setDikirim] = useState(false);
 
   const n = Number(loket || "0");
@@ -33,8 +36,8 @@ export function PosBaruDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     setDikirim(true);
     if (galatNama) return refNama.current?.focus();
     if (galatLoket) return refLoket.current?.focus();
-    const pos = addPos(nama.trim(), { loket: n, poli: semuaPoli ? POLI_ONSITE.map((p) => p.kode) : [] });
-    toast.success(`${pos.nama} ditambahkan`, `${n} loket siap dibuka dari Antrean list.`);
+    addPos(nama.trim(), { loket: n, poli: semuaPoli ? POLI_ONSITE.map((p) => p.kode) : [], pasienBaru: kelompok });
+    toast.success(`${nama.trim()} ditambahkan`, `${n} loket siap dibuka dari Antrean list.`);
     onOpenChange(false);
   }
 
@@ -51,7 +54,7 @@ export function PosBaruDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         >
           <DialogHeader className="gap-1.5 pr-6 text-left">
             <DialogTitle className="text-sm font-semibold">Tambah pos antrean</DialogTitle>
-            <DialogDescription className="text-xs/relaxed">Pos adalah titik layanan yang berisi satu atau beberapa loket.</DialogDescription>
+            <DialogDescription className="text-xs/relaxed">Pos berisi satu atau beberapa loket. Tiap loket otomatis mendapat huruf nomor struk sendiri.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-nama`} className="text-xs">
@@ -96,6 +99,7 @@ export function PosBaruDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               </p>
             )}
           </div>
+          <PilihKelompok nilai={kelompok} onGanti={(k) => setKelompok((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))} />
           <Label htmlFor={`${id}-poli`} className="items-start gap-2 text-xs font-normal">
             <Checkbox id={`${id}-poli`} checked={semuaPoli} onCheckedChange={(v) => setSemuaPoli(v === true)} />
             <span className="leading-4">Layani semua poli ({POLI_ONSITE.length}). Bisa diubah di tab Pemetaan poli.</span>

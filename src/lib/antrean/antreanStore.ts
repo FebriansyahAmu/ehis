@@ -5,24 +5,26 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { formatNomor } from "./loketAntrean";
 import { periksaWaktu, siapLapor } from "./monitorTask";
 import {
   type AntreanRecord,
   type AntreanOnlineRef,
   type AntreanStatus,
   type CreateAntreanInput,
+  type LoketAntrean,
   type TaskId,
   type TaskLog,
   TASK_SEQUENCE,
 } from "./types";
 
-// v4: pasien baru dari kiosk memakai nomor loket admisi (L-1) tanpa nama dan poli.
+// v5: nomor loket admisi memakai huruf loketnya (A-01), nomor poli memakai kode poli (JAN-01).
 // Bump key → sesi lama yang ter-seed versi awal di-reset agar seed baru ter-load.
-const STORAGE_KEY = "ehis.antrean.v4";
+const STORAGE_KEY = "ehis.antrean.v5";
 
 interface StoreState {
   byKode: Record<string, AntreanRecord>;
-  counters: Record<string, number>; // nomor antrean per prefix poli
+  counters: Record<string, number>; // angka terakhir per awalan (huruf loket / kode poli)
   seq: number;                       // urutan kodebooking harian
 }
 
@@ -79,13 +81,10 @@ function todayID(): string {
   return new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
-/** Nomor loket admisi: poli belum dipilih, jadi tidak memakai huruf poli mana pun. */
-const PREFIX_LOKET = "L";
-
-function poliPrefix(input: CreateAntreanInput): string {
-  const src = input.kodepoli || input.poli;
-  const ch = src.replace(/[^A-Za-z]/g, "").charAt(0).toUpperCase();
-  return ch || PREFIX_LOKET;
+/** Huruf loket admisi, atau kode poli 3 huruf untuk pasien yang langsung ke poli. */
+function awalanNomor(input: CreateAntreanInput): string {
+  if (input.loket) return input.loket.huruf;
+  return input.kodepoli || input.poli.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "REG";
 }
 
 function generateKodebooking(prefix: string, seq: number): string {
@@ -97,11 +96,11 @@ function generateKodebooking(prefix: string, seq: number): string {
 // ── Create ─────────────────────────────────────────────────
 
 export function createAntrean(input: CreateAntreanInput): AntreanRecord {
-  const prefix = poliPrefix(input);
-  const angka = (state.counters[prefix] ?? 0) + 1;
+  const awalan = awalanNomor(input);
+  const angka = (state.counters[awalan] ?? 0) + 1;
   const seq = state.seq + 1;
   const rec: AntreanRecord = {
-    kodebooking: generateKodebooking(prefix, seq),
+    kodebooking: generateKodebooking(awalan.charAt(0), seq),
     tanggal: todayID(),
     jenisPasien: input.jenisPasien,
     sumber: input.sumber ?? "Onsite",
@@ -113,8 +112,9 @@ export function createAntrean(input: CreateAntreanInput): AntreanRecord {
     poli: input.poli,
     kodedokter: input.kodedokter,
     dokter: input.dokter,
-    nomorAntrean: `${prefix}-${angka}`,
+    nomorAntrean: formatNomor(awalan, angka),
     angkaAntrean: angka,
+    loket: input.loket && { pos: input.loket.pos, loket: input.loket.loket },
     estimasiDilayani: input.estimasiDilayani,
     status: "Booked",
     tasks: [],
@@ -122,7 +122,7 @@ export function createAntrean(input: CreateAntreanInput): AntreanRecord {
   };
   commit({
     byKode: { ...state.byKode, [rec.kodebooking]: rec },
-    counters: { ...state.counters, [prefix]: angka },
+    counters: { ...state.counters, [awalan]: angka },
     seq,
   });
   return rec;
@@ -139,8 +139,8 @@ export function seedAntrean(records: AntreanRecord[]) {
   const counters: Record<string, number> = {};
   for (const r of records) {
     byKode[r.kodebooking] = r;
-    const prefix = r.nomorAntrean.split("-")[0];
-    counters[prefix] = Math.max(counters[prefix] ?? 0, r.angkaAntrean);
+    const awalan = r.nomorAntrean.split("-")[0];
+    counters[awalan] = Math.max(counters[awalan] ?? 0, r.angkaAntrean);
   }
   commit({ byKode, counters, seq: records.length });
 }
@@ -204,6 +204,11 @@ function sendToOutbox(kodebooking: string, taskid: TaskId) {
 
 export function setStatus(kodebooking: string, status: AntreanStatus) {
   patchRecord(kodebooking, { status });
+}
+
+/** Pasien yang sudah punya nomor (booking) mengantre di loket ini; nomornya tidak berubah. */
+export function tempatkanLoket(kodebooking: string, loket: LoketAntrean) {
+  patchRecord(kodebooking, { loket });
 }
 
 export interface IsianLoket {

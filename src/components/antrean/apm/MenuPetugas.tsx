@@ -41,9 +41,9 @@ export function MenuPetugas({ layarPenuh }: { layarPenuh: ReturnType<typeof useF
         <div className="flex flex-col gap-5">
           <Field orientation="horizontal">
             <FieldContent>
-              <FieldLabel htmlFor="apm-cetak" className="text-base">Cetak tiket otomatis</FieldLabel>
+              <FieldLabel htmlFor="apm-cetak" className="text-base">Cetak struk otomatis</FieldLabel>
               <FieldDescription>
-                Tiket langsung dicetak saat nomor terbit. Agar tanpa kotak dialog cetak, jalankan Chrome dengan opsi --kiosk-printing.
+                Struk langsung dicetak saat nomor terbit. Agar tanpa kotak dialog cetak, jalankan Chrome dengan opsi --kiosk-printing.
               </FieldDescription>
             </FieldContent>
             <Switch id="apm-cetak" checked={aturan.cetakOtomatis} onCheckedChange={(v) => ubahAturanApm({ cetakOtomatis: v })} />

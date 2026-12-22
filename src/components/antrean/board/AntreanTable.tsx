@@ -27,7 +27,7 @@ import { cn } from "@/lib/ui/utils";
 import { getPosConfig } from "@/lib/antrean/posStore";
 import type { LoketSession, PanggilanRef } from "@/lib/antrean/loketStore";
 import { dokterAntrean, namaAntrean, poliAntrean } from "@/lib/antrean/tampil";
-import type { AntreanRecord } from "@/lib/antrean/types";
+import type { AntreanRecord, LoketAntrean } from "@/lib/antrean/types";
 import {
   BayarBadge,
   JenisBadge,
@@ -120,7 +120,7 @@ export function AntreanTable({
   );
 }
 
-function namaLoket(ref: PanggilanRef): string | null {
+function namaLoket(ref: LoketAntrean): string | null {
   return getPosConfig(ref.pos)?.loket.find((l) => l.kode === ref.loket)?.nama ?? null;
 }
 
@@ -147,6 +147,8 @@ function Baris({
   const diLoketIni =
     rec.status === "DipanggilAdmisi" && !!session && panggilanRef?.pos === session.pos && panggilanRef?.loket === session.loket;
   const selesai = a.terminal;
+  /** Loket yang antreannya diikuti, selama belum dipanggil. */
+  const antreDi = rec.status === "MenungguAdmisi" && rec.loket ? namaLoket(rec.loket) : null;
 
   /** Loket tertutup → arahkan ke form Buka loket; terbuka → jalankan aksi. */
   const jalankan = (fn: (r: AntreanRecord) => void) => () => (loketAktif ? fn(rec) : aksi.onPerluLoket());
@@ -175,7 +177,8 @@ function Baris({
           <span className={cn("text-sm font-semibold tabular-nums", selesai ? "text-muted-foreground" : "text-foreground")}>
             {rec.nomorAntrean}
           </span>
-          <span className="flex flex-wrap items-center gap-1 @4xl:hidden">
+          <span className="flex flex-wrap items-center gap-1.5 @4xl:hidden">
+            {antreDi && <span className="text-[11px] text-muted-foreground">di {antreDi}</span>}
             <StatusBadge status={rec.status} />
           </span>
         </span>
@@ -233,6 +236,7 @@ function Baris({
       {/* Status */}
       <td data-label="Status" className={cn(SEL, "@max-4xl:hidden")}>
         <StatusBadge status={rec.status} />
+        {antreDi && !panggilanRef && <p className="mt-1 text-[11px] text-muted-foreground">di {antreDi}</p>}
         {panggilanRef && (
           <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
             {recalls > 0 && <BellRing className="size-3 text-amber-700" aria-hidden="true" />}
