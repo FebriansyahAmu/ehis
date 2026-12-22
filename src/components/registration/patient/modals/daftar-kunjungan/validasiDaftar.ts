@@ -9,15 +9,16 @@ import {
   type KelasDecision, type KelompokPeriksa, type KunjunganForm, type LangkahDaftar, type PenjaminForm, type RujukanPick,
 } from "./config";
 
-export type MedanKunjungan = "jam" | "poli" | "ruangan";
+export type MedanKunjungan = "jam" | "poli" | "ruangan" | "dpjp";
 export type GalatKunjungan = Partial<Record<MedanKunjungan, string>>;
-export const URUTAN_KUNJUNGAN: readonly MedanKunjungan[] = ["jam", "poli", "ruangan"];
+export const URUTAN_KUNJUNGAN: readonly MedanKunjungan[] = ["jam", "poli", "ruangan", "dpjp"];
 
-export function validasiKunjungan(f: KunjunganForm): GalatKunjungan {
+export function validasiKunjungan(f: KunjunganForm, wajibDpjp = false): GalatKunjungan {
   const g: GalatKunjungan = {};
   if (!f.jam) g.jam = "Isi jam kedatangan (24 jam, mis. 08:30).";
   if (f.unit === "Rawat Jalan" && !f.poli.trim()) g.poli = "Pilih poli tujuan.";
   if (f.unit === "Rawat Inap" && !f.ruanganId) g.ruangan = "Pilih ruangan rawat inap.";
+  if (wajibDpjp && !f.dpjpId) g.dpjp = "Pilih dokter. Wajib untuk pasien yang memakai nomor antrean.";
   return g;
 }
 

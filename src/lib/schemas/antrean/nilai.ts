@@ -45,6 +45,7 @@ export const TahapPanggil = z.enum(["Admisi", "Poli", "Farmasi"]);
 export type TahapPanggil = z.infer<typeof TahapPanggil>;
 
 export const TANGGAL = z.iso.date("Tanggal harus berformat YYYY-MM-DD");
+export const NoRm = z.string().trim().regex(/^\d{6,12}$/, "No. rekam medis tidak valid");
 export const Versi = z.number().int().min(0);
 
 export const IdParam = z.object({ id: z.uuid("ID tidak valid") });

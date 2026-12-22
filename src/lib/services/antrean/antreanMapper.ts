@@ -29,6 +29,9 @@ function toTaskDTO(t: TaskEntity): TaskDTO {
   };
 }
 
+const terakhirDiubah = (a: AntreanEntity): Date =>
+  new Date(Math.max(a.updatedAt.getTime(), ...a.tasks.map((t) => t.updatedAt.getTime())));
+
 export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
   return {
     id: a.id,
@@ -46,12 +49,16 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
     estimasiAt: iso(a.estimasiAt),
     alasanBatal: a.alasanBatal,
     pasien: a.pasien,
-    poli: a.poli ? { id: a.poli.id, kode: a.poli.kode, nama: a.poli.location.nama } : null,
+    poli: a.poli
+      ? { id: a.poli.id, kode: a.poli.kode, nama: a.poli.location.nama, locationId: a.poli.location.id }
+      : null,
     dokter: a.dokter ? { id: a.dokter.id, nama: namaTampilPegawai(a.dokter.pegawai) } : null,
-    loket: a.loket,
+    loket: a.loket ? { id: a.loket.id, nama: a.loket.nama, huruf: a.loket.huruf } : null,
+    loketPemanggil: a.riwayat[0]?.loket ?? null,
     kunjunganId: a.kunjungan?.id ?? null,
     tasks: a.tasks.map(toTaskDTO),
     version: a.version,
     createdAt: a.createdAt.toISOString(),
+    updatedAt: terakhirDiubah(a).toISOString(),
   };
 }

@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const palsu = vi.hoisted(() => ({ findById: vi.fn(), findTerbukaPetugas: vi.fn() }));
+const palsu = vi.hoisted(() => ({
+  findById: vi.fn(),
+  findAktifPasien: vi.fn(),
+  findPasien: vi.fn(),
+  findTerbukaPetugas: vi.fn(),
+}));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/auth/actor", () => ({
   assertCan: (actor: { permissions: Set<string> }, resource: string, action: string) => {
     if (!actor.permissions.has(`${resource}:${action}`)) throw Object.assign(new Error(), { code: "FORBIDDEN" });
   },
 }));
-vi.mock("@/lib/dal/antrean/antreanDal", () => ({ findById: palsu.findById }));
+vi.mock("@/lib/dal/antrean/antreanDal", () => ({
+  findById: palsu.findById,
+  findAktifPasien: palsu.findAktifPasien,
+}));
+vi.mock("@/lib/dal/antrean/identitasDal", () => ({ findPasien: palsu.findPasien }));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({ findTerbukaPetugas: palsu.findTerbukaPetugas }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
@@ -25,7 +34,7 @@ const pengguna = (...izin: string[]) => ({ userId: "u-1", permissions: new Set(i
 const FARMASI = pengguna("antrean.antrean:update");
 const LOKET = pengguna("antrean.antrean:update", "antrean.loket:create");
 
-const mesin = { langkahWajib: vi.fn() };
+const mesin = { langkahWajib: vi.fn(), perbarui: vi.fn() };
 const service = makeAntreanService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean });
 const panggil = (status: string, actor: Actor) => {
   palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status, loketId: "l-1" });
@@ -36,6 +45,63 @@ const dijalankan = () => mesin.langkahWajib.mock.calls.map((c) => [c[1], c[4].lo
 beforeEach(() => {
   vi.resetAllMocks();
   palsu.findTerbukaPetugas.mockResolvedValue(null);
+});
+
+describe("batal", () => {
+  const batal = () => service.batal("a-1", { expectedVersion: 1, alasan: "Pasien pulang" }, LOKET);
+
+  it("mencatat loket yang sedang dibuka petugas", async () => {
+    palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status: "MenungguAdmisi", loketId: "l-1", kunjungan: null });
+    palsu.findTerbukaPetugas.mockResolvedValue({ loketId: "l-9", dibukaAt: KINI });
+    await batal();
+    expect(dijalankan()).toEqual([["batal", "l-9"]]);
+  });
+
+  it("menolak antrean yang sudah terhubung ke kunjungan", async () => {
+    palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status: "MenungguPoli", kunjungan: { id: "k-1" } });
+    await expect(batal()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
+  });
+});
+
+describe("tautkanPasien", () => {
+  const ANTREAN = { id: "a-1", version: 4, status: "DilayaniAdmisi", tanggal: KINI, pasien: null };
+  const tautkan = (actor = LOKET) => service.tautkanPasien("a-1", { noRm: "26120001", expectedVersion: 4 }, actor);
+
+  beforeEach(() => {
+    palsu.findById.mockResolvedValue(ANTREAN);
+    palsu.findPasien.mockResolvedValue({ id: "p-1" });
+    palsu.findAktifPasien.mockResolvedValue(null);
+  });
+
+  it("mencatat pasien di antreannya", async () => {
+    await tautkan();
+    expect(mesin.perbarui.mock.calls[0].slice(0, 3)).toEqual([ANTREAN, "tautkanPasien", { pasienId: "p-1" }]);
+  });
+
+  it("mengulang pasien yang sama tidak mengubah apa pun", async () => {
+    palsu.findById.mockResolvedValue({ ...ANTREAN, pasien: { id: "p-1" } });
+    await expect(tautkan()).resolves.toMatchObject({ pasien: { id: "p-1" } });
+    expect(mesin.perbarui).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sudah milik pasien lain", { pasien: { id: "p-2" } }, "CONFLICT"],
+    ["sudah lewat admisi", { status: "MenungguPoli" }, "FORBIDDEN_STATE"],
+  ])("ditolak bila antreannya %s", async (_, ubah, code) => {
+    palsu.findById.mockResolvedValue({ ...ANTREAN, ...ubah });
+    await expect(tautkan()).rejects.toMatchObject({ code });
+    expect(mesin.perbarui).not.toHaveBeenCalled();
+  });
+
+  it("ditolak bila pasien masih memegang nomor lain", async () => {
+    palsu.findAktifPasien.mockResolvedValue({ id: "a-2", awalan: "JAN", angka: 3 });
+    await expect(tautkan()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("JAN-03") });
+  });
+
+  it("hanya untuk petugas loket", async () => {
+    await expect(tautkan(FARMASI)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
 });
 
 describe("ubahStatus", () => {

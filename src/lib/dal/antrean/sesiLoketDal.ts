@@ -7,9 +7,9 @@ const sertakan = {
 
 export type SesiLoketEntity = Prisma.AntreanSesiLoketGetPayload<{ include: typeof sertakan }>;
 
-export function listTerbuka(): Promise<SesiLoketEntity[]> {
+export function listTerbuka(sejak: Date): Promise<SesiLoketEntity[]> {
   return db().antreanSesiLoket.findMany({
-    where: { ditutupAt: null },
+    where: { ditutupAt: null, dibukaAt: { gte: sejak } },
     include: sertakan,
     orderBy: { dibukaAt: "asc" },
   });

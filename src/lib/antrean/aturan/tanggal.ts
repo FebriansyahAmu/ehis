@@ -1,8 +1,9 @@
-import { rsDayKey, rsParts } from "@/lib/time/rsTime";
+import { rsDayKey, rsParts, rsStartOfDay } from "@/lib/time/rsTime";
 
 export const tanggalDb = (kunci: string): Date => new Date(`${kunci}T00:00:00.000Z`);
 export const kunciTanggal = (tanggal: Date): string => tanggal.toISOString().slice(0, 10);
 export const hariIni = (kini: Date): string => rsDayKey(kini);
+export const awalHari = (kini: Date): Date => rsStartOfDay(hariIni(kini)) ?? kini;
 export const samaHari = (a: Date, b: Date): boolean => rsDayKey(a) === rsDayKey(b);
 
 export function jamKini(kini: Date): string {

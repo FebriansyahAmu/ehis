@@ -20,6 +20,28 @@ export function listByAntrean(antreanId: string) {
   return db().antreanRiwayat.findMany({ where: { antreanId }, orderBy: { waktu: "asc" } });
 }
 
+export function listDiLoket(
+  saring: { loketId: string; aksi: readonly string[]; sejak: Date; sampai: Date | null; limit: number },
+) {
+  return db().antreanRiwayat.findMany({
+    where: {
+      loketId: saring.loketId,
+      aksi: { in: [...saring.aksi] },
+      waktu: { gte: saring.sejak, ...(saring.sampai ? { lte: saring.sampai } : {}) },
+    },
+    orderBy: { waktu: "desc" },
+    take: saring.limit,
+    select: {
+      id: true,
+      aksi: true,
+      keterangan: true,
+      oleh: true,
+      waktu: true,
+      antrean: { select: { awalan: true, angka: true } },
+    },
+  });
+}
+
 export function listPanggilan(aksi: readonly string[], sejak: Date, limit: number) {
   return db().antreanRiwayat.findMany({
     where: { aksi: { in: [...aksi] }, waktu: { gte: sejak }, antreanId: { not: null } },

@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
 import { db, type Tx } from "@/lib/db/prisma";
 import {
   STATUS_AKHIR,
@@ -16,9 +17,16 @@ const sertakan = {
   pasien: { select: { id: true, noRm: true, nama: true } },
   poli: { select: { id: true, kode: true, location: { select: { id: true, nama: true } } } },
   dokter: { select: { id: true, pegawai: { select: NAMA_DOKTER } } },
-  loket: { select: { id: true, nama: true, huruf: true } },
+  slot: { select: { jamMulai: true, jamSelesai: true } },
+  loket: { select: { id: true, nama: true, huruf: true, pos: { select: { nama: true } } } },
   kunjungan: { select: { id: true } },
   tasks: { orderBy: { waktu: "asc" } },
+  riwayat: {
+    where: { aksi: AKSI_PANGGIL.Admisi },
+    orderBy: { waktu: "desc" },
+    take: 1,
+    select: { loket: { select: { id: true, nama: true } } },
+  },
 } satisfies Prisma.AntreanInclude;
 
 export type AntreanEntity = Prisma.AntreanGetPayload<{ include: typeof sertakan }>;
@@ -41,6 +49,7 @@ const sertakanKirim = {
 export type AntreanKirimEntity = Prisma.AntreanGetPayload<{ include: typeof sertakanKirim }>;
 
 export interface BuatAntrean {
+  id?: string;
   kodebooking: string;
   tanggal: Date;
   sumber: SumberAntrean;
@@ -139,6 +148,10 @@ export async function tandaiDidaftarkan(id: string, didaftarkanAt: Date, didafta
   await db().antrean.updateMany({ where: { id }, data: { didaftarkanAt, didaftarkanMode } });
 }
 
+const diubahSesudah = (sejak: Date): Prisma.AntreanWhereInput => ({
+  OR: [{ updatedAt: { gte: sejak } }, { tasks: { some: { updatedAt: { gte: sejak } } } }],
+});
+
 export interface SaringAntrean {
   tanggal: Date;
   status?: StatusAntrean[];
@@ -146,14 +159,19 @@ export interface SaringAntrean {
   caraBayar?: CaraBayar;
   poliId?: string;
   loketId?: string;
+  diubahSejak?: Date;
   cursor?: string;
   limit: number;
 }
 
 export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntity[]; nextCursor: string | null }> {
-  const { cursor, limit, status, ...sama } = saring;
+  const { cursor, limit, status, diubahSejak, ...sama } = saring;
   const baris = await db().antrean.findMany({
-    where: { ...sama, ...(status ? { status: { in: status } } : {}) },
+    where: {
+      ...sama,
+      ...(status ? { status: { in: status } } : {}),
+      ...(diubahSejak ? diubahSesudah(diubahSejak) : {}),
+    },
     include: sertakan,
     orderBy: { id: "asc" },
     take: limit + 1,
@@ -174,8 +192,23 @@ export function listMenungguLoket(
       ...(saring.jenisPasien ? { jenisPasien: saring.jenisPasien } : {}),
     },
     include: sertakan,
-    orderBy: [{ prioritas: "desc" }, { createdAt: "asc" }],
+    orderBy: [{ prioritas: "desc" }, { statusAt: "asc" }, { id: "asc" }],
     take: saring.limit,
+  });
+}
+
+export function hitungDiDepan(
+  a: Pick<AntreanEntity, "tanggal" | "prioritas" | "statusAt"> & { loketId: string },
+  tx?: Tx,
+): Promise<number> {
+  const lebihDulu = { statusAt: { lt: a.statusAt } };
+  return db(tx).antrean.count({
+    where: {
+      tanggal: a.tanggal,
+      loketId: a.loketId,
+      status: "MenungguAdmisi",
+      ...(a.prioritas ? { prioritas: true, ...lebihDulu } : { OR: [{ prioritas: true }, lebihDulu] }),
+    },
   });
 }
 

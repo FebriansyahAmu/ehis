@@ -1,87 +1,161 @@
-// Alur anjungan: layar yang dilewati, isian yang bertahan saat mundur, dan reducer-nya.
+import { cariPilihan, type Rencana } from "@/lib/antrean/apm/rencana";
+import type {
+  IdentitasPasienInput,
+  JadwalAnjunganDTO,
+  KesiapanAnjunganDTO,
+  PasienAnjunganDTO,
+  TiketDTO,
+} from "@/lib/schemas/antrean/anjungan";
 
-import type { PasienAnjungan, Rencana } from "@/lib/antrean/apm/rencana";
-import type { AntreanRecord } from "@/lib/antrean/types";
+export type NamaLayar = "beranda" | "cari" | "tujuan" | "periksa" | "baru" | "booking" | "tiket";
 
-export type NamaLayar = "beranda" | "cari" | "rujukan" | "tujuan" | "periksa" | "baru" | "booking" | "tiket";
-
-/** Ketikan pasien, disimpan terpusat agar tidak hilang saat kembali ke langkah sebelumnya. */
 export interface Isian {
-  /** Angka No. RM, NIK, atau kartu BPJS. */
   kunci: string;
   lahir: string;
   kode: string;
 }
 
-export interface Tiket {
-  rec: AntreanRecord;
-  /** Nomor baru · check-in booking · nomor yang sudah dipunyai dan dilihat lagi. */
-  asal: "ambil" | "checkin" | "ulang";
-  /** Orang yang lebih dulu menunggu di loket yang sama (hanya selama menunggu loket). */
-  diDepan?: number;
+export interface PasienTerbuka {
+  identitas: IdentitasPasienInput;
+  nama: string;
+  slotKontrolId: string | null;
+  jadwal: JadwalAnjunganDTO[];
 }
 
-export interface ApmState {
-  layar: NamaLayar;
-  /** Layar yang sudah dilewati, terlama di depan. */
-  riwayat: NamaLayar[];
-  arah: "maju" | "mundur";
-  isian: Isian;
-  pasien: PasienAnjungan | null;
+export interface Tiket {
+  data: TiketDTO;
+  asal: "ambil" | "checkin" | "ulang";
+}
+
+export interface Galat {
+  pesan: string;
+  takDitemukan: boolean;
+}
+
+interface Data {
+  pasien: PasienTerbuka | null;
   rencana: Rencana | null;
-  booking: AntreanRecord | null;
+  kesiapan: KesiapanAnjunganDTO | null;
+  booking: TiketDTO | null;
   tiket: Tiket | null;
 }
 
+export interface ApmState extends Data {
+  layar: NamaLayar;
+  riwayat: NamaLayar[];
+  arah: "maju" | "mundur";
+  isian: Isian;
+  sibuk: boolean;
+  galat: Galat | null;
+}
+
 export const AWAL: ApmState = {
-  layar: "beranda", riwayat: [], arah: "mundur", isian: { kunci: "", lahir: "", kode: "" },
-  pasien: null, rencana: null, booking: null, tiket: null,
+  layar: "beranda",
+  riwayat: [],
+  arah: "mundur",
+  isian: { kunci: "", lahir: "", kode: "" },
+  sibuk: false,
+  galat: null,
+  pasien: null,
+  rencana: null,
+  kesiapan: null,
+  booking: null,
+  tiket: null,
 };
 
 export type Aksi =
   | { type: "isi"; isian: Partial<Isian> }
   | { type: "ubah"; rencana: Rencana }
-  | { type: "ke"; layar: NamaLayar; arah?: "mundur"; ubah?: Partial<Pick<ApmState, "pasien" | "rencana" | "booking" | "tiket">> }
+  | { type: "ke"; layar: NamaLayar; arah?: ApmState["arah"]; ubah?: Partial<Data> }
   | { type: "mundur" }
-  | { type: "ulang" };
+  | { type: "ulang" }
+  | { type: "mulai" }
+  | { type: "gagal"; galat: Galat }
+  | { type: "jadwalBaru"; jadwal: JadwalAnjunganDTO[]; galat: Galat };
+
+const TENANG = { sibuk: false, galat: null };
+
+function pindah(s: ApmState, { layar, arah = "maju", ubah }: Extract<Aksi, { type: "ke" }>): ApmState {
+  const pernah = s.riwayat.indexOf(layar);
+  const riwayat = pernah < 0 ? [...s.riwayat, s.layar] : s.riwayat.slice(0, pernah);
+  return { ...s, ...TENANG, ...ubah, layar, riwayat, arah };
+}
+
+function mundur(s: ApmState): ApmState {
+  const layar = s.riwayat.at(-1) ?? "beranda";
+  return layar === "beranda" ? AWAL : { ...s, ...TENANG, layar, riwayat: s.riwayat.slice(0, -1), arah: "mundur" };
+}
 
 export function reducer(s: ApmState, a: Aksi): ApmState {
   switch (a.type) {
     case "ulang":
       return AWAL;
     case "isi":
-      return { ...s, isian: { ...s.isian, ...a.isian } };
+      return { ...s, galat: null, isian: { ...s.isian, ...a.isian } };
     case "ubah":
-      return { ...s, rencana: a.rencana };
-    case "ke": {
-      // Layar yang pernah dilewati dibuka lagi di tempatnya semula, supaya Kembali tidak berputar-putar.
-      const i = s.riwayat.indexOf(a.layar);
-      const riwayat = i < 0 ? [...s.riwayat, s.layar] : s.riwayat.slice(0, i);
-      return { ...s, ...a.ubah, layar: a.layar, riwayat, arah: a.arah ?? "maju" };
-    }
-    case "mundur": {
-      const layar = s.riwayat.at(-1) ?? "beranda";
-      return layar === "beranda" ? AWAL : { ...s, layar, riwayat: s.riwayat.slice(0, -1), arah: "mundur" };
-    }
+      return { ...s, galat: null, rencana: a.rencana };
+    case "ke":
+      return pindah(s, a);
+    case "mundur":
+      return mundur(s);
+    case "mulai":
+      return { ...s, sibuk: true, galat: null };
+    case "gagal":
+      return { ...s, sibuk: false, galat: a.galat };
+    case "jadwalBaru":
+      return { ...s, sibuk: false, galat: a.galat, pasien: s.pasien && { ...s.pasien, jadwal: a.jadwal } };
   }
 }
 
-// ── Penunjuk langkah ───────────────────────────────────────
+export const terbit = (data: TiketDTO, asal: Tiket["asal"]): Aksi => ({
+  type: "ke",
+  layar: "tiket",
+  ubah: { tiket: { data, asal } },
+});
+
+export const bukaTiket = (data: TiketDTO): Aksi =>
+  data.status === "Booked"
+    ? { type: "ke", layar: "periksa", ubah: { booking: data, pasien: null, rencana: null } }
+    : terbit(data, "ulang");
+
+const samaOrang = (a: IdentitasPasienInput | undefined, b: IdentitasPasienInput) =>
+  a?.jenis === b.jenis && a.nomor === b.nomor;
+
+export function bukaPasien(
+  sebelumnya: Pick<ApmState, "pasien" | "rencana">,
+  identitas: IdentitasPasienInput,
+  { nama, caraBayar, slotKontrolId, tiket }: PasienAnjunganDTO,
+  jadwal: JadwalAnjunganDTO[],
+): Aksi {
+  if (tiket) return bukaTiket(tiket);
+  const lama = samaOrang(sebelumnya.pasien?.identitas, identitas) ? sebelumnya.rencana : null;
+  const rencana = lama ?? { caraBayar, slotId: slotKontrolId };
+  const masihAda = cariPilihan(jadwal, rencana.slotId) !== null;
+  return {
+    type: "ke",
+    layar: masihAda ? "periksa" : "tujuan",
+    ubah: {
+      pasien: { identitas, nama, slotKontrolId, jadwal },
+      rencana: masihAda ? rencana : { ...rencana, slotId: null },
+      booking: null,
+    },
+  };
+}
 
 export interface Langkah {
   label: string;
-  layar: NamaLayar[];
+  layar: NamaLayar;
 }
 
-const PASIEN: Langkah = { label: "Data pasien", layar: ["cari"] };
-const TUJUAN: Langkah = { label: "Poliklinik", layar: ["rujukan", "tujuan"] };
-const PERIKSA: Langkah = { label: "Periksa", layar: ["periksa"] };
-const KODE: Langkah = { label: "Kode booking", layar: ["booking"] };
+const PASIEN: Langkah = { label: "Data pasien", layar: "cari" };
+const TUJUAN: Langkah = { label: "Poliklinik", layar: "tujuan" };
+const PERIKSA: Langkah = { label: "Periksa", layar: "periksa" };
+const KODE: Langkah = { label: "Kode booking", layar: "booking" };
 
-/** Kosong = layar tunggal, tidak perlu penunjuk langkah. */
-export function langkahLayar(s: ApmState): Langkah[] {
-  const lewat = (l: NamaLayar) => s.layar === l || s.riwayat.includes(l);
-  if (s.layar === "beranda" || s.layar === "baru" || s.layar === "tiket") return [];
-  if (lewat("booking")) return [KODE, PERIKSA];
-  return s.booking && s.layar === "periksa" ? [PASIEN, PERIKSA] : [PASIEN, TUJUAN, PERIKSA];
+const TANPA_LANGKAH: readonly NamaLayar[] = ["beranda", "baru", "tiket"];
+
+export function langkahLayar({ layar, riwayat, booking }: ApmState): Langkah[] {
+  if (TANPA_LANGKAH.includes(layar)) return [];
+  if (layar === "booking" || riwayat.includes("booking")) return [KODE, PERIKSA];
+  return booking && layar === "periksa" ? [PASIEN, PERIKSA] : [PASIEN, TUJUAN, PERIKSA];
 }

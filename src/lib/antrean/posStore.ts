@@ -237,12 +237,6 @@ export function getPosConfig(kode: string): PosConfig | undefined {
   return state.pos.find((p) => p.kode === kode);
 }
 
-/** Label gabungan "Pendaftaran BPJS · Loket BPJS 1" dari state terkini. */
-export function loketLabel(posKode: string, loketKode: string): string {
-  const t = cariLoket(state.pos, { pos: posKode, loket: loketKode });
-  return t ? `${t.pos.nama} · ${t.loket.nama}` : "—";
-}
-
 // ── Subscription / hook ────────────────────────────────────
 
 function subscribe(cb: () => void): () => void {

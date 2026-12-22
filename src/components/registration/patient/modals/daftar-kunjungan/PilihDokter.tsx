@@ -25,9 +25,11 @@ export function namaSama(a: string, b: string): boolean {
 }
 
 export function PilihDokter({
-  id, lokasiTerpilih, namaLokasi, data, memuat, gagal, onUlang, value, onChange, spri,
+  id, wajib, galat, lokasiTerpilih, namaLokasi, data, memuat, gagal, onUlang, value, onChange, spri,
 }: {
   id: string;
+  wajib?: boolean;
+  galat?: string;
   /** Ruangan/poli sudah dipilih? Belum → petunjuk, bukan daftar. */
   lokasiTerpilih: boolean;
   namaLokasi: string;
@@ -60,8 +62,8 @@ export function PilihDokter({
   } else if (!data || data.length === 0) {
     isi = (
       <Catatan nada="amber" ikon={UserX}>
-        Belum ada dokter yang ditugaskan ke {namaLokasi} ini. Atur di Master › Mapping Hub › SDM Assignment — DPJP bisa
-        ditetapkan kemudian.
+        Belum ada dokter yang ditugaskan ke {namaLokasi} ini. Atur di Master › Mapping Hub › SDM Assignment
+        {wajib ? "." : " — DPJP bisa ditetapkan kemudian."}
       </Catatan>
     );
   }
@@ -82,11 +84,14 @@ export function PilihDokter({
         <div className="flex flex-col gap-1.5">
           <p className="text-[11px] font-medium text-slate-600">{label}</p>
           {isi}
+          {galat && <p className="text-[11px] text-rose-700">{galat}</p>}
         </div>
       ) : (
         <GrupKartu
           id={id}
           label={label}
+          wajib={wajib}
+          galat={galat}
           hint={`${data!.length} dokter bertugas di ${namaLokasi} ini.`}
           value={value}
           onChange={(v) => onChange(v, data!.find((d) => d.id === v)?.namaTampil ?? "")}

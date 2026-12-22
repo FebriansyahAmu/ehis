@@ -1,5 +1,11 @@
 import { api } from "@/lib/api/client";
-import type { AntreanDetailDTO, AntreanDTO, BatalAntreanInput, UbahStatusInput } from "@/lib/schemas/antrean/antrean";
+import type {
+  AntreanDetailDTO,
+  AntreanDTO,
+  BatalAntreanInput,
+  TautkanPasienInput,
+  UbahStatusInput,
+} from "@/lib/schemas/antrean/antrean";
 import type { CaraBayar, JenisPasien, StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 export interface SaringDaftarAntrean {
@@ -9,6 +15,7 @@ export interface SaringDaftarAntrean {
   caraBayar?: CaraBayar;
   poliId?: string;
   loketId?: string;
+  diubahSejak?: string;
   cursor?: string;
   limit?: number;
 }
@@ -35,6 +42,10 @@ export async function getAntrean(id: string, signal?: AbortSignal): Promise<Antr
 
 export async function ubahStatusAntrean(id: string, input: UbahStatusInput): Promise<AntreanDTO> {
   return (await api.patch<AntreanDTO>(`${jalur(id)}/status`, input)).data;
+}
+
+export async function tautkanPasien(id: string, input: TautkanPasienInput): Promise<AntreanDTO> {
+  return (await api.put<AntreanDTO>(`${jalur(id)}/pasien`, input)).data;
 }
 
 export async function batalkanAntrean(id: string, input: BatalAntreanInput): Promise<AntreanDTO> {

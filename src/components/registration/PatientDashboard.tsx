@@ -10,7 +10,6 @@
 //                 /patients/:id dengan penjaga versi).
 // Data: pasien DB (UUID) — riwayat, tagihan, jadwal dimuat per pasien; nama DPJP & ruangan
 // diresolusi dari master; SPRI dari worklist admisi. Pasien demo memakai data contoh.
-// Deep-link: ?daftar=rj&kodebooking=… (respon antrean) · ?daftar=ranap&spri=… (admisi dari SPRI).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -35,6 +34,7 @@ import { dtoToKunjunganRecord } from "./patient/kunjunganRiwayatApi";
 import { dtoToBillingRecord } from "./patient/patientBillingApi";
 import { dtoToPatientMaster } from "./pasien-list/pasienListApi";
 import { parseIndoDate } from "./patient/config";
+import { usePendaftaranAntrean } from "./patient/usePendaftaranAntrean";
 import { DaftarKunjunganModal } from "./patient/modals/DaftarKunjunganModal";
 import { BilahPasien } from "./patient/dasbor/BilahPasien";
 import { KartuIdentitas, type RingkasanDasbor } from "./patient/dasbor/KartuIdentitas";
@@ -120,21 +120,18 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
   // ── Deep-link Daftar Kunjungan (sekali saat mount) ──
   const searchParams = useSearchParams();
   const [daftarBuka, setDaftarBuka] = useState(false);
-  const [antreanKode, setAntreanKode] = useState<string | undefined>(undefined);
   const [ranapMode, setRanapMode] = useState(false);
   const [ranapSpriId, setRanapSpriId] = useState<string | undefined>(undefined);
   useEffect(() => {
-    const daftar = searchParams.get("daftar");
-    if (daftar === "rj") {
-      setAntreanKode(searchParams.get("kodebooking") ?? undefined);
-      setDaftarBuka(true);
-    } else if (daftar === "ranap") {
+    if (searchParams.get("daftar") === "ranap") {
       setRanapMode(true);
       setRanapSpriId(searchParams.get("spri") ?? undefined);
       setDaftarBuka(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const { antrean, memuatAntrean, tutupAntrean } = usePendaftaranAntrean(searchParams.get("antrean"), init.id);
+  const antreanPasien = antrean?.pasienId === patient.id ? antrean : null;
 
   // ── Riwayat kunjungan (DB). Tandai sudah dimuat SETELAH sukses (StrictMode meng-abort run-1). ──
   const fetchedRiwayat = useRef<Set<string>>(new Set());
@@ -326,7 +323,9 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
     };
   }, [jadwal, tampil.billing]);
 
-  const bolehDaftar = !sesiMemuat && !can("registration.kunjungan", "create") ? "Akun Anda tidak berwenang mendaftarkan kunjungan." : null;
+  const bolehDaftar = !sesiMemuat && !can("registration.kunjungan", "create")
+    ? "Akun Anda tidak berwenang mendaftarkan kunjungan."
+    : memuatAntrean && patient.id === init.id ? "Menunggu data nomor antrean." : null;
   const alasanUbah = !isDb
     ? "Pasien demo — data contoh tidak tersimpan di server."
     : !sesiMemuat && !can("registration.pasien", "update") ? "Akun Anda tidak berwenang mengubah data pasien." : null;
@@ -419,11 +418,11 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
         <UbahDataDialog open={ubahBuka} onOpenChange={setUbahBuka} patientId={patient.id} onTersimpan={tersimpan} />
       )}
 
-      {daftarBuka && (
+      {(daftarBuka || antreanPasien) && (
         <DaftarKunjunganModal
           patient={patient}
-          kodebooking={antreanKode}
-          initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : undefined}
+          kodebooking={antreanPasien?.kodebooking}
+          initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antreanPasien?.initial}
           spriDpjp={
             ranapMode && ranapSpri
               ? {
@@ -437,7 +436,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
           }
           onClose={() => {
             setDaftarBuka(false);
-            setAntreanKode(undefined);
+            tutupAntrean();
             setRanapMode(false);
             setRanapSpriId(undefined);
           }}

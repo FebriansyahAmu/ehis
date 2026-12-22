@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { adaLoket, formatNomor, giliranLoket, hurufKosong, pilihLoket, rapikanHuruf, type KelompokPasien, type PosConfig } from "./loketAntrean";
-import type { AntreanRecord, LoketAntrean } from "./types";
+import { adaLoket, cariLoket, formatNomor, hurufKosong, rapikanHuruf, type KelompokPasien, type PosConfig } from "./loketAntrean";
 
 const pos = (kode: string, huruf: string, pasienBaru: KelompokPasien[], tutup = ""): PosConfig => ({
-  kode, nama: kode, poli: [], pasienBaru,
-  loket: [...huruf].map((h, i) => ({ kode: `${kode}-0${i + 1}`, nama: `Loket ${h}`, huruf: h, tutup: tutup.includes(h) })),
-});
-const POS = [pos("RJ", "ABC", ["Umum"]), pos("BPJS", "DE", ["BPJS"]), pos("PRI", "F", ["Prioritas"])];
-const di = (p: string, l: string): LoketAntrean => ({ pos: p, loket: `${p}-0${l}` });
-
-const rec = (nomorAntrean: string, loket: LoketAntrean | undefined, status: AntreanRecord["status"] = "MenungguAdmisi"): AntreanRecord => ({
-  kodebooking: nomorAntrean, nomorAntrean, loket, status, tanggal: "", jenisPasien: "Baru", sumber: "Onsite", caraBayar: "Umum",
-  pasien: { nama: "" }, poli: "", dokter: "", angkaAntrean: 1, tasks: [], createdAt: 0,
+  kode,
+  nama: kode,
+  poli: [],
+  pasienBaru,
+  loket: [...huruf].map((h, i) => ({
+    kode: `${kode}-0${i + 1}`,
+    nama: `Loket ${h}`,
+    huruf: h,
+    tutup: tutup.includes(h),
+  })),
 });
 
 describe("nomor struk", () => {
@@ -32,45 +32,16 @@ describe("nomor struk", () => {
   });
 });
 
-describe("pilih loket untuk nomor baru", () => {
-  const pilih = (daftar: PosConfig[], k: KelompokPasien, antrean: AntreanRecord[] = []) => pilihLoket(daftar, k, antrean)?.loket.huruf ?? null;
+describe("loket", () => {
+  const daftar = [pos("RJ", "ABC", ["Umum"], "A"), pos("BPJS", "DE", ["BPJS"], "DE"), pos("PRI", "F", ["Prioritas"])];
 
-  it("yang antreannya paling pendek; sama panjang → urutan loket", () => {
-    expect(pilih(POS, "Umum")).toBe("A");
-    expect(pilih(POS, "Umum", [rec("A-01", di("RJ", "1"))])).toBe("B");
-    expect(pilih(POS, "Umum", [rec("A-01", di("RJ", "1")), rec("B-01", di("RJ", "2"), "DilayaniAdmisi"), rec("C-01", di("RJ", "3"), "MenungguPoli")])).toBe("C");
-  });
-
-  it("mengikuti kelompok pasien", () => {
-    expect([pilih(POS, "BPJS"), pilih(POS, "Prioritas")]).toEqual(["D", "F"]);
-  });
-
-  it("loket tutup dilewati; pos kelompoknya tutup semua → loket lain, prioritas paling akhir", () => {
-    const daftar = [pos("RJ", "ABC", ["Umum"], "A"), pos("BPJS", "DE", ["BPJS"], "DE"), POS[2]];
-    expect(pilih(daftar, "Umum")).toBe("B");
-    expect(pilih(daftar, "BPJS")).toBe("B");
-    expect(pilih([pos("RJ", "A", ["Umum"], "A"), POS[2]], "Umum")).toBe("F");
-    expect(pilih([pos("RJ", "A", ["Umum"], "A")], "Umum")).toBeNull();
+  it("kelompok yang semua loketnya tutup tidak punya loket", () => {
     expect([adaLoket(daftar), adaLoket(daftar, "BPJS"), adaLoket(daftar, "Prioritas")]).toEqual([true, false, true]);
   });
-});
 
-describe("giliran memanggil", () => {
-  const a = rec("A-01", di("RJ", "1"));
-  const b = rec("B-01", di("RJ", "2"));
-  const d = rec("D-01", di("BPJS", "1"));
-
-  it("antrean loket sendiri lebih dulu walau loket lain menunggu lebih lama", () => {
-    expect(giliranLoket([d, b, a], di("RJ", "1"), POS)).toEqual({ milik: [a], berikutnya: a, bantu: null });
-  });
-
-  it("antrean sendiri kosong → membantu loket lain di pos yang sama saja", () => {
-    expect(giliranLoket([d, b], di("RJ", "1"), POS)).toEqual({ milik: [], berikutnya: b, bantu: "Loket B" });
-    expect(giliranLoket([d], di("RJ", "1"), POS)).toEqual({ milik: [], berikutnya: null, bantu: null });
-  });
-
-  it("nomor yang loketnya dihapus boleh dipanggil loket mana pun", () => {
-    const yatim = rec("G-04", di("RJ", "9"));
-    expect(giliranLoket([yatim, d], di("BPJS", "1"), POS).milik).toEqual([yatim, d]);
+  it("loket yang sudah dihapus tidak ditemukan", () => {
+    expect(cariLoket(daftar, { pos: "RJ", loket: "RJ-02" })?.loket.huruf).toBe("B");
+    expect(cariLoket(daftar, { pos: "RJ", loket: "RJ-09" })).toBeNull();
+    expect(cariLoket(daftar, undefined)).toBeNull();
   });
 });

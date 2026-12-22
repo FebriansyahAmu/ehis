@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
+  findById: vi.fn(),
   findAktifPasien: vi.fn(),
   nomorBerikut: vi.fn(),
   hitungDiLoket: vi.fn(),
+  hitungDiDepan: vi.fn(),
   findPasien: vi.fn(),
   findPasienById: vi.fn(),
   listSuratKontrol: vi.fn(),
@@ -18,9 +20,11 @@ const palsu = vi.hoisted(() => ({
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/crypto/pii", () => ({ hashPii: (s: string) => s }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({
+  findById: palsu.findById,
   findAktifPasien: palsu.findAktifPasien,
   nomorBerikut: palsu.nomorBerikut,
   hitungDiLoket: palsu.hitungDiLoket,
+  hitungDiDepan: palsu.hitungDiDepan,
 }));
 vi.mock("@/lib/dal/antrean/identitasDal", () => ({
   findPasien: palsu.findPasien,
@@ -39,7 +43,7 @@ vi.mock("./batasAnjungan", () => ({ batasiAkun: vi.fn(), batasiIdentitas: vi.fn(
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Anjungan 1", userId: "u-1" }) }));
 vi.mock("./slotHariIni", () => ({ slotHariIni: palsu.slotHariIni, terpakaiPerSlot: palsu.terpakaiPerSlot }));
-vi.mock("./tiketMapper", () => ({ toTiketDTO: (a: object) => a }));
+vi.mock("./tiketMapper", () => ({ toTiketDTO: (a: object, diDepan: number | null) => ({ ...a, diDepan }) }));
 
 import type { Actor } from "@/lib/auth/actor";
 import { fixedClock } from "@/lib/core/clock";
@@ -86,8 +90,8 @@ const surat = (poliKontrol: string, noReferensi: string | null) => ({ dokterId: 
 const mesin = { ambilNomor: vi.fn(), langkahWajib: vi.fn() };
 const daftarkan = vi.fn();
 const service = makeAnjunganService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean, daftarkan });
-const ambil = (caraBayar: CaraBayar = "BPJS") =>
-  service.pasienLama({ identitas: IDENTITAS, caraBayar, slotId: "slot-1" }, ACTOR);
+const ambil = (caraBayar: CaraBayar = "BPJS", slotId: string | null = "slot-1") =>
+  service.pasienLama({ identitas: IDENTITAS, caraBayar, slotId }, ACTOR);
 const nomorDiambil = () => mesin.ambilNomor.mock.calls[0][0];
 
 beforeEach(() => {
@@ -115,6 +119,50 @@ beforeEach(() => {
     pasien: { id: "p-1" },
   }));
   mesin.langkahWajib.mockImplementation(async (a: object, aksi: string) => ({ ...a, aksi }));
+});
+
+describe("kesiapan", () => {
+  it("tanpa loket penerima nomor, anjungan tidak menerima pasien baru", async () => {
+    palsu.listCalonLoket.mockResolvedValue([]);
+    await expect(service.kesiapan()).resolves.toMatchObject({ menerimaNomor: false, loketPrioritas: false });
+  });
+
+  it("menandai adanya loket khusus prioritas", async () => {
+    palsu.listCalonLoket.mockResolvedValue([{ id: "l-1", pos: { kelompokPasienBaru: ["Prioritas"] } }]);
+    await expect(service.kesiapan()).resolves.toMatchObject({ menerimaNomor: true, loketPrioritas: true });
+  });
+
+  it("setiap pasien mendapat kunci permintaan sendiri", async () => {
+    const [satu, dua] = [await service.kesiapan(), await service.kesiapan()];
+    expect(satu.permintaanId).not.toBe(dua.permintaanId);
+  });
+});
+
+describe("pasienBaru", () => {
+  const ambilBaru = () =>
+    service.pasienBaru({ permintaanId: "minta-1", caraBayar: "Umum", prioritas: false }, ACTOR);
+
+  it("tiketnya memuat jumlah orang di depan pada loket yang dipilih", async () => {
+    mesin.langkahWajib.mockImplementation(async (a: object) => ({ ...a, status: "MenungguAdmisi" }));
+    palsu.hitungDiDepan.mockResolvedValue(4);
+    const tiket = await ambilBaru();
+    expect(tiket).toMatchObject({ awalan: "A", angka: 3, diDepan: 4 });
+    expect(palsu.hitungDiDepan.mock.calls[0][0]).toMatchObject({ loketId: "l-1", tanggal: TANGGAL });
+  });
+
+  it("permintaan yang diulang mengembalikan nomor yang sudah terbit", async () => {
+    await ambilBaru();
+    expect(nomorDiambil()).toMatchObject({ id: "minta-1", jenisPasien: "Baru" });
+    mesin.ambilNomor.mockRejectedValue(new Error("id sudah ada"));
+    palsu.findById.mockResolvedValue({ id: "minta-1", awalan: "A", angka: 3 });
+    await expect(ambilBaru()).resolves.toMatchObject({ id: "minta-1", angka: 3 });
+  });
+
+  it("gagal sebelum nomor terbit tetap dilaporkan sebagai galat", async () => {
+    palsu.listCalonLoket.mockResolvedValue([]);
+    palsu.findById.mockResolvedValue(null);
+    await expect(ambilBaru()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+  });
 });
 
 describe("periksaPasien", () => {
@@ -175,6 +223,35 @@ describe("pasienLama", () => {
     });
     await expect(ambil()).resolves.toMatchObject({ id: "a-9", aksi: "hadirAdmisi" });
     expect(mesin.ambilNomor).not.toHaveBeenCalled();
+  });
+
+  it("nomor dan loketnya terbit dalam satu transaksi", async () => {
+    await ambil();
+    const tx = mesin.ambilNomor.mock.calls[0][2];
+    expect(mesin.langkahWajib.mock.calls[0][1]).toBe("hadirAdmisi");
+    expect(mesin.langkahWajib.mock.calls[0][3]).toBe(tx);
+  });
+
+  it("pasien umum berdata lengkap langsung didaftarkan ke poli tanpa loket", async () => {
+    palsu.findPasien.mockResolvedValue({ ...PASIEN, penjamin: [] });
+    palsu.listCalonLoket.mockResolvedValue([]);
+    palsu.findById.mockResolvedValue({ id: "a-1", status: "MenungguPoli", loketId: null });
+    mesin.ambilNomor.mockImplementation(async (data: object) => ({
+      ...data,
+      kodebooking: "KODE1",
+      tanggal: TANGGAL,
+      poli: { location: { id: "ruang-interna", nama: "Interna" } },
+      dokter: { id: "dokter-1" },
+    }));
+    await expect(ambil("Umum")).resolves.toMatchObject({ status: "MenungguPoli" });
+    expect(daftarkan.mock.calls[0][0]).toMatchObject({ patientId: "p-1", kodebooking: "KODE1" });
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
+  });
+
+  it("tanpa jadwal dokter, nomor loketnya tetap membawa data pasien", async () => {
+    await ambil("BPJS", null);
+    expect(nomorDiambil()).toMatchObject({ jenisPasien: "Lama", pasienId: "p-1", awalan: "A", loketId: "l-1" });
+    expect(palsu.findSlot).not.toHaveBeenCalled();
   });
 
   it("kuota yang habis ditolak tanpa membuat nomor", async () => {

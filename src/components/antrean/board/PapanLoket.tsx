@@ -1,0 +1,137 @@
+import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCan } from "@/components/auth/Can";
+import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
+import { urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
+import { toast } from "@/lib/ui/toastStore";
+import { AntreanSheet } from "./AntreanSheet";
+import type { AksiPapan } from "./AntreanTable";
+import { BatalModal } from "./BatalModal";
+import { KartuDaftar } from "./KartuDaftar";
+import { PanelLoket } from "./PanelLoket";
+import { RiwayatLoketSheet } from "./RiwayatLoketSheet";
+import { useSekarang } from "./boardShared";
+import { useAksiLoket } from "./useAksiLoket";
+import { useDialogAntrean } from "./useDialogAntrean";
+import type { Papan, PapanAntrean } from "./usePapanAntrean";
+
+const PRAISI_BPJS: PasienBaruPrefill = { penjamin: { tipe: "BPJS_Non_PBI", nama: "BPJS Kesehatan Non-PBI" } };
+
+interface Props {
+  papan: Papan;
+  muat: PapanAntrean["muat"];
+  terima: PapanAntrean["terima"];
+}
+
+export function PapanLoket({ papan, muat, terima }: Props) {
+  const can = useCan();
+  const router = useRouter();
+  const sekarang = useSekarang();
+  const loket = useAksiLoket({ terima, muat });
+  const detail = useDialogAntrean(papan.antrean);
+  const pembatalan = useDialogAntrean(papan.antrean);
+  const pasienBaru = useDialogAntrean(papan.antrean);
+  const [riwayat, setRiwayat] = useState(false);
+  const pilihPosRef = useRef<HTMLButtonElement>(null);
+  const sesudahDetail = useRef<(() => void) | null>(null);
+
+  const semua = useMemo(() => urutkanPapan(papan.antrean), [papan.antrean]);
+  const sesi = papan.sesi.find((s) => s.milikSaya) ?? null;
+  const bolehMelayani = can("antrean.loket", "create") && can("antrean.antrean", "update");
+
+  function tutupDetail(lanjut: () => void) {
+    if (!detail.terbuka) return lanjut();
+    sesudahDetail.current = lanjut;
+    detail.tutup();
+  }
+
+  function mintaBukaLoket() {
+    toast.info("Buka loket dahulu", "Pilih pos dan loket tempat Anda bertugas, lalu tekan Buka loket.");
+    tutupDetail(() => pilihPosRef.current?.focus());
+  }
+
+  function daftarkan(noRm: string, a: AntreanDTO) {
+    router.push(urlPendaftaran(noRm, a.id));
+  }
+
+  async function layani(a: AntreanDTO) {
+    const dilayani = a.status === "DipanggilAdmisi" ? await loket.layani(a) : a;
+    if (!dilayani) return;
+    if (dilayani.pasien) daftarkan(dilayani.pasien.noRm, dilayani);
+    else pasienBaru.buka(dilayani);
+  }
+
+  async function daftarkanPasienBaru(noRm: string, a: AntreanDTO) {
+    pasienBaru.tutup();
+    await loket.tautkan(a, noRm);
+    daftarkan(noRm, a);
+  }
+
+  async function hentikan(kerja: Promise<AntreanDTO | null>) {
+    if (await kerja) pembatalan.tutup();
+  }
+
+  const aksi: AksiPapan = {
+    sesi,
+    sibuk: loket.sibuk,
+    bolehMelayani,
+    bolehBatal: can("antrean.antrean", "delete"),
+    onDetail: detail.buka,
+    onPanggil: (a) => (sesi ? void loket.panggil(a) : mintaBukaLoket()),
+    onRespon: (a) => (sesi ? tutupDetail(() => void layani(a)) : mintaBukaLoket()),
+    onBatal: (a) => tutupDetail(() => pembatalan.buka(a)),
+  };
+  const dibatalkan = pembatalan.antrean;
+  const didaftarkan = pasienBaru.antrean;
+
+  return (
+    <>
+      {bolehMelayani && (
+        <PanelLoket
+          papan={papan}
+          semua={semua}
+          sesi={sesi}
+          aksi={loket}
+          pilihPosRef={pilihPosRef}
+          onRespon={aksi.onRespon}
+          onRiwayat={() => setRiwayat(true)}
+        />
+      )}
+      <KartuDaftar semua={semua} sekarang={sekarang} aksi={aksi} />
+
+      <AntreanSheet
+        antrean={detail.antrean}
+        open={detail.terbuka}
+        sekarang={sekarang}
+        aksi={aksi}
+        onTutup={detail.tutup}
+        onCloseAutoFocus={(e) => {
+          const lanjut = sesudahDetail.current;
+          if (!lanjut) return;
+          e.preventDefault();
+          sesudahDetail.current = null;
+          lanjut();
+        }}
+      />
+      {sesi && <RiwayatLoketSheet sesi={sesi} open={riwayat} onOpenChange={setRiwayat} />}
+      {dibatalkan && (
+        <BatalModal
+          key={pembatalan.urutan}
+          antrean={dibatalkan}
+          open={pembatalan.terbuka}
+          berjalan={loket.sibuk === `batal:${dibatalkan.id}`}
+          onOpenChange={(buka) => !buka && pembatalan.tutup()}
+          onBatal={(alasan) => void hentikan(loket.batalkan(dibatalkan, alasan))}
+          onTidakHadir={() => void hentikan(loket.tidakHadir(dibatalkan))}
+        />
+      )}
+      <PasienBaruModal
+        open={pasienBaru.terbuka}
+        prefill={didaftarkan?.caraBayar === "BPJS" ? PRAISI_BPJS : undefined}
+        onClose={pasienBaru.tutup}
+        onSuccess={(noRm) => didaftarkan && void daftarkanPasienBaru(noRm, didaftarkan)}
+      />
+    </>
+  );
+}
