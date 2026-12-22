@@ -56,6 +56,8 @@ export const RadWorklistQuery = z.object({
   radKode: z.string().trim().optional(),
   status: z.string().trim().optional(),
   noRM: z.string().trim().optional(), // filter riwayat per pasien (lintas-kunjungan, semua status)
+  /** "1" = worklist berjalan: order belum selesai (tanpa batas tanggal) + yang selesai HARI INI (zona RS). */
+  aktif: z.enum(["1"]).optional(),
 });
 export type RadWorklistQuery = z.infer<typeof RadWorklistQuery>;
 
@@ -96,8 +98,34 @@ export interface RadPetugasDTO {
   profesi: string | null;
 }
 
+/** Ringkasan akuisisi terbaru order (rad_akuisisi append-only, latest wins) — untuk worklist. */
+export interface RadAkuisisiRingkasDTO {
+  /** Akuisisi terakhir dicatat (ISO). */
+  at: string;
+  /** Nama radiografer pelaksana (bisa > 1). */
+  radiografer: string[];
+}
+
+/** Ringkasan ekspertise terbaru order (rad_result append-only, latest wins) — untuk worklist:
+ *  waktu layanan (TAT) order → laporan dirilis, dan penanda temuan kritis. Tanpa isi laporan. */
+export interface RadHasilRingkasDTO {
+  /** Ekspertise terakhir disimpan (ISO). */
+  at: string;
+  radiolog: string;
+  /** Laporan diterbitkan & dirilis (ISO) — null = masih draf. */
+  validatedAt: string | null;
+  /** Jumlah temuan kritis pada laporan. */
+  kritis: number;
+  /** Temuan kritis yang belum dikonfirmasi ke dokter pengirim. */
+  kritisBelumKonfirmasi: number;
+}
+
 /** Order untuk worklist Rad — header + pasien (join kunjungan) + items. */
 export interface RadOrderWorklistDTO extends RadOrderDTO {
+  /** Akuisisi terbaru (null = belum dicatat; pencatatan akuisisi opsional). */
+  akuisisi: RadAkuisisiRingkasDTO | null;
+  /** Ekspertise terbaru (null = belum ada draf/laporan). */
+  hasil: RadHasilRingkasDTO | null;
   noOrder: string;     // = noKunjungan order ref (snapshot tampil)
   noRM: string;
   namaPasien: string;

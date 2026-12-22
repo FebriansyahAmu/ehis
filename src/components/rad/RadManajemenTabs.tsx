@@ -1,137 +1,98 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Wrench, ClipboardList, Activity, FlaskConical, FileText, Radiation, type LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+// QC & Manajemen Radiologi — 5 bagian (QC pesawat · Register · Log dosis · EQA/phantom · Laporan) dalam
+// Tabs shadcn varian pil (beda dari tab garis halaman di atasnya). Satu baris, bergulir di wadah sempit;
+// tab terpilih digulir ke tampilan. Bagian disimpan di URL (?sub=) → aktivasi MANUAL (panah = pindah
+// fokus, Enter/Spasi = pilih). Isi tiap bagian = pane eksisting; lencana menyebut asal datanya
+// (Register = order nyata, lainnya masih data contoh).
 
-import QCPane       from "./manajemen/QCPane";
+import { useEffect, useRef, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Activity, ClipboardList, FileText, FlaskConical, Wrench, type LucideIcon } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/ui/utils";
+
+import QCPane from "./manajemen/QCPane";
 import RegisterPane from "./manajemen/RegisterPane";
-import DosisPane    from "./manajemen/DosisPane";
-import EQAPane      from "./manajemen/EQAPane";
-import LaporanPane  from "./manajemen/LaporanPane";
+import DosisPane from "./manajemen/DosisPane";
+import EQAPane from "./manajemen/EQAPane";
+import LaporanPane from "./manajemen/LaporanPane";
 
-// ── Tab definitions ───────────────────────────────────────
+type Asal = "contoh" | "nyata" | "nonaktif";
 
-interface TabDef { id: string; label: string; icon: LucideIcon; description: string }
+const ASAL: Record<Asal, { label: string; badge: string }> = {
+  nyata: { label: "Data order", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+  contoh: { label: "Data contoh", badge: "bg-amber-50 text-amber-800 ring-amber-200" },
+  nonaktif: { label: "Belum diaktifkan", badge: "bg-slate-50 text-slate-700 ring-slate-200" },
+};
 
-const TABS: TabDef[] = [
-  { id: "qc",       label: "QC Pesawat",       icon: Wrench,        description: "Kalibrasi & Uji Kesesuaian" },
-  { id: "register", label: "Register",          icon: ClipboardList, description: "Statistik Pemeriksaan" },
-  { id: "dosis",    label: "Log Dosis",         icon: Activity,      description: "DRL Monitoring ALARA" },
-  { id: "eqa",      label: "EQA / Phantom",     icon: FlaskConical,  description: "Phantom Test Quality" },
-  { id: "laporan",  label: "Laporan Bulanan",   icon: FileText,      description: "KPI & Cetak Laporan" },
-];
-
-type TabId = typeof TABS[number]["id"];
-
-// ── Nav Item ──────────────────────────────────────────────
-
-function NavItem({ tab, active, onClick }: {
-  tab: TabDef; active: boolean; onClick: () => void;
-}) {
-  const Icon = tab.icon;
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "mx-2 flex w-[calc(100%-16px)] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12px] font-medium transition-all duration-150",
-        active
-          ? "bg-teal-600 text-white shadow-sm shadow-teal-200"
-          : "text-slate-500 hover:bg-teal-50 hover:text-teal-700",
-      )}
-    >
-      <Icon size={13} className="shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate leading-none">{tab.label}</p>
-        {!active && <p className="mt-0.5 truncate text-[9px] text-slate-400">{tab.description}</p>}
-      </div>
-      {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-white/60" />}
-    </button>
-  );
+interface Bagian {
+  id: string;
+  label: string;
+  ikon: LucideIcon;
+  ket: string;
+  acuan: string;
+  asal: Asal;
+  Pane: () => ReactNode;
 }
 
-// ── Main ──────────────────────────────────────────────────
+const BAGIAN: Bagian[] = [
+  { id: "register", label: "Register pemeriksaan", ikon: ClipboardList, ket: "Volume pemeriksaan per hari, alat, dan unit pengirim", acuan: "PMK 1014/2008", asal: "nyata", Pane: RegisterPane },
+  { id: "dosis", label: "Log dosis", ikon: Activity, ket: "Dosis radiasi pasien dibanding nilai acuan (DRL)", acuan: "BAPETEN 2/2018", asal: "contoh", Pane: DosisPane },
+  { id: "qc", label: "QC pesawat", ikon: Wrench, ket: "Jadwal kalibrasi dan uji kesesuaian pesawat sinar-X", acuan: "BAPETEN 2/2018", asal: "nonaktif", Pane: QCPane },
+  { id: "eqa", label: "EQA / phantom", ikon: FlaskConical, ket: "Uji phantom dan pemantapan mutu eksternal", acuan: "IAEA HH-19", asal: "contoh", Pane: EQAPane },
+  { id: "laporan", label: "Laporan bulanan", ikon: FileText, ket: "Indikator mutu dan laporan untuk manajemen RS", acuan: "PMK 24/2020", asal: "contoh", Pane: LaporanPane },
+];
+const AWAL = BAGIAN[0].id;
 
 export default function RadManajemenTabs() {
-  const [active, setActive] = useState<TabId>("qc");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const subUrl = params.get("sub");
+  const aktif = BAGIAN.find((b) => b.id === subUrl)?.id ?? AWAL;
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function pilih(v: string) {
+    const sp = new URLSearchParams(params.toString());
+    if (v === AWAL) sp.delete("sub"); else sp.set("sub", v);
+    router.replace(`${pathname}?${sp.toString()}`, { scroll: false });
+  }
+
+  // Tab terpilih selalu terlihat di baris yang bergulir (hanya menggulir daftar tab, bukan halaman).
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>('[data-state="active"]');
+    el?.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" } as ScrollIntoViewOptions);
+  }, [aktif]);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
+    <Tabs value={aktif} onValueChange={pilih} activationMode="manual" className="gap-3">
+      <TabsList
+        ref={listRef}
+        aria-label="Bagian QC dan manajemen radiologi"
+        className="h-8 w-full justify-start overflow-x-auto bg-slate-200/60 [scrollbar-width:none]"
+      >
+        {BAGIAN.map(({ id, label, ikon: Ikon }) => (
+          <TabsTrigger key={id} value={id} className="h-full flex-none px-2.5 text-xs data-[state=active]:text-teal-800">
+            <Ikon aria-hidden="true" className="size-3.5" />
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
-      {/* Mobile: horizontal scroll */}
-      <nav className="flex shrink-0 overflow-x-auto border-b border-slate-200 bg-white px-2 md:hidden">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button key={tab.id} onClick={() => setActive(tab.id)}
-              className={cn(
-                "my-1.5 flex shrink-0 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all",
-                active === tab.id
-                  ? "bg-teal-600 text-white shadow-sm"
-                  : "text-slate-400 hover:bg-teal-50 hover:text-teal-600",
-              )}>
-              <Icon size={13} />
-              {tab.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Desktop: vertical left nav */}
-      <nav className="hidden w-52 shrink-0 overflow-y-auto border-r border-slate-200 bg-white py-3 md:flex md:flex-col">
-        {/* Branded header */}
-        <div className="px-3 pb-3">
-          <div className="flex items-center gap-2.5 rounded-xl bg-teal-600 px-3 py-2.5 shadow-sm">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
-              <Radiation size={13} className="text-white" />
-            </div>
-            <div>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-teal-200">Radiologi</p>
-              <p className="text-xs font-bold leading-none text-white">QC & Manajemen</p>
-            </div>
+      {BAGIAN.map(({ id, ket, acuan, asal, Pane }) => (
+        <TabsContent key={id} value={id} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">{ket}</p>
+            <Badge variant="outline" className="h-5 rounded-md bg-white text-[10px] font-medium text-slate-600">{acuan}</Badge>
+            <Badge className={cn("h-5 rounded-md text-[10px] font-medium ring-1 ring-inset", ASAL[asal].badge)}>{ASAL[asal].label}</Badge>
           </div>
-        </div>
-
-        <p className="mb-1 px-4 text-[9px] font-bold uppercase tracking-widest text-slate-400">Menu</p>
-
-        <div className="flex flex-col gap-0.5">
-          {TABS.map((tab) => (
-            <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id)} />
-          ))}
-        </div>
-
-        <div className="mt-auto px-3 pt-4">
-          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
-            <p className="text-[9px] font-bold text-slate-500">Standar Regulasi</p>
-            <div className="mt-1 space-y-0.5 text-[9px] text-slate-400">
-              <p>BAPETEN Perka No. 2/2018</p>
-              <p>IAEA HH-19 §7</p>
-              <p>PMK 1014/2008</p>
-              <p>ACR Accreditation</p>
-            </div>
+          <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:p-4">
+            <Pane />
           </div>
-        </div>
-      </nav>
-
-      {/* Content */}
-      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 md:p-5">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={active}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-          >
-            {active === "qc"       && <QCPane />}
-            {active === "register" && <RegisterPane />}
-            {active === "dosis"    && <DosisPane />}
-            {active === "eqa"      && <EQAPane />}
-            {active === "laporan"  && <LaporanPane />}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-    </div>
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }

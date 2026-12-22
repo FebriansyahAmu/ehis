@@ -1,5 +1,6 @@
 // REST: /api/v1/rad/orders — worklist order rad masuk ke Radiologi (lintas-kunjungan).
-//   GET ?radKode=&status=&noRM= → daftar order (header + pasien + items) untuk diproses.
+//   GET ?radKode=&status=&noRM=&aktif=1 → daftar order (header + pasien + items + ringkasan akuisisi &
+//   ekspertise). aktif=1 = order berjalan (tanpa batas tanggal) + yang berakhir hari ini (zona RS).
 // RBAC: gate ancillary.rad.worklist:read (radiografer/radiolog) — penunjang berdiri-sendiri.
 // Tanpa params.id → tak kena ABAC kunjungan (scopeKunjungan:false).
 

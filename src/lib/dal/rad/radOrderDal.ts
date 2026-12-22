@@ -64,6 +64,17 @@ export function findById(id: string, tx?: Tx) {
 
 const withKunjungan = {
   ...withItems,
+  // Akuisisi & ekspertise terbaru saja (append-only latest wins) — ringkasan tahap, TAT, temuan kritis.
+  akuisisi: {
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: { createdAt: true, radiografer: true },
+  },
+  results: {
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: { createdAt: true, radiolog: true, validatedAt: true, criticalNotifs: true },
+  },
   kunjungan: {
     select: {
       unit: true,
@@ -78,10 +89,20 @@ export function findByIdWithKunjungan(id: string, tx?: Tx) {
   return db(tx).radOrder.findFirst({ where: { id, deletedAt: null }, include: withKunjungan });
 }
 
-export function listForRad(filter: { radKode?: string; status?: string; noRM?: string }, tx?: Tx) {
+/** Status yang masih dikerjakan Radiologi (worklist berjalan tak dibatasi tanggal). */
+const STATUS_BERJALAN = ["Menunggu", "Diterima", "Diperiksa", "Divalidasi"];
+
+export function listForRad(
+  filter: { radKode?: string; status?: string; noRM?: string; selesaiSejak?: Date },
+  tx?: Tx,
+) {
   return db(tx).radOrder.findMany({
     where: {
       deletedAt: null,
+      // Worklist berjalan: belum selesai (kapan pun) ATAU berakhir sejak awal hari ini.
+      ...(filter.selesaiSejak && !filter.status && !filter.noRM
+        ? { OR: [{ status: { in: STATUS_BERJALAN } }, { updatedAt: { gte: filter.selesaiSejak } }] }
+        : {}),
       ...(filter.radKode ? { radKode: filter.radKode } : {}),
       ...(filter.noRM ? { kunjungan: { pasien: { noRm: filter.noRM } } } : {}),
       // Status eksplisit → pakai. Riwayat pasien (noRM) → SEMUA status (termasuk Dibatalkan).

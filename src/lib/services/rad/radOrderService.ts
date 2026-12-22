@@ -11,9 +11,12 @@ import { resolveActorNama } from "@/lib/services/actorName";
 import { acsnScope, formatAcsn } from "@/lib/services/rad/acsn";
 import { transaction } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { systemClock, type Clock } from "@/lib/core/clock";
+import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   RadOrderInput, RadOrderDTO, RadOrderItemDTO, RadOrderWorklistDTO, RadWorklistQuery, RadPetugasDTO,
+  RadAkuisisiRingkasDTO, RadHasilRingkasDTO,
 } from "@/lib/schemas/rad/radOrder";
 import type { RadOrderEntity, RadOrderWorklistEntity } from "@/lib/dal/rad/radOrderDal";
 
@@ -57,9 +60,35 @@ function unitToFe(unit: string): string {
   return UNIT_FE_LABEL[unit] ?? unit;
 }
 
+function toAkuisisiRingkas(o: RadOrderWorklistEntity): RadAkuisisiRingkasDTO | null {
+  const a = o.akuisisi[0];
+  if (!a) return null;
+  // radiografer JSONB (RadiograferRef[]) → nama saja.
+  const radiografer = (Array.isArray(a.radiografer) ? (a.radiografer as unknown[]) : [])
+    .map((r) => (r && typeof r === "object" ? (r as { nama?: unknown }).nama : null))
+    .filter((n): n is string => typeof n === "string" && n.trim() !== "");
+  return { at: a.createdAt.toISOString(), radiografer };
+}
+
+function toHasilRingkas(o: RadOrderWorklistEntity): RadHasilRingkasDTO | null {
+  const r = o.results[0];
+  if (!r) return null;
+  const temuan = (Array.isArray(r.criticalNotifs) ? (r.criticalNotifs as unknown[]) : [])
+    .filter((f): f is { confirmed?: unknown } => !!f && typeof f === "object");
+  return {
+    at: r.createdAt.toISOString(),
+    radiolog: r.radiolog,
+    validatedAt: r.validatedAt ? r.validatedAt.toISOString() : null,
+    kritis: temuan.length,
+    kritisBelumKonfirmasi: temuan.filter((f) => f.confirmed !== true).length,
+  };
+}
+
 function toWorklistDTO(o: RadOrderWorklistEntity): RadOrderWorklistDTO {
   return {
     ...toDTO(o),
+    akuisisi: toAkuisisiRingkas(o),
+    hasil: toHasilRingkas(o),
     noOrder: o.kunjungan.noKunjungan,
     noRM: o.kunjungan.pasien.noRm,
     namaPasien: o.kunjungan.pasien.nama,
@@ -69,8 +98,9 @@ function toWorklistDTO(o: RadOrderWorklistEntity): RadOrderWorklistDTO {
   };
 }
 
-export function makeRadOrderService(deps: { dal?: Dal } = {}) {
+export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
   const dal = deps.dal ?? defaultDal;
+  const clock = deps.clock ?? systemClock;
 
   async function assertKunjungan(kunjunganId: string) {
     const k = await kunjunganDal.findById(kunjunganId);
@@ -130,7 +160,9 @@ export function makeRadOrderService(deps: { dal?: Dal } = {}) {
   }
 
   async function listForRad(query: RadWorklistQuery, _actor: Actor): Promise<RadOrderWorklistDTO[]> {
-    const rows = await dal.listForRad({ radKode: query.radKode, status: query.status, noRM: query.noRM });
+    // aktif=1 → order berjalan + yang berakhir sejak awal hari ini (zona RS).
+    const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
+    const rows = await dal.listForRad({ radKode: query.radKode, status: query.status, noRM: query.noRM, selesaiSejak });
     return rows.map(toWorklistDTO);
   }
 

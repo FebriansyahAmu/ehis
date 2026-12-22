@@ -96,7 +96,7 @@ export const DRL_ENTRANCE: Record<string, number> = {
 export const MODALITAS_COLOR: Record<string, string> = {
   Konvensional: "bg-teal-500",
   CT:           "bg-sky-500",
-  USG:          "bg-violet-500",
+  USG:          "bg-emerald-500",
   MRI:          "bg-rose-500",
   Mammografi:   "bg-pink-400",
   Fluoroskopi:  "bg-orange-400",

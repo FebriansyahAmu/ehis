@@ -89,10 +89,17 @@ function NavDivider({ label }: { label: string }) {
   );
 }
 
+/** Tab pembuka mengikuti tahap order: draf/laporan ada atau citra siap baca → ekspertise; selain itu
+ *  mulai dari verifikasi identitas (SKP 1). */
+function tabAwal(order: RadOrder): TabId {
+  if (order.status === "Menunggu" || order.status === "Ditolak") return "verifikasi";
+  return order.ekspertasi || order.akuisisi || order.status !== "Akuisisi" ? "ekspertasi" : "verifikasi";
+}
+
 // ── Main ──────────────────────────────────────────────────
 
 export default function RadOrderTabs({ order, onRefresh }: { order: RadOrder; onRefresh: () => void }) {
-  const [active, setActive] = useState<TabId>("verifikasi");
+  const [active, setActive] = useState<TabId>(() => tabAwal(order));
 
   const currentStep = RAD_STATUS_CFG[order.status].step;
   const refresh = onRefresh;
