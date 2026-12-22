@@ -1,0 +1,177 @@
+/* Display antrean — ukuran & susunan layar.
+ * --u = satuan layar: 1% lebar pada rasio 16:9 (atau 9:16 bila TV dipasang tegak), jadi teks selalu
+ * seukuran relatif terhadap layar. Batas atas ≤ 2,5× batas bawah agar pembesaran browser tetap berlaku. */
+
+.layar {
+  --u: min(1vw, 1.7778vh);
+  --t-kecil: clamp(0.8125rem, calc(var(--u) * 0.98), 2rem);
+  --t-isi: clamp(0.9375rem, calc(var(--u) * 1.2), 2.3rem);
+  --t-judul: clamp(1.0625rem, calc(var(--u) * 1.4), 2.65rem);
+  --t-besar: clamp(1.5rem, calc(var(--u) * 2.4), 3.75rem);
+  --j: clamp(0.75rem, calc(var(--u) * 1), 1.875rem);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--j);
+  min-height: 100dvh;
+  padding: var(--j);
+}
+
+/* Bawaan (ponsel, atau layar yang diperbesar): bertumpuk dan bisa digulir. */
+.kisi {
+  display: grid;
+  flex: 1;
+  gap: var(--j);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero {
+  container: hero / size;
+  height: clamp(21rem, 58svh, 30rem);
+}
+.media {
+  aspect-ratio: 16 / 9;
+}
+.kisi[data-bentuk="potret"] .media {
+  aspect-ratio: 9 / 16;
+  max-height: 85svh;
+}
+.riwayat {
+  min-height: 17rem;
+}
+.jadwal {
+  min-height: 25rem;
+}
+
+@media (orientation: portrait) {
+  .layar {
+    --u: min(1.7778vw, 1vh);
+  }
+}
+
+/* TV mendatar: semuanya pas satu layar, tanpa gulir. */
+@media (min-width: 64rem) and (orientation: landscape) {
+  .layar {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .kisi {
+    min-height: 0;
+    grid-template: "hero media" minmax(0, 1fr) "riwayat jadwal" calc(var(--u) * 17) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .kisi[data-jadwal="tidak"] {
+    grid-template: "hero media" minmax(0, 1fr) "riwayat riwayat" calc(var(--u) * 10) / minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+  .kisi[data-bentuk="potret"] {
+    grid-template:
+      "hero hero media" minmax(0, 1fr)
+      "riwayat jadwal media" calc(var(--u) * 19) / minmax(0, 1fr) minmax(0, 1.6fr) calc(var(--u) * 25);
+  }
+  .kisi[data-bentuk="potret"][data-jadwal="tidak"] {
+    grid-template: "hero media" minmax(0, 1fr) "riwayat media" calc(var(--u) * 10) / minmax(0, 1fr) calc(var(--u) * 25);
+  }
+}
+
+/* TV tegak. */
+@media (min-width: 48rem) and (orientation: portrait) {
+  .layar {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .kisi {
+    min-height: 0;
+    grid-template: "hero" minmax(0, 1.15fr) "media" auto "riwayat" calc(var(--u) * 11) "jadwal" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .kisi[data-jadwal="tidak"] {
+    grid-template: "hero" minmax(0, 1fr) "media" auto "riwayat" calc(var(--u) * 18) / minmax(0, 1fr);
+  }
+  .kisi[data-bentuk="potret"] {
+    grid-template:
+      "hero hero" minmax(0, 1fr)
+      "media riwayat" calc(var(--u) * 17)
+      "media jadwal" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .kisi[data-bentuk="potret"][data-jadwal="tidak"] {
+    grid-template: "hero hero" minmax(0, 1fr) "media riwayat" minmax(0, 1.4fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media ((min-width: 64rem) and (orientation: landscape)) or ((min-width: 48rem) and (orientation: portrait)) {
+  .hero {
+    grid-area: hero;
+    height: auto;
+  }
+  .media {
+    grid-area: media;
+  }
+  .riwayat {
+    grid-area: riwayat;
+    min-height: 0;
+  }
+  .jadwal {
+    grid-area: jadwal;
+    min-height: 0;
+  }
+  .kisi[data-bentuk="potret"] .media {
+    aspect-ratio: auto;
+    max-height: none;
+  }
+}
+@media (min-width: 64rem) and (orientation: landscape) {
+  .media {
+    aspect-ratio: auto;
+  }
+}
+
+/* ── Panggilan utama ─────────────────────────────────────── */
+
+.heroIsi {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqh;
+  text-align: center;
+}
+.nomor {
+  font-size: min(27cqw, 38cqh);
+}
+.loket {
+  font-size: min(10cqw, 13cqh);
+}
+.pisah {
+  width: 14cqw;
+}
+/* Panel lebar pendek (video potret): nomor di kiri, loket tujuan di kanan. */
+@container hero (min-aspect-ratio: 2/1) {
+  .heroIsi {
+    flex-direction: row;
+    justify-content: space-evenly;
+    gap: 3cqw;
+  }
+  .nomor {
+    font-size: min(17cqw, 52cqh);
+  }
+  .pisah {
+    width: 1px;
+    height: 45cqh;
+  }
+  .loket {
+    font-size: min(5cqw, 16cqh);
+  }
+}
+
+/* ── Teks berjalan ───────────────────────────────────────── */
+
+@keyframes geser {
+  to {
+    translate: -50%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .berjalan {
+    animation: geser var(--lama, 48s) linear infinite;
+  }
+}

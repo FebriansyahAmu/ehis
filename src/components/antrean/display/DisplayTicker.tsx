@@ -1,14 +1,16 @@
 "use client";
 
-// ANT7 — Info berjalan di kaki layar. Geser hanya bila pengguna tidak meminta gerak
-// dikurangi (animasi di-opt-in lewat `prefers-reduced-motion: no-preference`); bila
-// dikurangi, pesan berganti satu per satu dengan pudar. Bisa dijeda dari kontrol layar.
+// ANT7 — Teks berjalan di kaki layar. Geser hanya bila pengguna tidak meminta gerak dikurangi;
+// bila dikurangi, pesan berganti satu per satu dengan pudar. Bisa dijeda dari kontrol layar.
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Megaphone } from "lucide-react";
+import { Info } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/ui/utils";
+import css from "./display.module.css";
 
-function daftarPesan(namaRs: string): string[] {
+export function pesanBawaan(namaRs: string): string[] {
   return [
     `Selamat datang di ${namaRs}`,
     "Perhatikan nomor antrean Anda pada layar",
@@ -18,83 +20,68 @@ function daftarPesan(namaRs: string): string[] {
   ];
 }
 
-export function DisplayTicker({ namaRs, paused }: { namaRs: string; paused: boolean }) {
+export function DisplayTicker({ namaRs, pesan: kustom, paused }: { namaRs: string; pesan: string[]; paused: boolean }) {
   const reduce = useReducedMotion();
-  const pesan = useMemo(() => daftarPesan(namaRs), [namaRs]);
+  const pesan = useMemo(() => (kustom.length > 0 ? kustom : pesanBawaan(namaRs)), [kustom, namaRs]);
+  // Kecepatan baca tetap berapa pun panjang teksnya.
+  const lama = Math.max(24, Math.round(pesan.join("").length * 0.24));
 
   const salinan = (hidden: boolean) => (
-    <span aria-hidden={hidden || undefined} className="flex shrink-0 items-center gap-12 pr-12">
-      {pesan.map((m) => (
-        <Fragment key={m}>
+    <span aria-hidden={hidden || undefined} className="flex min-w-[100cqw] shrink-0 items-center justify-around gap-[2em] pr-[2em]">
+      {pesan.map((m, i) => (
+        <Fragment key={i}>
           <span>{m}</span>
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-(--d-text)/25" />
+          <span aria-hidden="true" className="size-[0.35em] rounded-full bg-border" />
         </Fragment>
       ))}
     </span>
   );
 
   return (
-    <footer className="flex h-14 shrink-0 items-center gap-5 overflow-hidden rounded-2xl bg-(--d-panel) px-6 ring-1 ring-(--d-line)">
-      <span className="flex shrink-0 items-center gap-2 text-lg text-(--d-text-2)">
-        <Megaphone className="size-5" strokeWidth={1.5} aria-hidden="true" />
+    <footer className="flex shrink-0 items-center gap-[1em] overflow-hidden rounded-2xl border border-border bg-card p-[0.45em] text-(length:--t-isi) text-muted-foreground">
+      <Badge variant="secondary" className="gap-[0.4em] rounded-xl px-[0.9em] py-[0.25em] text-(length:--t-kecil) [&>svg]:size-[1.2em]">
+        <Info aria-hidden="true" />
         Info
-      </span>
-      <span aria-hidden="true" className="h-6 w-px shrink-0 bg-(--d-text)/15" />
-
-      <div className="relative min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_4%,#000_96%,transparent)]">
+      </Badge>
+      <div className="@container relative min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_3%,#000_97%,transparent)]">
         {reduce ? (
           <PesanBergilir pesan={pesan} paused={paused} />
         ) : (
           <div
-            className="ehis-ticker flex w-max text-xl whitespace-nowrap text-(--d-text-2)"
-            style={{ animationPlayState: paused ? "paused" : "running" }}
+            className={cn(css.berjalan, "flex w-max whitespace-nowrap")}
+            style={{ "--lama": `${lama}s`, animationPlayState: paused ? "paused" : "running" } as CSSProperties}
           >
             {salinan(false)}
             {salinan(true)}
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        @keyframes ehis-ticker {
-          from {
-            translate: 0;
-          }
-          to {
-            translate: -50%;
-          }
-        }
-        @media (prefers-reduced-motion: no-preference) {
-          .ehis-ticker {
-            animation: ehis-ticker 48s linear infinite;
-          }
-        }
-      `}</style>
     </footer>
   );
 }
 
 function PesanBergilir({ pesan, paused }: { pesan: string[]; paused: boolean }) {
   const [i, setI] = useState(0);
+  const ke = i % pesan.length;
 
   useEffect(() => {
     if (paused) return;
-    const t = setInterval(() => setI((n) => (n + 1) % pesan.length), 6000);
+    const t = setInterval(() => setI((n) => n + 1), 6000);
     return () => clearInterval(t);
-  }, [paused, pesan.length]);
+  }, [paused]);
 
   return (
     <div className="grid">
       <AnimatePresence initial={false}>
         <motion.p
-          key={i}
+          key={ke}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.6 }}
-          className="col-start-1 row-start-1 truncate text-xl text-(--d-text-2)"
+          className="col-start-1 row-start-1 truncate"
         >
-          {pesan[i]}
+          {pesan[ke]}
         </motion.p>
       </AnimatePresence>
     </div>
