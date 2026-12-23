@@ -1,8 +1,5 @@
 "use client";
 
-// Fondasi shared untuk input popover (DatePicker / TimePicker / Select).
-// Popover mengambang via portal + position:fixed → tak ter-clip kontainer ber-overflow.
-
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +29,15 @@ export function triggerClasses(variant: TriggerVariant, open: boolean, invalid =
         ? "border-rose-300 hover:border-rose-400"
         : "border-slate-200 hover:border-slate-300",
   );
+}
+
+export function tampilkanOpsi(daftar: HTMLElement | null, indeks: number): void {
+  daftar?.querySelector(`[data-idx="${indeks}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
+export function fokuskanPanel(e: Event): void {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).focus({ preventScroll: true });
 }
 
 /**

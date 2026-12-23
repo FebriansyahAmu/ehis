@@ -2,16 +2,16 @@
 
 // DateTimePicker — pemilih tanggal + jam dalam SATU field (popover gabungan).
 // Kontrak value = "YYYY-MM-DDTHH:mm" (selaras <input type="datetime-local">), timezone-safe.
-// Dibangun di atas popoverShared (portal + flip) — konsisten dgn DatePicker/TimePicker/Select.
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   CalendarClock, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock,
 } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { usePopover, triggerClasses, type TriggerVariant } from "./popoverShared";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { PanelIsian } from "./PanelIsian";
+import { triggerClasses, type TriggerVariant } from "./popoverShared";
 
 // ── Locale ID ────────────────────────────────────────────────
 const MONTHS = [
@@ -97,17 +97,16 @@ export function DateTimePicker({
   const hh = selHH ?? 0;
   const mm = selMM ?? 0;
 
-  const { open, setOpen, mounted, coords, triggerRef, popRef } = usePopover(POP_W, 440);
+  const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("day");
   const [viewDate, setViewDate] = useState<Date>(() => selDate ?? today);
 
-  // Reset anchor bulan saat MEMBUKA (handler, bukan effect → tak cascading render).
-  const toggleOpen = () => {
-    if (!open) {
+  const ubahBuka = (buka: boolean) => {
+    if (buka) {
       setView("day");
       setViewDate(selDate ?? today);
     }
-    setOpen((o) => !o);
+    setOpen(buka);
   };
 
   // Emit: gabung tanggal (default hari ini bila belum dipilih) + jam.
@@ -157,191 +156,166 @@ export function DateTimePicker({
   const hasValue = selDate !== null;
 
   return (
-    <>
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        onClick={toggleOpen}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className={cn(triggerClasses(variant, open), className)}
-      >
+    <Popover open={open} onOpenChange={ubahBuka}>
+      <PopoverTrigger id={id} className={cn(triggerClasses(variant, open), className)}>
         <CalendarClock size={14} className="shrink-0 text-slate-400" />
         <span className={cn("flex-1 truncate text-left tabular-nums", hasValue ? "text-slate-700" : "text-slate-400")}>
           {hasValue ? formatTrigger(selDate, hh, mm) : placeholder}
         </span>
         <ChevronDown size={14} className={cn("shrink-0 text-slate-400 transition-transform", open && "rotate-180")} />
-      </button>
+      </PopoverTrigger>
 
-      {mounted && createPortal(
-        <AnimatePresence>
-          {open && coords && (
-            <motion.div
-              ref={popRef}
-              role="dialog"
-              aria-label="Pilih tanggal & waktu"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              style={{ position: "fixed", top: coords.top, left: coords.left, width: POP_W, zIndex: 60 }}
-              className="origin-top rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xl shadow-slate-900/10 ring-1 ring-black/5"
-            >
-              {/* Header bulan/tahun */}
-              <div className="mb-2.5 flex items-center justify-between">
-                <button type="button" onClick={() => step(-1)} className={navBtnCls} aria-label="Sebelumnya">
-                  <ChevronLeft size={17} />
-                </button>
-                <button
-                  type="button"
-                  onClick={cycleHeader}
-                  disabled={view === "year"}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-[13.5px] font-bold text-slate-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300",
-                    view !== "year" && "hover:bg-slate-100",
-                  )}
-                >
-                  {headerLabel}
-                </button>
-                <button type="button" onClick={() => step(1)} className={navBtnCls} aria-label="Berikutnya">
-                  <ChevronRight size={17} />
-                </button>
-              </div>
+      <PanelIsian aria-label="Pilih tanggal & waktu" style={{ width: POP_W }}>
+        {/* Header bulan/tahun */}
+        <div className="mb-2.5 flex items-center justify-between">
+          <button type="button" onClick={() => step(-1)} className={navBtnCls} aria-label="Sebelumnya">
+            <ChevronLeft size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={cycleHeader}
+            disabled={view === "year"}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-[13.5px] font-bold text-slate-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300",
+              view !== "year" && "hover:bg-slate-100",
+            )}
+          >
+            {headerLabel}
+          </button>
+          <button type="button" onClick={() => step(1)} className={navBtnCls} aria-label="Berikutnya">
+            <ChevronRight size={17} />
+          </button>
+        </div>
 
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={view}
-                  initial={reduce ? false : { opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.1 }}
-                >
-                  {/* ── Day view ── */}
-                  {view === "day" && (
-                    <>
-                      <div className="mb-1 grid grid-cols-7">
-                        {WEEK_HEADER.map((w, i) => (
-                          <div
-                            key={w}
-                            className={cn(
-                              "py-1 text-center text-[10px] font-bold uppercase tracking-wide",
-                              i >= 5 ? "text-rose-400" : "text-slate-400",
-                            )}
-                          >
-                            {w}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="grid grid-cols-7 gap-1">
-                        {days.map((d) => {
-                          const isCurMonth = d.getMonth() === viewDate.getMonth();
-                          const isSel = selDate && sameDay(d, selDate);
-                          const isToday = sameDay(d, today);
-                          const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-                          return (
-                            <button
-                              key={toValue(d, 0, 0)}
-                              type="button"
-                              onClick={() => pickDay(d)}
-                              aria-pressed={!!isSel}
-                              className={cn(
-                                "relative mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-[12.5px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300",
-                                isSel
-                                  ? "bg-sky-600 font-bold text-white shadow-sm shadow-sky-200"
-                                  : cn(
-                                    "hover:bg-sky-50",
-                                    isCurMonth
-                                      ? isWeekend ? "text-rose-500" : "text-slate-700"
-                                      : "text-slate-300",
-                                    isToday && "font-bold text-sky-600 ring-1 ring-sky-200",
-                                  ),
-                              )}
-                            >
-                              {d.getDate()}
-                              {isToday && !isSel && (
-                                <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-sky-500" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-
-                  {/* ── Month view ── */}
-                  {view === "month" && (
-                    <div className="grid grid-cols-3 gap-1.5 py-1">
-                      {MONTHS_SHORT.map((m, i) => {
-                        const isSel = !!selDate && selDate.getFullYear() === viewDate.getFullYear() && selDate.getMonth() === i;
-                        const isCur = today.getFullYear() === viewDate.getFullYear() && today.getMonth() === i;
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => { setViewDate((d) => new Date(d.getFullYear(), i, 1)); setView("day"); }}
-                            className={gridBtnCls(isSel, isCur)}
-                          >
-                            {m}
-                          </button>
-                        );
-                      })}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={view}
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.1 }}
+          >
+            {/* ── Day view ── */}
+            {view === "day" && (
+              <>
+                <div className="mb-1 grid grid-cols-7">
+                  {WEEK_HEADER.map((w, i) => (
+                    <div
+                      key={w}
+                      className={cn(
+                        "py-1 text-center text-[10px] font-bold uppercase tracking-wide",
+                        i >= 5 ? "text-rose-400" : "text-slate-400",
+                      )}
+                    >
+                      {w}
                     </div>
-                  )}
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {days.map((d) => {
+                    const isCurMonth = d.getMonth() === viewDate.getMonth();
+                    const isSel = selDate && sameDay(d, selDate);
+                    const isToday = sameDay(d, today);
+                    const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                    return (
+                      <button
+                        key={toValue(d, 0, 0)}
+                        type="button"
+                        onClick={() => pickDay(d)}
+                        aria-pressed={!!isSel}
+                        className={cn(
+                          "relative mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-[12.5px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300",
+                          isSel
+                            ? "bg-sky-600 font-bold text-white shadow-sm shadow-sky-200"
+                            : cn(
+                              "hover:bg-sky-50",
+                              isCurMonth
+                                ? isWeekend ? "text-rose-500" : "text-slate-700"
+                                : "text-slate-300",
+                              isToday && "font-bold text-sky-600 ring-1 ring-sky-200",
+                            ),
+                        )}
+                      >
+                        {d.getDate()}
+                        {isToday && !isSel && (
+                          <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-sky-500" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
-                  {/* ── Year view ── */}
-                  {view === "year" && (
-                    <div className="grid grid-cols-3 gap-1.5 py-1">
-                      {Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearBase + i).map((yr) => {
-                        const isSel = !!selDate && selDate.getFullYear() === yr;
-                        const isCur = today.getFullYear() === yr;
-                        return (
-                          <button
-                            key={yr}
-                            type="button"
-                            onClick={() => { setViewDate((d) => new Date(yr, d.getMonth(), 1)); setView("month"); }}
-                            className={gridBtnCls(isSel, isCur)}
-                          >
-                            {yr}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-
-              {/* ── Time spinner ── */}
-              <div className="mt-3 flex items-center justify-center gap-3 border-t border-slate-100 pt-3">
-                <Clock size={14} className="text-slate-400" />
-                <TimeSpinner label="Jam" value={hh} onStep={stepHour} />
-                <span className="-mt-1 text-lg font-black text-slate-300">:</span>
-                <TimeSpinner label="Menit" value={mm} onStep={stepMinute} />
+            {/* ── Month view ── */}
+            {view === "month" && (
+              <div className="grid grid-cols-3 gap-1.5 py-1">
+                {MONTHS_SHORT.map((m, i) => {
+                  const isSel = !!selDate && selDate.getFullYear() === viewDate.getFullYear() && selDate.getMonth() === i;
+                  const isCur = today.getFullYear() === viewDate.getFullYear() && today.getMonth() === i;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => { setViewDate((d) => new Date(d.getFullYear(), i, 1)); setView("day"); }}
+                      className={gridBtnCls(isSel, isCur)}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
               </div>
+            )}
 
-              {/* Footer */}
-              <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                <button
-                  type="button"
-                  onClick={setNow}
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-                >
-                  Sekarang
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-                >
-                  Selesai
-                </button>
+            {/* ── Year view ── */}
+            {view === "year" && (
+              <div className="grid grid-cols-3 gap-1.5 py-1">
+                {Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearBase + i).map((yr) => {
+                  const isSel = !!selDate && selDate.getFullYear() === yr;
+                  const isCur = today.getFullYear() === yr;
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => { setViewDate((d) => new Date(yr, d.getMonth(), 1)); setView("month"); }}
+                      className={gridBtnCls(isSel, isCur)}
+                    >
+                      {yr}
+                    </button>
+                  );
+                })}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
-    </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+
+        {/* ── Time spinner ── */}
+        <div className="mt-3 flex items-center justify-center gap-3 border-t border-slate-100 pt-3">
+          <Clock size={14} className="text-slate-400" />
+          <TimeSpinner label="Jam" value={hh} onStep={stepHour} />
+          <span className="-mt-1 text-lg font-black text-slate-300">:</span>
+          <TimeSpinner label="Menit" value={mm} onStep={stepMinute} />
+        </div>
+
+        {/* Footer */}
+        <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2.5">
+          <button
+            type="button"
+            onClick={setNow}
+            className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+          >
+            Sekarang
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+          >
+            Selesai
+          </button>
+        </div>
+      </PanelIsian>
+    </Popover>
   );
 }
 
