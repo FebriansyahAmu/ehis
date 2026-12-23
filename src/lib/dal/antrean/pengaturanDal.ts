@@ -136,6 +136,14 @@ export function listPoli(tx?: Tx): Promise<PoliEntity[]> {
   return db(tx).antreanPoli.findMany({ include: sertakanPoli, orderBy: { kode: "asc" } });
 }
 
+export function listPoliAktif(): Promise<PoliEntity[]> {
+  return db().antreanPoli.findMany({
+    where: { aktif: true, location: { active: true, deletedAt: null } },
+    include: sertakanPoli,
+    orderBy: { kode: "asc" },
+  });
+}
+
 export function findPoli(id: string, tx?: Tx): Promise<PoliEntity | null> {
   return db(tx).antreanPoli.findUnique({ where: { id }, include: sertakanPoli });
 }

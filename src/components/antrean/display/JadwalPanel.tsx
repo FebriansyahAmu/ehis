@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { halamanJadwal, hariTampil, type BarisPraktik, type StatusPraktik } from "@/lib/antrean/display/jadwalDisplay";
+import { halamanJadwal, hariTampil, jadwalPoli, type BarisPraktik, type StatusPraktik } from "@/lib/antrean/display/jadwalDisplay";
 import { cn } from "@/lib/ui/utils";
 import { IkonPoli } from "../apm/IkonPoli";
 import { useKisi, useWaktu } from "./displayShared";
@@ -20,15 +20,25 @@ const STATUS: Record<StatusPraktik, { teks: string; varian: "default" | "outline
 
 const jamTeks = (jam: string) => jam.replace(":", ".");
 
-export function JadwalPanel({ berikut, jeda, paused }: { berikut: boolean; jeda: number; paused: boolean }) {
+interface Props {
+  poli: readonly string[];
+  berikut: boolean;
+  jeda: number;
+  paused: boolean;
+}
+
+export function JadwalPanel({ poli, berikut, jeda, paused }: Props) {
   const jadwal = useJadwalDisplay();
   const kini = useWaktu(60_000);
   const [ref, kisi] = useKisi({ kolomMin: 15, barisMin: 4.5, celah: 0.6 });
   const [ke, setKe] = useState(0);
 
   const halaman = useMemo(
-    () => (jadwal && kini && kisi ? halamanJadwal(hariTampil(jadwal, kini, berikut), kisi.kolom * kisi.baris) : []),
-    [jadwal, kini, kisi, berikut],
+    () =>
+      jadwal && kini && kisi
+        ? halamanJadwal(hariTampil(jadwalPoli(jadwal, poli), kini, berikut), kisi.kolom * kisi.baris)
+        : [],
+    [jadwal, poli, kini, kisi, berikut],
   );
   const n = halaman.length;
   const i = n > 0 ? ke % n : 0;

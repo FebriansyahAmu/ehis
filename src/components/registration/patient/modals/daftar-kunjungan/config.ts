@@ -90,6 +90,7 @@ export interface KunjunganForm {
   /** DPJP (master Dokter id) — dokter yang ditugaskan ke ruangan/poli terpilih. */
   dpjpId: string;
   dpjpNama: string;
+  dokterPoliAda?: boolean;
   /** Bed RI yang direservasi saat daftar (master Bed id). */
   bedId: string;
   bedNama: string;

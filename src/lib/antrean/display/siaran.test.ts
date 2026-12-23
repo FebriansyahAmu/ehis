@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api/antrean/display", () => ({ getDisplay: undefined, bukaSiaranDisplay: undefined }));
+const api = vi.hoisted(() => ({
+  getDisplay: vi.fn(),
+  getDisplayPoli: vi.fn(),
+  bukaSiaranDisplay: vi.fn(),
+  bukaSiaranPoli: vi.fn(),
+}));
+vi.mock("@/lib/api/antrean/display", () => api);
 
 import type { DisplayDTO } from "@/lib/schemas/antrean/display";
-import { sambungkanSiaran } from "./siaran";
+import { sambungkanSiaran, siaranPoli } from "./siaran";
 
 const isi = (waktu: string): DisplayDTO => ({ waktu, panggilan: [], menunggu: { Admisi: 0, Poli: 0, Farmasi: 0 } });
 
@@ -84,5 +90,16 @@ describe("sambungkanSiaran", () => {
     tutup();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(ambil).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("siaranPoli", () => {
+  it("isi awal dan siarannya memakai saringan poli yang sama", async () => {
+    const { ambil, buka } = siaranPoli("poli-1,poli-2");
+    const { signal } = new AbortController();
+    await ambil(signal);
+    buka();
+    expect(api.getDisplayPoli).toHaveBeenCalledWith({ poli: "poli-1,poli-2" }, signal);
+    expect(api.bukaSiaranPoli).toHaveBeenCalledWith({ poli: "poli-1,poli-2" });
   });
 });

@@ -50,6 +50,12 @@ describe("susunTambah", () => {
     });
   });
 
+  it("sesudah didaftarkan, nomor poli yang dilaporkan", () => {
+    expect(susunTambah(antrean({ awalan: "A", angka: 9, poliAwalan: "JAN", poliAngka: 4 }), LENGKAP)).toMatchObject({
+      payload: { nomorantrean: "JAN-04", angkaantrean: 4 },
+    });
+  });
+
   it("pasien umum dikirim tanpa nomor kartu dan rujukan", () => {
     expect(susunTambah(antrean({ caraBayar: "Umum" }), LENGKAP)).toMatchObject({
       ok: true,

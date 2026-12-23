@@ -87,14 +87,14 @@ function InfoChip({ icon: Icon, value, cls }: {
 
 // ── Widget 1: Antrian (compact) ───────────────────────────
 
-function AntrianCard({ nomor, status }: { nomor: number; status: RJStatus }) {
+function AntrianCard({ nomor, status }: { nomor: string | null; status: RJStatus }) {
   const sc = STATUS_CFG[status];
   return (
-    <div className="relative flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-linear-to-br from-slate-700 to-slate-900 px-1.5 py-1.5 shadow-sm">
+    <div className="relative flex min-w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-linear-to-br from-slate-700 to-slate-900 px-2.5 py-1.5 shadow-sm">
       <span className="flex items-center gap-0.5 text-[8px] font-bold uppercase tracking-widest text-slate-300">
         <Hash size={8} /> Antre
       </span>
-      <p className="text-2xl font-black leading-none text-white tabular-nums">{nomor || "—"}</p>
+      <p className="text-lg font-black leading-none whitespace-nowrap text-white tabular-nums">{nomor ?? "—"}</p>
       <span className={cn("mt-1 h-1.5 w-1.5 rounded-full", sc.dot, status !== "Selesai" && "animate-pulse")} />
     </div>
   );

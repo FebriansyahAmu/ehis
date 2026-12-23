@@ -1,4 +1,4 @@
-import { formatNomor } from "@/lib/antrean/loketAntrean";
+import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
 import type * as antreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { Tx } from "@/lib/db/prisma";
@@ -19,5 +19,5 @@ export async function antreanAktifLain(
 export async function pastikanUntukPasien(dal: Dal, a: AntreanEntity, pasienId: string, tx: Tx): Promise<void> {
   if (a.pasien && a.pasien.id !== pasienId) throw Errors.conflict("Antrean ini milik pasien lain");
   const lain = await antreanAktifLain(dal, a, pasienId, tx);
-  if (lain) throw Errors.conflict(`Pasien masih punya antrean ${formatNomor(lain.awalan, lain.angka)} hari ini`);
+  if (lain) throw Errors.conflict(`Pasien masih punya antrean ${nomorBerlaku(lain)} hari ini`);
 }

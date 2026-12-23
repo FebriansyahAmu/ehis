@@ -1,5 +1,5 @@
-import { formatNomor } from "@/lib/antrean/loketAntrean";
 import { kunciTanggal } from "@/lib/antrean/aturan/tanggal";
+import { nomorDatang, nomorPoli } from "@/lib/antrean/nomorAntrean";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
 import type {
@@ -37,7 +37,8 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
   return {
     id: a.id,
     kodebooking: a.kodebooking,
-    nomor: formatNomor(a.awalan, a.angka),
+    nomor: nomorDatang(a),
+    nomorPoli: nomorPoli(a),
     tanggal: kunciTanggal(a.tanggal),
     sumber: a.sumber as SumberAntrean,
     jenisPasien: a.jenisPasien as JenisPasien,

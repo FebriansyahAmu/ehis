@@ -15,9 +15,12 @@ export interface KeadaanLapor {
   tasks: readonly { kirim: string }[];
 }
 
-function kesiapanLapor({ poli, dokterId, caraBayar }: KeadaanLapor): "siap" | "belumLengkap" | "tidakDilaporkan" {
-  if (poli?.kodeBpjs === null && caraBayar !== "BPJS") return "tidakDilaporkan";
-  return poli !== null && dokterId !== null ? "siap" : "belumLengkap";
+export const wajibDilaporkan = ({ poli, caraBayar }: Pick<KeadaanLapor, "poli" | "caraBayar">): boolean =>
+  poli?.kodeBpjs !== null || caraBayar === "BPJS";
+
+function kesiapanLapor(a: KeadaanLapor): "siap" | "belumLengkap" | "tidakDilaporkan" {
+  if (!wajibDilaporkan(a)) return "tidakDilaporkan";
+  return a.poli !== null && a.dokterId !== null ? "siap" : "belumLengkap";
 }
 
 export function dikenalBpjs(a: KeadaanLapor): boolean {

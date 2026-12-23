@@ -7,7 +7,7 @@ Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **
 
 ## 1. Tabel
 
-Schema Postgres `antrean` (migrasi `20261223120000_antrean`, lalu `20261223140000_antrean_task_antre_at`), jadwal dokter di schema `master`.
+Schema Postgres `antrean` (migrasi `20261223120000_antrean`, `20261223140000_antrean_task_antre_at`, `20261223150000_antrean_nomor_poli`), jadwal dokter di schema `master`.
 
 | Tabel | Isi | Aturan yang dijaga database |
 |---|---|---|
@@ -15,7 +15,7 @@ Schema Postgres `antrean` (migrasi `20261223120000_antrean`, lalu `2026122314000
 | `antrean.pos`, `pos_poli` | Pos pelayanan, kelompok pasien baru yang diterima, poli yang dilayani | nama unik selama belum dihapus |
 | `antrean.loket` | Loket dan huruf nomornya (`A` → `A-01`) | huruf unik di semua pos selama belum dihapus |
 | `antrean.sesi_loket` | Siapa membuka loket mana, sejak kapan | satu sesi terbuka per loket dan per petugas |
-| `antrean.antrean` | Satu nomor antrean beserta statusnya | nomor unik per tanggal, satu antrean aktif per pasien per hari, pasien lama wajib punya data pasien |
+| `antrean.antrean` | Satu kedatangan beserta statusnya, nomor loket (`awalan`, `angka`), dan nomor poli (`poli_awalan`, `poli_angka`) | kedua nomor unik per tanggal, nomor poli terisi lengkap beserta polinya atau kosong semua, satu antrean aktif per pasien per hari, pasien lama wajib punya data pasien |
 | `antrean.penghitung` | Angka terakhir per tanggal dan awalan | dinaikkan atomik, mulai dari 01 tiap hari |
 | `antrean.task` | Task 1–7 dan 99, sekaligus antrean kirim ke BPJS | satu baris per task per antrean |
 | `antrean.riwayat` | Siapa melakukan apa dan kapan | hanya bisa ditambah (trigger menolak ubah dan hapus) |
@@ -32,7 +32,7 @@ Satu berkas menentukan semua perpindahan status: [alur.ts](../src/lib/antrean/at
 | `hadirAdmisi` | Booked | MenungguAdmisi | 1 | anjungan mencetak nomor loket |
 | `panggilAdmisi` | MenungguAdmisi, DipanggilAdmisi | DipanggilAdmisi | | panggil berikutnya atau panggil ulang |
 | `layaniAdmisi` | DipanggilAdmisi | DilayaniAdmisi | 2 | petugas membuka data pasien |
-| `daftarPoli` | sebelum poli | MenungguPoli | 3 | pendaftaran kunjungan menyertakan `kodebooking` |
+| `daftarPoli` | sebelum poli | MenungguPoli | 3 | kunjungan rawat jalan didaftarkan, nomor poli terbit |
 | `panggilPoli` | MenungguPoli, DipanggilPoli | DipanggilPoli | 4 | kunjungan `call` / `recall` |
 | `layaniPoli` | MenungguPoli, DipanggilPoli | DilayaniPoli | 4 | kunjungan `receive` |
 | `selesaiPoli` | DilayaniPoli | Selesai | 5 | kunjungan `complete`, tidak ada resep berjalan |
@@ -52,6 +52,18 @@ Satu berkas menentukan semua perpindahan status: [alur.ts](../src/lib/antrean/at
 - Batal selesai tidak membuka antrean hari sebelumnya, atau bila pasien sudah punya antrean aktif lain.
 - Antrean yang sudah terhubung ke kunjungan dibatalkan lewat kunjungannya.
 - Penjamin kunjungan yang diubah ikut mengubah cara bayar dan nomor rujukan antreannya. Bila antrean sudah diterima BPJS, data di sisi BPJS tidak ikut berubah.
+
+### Nomor loket dan nomor poli
+
+Satu antrean membawa dua nomor. Nomor loket (`A-01`) didapat dari anjungan. Begitu kunjungannya didaftarkan, pasien mendapat nomor poli menurut kode polinya (`INT-01`, `BED-02`), dan sejak saat itu nomor poli yang dipakai di papan, layar, suara, struk, dan kiriman BPJS.
+
+- Urutan nomor poli dihitung per kode poli per hari dari `antrean.penghitung`, sama dengan nomor yang diberikan anjungan. Pasien yang dari anjungan sudah membawa `INT-03` tetap memakai nomor itu, kecuali polinya diganti di loket.
+- Kode tiga huruf diatur di Pengaturan → Poli.
+- Pendaftaran **tanpa** nomor antrean tetap mendapat nomor poli bila kunjungannya hari ini dan polinya menerima antrean. Antreannya bersumber `Onsite`. Pasien yang belum pernah berkunjung dicatat sebagai pasien baru, sehingga task 1 dan 2 ikut tercatat dengan jam pendaftarannya.
+- Pasien yang masih memegang nomor loket memakai antrean itu. Bila nomornya untuk poli lain (misalnya booking Mobile JKN), pendaftaran ditolak dengan menyebut nomor dan polinya, supaya booking tidak berpindah poli tanpa disadari.
+- DPJP wajib bila antreannya dilaporkan ke BPJS, yaitu polinya punya kode BPJS atau pasiennya BPJS. Dokter tidak bisa diisi sesudah pendaftaran, jadi task tanpa dokter akan tertahan selamanya. Dialog pendaftaran sudah memintanya di langkah pertama bila ada dokter yang ditugaskan ke poli itu.
+- Pilihan nomor yang ditampilkan ada di satu berkas: [nomorAntrean.ts](../src/lib/antrean/nomorAntrean.ts). `nomorBerlaku` untuk baris database, `nomorTampil` untuk DTO.
+- Petugas loket mencetak nomor poli dari layar hasil pendaftaran, memakai struk yang sama dengan anjungan ([StrukAntrean](../src/components/cetakan/strukAntrean/StrukAntrean.tsx)).
 
 ## 3. Endpoint
 
@@ -80,6 +92,9 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/display/siaran` (SSE) | GET | `antrean.display:read` |
 | `/antrean/display/suara` (`panggilan`, WAV; tanpa `panggilan` = contoh) | GET | `antrean.display:read` |
 | `/antrean/display/jadwal` (jadwal praktik per poli) | GET | `antrean.display:read` |
+| `/antrean/display/poli` (panggilan poli beserta nama pasien, saring `poli`) | GET | `antrean.displaypoli:read` |
+| `/antrean/display/poli/siaran` (SSE, saring `poli`) | GET | `antrean.displaypoli:read` |
+| `/antrean/display/poli/daftar` (poli yang bisa dipilih untuk satu TV) | GET | `antrean.displaypoli:read` |
 | `/antrean/monitoring` (antrean yang sudah punya task; saring tanggal, `diubahSejak`; cursor) | GET | `antrean.monitoring:read` |
 | `/antrean/monitoring/kirim-ulang`, `/antrean/task/:id/waktu` | POST, PATCH | `antrean.monitoring:update` |
 | `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH, DELETE | `master.dokter:*` |
@@ -165,6 +180,16 @@ Panel utama menampilkan panggilan terbaru yang pasiennya belum dilayani. Bila se
 
 Tiap TV memilih panggilan yang ditampilkan (pendaftaran, poliklinik, farmasi, atau semua) di Atur tampilan. Pilihannya tersimpan di TV itu.
 
+#### Display poliklinik
+
+`/ehis-antrian/display/poli` memakai kerangka layar yang sama ([LayarAntrean](../src/components/antrean/display/LayarAntrean.tsx)) dengan isi khusus poli: nomor poli, **nama pasien**, poliklinik, dan dokternya.
+
+- Tiap TV memilih satu atau beberapa poli di Atur tampilan. Tanpa pilihan, semua poli ditampilkan. Jadwal dokter ikut tersaring.
+- Pilihan poli dikirim sebagai saringan ke server, jadi nama pasien poli lain tidak pernah sampai ke TV itu. Layar menunggu pilihan tersimpannya terbaca sebelum meminta data.
+- Nama tampil lengkap. Suara hanya membacakan nomor dan tujuannya, tidak menyebut nama.
+- Siarannya satu untuk semua TV poli dan disaring per TV, sehingga jumlah kueri tidak bertambah menurut jumlah layar.
+- Layar umum `/ehis-antrian/display` tidak berubah dan tetap tanpa nama.
+
 Dua hal pada infrastruktur:
 
 - Proxy di depan aplikasi tidak boleh menahan (*buffering*) jawaban `/antrean/display/siaran`. Nginx mengikuti header `X-Accel-Buffering: no` yang sudah dikirim.
@@ -201,9 +226,9 @@ Dua hal pada infrastruktur:
 | Risiko | Penjaga |
 |---|---|
 | Menebak data pasien lewat anjungan | nomor dan tanggal lahir harus cocok, jawaban galat sama untuk semua sebab, nama disamarkan, 8 percobaan per nomor per 15 menit, 120 permintaan per akun per 10 menit |
-| Mesin anjungan atau TV dibuka orang lain | peran `Anjungan` dan `Display` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Keduanya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
+| Mesin anjungan atau TV dibuka orang lain | peran `Anjungan`, `Display`, dan `DisplayPoli` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Ketiganya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
 | Kode booking ditebak | 6 karakter acak dari `crypto.randomInt`, hanya berlaku hari itu, dibatasi per akun |
-| Nama pasien tampil di layar umum | `/antrean/display` dan siarannya hanya mengembalikan nomor dan tujuan |
+| Nama pasien tampil di layar umum | `/antrean/display` dan siarannya hanya mengembalikan nomor dan tujuan. Nama hanya ada di `/antrean/display/poli` dengan izin tersendiri (`antrean.displaypoli`), tanpa No. RM, NIK, penjamin, atau keluhan |
 | Server suara dipakai untuk membacakan teks sembarang | teks disusun server dari id panggilan hari ini, Piper hanya mendengarkan di `127.0.0.1` |
 | Koneksi siaran menumpuk | paling banyak 100 layar per proses, layar yang tidak lagi membaca diputus, aliran berumur 15 menit |
 | Riwayat diubah | trigger database, nama petugas diambil dari sesi |
@@ -211,7 +236,7 @@ Dua hal pada infrastruktur:
 
 ## 7. Pemasangan
 
-Ketiga migrasi dan seed sudah terpasang di database pengembangan (2026-12-23). Untuk lingkungan lain:
+Kelima migrasi dan seed sudah terpasang di database pengembangan (2026-12-23). Untuk lingkungan lain:
 
 ```bash
 npx prisma db execute --file prisma/migrations/20261223120000_antrean/migration.sql
@@ -220,13 +245,17 @@ npx prisma db execute --file prisma/migrations/20261223130000_rbac_antrean/migra
 npx prisma migrate resolve --applied 20261223130000_rbac_antrean
 npx prisma db execute --file prisma/migrations/20261223140000_antrean_task_antre_at/migration.sql
 npx prisma migrate resolve --applied 20261223140000_antrean_task_antre_at
+npx prisma db execute --file prisma/migrations/20261223150000_antrean_nomor_poli/migration.sql
+npx prisma migrate resolve --applied 20261223150000_antrean_nomor_poli
+npx prisma db execute --file prisma/migrations/20261223160000_rbac_antrean_display_poli/migration.sql
+npx prisma migrate resolve --applied 20261223160000_rbac_antrean_display_poli
 npx prisma generate
 node --env-file=.env prisma/scripts/seed-antrean.mts
 ```
 
 - Terapkan migrasi izin bersama kodenya. Menu Antrean sekarang memakai `antrean.view`, dan tanpa migrasi itu petugas loket kehilangan menunya.
 - Seed mengisi pos, loket A sampai F, dan kode poli hanya bila tabelnya masih kosong. Jadwal dokter diisi di Master → Jadwal Dokter. Tanpa jadwal, anjungan hanya memberi nomor loket.
-- Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan` dan `Display`.
+- Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan`, `Display` (layar umum), dan `DisplayPoli` (layar poliklinik).
 
 Suara panggilan membutuhkan Python 3.9 atau lebih baru di mesin server:
 
@@ -254,7 +283,8 @@ PIPER_URL=http://127.0.0.1:5000
 - Rujukan V-Claim dan SEP otomatis di anjungan. Pasien BPJS lama selalu lewat loket.
 - Jadwal susulan: antrean yang didaftarkan saat dokternya belum punya jadwal hari itu tetap `gagal` dikirim meskipun jadwalnya diisi kemudian.
 - Tarik jadwal dan kuota dari HFIS (kolom `sumber` dan `synced_at` sudah disiapkan).
-- Pilihan poli per TV. Layar bertahap Poliklinik menampilkan dan mengumumkan panggilan semua poli.
+- Penyamaran nama per TV untuk poli yang sensitif, misalnya kesehatan jiwa. Layar poliklinik menampilkan nama lengkap untuk semua poli.
+- DPJP kunjungan yang sudah terdaftar belum bisa diganti, jadi dokter di layar poliklinik mengikuti pilihan saat pendaftaran.
 - Antrean list masih memuat perubahan tiap 10 detik, belum memakai siaran.
 - Penutupan harian antrean yang tertinggal, dan pembatas percobaan yang dibagi antarproses (sekarang per proses).
 - Kunjungan yang dibatalkan ikut membatalkan antreannya, jadi pasien perlu mengambil nomor baru.

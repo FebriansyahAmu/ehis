@@ -1,4 +1,4 @@
-import { bukaSiaranDisplay, getDisplay } from "@/lib/api/antrean/display";
+import { bukaSiaranDisplay, bukaSiaranPoli, getDisplay, getDisplayPoli } from "@/lib/api/antrean/display";
 import type { DisplayDTO } from "@/lib/schemas/antrean/display";
 
 const BATAS_AMBIL_MS = 15_000;
@@ -11,13 +11,19 @@ export interface PenerimaSiaran {
   onPutus: (galat: unknown) => void;
 }
 
-interface Deps {
-  ambil?: (signal: AbortSignal) => Promise<DisplayDTO>;
-  buka?: () => Pick<EventTarget, "addEventListener"> & Pick<EventSource, "close">;
+export interface SumberSiaran {
+  ambil: (signal: AbortSignal) => Promise<DisplayDTO>;
+  buka: () => Pick<EventTarget, "addEventListener"> & Pick<EventSource, "close">;
 }
 
-export function sambungkanSiaran({ onIsi, onPutus }: PenerimaSiaran, deps: Deps = {}): () => void {
-  const { ambil = getDisplay, buka = bukaSiaranDisplay } = deps;
+export const SIARAN_UMUM: SumberSiaran = { ambil: getDisplay, buka: bukaSiaranDisplay };
+
+export function siaranPoli(poli: string): SumberSiaran {
+  const saring = { poli };
+  return { ambil: (signal) => getDisplayPoli(saring, signal), buka: () => bukaSiaranPoli(saring) };
+}
+
+export function sambungkanSiaran({ onIsi, onPutus }: PenerimaSiaran, { ambil, buka }: SumberSiaran): () => void {
   let aktif = true;
   let gagal = 0;
   let jadwal: ReturnType<typeof setTimeout> | undefined;

@@ -69,6 +69,7 @@ export interface AntreanDTO {
   id: string;
   kodebooking: string;
   nomor: string;
+  nomorPoli: string | null;
   tanggal: string;
   sumber: SumberAntrean;
   jenisPasien: JenisPasien;

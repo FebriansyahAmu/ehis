@@ -18,6 +18,10 @@ import { MenuAntrean } from "./MenuAntrean";
 import { BARIS_ATAS, BARIS_BAWAH, DUA_KOLOM, RingkasanHariIni } from "./RingkasanHariIni";
 
 const JEDA_MS = 30_000;
+const LAYAR = [
+  { href: "/ehis-antrian/display", label: "Layar display", izin: "antrean.display" },
+  { href: "/ehis-antrian/display/poli", label: "Layar poliklinik", izin: "antrean.displaypoli" },
+];
 
 export default function AntrianBerandaPage({ hariIniServer }: { hariIniServer: string }) {
   const { can, loading } = useSession();
@@ -85,15 +89,15 @@ function KepalaBeranda({ hariIni, children }: { hariIni: string; children?: Reac
   return (
     <KepalaHalaman ikon={LayoutGrid} judul="Beranda antrean" deskripsi={`Rawat jalan, ${teksHari(hariIni)}`}>
       {children}
-      {can("antrean.display", "read") && (
-        <Button asChild variant="secondary" size="xs" className={cn(SENTUH, "bg-white shadow-xs")}>
-          <Link href="/ehis-antrian/display" target="_blank" rel="noopener">
+      {LAYAR.filter(({ izin }) => can(izin, "read")).map(({ href, label }) => (
+        <Button key={href} asChild variant="secondary" size="xs" className={cn(SENTUH, "bg-white shadow-xs")}>
+          <Link href={href} target="_blank" rel="noopener">
             <MonitorPlay aria-hidden="true" />
-            Layar display
+            {label}
             <span className="sr-only"> (tab baru)</span>
           </Link>
         </Button>
-      )}
+      ))}
       {can("antrean.anjungan", "read") && (
         <Button asChild size="xs" className={SENTUH}>
           <Link href="/ehis-antrian/apm" target="_blank" rel="noopener">

@@ -326,6 +326,7 @@ export interface KunjunganListItemDTO {
   triaseLevel: number | null;
   callState: "Idle" | "Dipanggil" | null;
   recallCount: number;
+  nomorAntrean: string | null;
   penjaminTipe: string;
   penjaminId: string | null;
   keluhan: string | null;
@@ -358,6 +359,7 @@ export interface KunjunganDTO {
   asalMasuk: string | null;
   callState: "Idle" | "Dipanggil" | null;
   recallCount: number;
+  nomorAntrean: string | null;
   keluhan: string | null;
   diagnosaMasuk: string | null;
   kodeIcdMasuk: string | null;

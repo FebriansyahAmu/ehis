@@ -1,6 +1,6 @@
 import { namaTersamar } from "@/lib/antrean/apm/isian";
 import { kunciTanggal } from "@/lib/antrean/aturan/tanggal";
-import { formatNomor } from "@/lib/antrean/loketAntrean";
+import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { TiketDTO, TujuanPasien } from "@/lib/schemas/antrean/anjungan";
 import {
@@ -27,7 +27,7 @@ export function toTiketDTO(a: AntreanEntity, diDepan: number | null): TiketDTO {
   const status = a.status as StatusAntrean;
   return {
     kodebooking: a.kodebooking,
-    nomor: formatNomor(a.awalan, a.angka),
+    nomor: nomorBerlaku(a),
     tanggal: kunciTanggal(a.tanggal),
     jenisPasien: a.jenisPasien as JenisPasien,
     caraBayar: a.caraBayar as CaraBayar,

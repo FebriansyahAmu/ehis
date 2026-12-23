@@ -5,5 +5,11 @@ import { siaranDisplay } from "@/lib/services/antrean/siaranDisplay";
 export const GET = route({
   resource: "antrean.display",
   action: "read",
-  handler: ({ req }) => aliranSse(req.signal, (kirim) => siaranDisplay.langganan((data) => kirim("display", data))),
+  handler: ({ req }) =>
+    aliranSse(req.signal, (kirim) =>
+      siaranDisplay.langganan(
+        (data) => kirim("display", data),
+        (isi) => isi,
+      ),
+    ),
 });

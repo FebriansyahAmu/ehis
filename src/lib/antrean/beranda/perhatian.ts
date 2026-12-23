@@ -1,4 +1,5 @@
 import { perluKirimUlang, terlambatKirim } from "@/lib/antrean/monitoring/monitoring";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
@@ -30,7 +31,7 @@ export interface SumberPerhatian {
   sekarang: number;
 }
 
-const nomorDari = (daftar: readonly AntreanDTO[]): string[] => daftar.map((a) => a.nomor);
+const nomorDari = (daftar: readonly AntreanDTO[]): string[] => daftar.map(nomorTampil);
 
 function tanpaLoket({ pos }: SumberPerhatian): Perhatian | null {
   const adaYangMenerima = pos === null || pos.some((p) => p.loket.some((l) => l.terimaNomor));
@@ -53,10 +54,10 @@ function tungguLama({ daftar, sekarang }: SumberPerhatian): Perhatian | null {
 
 function kirimBpjs({ daftar, lihatKiriman, sekarang }: SumberPerhatian): Perhatian | null {
   if (!lihatKiriman) return null;
-  const perAntrean = daftar.map(({ nomor, tasks }) => ({
-    nomor,
-    gagal: tasks.filter(perluKirimUlang).length,
-    terlambat: tasks.filter((t) => terlambatKirim(t, sekarang)).length,
+  const perAntrean = daftar.map((a) => ({
+    nomor: nomorTampil(a),
+    gagal: a.tasks.filter(perluKirimUlang).length,
+    terlambat: a.tasks.filter((t) => terlambatKirim(t, sekarang)).length,
   }));
   const gagal = perAntrean.reduce((n, a) => n + a.gagal, 0);
   const terlambat = perAntrean.reduce((n, a) => n + a.terlambat, 0);

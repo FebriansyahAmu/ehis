@@ -11,7 +11,8 @@ import css from "./display.module.css";
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function RecentCallsList({ calls }: { calls: PanggilanDTO[] }) {
-  const [ref, kisi] = useKisi({ kolomMin: 13, barisMin: 2.7, celah: 0.5 });
+  const berNama = calls.some((c) => c.pasien);
+  const [ref, kisi] = useKisi({ kolomMin: berNama ? 17 : 13, barisMin: berNama ? 3.4 : 2.7, celah: 0.5 });
   const tampil = kisi ? calls.slice(0, kisi.kolom * kisi.baris) : [];
   return (
     <Card role="region" aria-labelledby="sebelumnya-judul" className={cn(css.riwayat, "gap-[calc(var(--j)*0.6)] rounded-2xl p-(--j) shadow-none")}>
@@ -43,7 +44,16 @@ export function RecentCallsList({ calls }: { calls: PanggilanDTO[] }) {
                     <ItemContent className="flex-none">
                       <ItemTitle className="text-(length:--t-besar) leading-none font-semibold tracking-tight tabular-nums">{c.nomor}</ItemTitle>
                     </ItemContent>
-                    <ItemActions className="ml-auto block min-w-0 truncate text-(length:--t-isi) text-muted-foreground">{c.tujuan}</ItemActions>
+                    {c.pasien ? (
+                      <div className="min-w-0 flex-1 leading-snug">
+                        <p className="truncate text-(length:--t-isi) font-medium">{c.pasien}</p>
+                        <p className="truncate text-(length:--t-kecil) text-muted-foreground">{c.tujuan}</p>
+                      </div>
+                    ) : (
+                      <ItemActions className="ml-auto block min-w-0 truncate text-(length:--t-isi) text-muted-foreground">
+                        {c.tujuan}
+                      </ItemActions>
+                    )}
                   </Item>
                 </motion.li>
               ))}

@@ -1,5 +1,3 @@
-// Pengaturan layar display, tersimpan per perangkat (localStorage): tiap TV boleh berbeda.
-
 "use client";
 
 import { useSyncExternalStore } from "react";
@@ -10,42 +8,60 @@ export type IsiVideo = "utuh" | "penuh";
 export const JEDA_OPSI = [8, 12, 20] as const;
 export type Jeda = (typeof JEDA_OPSI)[number];
 export const MAKS_PESAN = 12;
+const POLA_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export interface AturanDisplay {
   tahap: TahapTampil;
+  poli: string[];
   suaraPanggilan: boolean;
   bentuk: BentukMedia;
   isi: IsiVideo;
   suaraVideo: boolean;
   jadwal: boolean;
-  /** Ikut tampilkan hari praktik berikutnya. */
   berikut: boolean;
-  /** Detik per halaman jadwal / info. */
   jeda: Jeda;
-  /** Teks berjalan; kosong = pesan bawaan. */
   pesan: string[];
 }
 
 export const ATURAN_BAWAAN: AturanDisplay = {
-  tahap: "Admisi", suaraPanggilan: true,
-  bentuk: "otomatis", isi: "utuh", suaraVideo: false, jadwal: true, berikut: true, jeda: 12, pesan: [],
+  tahap: "Admisi",
+  poli: [],
+  suaraPanggilan: true,
+  bentuk: "otomatis",
+  isi: "utuh",
+  suaraVideo: false,
+  jadwal: true,
+  berikut: true,
+  jeda: 12,
+  pesan: [],
 };
 
-const KEY = "ehis.display.atur.v1";
+export function rapikanPesan(baris: readonly string[]): string[] {
+  return baris.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, MAKS_PESAN);
+}
 
-/** Baca JSON tersimpan; bagian yang hilang atau rusak memakai nilai bawaan. */
-export function bacaAturan(mentah: string | null): AturanDisplay {
-  let o: Record<string, unknown> = {};
+function uraikan(mentah: string | null): Record<string, unknown> {
   try {
-    const v: unknown = JSON.parse(mentah ?? "{}");
-    if (v && typeof v === "object") o = v as Record<string, unknown>;
+    const isi: unknown = JSON.parse(mentah ?? "{}");
+    return isi && typeof isi === "object" ? (isi as Record<string, unknown>) : {};
   } catch {
-    /* JSON rusak → bawaan */
+    return {};
   }
+}
+
+const daftarTeks = (nilai: unknown): string[] =>
+  Array.isArray(nilai) ? nilai.filter((v): v is string => typeof v === "string") : [];
+
+export function bacaAturan(mentah: string | null): AturanDisplay {
+  const o = uraikan(mentah);
   const b = ATURAN_BAWAAN;
-  const ya = (k: "suaraPanggilan" | "suaraVideo" | "jadwal" | "berikut") => (typeof o[k] === "boolean" ? (o[k] as boolean) : b[k]);
+  const ya = (k: "suaraPanggilan" | "suaraVideo" | "jadwal" | "berikut"): boolean => {
+    const nilai = o[k];
+    return typeof nilai === "boolean" ? nilai : b[k];
+  };
   return {
     tahap: TAHAP_TAMPIL.find((t) => t === o.tahap) ?? b.tahap,
+    poli: daftarTeks(o.poli).filter((id) => POLA_ID.test(id)),
     suaraPanggilan: ya("suaraPanggilan"),
     bentuk: o.bentuk === "landscape" || o.bentuk === "potret" ? o.bentuk : b.bentuk,
     isi: o.isi === "penuh" ? "penuh" : b.isi,
@@ -53,54 +69,61 @@ export function bacaAturan(mentah: string | null): AturanDisplay {
     jadwal: ya("jadwal"),
     berikut: ya("berikut"),
     jeda: JEDA_OPSI.find((j) => j === o.jeda) ?? b.jeda,
-    pesan: Array.isArray(o.pesan) ? rapikanPesan(o.pesan.filter((p): p is string => typeof p === "string")) : b.pesan,
+    pesan: rapikanPesan(daftarTeks(o.pesan)),
   };
 }
 
-/** Buang baris kosong dan spasi berlebih. */
-export function rapikanPesan(baris: readonly string[]): string[] {
-  return baris.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, MAKS_PESAN);
-}
+function makeAturanStore(kunci: string) {
+  const pendengar = new Set<() => void>();
+  let aturan: AturanDisplay | null = null;
 
-let state: AturanDisplay | null = null;
-const listeners = new Set<() => void>();
+  const beritahu = () => pendengar.forEach((p) => p());
 
-function snapshot(): AturanDisplay {
-  if (state === null) {
+  function baca(): AturanDisplay {
+    if (aturan) return aturan;
     try {
-      state = bacaAturan(localStorage.getItem(KEY));
+      aturan = bacaAturan(localStorage.getItem(kunci));
     } catch {
-      state = ATURAN_BAWAAN; // localStorage diblokir
+      aturan = ATURAN_BAWAAN;
     }
+    return aturan;
   }
-  return state;
-}
 
-function dariTabLain(e: StorageEvent) {
-  if (e.key !== KEY) return;
-  state = bacaAturan(e.newValue);
-  listeners.forEach((l) => l());
-}
+  function dariTabLain(e: StorageEvent) {
+    if (e.key !== kunci) return;
+    aturan = bacaAturan(e.newValue);
+    beritahu();
+  }
 
-function subscribe(cb: () => void) {
-  if (listeners.size === 0) window.addEventListener("storage", dariTabLain);
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
-    if (listeners.size === 0) window.removeEventListener("storage", dariTabLain);
+  return {
+    baca,
+    ubah(patch: Partial<AturanDisplay>) {
+      const baru = { ...baca(), ...patch };
+      aturan = baru;
+      try {
+        localStorage.setItem(kunci, JSON.stringify(baru));
+      } catch (e) {
+        console.warn("[display] aturan layar tidak tersimpan di perangkat ini:", e);
+      }
+      beritahu();
+    },
+    langganan(cb: () => void) {
+      if (pendengar.size === 0) window.addEventListener("storage", dariTabLain);
+      pendengar.add(cb);
+      return () => {
+        pendengar.delete(cb);
+        if (pendengar.size === 0) window.removeEventListener("storage", dariTabLain);
+      };
+    },
   };
 }
 
-export function ubahAturan(patch: Partial<AturanDisplay>) {
-  state = { ...snapshot(), ...patch };
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    /* tetap berlaku di memori untuk sesi ini */
-  }
-  listeners.forEach((l) => l());
-}
+export type AturanStore = ReturnType<typeof makeAturanStore>;
+export type UbahAturan = AturanStore["ubah"];
 
-export function useAturanDisplay(): AturanDisplay {
-  return useSyncExternalStore(subscribe, snapshot, () => ATURAN_BAWAAN);
+export const aturanUmum = makeAturanStore("ehis.display.atur.v1");
+export const aturanPoli = makeAturanStore("ehis.display.poli.v1");
+
+export function useAturanDisplay(store: AturanStore): AturanDisplay {
+  return useSyncExternalStore(store.langganan, store.baca, () => ATURAN_BAWAAN);
 }

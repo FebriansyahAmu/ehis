@@ -5,7 +5,7 @@ import { pilihLoket, type TujuanLoket } from "@/lib/antrean/aturan/loket";
 import { awalHari, hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { namaTersamar } from "@/lib/antrean/apm/isian";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
-import { formatNomor } from "@/lib/antrean/loketAntrean";
+import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
 import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hashPii } from "@/lib/crypto/pii";
@@ -179,13 +179,9 @@ export function makeAnjunganService(deps: Deps = {}) {
     return cocok?.noReferensi ? { jenisKunjungan: JENIS_KONTROL, nomorReferensi: cocok.noReferensi } : {};
   }
 
-  async function listPoliAktif() {
-    return (await pengaturanDal.listPoli()).filter((p) => p.aktif && p.location.active && !p.location.deletedAt);
-  }
-
   async function slotKontrol(surat: SuratKontrol[], kini: Date): Promise<string | null> {
     if (surat.length === 0) return null;
-    const polis = new Map((await listPoliAktif()).map((p) => [p.locationId, p]));
+    const polis = new Map((await pengaturanDal.listPoliAktif()).map((p) => [p.locationId, p]));
     const slots = await slotHariIni(kini, { locationIds: [...polis.keys()] });
     const cocok = slots.find(({ dokter, locationId }) =>
       suratUntuk(surat, { dokterId: dokter.id, kodeBpjs: polis.get(locationId)?.kodeBpjs ?? null }),
@@ -205,7 +201,7 @@ export function makeAnjunganService(deps: Deps = {}) {
   async function jadwal(): Promise<JadwalAnjunganDTO[]> {
     const kini = clock.now();
     const tanggal = hariIni(kini);
-    const polis = await listPoliAktif();
+    const polis = await pengaturanDal.listPoliAktif();
     const slots = await slotHariIni(kini, { locationIds: polis.map((p) => p.locationId) });
     return polis.map((p) => ({
       poliId: p.id,
@@ -254,8 +250,7 @@ export function makeAnjunganService(deps: Deps = {}) {
 
   async function lanjutkan(aktif: AntreanEntity, input: PasienLamaInput, actor: Actor): Promise<TiketDTO> {
     if (aktif.slotId !== input.slotId || aktif.caraBayar !== input.caraBayar) {
-      const nomor = formatNomor(aktif.awalan, aktif.angka);
-      throw Errors.conflict(`Anda sudah punya nomor ${nomor} hari ini. Pakai nomor itu, atau ubah di loket admisi`);
+      throw Errors.conflict(`Anda sudah punya nomor ${nomorBerlaku(aktif)} hari ini. Pakai nomor itu, atau ubah di loket admisi`);
     }
     return aktif.status === "Booked" ? masukkan(aktif, actor) : tiket(aktif);
   }

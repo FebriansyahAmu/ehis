@@ -98,6 +98,7 @@ import { RingkasanDaftar } from "./daftar-kunjungan/RingkasanDaftar";
 import { HasilDaftar } from "./daftar-kunjungan/HasilDaftar";
 import {
   URUTAN_KUNJUNGAN,
+  dpjpWajib,
   ringkasDaftar,
   rujukanLengkap,
   susunPeriksa,
@@ -310,7 +311,7 @@ export function DaftarKunjunganModal({
 
   // ── Galat (tampil sesudah Lanjut) ──
   const [coba, setCoba] = useState<Partial<Record<LangkahDaftar, boolean>>>({});
-  const wajibDpjp = kodebooking !== undefined;
+  const wajibDpjp = dpjpWajib(form, kodebooking !== undefined);
   const galatK: GalatKunjungan = coba.kunjungan
     ? validasiKunjungan(form, wajibDpjp)
     : {};
@@ -378,7 +379,7 @@ export function DaftarKunjunganModal({
   // Snapshot awal → deteksi isian berubah saat menutup.
   const awal = useRef<string | null>(null);
   const potret = () =>
-    JSON.stringify({ form, penjamin, peserta, rujukan, draft, diag, kelasKep });
+    JSON.stringify({ form: { ...form, dokterPoliAda: undefined }, penjamin, peserta, rujukan, draft, diag, kelasKep });
   useEffect(() => {
     awal.current ??= potret();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -813,6 +814,7 @@ export function DaftarKunjunganModal({
                       {hasil ? (
                         <HasilDaftar
                           hasil={hasil}
+                          dokter={form.dpjpNama}
                           kodebooking={kodebooking}
                           onCetak={() => setCetak(true)}
                           onSelesai={onClose}

@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { tempatTunggu } from "@/lib/antrean/beranda/menunggu";
 import type { Perhatian } from "@/lib/antrean/beranda/perhatian";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { cn } from "@/lib/ui/utils";
 import { fmtDurasi } from "../board/boardShared";
 import { BARIS_TAUTAN, sebutNomor } from "./berandaUi";
@@ -59,11 +60,11 @@ function isiBelumDatang({ antrean }: Khusus<"belumDatang">): Isi {
   const [pertama] = antrean;
   return {
     ikon: BellRing,
-    judul: antrean.length === 1 ? `${pertama.nomor} belum datang` : `${antrean.length} nomor belum datang`,
+    judul: antrean.length === 1 ? `${nomorTampil(pertama)} belum datang` : `${antrean.length} nomor belum datang`,
     rinci:
       antrean.length === 1
         ? `Sudah ${pertama.panggilanKe} kali dipanggil`
-        : `${sebutNomor(antrean.map((a) => a.nomor))} sudah dipanggil ulang`,
+        : `${sebutNomor(antrean.map(nomorTampil))} sudah dipanggil ulang`,
     href: ANTREAN_LIST,
   };
 }
@@ -81,7 +82,7 @@ function isiPerhatian(p: Perhatian): Isi {
       return {
         ikon: Hourglass,
         judul: `${p.jumlah} pasien menunggu ${p.batas} menit lebih`,
-        rinci: `Paling lama ${p.terlama.antrean.nomor}, ${fmtDurasi(p.terlama.menit)} di ${tempatTunggu(p.terlama)}`,
+        rinci: `Paling lama ${nomorTampil(p.terlama.antrean)}, ${fmtDurasi(p.terlama.menit)} di ${tempatTunggu(p.terlama)}`,
         href: ANTREAN_LIST,
       };
     case "kirimBpjs":

@@ -12,6 +12,7 @@ import { ageFrom, fmtJam, orderFromStatus, toRJPoli } from "../rjLiveApi";
 
 export interface RJItem {
   id: string;
+  nomorAntrean: string | null;
   noKunjungan: string;
   noRM: string;
   nama: string;
@@ -37,6 +38,7 @@ export interface RJItem {
 export function toItem(dto: KunjunganListItemDTO, dokterNama: Readonly<Record<string, string>>): RJItem {
   return {
     id: dto.id,
+    nomorAntrean: dto.nomorAntrean,
     noKunjungan: dto.noKunjungan,
     noRM: dto.pasien.noRm,
     nama: dto.pasien.nama,

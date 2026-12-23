@@ -115,6 +115,9 @@ model Antrean {
   loketId String?       @map("loket_id") @db.Uuid
   loket   AntreanLoket? @relation(fields: [loketId], references: [id], onDelete: Restrict)
 
+  poliAwalan String? @map("poli_awalan")
+  poliAngka  Int?    @map("poli_angka")
+
   estimasiAt   DateTime? @map("estimasi_at") @db.Timestamptz(3)
   status       String    @default("Booked")
   statusAt     DateTime  @default(now()) @map("status_at") @db.Timestamptz(3)
@@ -133,6 +136,7 @@ model Antrean {
   riwayat   AntreanRiwayat[]
 
   @@unique([tanggal, awalan, angka])
+  @@unique([tanggal, poliAwalan, poliAngka])
   @@index([tanggal, status])
   @@index([slotId, tanggal])
   @@index([pasienId, tanggal])

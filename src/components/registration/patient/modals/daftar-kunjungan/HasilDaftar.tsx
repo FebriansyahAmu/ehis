@@ -10,9 +10,12 @@ import { Button } from "@/components/ui/button";
 import CopyValueButton from "@/components/shared/CopyValueButton";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { Catatan } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
+import { fmtTanggal } from "@/components/registration/patient/dasbor/dasborShared";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
+import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { PENJAMIN_CFG } from "../../config";
+import { NomorPoli } from "./NomorPoli";
 
 const UNIT: Record<string, string> = { IGD: "IGD", RawatJalan: "Rawat jalan", RawatInap: "Rawat inap" };
 
@@ -29,9 +32,10 @@ function Baris({ label, nilai, salin }: { label: string; nilai: string; salin?: 
 }
 
 export function HasilDaftar({
-  hasil, kodebooking, onCetak, onSelesai,
+  hasil, dokter, kodebooking, onCetak, onSelesai,
 }: {
   hasil: KunjunganDTO;
+  dokter: string;
   kodebooking?: string;
   onCetak: () => void;
   onSelesai: () => void;
@@ -54,6 +58,20 @@ export function HasilDaftar({
           </p>
         </div>
       </div>
+
+      {hasil.nomorAntrean && (
+        <NomorPoli
+          nomor={hasil.nomorAntrean}
+          poli={lokasi}
+          rincian={[
+            ["Nama", hasil.pasien.nama],
+            ["No. RM", hasil.pasien.noRm],
+            ["Dokter", dokter || "Belum dipilih"],
+            ["Tanggal", fmtTanggal(localYmd(hasil.waktuKunjungan))],
+            ["Penjamin", penjamin],
+          ]}
+        />
+      )}
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-white p-4 ring-1 ring-slate-200/70 ring-inset @lg:grid-cols-4">
         <Baris label="No. kunjungan" nilai={hasil.noKunjungan} salin="No. kunjungan" />

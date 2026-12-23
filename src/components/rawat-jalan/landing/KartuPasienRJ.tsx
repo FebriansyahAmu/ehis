@@ -102,6 +102,15 @@ export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it
   );
 }
 
+function NomorAntrean({ nomor }: { nomor: string }) {
+  return (
+    <span className="shrink-0 rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-sky-800 tabular-nums">
+      <span className="sr-only">Nomor antrean </span>
+      {nomor}
+    </span>
+  );
+}
+
 function Waktu({ it, now }: { it: RJItem; now: number }) {
   if (isPraLayanan(it.order)) {
     const m = menitSejak(it.waktuIso, now);
@@ -151,6 +160,7 @@ export function KartuPasienRJ({ it, now, ...aksi }: AksiProps & { it: RJItem; no
       </header>
 
       <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5">
+        {it.nomorAntrean && <NomorAntrean nomor={it.nomorAntrean} />}
         <PoliChip poli={it.poli} />
         <span className="text-[11px] text-slate-600">{PENJAMIN_CFG[it.penjamin]?.label ?? it.penjamin}</span>
         {it.recall > 0 && (
@@ -214,7 +224,12 @@ export function TabelPasienRJ({ rows, now, caption, ...aksi }: AksiProps & { row
                   </div>
                   <p className="text-[11px] text-slate-500 tabular-nums">{it.noRM} · {it.gender} · {it.umur} th</p>
                 </th>
-                <td className="px-3 py-2"><PoliChip poli={it.poli} /></td>
+                <td className="px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {it.nomorAntrean && <NomorAntrean nomor={it.nomorAntrean} />}
+                    <PoliChip poli={it.poli} />
+                  </div>
+                </td>
                 <td className="hidden max-w-64 px-3 py-2 @3xl:table-cell">
                   <p className={cn("truncate", it.keluhan ? "text-slate-700" : "text-slate-400 italic")}>{it.keluhan || "Belum diisi"}</p>
                 </td>

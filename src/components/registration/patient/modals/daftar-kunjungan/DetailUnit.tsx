@@ -38,11 +38,17 @@ export interface PropsDetail {
 }
 
 /** Dokter yang ditugaskan ke lokasi terpilih; auto-pilih bila hanya satu & DPJP masih kosong. */
-function useDokterLokasi(lokasiId: string, form: KunjunganForm, ubah: PropsDetail["ubah"]) {
+function useDokterLokasi(
+  lokasiId: string,
+  form: KunjunganForm,
+  ubah: PropsDetail["ubah"],
+  onAda?: (ada: boolean) => void,
+) {
   return useMuat<DokterListItemDTO[]>(
     lokasiId ? `dokter:${lokasiId}` : null,
     (s) => listDokter({ locationId: lokasiId, status: "Aktif", limit: 50 }, s).then((r) => r.items),
     (items) => {
+      onAda?.(items.length > 0);
       if (items.length === 1 && !form.dpjpId) ubah({ dpjpId: items[0].id, dpjpNama: items[0].namaTampil });
     },
   );
@@ -117,7 +123,7 @@ export function DetailIgd({ b, form, ubah, patientId, patientNama }: PropsDetail
 
 export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetail) {
   const poli = useMuat("ruangan:Rawat_Jalan", (s) => listRuanganByType("Rawat_Jalan", s));
-  const dokter = useDokterLokasi(form.poliRuanganId, form, ubah);
+  const dokter = useDokterLokasi(form.poliRuanganId, form, ubah, (ada) => ubah({ dokterPoliAda: ada }));
   const [paket, setPaket] = useState(!!form.paketId);
   const daftar = poli.data?.filter(aktif) ?? null;
   const cadangan = !poli.memuat && !poli.galat && daftar !== null && daftar.length === 0;
@@ -134,7 +140,7 @@ export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetai
             galat={galat.poli}
             opsi={POLI_OPTS}
             value={form.poli}
-            onChange={(v) => ubah({ poli: v, poliRuanganId: "", dpjpId: "", dpjpNama: "" })}
+            onChange={(v) => ubah({ poli: v, poliRuanganId: "", dpjpId: "", dpjpNama: "", dokterPoliAda: false })}
           />
         </>
       ) : (
@@ -154,7 +160,7 @@ export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetai
             value={form.poliRuanganId}
             onChange={(id) => {
               const r = daftar?.find((x) => x.id === id);
-              ubah({ poliRuanganId: id, poli: r?.name ?? "", dpjpId: "", dpjpNama: "" });
+              ubah({ poliRuanganId: id, poli: r?.name ?? "", dpjpId: "", dpjpNama: "", dokterPoliAda: false });
             }}
           />
           <PilihDokter

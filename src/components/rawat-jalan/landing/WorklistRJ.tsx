@@ -6,7 +6,7 @@
 // di wadah sempit tampilan daftar jatuh ke kartu agar tetap terbaca.
 // Komponen shadcn: Input · Select · Button · Empty.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Inbox, LayoutGrid, List, Search, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,9 +55,9 @@ export function WorklistRJ({
   const [dokter, setDokter] = useState("Semua");
   const [penjamin, setPenjamin] = useState<TipePenjamin | "Semua">("Semua");
   const [urut, setUrut] = useState<Urut>(mode === "order" ? "tunggu" : "terbaru");
-  const [tampilan, setTampilanState] = useState<Tampilan>(tampilanTerakhir);
+  const [tampilan, setTampilan] = useState<Tampilan>(tampilanTerakhir);
   const [halaman, setHalaman] = useState(1);
-  const setTampilan = (t: Tampilan) => { tampilanTerakhir = t; setTampilanState(t); };
+  useEffect(() => { tampilanTerakhir = tampilan; }, [tampilan]);
 
   // Kembali ke halaman 1 saat saringan berubah — "adjust state during render" (bukan efek).
   const kunci = `${status}|${poli}|${q}|${dokter}|${penjamin}|${urut}`;
@@ -87,7 +87,7 @@ export function WorklistRJ({
       if (status !== "Semua" && it.order !== status) return false;
       if (dokter !== "Semua" && it.dokter !== dokter) return false;
       if (penjamin !== "Semua" && it.penjamin !== penjamin) return false;
-      if (needle && ![it.nama, it.noRM, it.noKunjungan, it.keluhan].some((v) => v.toLowerCase().includes(needle))) return false;
+      if (needle && ![it.nama, it.noRM, it.noKunjungan, it.keluhan, it.nomorAntrean ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
       return true;
     });
     const banding: Record<Urut, (a: RJItem, b: RJItem) => number> = {

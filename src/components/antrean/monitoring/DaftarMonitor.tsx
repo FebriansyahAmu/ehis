@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { urutanTask } from "@/lib/antrean/aturan/task";
 import { KEADAAN_TASK, jumlahKirim, keadaanKirim, keadaanTask } from "@/lib/antrean/monitoring/monitoring";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { namaPasien, tujuanAntrean } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
 import { TASK_GUGUR, type TaskId } from "@/lib/schemas/antrean/nilai";
@@ -97,7 +98,7 @@ export function DaftarMonitor({
               )}
             >
               <span className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-                <span className="min-w-14 shrink-0 text-sm font-semibold tabular-nums">{a.nomor}</span>
+                <span className="min-w-14 shrink-0 text-sm font-semibold tabular-nums">{nomorTampil(a)}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-medium">{namaPasien(a)}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">{tujuanAntrean(a)}</span>

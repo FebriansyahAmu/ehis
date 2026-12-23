@@ -6,6 +6,7 @@ import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 export const antreanUji = (isi: Partial<AntreanDTO> & Pick<AntreanDTO, "id" | "createdAt">): AntreanDTO => ({
   kodebooking: `20261223${isi.id.toUpperCase()}`,
   nomor: isi.id,
+  nomorPoli: null,
   tanggal: "2026-12-23",
   sumber: "Onsite",
   jenisPasien: "Baru",

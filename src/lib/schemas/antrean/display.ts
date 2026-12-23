@@ -1,8 +1,22 @@
 import { z } from "zod";
-import type { TahapPanggil } from "./nilai";
+import { TahapPanggil } from "./nilai";
 
-export const SuaraQuery = z.object({ panggilan: z.uuid("Panggilan tidak valid").optional() });
+const MAKS_POLI = 60;
+
+export const SuaraQuery = z.object({
+  panggilan: z.uuid("Panggilan tidak valid").optional(),
+  contoh: TahapPanggil.default("Admisi"),
+});
 export type SuaraQuery = z.infer<typeof SuaraQuery>;
+
+export const DisplayPoliQuery = z.object({
+  poli: z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").filter(Boolean))
+    .pipe(z.array(z.uuid("Poliklinik tidak valid")).max(MAKS_POLI)),
+});
+export type DisplayPoliQuery = z.infer<typeof DisplayPoliQuery>;
 
 export interface PanggilanDTO {
   id: string;
@@ -13,6 +27,8 @@ export interface PanggilanDTO {
   panggilanKe: number;
   masihDipanggil: boolean;
   dipanggilAt: string;
+  pasien?: string;
+  dokter?: string;
 }
 
 export interface IsiDisplay {
@@ -33,7 +49,14 @@ export interface SlotDisplayDTO {
 
 export interface JadwalDisplayDTO {
   dokter: string;
+  poliId: string | null;
   poli: string;
   poliKode: string;
   slots: SlotDisplayDTO[];
+}
+
+export interface PoliDisplayDTO {
+  id: string;
+  kode: string;
+  nama: string;
 }

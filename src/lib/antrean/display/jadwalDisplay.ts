@@ -28,6 +28,8 @@ export interface HalamanJadwal {
   baris: BarisPraktik[];
 }
 
+type JadwalPraktik = Pick<JadwalDisplayDTO, "dokter" | "poli" | "poliKode" | "slots">;
+
 const HARI_MINGGU = 7;
 const URUT: Record<StatusPraktik, number> = { berlangsung: 0, akan: 1, selesai: 2 };
 
@@ -42,7 +44,10 @@ export function statusPraktik(jamMulai: string, jamSelesai: string, sekarang: Da
   return kini < menit(jamSelesai) ? "berlangsung" : "selesai";
 }
 
-export function praktikPada(jadwal: readonly JadwalDisplayDTO[], tanggal: Date, sekarang: Date | null): BarisPraktik[] {
+export const jadwalPoli = (jadwal: readonly JadwalDisplayDTO[], poli: readonly string[]): readonly JadwalDisplayDTO[] =>
+  poli.length === 0 ? jadwal : jadwal.filter((j) => j.poliId !== null && poli.includes(j.poliId));
+
+export function praktikPada(jadwal: readonly JadwalPraktik[], tanggal: Date, sekarang: Date | null): BarisPraktik[] {
   const hari = tanggal.getDay() || HARI_MINGGU;
   return jadwal
     .flatMap((d) =>

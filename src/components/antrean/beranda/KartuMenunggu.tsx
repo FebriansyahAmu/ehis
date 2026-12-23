@@ -5,6 +5,7 @@ import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { perTitik, tempatTunggu, type Penunggu, type TitikTunggu } from "@/lib/antrean/beranda/menunggu";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { cn } from "@/lib/ui/utils";
 import { fmtDurasi } from "../board/boardShared";
 import { SENTUH } from "../shared/antreanUi";
@@ -37,7 +38,7 @@ export function KartuMenunggu({ menunggu }: { menunggu: readonly Penunggu[] }) {
             <p className="mt-2 text-xs text-emerald-100 tabular-nums">
               {terlama ? (
                 <>
-                  Paling lama <span className="font-semibold text-white">{terlama.antrean.nomor}</span>,{" "}
+                  Paling lama <span className="font-semibold text-white">{nomorTampil(terlama.antrean)}</span>,{" "}
                   {fmtDurasi(terlama.menit)} di {tempatTunggu(terlama)}
                 </>
               ) : (
