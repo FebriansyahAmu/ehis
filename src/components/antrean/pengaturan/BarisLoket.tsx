@@ -1,50 +1,65 @@
-"use client";
-
-// Satu loket: huruf struk, nama, sakelar "menerima nomor", ubah, hapus. Huruf dan nama diubah sekaligus
-// di tempat; huruf yang sudah dipakai loket lain bertukar, dan itu dikatakan sebelum disimpan.
-
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { ubahLoket } from "@/lib/api/antrean/pengaturan";
 import { formatNomor } from "@/lib/antrean/loketAntrean";
-import type { LoketRef } from "@/lib/antrean/loketMock";
-import { renameLoket, setHurufLoket, setLoketTutup, usePosStore, type PosConfig } from "@/lib/antrean/posStore";
+import { pemilikHuruf } from "@/lib/antrean/pengaturan/pengaturan";
+import { gantiSatu, terbaru } from "@/lib/core/daftar";
+import type { LoketDTO } from "@/lib/schemas/antrean/pengaturan";
+import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "../shared/antreanUi";
 import { UbahNama } from "./UbahNama";
+import type { DataPengaturan, PropsPengaturan } from "./usePengaturan";
 
-export function BarisLoket({ pos, loket, dibukaOleh, onHapus }: {
-  pos: PosConfig;
-  loket: LoketRef;
-  /** Petugas yang sedang membuka loket ini. */
-  dibukaOleh?: string;
-  onHapus: () => void;
-}) {
-  const semua = usePosStore().flatMap((p) => p.loket);
-  const { huruf, nama, tutup } = loket;
+const versiLoket = ({ pos }: DataPengaturan, loket: LoketDTO) =>
+  terbaru(
+    pos.flatMap((p) => p.loket),
+    loket,
+  ).version;
+
+export function BarisLoket({ loket, data, kirim, boleh, onHapus }: PropsPengaturan & { loket: LoketDTO; onHapus: () => void }) {
+  const { huruf, nama, terimaNomor } = loket;
+  const petugas = data.sesi.find((s) => s.loket.id === loket.id)?.petugas;
+
+  function akibatHuruf(baru: string): string | null {
+    const lain = pemilikHuruf(data.pos, baru, loket.id);
+    return lain && `Bertukar dengan ${lain.nama}, yang menjadi ${huruf}.`;
+  }
+
+  async function gantiTerima(terima: boolean) {
+    const galat = await kirim(
+      (kini) => ubahLoket(loket.id, { expectedVersion: versiLoket(kini, loket), terimaNomor: terima }),
+      (lama) => ({
+        ...lama,
+        pos: lama.pos.map((p) => ({ ...p, loket: gantiSatu(p.loket, loket.id, { terimaNomor: terima }) })),
+      }),
+    );
+    if (galat) toast.error(`${nama} belum berubah`, galat);
+  }
 
   return (
-    <li className={cn("rounded-lg px-2.5 py-1.5", dibukaOleh ? "bg-emerald-50" : "bg-slate-50")}>
+    <li className={cn("rounded-lg px-2.5 py-1.5", petugas ? "bg-emerald-50" : "bg-slate-50")}>
       <UbahNama
         nilai={nama}
         label={`nama dan huruf ${nama}`}
-        huruf={{
-          nilai: huruf,
-          ket: (v) => {
-            const lain = semua.find((l) => l.huruf === v);
-            return lain ? `Bertukar dengan ${lain.nama}, yang menjadi ${huruf}.` : null;
-          },
-        }}
-        periksa={(v) => (pos.loket.some((x) => x.kode !== loket.kode && x.nama.toLowerCase() === v.toLowerCase()) ? "Nama ini sudah dipakai loket lain di pos ini" : null)}
-        onSimpan={(v, hurufBaru) => {
-          renameLoket(pos.kode, loket.kode, v);
-          setHurufLoket(pos.kode, loket.kode, hurufBaru);
-        }}
+        huruf={{ nilai: huruf, akibat: akibatHuruf }}
+        terkunci={!boleh.ubah}
+        onSimpan={(ubahan) =>
+          kirim((kini) => ubahLoket(loket.id, { ...ubahan, expectedVersion: versiLoket(kini, loket) }))
+        }
         aksi={
-          <Button variant="ghost" size="icon-xs" className={cn(SENTUH, "text-muted-foreground hover:text-rose-700")} onClick={onHapus}>
-            <Trash2 aria-hidden="true" />
-            <span className="sr-only">Hapus {nama}</span>
-          </Button>
+          boleh.hapus && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={cn(SENTUH, "text-muted-foreground hover:text-rose-700")}
+              onClick={onHapus}
+            >
+              <Trash2 aria-hidden="true" />
+              <span className="sr-only">Hapus {nama}</span>
+            </Button>
+          )
         }
       >
         <span className="flex min-w-0 items-center gap-2.5">
@@ -52,7 +67,7 @@ export function BarisLoket({ pos, loket, dibukaOleh, onHapus }: {
             aria-hidden="true"
             className={cn(
               "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-sm font-semibold",
-              tutup ? "bg-slate-200/70 text-slate-500" : "bg-emerald-100 text-emerald-900",
+              terimaNomor ? "bg-emerald-100 text-emerald-900" : "bg-slate-200/70 text-slate-600",
             )}
           >
             {huruf}
@@ -60,13 +75,14 @@ export function BarisLoket({ pos, loket, dibukaOleh, onHapus }: {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-medium">{nama}</span>
             <span className="block truncate text-[11px] text-muted-foreground tabular-nums">
-              {tutup ? "Tidak menerima nomor baru." : `${formatNomor(huruf, 1)}, ${formatNomor(huruf, 2)}, dst.`}
-              {dibukaOleh && <span className="text-emerald-800"> Dibuka {dibukaOleh}</span>}
+              {terimaNomor ? `${formatNomor(huruf, 1)}, ${formatNomor(huruf, 2)}, dst.` : "Tidak menerima nomor baru."}
+              {petugas && <span className="text-emerald-800"> Dibuka {petugas}</span>}
             </span>
           </span>
           <Switch
-            checked={!tutup}
-            onCheckedChange={(v) => setLoketTutup(pos.kode, loket.kode, !v)}
+            checked={terimaNomor}
+            disabled={!boleh.ubah}
+            onCheckedChange={(terima) => void gantiTerima(terima)}
             aria-label={`${nama} menerima nomor dari anjungan`}
             className={cn(SENTUH, "mr-2")}
           />

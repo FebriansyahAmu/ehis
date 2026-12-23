@@ -1,212 +1,182 @@
 "use client";
 
-// Master — Jadwal Dokter (single source). HFIS mock sync + grid mingguan + kuota.
-// Consumer: Antrean (estimasi jam + kuota) & RJ via getJadwalDokterFor().
-
-import { useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { CalendarClock, Plus, RotateCcw } from "lucide-react";
 import {
-  CalendarClock,
-  Users,
-  LayoutGrid,
-  ShieldCheck,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Wifi,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { useSkeletonDelay } from "@/components/master/shared";
-import {
-  useJadwalDokter,
-  syncFromHFIS,
-  resetJadwal,
-  type Hari,
-  type JadwalDokter,
-  type JadwalSlot,
-} from "@/lib/master/jadwalDokterStore";
-import { WeeklyGrid } from "./WeeklyGrid";
-import { SlotEditModal } from "./SlotEditModal";
+  DialogKonfirmasi,
+  Halaman,
+  KepalaHalaman,
+  KerangkaHalaman,
+  SENTUH,
+  TOMBOL_UTAMA,
+} from "@/components/antrean/shared/antreanUi";
+import { useCan } from "@/components/auth/Can";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { JadwalPekan } from "@/components/shared/jadwal-dokter/JadwalPekan";
+import { Button } from "@/components/ui/button";
+import { useDialog } from "@/hooks/useDialog";
+import { useKirim } from "@/hooks/useKirim";
+import { useMuat } from "@/hooks/useMuat";
+import { hapusJadwalDokter, listJadwalDokter, ubahJadwalDokter } from "@/lib/api/master/jadwalDokter";
+import { namaHari } from "@/lib/antrean/aturan/hari";
+import { gantiSatu, terbaru } from "@/lib/core/daftar";
+import { gantiSesi } from "@/lib/master/jadwalDokter/isianSesi";
+import type { JadwalDokterDTO, JadwalSlotDTO, StatusJadwal } from "@/lib/schemas/master/jadwalDokter";
+import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
+import { JadwalBaruDialog } from "./JadwalBaruDialog";
+import { MenuJadwal } from "./MenuJadwal";
+import { SesiDialog } from "./SesiDialog";
 
-interface EditTarget {
-  dokter: JadwalDokter;
-  hari: Hari;
-  slot?: JadwalSlot;
+interface SesiDibuka {
+  jadwal: JadwalDokterDTO;
+  slot?: JadwalSlotDTO;
+  hari?: number;
 }
 
-export default function JadwalDokterPage() {
-  const jadwal = useJadwalDokter();
-  const loaded = useSkeletonDelay(500);
+interface Hapus {
+  jadwal: JadwalDokterDTO;
+  slot?: JadwalSlotDTO;
+}
 
-  const [poli, setPoli] = useState("ALL");
-  const [query, setQuery] = useState("");
-  const [edit, setEdit] = useState<EditTarget | null>(null);
-  const [syncing, setSyncing] = useState(false);
+const muatSemua = (signal: AbortSignal) => listJadwalDokter({}, signal);
 
-  const poliOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    jadwal.forEach((d) => map.set(d.poliKode, d.poliNama));
-    return Array.from(map, ([kode, nama]) => ({ kode, nama }));
-  }, [jadwal]);
-
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return jadwal.filter((d) => {
-      if (poli !== "ALL" && d.poliKode !== poli) return false;
-      if (q && !`${d.dokterNama} ${d.poliNama} ${d.spesialis}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [jadwal, poli, query]);
-
-  const stats = useMemo(() => {
-    const totalSlot = jadwal.reduce((n, d) => n + d.slots.length, 0);
-    const kuotaJKN = jadwal.reduce((n, d) => n + d.slots.reduce((m, s) => m + s.kuotaJKN, 0), 0);
-    const lastSync = jadwal.reduce((mx, d) => Math.max(mx, d.syncedAt ?? 0), 0);
-    return { totalDokter: jadwal.length, totalSlot, kuotaJKN, poli: poliOptions.length, lastSync };
-  }, [jadwal, poliOptions.length]);
-
-  const handleSync = () => {
-    setSyncing(true);
-    // Simulasi latency tarik HFIS.
-    setTimeout(() => {
-      syncFromHFIS();
-      setSyncing(false);
-    }, 1100);
+function teksHapus({ jadwal, slot }: Hapus) {
+  const pemilik = `${jadwal.dokter.nama} di ${jadwal.poli.nama}`;
+  if (!slot) {
+    return {
+      judul: "Hapus jadwal ini?",
+      isi: `Jadwal ${pemilik} dan ${jadwal.slots.length} sesinya dihapus. Untuk libur sementara, ubah statusnya menjadi Cuti.`,
+      aksi: "Hapus jadwal",
+    };
+  }
+  return {
+    judul: "Hapus sesi ini?",
+    isi: `Sesi ${namaHari(slot.hari)} ${slot.jamMulai}–${slot.jamSelesai} milik ${pemilik} tidak lagi ditawarkan ke pasien. Nomor yang sudah terbit tetap berlaku.`,
+    aksi: "Hapus sesi",
   };
-
-  if (!loaded) return <Skeleton />;
-
-  return (
-    <div className="flex h-full flex-col gap-4 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-sky-600">EHIS Master</p>
-          <h1 className="mt-0.5 flex items-center gap-2 text-base font-bold text-slate-900">
-            <CalendarClock className="h-5 w-5 text-sky-600" /> Jadwal Dokter
-          </h1>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Single source jadwal praktik + kapasitas/kuota per hari. Ditarik via HFIS, dikonsumsi Antrean & Rawat Jalan.
-          </p>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={Users} label="Total Dokter" value={stats.totalDokter} sub={`${stats.poli} poli`} tone="bg-sky-100 text-sky-600" />
-        <Stat icon={LayoutGrid} label="Slot Mingguan" value={stats.totalSlot} sub="total sesi praktik" tone="bg-violet-100 text-violet-600" />
-        <Stat icon={ShieldCheck} label="Kuota JKN / Minggu" value={stats.kuotaJKN} sub="akumulasi semua slot" tone="bg-emerald-100 text-emerald-600" />
-        <Stat icon={CalendarClock} label="Hari Aktif" value={7} sub="Senin – Minggu" tone="bg-amber-100 text-amber-600" />
-      </div>
-
-      {/* HFIS sync + filter bar */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-        <span className="inline-flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700">
-          <Wifi className="h-4 w-4" />
-          {stats.lastSync ? `Tersinkron HFIS · ${new Date(stats.lastSync).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Belum sinkron"}
-        </span>
-        <button
-          type="button"
-          onClick={handleSync}
-          disabled={syncing}
-          className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
-        >
-          <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
-          {syncing ? "Menarik…" : "Tarik dari HFIS"}
-        </button>
-        <button
-          type="button"
-          onClick={resetJadwal}
-          title="Kembalikan ke konfigurasi awal"
-          className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 transition hover:bg-slate-100"
-        >
-          <RotateCcw className="h-4 w-4" /> Reset
-        </button>
-
-        <div className="ml-auto flex items-center gap-2">
-          <select
-            value={poli}
-            onChange={(e) => setPoli(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-          >
-            <option value="ALL">Semua Poli</option>
-            {poliOptions.map((p) => (
-              <option key={p.kode} value={p.kode}>{p.nama}</option>
-            ))}
-          </select>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari dokter / spesialis…"
-              className="w-60 rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 shadow-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Grid */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <WeeklyGrid rows={rows} onEdit={(dokter, hari, slot) => setEdit({ dokter, hari, slot })} />
-      </div>
-
-      <AnimatePresence>
-        {edit && (
-          <SlotEditModal
-            dokter={edit.dokter}
-            hari={edit.hari}
-            slot={edit.slot}
-            onClose={() => setEdit(null)}
-          />
-        )}
-      </AnimatePresence>
-    </div>
-  );
 }
 
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  tone,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: number;
-  sub: string;
-  tone: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm"
-    >
-      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone)}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-[10px] font-medium text-slate-500">{label}</p>
-        <p className="text-xl font-black leading-none text-slate-900 tabular-nums">{value}</p>
-        <p className="mt-0.5 text-[10px] text-slate-400">{sub}</p>
-      </div>
-    </motion.div>
-  );
-}
+export function JadwalDokterPage({ awal }: { awal: JadwalDokterDTO[] | null }) {
+  const can = useCan();
+  const boleh = {
+    buat: can("master.dokter", "create"),
+    ubah: can("master.dokter", "update"),
+    hapus: can("master.dokter", "delete"),
+  };
+  const muatan = useMuat(muatSemua, awal);
+  const { tampil, sibuk, kirim } = useKirim(muatan);
+  const baru = useDialog<true>();
+  const sesi = useDialog<SesiDibuka>();
+  const hapus = useDialog<Hapus>();
 
-function Skeleton() {
+  async function gantiStatus(jadwal: JadwalDokterDTO, status: StatusJadwal) {
+    const galat = await kirim(
+      (kini) => ubahJadwalDokter(jadwal.id, { expectedVersion: terbaru(kini, jadwal).version, status }),
+      (lama) => gantiSatu(lama, jadwal.id, { status }),
+    );
+    if (galat) toast.error("Status jadwal belum berubah", galat);
+  }
+
+  async function jalankanHapus({ jadwal, slot }: Hapus) {
+    const galat = await kirim((kini) => {
+      const { slots, version } = terbaru(kini, jadwal);
+      if (!slot) return hapusJadwalDokter(jadwal.id, version);
+      return ubahJadwalDokter(jadwal.id, { expectedVersion: version, slots: gantiSesi(slots, [], slot.id) });
+    });
+    if (galat) toast.error(slot ? "Sesi belum dihapus" : "Jadwal belum dihapus", galat);
+    else toast.success(slot ? "Sesi praktik dihapus" : "Jadwal dokter dihapus", jadwal.dokter.nama);
+  }
+
+  if (tampil === null && muatan.galat === null) return <KerangkaHalaman />;
+
+  const tombolTambah = boleh.buat && (
+    <Button size="xs" className={cn(SENTUH, TOMBOL_UTAMA)} onClick={() => baru.tampilkan(true)}>
+      <Plus aria-hidden="true" />
+      Tambah jadwal
+    </Button>
+  );
+  const konfirmasi = hapus.isi && teksHapus(hapus.isi);
+
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="h-12 w-72 animate-pulse rounded-xl bg-slate-100" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-16 animate-pulse rounded-2xl bg-slate-100" />
-        ))}
-      </div>
-      <div className="h-12 animate-pulse rounded-2xl bg-slate-100" />
-      <div className="h-96 animate-pulse rounded-2xl bg-slate-100" />
-    </div>
+    <Halaman>
+      <KepalaHalaman
+        ikon={CalendarClock}
+        judul="Jadwal Dokter"
+        deskripsi="Hari, jam, dan kuota praktik dokter di tiap poliklinik"
+      >
+        <Button
+          variant="ghost"
+          size="xs"
+          className={SENTUH}
+          disabled={muatan.memuat || sibuk}
+          onClick={() => void muatan.muat()}
+        >
+          <RotateCcw aria-hidden="true" />
+          Muat ulang
+        </Button>
+        {tombolTambah}
+      </KepalaHalaman>
+
+      {muatan.galat && (
+        <GalatSederhana judul="Jadwal belum termuat" pesan={muatan.galat} onUlang={() => void muatan.muat()} />
+      )}
+      {tampil && (
+        <JadwalPekan
+          jadwal={tampil}
+          kosong={tombolTambah}
+          aksi={
+            boleh.ubah
+              ? {
+                  onTambah: (jadwal, hari) => sesi.tampilkan({ jadwal, hari }),
+                  onUbah: (jadwal, slot) => sesi.tampilkan({ jadwal, slot }),
+                }
+              : undefined
+          }
+          menu={
+            boleh.ubah || boleh.hapus
+              ? (jadwal) => (
+                  <MenuJadwal
+                    jadwal={jadwal}
+                    onTambah={boleh.ubah ? () => sesi.tampilkan({ jadwal }) : undefined}
+                    onStatus={boleh.ubah ? (status) => void gantiStatus(jadwal, status) : undefined}
+                    onHapus={boleh.hapus ? () => hapus.tampilkan({ jadwal }) : undefined}
+                  />
+                )
+              : undefined
+          }
+        />
+      )}
+
+      {baru.isi && (
+        <JadwalBaruDialog key={`baru-${baru.ke}`} buka={baru.buka} onBuka={baru.setBuka} semua={tampil ?? []} kirim={kirim} />
+      )}
+      {sesi.isi && (
+        <SesiDialog
+          key={`sesi-${sesi.ke}`}
+          buka={sesi.buka}
+          onBuka={sesi.setBuka}
+          jadwal={terbaru(tampil ?? [], sesi.isi.jadwal)}
+          slot={sesi.isi.slot}
+          hari={sesi.isi.hari}
+          semua={tampil ?? []}
+          kirim={kirim}
+          onHapus={() => {
+            sesi.setBuka(false);
+            if (sesi.isi) hapus.tampilkan(sesi.isi);
+          }}
+        />
+      )}
+      {hapus.isi && konfirmasi && (
+        <DialogKonfirmasi
+          open={hapus.buka}
+          onOpenChange={hapus.setBuka}
+          judul={konfirmasi.judul}
+          deskripsi={konfirmasi.isi}
+          aksi={konfirmasi.aksi}
+          bahaya
+          onSetuju={() => hapus.isi && void jalankanHapus(hapus.isi)}
+        />
+      )}
+    </Halaman>
   );
 }

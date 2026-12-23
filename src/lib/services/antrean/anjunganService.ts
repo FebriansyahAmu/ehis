@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { estimasiDilayani, hariKe, masihBuka, sisaKuota, sisaUntuk } from "@/lib/antrean/aturan/jadwal";
 import { suratUntuk, type SuratKontrol, type TujuanKontrol } from "@/lib/antrean/aturan/kontrol";
-import { pilihLoket } from "@/lib/antrean/aturan/loket";
+import { pilihLoket, type TujuanLoket } from "@/lib/antrean/aturan/loket";
 import { awalHari, hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { namaTersamar } from "@/lib/antrean/apm/isian";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
@@ -28,7 +28,7 @@ import type {
   PasienLamaInput,
   TiketDTO,
 } from "@/lib/schemas/antrean/anjungan";
-import { STATUS_GUGUR, type CaraBayar, type KelompokPasien, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import { STATUS_GUGUR, type CaraBayar, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { kunjunganService } from "@/lib/services/kunjunganService";
 import { batasiAkun, batasiIdentitas } from "./batasAnjungan";
 import { mesinAntrean, type DataAmbilNomor, type MesinAntrean } from "./mesinAntrean";
@@ -74,7 +74,7 @@ export function makeAnjunganService(deps: Deps = {}) {
     return pasien;
   }
 
-  async function loketUntuk(kelompok: KelompokPasien, tanggal: string, tx: Tx) {
+  async function loketUntuk(tujuan: TujuanLoket, tanggal: string, tx: Tx) {
     const calon = await pengaturanDal.listCalonLoket(tx);
     const menunggu = await antreanDal.hitungDiLoket(tanggalDb(tanggal), tx);
     const dibuka = await listLoketDibuka(awalHari(clock.now()), tx);
@@ -83,10 +83,11 @@ export function makeAnjunganService(deps: Deps = {}) {
         id: l.id,
         huruf: l.huruf,
         kelompok: l.pos.kelompokPasienBaru,
+        poli: l.pos.poli.map((p) => p.poliId),
         menunggu: menunggu.get(l.id) ?? 0,
         buka: dibuka.has(l.id),
       })),
-      kelompok,
+      tujuan,
     );
     if (!dipilih) throw Errors.forbiddenState("Belum ada loket admisi yang menerima nomor. Hubungi petugas");
     return dipilih;
@@ -105,7 +106,7 @@ export function makeAnjunganService(deps: Deps = {}) {
     keterangan?: string,
   ): Promise<AntreanEntity> {
     const kelompok = a.prioritas ? "Prioritas" : (a.caraBayar as CaraBayar);
-    const { id: loketId } = await loketUntuk(kelompok, kunciTanggal(a.tanggal), tx);
+    const { id: loketId } = await loketUntuk({ kelompok, poliId: a.poliId }, kunciTanggal(a.tanggal), tx);
     return mesin.langkahWajib(a, "hadirAdmisi", pelaku, tx, { loketId, keterangan, patch: { loketId } });
   }
 
@@ -118,7 +119,8 @@ export function makeAnjunganService(deps: Deps = {}) {
     const pelaku = await pelakuDari(actor);
     const tanggal = hariIni(clock.now());
     return transaction(async (tx) => {
-      const loket = await loketUntuk(data.prioritas ? "Prioritas" : data.caraBayar, tanggal, tx);
+      const kelompok = data.prioritas ? "Prioritas" : data.caraBayar;
+      const loket = await loketUntuk({ kelompok, poliId: null }, tanggal, tx);
       const angka = await antreanDal.nomorBerikut(tanggalDb(tanggal), loket.huruf, tx);
       const baru = await mesin.ambilNomor(
         { ...data, tanggal, sumber: "Onsite", awalan: loket.huruf, angka, loketId: loket.id },

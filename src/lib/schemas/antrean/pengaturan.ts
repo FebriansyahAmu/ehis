@@ -21,11 +21,13 @@ const KodePoliBpjs = z
 const DaftarPoli = z.array(z.uuid()).max(100);
 const DaftarKelompok = z.array(KelompokPasien).max(3);
 
+export const MAKS_LOKET_AWAL = 20;
+
 export const BuatPosInput = z.object({
   nama: Nama,
-  urutan: Urutan.default(0),
   kelompokPasienBaru: DaftarKelompok.default([]),
   poliIds: DaftarPoli.default([]),
+  jumlahLoket: z.number().int().min(0).max(MAKS_LOKET_AWAL).default(0),
 });
 export type BuatPosInput = z.infer<typeof BuatPosInput>;
 
@@ -42,7 +44,6 @@ export const BuatLoketInput = z.object({
   nama: Nama,
   huruf: HurufLoket.optional(),
   terimaNomor: z.boolean().default(true),
-  urutan: Urutan.default(0),
 });
 export type BuatLoketInput = z.infer<typeof BuatLoketInput>;
 
@@ -79,6 +80,11 @@ export interface PoliAntreanDTO {
   nama: string;
   aktif: boolean;
   version: number;
+}
+
+export interface CalonPoliDTO {
+  locationId: string;
+  nama: string;
 }
 
 export interface LoketDTO {

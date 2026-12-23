@@ -47,7 +47,7 @@ export function findPos(id: string, tx?: Tx): Promise<PosEntity | null> {
   return db(tx).antreanPos.findFirst({ where: { id, deletedAt: null }, include: sertakanPos });
 }
 
-export function createPos(data: DataPos & { nama: string }, tx: Tx): Promise<PosEntity> {
+export function createPos(data: DataPos & { nama: string; urutan: number }, tx: Tx): Promise<PosEntity> {
   return tx.antreanPos.create({ data, include: sertakanPos });
 }
 
@@ -95,8 +95,16 @@ export function createLoket(
   return tx.antreanLoket.create({ data });
 }
 
-export async function ubahLoket(id: string, version: number, data: DataLoket): Promise<boolean> {
-  const { count } = await db().antreanLoket.updateMany({
+export function findPemilikHuruf(huruf: string, tx: Tx): Promise<LoketEntity | null> {
+  return tx.antreanLoket.findFirst({ where: { huruf, deletedAt: null } });
+}
+
+export async function gantiHuruf(id: string, huruf: string, tx: Tx): Promise<void> {
+  await tx.antreanLoket.update({ where: { id }, data: { huruf, ...naikVersi } });
+}
+
+export async function ubahLoket(id: string, version: number, data: DataLoket, tx: Tx): Promise<boolean> {
+  const { count } = await tx.antreanLoket.updateMany({
     where: { id, version, deletedAt: null },
     data: { ...data, ...naikVersi },
   });
@@ -114,7 +122,12 @@ export async function hapusLoket(id: string, version: number, kini: Date, tx: Tx
 export function listCalonLoket(tx?: Tx) {
   return db(tx).antreanLoket.findMany({
     where: { deletedAt: null, terimaNomor: true, pos: { deletedAt: null } },
-    select: { id: true, nama: true, huruf: true, pos: { select: { kelompokPasienBaru: true } } },
+    select: {
+      id: true,
+      nama: true,
+      huruf: true,
+      pos: { select: { kelompokPasienBaru: true, poli: { select: { poliId: true } } } },
+    },
     orderBy: [{ pos: { urutan: "asc" } }, { urutan: "asc" }, { huruf: "asc" }],
   });
 }

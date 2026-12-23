@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Hari, JadwalDokter } from "@/lib/master/jadwalDokterStore";
+import { jadwalUji, slotUji } from "@/lib/master/jadwalDokter/contohUji";
 import type { PosConfig } from "../loketAntrean";
 import type { AntreanRecord, KirimStatus, TaskId } from "../types";
 import { alurPasien, antreanHariIni, loketHariIni, menitMenunggu, penunggu, perluPerhatian, perTitik, poliHariIni, tanggalAntrean, type Perhatian } from "./ringkasan";
@@ -113,16 +113,13 @@ describe("alur pasien", () => {
 });
 
 describe("poli hari ini", () => {
-  const dokter = (poliKode: string, hari: Hari, jamMulai: string, jamSelesai: string, status: JadwalDokter["status"] = "Aktif"): JadwalDokter => ({
-    dokterKode: `D-${poliKode}-${jamMulai}`, dokterNama: "dr.", poliKode, poliNama: poliKode, spesialis: "", status, sumber: "HFIS",
-    slots: [{ id: `${poliKode}-${jamMulai}`, hari, jamMulai, jamSelesai, kuotaJKN: 20, kuotaNonJKN: 10, menitPerPasien: 10 }],
-  });
+  const [SELASA, RABU] = [2, 3];
   const JADWAL = [
-    dokter("JAN", "Rabu", "08:00", "12:00"),
-    dokter("UMU", "Rabu", "13:00", "15:00"),
-    dokter("THT", "Rabu", "07:00", "09:00"),
-    dokter("MAT", "Selasa", "08:00", "12:00"),
-    dokter("GIG", "Selasa", "08:00", "12:00"),
+    jadwalUji("dr. J", "JAN", [slotUji(RABU, "08:00", "12:00")]),
+    jadwalUji("dr. U", "UMU", [slotUji(RABU, "13:00", "15:00")]),
+    jadwalUji("dr. T", "THT", [slotUji(RABU, "07:00", "09:00")]),
+    jadwalUji("dr. M", "MAT", [slotUji(SELASA, "08:00", "12:00")]),
+    jadwalUji("dr. G", "GIG", [slotUji(SELASA, "08:00", "12:00")]),
   ];
 
   it("praktik hari ini atau punya antrean; yang menunggu di atas, lalu yang sedang praktik", () => {
@@ -139,7 +136,13 @@ describe("poli hari ini", () => {
   });
 
   it("dokter cuti tidak dihitung praktik", () => {
-    expect(poliHariIni([], [dokter("JAN", "Rabu", "08:00", "12:00", "Cuti")], KINI)).toEqual([]);
+    const cuti = jadwalUji("dr. J", "JAN", [slotUji(RABU, "08:00", "12:00")], { status: "Cuti" });
+    expect(poliHariIni([], [cuti], KINI)).toEqual([]);
+  });
+
+  it("poliklinik yang belum terdaftar di antrean tidak ditampilkan", () => {
+    const poli = { locationId: "r", nama: "Gizi", kode: null, terimaAntrean: false };
+    expect(poliHariIni([], [jadwalUji("dr. G", "GIZ", [slotUji(RABU, "08:00", "12:00")], { poli })], KINI)).toEqual([]);
   });
 });
 

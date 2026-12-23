@@ -23,7 +23,7 @@ export function hariKe(tanggal: string): number {
   return new Date(`${tanggal}T00:00:00Z`).getUTCDay() || 7;
 }
 
-export function slotBentrok(slots: readonly JamSlot[]): [JamSlot, JamSlot] | null {
+export function slotBentrok<T extends JamSlot>(slots: readonly T[]): [T, T] | null {
   const urut = [...slots].sort((a, b) => a.hari - b.hari || a.jamMulai.localeCompare(b.jamMulai));
   const i = urut.findIndex((s, n) => n > 0 && urut[n - 1].hari === s.hari && s.jamMulai < urut[n - 1].jamSelesai);
   return i < 0 ? null : [urut[i - 1], urut[i]];
