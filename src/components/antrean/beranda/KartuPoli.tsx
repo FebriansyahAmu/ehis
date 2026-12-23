@@ -1,8 +1,3 @@
-"use client";
-
-// Keadaan tiap poli hari ini: siapa yang menunggu, dokter praktik sampai jam berapa, dan kuota yang
-// sudah terpakai. Yang paling banyak menunggu di atas.
-
 import { useId, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, ChevronDown, Stethoscope } from "lucide-react";
@@ -12,7 +7,7 @@ import { KepalaKartu, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, Meter } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { teksJam } from "@/lib/antrean/apm/tiket";
-import type { PoliHariIni, PraktikPoli } from "@/lib/antrean/beranda/ringkasan";
+import type { PoliHariIni, PraktikPoli } from "@/lib/antrean/beranda/poliHariIni";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "../shared/antreanUi";
 import { JumlahMenunggu, LamaTunggu } from "./berandaUi";
@@ -42,10 +37,12 @@ const TITIK_PRAKTIK: Record<PraktikPoli["keadaan"], string> = {
 export function KartuPoli({
   daftar,
   galat,
+  bisaAtur,
   onUlang,
 }: {
   daftar: readonly PoliHariIni[];
   galat: string | null;
+  bisaAtur: boolean;
   onUlang: () => void;
 }) {
   const id = useId();
@@ -56,12 +53,14 @@ export function KartuPoli({
     <Card className={KARTU}>
       <section aria-labelledby={`${id}-judul`} className="@container flex flex-col gap-2 py-4">
         <KepalaKartu judulId={`${id}-judul`} judul="Poli hari ini" deskripsi="Yang paling banyak menunggu di atas">
-          <Button asChild variant="ghost" size="xs" className={SENTUH}>
-            <Link href="/ehis-antrian/pengaturan?tab=jadwal">
-              <CalendarClock aria-hidden="true" />
-              Jadwal dokter
-            </Link>
-          </Button>
+          {bisaAtur && (
+            <Button asChild variant="ghost" size="xs" className={SENTUH}>
+              <Link href="/ehis-antrian/pengaturan?tab=jadwal">
+                <CalendarClock aria-hidden="true" />
+                Jadwal dokter
+              </Link>
+            </Button>
+          )}
         </KepalaKartu>
 
         {galat && (
@@ -73,7 +72,7 @@ export function KartuPoli({
         {daftar.length > 0 && (
           <ul id={`${id}-daftar`} className="flex flex-col divide-y divide-slate-100 px-4">
             {tampil.map((p) => (
-              <BarisPoli key={p.kode} poli={p} />
+              <BarisPoli key={p.locationId} poli={p} />
             ))}
           </ul>
         )}
@@ -105,10 +104,7 @@ function BarisPoli({ poli: p }: { poli: PoliHariIni }) {
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-2.5 @xl:grid-cols-[minmax(0,1fr)_8.5rem_9rem]">
       <div className="min-w-0">
         <h3 className="truncate text-xs font-semibold">{p.nama}</h3>
-        <p className={cn("flex items-center gap-1.5 text-[11px] tabular-nums", p.praktik.keadaan === "tidakAda" ? "text-amber-800" : "text-muted-foreground")}>
-          <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TITIK_PRAKTIK[p.praktik.keadaan])} />
-          {teksPraktik(p.praktik)}
-        </p>
+        {p.praktik && <Praktik praktik={p.praktik} />}
       </div>
 
       <div className="flex flex-col items-end gap-0.5">
@@ -140,5 +136,19 @@ function BarisPoli({ poli: p }: { poli: PoliHariIni }) {
         )}
       </div>
     </li>
+  );
+}
+
+function Praktik({ praktik }: { praktik: PraktikPoli }) {
+  return (
+    <p
+      className={cn(
+        "flex items-center gap-1.5 text-[11px] tabular-nums",
+        praktik.keadaan === "tidakAda" ? "text-amber-800" : "text-muted-foreground",
+      )}
+    >
+      <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TITIK_PRAKTIK[praktik.keadaan])} />
+      {teksPraktik(praktik)}
+    </p>
   );
 }

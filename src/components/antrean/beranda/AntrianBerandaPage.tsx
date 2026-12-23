@@ -1,52 +1,91 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ExternalLink, LayoutGrid, MonitorPlay, MonitorSmartphone } from "lucide-react";
+import { LayoutGrid, MonitorPlay, MonitorSmartphone, RefreshCw } from "lucide-react";
+import { useCan } from "@/components/auth/Can";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useSession } from "@/contexts/SessionContext";
 import { useMuat } from "@/hooks/useMuat";
-import { useAntreanStore } from "@/lib/antrean/antreanStore";
-import { alurPasien, antreanHariIni, jumlahSumber, loketHariIni, penunggu, perluPerhatian, poliHariIni } from "@/lib/antrean/beranda/ringkasan";
-import { useLoketStore } from "@/lib/antrean/loketStore";
-import { ringkasMonitor, tungguSampaiPoli } from "@/lib/antrean/monitorTask";
-import { usePosStore } from "@/lib/antrean/posStore";
 import { listJadwalAntrean } from "@/lib/api/antrean/jadwal";
 import { cn } from "@/lib/ui/utils";
-import { useSekarang } from "../board/boardShared";
+import { usePapanAntrean } from "../board/usePapanAntrean";
 import { Halaman, KepalaHalaman, SENTUH } from "../shared/antreanUi";
-import { KartuAlur } from "./KartuAlur";
-import { KartuLoket } from "./KartuLoket";
-import { KartuMenunggu } from "./KartuMenunggu";
-import { KartuPerhatian } from "./KartuPerhatian";
-import { KartuPoli } from "./KartuPoli";
+import { useHariIni } from "../shared/useHariIni";
 import { MenuAntrean } from "./MenuAntrean";
+import { BARIS_ATAS, BARIS_BAWAH, DUA_KOLOM, RingkasanHariIni } from "./RingkasanHariIni";
 
-// Kolom mengikuti lebar isi halaman, bukan lebar layar: sidebar bisa dilipat.
-const BARIS_ATAS = "grid gap-4 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]";
-const BARIS_BAWAH = "grid items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]";
+const JEDA_MS = 30_000;
 
-export default function AntrianBerandaPage() {
-  const { byKode } = useAntreanStore();
-  const { session, panggilan } = useLoketStore();
-  const daftarPos = usePosStore();
+export default function AntrianBerandaPage({ hariIniServer }: { hariIniServer: string }) {
+  const { can, loading } = useSession();
+  const hariIni = useHariIni(hariIniServer);
+
+  if (!loading && can("antrean.antrean", "read")) return <BerandaPetugas hariIni={hariIni} />;
+  return (
+    <Halaman>
+      <KepalaBeranda hariIni={hariIni} />
+      {loading ? <Kerangka /> : <MenuAntrean />}
+    </Halaman>
+  );
+}
+
+function BerandaPetugas({ hariIni }: { hariIni: string }) {
+  const can = useCan();
+  const izin = {
+    loket: can("antrean.loket", "read"),
+    pengaturan: can("antrean.pengaturan", "read"),
+    kiriman: can("antrean.monitoring", "read"),
+  };
+  const { papan, galat, memuat, muat } = usePapanAntrean(
+    hariIni,
+    { lihatLoket: izin.loket, lihatPos: izin.pengaturan },
+    JEDA_MS,
+  );
   const jadwal = useMuat(listJadwalAntrean);
-  const loaded = useSkeletonDelay(500);
-  const sekarang = useSekarang();
+  const siap = papan !== null && (jadwal.data !== null || jadwal.galat !== null);
 
-  if (!loaded || (jadwal.data === null && jadwal.galat === null)) return <Kerangka />;
-
-  const kini = new Date(sekarang);
-  const list = antreanHariIni(byKode, kini);
-  const menunggu = penunggu(list, sekarang);
-  const poli = poliHariIni(list, jadwal.data ?? [], kini);
-  const { kepatuhan } = ringkasMonitor(list);
-  const loket = daftarPos.flatMap((p) => p.loket);
-  const tanggal = kini.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  function muatSemua() {
+    void muat("penuh");
+    void jadwal.muat();
+  }
 
   return (
     <Halaman>
-      <KepalaHalaman ikon={LayoutGrid} judul="Beranda antrean" deskripsi={`Rawat jalan, ${tanggal}`}>
+      <KepalaBeranda hariIni={hariIni}>
+        <Button variant="ghost" size="xs" className={SENTUH} onClick={muatSemua}>
+          <RefreshCw aria-hidden="true" className={cn((memuat || jadwal.memuat) && "motion-safe:animate-spin")} />
+          Muat ulang
+        </Button>
+      </KepalaBeranda>
+      {galat && (
+        <GalatSederhana
+          judul={papan ? "Antrean belum diperbarui, data di bawah mungkin tertinggal" : "Antrean belum bisa dimuat"}
+          pesan={galat}
+          onUlang={muatSemua}
+        />
+      )}
+      {siap ? <RingkasanHariIni papan={papan} jadwal={jadwal} izin={izin} /> : galat ? <MenuAntrean /> : <Kerangka />}
+    </Halaman>
+  );
+}
+
+const teksHari = (tanggal: string): string =>
+  new Date(`${tanggal}T00:00`).toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+function KepalaBeranda({ hariIni, children }: { hariIni: string; children?: ReactNode }) {
+  const can = useCan();
+  return (
+    <KepalaHalaman ikon={LayoutGrid} judul="Beranda antrean" deskripsi={`Rawat jalan, ${teksHari(hariIni)}`}>
+      {children}
+      {can("antrean.display", "read") && (
         <Button asChild variant="secondary" size="xs" className={cn(SENTUH, "bg-white shadow-xs")}>
           <Link href="/ehis-antrian/display" target="_blank" rel="noopener">
             <MonitorPlay aria-hidden="true" />
@@ -54,52 +93,32 @@ export default function AntrianBerandaPage() {
             <span className="sr-only"> (tab baru)</span>
           </Link>
         </Button>
+      )}
+      {can("antrean.anjungan", "read") && (
         <Button asChild size="xs" className={SENTUH}>
           <Link href="/ehis-antrian/apm" target="_blank" rel="noopener">
             <MonitorSmartphone aria-hidden="true" />
             Buka anjungan
-            <ExternalLink aria-hidden="true" className="opacity-80" />
             <span className="sr-only"> (tab baru)</span>
           </Link>
         </Button>
-      </KepalaHalaman>
-
-      <div className="@container flex flex-col gap-4">
-        <div className={BARIS_ATAS}>
-          <KartuMenunggu daftar={menunggu} daftarPos={daftarPos} />
-          <KartuPerhatian daftar={perluPerhatian({ list, daftarPos, panggilan, sekarang })} daftarPos={daftarPos} />
-        </div>
-        <KartuAlur alur={alurPasien(list)} sumber={jumlahSumber(list)} tungguPoli={tungguSampaiPoli(list)} />
-        <div className={BARIS_BAWAH}>
-          <KartuPoli daftar={poli} galat={jadwal.galat} onUlang={() => void jadwal.muat()} />
-          <KartuLoket data={loketHariIni(list, daftarPos, panggilan, sekarang)} sesi={session} />
-        </div>
-        <MenuAntrean
-          info={{
-            "/ehis-antrian/monitoring": kepatuhan === null ? undefined : `${kepatuhan}% task terkirim ke BPJS`,
-            "/ehis-antrian/pengaturan": `${loket.filter((l) => !l.tutup).length} dari ${loket.length} loket menerima nomor`,
-          }}
-        />
-      </div>
-    </Halaman>
+      )}
+    </KepalaHalaman>
   );
 }
 
 function Kerangka() {
   return (
-    <div aria-busy="true" aria-label="Memuat beranda antrean" className="flex flex-col gap-4 p-4 sm:p-5">
-      <Skeleton className="h-9 w-72 max-w-full rounded-lg" />
-      <div className="@container flex flex-col gap-4">
-        <div className={BARIS_ATAS}>
-          <Skeleton className="h-56 rounded-xl" />
-          <Skeleton className="h-56 rounded-xl" />
-        </div>
-        <Skeleton className="h-52 rounded-xl" />
-        <div className={BARIS_BAWAH}>
-          <Skeleton className="h-110 rounded-xl" />
-          <Skeleton className="h-110 rounded-xl" />
-        </div>
-        <Skeleton className="h-28 rounded-xl" />
+    <div role="status" className="@container flex flex-col gap-4">
+      <span className="sr-only">Memuat beranda antrean</span>
+      <div className={BARIS_ATAS}>
+        <Skeleton className="h-56 rounded-xl" />
+        <Skeleton className="h-56 rounded-xl" />
+      </div>
+      <Skeleton className="h-52 rounded-xl" />
+      <div className={cn(BARIS_BAWAH, DUA_KOLOM)}>
+        <Skeleton className="h-110 rounded-xl" />
+        <Skeleton className="h-110 rounded-xl" />
       </div>
     </div>
   );

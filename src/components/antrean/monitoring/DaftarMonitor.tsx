@@ -1,45 +1,37 @@
-"use client";
-
-// Daftar antrean Monitoring: satu baris = satu tombol (buka rincian) dengan jejak task 1–7.
-// Bulatan: angka task + warna status kirim; belum terjadi = garis putus-putus.
-
 import { ChevronRight } from "lucide-react";
-import { jumlahKirim, keadaanKirim, urutanTask } from "@/lib/antrean/monitorTask";
-import { namaAntrean, tujuanAntrean } from "@/lib/antrean/tampil";
-import type { AntreanRecord, KirimStatus, TaskId } from "@/lib/antrean/types";
-import { cn } from "@/lib/ui/utils";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
+import { urutanTask } from "@/lib/antrean/aturan/task";
+import { KEADAAN_TASK, jumlahKirim, keadaanKirim, keadaanTask } from "@/lib/antrean/monitoring/monitoring";
+import { namaPasien, tujuanAntrean } from "@/lib/antrean/papan/papan";
+import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
+import { TASK_GUGUR, type TaskId } from "@/lib/schemas/antrean/nilai";
+import { cn } from "@/lib/ui/utils";
 import { StatusBadge, fmtJam } from "../board/boardShared";
-import { KIRIM_META, ketTanpaTask } from "./monitoringShared";
+import { KIRIM } from "../shared/kirimUi";
+import { ketTanpaTask } from "./monitoringShared";
 
-function keterangan(rec: AntreanRecord, seq: TaskId[]): string {
-  const per = (s: KirimStatus) => rec.tasks.filter((t) => t.kirim === s).map((t) => t.taskid);
-  const belum = seq.filter((id) => !rec.tasks.some((t) => t.taskid === id));
-  const bagian = (["terkirim", "pending", "gagal"] as const).map((s) => [KIRIM_META[s].label, per(s)] as const);
-  return [...bagian, [ketTanpaTask(rec.status), belum] as const]
-    .filter(([, ids]) => ids.length > 0)
-    .map(([nama, ids]) => `${nama}: task ${ids.join(", ")}`)
+function ketJejak({ status, tasks }: AntreanDTO, urutan: readonly TaskId[]): string {
+  const tercatat = KEADAAN_TASK.map((k) => ({
+    label: KIRIM[k].label,
+    ids: tasks.filter((t) => keadaanTask(t) === k).map((t) => t.taskid),
+  }));
+  const belum = urutan.filter((id) => !tasks.some((t) => t.taskid === id));
+  return [...tercatat, { label: ketTanpaTask(status), ids: belum }]
+    .filter(({ ids }) => ids.length > 0)
+    .map(({ label, ids }) => `${label}: task ${ids.join(", ")}`)
     .join(". ");
 }
 
-export function JejakTask({ rec }: { rec: AntreanRecord }) {
-  const seq = urutanTask(rec);
+function JejakTask({ antrean }: { antrean: AntreanDTO }) {
+  const urutan = urutanTask(antrean.jenisPasien, antrean.tasks);
   return (
-    <span role="img" aria-label={keterangan(rec, seq)} className="flex items-center">
-      {seq.map((id, i) => {
-        const task = rec.tasks.find((t) => t.taskid === id);
+    <span role="img" aria-label={ketJejak(antrean, urutan)} className="flex items-center">
+      {urutan.map((id, i) => {
+        const task = antrean.tasks.find((t) => t.taskid === id);
         return (
           <span key={id} className="flex items-center">
             {i > 0 && <span className={cn("h-0.5 w-2 @3xl:w-3", task ? "bg-slate-300" : "bg-slate-200")} />}
-            <span
-              className={cn(
-                "flex size-5 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
-                id === 99 && "w-7",
-                task ? KIRIM_META[task.kirim].bulat : "border border-dashed border-slate-400 text-slate-500",
-              )}
-            >
-              {id}
-            </span>
+            <BulatTask id={id} task={task} className="size-5 text-[10px]" />
           </span>
         );
       })}
@@ -47,26 +39,57 @@ export function JejakTask({ rec }: { rec: AntreanRecord }) {
   );
 }
 
-function PenandaKirim({ rec }: { rec: AntreanRecord }) {
-  const keadaan = keadaanKirim(rec.tasks);
-  const n = jumlahKirim(rec.tasks);
-  if (keadaan === "gagal") return <BadgeNada tone="rose">{n.gagal} gagal</BadgeNada>;
-  if (keadaan === "pending") return <BadgeNada tone="amber">{n.pending} antre kirim</BadgeNada>;
-  return null;
+export function BulatTask({ id, task, className }: { id: TaskId; task: TaskDTO | undefined; className: string }) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full font-semibold tabular-nums",
+        className,
+        id === TASK_GUGUR && "w-7",
+        task ? KIRIM[keadaanTask(task)].bulat : "border border-dashed border-slate-400 text-slate-500",
+      )}
+    >
+      {id}
+    </span>
+  );
 }
 
-export function DaftarMonitor({ rows, terpilih, onPilih }: { rows: AntreanRecord[]; terpilih: string | null; onPilih: (kode: string) => void }) {
+function PenandaKirim({ tasks }: Pick<AntreanDTO, "tasks">) {
+  const n = jumlahKirim(tasks);
+  switch (keadaanKirim(tasks)) {
+    case "gagal":
+      return <BadgeNada tone="rose">{n.gagal + n.koreksiDitolak} perlu dikirim ulang</BadgeNada>;
+    case "antre":
+      return <BadgeNada tone="amber">{n.menunggu + n.diproses} antre kirim</BadgeNada>;
+    case "tertahan":
+      return <BadgeNada tone="slate">{n.tertahan} menunggu poli</BadgeNada>;
+    default:
+      return null;
+  }
+}
+
+const jamTerakhir = ({ tasks }: Pick<AntreanDTO, "tasks">): string | null =>
+  tasks.reduce<string | null>((t, { waktu }) => (t === null || waktu > t ? waktu : t), null);
+
+export function DaftarMonitor({
+  daftar,
+  terpilih,
+  onPilih,
+}: {
+  daftar: readonly AntreanDTO[];
+  terpilih: string | null;
+  onPilih: (id: string) => void;
+}) {
   return (
     <ul className="@container flex flex-col gap-0.5 px-2">
-      {rows.map((rec) => {
-        const akhir = rec.tasks.reduce<number | null>((m, t) => (m === null || t.waktu > m ? t.waktu : m), null);
-        const aktif = rec.kodebooking === terpilih;
+      {daftar.map((a) => {
+        const aktif = a.id === terpilih;
         return (
-          <li key={rec.kodebooking}>
+          <li key={a.id}>
             <button
               type="button"
               aria-current={aktif || undefined}
-              onClick={() => onPilih(rec.kodebooking)}
+              onClick={() => onPilih(a.id)}
               className={cn(
                 "flex w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg px-2.5 py-2.5 text-left transition-colors outline-none @3xl:flex-nowrap",
                 "hover:bg-slate-50 focus-visible:ring-[3px] focus-visible:ring-ring/50",
@@ -74,27 +97,21 @@ export function DaftarMonitor({ rows, terpilih, onPilih }: { rows: AntreanRecord
               )}
             >
               <span className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-                <span className="min-w-14 shrink-0 text-sm font-semibold tabular-nums">{rec.nomorAntrean}</span>
+                <span className="min-w-14 shrink-0 text-sm font-semibold tabular-nums">{a.nomor}</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-medium">{namaAntrean(rec)}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    {tujuanAntrean(rec)}
-                  </span>
+                  <span className="block truncate text-xs font-medium">{namaPasien(a)}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{tujuanAntrean(a)}</span>
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5 @3xl:w-60 @3xl:justify-end">
-                <PenandaKirim rec={rec} />
-                <StatusBadge status={rec.status} />
+                <PenandaKirim tasks={a.tasks} />
+                <StatusBadge status={a.status} />
               </span>
               <span className="flex shrink-0 items-center gap-3 @3xl:w-72 @3xl:justify-between">
-                <JejakTask rec={rec} />
+                <JejakTask antrean={a} />
                 <span className="flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
-                  {akhir !== null && (
-                    <>
-                      <span className="sr-only">Task terakhir </span>
-                      {fmtJam(akhir)}
-                    </>
-                  )}
+                  <span className="sr-only">Task terakhir </span>
+                  {fmtJam(jamTerakhir(a))}
                   <ChevronRight className="size-3.5" aria-hidden="true" />
                 </span>
               </span>

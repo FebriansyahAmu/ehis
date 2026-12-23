@@ -1,21 +1,25 @@
-"use client";
-
-// Hal yang perlu tindakan petugas. Tiap baris satu tautan ke halaman tempat menyelesaikannya; rose =
-// mendesak, amber = perlu dilihat, dan keduanya selalu disertai kalimatnya.
-
 import { useId } from "react";
 import Link from "next/link";
-import { BellRing, CalendarClock, ChevronRight, CircleCheck, DoorClosed, Hourglass, Send, type LucideIcon } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import {
+  BellRing,
+  CalendarClock,
+  ChevronRight,
+  CircleCheck,
+  DoorClosed,
+  Hourglass,
+  Send,
+  type LucideIcon,
+} from "lucide-react";
 import { BADGE } from "@/components/bpjs/shared/badge";
 import { KepalaKartu, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
-import type { Perhatian } from "@/lib/antrean/beranda/ringkasan";
-import type { PosConfig } from "@/lib/antrean/loketAntrean";
+import { Card } from "@/components/ui/card";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { tempatTunggu } from "@/lib/antrean/beranda/menunggu";
+import type { Perhatian } from "@/lib/antrean/beranda/perhatian";
 import { cn } from "@/lib/ui/utils";
 import { fmtDurasi } from "../board/boardShared";
-import { BARIS_TAUTAN, sebutNomor, tempatTunggu } from "./berandaUi";
+import { BARIS_TAUTAN, sebutNomor } from "./berandaUi";
 
 interface Isi {
   ikon: LucideIcon;
@@ -24,9 +28,47 @@ interface Isi {
   href: string;
 }
 
+type Khusus<J extends Perhatian["jenis"]> = Extract<Perhatian, { jenis: J }>;
+
 const ANTREAN_LIST = "/ehis-antrian/antrean";
 
-function isi(p: Perhatian, daftarPos: readonly PosConfig[]): Isi {
+function isiKiriman({ gagal, terlambat, nomor }: Khusus<"kirimBpjs">): Isi {
+  const lain = gagal > 0 && terlambat > 0 ? `, dan ${terlambat} task lain belum terkirim` : "";
+  return {
+    ikon: Send,
+    judul: gagal > 0 ? `${gagal} task gagal terkirim ke BPJS` : `${terlambat} task lebih dari 15 menit belum terkirim`,
+    rinci: `Antrean ${sebutNomor(nomor)}${lain}`,
+    href: "/ehis-antrian/monitoring",
+  };
+}
+
+function isiLoketKosong({ loket }: Khusus<"loketKosong">): Isi {
+  const [pertama] = loket;
+  return {
+    ikon: DoorClosed,
+    judul:
+      loket.length === 1
+        ? `${pertama.nama} belum dibuka, ada ${pertama.menunggu} yang menunggu`
+        : `${loket.length} loket belum dibuka, padahal ada antreannya`,
+    rinci: `Nomor berawalan ${sebutNomor(loket.map((l) => l.huruf))} perlu dipanggil dari loket lain`,
+    href: ANTREAN_LIST,
+  };
+}
+
+function isiBelumDatang({ antrean }: Khusus<"belumDatang">): Isi {
+  const [pertama] = antrean;
+  return {
+    ikon: BellRing,
+    judul: antrean.length === 1 ? `${pertama.nomor} belum datang` : `${antrean.length} nomor belum datang`,
+    rinci:
+      antrean.length === 1
+        ? `Sudah ${pertama.panggilanKe} kali dipanggil`
+        : `${sebutNomor(antrean.map((a) => a.nomor))} sudah dipanggil ulang`,
+    href: ANTREAN_LIST,
+  };
+}
+
+function isiPerhatian(p: Perhatian): Isi {
   switch (p.jenis) {
     case "tanpaLoket":
       return {
@@ -38,31 +80,16 @@ function isi(p: Perhatian, daftarPos: readonly PosConfig[]): Isi {
     case "tungguLama":
       return {
         ikon: Hourglass,
-        judul: `${p.n} pasien menunggu ${p.batas} menit lebih`,
-        rinci: `Paling lama ${p.terlama.rec.nomorAntrean}, ${fmtDurasi(p.terlama.menit)} di ${tempatTunggu(p.terlama.rec, daftarPos)}`,
+        judul: `${p.jumlah} pasien menunggu ${p.batas} menit lebih`,
+        rinci: `Paling lama ${p.terlama.antrean.nomor}, ${fmtDurasi(p.terlama.menit)} di ${tempatTunggu(p.terlama)}`,
         href: ANTREAN_LIST,
       };
     case "kirimBpjs":
-      return {
-        ikon: Send,
-        judul: p.gagal > 0 ? `${p.gagal} task gagal terkirim ke BPJS` : `${p.antre} task belum terkirim ke BPJS`,
-        rinci: `Antrean ${sebutNomor(p.nomor)}${p.gagal > 0 && p.antre > 0 ? `, dan ${p.antre} task lain masih antre` : ""}`,
-        href: "/ehis-antrian/monitoring",
-      };
-    case "loketTutup":
-      return {
-        ikon: DoorClosed,
-        judul: p.loket.length === 1 ? `${p.loket[0].nama} tutup, masih ada ${p.loket[0].n} yang menunggu` : `${p.loket.length} loket tutup masih punya antrean`,
-        rinci: `Nomor berawalan ${sebutNomor(p.loket.map((l) => l.huruf))} perlu dipanggil dari loket lain`,
-        href: ANTREAN_LIST,
-      };
+      return isiKiriman(p);
+    case "loketKosong":
+      return isiLoketKosong(p);
     case "belumDatang":
-      return {
-        ikon: BellRing,
-        judul: p.panggilan.length === 1 ? `${p.panggilan[0].rec.nomorAntrean} belum datang` : `${p.panggilan.length} nomor belum datang`,
-        rinci: p.panggilan.length === 1 ? `Sudah ${p.panggilan[0].kali} kali dipanggil` : `${sebutNomor(p.panggilan.map((x) => x.rec.nomorAntrean))} sudah dipanggil ulang`,
-        href: ANTREAN_LIST,
-      };
+      return isiBelumDatang(p);
     case "bookingLewat":
       return {
         ikon: CalendarClock,
@@ -73,53 +100,71 @@ function isi(p: Perhatian, daftarPos: readonly PosConfig[]): Isi {
   }
 }
 
-export function KartuPerhatian({ daftar, daftarPos }: { daftar: readonly Perhatian[]; daftarPos: readonly PosConfig[] }) {
+export function KartuPerhatian({ daftar }: { daftar: readonly Perhatian[] }) {
   const id = useId();
   const mendesak = daftar.some((p) => p.nada === "rose");
 
   return (
     <Card className={KARTU}>
       <section aria-labelledby={`${id}-judul`} className="flex h-full flex-col gap-2 py-4">
-        <KepalaKartu judulId={`${id}-judul`} judul="Perlu ditindaklanjuti" deskripsi={daftar.length > 0 ? "Tekan salah satu untuk membuka halamannya" : "Antrean, loket, dan kiriman BPJS dipantau di sini"}>
+        <KepalaKartu
+          judulId={`${id}-judul`}
+          judul="Perlu ditindaklanjuti"
+          deskripsi={
+            daftar.length > 0
+              ? "Tekan salah satu untuk membuka halamannya"
+              : "Antrean, loket, dan kiriman BPJS dipantau di sini"
+          }
+        >
           <span role="status">
             {daftar.length > 0 && <BadgeNada tone={mendesak ? "rose" : "amber"}>{daftar.length} hal</BadgeNada>}
           </span>
         </KepalaKartu>
 
         {daftar.length === 0 ? (
-          <KosongData ikon={CircleCheck} judul="Tidak ada yang tertahan" deskripsi="Tidak ada pasien yang menunggu terlalu lama, dan semua task sudah terkirim." />
+          <KosongData
+            ikon={CircleCheck}
+            judul="Tidak ada yang tertahan"
+            deskripsi="Tidak ada pasien yang menunggu terlalu lama atau belum datang saat dipanggil."
+          />
         ) : (
           <ul className="flex flex-col px-2">
-            {daftar.map((p) => {
-              const { ikon: Ikon, judul, rinci, href } = isi(p, daftarPos);
-              return (
-                <li key={p.jenis}>
-                  <Item asChild size="sm" className={BARIS_TAUTAN}>
-                    <Link href={href}>
-                      <span aria-hidden="true" className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", BADGE[p.nada])}>
-                        <Ikon className="size-4" />
-                      </span>
-                      <ItemContent className="min-w-0 gap-0">
-                        <ItemTitle className="w-auto text-xs font-semibold tabular-nums">
-                          <span>
-                            {p.nada === "rose" && <span className="sr-only">Mendesak: </span>}
-                            {judul}
-                          </span>
-                        </ItemTitle>
-                        <ItemDescription className="text-[11px] text-pretty tabular-nums">{rinci}</ItemDescription>
-                      </ItemContent>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-                      />
-                    </Link>
-                  </Item>
-                </li>
-              );
-            })}
+            {daftar.map((p) => (
+              <BarisPerhatian key={p.jenis} nada={p.nada} {...isiPerhatian(p)} />
+            ))}
           </ul>
         )}
       </section>
     </Card>
+  );
+}
+
+function BarisPerhatian({ nada, ikon: Ikon, judul, rinci, href }: Isi & Pick<Perhatian, "nada">) {
+  return (
+    <li>
+      <Item asChild size="sm" className={BARIS_TAUTAN}>
+        <Link href={href}>
+          <span
+            aria-hidden="true"
+            className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", BADGE[nada])}
+          >
+            <Ikon className="size-4" />
+          </span>
+          <ItemContent className="min-w-0 gap-0">
+            <ItemTitle className="w-auto text-xs font-semibold tabular-nums">
+              <span>
+                {nada === "rose" && <span className="sr-only">Mendesak: </span>}
+                {judul}
+              </span>
+            </ItemTitle>
+            <ItemDescription className="text-[11px] text-pretty tabular-nums">{rinci}</ItemDescription>
+          </ItemContent>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+          />
+        </Link>
+      </Item>
+    </li>
   );
 }

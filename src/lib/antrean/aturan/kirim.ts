@@ -1,4 +1,4 @@
-import type { KirimTask, SumberAntrean } from "@/lib/schemas/antrean/nilai";
+import type { CaraBayar, KirimTask, SumberAntrean } from "@/lib/schemas/antrean/nilai";
 
 export const MAKS_PERCOBAAN = 8;
 const INTERVAL_BAWAAN_MS = 30_000;
@@ -8,14 +8,17 @@ const JEDA_TERLAMA_MS = 30 * MENIT;
 
 export interface KeadaanLapor {
   sumber: SumberAntrean;
+  caraBayar: CaraBayar;
   didaftarkanAt: Date | null;
-  poliId: string | null;
+  poli: { kodeBpjs: string | null } | null;
   dokterId: string | null;
   tasks: readonly { kirim: string }[];
 }
 
-export const siapDilaporkan = (a: Pick<KeadaanLapor, "poliId" | "dokterId">): boolean =>
-  a.poliId !== null && a.dokterId !== null;
+function kesiapanLapor({ poli, dokterId, caraBayar }: KeadaanLapor): "siap" | "belumLengkap" | "tidakDilaporkan" {
+  if (poli?.kodeBpjs === null && caraBayar !== "BPJS") return "tidakDilaporkan";
+  return poli !== null && dokterId !== null ? "siap" : "belumLengkap";
+}
 
 export function dikenalBpjs(a: KeadaanLapor): boolean {
   if (a.sumber === "MJKN" || a.didaftarkanAt !== null) return true;
@@ -24,8 +27,9 @@ export function dikenalBpjs(a: KeadaanLapor): boolean {
 
 export function kirimAwal(a: KeadaanLapor, gugur: boolean): KirimTask {
   if (dikenalBpjs(a)) return "menunggu";
-  if (gugur) return "dilewati";
-  return siapDilaporkan(a) ? "menunggu" : "tertahan";
+  const kesiapan = kesiapanLapor(a);
+  if (gugur || kesiapan === "tidakDilaporkan") return "dilewati";
+  return kesiapan === "siap" ? "menunggu" : "tertahan";
 }
 
 export function jedaUlangMs(percobaan: number): number {

@@ -1,35 +1,41 @@
 import { hariIni, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
-import { periksaWaktu } from "@/lib/antrean/monitorTask";
+import { periksaWaktu } from "@/lib/antrean/aturan/waktuTask";
 import type { Actor } from "@/lib/auth/actor";
 import { getBpjsConfig } from "@/lib/bpjs/server/config";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import { listMonitoring } from "@/lib/dal/antrean/antreanDal";
+import * as antreanDal from "@/lib/dal/antrean/antreanDal";
 import * as riwayatDal from "@/lib/dal/antrean/riwayatDal";
 import * as taskDal from "@/lib/dal/antrean/taskDal";
 import { transaction } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type {
   KirimUlangDTO,
   KirimUlangInput,
   KoreksiWaktuInput,
-  MonitoringDTO,
+  ModeKirim,
   MonitoringQuery,
 } from "@/lib/schemas/antrean/monitoring";
-import { KirimTask, type JenisPasien, type TaskId } from "@/lib/schemas/antrean/nilai";
+import type { JenisPasien, TaskId } from "@/lib/schemas/antrean/nilai";
 import { toAntreanDTO } from "./antreanMapper";
 import { pelakuDari } from "./pelaku";
+
+export interface HalamanMonitoring {
+  items: AntreanDTO[];
+  cursor: string | null;
+  mode: ModeKirim;
+}
 
 export function makeMonitoringAntreanService(deps: { clock?: Clock } = {}) {
   const clock = deps.clock ?? systemClock;
 
-  async function ringkas(query: MonitoringQuery): Promise<MonitoringDTO> {
-    const tanggal = query.tanggal ?? hariIni(clock.now());
-    const antrean = (await listMonitoring(tanggalDb(tanggal))).map(toAntreanDTO);
-    const semua = antrean.flatMap((a) => a.tasks);
-    const jumlah = Object.fromEntries(
-      KirimTask.options.map((k) => [k, semua.filter((t) => t.kirim === k).length]),
-    ) as MonitoringDTO["jumlah"];
-    return { tanggal, mode: getBpjsConfig().mode, jumlah, antrean };
+  async function list({ tanggal, ...halaman }: MonitoringQuery): Promise<HalamanMonitoring> {
+    const { items, nextCursor } = await antreanDal.list({
+      ...halaman,
+      tanggal: tanggalDb(tanggal ?? hariIni(clock.now())),
+      adaTask: true,
+    });
+    return { items: items.map(toAntreanDTO), cursor: nextCursor, mode: getBpjsConfig().mode };
   }
 
   async function koreksiWaktu(taskId: string, input: KoreksiWaktuInput, actor: Actor): Promise<void> {
@@ -72,7 +78,7 @@ export function makeMonitoringAntreanService(deps: { clock?: Clock } = {}) {
     return { dijadwalkan: await taskDal.jadwalkanUlang(saring, kini) };
   }
 
-  return { ringkas, koreksiWaktu, kirimUlang };
+  return { list, koreksiWaktu, kirimUlang };
 }
 
 export const monitoringAntreanService = makeMonitoringAntreanService();

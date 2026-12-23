@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
+import type { JenisPasien } from "@/lib/schemas/antrean/nilai";
 
 const sertakan = {
   loket: { select: { id: true, nama: true, huruf: true, posId: true, pos: { select: { nama: true } } } },
@@ -15,9 +16,9 @@ export function listTerbuka(sejak: Date): Promise<SesiLoketEntity[]> {
   });
 }
 
-export async function listLoketDibuka(sejak: Date, tx?: Tx): Promise<Set<string>> {
+export async function listLoketDibuka(jenisPasien: JenisPasien, sejak: Date, tx?: Tx): Promise<Set<string>> {
   const baris = await db(tx).antreanSesiLoket.findMany({
-    where: { ditutupAt: null, dibukaAt: { gte: sejak } },
+    where: { ditutupAt: null, dibukaAt: { gte: sejak }, jenisPasien: { in: ["Semua", jenisPasien] } },
     select: { loketId: true },
   });
   return new Set(baris.map((b) => b.loketId));

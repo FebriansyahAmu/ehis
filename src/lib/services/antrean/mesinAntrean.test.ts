@@ -5,6 +5,7 @@ vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
 vi.mock("@/lib/dal/antrean/siaranDal", () => ({}));
 vi.mock("@/lib/dal/antrean/taskDal", () => ({}));
 
+import type { AksiAntrean } from "@/lib/antrean/aturan/alur";
 import { fixedClock } from "@/lib/core/clock";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { Tx } from "@/lib/db/prisma";
@@ -22,8 +23,9 @@ const antrean = (ubah: Partial<AntreanEntity> = {}): AntreanEntity =>
     status: "MenungguPoli",
     jenisPasien: "Lama",
     sumber: "Onsite",
+    caraBayar: "Umum",
     panggilanKe: 0,
-    poliId: "poli",
+    poli: { id: "poli", kodeBpjs: "INT" },
     dokterId: "dokter",
     didaftarkanAt: null,
     tasks: SUDAH_DAFTAR,
@@ -36,15 +38,19 @@ const riwayatDal = { create: vi.fn() };
 const siaranDal = { siarkan: vi.fn() };
 const mesin = makeMesinAntrean({ clock: fixedClock(KINI), antreanDal, taskDal, riwayatDal, siaranDal });
 
+const melangkah = (awal: AntreanEntity, aksi: AksiAntrean, sesudah: Partial<AntreanEntity> = {}) => {
+  antreanDal.findById.mockResolvedValue({ ...awal, ...sesudah });
+  return mesin.langkah(awal, aksi, PELAKU, TX);
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   antreanDal.ubah.mockResolvedValue(true);
-  antreanDal.findById.mockImplementation(async () => antrean({ version: 4 }));
 });
 
 describe("mesinAntrean", () => {
   it("menyimpan status, task, dan riwayat dalam satu langkah", async () => {
-    await mesin.langkah(antrean(), "panggilPoli", PELAKU, TX);
+    await melangkah(antrean(), "panggilPoli");
     expect(antreanDal.ubah).toHaveBeenCalledWith(
       "a-1",
       3,
@@ -92,11 +98,11 @@ describe("mesinAntrean", () => {
     const tertahan = antrean({
       status: "DilayaniAdmisi",
       jenisPasien: "Baru",
-      poliId: null,
+      poli: null,
       dokterId: null,
       tasks: [{ taskid: 1, waktu: new Date(KINI.getTime() - 60_000), kirim: "tertahan" }] as AntreanEntity["tasks"],
     });
-    await mesin.langkah(tertahan, "daftarPoli", PELAKU, TX, { patch: { poliId: "poli", dokterId: "dokter" } });
+    await melangkah(tertahan, "daftarPoli", { poli: antrean().poli, dokterId: "dokter" });
     expect(taskDal.lepasTertahan).toHaveBeenCalledWith("a-1", KINI, TX);
     expect(taskDal.create).toHaveBeenCalledWith(
       [expect.objectContaining({ taskid: 2, kirim: "menunggu" }), expect.objectContaining({ taskid: 3, kirim: "menunggu" })],
@@ -104,14 +110,28 @@ describe("mesinAntrean", () => {
     );
   });
 
+  it("poli tanpa kode BPJS: task yang tertahan dan task baru tidak dikirim", async () => {
+    const tanpaKode = { id: "mcu", kodeBpjs: null } as AntreanEntity["poli"];
+    await melangkah(antrean(), "panggilPoli", { poli: tanpaKode });
+    expect(taskDal.lewati).toHaveBeenCalledWith("a-1", TX);
+    expect(taskDal.create).toHaveBeenCalledWith([expect.objectContaining({ taskid: 4, kirim: "dilewati" })], TX);
+  });
+
+  it("antrean dimuat ulang hanya bila task-nya berubah", async () => {
+    await melangkah(antrean({ status: "MenungguAdmisi", jenisPasien: "Baru" }), "panggilAdmisi");
+    expect(antreanDal.findById).toHaveBeenCalledTimes(1);
+    await melangkah(antrean(), "panggilPoli");
+    expect(antreanDal.findById).toHaveBeenCalledTimes(3);
+  });
+
   it("antrean yang belum dikenal BPJS dibatalkan tanpa mengirim apa pun", async () => {
-    await mesin.langkah(antrean(), "batal", PELAKU, TX);
+    await melangkah(antrean(), "batal");
     expect(taskDal.lewati).toHaveBeenCalledWith("a-1", TX);
     expect(taskDal.create).toHaveBeenCalledWith([expect.objectContaining({ taskid: 99, kirim: "dilewati" })], TX);
   });
 
   it("antrean yang sudah terdaftar di BPJS mengirim task 99", async () => {
-    await mesin.langkah(antrean({ didaftarkanAt: KINI }), "batal", PELAKU, TX);
+    await melangkah(antrean({ didaftarkanAt: KINI }), "batal");
     expect(taskDal.lewati).not.toHaveBeenCalled();
     expect(taskDal.create).toHaveBeenCalledWith([expect.objectContaining({ taskid: 99, kirim: "menunggu" })], TX);
   });
