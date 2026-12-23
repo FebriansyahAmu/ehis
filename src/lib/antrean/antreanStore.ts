@@ -5,14 +5,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { periksaWaktu, siapLapor } from "./monitorTask";
-import {
-  type AntreanRecord,
-  type AntreanStatus,
-  type TaskId,
-  type TaskLog,
-  TASK_SEQUENCE,
-} from "./types";
+import { TASK_SEQUENCE } from "./aturan/task";
+import type { AntreanRecord, AntreanStatus, TaskId, TaskLog } from "./types";
 
 const STORAGE_KEY = "ehis.antrean.v6";
 
@@ -116,7 +110,7 @@ export function emitTask(kodebooking: string, taskid: TaskId, waktu: number = Da
 /** Stub outbox: mock WS selalu sukses. Antrean yang belum punya poli & dokter tetap "pending". */
 function sendToOutbox(kodebooking: string, taskid: TaskId) {
   const rec = state.byKode[kodebooking];
-  if (!rec || !siapLapor(rec)) return;
+  if (!rec?.poli || !rec.dokter) return;
   patchRecord(kodebooking, {
     tasks: rec.tasks.map((t) =>
       t.taskid === taskid ? { ...t, kirim: "terkirim" as const, attempts: t.attempts + 1 } : t,
@@ -128,69 +122,6 @@ function sendToOutbox(kodebooking: string, taskid: TaskId) {
 
 export function setStatus(kodebooking: string, status: AntreanStatus) {
   patchRecord(kodebooking, { status });
-}
-
-// ── Monitoring (ANT5) ──────────────────────────────────────
-
-/**
- * Kirim ulang task ke outbox BPJS (perbaiki compliance bila WS sempat gagal).
- * Mock: selalu sukses → kirim "terkirim", attempts+1, error dibersihkan. `false` bila belum siap dilaporkan.
- */
-export function resendTask(kodebooking: string, taskid: TaskId): boolean {
-  const rec = state.byKode[kodebooking];
-  if (!rec || !siapLapor(rec)) return false;
-  if (!rec.tasks.some((t) => t.taskid === taskid)) return false;
-  patchRecord(kodebooking, {
-    tasks: rec.tasks.map((t) =>
-      t.taskid === taskid
-        ? { ...t, kirim: "terkirim" as const, attempts: t.attempts + 1, error: undefined }
-        : t,
-    ),
-  });
-  return true;
-}
-
-/** Kirim ulang semua task yang belum diterima BPJS dan sudah siap dilaporkan (seluruh antrean, atau satu). Mengembalikan jumlahnya. */
-export function resendBelumTerkirim(kodebooking?: string): number {
-  let n = 0;
-  const byKode = { ...state.byKode };
-  for (const rec of Object.values(state.byKode)) {
-    if ((kodebooking && rec.kodebooking !== kodebooking) || !siapLapor(rec)) continue;
-    const belum = rec.tasks.filter((t) => t.kirim !== "terkirim").length;
-    if (belum === 0) continue;
-    n += belum;
-    byKode[rec.kodebooking] = {
-      ...rec,
-      tasks: rec.tasks.map((t) =>
-        t.kirim === "terkirim" ? t : { ...t, kirim: "terkirim" as const, attempts: t.attempts + 1, error: undefined },
-      ),
-    };
-  }
-  if (n > 0) commit({ ...state, byKode });
-  return n;
-}
-
-/**
- * Koreksi waktu sebuah task secara manual (aturan batas: monitorTask.periksaWaktu). Task yang
- * waktunya berubah kembali "pending": BPJS masih memegang waktu lama sampai dikirim ulang.
- */
-export function editTaskWaktu(
-  kodebooking: string,
-  taskid: TaskId,
-  waktu: number,
-): { ok: boolean; error?: string } {
-  const rec = state.byKode[kodebooking];
-  if (!rec) return { ok: false, error: "Antrean tidak ditemukan" };
-  const hasil = periksaWaktu(rec, taskid, waktu, Date.now());
-  if (!hasil.ok) return hasil;
-  patchRecord(kodebooking, {
-    tasks: rec.tasks.map((t) =>
-      t.taskid === taskid && t.waktu !== hasil.waktu
-        ? { ...t, waktu: hasil.waktu, kirim: "pending" as const, error: undefined }
-        : t,
-    ),
-  });
-  return { ok: true };
 }
 
 // ── Reads ──────────────────────────────────────────────────

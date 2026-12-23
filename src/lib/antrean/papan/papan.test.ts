@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
+import { antreanUji, sesiUji } from "./contohUji";
 import {
   SARING_AWAL,
   adaSaringan,
@@ -21,43 +22,9 @@ const jam = (menit: number) => new Date(Date.UTC(2026, 11, 23, 1, menit)).toISOS
 const LOKET_1 = { id: "l-1", nama: "Loket 1", huruf: "A" };
 const LOKET_2 = { id: "l-2", nama: "Loket 2", huruf: "B" };
 
-const antrean = (id: string, isi: Partial<AntreanDTO> = {}): AntreanDTO => ({
-  id,
-  kodebooking: `20261223${id.toUpperCase()}`,
-  nomor: id,
-  tanggal: "2026-12-23",
-  sumber: "Onsite",
-  jenisPasien: "Baru",
-  caraBayar: "BPJS",
-  prioritas: false,
-  status: "MenungguAdmisi",
-  statusAt: jam(0),
-  panggilanKe: 0,
-  dipanggilAt: null,
-  estimasiAt: null,
-  alasanBatal: null,
-  pasien: null,
-  poli: null,
-  dokter: null,
-  loket: LOKET_1,
-  loketPemanggil: null,
-  kunjunganId: null,
-  tasks: [],
-  version: 1,
-  createdAt: jam(0),
-  updatedAt: jam(0),
-  ...isi,
-});
-const sesi = (isi: Partial<SesiLoketDTO> = {}): SesiLoketDTO => ({
-  id: "s-1",
-  loket: { ...LOKET_1, posId: "pos-1", pos: "Pos 1" },
-  petugas: "Petugas A",
-  milikSaya: true,
-  jenisPasien: "Semua",
-  dibukaAt: jam(0),
-  ditutupAt: null,
-  ...isi,
-});
+const antrean = (id: string, isi: Partial<AntreanDTO> = {}): AntreanDTO =>
+  antreanUji({ id, createdAt: jam(0), loket: LOKET_1, ...isi });
+const sesi = (isi: Partial<SesiLoketDTO> = {}): SesiLoketDTO => sesiUji(LOKET_1, isi);
 const peta = (...daftar: AntreanDTO[]) => new Map(daftar.map((a) => [a.id, a]));
 const id = (daftar: readonly AntreanDTO[]) => daftar.map((a) => a.id);
 

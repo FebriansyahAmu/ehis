@@ -15,7 +15,7 @@ const NAMA_DOKTER = { gelarDepan: true, namaLengkap: true, gelarBelakang: true }
 
 const sertakan = {
   pasien: { select: { id: true, noRm: true, nama: true } },
-  poli: { select: { id: true, kode: true, location: { select: { id: true, nama: true } } } },
+  poli: { select: { id: true, kode: true, kodeBpjs: true, location: { select: { id: true, nama: true } } } },
   dokter: { select: { id: true, pegawai: { select: NAMA_DOKTER } } },
   slot: { select: { jamMulai: true, jamSelesai: true } },
   loket: { select: { id: true, nama: true, huruf: true, pos: { select: { nama: true } } } },
@@ -160,17 +160,19 @@ export interface SaringAntrean {
   poliId?: string;
   loketId?: string;
   diubahSejak?: Date;
+  adaTask?: true;
   cursor?: string;
   limit: number;
 }
 
 export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntity[]; nextCursor: string | null }> {
-  const { cursor, limit, status, diubahSejak, ...sama } = saring;
+  const { cursor, limit, status, diubahSejak, adaTask, ...sama } = saring;
   const baris = await db().antrean.findMany({
     where: {
       ...sama,
       ...(status ? { status: { in: status } } : {}),
       ...(diubahSejak ? diubahSesudah(diubahSejak) : {}),
+      ...(adaTask ? { tasks: { some: {} } } : {}),
     },
     include: sertakan,
     orderBy: { id: "asc" },
@@ -209,15 +211,6 @@ export function hitungDiDepan(
       status: "MenungguAdmisi",
       ...(a.prioritas ? { prioritas: true, ...lebihDulu } : { OR: [{ prioritas: true }, lebihDulu] }),
     },
-  });
-}
-
-export function listMonitoring(tanggal: Date): Promise<AntreanEntity[]> {
-  return db().antrean.findMany({
-    where: { tanggal, tasks: { some: {} } },
-    include: sertakan,
-    orderBy: { createdAt: "desc" },
-    take: 1000,
   });
 }
 

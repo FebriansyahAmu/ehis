@@ -23,6 +23,7 @@ function toTaskDTO(t: TaskEntity): TaskDTO {
     waktu: t.waktu.toISOString(),
     kirim: t.kirim as KirimTask,
     percobaan: t.percobaan,
+    antreAt: t.antreAt.toISOString(),
     terkirimAt: iso(t.terkirimAt),
     mode: t.mode,
     galat: t.galat,

@@ -8,16 +8,21 @@ import type {
 } from "@/lib/schemas/antrean/antrean";
 import type { CaraBayar, JenisPasien, StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
-export interface SaringDaftarAntrean {
+const MAKS_PER_HALAMAN = 200;
+
+export interface SaringHalaman {
   tanggal?: string;
+  diubahSejak?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface SaringDaftarAntrean extends SaringHalaman {
   status?: readonly StatusAntrean[];
   jenisPasien?: JenisPasien;
   caraBayar?: CaraBayar;
   poliId?: string;
   loketId?: string;
-  diubahSejak?: string;
-  cursor?: string;
-  limit?: number;
 }
 
 export interface HalamanAntrean {
@@ -26,6 +31,18 @@ export interface HalamanAntrean {
 }
 
 const jalur = (id: string) => `/antrean/${encodeURIComponent(id)}`;
+
+export async function semuaHalaman<H extends HalamanAntrean>(
+  ambil: (halaman: Pick<SaringHalaman, "cursor" | "limit">) => Promise<H>,
+): Promise<H> {
+  let halaman = await ambil({ limit: MAKS_PER_HALAMAN });
+  const items = [...halaman.items];
+  while (halaman.cursor) {
+    halaman = await ambil({ limit: MAKS_PER_HALAMAN, cursor: halaman.cursor });
+    items.push(...halaman.items);
+  }
+  return { ...halaman, items };
+}
 
 export async function listAntrean(saring: SaringDaftarAntrean = {}, signal?: AbortSignal): Promise<HalamanAntrean> {
   const { status, ...lain } = saring;

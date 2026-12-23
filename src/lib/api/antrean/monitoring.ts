@@ -1,11 +1,18 @@
 import { api } from "@/lib/api/client";
-import type { KirimUlangDTO, KirimUlangInput, KoreksiWaktuInput, MonitoringDTO } from "@/lib/schemas/antrean/monitoring";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
+import type { KirimUlangDTO, KirimUlangInput, KoreksiWaktuInput, ModeKirim } from "@/lib/schemas/antrean/monitoring";
+import type { HalamanAntrean, SaringHalaman } from "./antrean";
 
-export async function getMonitoring(tanggal?: string, signal?: AbortSignal): Promise<MonitoringDTO> {
-  return (await api.get<MonitoringDTO>("/antrean/monitoring", { query: { tanggal }, signal })).data;
+export interface HalamanMonitoring extends HalamanAntrean {
+  mode: ModeKirim;
 }
 
-export async function kirimUlangTask(input: KirimUlangInput = {}): Promise<KirimUlangDTO> {
+export async function listMonitoring(saring: SaringHalaman, signal?: AbortSignal): Promise<HalamanMonitoring> {
+  const { data, meta } = await api.get<AntreanDTO[]>("/antrean/monitoring", { query: { ...saring }, signal });
+  return { items: data, ...(meta as Omit<HalamanMonitoring, "items">) };
+}
+
+export async function kirimUlangTask(input: KirimUlangInput): Promise<KirimUlangDTO> {
   return (await api.post<KirimUlangDTO>("/antrean/monitoring/kirim-ulang", input)).data;
 }
 

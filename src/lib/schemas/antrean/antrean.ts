@@ -16,16 +16,19 @@ const daftarStatus = z
   .transform((s) => s.split(",").filter(Boolean))
   .pipe(z.array(StatusAntrean).max(13));
 
-export const DaftarAntreanQuery = z.object({
+export const HalamanAntreanQuery = z.object({
   tanggal: TANGGAL.optional(),
+  diubahSejak: z.iso.datetime().transform((s) => new Date(s)).optional(),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+export const DaftarAntreanQuery = HalamanAntreanQuery.extend({
   status: daftarStatus.optional(),
   jenisPasien: JenisPasien.optional(),
   caraBayar: CaraBayar.optional(),
   poliId: z.uuid().optional(),
   loketId: z.uuid().optional(),
-  diubahSejak: z.iso.datetime().transform((s) => new Date(s)).optional(),
-  cursor: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 export type DaftarAntreanQuery = z.infer<typeof DaftarAntreanQuery>;
 
@@ -56,6 +59,7 @@ export interface TaskDTO {
   waktu: string;
   kirim: KirimTask;
   percobaan: number;
+  antreAt: string;
   terkirimAt: string | null;
   mode: string | null;
   galat: string | null;

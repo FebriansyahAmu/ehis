@@ -28,7 +28,7 @@ import type {
   PasienLamaInput,
   TiketDTO,
 } from "@/lib/schemas/antrean/anjungan";
-import { STATUS_GUGUR, type CaraBayar, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import { STATUS_GUGUR, type CaraBayar, type JenisPasien, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { kunjunganService } from "@/lib/services/kunjunganService";
 import { batasiAkun, batasiIdentitas } from "./batasAnjungan";
 import { mesinAntrean, type DataAmbilNomor, type MesinAntrean } from "./mesinAntrean";
@@ -74,10 +74,10 @@ export function makeAnjunganService(deps: Deps = {}) {
     return pasien;
   }
 
-  async function loketUntuk(tujuan: TujuanLoket, tanggal: string, tx: Tx) {
+  async function loketUntuk(jenisPasien: JenisPasien, tujuan: TujuanLoket, tanggal: string, tx: Tx) {
     const calon = await pengaturanDal.listCalonLoket(tx);
     const menunggu = await antreanDal.hitungDiLoket(tanggalDb(tanggal), tx);
-    const dibuka = await listLoketDibuka(awalHari(clock.now()), tx);
+    const dibuka = await listLoketDibuka(jenisPasien, awalHari(clock.now()), tx);
     const dipilih = pilihLoket(
       calon.map((l) => ({
         id: l.id,
@@ -106,7 +106,8 @@ export function makeAnjunganService(deps: Deps = {}) {
     keterangan?: string,
   ): Promise<AntreanEntity> {
     const kelompok = a.prioritas ? "Prioritas" : (a.caraBayar as CaraBayar);
-    const { id: loketId } = await loketUntuk({ kelompok, poliId: a.poliId }, kunciTanggal(a.tanggal), tx);
+    const tujuan = { kelompok, poliId: a.poliId } as const;
+    const { id: loketId } = await loketUntuk(a.jenisPasien as JenisPasien, tujuan, kunciTanggal(a.tanggal), tx);
     return mesin.langkahWajib(a, "hadirAdmisi", pelaku, tx, { loketId, keterangan, patch: { loketId } });
   }
 
@@ -120,7 +121,7 @@ export function makeAnjunganService(deps: Deps = {}) {
     const tanggal = hariIni(clock.now());
     return transaction(async (tx) => {
       const kelompok = data.prioritas ? "Prioritas" : data.caraBayar;
-      const loket = await loketUntuk({ kelompok, poliId: null }, tanggal, tx);
+      const loket = await loketUntuk(data.jenisPasien, { kelompok, poliId: null }, tanggal, tx);
       const angka = await antreanDal.nomorBerikut(tanggalDb(tanggal), loket.huruf, tx);
       const baru = await mesin.ambilNomor(
         { ...data, tanggal, sumber: "Onsite", awalan: loket.huruf, angka, loketId: loket.id },

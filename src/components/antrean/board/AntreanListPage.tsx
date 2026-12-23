@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/ui/utils";
 import { Halaman, KepalaHalaman } from "../shared/antreanUi";
+import { useHariIni } from "../shared/useHariIni";
 import { PapanLoket } from "./PapanLoket";
 import { usePapanAntrean } from "./usePapanAntrean";
 
-export function AntreanListPage() {
+export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   const can = useCan();
-  const { papan, galat, memuat, muat, terima } = usePapanAntrean({
+  const { papan, galat, memuat, muat, terima } = usePapanAntrean(useHariIni(hariIniServer), {
     lihatLoket: can("antrean.loket", "read"),
     lihatPos: can("antrean.pengaturan", "read"),
   });

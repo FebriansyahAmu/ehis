@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { langkahkan, type AksiAntrean, type HasilLangkah } from "@/lib/antrean/aturan/alur";
-import { dikenalBpjs, kirimAwal, siapDilaporkan, type KeadaanLapor } from "@/lib/antrean/aturan/kirim";
+import { kirimAwal } from "@/lib/antrean/aturan/kirim";
 import { buatKodebooking } from "@/lib/antrean/aturan/kodebooking";
 import { tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { systemClock, type Clock } from "@/lib/core/clock";
@@ -15,6 +15,7 @@ import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import {
   STATUS_GUGUR,
+  type CaraBayar,
   type JenisPasien,
   type StatusAntrean,
   type SumberAntrean,
@@ -41,14 +42,6 @@ interface Deps {
   siaranDal?: Pick<typeof defaultSiaranDal, "siarkan">;
 }
 
-const keadaanLapor = (a: AntreanEntity, patch: PatchAntrean): KeadaanLapor => ({
-  sumber: a.sumber as SumberAntrean,
-  didaftarkanAt: a.didaftarkanAt,
-  poliId: patch.poliId === undefined ? a.poliId : patch.poliId,
-  dokterId: patch.dokterId === undefined ? a.dokterId : patch.dokterId,
-  tasks: a.tasks,
-});
-
 export function makeMesinAntrean(deps: Deps = {}) {
   const clock = deps.clock ?? systemClock;
   const antreanDal = deps.antreanDal ?? defaultAntreanDal;
@@ -64,17 +57,22 @@ export function makeMesinAntrean(deps: Deps = {}) {
     await siaranDal.siarkan(tx);
   }
 
-  async function catatTask(a: AntreanEntity, patch: PatchAntrean, hasil: HasilLangkah, kini: Date, tx: Tx) {
-    const lapor = keadaanLapor(a, patch);
-    const gugur = STATUS_GUGUR.includes(hasil.status);
-    if (gugur && !dikenalBpjs(lapor)) await taskDal.lewati(a.id, tx);
-    if (!gugur && siapDilaporkan(lapor) && a.tasks.some((t) => t.kirim === "tertahan")) {
-      await taskDal.lepasTertahan(a.id, kini, tx);
-    }
+  async function muat(id: string, tx: Tx): Promise<AntreanEntity> {
+    const antrean = await antreanDal.findById(id, tx);
+    if (!antrean) throw Errors.internal("Gagal memuat antrean sesudah diperbarui");
+    return antrean;
+  }
+
+  async function catatTask(a: AntreanEntity, hasil: HasilLangkah, kini: Date, tx: Tx): Promise<boolean> {
+    const lapor = { ...a, sumber: a.sumber as SumberAntrean, caraBayar: a.caraBayar as CaraBayar };
+    const kirim = kirimAwal(lapor, STATUS_GUGUR.includes(hasil.status));
+    const adaTertahan = a.tasks.some((t) => t.kirim === "tertahan");
+    if (kirim === "dilewati") await taskDal.lewati(a.id, tx);
+    if (kirim === "menunggu" && adaTertahan) await taskDal.lepasTertahan(a.id, kini, tx);
     if (hasil.tasks.length > 0) {
-      const kirim = kirimAwal(lapor, gugur);
       await taskDal.create(hasil.tasks.map((t) => ({ antreanId: a.id, ...t, kirim, jadwalAt: kini })), tx);
     }
+    return hasil.tasks.length > 0 || adaTertahan || kirim === "dilewati";
   }
 
   async function ambilNomor(data: DataAmbilNomor, pelaku: Pelaku, tx: Tx): Promise<AntreanEntity> {
@@ -123,10 +121,9 @@ export function makeMesinAntrean(deps: Deps = {}) {
       ...(hasil.memanggil ? { dipanggilAt: kini } : {}),
     };
     await perbarui(a, aksi, patch, pelaku, tx, catatan);
-    await catatTask(a, patch, hasil, kini, tx);
-    const segar = await antreanDal.findById(a.id, tx);
-    if (!segar) throw Errors.internal("Gagal memuat antrean sesudah diperbarui");
-    return segar;
+    const diperbarui = await muat(a.id, tx);
+    const taskBerubah = await catatTask(diperbarui, hasil, kini, tx);
+    return taskBerubah ? muat(a.id, tx) : diperbarui;
   }
 
   async function langkahWajib(

@@ -5,7 +5,7 @@ import type { Muatan } from "./useMuat";
 
 const BENTROK = "Data ini baru diubah pengguna lain. Periksa isi terbarunya, lalu ulangi.";
 
-const pesanKirim = (e: unknown) =>
+export const pesanKirim = (e: unknown) =>
   e instanceof ApiError && e.code === "CONFLICT_VERSION" ? BENTROK : pesanGalat(e);
 
 type Ubah<T> = (lama: T) => T;

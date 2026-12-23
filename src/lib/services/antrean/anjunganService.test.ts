@@ -225,6 +225,11 @@ describe("pasienLama", () => {
     expect(mesin.ambilNomor).not.toHaveBeenCalled();
   });
 
+  it("loket yang sesinya melayani jenis pasien lain tidak dianggap terbuka", async () => {
+    await ambil();
+    expect(palsu.listLoketDibuka).toHaveBeenCalledWith("Lama", expect.any(Date), expect.anything());
+  });
+
   it("nomor dan loketnya terbit dalam satu transaksi", async () => {
     await ambil();
     const tx = mesin.ambilNomor.mock.calls[0][2];

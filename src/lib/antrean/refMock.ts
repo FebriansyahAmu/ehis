@@ -1,5 +1,5 @@
 // ANT6 — Referensi HFIS: mapping poli RS ↔ poli BPJS (mock).
-// Saat backend ready → tarik dari WS `ref/poli` (HFIS). Kode poli RS selaras onsiteMock.
+// Saat backend ready → tarik dari WS `ref/poli` (HFIS).
 
 export interface PoliHfisRef {
   rsKode: string;

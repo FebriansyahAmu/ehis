@@ -4,8 +4,9 @@ import { MAKS_PERCOBAAN, intervalKirimMs, jedaUlangMs, kirimAwal, sesudahGagal, 
 const KINI = new Date("2026-12-23T02:00:00.000Z");
 const lapor = (ubah: Partial<KeadaanLapor> = {}): KeadaanLapor => ({
   sumber: "Onsite",
+  caraBayar: "Umum",
   didaftarkanAt: null,
-  poliId: "poli",
+  poli: { kodeBpjs: "INT" },
   dokterId: "dokter",
   tasks: [],
   ...ubah,
@@ -13,15 +14,23 @@ const lapor = (ubah: Partial<KeadaanLapor> = {}): KeadaanLapor => ({
 
 describe("kirimAwal", () => {
   it("tertahan selama poli atau dokter belum dipilih", () => {
-    expect(kirimAwal(lapor({ poliId: null }), false)).toBe("tertahan");
+    expect(kirimAwal(lapor({ poli: null }), false)).toBe("tertahan");
     expect(kirimAwal(lapor({ dokterId: null }), false)).toBe("tertahan");
     expect(kirimAwal(lapor(), false)).toBe("menunggu");
+  });
+
+  it("poli tanpa kode BPJS tidak dilaporkan, kecuali pasiennya BPJS", () => {
+    const poli = { kodeBpjs: null };
+    expect(kirimAwal(lapor({ poli }), false)).toBe("dilewati");
+    expect(kirimAwal(lapor({ poli, dokterId: null }), false)).toBe("dilewati");
+    expect(kirimAwal(lapor({ poli, caraBayar: "BPJS" }), false)).toBe("menunggu");
+    expect(kirimAwal(lapor({ poli, sumber: "MJKN" }), false)).toBe("menunggu");
   });
 
   it("pembatalan hanya dikirim bila antrean sudah dikenal BPJS", () => {
     expect(kirimAwal(lapor(), true)).toBe("dilewati");
     expect(kirimAwal(lapor({ didaftarkanAt: KINI }), true)).toBe("menunggu");
-    expect(kirimAwal(lapor({ sumber: "MJKN", poliId: null }), true)).toBe("menunggu");
+    expect(kirimAwal(lapor({ sumber: "MJKN", poli: null }), true)).toBe("menunggu");
     expect(kirimAwal(lapor({ tasks: [{ kirim: "diproses" }] }), true)).toBe("menunggu");
   });
 });

@@ -42,21 +42,24 @@ export function KepalaHalaman({ ikon: Ikon, judul, deskripsi, children }: { ikon
   );
 }
 
-/** Tab aktif dari `?tab=`; nilai tak dikenal → tab pertama. Tab pertama tidak ditulis ke URL. */
-export function useTabUrl<T extends string>(kunci: readonly T[]): [T, (v: string) => void] {
+export function useParamUrl(nama: string): [string | null, (nilai: string | null) => void] {
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const mentah = params.get("tab");
-  const tab = kunci.find((k) => k === mentah) ?? kunci[0];
-  const pindah = (v: string) => {
+  const ubah = (nilai: string | null) => {
     const p = new URLSearchParams(params);
-    if (v === kunci[0]) p.delete("tab");
-    else p.set("tab", v);
+    if (nilai === null) p.delete(nama);
+    else p.set(nama, nilai);
     const qs = p.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
-  return [tab, pindah];
+  return [params.get(nama), ubah];
+}
+
+export function useTabUrl<T extends string>(kunci: readonly T[]): [T, (v: string) => void] {
+  const [mentah, ubah] = useParamUrl("tab");
+  const tab = kunci.find((k) => k === mentah) ?? kunci[0];
+  return [tab, (v) => ubah(v === kunci[0] ? null : v)];
 }
 
 export interface OpsiTab<T extends string> {

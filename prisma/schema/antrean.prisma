@@ -159,6 +159,7 @@ model AntreanTask {
   waktu      DateTime  @db.Timestamptz(3)
   kirim      String    @default("menunggu")
   percobaan  Int       @default(0)
+  antreAt    DateTime  @default(now()) @map("antre_at") @db.Timestamptz(3)
   jadwalAt   DateTime  @default(now()) @map("jadwal_at") @db.Timestamptz(3)
   mulaiAt    DateTime? @map("mulai_at") @db.Timestamptz(3)
   terkirimAt DateTime? @map("terkirim_at") @db.Timestamptz(3)

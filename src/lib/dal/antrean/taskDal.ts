@@ -18,14 +18,17 @@ export interface HasilKirimTask {
   galat?: string | null;
 }
 
+const antreKirim = (kini: Date) => ({ kirim: "menunggu", antreAt: kini, jadwalAt: kini });
+const ulangDariAwal = (kini: Date) => ({ ...antreKirim(kini), percobaan: 0, galat: null });
+
 export async function create(data: BuatTask[], tx: Tx): Promise<void> {
-  await tx.antreanTask.createMany({ data });
+  await tx.antreanTask.createMany({ data: data.map((t) => ({ ...t, antreAt: t.jadwalAt })) });
 }
 
-export async function lepasTertahan(antreanId: string, jadwalAt: Date, tx: Tx): Promise<void> {
+export async function lepasTertahan(antreanId: string, kini: Date, tx: Tx): Promise<void> {
   await tx.antreanTask.updateMany({
     where: { antreanId, kirim: "tertahan" },
-    data: { kirim: "menunggu", jadwalAt },
+    data: antreKirim(kini),
   });
 }
 
@@ -51,7 +54,7 @@ export async function koreksiWaktu(id: string, lama: Date, waktu: Date, kini: Da
   if (count === 0) return false;
   await tx.antreanTask.updateMany({
     where: { id, kirim: { in: ["terkirim", "gagal"] } },
-    data: { kirim: "menunggu", percobaan: 0, jadwalAt: kini, galat: null },
+    data: ulangDariAwal(kini),
   });
   return true;
 }
@@ -105,11 +108,11 @@ export async function jadwalkanUlang(
 ): Promise<number> {
   const { count } = await db().antreanTask.updateMany({
     where: {
-      kirim: "gagal",
+      OR: [{ kirim: "gagal" }, { kirim: "terkirim", galat: { not: null } }],
       ...(tanggal ? { antrean: { tanggal } } : {}),
       ...(taskIds ? { id: { in: taskIds } } : {}),
     },
-    data: { kirim: "menunggu", percobaan: 0, jadwalAt: kini, galat: null },
+    data: ulangDariAwal(kini),
   });
   return count;
 }

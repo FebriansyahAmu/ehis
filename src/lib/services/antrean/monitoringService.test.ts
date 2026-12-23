@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
+  list: vi.fn(),
   findById: vi.fn(),
   koreksiWaktu: vi.fn(),
   jadwalkanUlang: vi.fn(),
@@ -8,14 +9,14 @@ const palsu = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/bpjs/server/config", () => ({ getBpjsConfig: () => ({ mode: "mock" }) }));
-vi.mock("@/lib/dal/antrean/antreanDal", () => ({ listMonitoring: vi.fn() }));
+vi.mock("@/lib/dal/antrean/antreanDal", () => ({ list: palsu.list }));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({ create: palsu.catat }));
 vi.mock("@/lib/dal/antrean/taskDal", () => ({
   findById: palsu.findById,
   koreksiWaktu: palsu.koreksiWaktu,
   jadwalkanUlang: palsu.jadwalkanUlang,
 }));
-vi.mock("./antreanMapper", () => ({ toAntreanDTO: vi.fn() }));
+vi.mock("./antreanMapper", () => ({ toAntreanDTO: (baris: object) => baris }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Petugas A", userId: "u-1" }) }));
 
 import type { Actor } from "@/lib/auth/actor";
@@ -38,6 +39,31 @@ beforeEach(() => {
     kirim: "terkirim",
     ...TASK_3,
     antrean: { tanggal: new Date("2026-12-23T00:00:00.000Z"), jenisPasien: "Lama", tasks: [TASK_3] },
+  });
+});
+
+describe("list", () => {
+  beforeEach(() => palsu.list.mockResolvedValue({ items: [{ id: "a-1" }], nextCursor: "a-1" }));
+
+  it("hanya antrean yang punya task, tanggal bawaan hari ini di zona RS", async () => {
+    const malam = makeMonitoringAntreanService({ clock: fixedClock(new Date("2026-12-22T18:00:00.000Z")) });
+    await expect(malam.list({ limit: 100 })).resolves.toEqual({ items: [{ id: "a-1" }], cursor: "a-1", mode: "mock" });
+    expect(palsu.list).toHaveBeenCalledWith({
+      tanggal: new Date("2026-12-23T00:00:00.000Z"),
+      adaTask: true,
+      limit: 100,
+    });
+  });
+
+  it("tanggal yang diminta dan penanda perubahan diteruskan", async () => {
+    const diubahSejak = new Date("2026-12-20T02:00:00.000Z");
+    await service.list({ tanggal: "2026-12-20", diubahSejak, limit: 50 });
+    expect(palsu.list.mock.calls[0][0]).toEqual({
+      tanggal: new Date("2026-12-20T00:00:00.000Z"),
+      diubahSejak,
+      adaTask: true,
+      limit: 50,
+    });
   });
 });
 
