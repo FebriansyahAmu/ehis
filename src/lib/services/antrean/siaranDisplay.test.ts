@@ -20,7 +20,11 @@ function siapkan(ambil: () => Promise<IsiDisplay>) {
   const siaran = makeSiaranDisplay({ ambil, dengarkan });
   const layar = () => {
     const diterima: number[] = [];
-    return { diterima, tutup: siaran.langganan((data) => diterima.push(menunggu(data))) };
+    const tutup = siaran.langganan(
+      (data) => diterima.push(menunggu(data)),
+      (isiTerkini) => isiTerkini,
+    );
+    return { diterima, tutup };
   };
   return { siaran, lepas, dengarkan, layar, beritahu: () => pendengar?.onPesan() };
 }
@@ -99,6 +103,27 @@ describe("siaranDisplay", () => {
     selesaikan[1](isi(7));
     await vi.advanceTimersByTimeAsync(10);
     expect(diterima).toEqual([7]);
+  });
+
+  it("setiap layar hanya menerima pilihannya, dan hanya saat pilihannya berubah", async () => {
+    let sumber = { satu: 1, dua: 1 };
+    let beritahu = () => {};
+    const siaran = makeSiaranDisplay<typeof sumber>({
+      ambil: async () => sumber,
+      dengarkan: (p) => {
+        beritahu = p.onPesan;
+        return () => undefined;
+      },
+    });
+    const satu: number[] = [];
+    const dua: number[] = [];
+    siaran.langganan((data) => satu.push(menunggu(data)), (s) => isi(s.satu));
+    siaran.langganan((data) => dua.push(menunggu(data)), (s) => isi(s.dua));
+    await vi.advanceTimersByTimeAsync(10);
+    sumber = { satu: 1, dua: 5 };
+    beritahu();
+    await vi.advanceTimersByTimeAsync(200);
+    expect([satu, dua]).toEqual([[1], [1, 5]]);
   });
 
   it("jumlah layar dibatasi", () => {

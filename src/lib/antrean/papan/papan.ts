@@ -75,7 +75,16 @@ export const tujuanAntrean = (a: AntreanDTO): string =>
   a.poli ? `${a.poli.nama}, ${namaDokter(a)}` : "Poli dan dokter dipilih di loket";
 
 export function memuatKata(a: AntreanDTO, kata: string): boolean {
-  const isi = [a.nomor, a.kodebooking, a.pasien?.nama, a.pasien?.noRm, a.poli?.nama, a.dokter?.nama, a.loket?.nama];
+  const isi = [
+    a.nomor,
+    a.nomorPoli,
+    a.kodebooking,
+    a.pasien?.nama,
+    a.pasien?.noRm,
+    a.poli?.nama,
+    a.dokter?.nama,
+    a.loket?.nama,
+  ];
   return isi.some((teks) => teks?.toLowerCase().includes(kata));
 }
 

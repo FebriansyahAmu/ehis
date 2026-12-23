@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { TASK_LABEL } from "@/lib/antrean/aturan/task";
 import { batasWaktu, parseJam, periksaWaktu, samaDetik, type BatasWaktu } from "@/lib/antrean/aturan/waktuTask";
 import { urutanWaktu } from "@/lib/antrean/monitoring/monitoring";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { namaPasien } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
 import { KoreksiWaktuInput } from "@/lib/schemas/antrean/monitoring";
@@ -82,7 +83,7 @@ export function KoreksiWaktuDialog({
       buka={buka}
       onBuka={onBuka}
       judul={`Koreksi waktu task ${task.taskid}`}
-      deskripsi={`${TASK_LABEL[task.taskid]}, antrean ${antrean.nomor} (${namaPasien(antrean)}). Tercatat ${fmtJamDetik(task.waktu)}.`}
+      deskripsi={`${TASK_LABEL[task.taskid]}, antrean ${nomorTampil(antrean)} (${namaPasien(antrean)}). Tercatat ${fmtJamDetik(task.waktu)}.`}
       simpan="Simpan koreksi"
       onSimpan={simpan}
     >

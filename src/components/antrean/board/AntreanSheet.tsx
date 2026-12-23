@@ -89,6 +89,7 @@ function Isi({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number }
             {a.pasien?.noRm ?? <span className="text-amber-800">Belum punya, didaftarkan saat respon</span>}
           </Baris>
           <Baris label="Poli">{namaPoli(a)}</Baris>
+          <Baris label="Nomor poli">{a.nomorPoli ?? "Terbit sesudah didaftarkan"}</Baris>
           <Baris label="Dokter">{namaDokter(a)}</Baris>
           <Baris label="Cara bayar">{a.caraBayar === "BPJS" ? "BPJS Kesehatan" : "Umum"}</Baris>
           <Baris label="Antrean loket">{a.loket?.nama ?? "—"}</Baris>

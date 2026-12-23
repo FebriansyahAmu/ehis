@@ -242,7 +242,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         );
       }
 
-      if (input.kodebooking) await antreanKunjunganService.tautkan(input.kodebooking, input, waktu, actor, tx);
+      const antreanKodebooking =
+        input.unit === "RawatJalan" ? await antreanKunjunganService.daftarkan(input, waktu, actor, tx) : undefined;
       const k = await dal.create(
         {
           patientId: patient.id,
@@ -251,7 +252,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           status: "Registered",
           noKunjungan: formatNoKunjungan(input.unit, seq),
           waktuKunjungan: waktu,
-          antreanKodebooking: input.kodebooking,
+          antreanKodebooking,
           poli: input.unit === "RawatJalan" ? input.poli : undefined,
           triaseLevel: input.unit === "IGD" ? input.triaseLevel : undefined,
           kelas: input.unit === "RawatInap" ? input.kelas : undefined,

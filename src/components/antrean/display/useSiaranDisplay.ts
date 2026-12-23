@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { panggilanBaru } from "@/lib/antrean/display/panggilan";
-import { sambungkanSiaran } from "@/lib/antrean/display/siaran";
+import { sambungkanSiaran, type SumberSiaran } from "@/lib/antrean/display/siaran";
 import type { DisplayDTO, PanggilanDTO } from "@/lib/schemas/antrean/display";
 
 function pesanPutus(galat: unknown): string {
@@ -13,7 +13,7 @@ function pesanPutus(galat: unknown): string {
     : "Sambungan ke server terputus. Panggilan terbaru belum tampil.";
 }
 
-export function useSiaranDisplay(onPanggilan: (baru: PanggilanDTO[]) => void) {
+export function useSiaranDisplay(sumber: SumberSiaran | null, onPanggilan: (baru: PanggilanDTO[]) => void) {
   const [isi, setIsi] = useState<DisplayDTO | null>(null);
   const [putus, setPutus] = useState<string | null>(null);
   const sudah = useRef<ReadonlySet<string> | null>(null);
@@ -26,10 +26,14 @@ export function useSiaranDisplay(onPanggilan: (baru: PanggilanDTO[]) => void) {
     if (belumDiumumkan.length > 0) onPanggilan(belumDiumumkan);
   });
 
-  useEffect(
-    () => sambungkanSiaran({ onIsi: (baru) => terima(baru), onPutus: (galat) => setPutus(pesanPutus(galat)) }),
-    [],
-  );
+  useEffect(() => {
+    if (!sumber) return;
+    sudah.current = null;
+    return sambungkanSiaran(
+      { onIsi: (baru) => terima(baru), onPutus: (galat) => setPutus(pesanPutus(galat)) },
+      sumber,
+    );
+  }, [sumber]);
 
   return { isi, putus };
 }

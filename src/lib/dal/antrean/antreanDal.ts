@@ -77,6 +77,8 @@ export interface PatchAntrean {
   loketId?: string;
   pasienId?: string;
   poliId?: string | null;
+  poliAwalan?: string;
+  poliAngka?: number;
   dokterId?: string | null;
   slotId?: string | null;
   estimasiAt?: Date | null;
@@ -244,4 +246,13 @@ export async function hitungStatus(tanggal: Date, status: readonly StatusAntrean
     _count: { _all: true },
   });
   return new Map(baris.map((b) => [b.status, b._count._all]));
+}
+
+export async function hitungPerPoli(tanggal: Date, status: StatusAntrean): Promise<Map<string, number>> {
+  const baris = await db().antrean.groupBy({
+    by: ["poliId"],
+    where: { tanggal, status, poliId: { not: null } },
+    _count: { _all: true },
+  });
+  return new Map(baris.flatMap((b) => (b.poliId ? [[b.poliId, b._count._all] as const] : [])));
 }

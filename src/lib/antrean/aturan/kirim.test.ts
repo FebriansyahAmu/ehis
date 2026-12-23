@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { MAKS_PERCOBAAN, intervalKirimMs, jedaUlangMs, kirimAwal, sesudahGagal, type KeadaanLapor } from "./kirim";
+import {
+  MAKS_PERCOBAAN,
+  intervalKirimMs,
+  jedaUlangMs,
+  kirimAwal,
+  sesudahGagal,
+  wajibDilaporkan,
+  type KeadaanLapor,
+} from "./kirim";
 
 const KINI = new Date("2026-12-23T02:00:00.000Z");
 const lapor = (ubah: Partial<KeadaanLapor> = {}): KeadaanLapor => ({
@@ -32,6 +40,17 @@ describe("kirimAwal", () => {
     expect(kirimAwal(lapor({ didaftarkanAt: KINI }), true)).toBe("menunggu");
     expect(kirimAwal(lapor({ sumber: "MJKN", poli: null }), true)).toBe("menunggu");
     expect(kirimAwal(lapor({ tasks: [{ kirim: "diproses" }] }), true)).toBe("menunggu");
+  });
+});
+
+describe("wajibDilaporkan", () => {
+  it.each([
+    ["poli berkode BPJS", { kodeBpjs: "INT" }, "Umum", true],
+    ["pasien BPJS di poli tanpa kode", { kodeBpjs: null }, "BPJS", true],
+    ["pasien umum di poli tanpa kode", { kodeBpjs: null }, "Umum", false],
+    ["polinya belum dipilih", null, "Umum", true],
+  ] as const)("%s", (_, poli, caraBayar, hasil) => {
+    expect(wajibDilaporkan({ poli, caraBayar })).toBe(hasil);
   });
 });
 

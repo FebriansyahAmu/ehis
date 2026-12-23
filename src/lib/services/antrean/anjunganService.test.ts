@@ -9,7 +9,7 @@ const palsu = vi.hoisted(() => ({
   findPasien: vi.fn(),
   findPasienById: vi.fn(),
   listSuratKontrol: vi.fn(),
-  listPoli: vi.fn(),
+  listPoliAktif: vi.fn(),
   listCalonLoket: vi.fn(),
   findPoliByLokasi: vi.fn(),
   listLoketDibuka: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock("@/lib/dal/antrean/identitasDal", () => ({
   listSuratKontrol: palsu.listSuratKontrol,
 }));
 vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
-  listPoli: palsu.listPoli,
+  listPoliAktif: palsu.listPoliAktif,
   listCalonLoket: palsu.listCalonLoket,
   findPoliByLokasi: palsu.findPoliByLokasi,
 }));
@@ -72,11 +72,11 @@ const SLOT = {
   menitPerPasien: 10,
 };
 
-const poli = (id: string, kodeBpjs: string, aktif = true) => ({
+const poli = (id: string, kodeBpjs: string) => ({
   id,
   kode: kodeBpjs,
   kodeBpjs,
-  aktif,
+  aktif: true,
   locationId: `ruang-${id}`,
   location: { nama: id, active: true, deletedAt: null },
 });
@@ -102,7 +102,7 @@ beforeEach(() => {
   palsu.nomorBerikut.mockResolvedValue(3);
   palsu.hitungDiLoket.mockResolvedValue(new Map());
   palsu.listSuratKontrol.mockResolvedValue([]);
-  palsu.listPoli.mockResolvedValue([poli("jantung", "JAN"), poli("interna", "INT")]);
+  palsu.listPoliAktif.mockResolvedValue([poli("jantung", "JAN"), poli("interna", "INT")]);
   palsu.listCalonLoket.mockResolvedValue([
     { id: "l-1", huruf: "A", nama: "Loket 1", pos: { kelompokPasienBaru: ["BPJS", "Umum"], poli: [] } },
   ]);
@@ -175,7 +175,7 @@ describe("periksaPasien", () => {
 
   it("hanya mencari jadwal di poli yang menerima antrean", async () => {
     palsu.listSuratKontrol.mockResolvedValue([surat("JAN", "SK-1")]);
-    palsu.listPoli.mockResolvedValue([poli("jantung", "JAN", false), poli("interna", "INT")]);
+    palsu.listPoliAktif.mockResolvedValue([poli("interna", "INT")]);
     await slotKontrol();
     expect(palsu.slotHariIni).toHaveBeenCalledWith(KINI, { locationIds: ["ruang-interna"] });
   });

@@ -3,6 +3,15 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { susunKisi, type Kisi, type OpsiKisi } from "@/lib/antrean/display/susunan";
 
+const tanpaLangganan = () => () => {};
+
+export const useDiPeramban = (): boolean =>
+  useSyncExternalStore(
+    tanpaLangganan,
+    () => true,
+    () => false,
+  );
+
 function tiapDetik(cb: () => void) {
   const t = setInterval(cb, 1000);
   return () => clearInterval(t);

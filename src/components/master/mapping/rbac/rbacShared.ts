@@ -103,6 +103,7 @@ export const PERMISSION_TREE: PermissionModule[] = [
       { key: "antrean.monitoring",    label: "Monitoring Task BPJS",         actions: ["read", "update"] },
       { key: "antrean.anjungan",      label: "Anjungan Mandiri (APM)",       actions: ["read", "create"] },
       { key: "antrean.display",       label: "Layar Display",                actions: ["read"] },
+      { key: "antrean.displaypoli",   label: "Layar Display Poliklinik (nama pasien)", actions: ["read"] },
     ],
   },
   {
@@ -212,7 +213,7 @@ export const ACTION_CFG: Record<
 
 export const ROLE_ORDER: UserRole[] = [
   "Admin", "Dokter", "Perawat", "Apoteker", "Radiografer", "Analis", "SpPK", "SpRad", "Kasir", "Registrasi",
-  "Anjungan", "Display",
+  "Anjungan", "Display", "DisplayPoli",
 ];
 
 // ── Helpers ───────────────────────────────────────────────
@@ -370,6 +371,7 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "antrean.monitoring": ["read", "update"],
     "antrean.anjungan": ["read", "create"],
     "antrean.display": ["read"],
+    "antrean.displaypoli": ["read"],
   },
   Anjungan: {
     "antrean.view": ["read"],
@@ -378,6 +380,11 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
   Display: {
     "antrean.view": ["read"],
     "antrean.display": ["read"],
+  },
+  DisplayPoli: {
+    "antrean.view": ["read"],
+    "antrean.display": ["read"],
+    "antrean.displaypoli": ["read"],
   },
 };
 

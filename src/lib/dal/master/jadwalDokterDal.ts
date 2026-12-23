@@ -66,7 +66,7 @@ export function listPraktikPoli() {
     orderBy: [{ location: { nama: "asc" } }, { createdAt: "asc" }],
     select: {
       dokter: { select: { pegawai: { select: namaPegawai } } },
-      location: { select: { nama: true, antreanPoli: { select: { kode: true } } } },
+      location: { select: { nama: true, antreanPoli: { select: { id: true, kode: true } } } },
       slots: { ...slotHidup, select: { id: true, hari: true, jamMulai: true, jamSelesai: true } },
     },
   });

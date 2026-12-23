@@ -1,6 +1,6 @@
 import { estimasiDilayani, sisaKuota, type TerpakaiSlot } from "@/lib/antrean/aturan/jadwal";
 import { kunciTanggal } from "@/lib/antrean/aturan/tanggal";
-import { formatNomor } from "@/lib/antrean/loketAntrean";
+import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
 import type { AntreanKirimEntity } from "@/lib/dal/antrean/antreanDal";
 import type { PayloadTambahAntrean } from "@/lib/services/bpjs/antreanRs";
 import { namaTampilPegawai } from "@/lib/services/actorName";
@@ -49,8 +49,8 @@ export function susunTambah(a: AntreanKirimEntity, p: PelengkapTambah): HasilSus
       jampraktek: `${a.slot.jamMulai}-${a.slot.jamSelesai}`,
       jeniskunjungan: a.jenisKunjungan ?? JENIS_KUNJUNGAN_BAWAAN,
       nomorreferensi: jkn ? (a.nomorReferensi ?? "") : "",
-      nomorantrean: formatNomor(a.awalan, a.angka),
-      angkaantrean: a.angka,
+      nomorantrean: nomorBerlaku(a),
+      angkaantrean: a.poliAngka ?? a.angka,
       estimasidilayani: estimasi.getTime(),
       sisakuotajkn: sisa.jkn,
       kuotajkn: a.slot.kuotaJkn,

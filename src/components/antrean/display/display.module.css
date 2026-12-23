@@ -128,12 +128,17 @@
 .heroIsi {
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5cqh;
   text-align: center;
+}
+.sisi {
+  min-width: 0;
+  max-width: 100%;
 }
 /* --huruf = panjang nomor: "A-01" ukuran penuh, "JAN-03" mengecil supaya muat. */
 .nomor {
@@ -142,15 +147,29 @@
 .loket {
   font-size: min(10cqw, 13cqh);
 }
+.pasien {
+  font-size: clamp(var(--t-judul), calc(150cqw / max(16, var(--huruf, 16))), 9.5cqh);
+}
 .pisah {
   width: 14cqw;
+}
+.heroIsi[data-pasien] {
+  gap: 4cqh;
+}
+.heroIsi[data-pasien] .nomor {
+  font-size: min(27cqw * 5 / max(5, var(--huruf, 5)), 31cqh);
+}
+.heroIsi[data-pasien] .loket {
+  font-size: min(8cqw, 10cqh);
 }
 /* Panel lebar pendek (video potret): nomor di kiri, loket tujuan di kanan. */
 @container hero (min-aspect-ratio: 2/1) {
   .heroIsi {
     flex-direction: row;
-    justify-content: space-evenly;
     gap: 3cqw;
+  }
+  .sisi {
+    flex: 1;
   }
   .nomor {
     font-size: min(17cqw * 5 / max(5, var(--huruf, 5)), 52cqh);
@@ -160,6 +179,18 @@
     height: 45cqh;
   }
   .loket {
+    font-size: min(5cqw, 16cqh);
+  }
+  .pasien {
+    font-size: clamp(var(--t-judul), calc(75cqw / max(16, var(--huruf, 16))), 13cqh);
+  }
+  .heroIsi[data-pasien] {
+    gap: 3cqw;
+  }
+  .heroIsi[data-pasien] .nomor {
+    font-size: min(17cqw * 5 / max(5, var(--huruf, 5)), 44cqh);
+  }
+  .heroIsi[data-pasien] .loket {
     font-size: min(5cqw, 16cqh);
   }
 }

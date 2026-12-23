@@ -64,8 +64,9 @@ function Panggilan({ call }: { call: PanggilanDTO }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.55, ease: EASE }}
         className={css.heroIsi}
+        data-pasien={call.pasien ? "" : undefined}
       >
-        <div>
+        <div className={css.sisi}>
           <p className="text-(length:--t-isi) text-primary-foreground/80">Nomor antrean</p>
           <p
             style={{ "--huruf": call.nomor.length } as CSSProperties}
@@ -73,12 +74,23 @@ function Panggilan({ call }: { call: PanggilanDTO }) {
           >
             {call.nomor}
           </p>
+          {call.pasien && (
+            <p
+              style={{ "--huruf": call.pasien.length } as CSSProperties}
+              className={cn(css.pasien, "mt-[0.2em] line-clamp-2 leading-tight font-semibold text-balance")}
+            >
+              {call.pasien}
+            </p>
+          )}
         </div>
         <Separator className={cn(css.pisah, "bg-primary-foreground/25")} />
-        <div className="min-w-0">
+        <div className={css.sisi}>
           <p className="text-(length:--t-isi) text-primary-foreground/80">Silakan menuju</p>
           <p className={cn(css.loket, "leading-tight font-medium text-balance")}>{call.tujuan}</p>
           {call.poli && <p className="mt-[0.3em] text-(length:--t-isi) text-balance text-primary-foreground/80">Tujuan {call.poli}</p>}
+          {call.dokter && (
+            <p className="mt-[0.3em] line-clamp-2 text-(length:--t-judul) text-balance text-primary-foreground/80">{call.dokter}</p>
+          )}
         </div>
       </motion.div>
     </CardContent>

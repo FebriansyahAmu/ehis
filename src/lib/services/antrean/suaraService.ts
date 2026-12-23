@@ -1,4 +1,4 @@
-import { PANGGILAN_CONTOH, teksUcapan } from "@/lib/antrean/display/panggilan";
+import { panggilanContoh, teksUcapan } from "@/lib/antrean/display/panggilan";
 import type { SuaraQuery } from "@/lib/schemas/antrean/display";
 import { ucapkan as ucapkanPiper } from "@/lib/suara/piper";
 import { displayService } from "./displayService";
@@ -27,8 +27,8 @@ export function makeSuaraService({ ucapkan = ucapkanPiper, panggilan = displaySe
     return suara;
   }
 
-  async function bacakan({ panggilan: id }: SuaraQuery): Promise<Uint8Array> {
-    return suaraUntuk(teksUcapan(id ? await panggilan(id) : PANGGILAN_CONTOH));
+  async function bacakan({ panggilan: id, contoh }: SuaraQuery): Promise<Uint8Array> {
+    return suaraUntuk(teksUcapan(id ? await panggilan(id) : panggilanContoh(contoh)));
   }
 
   return { bacakan };

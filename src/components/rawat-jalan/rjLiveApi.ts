@@ -62,7 +62,7 @@ export function dtoToRJPatient(dto: KunjunganListItemDTO): RJPatient {
     tanggalLahir: tgl ?? "",
     poli: toRJPoli(dto.poli),
     dokter: "—", // DPJP master belum di-resolve (dpjpId → nama)
-    nomorAntrian: 0,
+    nomorAntrian: dto.nomorAntrean,
     status: "Menunggu_Skrining",
     keluhan: dto.keluhan ?? "",
     penjamin: dto.penjaminTipe as TipePenjamin,

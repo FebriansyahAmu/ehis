@@ -17,38 +17,41 @@ beforeEach(() => {
 
 describe("suaraService", () => {
   it("teks disusun server dari panggilannya, bukan dari peramban", async () => {
-    expect(await makeSuaraService({ ucapkan, panggilan }).bacakan({ panggilan: "7" })).toBe(WAV);
+    expect(await makeSuaraService({ ucapkan, panggilan }).bacakan({ panggilan: "7", contoh: "Admisi" })).toBe(WAV);
     expect(ucapkan).toHaveBeenCalledWith("Nomor antrean, A, 7. Silakan menuju Loket 1.");
   });
 
-  it("tanpa panggilan membacakan contoh", async () => {
-    await makeSuaraService({ ucapkan, panggilan }).bacakan({});
+  it.each([
+    ["Admisi", "Loket"],
+    ["Poli", "Poli"],
+  ] as const)("tanpa panggilan membacakan contoh tahap %s", async (contoh, tujuan) => {
+    await makeSuaraService({ ucapkan, panggilan }).bacakan({ contoh });
     expect(panggilan).not.toHaveBeenCalled();
-    expect(ucapkan).toHaveBeenCalledTimes(1);
+    expect(ucapkan).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`Silakan menuju ${tujuan}`));
   });
 
   it("beberapa layar yang meminta suara yang sama hanya membuatnya sekali", async () => {
     const { bacakan } = makeSuaraService({ ucapkan, panggilan });
-    await Promise.all([bacakan({ panggilan: "7" }), bacakan({ panggilan: "7" }), bacakan({ panggilan: "7" })]);
+    await Promise.all([bacakan({ panggilan: "7", contoh: "Admisi" }), bacakan({ panggilan: "7", contoh: "Admisi" }), bacakan({ panggilan: "7", contoh: "Admisi" })]);
     expect(ucapkan).toHaveBeenCalledTimes(1);
   });
 
   it("suara yang gagal dibuat dicoba lagi pada permintaan berikutnya", async () => {
     ucapkan.mockRejectedValueOnce(new Error("mati"));
     const { bacakan } = makeSuaraService({ ucapkan, panggilan });
-    await expect(bacakan({ panggilan: "7" })).rejects.toThrow("mati");
-    expect(await bacakan({ panggilan: "7" })).toBe(WAV);
+    await expect(bacakan({ panggilan: "7", contoh: "Admisi" })).rejects.toThrow("mati");
+    expect(await bacakan({ panggilan: "7", contoh: "Admisi" })).toBe(WAV);
   });
 
   it("hanya menyimpan suara yang terakhir dipakai", async () => {
     const { bacakan } = makeSuaraService({ ucapkan, panggilan });
-    for (let i = 1; i <= 48; i += 1) await bacakan({ panggilan: String(i) });
-    await bacakan({ panggilan: "1" });
-    await bacakan({ panggilan: "49" });
+    for (let i = 1; i <= 48; i += 1) await bacakan({ panggilan: String(i), contoh: "Admisi" });
+    await bacakan({ panggilan: "1", contoh: "Admisi" });
+    await bacakan({ panggilan: "49", contoh: "Admisi" });
     ucapkan.mockClear();
-    await bacakan({ panggilan: "1" });
+    await bacakan({ panggilan: "1", contoh: "Admisi" });
     expect(ucapkan).not.toHaveBeenCalled();
-    await bacakan({ panggilan: "2" });
+    await bacakan({ panggilan: "2", contoh: "Admisi" });
     expect(ucapkan).toHaveBeenCalledTimes(1);
   });
 });

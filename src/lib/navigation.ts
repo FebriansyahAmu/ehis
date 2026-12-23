@@ -423,6 +423,7 @@ export const antrianNav: readonly NavGroup[] = [
       { label: "Antrean List", href: "/ehis-antrian/antrean", icon: ListChecks, perm: "antrean.antrean" },
       { label: "Monitoring", href: "/ehis-antrian/monitoring", icon: Activity, perm: "antrean.monitoring" },
       { label: "Display", href: "/ehis-antrian/display", icon: MonitorPlay, perm: "antrean.display" },
+      { label: "Display Poliklinik", href: "/ehis-antrian/display/poli", icon: MonitorPlay, perm: "antrean.displaypoli" },
     ],
   },
   {

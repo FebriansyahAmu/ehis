@@ -14,6 +14,7 @@ import {
   tungguSampaiPoli,
   urutkanMonitor,
 } from "@/lib/antrean/monitoring/monitoring";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { memuatKata, namaPasien, type DaftarAntrean } from "@/lib/antrean/papan/papan";
 import type { TaskId } from "@/lib/schemas/antrean/nilai";
 import { useMediaQuery } from "@/lib/ui/useMediaQuery";
@@ -128,7 +129,7 @@ export function PapanMonitor({ antrean, judul, boleh, aksi, onKirimSemua }: Prop
           <Card className={cn(KARTU, "sticky top-4 max-h-[calc(100dvh-6rem)] overflow-y-auto")}>
             <section aria-labelledby={`${id}-rinci`} className="flex flex-col gap-2 p-4">
               <h2 id={`${id}-rinci`} className="text-sm font-semibold tabular-nums">
-                {rinci.nomor}, {namaPasien(rinci)}
+                {nomorTampil(rinci)}, {namaPasien(rinci)}
               </h2>
               <DetailMonitor antrean={rinci} aksi={aksiTask} />
             </section>
@@ -142,7 +143,7 @@ export function PapanMonitor({ antrean, judul, boleh, aksi, onKirimSemua }: Prop
             <>
               <SheetHeader className="gap-0.5 pr-12 pb-2">
                 <SheetTitle className="text-sm font-semibold tabular-nums">
-                  {rinci.nomor}, {namaPasien(rinci)}
+                  {nomorTampil(rinci)}, {namaPasien(rinci)}
                 </SheetTitle>
                 <SheetDescription className="text-xs">Garis waktu task dan status kirimnya</SheetDescription>
               </SheetHeader>

@@ -1740,7 +1740,7 @@ export interface RJPatient {
   tanggalLahir:     string;
   poli:             RJPoli;
   dokter:           string;
-  nomorAntrian:     number;
+  nomorAntrian:     string | null;
   status:           RJStatus;
   keluhan:          string;
   penjamin:         TipePenjamin;
@@ -1795,7 +1795,7 @@ export const rawatJalanPatientDetails: Record<string, RJPatientDetail> = {
   "rj-1": {
     id: "rj-1", noRM: "RM-2025-021", name: "Budiman Santoso", age: 58, gender: "L",
     tanggalLahir: "12 Maret 1967", poli: "Poli_Jantung", dokter: "dr. Ahmad Fauzi, Sp.JP",
-    nomorAntrian: 3, status: "Menunggu_Dokter",
+    nomorAntrian: "INT-03", status: "Menunggu_Dokter",
     keluhan: "Nyeri dada kiri sejak 2 hari, menjalar ke bahu kiri",
     penjamin: "BPJS_Non_PBI", tanggalKunjungan: "2025-05-15", waktuDaftar: "07:45",
     alamat: "Jl. Mawar No. 12, Kel. Sukamaju, Kec. Cibeunying, Bandung",
@@ -1843,7 +1843,7 @@ export const rawatJalanPatientDetails: Record<string, RJPatientDetail> = {
   "rj-2": {
     id: "rj-2", noRM: "RM-2025-034", name: "Dewi Rahmawati", age: 34, gender: "P",
     tanggalLahir: "5 November 1990", poli: "Poli_Umum", dokter: "dr. Rini Kusuma",
-    nomorAntrian: 7, status: "Sedang_Diperiksa",
+    nomorAntrian: "INT-07", status: "Sedang_Diperiksa",
     keluhan: "Demam 3 hari, batuk berdahak, hidung tersumbat",
     penjamin: "Umum", tanggalKunjungan: "2025-05-15", waktuDaftar: "08:10",
     alamat: "Jl. Anggrek Raya No. 5, RT 03/08, Kel. Cipete, Jakarta Selatan",

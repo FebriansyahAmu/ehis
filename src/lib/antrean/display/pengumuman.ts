@@ -1,6 +1,6 @@
 import { getSuaraPanggilan } from "@/lib/api/antrean/display";
 import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
-import { PANGGILAN_CONTOH, teksUcapan } from "./panggilan";
+import { ID_CONTOH, teksUcapan } from "./panggilan";
 import { makePengeras } from "./pengeras";
 import { makePenyiar } from "./penyiar";
 import { bacakanPeramban } from "./suaraPeramban";
@@ -45,10 +45,10 @@ export function makePengumuman() {
     return bel;
   }
 
-  async function muatSuara({ id }: PanggilanDTO): Promise<AudioBuffer | null> {
+  async function muatSuara({ id, tahap }: PanggilanDTO): Promise<AudioBuffer | null> {
     try {
-      const panggilan = id === PANGGILAN_CONTOH.id ? undefined : id;
-      return await pengeras.urai(await getSuaraPanggilan(panggilan, AbortSignal.timeout(BATAS_SUARA_MS)));
+      const suara = id === ID_CONTOH ? { contoh: tahap } : { panggilan: id };
+      return await pengeras.urai(await getSuaraPanggilan(suara, AbortSignal.timeout(BATAS_SUARA_MS)));
     } catch {
       return null;
     }

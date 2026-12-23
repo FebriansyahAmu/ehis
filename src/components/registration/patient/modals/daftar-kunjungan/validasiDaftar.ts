@@ -13,12 +13,15 @@ export type MedanKunjungan = "jam" | "poli" | "ruangan" | "dpjp";
 export type GalatKunjungan = Partial<Record<MedanKunjungan, string>>;
 export const URUTAN_KUNJUNGAN: readonly MedanKunjungan[] = ["jam", "poli", "ruangan", "dpjp"];
 
+export const dpjpWajib = (f: KunjunganForm, denganNomor: boolean): boolean =>
+  denganNomor || (f.unit === "Rawat Jalan" && f.dokterPoliAda === true);
+
 export function validasiKunjungan(f: KunjunganForm, wajibDpjp = false): GalatKunjungan {
   const g: GalatKunjungan = {};
   if (!f.jam) g.jam = "Isi jam kedatangan (24 jam, mis. 08:30).";
   if (f.unit === "Rawat Jalan" && !f.poli.trim()) g.poli = "Pilih poli tujuan.";
   if (f.unit === "Rawat Inap" && !f.ruanganId) g.ruangan = "Pilih ruangan rawat inap.";
-  if (wajibDpjp && !f.dpjpId) g.dpjp = "Pilih dokter. Wajib untuk pasien yang memakai nomor antrean.";
+  if (wajibDpjp && !f.dpjpId) g.dpjp = "Pilih dokter yang akan melayani pasien di poli ini.";
   return g;
 }
 
@@ -82,7 +85,7 @@ export function ringkasDaftar(ctx: {
   } else {
     rows.push({ label: "Ruangan", nilai: f.ruanganNama || "Ditentukan di IGD", status: f.ruanganId ? "ok" : "opsional", langkah: "kunjungan" });
   }
-  rows.push({ label: "DPJP", nilai: f.dpjpNama || "Belum dipilih", status: f.dpjpId ? "ok" : "opsional", langkah: "kunjungan" });
+  rows.push({ label: "DPJP", nilai: f.dpjpNama || "Belum dipilih", status: f.dpjpId ? "ok" : dpjpWajib(f, false) ? "perlu" : "opsional", langkah: "kunjungan" });
 
   const jenis = optOf(p.jenis).label;
   if (p.jenis === "bpjs-jkn") {

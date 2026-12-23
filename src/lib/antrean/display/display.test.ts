@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JadwalDisplayDTO } from "@/lib/schemas/antrean/display";
 import { bacaAturan, ATURAN_BAWAAN, rapikanPesan } from "./aturDisplayStore";
-import { halamanJadwal, hariTampil, praktikPada, statusPraktik } from "./jadwalDisplay";
+import { halamanJadwal, hariTampil, jadwalPoli, praktikPada, statusPraktik } from "./jadwalDisplay";
 import { orientasi, susunKisi, teksDurasi } from "./susunan";
 
 const SELASA = 2;
@@ -10,6 +10,7 @@ const jam = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
 
 const dokter = (nama: string, hari: number, jamMulai: string, jamSelesai: string): JadwalDisplayDTO => ({
   dokter: `dr. ${nama}`,
+  poliId: "poli-umum",
   poli: "Poli Umum",
   poliKode: "UMU",
   slots: [{ id: `${nama}-${hari}`, hari, jamMulai, jamSelesai }],
@@ -35,6 +36,14 @@ describe("jadwalDisplay", () => {
   it("hari Minggu dibaca sebagai hari ke-7", () => {
     const minggu = new Date(2026, 11, 27, 9);
     expect(praktikPada([dokter("Minggu", 7, "08:00", "12:00")], minggu, minggu)).toHaveLength(1);
+  });
+
+  it("layar satu poli hanya memuat jadwal polinya, tanpa pilihan memuat semuanya", () => {
+    const tanpaPoli = { ...dokter("Lain", SELASA, "08:00", "12:00"), poliId: null };
+    const semua = [...JADWAL, tanpaPoli];
+    expect(jadwalPoli(semua, ["poli-umum"])).toEqual(JADWAL);
+    expect(jadwalPoli(semua, ["poli-gigi"])).toEqual([]);
+    expect(jadwalPoli(semua, [])).toHaveLength(4);
   });
 
   it("melompati hari tanpa praktik saat mencari hari berikutnya", () => {
@@ -85,6 +94,12 @@ describe("aturDisplayStore", () => {
 
   it("menyimpan tahap dan suara panggilan per layar", () => {
     expect(bacaAturan('{"tahap":"Farmasi","suaraPanggilan":false}')).toMatchObject({ tahap: "Farmasi", suaraPanggilan: false });
+  });
+
+  it("menyimpan pilihan poli dan membuang isi yang bukan id poli", () => {
+    const id = "0a1b2c3d-0000-4000-8000-000000000001";
+    expect(bacaAturan(JSON.stringify({ poli: [id, "JAN", 7] })).poli).toEqual([id]);
+    expect(bacaAturan('{"poli":"JAN"}').poli).toEqual([]);
   });
 
   it("merapikan teks berjalan", () => {

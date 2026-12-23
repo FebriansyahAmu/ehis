@@ -2,37 +2,44 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { dengarkanAntrean } from "@/lib/dal/antrean/siaranDal";
 import { Errors } from "@/lib/errors/appError";
 import type { DisplayDTO, IsiDisplay } from "@/lib/schemas/antrean/display";
-import { displayService } from "./displayService";
+import { displayService, type IsiPoli } from "./displayService";
 
 const MAKS_LAYAR = 100;
 const JEDA_GABUNG_MS = 100;
 const SEGARKAN_MS = 60_000;
 
-type Penerima = (data: string) => void;
+interface Layar<T> {
+  pilih: (isi: T) => IsiDisplay;
+  kirim: (data: string) => void;
+  terakhir: string | null;
+}
 
-interface Deps {
+interface Deps<T> {
+  ambil: () => Promise<T>;
   clock?: Clock;
-  ambil?: () => Promise<IsiDisplay>;
   dengarkan?: typeof dengarkanAntrean;
 }
 
-export function makeSiaranDisplay(deps: Deps = {}) {
-  const { clock = systemClock, ambil = displayService.isi, dengarkan = dengarkanAntrean } = deps;
-  const layar = new Set<Penerima>();
-  let isi: IsiDisplay | null = null;
+export function makeSiaranDisplay<T>({ ambil, clock = systemClock, dengarkan = dengarkanAntrean }: Deps<T>) {
+  const layar = new Set<Layar<T>>();
+  let isi: T | null = null;
   let memuat = false;
   let adaPerubahan = false;
   let gabung: ReturnType<typeof setTimeout> | undefined;
   let berhenti = () => {};
 
-  const pesan = (data: IsiDisplay) =>
-    JSON.stringify({ waktu: clock.now().toISOString(), ...data } satisfies DisplayDTO);
+  function perbarui(tujuan: Layar<T>, baru: T) {
+    const dipilih = tujuan.pilih(baru);
+    const sidik = JSON.stringify(dipilih);
+    if (sidik === tujuan.terakhir) return;
+    tujuan.terakhir = sidik;
+    tujuan.kirim(JSON.stringify({ waktu: clock.now().toISOString(), ...dipilih } satisfies DisplayDTO));
+  }
 
-  function sebarkan(baru: IsiDisplay) {
-    if (layar.size === 0 || JSON.stringify(baru) === JSON.stringify(isi)) return;
+  function sebarkan(baru: T) {
+    if (layar.size === 0) return;
     isi = baru;
-    const data = pesan(baru);
-    for (const kirim of [...layar]) kirim(data);
+    for (const tujuan of [...layar]) perbarui(tujuan, baru);
   }
 
   async function segarkan() {
@@ -70,17 +77,19 @@ export function makeSiaranDisplay(deps: Deps = {}) {
     void segarkan();
   }
 
-  function langganan(kirim: Penerima): () => void {
+  function langganan(kirim: Layar<T>["kirim"], pilih: Layar<T>["pilih"]): () => void {
     if (layar.size >= MAKS_LAYAR) throw Errors.rateLimited("Terlalu banyak layar yang tersambung");
-    layar.add(kirim);
+    const baru: Layar<T> = { pilih, kirim, terakhir: null };
+    layar.add(baru);
     if (layar.size === 1) mulai();
-    else if (isi) kirim(pesan(isi));
+    else if (isi) perbarui(baru, isi);
     return () => {
-      if (layar.delete(kirim) && layar.size === 0) berhenti();
+      if (layar.delete(baru) && layar.size === 0) berhenti();
     };
   }
 
   return { langganan };
 }
 
-export const siaranDisplay = makeSiaranDisplay();
+export const siaranDisplay = makeSiaranDisplay<IsiDisplay>({ ambil: displayService.isi });
+export const siaranPoli = makeSiaranDisplay<IsiPoli>({ ambil: displayService.isiPoli });

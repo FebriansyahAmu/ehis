@@ -13,16 +13,22 @@ export const JUDUL_TAHAP: Record<TahapTampil, string> = {
   Semua: "Antrean pasien",
 };
 
-export const PANGGILAN_CONTOH: PanggilanDTO = {
-  id: "contoh",
-  nomor: "A-00",
-  tahap: "Admisi",
-  tujuan: "Loket pendaftaran",
-  poli: "contoh panggilan",
+export const ID_CONTOH = "contoh";
+
+const CONTOH: Record<TahapPanggil, Pick<PanggilanDTO, "nomor" | "tujuan" | "poli">> = {
+  Admisi: { nomor: "A-00", tujuan: "Loket pendaftaran", poli: "contoh panggilan" },
+  Poli: { nomor: "INT-00", tujuan: "Poliklinik", poli: null },
+  Farmasi: { nomor: "INT-00", tujuan: "Farmasi", poli: null },
+};
+
+export const panggilanContoh = (tahap: TahapPanggil): PanggilanDTO => ({
+  id: ID_CONTOH,
+  tahap,
+  ...CONTOH[tahap],
   panggilanKe: 1,
   masihDipanggil: true,
-  dipanggilAt: new Date(0).toISOString(),
-};
+  dipanggilAt: new Date().toISOString(),
+});
 
 export const sesuaiTahap = (tampil: TahapTampil, tahap: TahapPanggil): boolean => tampil === "Semua" || tampil === tahap;
 

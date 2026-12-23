@@ -56,11 +56,14 @@ export interface UpdateStatusPatch {
   dilayaniAt?: Date; // di-set SEKALI saat receive pertama (FHIR Encounter in-progress)
 }
 
+const NOMOR_ANTREAN = { select: { awalan: true, angka: true, poliAwalan: true, poliAngka: true } } as const;
+
 // Read DETAIL: pasien ringkas (+ gender/tglLahir utk cetak SEP) + artefak BPJS penuh (1:1).
 const detailInclude = {
   pasien: { select: { id: true, noRm: true, nama: true, gender: true, tanggalLahir: true } },
   rujukan: true,
   sep: true,
+  antrean: NOMOR_ANTREAN,
 } as const;
 
 // Read LIST/worklist: pasien ringkas (+ gender/tglLahir utk kartu board) + ringkasan
@@ -68,6 +71,7 @@ const detailInclude = {
 const listInclude = {
   pasien: { select: { id: true, noRm: true, nama: true, gender: true, tanggalLahir: true } },
   sep: { select: { id: true, noSep: true, status: true } },
+  antrean: NOMOR_ANTREAN,
 } as const;
 
 export type KunjunganEntity = Awaited<ReturnType<typeof findById>>;
@@ -107,6 +111,14 @@ export function findActiveByPatient(patientId: string, tx?: Tx) {
     select: { id: true, noKunjungan: true, unit: true, status: true },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<boolean> {
+  const kunjungan = await db(tx).kunjungan.findFirst({
+    where: { patientId, deletedAt: null, status: { not: "Cancelled" } },
+    select: { id: true },
+  });
+  return kunjungan !== null;
 }
 
 /** Worklist lintas unit — cursor by (createdAt,id) desc. */

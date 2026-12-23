@@ -104,6 +104,11 @@ function Baris({ antrean: a, sekarang, aksi }: { antrean: AntreanDTO; sekarang: 
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-1">
           <JenisBadge jenis={a.jenisPasien} />
+          {a.nomorPoli && a.nomorPoli !== a.nomor && (
+            <BadgeNada tone="emerald">
+              <span className="tabular-nums">Poli {a.nomorPoli}</span>
+            </BadgeNada>
+          )}
           {a.prioritas && <BadgeNada tone="amber">Prioritas</BadgeNada>}
           <span className="text-[11px] text-muted-foreground">{SUMBER_LABEL[a.sumber]}</span>
         </span>

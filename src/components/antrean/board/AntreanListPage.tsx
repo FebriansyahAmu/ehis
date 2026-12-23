@@ -12,6 +12,12 @@ import { useHariIni } from "../shared/useHariIni";
 import { PapanLoket } from "./PapanLoket";
 import { usePapanAntrean } from "./usePapanAntrean";
 
+const LAYAR = [
+  { izin: "antrean.display", href: "/ehis-antrian/display", ikon: MonitorPlay, label: "Layar display" },
+  { izin: "antrean.displaypoli", href: "/ehis-antrian/display/poli", ikon: MonitorPlay, label: "Layar poliklinik" },
+  { izin: "antrean.anjungan", href: "/ehis-antrian/apm", ikon: MonitorSmartphone, label: "Anjungan" },
+];
+
 export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   const can = useCan();
   const { papan, galat, memuat, muat, terima } = usePapanAntrean(useHariIni(hariIniServer), {
@@ -22,8 +28,9 @@ export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   return (
     <Halaman>
       <KepalaHalaman ikon={ListChecks} judul="Antrean list" deskripsi="Loket admisi rawat jalan, antrean anjungan dan Mobile JKN hari ini">
-        <TautanLayar href="/ehis-antrian/display" ikon={MonitorPlay} label="Layar display" />
-        <TautanLayar href="/ehis-antrian/apm" ikon={MonitorSmartphone} label="Anjungan" />
+        {LAYAR.filter(({ izin }) => can(izin, "read")).map(({ izin, ...tautan }) => (
+          <TautanLayar key={izin} {...tautan} />
+        ))}
         <Button variant="ghost" size="xs" onClick={() => void muat("penuh")}>
           <RefreshCw aria-hidden="true" className={cn(memuat && "motion-safe:animate-spin")} />
           Muat ulang

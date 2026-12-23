@@ -22,7 +22,7 @@ export function useBodyScrollLock() {
 export const ROLE_OPTIONS: UserRole[] = [
   "Admin", "Dokter", "Perawat", "Apoteker", "Radiografer",
   "Analis", "SpPK", "SpRad", "Kasir", "Registrasi",
-  "Anjungan", "Display",
+  "Anjungan", "Display", "DisplayPoli",
 ];
 
 export const STATUS_OPTIONS: { value: UserStatus; label: string }[] = [
