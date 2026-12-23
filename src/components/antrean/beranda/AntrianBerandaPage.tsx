@@ -21,6 +21,7 @@ const JEDA_MS = 30_000;
 const LAYAR = [
   { href: "/ehis-antrian/display", label: "Layar display", izin: "antrean.display" },
   { href: "/ehis-antrian/display/poli", label: "Layar poliklinik", izin: "antrean.displaypoli" },
+  { href: "/ehis-antrian/display/farmasi", label: "Layar farmasi", izin: "antrean.displayfarmasi" },
 ];
 
 export default function AntrianBerandaPage({ hariIniServer }: { hariIniServer: string }) {

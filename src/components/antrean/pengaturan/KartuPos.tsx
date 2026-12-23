@@ -31,6 +31,7 @@ export function KartuPos({
   const { data, kirim, boleh } = bersama;
   const adaDibuka = data.sesi.some((s) => s.loket.posId === pos.id);
   const jumlahPoli = pos.poliIds.length;
+  const farmasi = pos.layanan === "Farmasi";
 
   const gantiNama = ({ nama }: { nama?: string }) =>
     kirim((kini) => ubahPos(pos.id, { expectedVersion: terbaru(kini.pos, pos).version, nama }));
@@ -56,7 +57,7 @@ export function KartuPos({
 
   async function tambahLoket() {
     const galat = await kirim(async (kini) => {
-      const loket = await buatLoket(pos.id, { nama: namaLoketBaru(terbaru(kini.pos, pos).loket) });
+      const loket = await buatLoket(pos.id, { nama: namaLoketBaru(terbaru(kini.pos, pos)) });
       toast.success(`${loket.nama} ditambahkan`, `Nomor struknya mulai ${formatNomor(loket.huruf, 1)}`);
     });
     if (galat) toast.error("Loket belum ditambahkan", galat);
@@ -88,18 +89,22 @@ export function KartuPos({
         </UbahNama>
 
         <div className="-mt-2 flex flex-wrap items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={onAturPoli}
-            className={cn(
-              SENTUH,
-              "-ml-2 h-5 text-[11px]",
-              jumlahPoli === 0 ? "ml-0 bg-amber-50 text-amber-900 hover:bg-amber-100" : "text-emerald-800",
-            )}
-          >
-            {jumlahPoli === 0 ? "Belum melayani poli" : `Melayani ${jumlahPoli} dari ${data.poli.length} poli`}
-          </Button>
+          {farmasi ? (
+            <p className="text-[11px] text-muted-foreground">Farmasi, menerima resep dari semua poli</p>
+          ) : (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={onAturPoli}
+              className={cn(
+                SENTUH,
+                "-ml-2 h-5 text-[11px]",
+                jumlahPoli === 0 ? "ml-0 bg-amber-50 text-amber-900 hover:bg-amber-100" : "text-emerald-800",
+              )}
+            >
+              {jumlahPoli === 0 ? "Belum melayani poli" : `Melayani ${jumlahPoli} dari ${data.poli.length} poli`}
+            </Button>
+          )}
           {adaDibuka && (
             <BadgeNada tone="emerald" titik>
               Ada loket dibuka
@@ -108,6 +113,7 @@ export function KartuPos({
         </div>
 
         <PilihKelompok
+          layanan={pos.layanan}
           nilai={pos.kelompokPasienBaru}
           terkunci={!boleh.ubah}
           onGanti={(kelompok, pakai) => void gantiKelompok(kelompok, pakai)}

@@ -83,7 +83,7 @@ export function BarisLoket({ loket, data, kirim, boleh, onHapus }: PropsPengatur
             checked={terimaNomor}
             disabled={!boleh.ubah}
             onCheckedChange={(terima) => void gantiTerima(terima)}
-            aria-label={`${nama} menerima nomor dari anjungan`}
+            aria-label={`${nama} menerima nomor baru`}
             className={cn(SENTUH, "mr-2")}
           />
         </span>

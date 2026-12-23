@@ -1,16 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
+  findLoket: vi.fn(),
   findPoliByLokasi: vi.fn(),
   listStatusByKunjungan: vi.fn(),
   pernahBerkunjung: vi.fn(),
   slotTanggal: vi.fn(),
 }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({}));
-vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ findPoliByLokasi: palsu.findPoliByLokasi }));
+vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
+  findLoket: palsu.findLoket,
+  findPoliByLokasi: palsu.findPoliByLokasi,
+}));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ pernahBerkunjung: palsu.pernahBerkunjung }));
 vi.mock("@/lib/dal/resep/resepDal", () => ({ listStatusByKunjungan: palsu.listStatusByKunjungan }));
 vi.mock("./slotHariIni", () => ({ slotTanggal: palsu.slotTanggal }));
+vi.mock("./loketTujuan", () => ({ cariLoket: vi.fn() }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Petugas A", userId: "u-1" }) }));
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
 
@@ -46,6 +51,13 @@ const antrean = (ubah: Partial<AntreanEntity> = {}): AntreanEntity =>
     poli: null,
     poliAwalan: null,
     poliAngka: null,
+    farmasiAwalan: null,
+    farmasiAngka: null,
+    farmasiLoketId: null,
+    tasks: [],
+    jenisPasien: "Lama",
+    caraBayar: "BPJS",
+    prioritas: false,
     dokterId: null,
     slotId: null,
     jenisKunjungan: null,
@@ -66,7 +78,9 @@ const antreanDal = {
   nomorBerikut: vi.fn(),
 };
 const mesin = { langkah: vi.fn(), langkahWajib: vi.fn(), ambilNomor: vi.fn(), perbarui: vi.fn() };
+const cariLoket = vi.fn();
 const service = makeAntreanKunjunganService({
+  cariLoket,
   clock: fixedClock(KINI),
   mesin: mesin as unknown as MesinAntrean,
   antreanDal: antreanDal as unknown as typeof AntreanDal,
@@ -326,6 +340,14 @@ describe("ikutiPenjamin", () => {
 
 describe("ikutiKunjungan", () => {
   const aksiDijalankan = () => mesin.langkah.mock.calls.map((c) => c[1]);
+  const selesai = async (ubah: Partial<AntreanEntity> = {}, resep = ["Menunggu"]) => {
+    antreanDal.kunciByKunjungan.mockResolvedValue(antrean({ status: "DilayaniPoli", ...ubah }));
+    palsu.listStatusByKunjungan.mockResolvedValue(resep);
+    await service.ikutiKunjungan("k-1", "complete", ACTOR, TX);
+    return mesin.langkah.mock.calls[0]?.[4]?.patch;
+  };
+
+  beforeEach(() => cariLoket.mockResolvedValue({ id: "f-1", huruf: "G" }));
 
   it.each([
     ["call", "panggilPoli"],
@@ -344,9 +366,48 @@ describe("ikutiKunjungan", () => {
     [["Menunggu"], ["keFarmasi"]],
     [["Ditelaah"], ["keFarmasi", "layaniFarmasi"]],
   ])("selesai dengan resep %j → %j", async (status, aksi) => {
-    palsu.listStatusByKunjungan.mockResolvedValue(status);
-    await service.ikutiKunjungan("k-1", "complete", ACTOR, TX);
+    await selesai({}, status);
     expect(aksiDijalankan()).toEqual(aksi);
+  });
+
+  it("selesai di poli dengan resep berjalan menerbitkan nomor loket farmasi", async () => {
+    expect(await selesai()).toEqual({ farmasiAwalan: "G", farmasiAngka: 7, farmasiLoketId: "f-1" });
+    expect(cariLoket.mock.calls[0][0]).toMatchObject({ layanan: "Farmasi", kelompok: "BPJS", tanggal: "2026-12-23" });
+    expect(antreanDal.nomorBerikut).toHaveBeenCalledWith(new Date("2026-12-23T00:00:00.000Z"), "G", TX);
+  });
+
+  it("pasien prioritas dicarikan loket prioritas", async () => {
+    await selesai({ prioritas: true });
+    expect(cariLoket.mock.calls[0][0]).toMatchObject({ kelompok: "Prioritas" });
+  });
+
+  it.each([
+    ["sudah punya nomor farmasi", { farmasiAwalan: "G", farmasiAngka: 2, farmasiLoketId: "f-1" }],
+    ["kunjungannya dari hari sebelumnya", { tanggal: new Date("2026-12-22T00:00:00.000Z") }],
+  ])("nomor baru tidak diambil bila %s", async (_, ubah) => {
+    palsu.findLoket.mockResolvedValue({ id: "f-1" });
+    expect(await selesai(ubah)).toEqual({});
+    expect(cariLoket).not.toHaveBeenCalled();
+    expect(antreanDal.nomorBerikut).not.toHaveBeenCalled();
+  });
+
+  it("loket farmasi sebelumnya sudah dihapus → dapat nomor di loket yang masih ada", async () => {
+    palsu.findLoket.mockResolvedValue(null);
+    const patch = await selesai({ farmasiAwalan: "H", farmasiAngka: 2, farmasiLoketId: "f-2" });
+    expect(patch).toEqual({ farmasiAwalan: "G", farmasiAngka: 7, farmasiLoketId: "f-1" });
+  });
+
+  it("tanpa loket farmasi yang menerima nomor, pasien tetap diteruskan ke farmasi", async () => {
+    cariLoket.mockResolvedValue(null);
+    expect(await selesai()).toEqual({ farmasiAwalan: null, farmasiAngka: null, farmasiLoketId: null });
+    expect(aksiDijalankan()).toEqual(["keFarmasi"]);
+  });
+
+  it("tanpa resep berjalan atau belum dilayani di poli, nomor farmasi tidak terbit", async () => {
+    await selesai({}, []);
+    await selesai({ status: "MenungguPoli" });
+    expect(antreanDal.nomorBerikut).not.toHaveBeenCalled();
+    expect(aksiDijalankan()).toEqual(["selesaiPoli"]);
   });
 
   it.each([
@@ -376,6 +437,18 @@ describe("ikutiResep", () => {
     palsu.listStatusByKunjungan.mockResolvedValue(status);
     await service.ikutiResep("k-1", ACTOR, TX);
     expect(mesin.langkah).toHaveBeenCalledWith(expect.anything(), aksi, expect.anything(), TX);
+  });
+
+  it.each([
+    ["obatnya sudah disiapkan → tetap di loket", [{ taskid: 6 }], []],
+    ["dipanggil sebelum telaah → siap dipanggil lagi", [{ taskid: 5 }], ["layaniFarmasi"]],
+  ])("pasien sedang dipanggil, %s", async (_, tasks, aksi) => {
+    antreanDal.kunciByKunjungan.mockResolvedValue(
+      antrean({ status: "DipanggilFarmasi", tasks: tasks as AntreanEntity["tasks"] }),
+    );
+    palsu.listStatusByKunjungan.mockResolvedValue(["Selesai", "Ditelaah"]);
+    await service.ikutiResep("k-1", ACTOR, TX);
+    expect(mesin.langkah.mock.calls.map((c) => c[1])).toEqual(aksi);
   });
 
   it("resep yang masih menunggu telaah belum mengubah antrean", async () => {

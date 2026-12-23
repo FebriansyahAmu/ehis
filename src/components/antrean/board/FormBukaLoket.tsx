@@ -5,12 +5,28 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSession } from "@/contexts/SessionContext";
+import { cn } from "@/lib/ui/utils";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SaringJenisPasien, SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { TombolAksi } from "./TombolAksi";
 import { ITEM_SELECT, JENIS_SESI, PEMICU_SELECT } from "./boardShared";
 
+const TEKS: Record<LayananLoket, { tanpaPos: string; tanpaNomor: string; grid: string }> = {
+  Admisi: {
+    tanpaPos: "Belum ada pos antrean. Minta admin menambahkannya di pengaturan antrean.",
+    tanpaNomor: "tidak menerima nomor baru dari anjungan.",
+    grid: "sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]",
+  },
+  Farmasi: {
+    tanpaPos: "Belum ada pos farmasi. Minta admin menambahkannya di pengaturan antrean.",
+    tanpaNomor: "tidak menerima nomor baru dari poli.",
+    grid: "sm:grid-cols-[repeat(2,minmax(0,1fr))_auto]",
+  },
+};
+
 interface Props {
+  layanan: LayananLoket;
   pos: PosDTO[];
   sesi: SesiLoketDTO[];
   berjalan: boolean;
@@ -19,7 +35,7 @@ interface Props {
   onBuka: (loketId: string, jenis: SaringJenisPasien) => void;
 }
 
-export function FormBukaLoket({ pos: daftarPos, sesi, berjalan, judulRef, pilihPosRef, onBuka }: Props) {
+export function FormBukaLoket({ layanan, pos: daftarPos, sesi, berjalan, judulRef, pilihPosRef, onBuka }: Props) {
   const id = useId();
   const petugas = useSession().session?.namaTampil ?? "akun Anda";
   const [posId, setPosId] = useState("");
@@ -30,7 +46,8 @@ export function FormBukaLoket({ pos: daftarPos, sesi, berjalan, judulRef, pilihP
   const pos = daftarPos.find((p) => p.id === posId) ?? daftarPos[0];
   const kosong = pos?.loket.filter((l) => !pemakai.has(l.id)) ?? [];
   const loket = kosong.find((l) => l.id === loketId) ?? kosong[0];
-  const catatan = catatanLoket(pos, loket);
+  const teks = TEKS[layanan];
+  const catatan = catatanLoket(teks, pos, loket);
 
   function kirim(e: FormEvent) {
     e.preventDefault();
@@ -55,7 +72,7 @@ export function FormBukaLoket({ pos: daftarPos, sesi, berjalan, judulRef, pilihP
           </div>
         </div>
 
-        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+        <div className={cn("grid grid-cols-1 items-end gap-3", teks.grid)}>
           <Kolom id={`${id}-pos`} label="Pos antrean">
             <Select value={pos?.id ?? ""} onValueChange={setPosId}>
               <SelectTrigger id={`${id}-pos`} ref={pilihPosRef} size="sm" className={PEMICU_SELECT}>
@@ -96,20 +113,22 @@ export function FormBukaLoket({ pos: daftarPos, sesi, berjalan, judulRef, pilihP
             </Select>
           </Kolom>
 
-          <Kolom id={`${id}-jenis`} label="Jenis pasien">
-            <Select value={jenis} onValueChange={(v) => setJenis(v as SaringJenisPasien)}>
-              <SelectTrigger id={`${id}-jenis`} size="sm" className={PEMICU_SELECT}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {Object.entries(JENIS_SESI).map(([nilai, label]) => (
-                  <SelectItem key={nilai} value={nilai} className={ITEM_SELECT}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Kolom>
+          {layanan === "Admisi" && (
+            <Kolom id={`${id}-jenis`} label="Jenis pasien">
+              <Select value={jenis} onValueChange={(v) => setJenis(v as SaringJenisPasien)}>
+                <SelectTrigger id={`${id}-jenis`} size="sm" className={PEMICU_SELECT}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {Object.entries(JENIS_SESI).map(([nilai, label]) => (
+                    <SelectItem key={nilai} value={nilai} className={ITEM_SELECT}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Kolom>
+          )}
 
           <TombolAksi type="submit" size="sm" gaya="utama" ikon={DoorOpen} berjalan={berjalan} terkunci={!loket} className="h-8 text-xs">
             Buka loket
@@ -125,11 +144,15 @@ export function FormBukaLoket({ pos: daftarPos, sesi, berjalan, judulRef, pilihP
   );
 }
 
-function catatanLoket(pos: PosDTO | undefined, loket: PosDTO["loket"][number] | undefined): string | null {
-  if (!pos) return "Belum ada pos antrean. Minta admin menambahkannya di pengaturan antrean.";
+function catatanLoket(
+  teks: (typeof TEKS)[LayananLoket],
+  pos: PosDTO | undefined,
+  loket: PosDTO["loket"][number] | undefined,
+): string | null {
+  if (!pos) return teks.tanpaPos;
   if (pos.loket.length === 0) return "Pos ini belum punya loket.";
   if (!loket) return "Semua loket di pos ini sedang dipakai.";
-  return loket.terimaNomor ? null : `${loket.nama} tidak menerima nomor baru dari anjungan.`;
+  return loket.terimaNomor ? null : `${loket.nama} ${teks.tanpaNomor}`;
 }
 
 function Kolom({ id, label, children }: { id: string; label: string; children: ReactNode }) {

@@ -128,7 +128,7 @@ PROSEDUR Farmasi(kunjungan):
     status ← Selesai   (episode kunjungan close)
 
 ══════════════════════════════════════════════════════════════
- TASKID ENGINE (dipanggil lintas modul)    [antreanStore]
+ TASKID ENGINE (dipanggil lintas modul)    [mesinAntrean + aturan/alur]
 ══════════════════════════════════════════════════════════════
 FUNGSI emitTask(kodebooking, taskid, waktu=now):
   log ← getTaskLog(kodebooking)

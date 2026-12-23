@@ -16,7 +16,7 @@ export function Bagian({ judul, children }: { judul: string; children: ReactNode
   );
 }
 
-export function Pilihan({ label, ket, children }: { label: string; ket?: string; children: ReactNode }) {
+export function Pilihan({ label, ket, children }: { label: string; ket?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-1.5">
       <p className="text-xs font-medium">{label}</p>

@@ -21,13 +21,15 @@ import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { listFarmasiResep, receiveFarmasiResep } from "@/lib/api/resep/resep";
 import { listFarmasiBmhp, receiveFarmasiBmhp, type BmhpOrderFarmasiDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
-import { useFarmasiQueue } from "@/lib/farmasi/farmasiQueueStore";
+import { useHariIni } from "@/components/antrean/shared/useHariIni";
+import { jumlahTahap } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { usePIOLogs } from "./pio/pioUi";
 import { hitungRingkasan, toResepItem, type ResepItem } from "./landing/farmasiLanding";
 import { RingkasanFarmasi, type TujuanRingkasan } from "./landing/RingkasanFarmasi";
 import { WorklistResep, type PenandaResepSaring, type SaringTahap } from "./landing/WorklistResep";
 import { WorklistBmhp } from "./landing/WorklistBmhp";
-import FarmasiQueueBoard from "./antrean/FarmasiQueueBoard";
+import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
+import { useAntreanFarmasi } from "./antrean/useAntreanFarmasi";
 import RegisterNarPsiPane from "./narPsi/RegisterNarPsiPane";
 import PIOPane from "./pio/PIOPane";
 
@@ -56,15 +58,17 @@ async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<D
   };
 }
 
-export default function FarmasiPageView() {
+export default function FarmasiPageView({ hariIniServer }: { hariIniServer: string }) {
   const { can } = useSession();
+  const lihatAntrean = can("antrean.farmasi", "read") && can("antrean.antrean", "read");
   const bolehTerima = can("ancillary.farmasi.telaah", "update");
   const bolehKeluarkan = can("ancillary.farmasi.serah", "update");
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const tabUrl = params.get("tab");
-  const view: View = VIEWS.includes(tabUrl as View) ? (tabUrl as View) : "resep";
+  const dipilih: View = VIEWS.includes(tabUrl as View) ? (tabUrl as View) : "resep";
+  const view = dipilih === "antrean" && !lihatAntrean ? "resep" : dipilih;
 
   const [data, setData] = useState<Data | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
@@ -83,7 +87,7 @@ export default function FarmasiPageView() {
   const waktuRef = useRef(0);
   const belumLalu = useRef<Set<string> | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
-  const queue = useFarmasiQueue();
+  const antrean = useAntreanFarmasi(useHariIni(hariIniServer), lihatAntrean);
 
   const setView = useCallback((v: View) => {
     const sp = new URLSearchParams(params.toString());
@@ -145,8 +149,7 @@ export default function FarmasiPageView() {
   const bmhp = useMemo(() => data?.bmhp ?? [], [data]);
   const ringkasan = useMemo(() => hitungRingkasan(resep, now), [resep, now]);
   const bmhpBelum = bmhp.filter((o) => o.status === "Menunggu").length;
-  const antreanAktif = queue.filter((e) => e.status !== "Selesai").length;
-  const antreanMenunggu = queue.filter((e) => e.status === "Menunggu_Farmasi").length;
+  const siapDipanggil = jumlahTahap(antrean.daftar, "siap");
 
   // ── Aksi ──
   async function terimaResep(it: ResepItem) {
@@ -194,7 +197,13 @@ export default function FarmasiPageView() {
       sorot: ringkasan.belumCito > 0 || ringkasan.lewat > 0 ? "rose" : ringkasan.belum > 0 ? "amber" : null,
     },
     { key: "bmhp", label: "Worklist BMHP", ikon: Syringe, n: bmhpBelum, sorot: bmhpBelum > 0 ? "amber" : null },
-    { key: "antrean", label: "Antrean", ikon: Users, n: antreanAktif, sorot: antreanMenunggu > 0 ? "amber" : null },
+    ...(lihatAntrean
+      ? [{
+          key: "antrean" as const, label: "Antrean", ikon: Users,
+          n: antrean.loket && jumlahTahap(antrean.daftar, "berjalan"),
+          sorot: siapDipanggil > 0 ? ("amber" as const) : null,
+        }]
+      : []),
     { key: "narpsi", label: "Register N/P", ikon: ShieldAlert, n: null, sorot: null },
     { key: "pio", label: "Informasi obat", ikon: BookOpen, n: pioPending || null, sorot: pioPending > 0 ? "amber" : null },
   ];
@@ -222,7 +231,11 @@ export default function FarmasiPageView() {
             <Button
               variant="secondary"
               size="xs"
-              onClick={() => { if (!memuat) void muat(); }}
+              onClick={() => {
+                if (memuat) return;
+                void muat();
+                void antrean.muat("penuh");
+              }}
               aria-disabled={memuat}
               className="bg-white shadow-xs aria-disabled:cursor-wait aria-disabled:opacity-60"
             >
@@ -290,7 +303,7 @@ export default function FarmasiPageView() {
                 <WorklistBmhp items={bmhp} memuat={memuat} now={now} bolehKeluarkan={bolehKeluarkan} busyId={busyId} onKeluarkan={keluarkanBmhp} />
               </TabsContent>
               <TabsContent value="antrean">
-                <FarmasiQueueBoard now={now} />
+                <AntreanFarmasi data={antrean} resep={resep} aksiResep={aksi} sekarang={now} />
               </TabsContent>
               <TabsContent value="narpsi">
                 <RegisterNarPsiPane />

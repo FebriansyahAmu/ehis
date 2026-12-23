@@ -10,6 +10,7 @@ import {
   gantiAntrean,
   giliranLoket,
   mulaiMuat,
+  nomorDiLoket,
   perubahanTerakhir,
   pilihanUnik,
   ringkasPapan,
@@ -21,6 +22,8 @@ import {
 const jam = (menit: number) => new Date(Date.UTC(2026, 11, 23, 1, menit)).toISOString();
 const LOKET_1 = { id: "l-1", nama: "Loket 1", huruf: "A" };
 const LOKET_2 = { id: "l-2", nama: "Loket 2", huruf: "B" };
+const FARMASI_1 = { id: "f-1", nama: "Loket farmasi 1", huruf: "G" };
+const FARMASI_2 = { id: "f-2", nama: "Loket farmasi 2", huruf: "H" };
 
 const antrean = (id: string, isi: Partial<AntreanDTO> = {}): AntreanDTO =>
   antreanUji({ id, createdAt: jam(0), loket: LOKET_1, ...isi });
@@ -139,6 +142,33 @@ describe("loket", () => {
     ];
     expect(sedangDiLoket(daftar, sesi())?.id).toBe("b");
     expect(sedangDiLoket(daftar.slice(0, 1), sesi())).toBeNull();
+  });
+
+  it("loket farmasi hanya memanggil yang obatnya sudah ditelaah", () => {
+    const farmasi = sesiUji(FARMASI_1, { layanan: "Farmasi" });
+    const siap = (kunci: string, isi: Partial<AntreanDTO> = {}) =>
+      antrean(kunci, { status: "DilayaniFarmasi", loketFarmasi: FARMASI_1, ...isi });
+    const telaah = siap("telaah", { status: "MenungguFarmasi", statusAt: jam(0) });
+    const punyaTeman = siap("teman", { loketFarmasi: FARMASI_2 });
+    const tanpaNomor = siap("tanpa", { loketFarmasi: null });
+    const giliran = (...daftar: AntreanDTO[]) => giliranLoket(daftar, farmasi, ["f-1", "f-2"]);
+
+    expect(giliran(antrean("admisi"), telaah).berikutnya).toBeNull();
+    expect(giliran(telaah, punyaTeman, siap("siap"))).toMatchObject({ berikutnya: { id: "siap" }, menunggu: 1 });
+    expect(giliran(tanpaNomor, punyaTeman)).toMatchObject({ berikutnya: { id: "teman" }, membantu: "Loket farmasi 2" });
+    expect(giliran(tanpaNomor)).toMatchObject({ berikutnya: { id: "tanpa" }, membantu: null });
+  });
+
+  it("pasien di loket farmasi = yang dipanggil dari loket itu", () => {
+    const farmasi = sesiUji(FARMASI_1, { layanan: "Farmasi" });
+    const dipanggil = antrean("a", { status: "DipanggilFarmasi", loketPemanggil: FARMASI_1 });
+    expect(sedangDiLoket([dipanggil], farmasi)?.id).toBe("a");
+    expect(sedangDiLoket([{ ...dipanggil, status: "DilayaniFarmasi" }], farmasi)).toBeNull();
+  });
+
+  it("loket pendaftaran menyebut nomor kedatangan, farmasi nomor farmasinya", () => {
+    const a = antrean("a", { nomor: "A-01", nomorPoli: "INT-03", nomorFarmasi: "G-05" });
+    expect([nomorDiLoket(a, "Admisi"), nomorDiLoket(a, "Farmasi")]).toEqual(["A-01", "G-05"]);
   });
 
   it("aksi mengikuti status", () => {

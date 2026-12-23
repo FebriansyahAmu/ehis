@@ -3,7 +3,7 @@
 
 import type { RJPatient, RJPoli, TipePenjamin } from "@/lib/data";
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/rjQueueStore";
+import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { localYmd } from "@/lib/time/localTime";
 
 const RJ_POLI: ReadonlySet<string> = new Set([

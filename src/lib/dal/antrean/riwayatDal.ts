@@ -38,7 +38,7 @@ export function listDiLoket(
       keterangan: true,
       oleh: true,
       waktu: true,
-      antrean: { select: { awalan: true, angka: true } },
+      antrean: { select: { awalan: true, angka: true, farmasiAwalan: true, farmasiAngka: true, poliAwalan: true, poliAngka: true } },
     },
   });
 }
@@ -50,6 +50,8 @@ const ANTREAN_DIPANGGIL = {
   angka: true,
   poliAwalan: true,
   poliAngka: true,
+  farmasiAwalan: true,
+  farmasiAngka: true,
   poli: { select: { location: { select: { nama: true } } } },
 } satisfies Prisma.AntreanSelect;
 
@@ -73,18 +75,30 @@ const PANGGILAN_POLI = {
   },
 } satisfies Prisma.AntreanRiwayatSelect;
 
+const PANGGILAN_BERNAMA = {
+  ...PANGGILAN,
+  antrean: { select: { ...ANTREAN_DIPANGGIL, pasien: { select: { nama: true } } } },
+} satisfies Prisma.AntreanRiwayatSelect;
+
+export type PanggilanBernamaEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN_BERNAMA }>;
 export type PanggilanEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN }>;
 export type PanggilanPoliEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN_POLI }> & {
   panggilanKe: number;
 };
 
-export function listPanggilan(aksi: string, sejak: Date, limit: number): Promise<PanggilanEntity[]> {
-  return db().antreanRiwayat.findMany({
+const panggilanSejak = (aksi: string, sejak: Date, limit: number) =>
+  ({
     where: { aksi, waktu: { gte: sejak }, antreanId: { not: null } },
     orderBy: [{ waktu: "desc" }, { id: "desc" }],
     take: limit,
-    select: PANGGILAN,
-  });
+  }) satisfies Prisma.AntreanRiwayatFindManyArgs;
+
+export function listPanggilan(aksi: string, sejak: Date, limit: number): Promise<PanggilanEntity[]> {
+  return db().antreanRiwayat.findMany({ ...panggilanSejak(aksi, sejak, limit), select: PANGGILAN });
+}
+
+export function listPanggilanBernama(aksi: string, sejak: Date, limit: number): Promise<PanggilanBernamaEntity[]> {
+  return db().antreanRiwayat.findMany({ ...panggilanSejak(aksi, sejak, limit), select: PANGGILAN_BERNAMA });
 }
 
 export function findPanggilan(id: string, aksi: readonly string[], sejak: Date): Promise<PanggilanEntity | null> {

@@ -17,7 +17,7 @@ import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import { useRecordVersion } from "@/lib/realtime/recordBus";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { STATUS_CFG, POLI_CFG, PENJAMIN_CFG } from "./rjShared";
-import { useRJQueue, selesaikanPoli, bukaKembaliPoli } from "@/lib/rawat-jalan/rjQueueStore";
+import { CetakNomorFarmasi } from "@/components/cetakan/strukAntrean/CetakNomorFarmasi";
 import SelesaikanDialog from "@/components/igd/selesai/SelesaikanDialog";
 import BatalSelesaiRJDialog, { type ReopenMode } from "./BatalSelesaiRJDialog";
 
@@ -54,15 +54,6 @@ function fmtTglIso(iso: string): string {
 function fmtKeluarIso(iso: string): { tgl: string; jam: string } | null {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return {
-    tgl: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`,
-    jam: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
-  };
-}
-
-/** Timestamp finalize demo (Date.now, client) → { tgl, jam } lokal. */
-function fmtKeluarTs(ts: number): { tgl: string; jam: string } {
-  const d = new Date(ts);
   return {
     tgl: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`,
     jam: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
@@ -144,11 +135,7 @@ function WaktuCard({ tglMasuk, jamMasuk, keluar }: {
 function FinalizeControl({ patient, selesaiJam, onCompleted }: {
   patient: RJPatientDetail; selesaiJam: string | null; onCompleted?: () => void;
 }) {
-  const queue = useRJQueue();
-  const entry = queue[patient.id];
-  const dbLocked = !!patient.lockedAt;               // real DB (kunjungan Completed)
-  const demoLocked = entry?.locked ?? false;         // demo (queue store)
-  const locked = dbLocked || demoLocked;
+  const locked = !!patient.lockedAt;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [batalOpen, setBatalOpen] = useState(false);
 
@@ -170,11 +157,13 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
     ? dbHasDiagnosa
     : (patient.diagnosa ?? []).some((d) => !!d.kodeIcd10?.trim());
 
-  // Selesaikan → DB (kunjungan complete) utk pasien nyata; demo → store lokal.
   async function handleComplete(disposisi: DisposisiInput, waktuSelesai: string) {
     try {
-      await transitionKunjungan(patient.id, "complete", patient.version, { waktuSelesai, disposisi });
-      toast.success("Kunjungan diselesaikan", "Rekam medis terkunci");
+      const { nomorFarmasi } = await transitionKunjungan(patient.id, "complete", patient.version, { waktuSelesai, disposisi });
+      toast.success(
+        "Kunjungan diselesaikan",
+        nomorFarmasi ? `Nomor farmasi ${nomorFarmasi}. Cetak dan berikan ke pasien` : "Rekam medis terkunci",
+      );
       onCompleted?.();
     } catch (e) {
       toast.error("Gagal menyelesaikan kunjungan", e instanceof ApiError ? e.message : undefined);
@@ -184,11 +173,6 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
 
   // Batalkan Selesai (reopen) — dua mode. "menyeluruh" mengosongkan tgl keluar (resetSelesai).
   async function handleReopen(mode: ReopenMode, alasan: string, konfirmasiKlaim: boolean) {
-    if (!isPersisted) {
-      bukaKembaliPoli(patient.id, mode === "menyeluruh");
-      toast.info("Penyelesaian dibatalkan", "Pasien demo — perubahan tidak tersimpan");
-      return;
-    }
     try {
       await transitionKunjungan(patient.id, "reopen", patient.version, {
         alasanReopen: alasan.trim() || undefined,
@@ -230,7 +214,16 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
           <Lock size={10} /> Terkunci{selesaiJam ? ` · ${selesaiJam}` : ""}
         </span>
-        {/* Batalkan Selesai (reopen) — DB (UUID) & demo; dua mode + high alert. */}
+        {patient.antreanFarmasi && (
+          <CetakNomorFarmasi
+            {...patient.antreanFarmasi}
+            pasien={patient.name}
+            noRm={patient.noRM}
+            className="bg-white"
+          >
+            Cetak nomor farmasi {patient.antreanFarmasi.nomor}
+          </CetakNomorFarmasi>
+        )}
         <button
           type="button"
           onClick={() => setBatalOpen(true)}
@@ -265,7 +258,6 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
         type="button"
         disabled={!hasDiagnosa}
         onClick={() => {
-          if (!isPersisted) return selesaikanPoli(patient.id);        // demo → store lokal (langsung)
           if (reopenedKoreksi) return void handleRelock();            // perbaikan input → kunci ulang langsung
           setDialogOpen(true);                                        // pertama / menyeluruh → form disposisi
         }}
@@ -306,13 +298,7 @@ export default function RJPatientHeader({ patient, onCompleted }: {
   const pc  = POLI_CFG[patient.poli];
   const pj  = PENJAMIN_CFG[patient.penjamin];
 
-  // Keluar/lock — REAL dari DB (kunjungan selesaiAt/lockedAt); fallback store demo (pasien contoh).
-  const queue = useRJQueue();
-  const demoEntry = queue[patient.id];
-  const keluar: { tgl: string; jam: string } | null =
-    patient.selesaiAt ? fmtKeluarIso(patient.selesaiAt)
-    : (demoEntry?.locked && demoEntry.selesaiAt) ? fmtKeluarTs(demoEntry.selesaiAt)
-    : null;
+  const keluar = patient.selesaiAt ? fmtKeluarIso(patient.selesaiAt) : null;
   const selesaiJam = keluar?.jam ?? null;
 
   const initials = patient.name

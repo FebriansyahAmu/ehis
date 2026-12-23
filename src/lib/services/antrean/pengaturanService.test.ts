@@ -26,6 +26,7 @@ const pos = (id: string, urutan: number, daftar: object[] = []) => ({
   id,
   urutan,
   nama: id,
+  layanan: "Admisi",
   kelompokPasienBaru: [],
   poli: [],
   loket: daftar,
@@ -63,13 +64,32 @@ beforeEach(() => {
 describe("pos", () => {
   it("pos baru masuk urutan terakhir dan loketnya memakai huruf yang belum terpakai", async () => {
     dal.listPos.mockResolvedValue([pos("a", 0), pos("b", 2)]);
-    await service.buatPos({ nama: "Eksekutif", kelompokPasienBaru: [], poliIds: ["p-1"], jumlahLoket: 2 });
+    await service.buatPos({
+      nama: "Eksekutif",
+      layanan: "Admisi",
+      kelompokPasienBaru: [],
+      poliIds: ["p-1"],
+      jumlahLoket: 2,
+    });
     expect(dal.createPos).toHaveBeenCalledWith(expect.objectContaining({ nama: "Eksekutif", urutan: 3 }), {});
     expect(dal.gantiPoliPos).toHaveBeenCalledWith("pos-baru", ["p-1"], {});
     expect(dal.createLoket.mock.calls.map(([d]) => [d.nama, d.huruf, d.urutan])).toEqual([
       ["Loket 1", "C", 0],
       ["Loket 2", "E", 1],
     ]);
+  });
+
+  it("pos farmasi memakai huruf dari daftar yang sama, tanpa poli", async () => {
+    dal.listPos.mockResolvedValue([]);
+    await service.buatPos({
+      nama: "Farmasi",
+      layanan: "Farmasi",
+      kelompokPasienBaru: [],
+      poliIds: ["p-1"],
+      jumlahLoket: 1,
+    });
+    expect(dal.gantiPoliPos).not.toHaveBeenCalled();
+    expect(dal.createLoket.mock.calls.map(([d]) => [d.nama, d.huruf])).toEqual([["Loket farmasi 1", "C"]]);
   });
 
   it("nama yang sama ditolak dengan pesan yang jelas", async () => {

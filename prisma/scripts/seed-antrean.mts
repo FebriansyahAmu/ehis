@@ -1,36 +1,32 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 
+type Layanan = "Admisi" | "Farmasi";
+
 interface PosAwal {
+  layanan: Layanan;
   nama: string;
   kelompok: string[];
-  loket: { nama: string; huruf: string }[];
+  loket: string[];
 }
 
 const POS_AWAL: readonly PosAwal[] = [
   {
+    layanan: "Admisi",
     nama: "Pendaftaran Rawat Jalan",
     kelompok: ["Umum"],
-    loket: [
-      { nama: "Loket 1", huruf: "A" },
-      { nama: "Loket 2", huruf: "B" },
-      { nama: "Loket 3", huruf: "C" },
-    ],
+    loket: ["Loket 1", "Loket 2", "Loket 3"],
   },
+  { layanan: "Admisi", nama: "Pendaftaran BPJS", kelompok: ["BPJS"], loket: ["Loket BPJS 1", "Loket BPJS 2"] },
+  { layanan: "Admisi", nama: "Loket Prioritas", kelompok: ["Prioritas"], loket: ["Loket Prioritas"] },
   {
-    nama: "Pendaftaran BPJS",
-    kelompok: ["BPJS"],
-    loket: [
-      { nama: "Loket BPJS 1", huruf: "D" },
-      { nama: "Loket BPJS 2", huruf: "E" },
-    ],
-  },
-  {
-    nama: "Loket Prioritas",
-    kelompok: ["Prioritas"],
-    loket: [{ nama: "Loket Prioritas", huruf: "F" }],
+    layanan: "Farmasi",
+    nama: "Farmasi Rawat Jalan",
+    kelompok: ["BPJS", "Umum"],
+    loket: ["Loket farmasi 1", "Loket farmasi 2"],
   },
 ];
+const ALFABET = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 const KODE_POLI: Record<string, { kode: string; kodeBpjs: string | null }> = {
   "Poli Bedah": { kode: "BED", kodeBpjs: "BED" },
@@ -49,13 +45,20 @@ if (!url) {
 
 const client = new pg.Client({ connectionString: url });
 
-async function jumlah(tabel: "pos" | "poli"): Promise<number> {
-  const { rows } = await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM antrean.${tabel}`);
-  return rows[0].n;
+async function adaBaris(sql: string, nilai: string[] = []): Promise<boolean> {
+  return (await client.query(sql, nilai)).rows.length > 0;
+}
+
+async function ambilHuruf(jumlah: number): Promise<string[]> {
+  const { rows } = await client.query<{ huruf: string }>(`SELECT huruf FROM antrean.loket`);
+  const terpakai = new Set(rows.map((r) => r.huruf));
+  const bebas = ALFABET.filter((h) => !terpakai.has(h)).slice(0, jumlah);
+  if (bebas.length < jumlah) throw new Error("Huruf loket tidak cukup, tambahkan lewat Pengaturan antrean");
+  return bebas;
 }
 
 async function isiPoli(): Promise<void> {
-  if ((await jumlah("poli")) > 0) {
+  if (await adaBaris(`SELECT 1 FROM antrean.poli LIMIT 1`)) {
     console.log("Poli antrean sudah ada, dilewati");
     return;
   }
@@ -77,25 +80,29 @@ async function isiPoli(): Promise<void> {
   }
 }
 
-async function isiPos(): Promise<void> {
-  if ((await jumlah("pos")) > 0) {
-    console.log("Pos pelayanan sudah ada, dilewati");
+async function isiPos(layanan: Layanan): Promise<void> {
+  if (await adaBaris(`SELECT 1 FROM antrean.pos WHERE layanan = $1 LIMIT 1`, [layanan])) {
+    console.log(`Pos ${layanan} sudah ada, dilewati`);
     return;
   }
   for (const [urutan, pos] of POS_AWAL.entries()) {
+    if (pos.layanan !== layanan) continue;
     const posId = randomUUID();
+    const huruf = await ambilHuruf(pos.loket.length);
     await client.query(
-      `INSERT INTO antrean.pos (id, nama, urutan, kelompok_pasien_baru, updated_at) VALUES ($1, $2, $3, $4, now())`,
-      [posId, pos.nama, urutan, pos.kelompok],
+      `INSERT INTO antrean.pos (id, nama, layanan, urutan, kelompok_pasien_baru, updated_at) VALUES ($1, $2, $3, $4, $5, now())`,
+      [posId, pos.nama, layanan, urutan, pos.kelompok],
     );
-    for (const [i, loket] of pos.loket.entries()) {
+    for (const [i, nama] of pos.loket.entries()) {
       await client.query(
         `INSERT INTO antrean.loket (id, pos_id, nama, huruf, urutan, updated_at) VALUES ($1, $2, $3, $4, $5, now())`,
-        [randomUUID(), posId, loket.nama, loket.huruf, i],
+        [randomUUID(), posId, nama, huruf[i], i],
       );
     }
-    await client.query(`INSERT INTO antrean.pos_poli (pos_id, poli_id) SELECT $1, id FROM antrean.poli`, [posId]);
-    console.log(`${pos.nama}: ${pos.loket.map((l) => `${l.nama} (${l.huruf})`).join(", ")}`);
+    if (layanan === "Admisi") {
+      await client.query(`INSERT INTO antrean.pos_poli (pos_id, poli_id) SELECT $1, id FROM antrean.poli`, [posId]);
+    }
+    console.log(`${pos.nama}: ${pos.loket.map((nama, i) => `${nama} (${huruf[i]})`).join(", ")}`);
   }
 }
 
@@ -103,7 +110,8 @@ await client.connect();
 try {
   await client.query("BEGIN");
   await isiPoli();
-  await isiPos();
+  await isiPos("Admisi");
+  await isiPos("Farmasi");
   await client.query("COMMIT");
 } catch (e) {
   await client.query("ROLLBACK");

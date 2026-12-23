@@ -56,7 +56,17 @@ export interface UpdateStatusPatch {
   dilayaniAt?: Date; // di-set SEKALI saat receive pertama (FHIR Encounter in-progress)
 }
 
-const NOMOR_ANTREAN = { select: { awalan: true, angka: true, poliAwalan: true, poliAngka: true } } as const;
+const NOMOR_ANTREAN = {
+  select: {
+    status: true,
+    awalan: true,
+    angka: true,
+    poliAwalan: true,
+    poliAngka: true,
+    farmasiAwalan: true,
+    farmasiAngka: true,
+  },
+} as const;
 
 // Read DETAIL: pasien ringkas (+ gender/tglLahir utk cetak SEP) + artefak BPJS penuh (1:1).
 const detailInclude = {

@@ -93,6 +93,8 @@ function Isi({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number }
           <Baris label="Dokter">{namaDokter(a)}</Baris>
           <Baris label="Cara bayar">{a.caraBayar === "BPJS" ? "BPJS Kesehatan" : "Umum"}</Baris>
           <Baris label="Antrean loket">{a.loket?.nama ?? "—"}</Baris>
+          {a.nomorFarmasi && <Baris label="Nomor farmasi">{a.nomorFarmasi}</Baris>}
+          {a.loketFarmasi && <Baris label="Loket farmasi">{a.loketFarmasi.nama}</Baris>}
           <Baris label="Loket pemanggil">{a.loketPemanggil?.nama ?? "—"}</Baris>
           {a.alasanBatal && <Baris label="Alasan batal">{a.alasanBatal}</Baris>}
         </dl>

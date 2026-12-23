@@ -22,6 +22,7 @@ model AntreanPos {
   id                 String   @id @default(uuid(7)) @db.Uuid
   nama               String
   urutan             Int      @default(0)
+  layanan            String   @default("Admisi")
   kelompokPasienBaru String[] @default([]) @map("kelompok_pasien_baru")
 
   version   Int       @default(0)
@@ -63,9 +64,10 @@ model AntreanLoket {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  sesi    AntreanSesiLoket[]
-  antrean Antrean[]
-  riwayat AntreanRiwayat[]
+  sesi           AntreanSesiLoket[]
+  antrean        Antrean[]          @relation("LoketAdmisi")
+  antreanFarmasi Antrean[]          @relation("LoketFarmasi")
+  riwayat        AntreanRiwayat[]
 
   @@index([posId])
   @@map("loket")
@@ -113,10 +115,15 @@ model Antrean {
   awalan  String
   angka   Int
   loketId String?       @map("loket_id") @db.Uuid
-  loket   AntreanLoket? @relation(fields: [loketId], references: [id], onDelete: Restrict)
+  loket   AntreanLoket? @relation("LoketAdmisi", fields: [loketId], references: [id], onDelete: Restrict)
 
   poliAwalan String? @map("poli_awalan")
   poliAngka  Int?    @map("poli_angka")
+
+  farmasiAwalan  String?       @map("farmasi_awalan")
+  farmasiAngka   Int?          @map("farmasi_angka")
+  farmasiLoketId String?       @map("farmasi_loket_id") @db.Uuid
+  farmasiLoket   AntreanLoket? @relation("LoketFarmasi", fields: [farmasiLoketId], references: [id], onDelete: Restrict)
 
   estimasiAt   DateTime? @map("estimasi_at") @db.Timestamptz(3)
   status       String    @default("Booked")
@@ -137,6 +144,7 @@ model Antrean {
 
   @@unique([tanggal, awalan, angka])
   @@unique([tanggal, poliAwalan, poliAngka])
+  @@unique([tanggal, farmasiAwalan, farmasiAngka])
   @@index([tanggal, status])
   @@index([slotId, tanggal])
   @@index([pasienId, tanggal])

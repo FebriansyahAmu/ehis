@@ -15,7 +15,7 @@ export function PilihTahap({ tahap, onUbah }: { tahap: TahapTampil; onUbah: (tah
   return (
     <Pilihan
       label="Panggilan yang tampil"
-      ket="Layar ini hanya menampilkan nomor. Untuk nama pasien, pakai Display poliklinik."
+      ket="Layar ini hanya menampilkan nomor. Untuk nama pasien, pakai Display poliklinik atau Display farmasi."
     >
       <Segmen label="Panggilan yang tampil" value={tahap} onChange={onUbah} opsi={OPSI} />
     </Pilihan>

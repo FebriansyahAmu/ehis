@@ -360,6 +360,7 @@ export interface KunjunganDTO {
   callState: "Idle" | "Dipanggil" | null;
   recallCount: number;
   nomorAntrean: string | null;
+  nomorFarmasi: string | null;
   keluhan: string | null;
   diagnosaMasuk: string | null;
   kodeIcdMasuk: string | null;

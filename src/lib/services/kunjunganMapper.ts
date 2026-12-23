@@ -1,4 +1,4 @@
-import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
+import { nomorDiPoli, nomorFarmasiDitunggu } from "@/lib/antrean/nomorAntrean";
 import type { KunjunganEntity, KunjunganListEntity } from "@/lib/dal/kunjunganDal";
 import type { KunjunganDTO, KunjunganListItemDTO } from "@/lib/schemas/kunjungan";
 import { toRujukanDTO, toSepDTO } from "@/lib/services/bpjsService";
@@ -24,7 +24,8 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
     asalMasuk: k.asalMasuk,
     callState: k.callState,
     recallCount: k.recallCount,
-    nomorAntrean: k.antrean ? nomorBerlaku(k.antrean) : null,
+    nomorAntrean: k.antrean ? nomorDiPoli(k.antrean) : null,
+    nomorFarmasi: k.antrean ? nomorFarmasiDitunggu(k.antrean) : null,
     keluhan: k.keluhan,
     diagnosaMasuk: k.diagnosaMasuk,
     kodeIcdMasuk: k.kodeIcdMasuk,
@@ -67,7 +68,7 @@ export function toKunjunganListDTO(k: KunjunganListEntity): KunjunganListItemDTO
     triaseLevel: k.triaseLevel,
     callState: k.callState,
     recallCount: k.recallCount,
-    nomorAntrean: k.antrean ? nomorBerlaku(k.antrean) : null,
+    nomorAntrean: k.antrean ? nomorDiPoli(k.antrean) : null,
     penjaminTipe: k.penjaminTipe,
     penjaminId: k.penjaminId,
     keluhan: k.keluhan,

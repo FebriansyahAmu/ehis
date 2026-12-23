@@ -104,6 +104,8 @@ export const PERMISSION_TREE: PermissionModule[] = [
       { key: "antrean.anjungan",      label: "Anjungan Mandiri (APM)",       actions: ["read", "create"] },
       { key: "antrean.display",       label: "Layar Display",                actions: ["read"] },
       { key: "antrean.displaypoli",   label: "Layar Display Poliklinik (nama pasien)", actions: ["read"] },
+      { key: "antrean.farmasi",       label: "Loket Farmasi (Buka / Panggil / Tutup)", actions: ["read", "create", "update"] },
+      { key: "antrean.displayfarmasi", label: "Layar Display Farmasi (nama pasien)", actions: ["read"] },
     ],
   },
   {
@@ -213,7 +215,7 @@ export const ACTION_CFG: Record<
 
 export const ROLE_ORDER: UserRole[] = [
   "Admin", "Dokter", "Perawat", "Apoteker", "Radiografer", "Analis", "SpPK", "SpRad", "Kasir", "Registrasi",
-  "Anjungan", "Display", "DisplayPoli",
+  "Anjungan", "Display", "DisplayPoli", "DisplayFarmasi",
 ];
 
 // ── Helpers ───────────────────────────────────────────────
@@ -299,6 +301,7 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "ancillary.farmasi.telaah": ["read", "update"],
     "ancillary.farmasi.serah": ["read", "update"],
     "antrean.antrean": ["read", "update"],
+    "antrean.farmasi": ["read", "create", "update"],
     "master.view": ["read"], // gate modul Master (kelola katalog)
     "master.katalog": ["read", "update"],
     // Inventory/Logistik = tanggung jawab Apoteker sampai role Logistik dedikasi dibuat.
@@ -385,6 +388,11 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "antrean.view": ["read"],
     "antrean.display": ["read"],
     "antrean.displaypoli": ["read"],
+  },
+  DisplayFarmasi: {
+    "antrean.view": ["read"],
+    "antrean.display": ["read"],
+    "antrean.displayfarmasi": ["read"],
   },
 };
 

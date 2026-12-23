@@ -7,6 +7,7 @@ export const antreanUji = (isi: Partial<AntreanDTO> & Pick<AntreanDTO, "id" | "c
   kodebooking: `20261223${isi.id.toUpperCase()}`,
   nomor: isi.id,
   nomorPoli: null,
+  nomorFarmasi: null,
   tanggal: "2026-12-23",
   sumber: "Onsite",
   jenisPasien: "Baru",
@@ -22,6 +23,7 @@ export const antreanUji = (isi: Partial<AntreanDTO> & Pick<AntreanDTO, "id" | "c
   poli: null,
   dokter: null,
   loket: null,
+  loketFarmasi: null,
   loketPemanggil: null,
   kunjunganId: null,
   tasks: [],
@@ -51,6 +53,7 @@ type LoketUji = NonNullable<AntreanDTO["loket"]>;
 
 export const sesiUji = (loket: LoketUji, isi: Partial<SesiLoketDTO> = {}): SesiLoketDTO => ({
   id: `s-${loket.id}`,
+  layanan: "Admisi",
   loket: { ...loket, posId: "pos-1", pos: "Pos 1" },
   petugas: "Petugas A",
   milikSaya: true,
@@ -63,6 +66,7 @@ export const sesiUji = (loket: LoketUji, isi: Partial<SesiLoketDTO> = {}): SesiL
 export const posUji = (loket: LoketUji[], isi: Partial<LoketDTO> = {}): PosDTO => ({
   id: "pos-1",
   nama: "Pos 1",
+  layanan: "Admisi",
   urutan: 0,
   kelompokPasienBaru: ["Umum"],
   poliIds: [],

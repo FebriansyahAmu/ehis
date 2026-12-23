@@ -10,7 +10,6 @@ import {
   type FarmasiOrderItem, type SerahTerima, type CatatanFarmasi,
 } from "./farmasiShared";
 import { telaahFarmasiResep, dispensingFarmasiResep, type FarmasiTelaahBody } from "@/lib/api/resep/resep";
-import { emitFarmasiTask } from "@/lib/farmasi/farmasiQueueStore";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import CPPTTab           from "@/components/shared/medical-records/CPPTTab";
@@ -109,7 +108,6 @@ export default function FarmasiOrderTabs({
       const dto = await telaahFarmasiResep(id, body);
       onOrderChange({ ...mapDbResepOrder(dto), catatan: order.catatan }); // telaah ikut dari DTO
       if (data.result === "Disetujui") {
-        emitFarmasiTask(order.noRM, 6); // Antrol T6 — mulai layan farmasi (best-effort, by No. RM)
         toast.success("Resep ditelaah", "Siap dispensasi & serah");
       } else {
         toast.success("Resep dikembalikan", "Dikembalikan ke DPJP");
@@ -135,7 +133,6 @@ export default function FarmasiOrderTabs({
         items, serahTerima, telaah: order.telaah, catatan: order.catatan,
       };
       onOrderChange(next);
-      emitFarmasiTask(order.noRM, 7); // Antrol T7 — obat diserahkan = akhir layan farmasi
       // Billing = PROYEKSI order server-side (billingProjectionService) → tak perlu ingest client.
       toast.success("Obat diserahkan", `${next.noOrder} selesai`);
       return true;

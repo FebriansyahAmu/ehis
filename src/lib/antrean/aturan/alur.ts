@@ -1,4 +1,5 @@
 import {
+  STATUS_DI_FARMASI,
   TASK_GUGUR,
   TASK_ID,
   type JenisPasien,
@@ -21,7 +22,6 @@ const BELUM_SELESAI: readonly StatusAntrean[] = [
   "DipanggilPoli",
   "DilayaniPoli",
 ];
-const DI_FARMASI: readonly StatusAntrean[] = ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"];
 
 const LANGKAH = {
   hadirAdmisi: { dari: ["Booked"], ke: "MenungguAdmisi", task: 1 },
@@ -32,11 +32,11 @@ const LANGKAH = {
   layaniPoli: { dari: ["MenungguPoli", "DipanggilPoli"], ke: "DilayaniPoli", task: 4 },
   selesaiPoli: { dari: ["DilayaniPoli"], ke: "Selesai", task: 5 },
   keFarmasi: { dari: ["DilayaniPoli"], ke: "MenungguFarmasi", task: 5 },
-  bukaLagi: { dari: [...DI_FARMASI, "Selesai"], ke: "DilayaniPoli" },
-  panggilFarmasi: { dari: DI_FARMASI, ke: "DipanggilFarmasi", memanggil: true },
+  bukaLagi: { dari: [...STATUS_DI_FARMASI, "Selesai"], ke: "DilayaniPoli" },
+  panggilFarmasi: { dari: STATUS_DI_FARMASI, ke: "DipanggilFarmasi", memanggil: true },
   layaniFarmasi: { dari: ["MenungguFarmasi", "DipanggilFarmasi"], ke: "DilayaniFarmasi", task: 6 },
-  selesaiFarmasi: { dari: DI_FARMASI, ke: "Selesai", task: 7 },
-  tutupFarmasi: { dari: DI_FARMASI, ke: "Selesai" },
+  selesaiFarmasi: { dari: STATUS_DI_FARMASI, ke: "Selesai", task: 7 },
+  tutupFarmasi: { dari: STATUS_DI_FARMASI, ke: "Selesai" },
   tidakHadir: { dari: SEBELUM_POLI, ke: "TidakHadir", task: 99 },
   batal: { dari: BELUM_SELESAI, ke: "Batal", task: 99 },
 } as const satisfies Record<string, Langkah>;
@@ -85,9 +85,14 @@ function susunTask(k: KeadaanAntrean, tujuan: TaskId | undefined, kini: Date): T
   }));
 }
 
-export function langkahkan(k: KeadaanAntrean, aksi: AksiAntrean, kini: Date): HasilLangkah | null {
+export function bisaLangkah(status: StatusAntrean, aksi: AksiAntrean): boolean {
   const langkah: Langkah = LANGKAH[aksi];
-  if (!langkah.dari.includes(k.status)) return null;
+  return langkah.dari.includes(status);
+}
+
+export function langkahkan(k: KeadaanAntrean, aksi: AksiAntrean, kini: Date): HasilLangkah | null {
+  if (!bisaLangkah(k.status, aksi)) return null;
+  const langkah: Langkah = LANGKAH[aksi];
   const memanggil = langkah.memanggil === true;
   const memanggilUlang = memanggil && k.status === langkah.ke;
   return {

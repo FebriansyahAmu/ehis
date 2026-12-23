@@ -40,6 +40,7 @@ const panggil = (status: string, actor: Actor) => {
   palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status, loketId: "l-1" });
   return service.ubahStatus("a-1", { aksi: "panggil", expectedVersion: 1 }, actor);
 };
+const sesi = (dibukaAt: Date, layanan = "Admisi") => ({ loketId: "l-9", dibukaAt, loket: { pos: { layanan } } });
 const dijalankan = () => mesin.langkahWajib.mock.calls.map((c) => [c[1], c[4].loketId]);
 
 beforeEach(() => {
@@ -52,7 +53,7 @@ describe("batal", () => {
 
   it("mencatat loket yang sedang dibuka petugas", async () => {
     palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status: "MenungguAdmisi", loketId: "l-1", kunjungan: null });
-    palsu.findTerbukaPetugas.mockResolvedValue({ loketId: "l-9", dibukaAt: KINI });
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI));
     await batal();
     expect(dijalankan()).toEqual([["batal", "l-9"]]);
   });
@@ -105,21 +106,22 @@ describe("tautkanPasien", () => {
 });
 
 describe("ubahStatus", () => {
-  it("petugas farmasi hanya bisa memanggil pasien di tahap farmasi", async () => {
-    await panggil("MenungguFarmasi", FARMASI);
-    expect(dijalankan()).toEqual([["panggilFarmasi", undefined]]);
+  it("petugas farmasi tidak bisa memanggil dari papan pendaftaran", async () => {
     await expect(panggil("MenungguAdmisi", FARMASI)).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(mesin.langkahWajib).toHaveBeenCalledTimes(1);
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
   it("petugas loket memanggil dari loket yang dibukanya hari ini", async () => {
-    palsu.findTerbukaPetugas.mockResolvedValue({ loketId: "l-9", dibukaAt: KINI });
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI));
     await panggil("MenungguAdmisi", LOKET);
     expect(dijalankan()).toEqual([["panggilAdmisi", "l-9"]]);
   });
 
-  it("sesi loket kemarin tidak dipakai sebagai tempat memanggil", async () => {
-    palsu.findTerbukaPetugas.mockResolvedValue({ loketId: "l-9", dibukaAt: KEMARIN });
+  it.each([
+    ["sesi loket kemarin", sesi(KEMARIN)],
+    ["sesi loket farmasi", sesi(KINI, "Farmasi")],
+  ])("%s tidak dipakai sebagai tempat memanggil", async (_, terbuka) => {
+    palsu.findTerbukaPetugas.mockResolvedValue(terbuka);
     await panggil("MenungguAdmisi", LOKET);
     expect(dijalankan()).toEqual([["panggilAdmisi", "l-1"]]);
   });

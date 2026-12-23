@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JenisPasien, StatusAntrean } from "@/lib/schemas/antrean/nilai";
-import { langkahkan, type AksiAntrean, type KeadaanAntrean } from "./alur";
+import { bisaLangkah, langkahkan, type AksiAntrean, type KeadaanAntrean } from "./alur";
 
 const MULAI = new Date("2026-12-23T01:00:00.000Z");
 
@@ -77,6 +77,14 @@ describe("langkahkan", () => {
     const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "tutupFarmasi"]);
     expect(akhir.status).toBe("Selesai");
     expect(taskid(akhir)).toEqual([3, 4, 5]);
+  });
+
+  it("memanggil di farmasi tidak mengubah task, hanya sesudah poli selesai", () => {
+    const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "panggilFarmasi", "panggilFarmasi"]);
+    expect(akhir).toMatchObject({ status: "DipanggilFarmasi", panggilanKe: 2 });
+    expect(taskid(akhir)).toEqual([3, 4, 5]);
+    expect(bisaLangkah("DilayaniPoli", "keFarmasi")).toBe(true);
+    expect(bisaLangkah("MenungguPoli", "keFarmasi")).toBe(false);
   });
 
   it("waktu task selalu sesudah task sebelumnya", () => {

@@ -1,3 +1,9 @@
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
+
+const SEBUTAN: Record<LayananLoket, string> = { Admisi: "Loket", Farmasi: "Loket farmasi" };
+
+export const namaLoket = (layanan: LayananLoket, ke: number): string => `${SEBUTAN[layanan]} ${ke}`;
+
 export const formatNomor = (awalan: string, angka: number): string => `${awalan}-${String(angka).padStart(2, "0")}`;
 
 const hurufKe = (i: number): string =>

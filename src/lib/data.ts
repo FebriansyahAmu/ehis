@@ -1771,6 +1771,7 @@ export interface RJKunjunganHistory {
 }
 
 export interface RJPatientDetail extends RJPatient {
+  antreanFarmasi?: { nomor: string; poli: string } | null;
   alamat: string;
   noTelp: string;
   namaKeluarga: string;

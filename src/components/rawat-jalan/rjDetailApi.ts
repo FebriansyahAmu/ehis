@@ -85,6 +85,7 @@ export function dtoToRJPatientDetail(
     poli: toRJPoli(k.poli),
     dokter: dokterNama || "—", // DPJP: dpjpId → nama (diresolusi di RJRecordResolver)
     nomorAntrian: k.nomorAntrean,
+    antreanFarmasi: k.nomorFarmasi ? { nomor: k.nomorFarmasi, poli: k.poli ?? "Rawat jalan" } : null,
     status: rjStatusFrom(k.status, k.callState),
     keluhan: k.keluhan ?? "",
     penjamin: k.penjaminTipe as TipePenjamin,

@@ -21,6 +21,7 @@ export type StatusAntrean = z.infer<typeof StatusAntrean>;
 export const STATUS_AKHIR: readonly StatusAntrean[] = ["Selesai", "TidakHadir", "Batal"];
 export const STATUS_GUGUR: readonly StatusAntrean[] = ["TidakHadir", "Batal"];
 export const STATUS_DI_LOKET: readonly StatusAntrean[] = ["MenungguAdmisi", "DipanggilAdmisi", "DilayaniAdmisi"];
+export const STATUS_DI_FARMASI: readonly StatusAntrean[] = ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"];
 
 export const TASK_ID = [1, 2, 3, 4, 5, 6, 7, 99] as const;
 export type TaskId = (typeof TASK_ID)[number];
@@ -43,6 +44,9 @@ export type KelompokPasien = z.infer<typeof KelompokPasien>;
 
 export const TahapPanggil = z.enum(["Admisi", "Poli", "Farmasi"]);
 export type TahapPanggil = z.infer<typeof TahapPanggil>;
+
+export const LayananLoket = z.enum(["Admisi", "Farmasi"]);
+export type LayananLoket = z.infer<typeof LayananLoket>;
 
 export const TANGGAL = z.iso.date("Tanggal harus berformat YYYY-MM-DD");
 export const NoRm = z.string().trim().regex(/^\d{6,12}$/, "No. rekam medis tidak valid");

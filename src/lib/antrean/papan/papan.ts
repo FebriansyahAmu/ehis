@@ -1,6 +1,16 @@
 import { SEBELUM_POLI } from "@/lib/antrean/aturan/alur";
+import { SEDANG_DILAYANI, SIAP_DIPANGGIL } from "@/lib/antrean/aturan/layanan";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
-import { STATUS_AKHIR, STATUS_DI_LOKET, STATUS_GUGUR, type StatusAntrean, type SumberAntrean } from "@/lib/schemas/antrean/nilai";
+import {
+  STATUS_AKHIR,
+  STATUS_DI_FARMASI,
+  STATUS_DI_LOKET,
+  STATUS_GUGUR,
+  type LayananLoket,
+  type StatusAntrean,
+  type SumberAntrean,
+} from "@/lib/schemas/antrean/nilai";
 import type { SaringJenisPasien, SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 
 const TUMPANG_TINDIH_MS = 10_000;
@@ -51,7 +61,7 @@ export const SARING_STATUS = [
   { kunci: "menunggu", label: "Menunggu admisi", status: ["MenungguAdmisi"] },
   { kunci: "loket", label: "Di loket", status: ["DipanggilAdmisi", "DilayaniAdmisi"] },
   { kunci: "poli", label: "Di poli", status: ["MenungguPoli", "DipanggilPoli", "DilayaniPoli"] },
-  { kunci: "farmasi", label: "Di farmasi", status: ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"] },
+  { kunci: "farmasi", label: "Di farmasi", status: STATUS_DI_FARMASI },
   { kunci: "selesai", label: "Selesai", status: ["Selesai"] },
   { kunci: "gugur", label: "Batal / tidak hadir", status: STATUS_GUGUR },
 ] as const satisfies readonly { kunci: string; label: string; status: readonly StatusAntrean[] }[];
@@ -78,6 +88,7 @@ export function memuatKata(a: AntreanDTO, kata: string): boolean {
   const isi = [
     a.nomor,
     a.nomorPoli,
+    a.nomorFarmasi,
     a.kodebooking,
     a.pasien?.nama,
     a.pasien?.noRm,
@@ -172,18 +183,30 @@ export interface Giliran {
 const urutGiliran = (a: AntreanDTO, b: AntreanDTO): number =>
   Number(b.prioritas) - Number(a.prioritas) || a.statusAt.localeCompare(b.statusAt) || a.id.localeCompare(b.id);
 
+export const nomorDiLoket = (a: AntreanDTO, layanan: LayananLoket): string =>
+  layanan === "Farmasi" ? nomorTampil(a) : a.nomor;
+
+export const loketTujuan = (a: AntreanDTO, layanan: LayananLoket): AntreanDTO["loket"] =>
+  layanan === "Farmasi" ? a.loketFarmasi : a.loket;
+
 export function giliranLoket(daftar: AntreanDTO[], sesi: SesiLoketDTO, loketSepos: readonly string[]): Giliran {
-  const menunggu = sesuaiJenis(daftar, sesi.jenisPasien)
-    .filter((a) => a.status === "MenungguAdmisi")
+  const { layanan, loket } = sesi;
+  const siap = sesuaiJenis(daftar, sesi.jenisPasien)
+    .filter((a) => a.status === SIAP_DIPANGGIL[layanan])
     .sort(urutGiliran);
-  const milik = menunggu.filter((a) => a.loket?.id === sesi.loket.id);
+  const milik = siap.filter((a) => loketTujuan(a, layanan)?.id === loket.id);
   if (milik.length > 0) return { berikutnya: milik[0], membantu: null, menunggu: milik.length };
-  const teman = menunggu.find((a) => a.loket !== null && loketSepos.includes(a.loket.id)) ?? null;
-  return { berikutnya: teman, membantu: teman?.loket?.nama ?? null, menunggu: 0 };
+  const teman = siap.find((a) => loketSepos.includes(loketTujuan(a, layanan)?.id ?? ""));
+  const tanpaLoket = layanan === "Farmasi" ? siap.find((a) => a.loketFarmasi === null) : undefined;
+  return {
+    berikutnya: teman ?? tanpaLoket ?? null,
+    membantu: (teman && loketTujuan(teman, layanan)?.nama) ?? null,
+    menunggu: 0,
+  };
 }
 
 export const diLoketIni = (a: AntreanDTO, sesi: SesiLoketDTO | null): boolean =>
-  sesi !== null && aksiTersedia(a).respon && a.loketPemanggil?.id === sesi.loket.id;
+  sesi !== null && SEDANG_DILAYANI[sesi.layanan].includes(a.status) && a.loketPemanggil?.id === sesi.loket.id;
 
 export function sedangDiLoket(daftar: readonly AntreanDTO[], sesi: SesiLoketDTO): AntreanDTO | null {
   return daftar

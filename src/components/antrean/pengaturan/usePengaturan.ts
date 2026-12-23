@@ -3,7 +3,7 @@ import { useCan } from "@/components/auth/Can";
 import { useKirim, type Kirim } from "@/hooks/useKirim";
 import { useMuat } from "@/hooks/useMuat";
 import { listPoliAntrean, listPos } from "@/lib/api/antrean/pengaturan";
-import { listSesiLoket } from "@/lib/api/antrean/sesiLoket";
+import { sesiLoket } from "@/lib/api/antrean/sesiLoket";
 import type { PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 
@@ -27,17 +27,19 @@ export interface PropsPengaturan {
 
 export function usePengaturan() {
   const can = useCan();
-  const lihatSesi = can("antrean.loket", "read");
+  const lihatAdmisi = can("antrean.loket", "read");
+  const lihatFarmasi = can("antrean.farmasi", "read");
   const ambil = useCallback(
     async (signal: AbortSignal): Promise<DataPengaturan> => {
-      const [pos, poli, sesi] = await Promise.all([
+      const [pos, poli, admisi, farmasi] = await Promise.all([
         listPos(signal),
         listPoliAntrean(signal),
-        lihatSesi ? listSesiLoket(signal) : [],
+        lihatAdmisi ? sesiLoket.Admisi.list(signal) : [],
+        lihatFarmasi ? sesiLoket.Farmasi.list(signal) : [],
       ]);
-      return { pos, poli, sesi };
+      return { pos, poli, sesi: [...admisi, ...farmasi] };
     },
-    [lihatSesi],
+    [lihatAdmisi, lihatFarmasi],
   );
   const muatan = useMuat(ambil);
   const { tampil, sibuk, kirim } = useKirim(muatan);

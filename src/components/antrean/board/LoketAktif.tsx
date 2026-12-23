@@ -1,40 +1,47 @@
-import { useId, type RefObject } from "react";
-import { BellRing, DoorClosed, DoorOpen, History, PhoneCall, UserCheck } from "lucide-react";
+import { useId, type ReactNode, type RefObject } from "react";
+import { DoorClosed, DoorOpen, History, PhoneCall } from "lucide-react";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { Card } from "@/components/ui/card";
-import { aksiTersedia, namaPasien, type Giliran } from "@/lib/antrean/papan/papan";
-import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
+import { nomorDiLoket, type Giliran } from "@/lib/antrean/papan/papan";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { TombolAksi } from "./TombolAksi";
 import { JENIS_SESI, fmtJam } from "./boardShared";
 
+const TEKS: Record<LayananLoket, { menunggu: string; kosong: string }> = {
+  Admisi: { menunggu: "menunggu di loket ini", kosong: "Antrean loket ini kosong" },
+  Farmasi: { menunggu: "siap dipanggil di loket ini", kosong: "Belum ada obat yang siap di loket ini" },
+};
+
 interface Props {
   sesi: SesiLoketDTO;
-  sedang: AntreanDTO | null;
   giliran: Giliran;
   sibuk: string | null;
   judulRef: RefObject<HTMLHeadingElement | null>;
   onBerikutnya: () => void;
-  onPanggil: (a: AntreanDTO) => void;
-  onRespon: (a: AntreanDTO) => void;
   onRiwayat: () => void;
   onTutup: () => void;
+  children: ReactNode;
 }
 
 export function LoketAktif({
   sesi,
-  sedang,
   giliran,
   sibuk,
   judulRef,
   onBerikutnya,
-  onPanggil,
-  onRespon,
   onRiwayat,
   onTutup,
+  children,
 }: Props) {
   const id = useId();
   const { berikutnya, membantu, menunggu } = giliran;
+  const teks = TEKS[sesi.layanan];
+  const keterangan = [
+    sesi.petugas,
+    sesi.layanan === "Admisi" && JENIS_SESI[sesi.jenisPasien],
+    `sejak ${fmtJam(sesi.dibukaAt)}`,
+  ].filter(Boolean);
 
   return (
     <Card className={KARTU}>
@@ -50,15 +57,13 @@ export function LoketAktif({
               {sesi.loket.pos}, {sesi.loket.nama}
             </h2>
             <p className="truncate text-[11px] text-muted-foreground tabular-nums">
-              {sesi.petugas} · {JENIS_SESI[sesi.jenisPasien]} · sejak {fmtJam(sesi.dibukaAt)}
+              {keterangan.join(" · ")}
             </p>
           </div>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-slate-50 px-3 py-2">
-          {sedang ? (
-            <PasienDiLoket antrean={sedang} sibuk={sibuk} onPanggil={onPanggil} onRespon={onRespon} />
-          ) : (
+          {children ?? (
             <p className="py-1 text-xs text-muted-foreground">Belum ada pasien yang dipanggil di loket ini.</p>
           )}
         </div>
@@ -73,10 +78,10 @@ export function LoketAktif({
             aria-describedby={`${id}-menunggu`}
           >
             {membantu ? `Bantu ${membantu}` : "Panggil berikutnya"}
-            {berikutnya && <span className="tabular-nums opacity-80">{berikutnya.nomor}</span>}
+            {berikutnya && <span className="tabular-nums opacity-80">{nomorDiLoket(berikutnya, sesi.layanan)}</span>}
           </TombolAksi>
           <span id={`${id}-menunggu`} className="text-[11px] text-muted-foreground tabular-nums">
-            {menunggu > 0 ? `${menunggu} menunggu di loket ini` : "Antrean loket ini kosong"}
+            {menunggu > 0 ? `${menunggu} ${teks.menunggu}` : teks.kosong}
           </span>
           <TombolAksi variant="ghost" ikon={History} onClick={onRiwayat} aria-haspopup="dialog">
             Riwayat loket
@@ -94,50 +99,5 @@ export function LoketAktif({
         </div>
       </section>
     </Card>
-  );
-}
-
-function PasienDiLoket({
-  antrean: a,
-  sibuk,
-  onPanggil,
-  onRespon,
-}: { antrean: AntreanDTO } & Pick<Props, "sibuk" | "onPanggil" | "onRespon">) {
-  const { ulang } = aksiTersedia(a);
-  return (
-    <>
-      <span className="text-xl leading-none font-semibold text-blue-800 tabular-nums">{a.nomor}</span>
-      <div className="min-w-0 flex-1 basis-40">
-        <p className="text-[11px] text-muted-foreground tabular-nums">
-          {ulang ? "Sedang dipanggil" : "Sedang dilayani"} · {fmtJam(a.statusAt)}
-          {ulang && a.panggilanKe > 1 && ` · ${a.panggilanKe}× dipanggil`}
-        </p>
-        <p className="truncate text-xs font-medium">{namaPasien(a)}</p>
-      </div>
-      <div className="flex items-center gap-1">
-        {ulang && (
-          <TombolAksi
-            variant="ghost"
-            ikon={BellRing}
-            berjalan={sibuk === `panggil:${a.id}`}
-            terkunci={sibuk !== null}
-            onClick={() => onPanggil(a)}
-            className="text-amber-800 hover:bg-amber-50 hover:text-amber-900"
-          >
-            Panggil ulang
-          </TombolAksi>
-        )}
-        <TombolAksi
-          gaya="utama"
-          ikon={UserCheck}
-          berjalan={sibuk === `layani:${a.id}`}
-          terkunci={sibuk !== null}
-          onClick={() => onRespon(a)}
-        >
-          {ulang ? "Respon" : "Lanjutkan"}
-          <span className="sr-only"> kedatangan {a.nomor}</span>
-        </TombolAksi>
-      </div>
-    </>
   );
 }

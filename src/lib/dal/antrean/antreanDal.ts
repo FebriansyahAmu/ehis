@@ -1,12 +1,15 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { SIAP_DIPANGGIL } from "@/lib/antrean/aturan/layanan";
 import { db, type Tx } from "@/lib/db/prisma";
 import {
   STATUS_AKHIR,
+  STATUS_DI_FARMASI,
   STATUS_DI_LOKET,
   STATUS_GUGUR,
   type CaraBayar,
   type JenisPasien,
+  type LayananLoket,
   type StatusAntrean,
   type SumberAntrean,
 } from "@/lib/schemas/antrean/nilai";
@@ -19,10 +22,11 @@ const sertakan = {
   dokter: { select: { id: true, pegawai: { select: NAMA_DOKTER } } },
   slot: { select: { jamMulai: true, jamSelesai: true } },
   loket: { select: { id: true, nama: true, huruf: true, pos: { select: { nama: true } } } },
+  farmasiLoket: { select: { id: true, nama: true, huruf: true } },
   kunjungan: { select: { id: true } },
   tasks: { orderBy: { waktu: "asc" } },
   riwayat: {
-    where: { aksi: AKSI_PANGGIL.Admisi },
+    where: { aksi: { in: [AKSI_PANGGIL.Admisi, AKSI_PANGGIL.Farmasi] } },
     orderBy: { waktu: "desc" },
     take: 1,
     select: { loket: { select: { id: true, nama: true } } },
@@ -79,6 +83,9 @@ export interface PatchAntrean {
   poliId?: string | null;
   poliAwalan?: string;
   poliAngka?: number;
+  farmasiAwalan?: string | null;
+  farmasiAngka?: number | null;
+  farmasiLoketId?: string | null;
   dokterId?: string | null;
   slotId?: string | null;
   estimasiAt?: Date | null;
@@ -185,19 +192,27 @@ export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntit
   return { items, nextCursor: baris.length > limit ? items[items.length - 1].id : null };
 }
 
-export function listMenungguLoket(
-  saring: { tanggal: Date; loketIds: string[]; jenisPasien?: JenisPasien; limit: number },
-): Promise<AntreanEntity[]> {
+export interface SaringSiapDipanggil {
+  layanan: LayananLoket;
+  tanggal: Date;
+  loketIds: string[] | null;
+  jenisPasien?: JenisPasien;
+  limit: number;
+}
+
+export function listSiapDipanggil(saring: SaringSiapDipanggil): Promise<AntreanEntity[]> {
+  const { layanan, tanggal, loketIds, jenisPasien, limit } = saring;
+  const diLoket = loketIds && { in: loketIds };
   return db().antrean.findMany({
     where: {
-      tanggal: saring.tanggal,
-      status: "MenungguAdmisi",
-      loketId: { in: saring.loketIds },
-      ...(saring.jenisPasien ? { jenisPasien: saring.jenisPasien } : {}),
+      tanggal,
+      status: SIAP_DIPANGGIL[layanan],
+      ...(layanan === "Farmasi" ? { farmasiLoketId: diLoket } : { loketId: diLoket }),
+      ...(jenisPasien ? { jenisPasien } : {}),
     },
     include: sertakan,
     orderBy: [{ prioritas: "desc" }, { statusAt: "asc" }, { id: "asc" }],
-    take: saring.limit,
+    take: limit,
   });
 }
 
@@ -217,12 +232,21 @@ export function hitungDiDepan(
 }
 
 export async function hitungDiLoket(tanggal: Date, tx?: Tx): Promise<Map<string, number>> {
-  const baris = await db(tx).antrean.groupBy({
+  const admisi = await db(tx).antrean.groupBy({
     by: ["loketId"],
     where: { tanggal, status: { in: [...STATUS_DI_LOKET] }, loketId: { not: null } },
     _count: { _all: true },
   });
-  return new Map(baris.flatMap((b) => (b.loketId ? [[b.loketId, b._count._all] as const] : [])));
+  const farmasi = await db(tx).antrean.groupBy({
+    by: ["farmasiLoketId"],
+    where: { tanggal, status: { in: [...STATUS_DI_FARMASI] }, farmasiLoketId: { not: null } },
+    _count: { _all: true },
+  });
+  const jumlah = [
+    ...admisi.map((b) => [b.loketId, b._count._all] as const),
+    ...farmasi.map((b) => [b.farmasiLoketId, b._count._all] as const),
+  ];
+  return new Map(jumlah.flatMap(([id, n]) => (id ? [[id, n] as const] : [])));
 }
 
 export async function hitungPerSlot(

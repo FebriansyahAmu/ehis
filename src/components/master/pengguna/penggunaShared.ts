@@ -13,7 +13,8 @@ export type UserRole =
   | "Registrasi"
   | "Anjungan"
   | "Display"
-  | "DisplayPoli";
+  | "DisplayPoli"
+  | "DisplayFarmasi";
 
 export type UserStatus = "Aktif" | "Suspended" | "Non_Aktif";
 
@@ -155,6 +156,7 @@ export const ROLE_CFG: Record<
   Anjungan:    { label: "Anjungan",     desc: "Akun mesin anjungan (APM)",  bg: "bg-lime-50",     text: "text-lime-700" },
   Display:     { label: "Display",      desc: "Akun layar TV antrean",      bg: "bg-slate-100",   text: "text-slate-700" },
   DisplayPoli: { label: "Display Poli", desc: "Akun layar TV poliklinik",   bg: "bg-slate-100",   text: "text-slate-700" },
+  DisplayFarmasi: { label: "Display Farmasi", desc: "Akun layar TV farmasi", bg: "bg-slate-100",  text: "text-slate-700" },
 };
 
 export const STATUS_CFG: Record<

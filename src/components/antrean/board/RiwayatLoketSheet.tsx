@@ -5,7 +5,8 @@ import { KerangkaDaftar, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { listRiwayatLoket } from "@/lib/api/antrean/sesiLoket";
+import { sesiLoket } from "@/lib/api/antrean/sesiLoket";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { AksiDiLoket, RiwayatLoketDTO, SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { fmtJam } from "./boardShared";
 
@@ -13,6 +14,7 @@ const AKSI: Record<AksiDiLoket, { label: string; tone: BadgeTone; grup: Grup }> 
   bukaLoket: { label: "Buka loket", tone: "emerald", grup: "loket" },
   tutupLoket: { label: "Tutup loket", tone: "slate", grup: "loket" },
   panggilAdmisi: { label: "Panggil", tone: "blue", grup: "panggil" },
+  panggilFarmasi: { label: "Panggil", tone: "blue", grup: "panggil" },
   layaniAdmisi: { label: "Respon", tone: "teal", grup: "respon" },
   tidakHadir: { label: "Tidak hadir", tone: "rose", grup: "gugur" },
   batal: { label: "Batal", tone: "rose", grup: "gugur" },
@@ -30,14 +32,19 @@ export function RiwayatLoketSheet({ sesi, open, onOpenChange }: { sesi: SesiLoke
           <SheetDescription className="text-xs">Sejak loket dibuka pukul {fmtJam(sesi.dibukaAt)}, terbaru di atas.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-3 px-4 pb-4">
-          <Isi sesiId={sesi.id} />
+          <Isi sesiId={sesi.id} layanan={sesi.layanan} />
         </div>
       </SheetContent>
     </Sheet>
   );
 }
 
-function Isi({ sesiId }: { sesiId: string }) {
+const KOSONG: Record<LayananLoket, string> = {
+  Admisi: "Panggilan, respon, dan pembatalan tercatat di sini.",
+  Farmasi: "Panggilan dari loket ini tercatat di sini.",
+};
+
+function Isi({ sesiId, layanan }: { sesiId: string; layanan: LayananLoket }) {
   const [riwayat, setRiwayat] = useState<RiwayatLoketDTO[] | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [saring, setSaring] = useState<Saring>("semua");
@@ -47,14 +54,14 @@ function Isi({ sesiId }: { sesiId: string }) {
     berjalan.current?.abort();
     const { signal } = (berjalan.current = new AbortController());
     try {
-      const hasil = await listRiwayatLoket(sesiId, signal);
+      const hasil = await sesiLoket[layanan].riwayat(sesiId, signal);
       if (signal.aborted) return;
       setRiwayat(hasil);
       setGalat(null);
     } catch (e) {
       if (!signal.aborted) setGalat(pesanGalat(e));
     }
-  }, [sesiId]);
+  }, [sesiId, layanan]);
 
   useEffect(() => {
     const awal = window.setTimeout(() => void muat(), 0);
@@ -67,7 +74,7 @@ function Isi({ sesiId }: { sesiId: string }) {
   if (galat) return <GalatSederhana judul="Riwayat belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
   if (!riwayat) return <KerangkaDaftar baris={5} tinggi="h-10" />;
   if (riwayat.length === 0) {
-    return <KosongData ikon={History} judul="Belum ada aktivitas" deskripsi="Panggilan, respon, dan pembatalan tercatat di sini." />;
+    return <KosongData ikon={History} judul="Belum ada aktivitas" deskripsi={KOSONG[layanan]} />;
   }
 
   const perGrup = Map.groupBy(riwayat, (r) => AKSI[r.aksi].grup);

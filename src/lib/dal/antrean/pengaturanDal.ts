@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 
 const sertakanPos = {
   loket: { where: { deletedAt: null }, orderBy: [{ urutan: "asc" }, { huruf: "asc" }] },
@@ -35,9 +36,9 @@ export interface DataPoli {
 
 const naikVersi = { version: { increment: 1 } } as const;
 
-export function listPos(tx?: Tx): Promise<PosEntity[]> {
+export function listPos({ layanan }: { layanan?: LayananLoket } = {}, tx?: Tx): Promise<PosEntity[]> {
   return db(tx).antreanPos.findMany({
-    where: { deletedAt: null },
+    where: { deletedAt: null, layanan },
     include: sertakanPos,
     orderBy: [{ urutan: "asc" }, { nama: "asc" }],
   });
@@ -47,7 +48,7 @@ export function findPos(id: string, tx?: Tx): Promise<PosEntity | null> {
   return db(tx).antreanPos.findFirst({ where: { id, deletedAt: null }, include: sertakanPos });
 }
 
-export function createPos(data: DataPos & { nama: string; urutan: number }, tx: Tx): Promise<PosEntity> {
+export function createPos(data: DataPos & { nama: string; layanan: LayananLoket; urutan: number }, tx: Tx): Promise<PosEntity> {
   return tx.antreanPos.create({ data, include: sertakanPos });
 }
 
@@ -75,7 +76,7 @@ export async function hapusPos(id: string, version: number, kini: Date, tx: Tx):
 export function findLoket(id: string, tx?: Tx) {
   return db(tx).antreanLoket.findFirst({
     where: { id, deletedAt: null },
-    include: { pos: { select: { id: true, nama: true } } },
+    include: { pos: { select: { id: true, nama: true, layanan: true } } },
   });
 }
 
@@ -119,9 +120,9 @@ export async function hapusLoket(id: string, version: number, kini: Date, tx: Tx
   return count === 1;
 }
 
-export function listCalonLoket(tx?: Tx) {
+export function listCalonLoket(layanan: LayananLoket, tx?: Tx) {
   return db(tx).antreanLoket.findMany({
-    where: { deletedAt: null, terimaNomor: true, pos: { deletedAt: null } },
+    where: { deletedAt: null, terimaNomor: true, pos: { deletedAt: null, layanan } },
     select: {
       id: true,
       nama: true,

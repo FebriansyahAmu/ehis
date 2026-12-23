@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   getDisplay: vi.fn(),
   getDisplayPoli: vi.fn(),
+  getDisplayFarmasi: vi.fn(),
   bukaSiaranDisplay: vi.fn(),
+  bukaSiaranFarmasi: vi.fn(),
   bukaSiaranPoli: vi.fn(),
 }));
 vi.mock("@/lib/api/antrean/display", () => api);

@@ -126,5 +126,5 @@ MJKN → POST /antrean (ulang, kini dgn norm) → Res { kodebooking } ✔
 ---
 
 ## 7. Catatan implementasi
-- **Mock-first**: `antreanStore` mengimplement endpoint REST-style ini. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../TODOS_BACKEND.md)).
+- Aturan task sudah berjalan di server ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md)); endpoint yang dipanggil Mobile JKN belum ada. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../TODOS_BACKEND.md)).
 - **Validasi TaskID** di domain. **Jadwal operasi** stub sampai modul Bedah ada.

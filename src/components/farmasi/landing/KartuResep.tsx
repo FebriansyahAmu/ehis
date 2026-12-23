@@ -130,7 +130,7 @@ function Kemajuan({ it }: { it: ResepItem }) {
   );
 }
 
-function AksiTombol({ it, aksi, className }: { it: ResepItem; aksi: AksiResep; className?: string }) {
+export function AksiTombol({ it, aksi, biasa = false, className }: { it: ResepItem; aksi: AksiResep; biasa?: boolean; className?: string }) {
   const t = TAHAP[it.tahap];
   if (it.tahap === "belum") {
     if (!aksi.bolehTerima) return <span className={cn("text-[11px] text-muted-foreground", className)}>Menunggu diterima</span>;
@@ -138,16 +138,17 @@ function AksiTombol({ it, aksi, className }: { it: ResepItem; aksi: AksiResep; c
     return (
       <Button
         size="xs"
+        variant={biasa ? "outline" : "default"}
         onClick={() => aksi.onTerima(it)}
         disabled={aksi.busyId !== null}
-        className={cn("relative z-10", className)}
+        className={cn("relative z-10", biasa && "bg-white", className)}
       >
         {sibuk ? <Spinner className="size-3" /> : <Check aria-hidden="true" />}
         Terima<span className="sr-only"> order {it.noOrder} · {it.namaPasien}</span>
       </Button>
     );
   }
-  const utama = it.tahap === "telaah" || it.tahap === "siapkan" || it.tahap === "serahkan";
+  const utama = !biasa && (it.tahap === "telaah" || it.tahap === "siapkan" || it.tahap === "serahkan");
   return (
     <Button asChild size="xs" variant={utama ? "default" : "outline"} className={cn("relative z-10", !utama && "bg-white", className)}>
       <Link href={href(it)}>

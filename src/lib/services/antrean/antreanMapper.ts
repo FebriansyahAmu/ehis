@@ -1,5 +1,5 @@
 import { kunciTanggal } from "@/lib/antrean/aturan/tanggal";
-import { nomorDatang, nomorPoli } from "@/lib/antrean/nomorAntrean";
+import { nomorDatang, nomorFarmasi, nomorPoli } from "@/lib/antrean/nomorAntrean";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
 import type {
@@ -39,6 +39,7 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
     kodebooking: a.kodebooking,
     nomor: nomorDatang(a),
     nomorPoli: nomorPoli(a),
+    nomorFarmasi: nomorFarmasi(a),
     tanggal: kunciTanggal(a.tanggal),
     sumber: a.sumber as SumberAntrean,
     jenisPasien: a.jenisPasien as JenisPasien,
@@ -56,6 +57,7 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
       : null,
     dokter: a.dokter ? { id: a.dokter.id, nama: namaTampilPegawai(a.dokter.pegawai) } : null,
     loket: a.loket ? { id: a.loket.id, nama: a.loket.nama, huruf: a.loket.huruf } : null,
+    loketFarmasi: a.farmasiLoket,
     loketPemanggil: a.riwayat[0]?.loket ?? null,
     kunjunganId: a.kunjungan?.id ?? null,
     tasks: a.tasks.map(toTaskDTO),

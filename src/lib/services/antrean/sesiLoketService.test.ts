@@ -6,7 +6,8 @@ const palsu = vi.hoisted(() => ({
   findTerbukaPetugas: vi.fn(),
   findById: vi.fn(),
   listLoketPos: vi.fn(),
-  listMenungguLoket: vi.fn(),
+  listSiapDipanggil: vi.fn(),
+  findAntrean: vi.fn(),
   create: vi.fn(),
   tutup: vi.fn(),
   catat: vi.fn(),
@@ -14,7 +15,10 @@ const palsu = vi.hoisted(() => ({
   listDiLoket: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
-vi.mock("@/lib/dal/antrean/antreanDal", () => ({ listMenungguLoket: palsu.listMenungguLoket }));
+vi.mock("@/lib/dal/antrean/antreanDal", () => ({
+  listSiapDipanggil: palsu.listSiapDipanggil,
+  findById: palsu.findAntrean,
+}));
 vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
   findLoket: palsu.findLoket,
   listLoketPos: palsu.listLoketPos,
@@ -41,10 +45,12 @@ import { makeSesiLoketService } from "./sesiLoketService";
 const KINI = new Date("2026-12-23T01:00:00.000Z");
 const KEMARIN = new Date("2026-12-22T01:00:00.000Z");
 const ACTOR = { userId: "u-2" } as Actor;
-const mesin = { langkah: vi.fn() };
-const service = makeSesiLoketService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean });
+const mesin = { langkah: vi.fn(), langkahWajib: vi.fn() };
+const DEPS = { clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean };
+const service = makeSesiLoketService("Admisi", DEPS);
+const farmasi = makeSesiLoketService("Farmasi", DEPS);
 
-const sesi = (dibukaAt: Date) => ({
+const sesi = (dibukaAt: Date, layanan = "Admisi") => ({
   id: "s-1",
   loketId: "l-1",
   petugas: "Petugas A",
@@ -52,14 +58,14 @@ const sesi = (dibukaAt: Date) => ({
   jenisPasien: "Semua",
   dibukaAt,
   ditutupAt: null,
-  loket: { id: "l-1", nama: "Loket 1", huruf: "A", posId: "pos-1", pos: { nama: "Pos 1" } },
+  loket: { id: "l-1", nama: "Loket 1", huruf: "A", posId: "pos-1", pos: { nama: "Pos 1", layanan } },
 });
 
 const buka = () => service.buka({ loketId: "l-1", jenisPasien: "Semua" }, ACTOR);
 
 beforeEach(() => {
   vi.resetAllMocks();
-  palsu.findLoket.mockResolvedValue({ id: "l-1" });
+  palsu.findLoket.mockResolvedValue({ id: "l-1", pos: { layanan: "Admisi" } });
   palsu.findTerbukaLoket.mockResolvedValue(null);
   palsu.findTerbukaPetugas.mockResolvedValue(null);
   palsu.tutup.mockResolvedValue(true);
@@ -79,6 +85,19 @@ describe("buka loket", () => {
     expect(palsu.create).not.toHaveBeenCalled();
   });
 
+  it("loket pendaftaran tidak bisa dibuka sebagai loket farmasi, dan sebaliknya", async () => {
+    await expect(farmasi.buka({ loketId: "l-1", jenisPasien: "Semua" }, ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    palsu.findLoket.mockResolvedValue({ id: "l-1", pos: { layanan: "Farmasi" } });
+    await expect(buka()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(palsu.create).not.toHaveBeenCalled();
+  });
+
+  it("loket farmasi melayani semua jenis pasien", async () => {
+    palsu.findLoket.mockResolvedValue({ id: "l-1", pos: { layanan: "Farmasi" } });
+    await farmasi.buka({ loketId: "l-1", jenisPasien: "Baru" }, ACTOR);
+    expect(palsu.create.mock.calls[0][0]).toMatchObject({ jenisPasien: "Semua" });
+  });
+
   it("menutup sesi kemarin yang tertinggal lalu membuka yang baru", async () => {
     palsu.findTerbukaLoket.mockResolvedValue(sesi(KEMARIN));
     await expect(buka()).resolves.toMatchObject({ petugas: "Petugas B", milikSaya: true });
@@ -91,7 +110,7 @@ describe("daftar dan riwayat", () => {
   it("hanya memuat sesi yang dibuka sejak awal hari di zona waktu rumah sakit", async () => {
     palsu.listTerbuka.mockResolvedValue([{ ...sesi(KINI), petugasUserId: "u-2" }]);
     await expect(service.list(ACTOR)).resolves.toMatchObject([{ id: "s-1", milikSaya: true }]);
-    expect(palsu.listTerbuka).toHaveBeenCalledWith(new Date("2026-12-22T17:00:00.000Z"));
+    expect(palsu.listTerbuka).toHaveBeenCalledWith("Admisi", new Date("2026-12-22T17:00:00.000Z"));
   });
 
   it("riwayat dibatasi ke loket dan jam sesinya", async () => {
@@ -107,10 +126,18 @@ describe("daftar dan riwayat", () => {
     ]);
     expect(palsu.listDiLoket.mock.calls[0][0]).toMatchObject({ loketId: "l-1", sejak: KEMARIN, sampai: KINI });
   });
+
+  it("sesi loket layanan lain dianggap tidak ada", async () => {
+    palsu.findById.mockResolvedValue(sesi(KINI));
+    await expect(farmasi.riwayat("s-1")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(farmasi.tutup("s-1", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(palsu.tutup).not.toHaveBeenCalled();
+  });
 });
 
 describe("panggil berikutnya", () => {
-  const milikSendiri = (dibukaAt: Date) => ({ ...sesi(dibukaAt), petugasUserId: "u-2" });
+  const milikSendiri = (dibukaAt: Date, layanan?: string) => ({ ...sesi(dibukaAt, layanan), petugasUserId: "u-2" });
   const panggil = () => service.panggilBerikutnya("s-1", ACTOR);
 
   beforeEach(() => {
@@ -118,29 +145,88 @@ describe("panggil berikutnya", () => {
       { id: "l-1", nama: "Loket 1" },
       { id: "l-2", nama: "Loket 2" },
     ]);
-    palsu.listMenungguLoket.mockResolvedValue([]);
+    palsu.listSiapDipanggil.mockResolvedValue([]);
     mesin.langkah.mockImplementation(async (a: object) => a);
   });
 
   it("menolak sesi yang dibuka hari sebelumnya", async () => {
     palsu.findById.mockResolvedValue(milikSendiri(KEMARIN));
     await expect(panggil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
-    expect(palsu.listMenungguLoket).not.toHaveBeenCalled();
+    expect(palsu.listSiapDipanggil).not.toHaveBeenCalled();
   });
 
   it("antrean sendiri habis → membantu loket lain di pos yang sama", async () => {
     palsu.findById.mockResolvedValue(milikSendiri(KINI));
-    palsu.listMenungguLoket.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "a-1", loketId: "l-2" }]);
+    palsu.listSiapDipanggil.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "a-1", loketId: "l-2" }]);
     await expect(panggil()).resolves.toMatchObject({ antrean: { id: "a-1" }, membantuLoket: "Loket 2" });
   });
 
   it("nomor yang baru saja diambil petugas lain dilewati", async () => {
     palsu.findById.mockResolvedValue(milikSendiri(KINI));
-    palsu.listMenungguLoket.mockResolvedValueOnce([
+    palsu.listSiapDipanggil.mockResolvedValueOnce([
       { id: "a-1", loketId: "l-1" },
       { id: "a-2", loketId: "l-1" },
     ]);
     mesin.langkah.mockRejectedValueOnce(Errors.conflictVersion());
     await expect(panggil()).resolves.toMatchObject({ antrean: { id: "a-2" }, membantuLoket: null });
+  });
+
+  it("pendaftaran berhenti di loket sepos, farmasi masih mencari pasien tanpa nomor farmasi", async () => {
+    const dicari = () => palsu.listSiapDipanggil.mock.calls.map(([s]) => [s.layanan, s.loketIds]);
+    palsu.findById.mockResolvedValue(milikSendiri(KINI));
+    await expect(panggil()).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining("menunggu") });
+    expect(dicari()).toEqual([["Admisi", ["l-1"]], ["Admisi", ["l-2"]]]);
+
+    palsu.listSiapDipanggil.mockClear();
+    palsu.findById.mockResolvedValue(milikSendiri(KINI, "Farmasi"));
+    await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: expect.stringContaining("obat"),
+    });
+    expect(dicari()).toEqual([["Farmasi", ["l-1"]], ["Farmasi", ["l-2"]], ["Farmasi", null]]);
+  });
+
+  it("farmasi memanggil ke loketnya sendiri dan menyebut loket pemilik nomornya", async () => {
+    palsu.findById.mockResolvedValue(milikSendiri(KINI, "Farmasi"));
+    palsu.listSiapDipanggil.mockResolvedValueOnce([{ id: "a-1", loketId: "l-1", farmasiLoketId: "l-2" }]);
+    await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).resolves.toMatchObject({ membantuLoket: "Loket 2" });
+    expect(mesin.langkah.mock.calls[0].slice(1)).toEqual([
+      "panggilFarmasi",
+      expect.anything(),
+      expect.anything(),
+      { loketId: "l-1" },
+    ]);
+  });
+});
+
+describe("panggil pasien tertentu", () => {
+  const panggil = () => farmasi.panggilPasien("a-1", { expectedVersion: 3 }, ACTOR);
+
+  beforeEach(() => {
+    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3 });
+    mesin.langkahWajib.mockImplementation(async (a: object) => a);
+  });
+
+  it("dipanggil ke loket farmasi yang dibuka petugasnya", async () => {
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
+    await panggil();
+    expect(mesin.langkahWajib.mock.calls[0][1]).toBe("panggilFarmasi");
+    expect(mesin.langkahWajib.mock.calls[0][4]).toEqual({ loketId: "l-1" });
+  });
+
+  it.each([
+    ["belum membuka loket", null],
+    ["sedang membuka loket pendaftaran", sesi(KINI)],
+    ["loketnya dari hari sebelumnya", sesi(KEMARIN, "Farmasi")],
+  ])("ditolak bila petugas %s", async (_, terbuka) => {
+    palsu.findTerbukaPetugas.mockResolvedValue(terbuka);
+    await expect(panggil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
+  });
+
+  it("menolak versi yang sudah basi", async () => {
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
+    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 4 });
+    await expect(panggil()).rejects.toMatchObject({ code: "CONFLICT_VERSION" });
   });
 });

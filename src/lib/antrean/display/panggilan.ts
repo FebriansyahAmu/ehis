@@ -18,7 +18,7 @@ export const ID_CONTOH = "contoh";
 const CONTOH: Record<TahapPanggil, Pick<PanggilanDTO, "nomor" | "tujuan" | "poli">> = {
   Admisi: { nomor: "A-00", tujuan: "Loket pendaftaran", poli: "contoh panggilan" },
   Poli: { nomor: "INT-00", tujuan: "Poliklinik", poli: null },
-  Farmasi: { nomor: "INT-00", tujuan: "Farmasi", poli: null },
+  Farmasi: { nomor: "G-00", tujuan: "Loket farmasi", poli: null },
 };
 
 export const panggilanContoh = (tahap: TahapPanggil): PanggilanDTO => ({

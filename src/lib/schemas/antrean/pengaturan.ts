@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { KelompokPasien, Versi } from "./nilai";
+import { KelompokPasien, LayananLoket, Versi } from "./nilai";
 
 const Nama = z.string().trim().min(1, "Nama wajib diisi").max(60, "Nama paling banyak 60 huruf");
 const Urutan = z.number().int().min(0).max(999);
@@ -25,6 +25,7 @@ export const MAKS_LOKET_AWAL = 20;
 
 export const BuatPosInput = z.object({
   nama: Nama,
+  layanan: LayananLoket.default("Admisi"),
   kelompokPasienBaru: DaftarKelompok.default([]),
   poliIds: DaftarPoli.default([]),
   jumlahLoket: z.number().int().min(0).max(MAKS_LOKET_AWAL).default(0),
@@ -100,6 +101,7 @@ export interface LoketDTO {
 export interface PosDTO {
   id: string;
   nama: string;
+  layanan: LayananLoket;
   urutan: number;
   kelompokPasienBaru: KelompokPasien[];
   poliIds: string[];

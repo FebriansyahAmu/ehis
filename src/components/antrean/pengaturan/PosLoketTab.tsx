@@ -5,6 +5,7 @@ import { useDialog } from "@/hooks/useDialog";
 import { hapusLoket, hapusPos } from "@/lib/api/antrean/pengaturan";
 import { peringatanLoket } from "@/lib/antrean/pengaturan/pengaturan";
 import { terbaru } from "@/lib/core/daftar";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { LoketDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
@@ -13,13 +14,24 @@ import { KartuPos } from "./KartuPos";
 import { PosBaruDialog } from "./PosBaruDialog";
 import type { PropsPengaturan } from "./usePengaturan";
 
+const TEMPAT_TUTUP: Record<LayananLoket, string> = {
+  Admisi: "dari Antrean list",
+  Farmasi: "dari tab Antrean di Farmasi",
+};
+
 interface Hapus {
   pos: PosDTO;
   loket?: LoketDTO;
 }
 
 function teksHapus({ pos, loket }: Hapus) {
-  if (!loket) return { judul: `Hapus ${pos.nama}?`, isi: "Poli yang dilayani pos ini perlu dipindahkan ke pos lain." };
+  if (!loket) {
+    const isi =
+      pos.layanan === "Farmasi"
+        ? "Pasien dengan resep diarahkan ke pos farmasi lain bila ada."
+        : "Poli yang dilayani pos ini perlu dipindahkan ke pos lain.";
+    return { judul: `Hapus ${pos.nama}?`, isi };
+  }
   return {
     judul: `Hapus ${loket.nama}?`,
     isi: `Petugas tidak bisa lagi membuka loket ini di ${pos.nama}, dan huruf ${loket.huruf} bisa dipakai loket lain.`,
@@ -32,7 +44,7 @@ export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAt
   const baru = useDialog<true>();
   const hapus = useDialog<Hapus>();
   const jumlahLoket = pos.reduce((n, p) => n + p.loket.length, 0);
-  const peringatan = pos.length > 0 ? peringatanLoket(pos) : null;
+  const peringatan = pos.length > 0 ? peringatanLoket(pos) : [];
   const konfirmasi = hapus.isi && teksHapus(hapus.isi);
 
   function mintaHapusPos(p: PosDTO) {
@@ -42,7 +54,7 @@ export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAt
 
   function mintaHapusLoket(p: PosDTO, loket: LoketDTO) {
     const sesi = data.sesi.find((s) => s.loket.id === loket.id);
-    if (sesi) toast.info(`${loket.nama} masih dibuka ${sesi.petugas}`, "Tutup loketnya dahulu dari Antrean list.");
+    if (sesi) toast.info(`${loket.nama} masih dibuka ${sesi.petugas}`, `Tutup loketnya dahulu ${TEMPAT_TUTUP[p.layanan]}.`);
     else hapus.tampilkan({ pos: p, loket });
   }
 
@@ -69,7 +81,7 @@ export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAt
         <KosongData
           ikon={MapPin}
           judul="Belum ada pos antrean"
-          deskripsi="Pos adalah tempat pendaftaran berisi satu atau beberapa loket. Anjungan memerlukan minimal satu loket untuk menerbitkan nomor."
+          deskripsi="Pos adalah tempat pendaftaran atau farmasi berisi satu atau beberapa loket. Anjungan memerlukan minimal satu loket untuk menerbitkan nomor."
         >
           {tombolTambah}
         </KosongData>
@@ -81,7 +93,11 @@ export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAt
             </p>
             {tombolTambah}
           </div>
-          {peringatan && <Catatan nada="amber">{peringatan}</Catatan>}
+          {peringatan.map((p) => (
+            <Catatan key={p} nada="amber">
+              {p}
+            </Catatan>
+          ))}
           <ul className="grid grid-cols-1 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
             {pos.map((p) => (
               <li key={p.id}>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AntreanDTO } from "./antrean";
+import { Versi, type LayananLoket } from "./nilai";
 
 export const SaringJenisPasien = z.enum(["Semua", "Baru", "Lama"]);
 export type SaringJenisPasien = z.infer<typeof SaringJenisPasien>;
@@ -10,8 +11,12 @@ export const BukaSesiInput = z.object({
 });
 export type BukaSesiInput = z.infer<typeof BukaSesiInput>;
 
+export const PanggilPasienInput = z.object({ expectedVersion: Versi });
+export type PanggilPasienInput = z.infer<typeof PanggilPasienInput>;
+
 export interface SesiLoketDTO {
   id: string;
+  layanan: LayananLoket;
   loket: { id: string; nama: string; huruf: string; posId: string; pos: string };
   petugas: string;
   milikSaya: boolean;
@@ -25,6 +30,7 @@ export const AKSI_DI_LOKET = [
   "tutupLoket",
   "panggilAdmisi",
   "layaniAdmisi",
+  "panggilFarmasi",
   "tidakHadir",
   "batal",
 ] as const;

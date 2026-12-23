@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { estimasiDilayani, hariKe, masihBuka, sisaKuota, sisaUntuk } from "@/lib/antrean/aturan/jadwal";
 import { suratUntuk, type SuratKontrol, type TujuanKontrol } from "@/lib/antrean/aturan/kontrol";
-import { pilihLoket, type TujuanLoket } from "@/lib/antrean/aturan/loket";
-import { awalHari, hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
+import type { TujuanLoket } from "@/lib/antrean/aturan/loket";
+import { hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { namaTersamar } from "@/lib/antrean/apm/isian";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
@@ -14,7 +14,6 @@ import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import * as identitasDal from "@/lib/dal/antrean/identitasDal";
 import type { PasienAnjungan, PenandaPasien } from "@/lib/dal/antrean/identitasDal";
 import * as pengaturanDal from "@/lib/dal/antrean/pengaturanDal";
-import { listLoketDibuka } from "@/lib/dal/antrean/sesiLoketDal";
 import { findSlot } from "@/lib/dal/master/jadwalDokterDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors, isAppError } from "@/lib/errors/appError";
@@ -31,6 +30,7 @@ import type {
 import { STATUS_GUGUR, type CaraBayar, type JenisPasien, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { kunjunganService } from "@/lib/services/kunjunganService";
 import { batasiAkun, batasiIdentitas } from "./batasAnjungan";
+import { cariLoket } from "./loketTujuan";
 import { mesinAntrean, type DataAmbilNomor, type MesinAntrean } from "./mesinAntrean";
 import { pelakuDari, type Pelaku } from "./pelaku";
 import { slotHariIni, terpakaiPerSlot } from "./slotHariIni";
@@ -75,20 +75,7 @@ export function makeAnjunganService(deps: Deps = {}) {
   }
 
   async function loketUntuk(jenisPasien: JenisPasien, tujuan: TujuanLoket, tanggal: string, tx: Tx) {
-    const calon = await pengaturanDal.listCalonLoket(tx);
-    const menunggu = await antreanDal.hitungDiLoket(tanggalDb(tanggal), tx);
-    const dibuka = await listLoketDibuka(jenisPasien, awalHari(clock.now()), tx);
-    const dipilih = pilihLoket(
-      calon.map((l) => ({
-        id: l.id,
-        huruf: l.huruf,
-        kelompok: l.pos.kelompokPasienBaru,
-        poli: l.pos.poli.map((p) => p.poliId),
-        menunggu: menunggu.get(l.id) ?? 0,
-        buka: dibuka.has(l.id),
-      })),
-      tujuan,
-    );
+    const dipilih = await cariLoket({ ...tujuan, layanan: "Admisi", jenisPasien, tanggal, kini: clock.now() }, tx);
     if (!dipilih) throw Errors.forbiddenState("Belum ada loket admisi yang menerima nomor. Hubungi petugas");
     return dipilih;
   }
@@ -190,7 +177,7 @@ export function makeAnjunganService(deps: Deps = {}) {
   }
 
   async function kesiapan(): Promise<KesiapanAnjunganDTO> {
-    const calon = await pengaturanDal.listCalonLoket();
+    const calon = await pengaturanDal.listCalonLoket("Admisi");
     return {
       permintaanId: randomUUID(),
       menerimaNomor: calon.length > 0,
