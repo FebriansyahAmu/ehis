@@ -3,7 +3,7 @@
 Kontrak backend modul `/ehis-antrian`: tabel, aturan status, endpoint, dan pengiriman task ke BPJS Antrean RS.
 Pendamping: [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) (alur pelayanan) · [API-ANTREAN.md](API-ANTREAN.md) (web service BPJS dua arah) · [BACKEND-FLOWS.md](BACKEND-FLOWS.md) (layering, galat, DoD).
 
-Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Antrean list, anjungan, dan Display sudah memakai API ini.** Beranda, Monitoring, Pengaturan, dan Referensi belum (lihat §8).
+Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Antrean list, anjungan, Display, Pengaturan, dan jadwal dokter sudah memakai API ini.** Monitoring dan sebagian Beranda belum (lihat §8).
 
 ## 1. Tabel
 
@@ -71,6 +71,8 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/pos`, `/antrean/pos/:id`, `/antrean/pos/:id/loket` | GET, POST, PATCH, DELETE | `antrean.pengaturan:*` |
 | `/antrean/loket/:id` | PATCH, DELETE | `antrean.pengaturan:*` |
 | `/antrean/poli`, `/antrean/poli/:id` | GET, POST, PATCH | `antrean.pengaturan:*` |
+| `/antrean/poli/calon` (poliklinik yang belum memakai antrean) | GET | `antrean.pengaturan:create` |
+| `/antrean/jadwal` (jadwal dokter untuk halaman antrean) | GET | `antrean.view:read` |
 | `/antrean/anjungan/kesiapan`, `/jadwal` | GET | `antrean.anjungan:read` |
 | `/antrean/anjungan/pasien`, `/booking` | POST | `antrean.anjungan:read` |
 | `/antrean/anjungan/pasien-baru`, `/pasien-lama`, `/checkin` | POST | `antrean.anjungan:create` |
@@ -80,7 +82,8 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/display/jadwal` (jadwal praktik per poli) | GET | `antrean.display:read` |
 | `/antrean/monitoring` | GET | `antrean.monitoring:read` |
 | `/antrean/monitoring/kirim-ulang`, `/antrean/task/:id/waktu` | POST, PATCH | `antrean.monitoring:update` |
-| `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH | `master.dokter:*` |
+| `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH, DELETE | `master.dokter:*` |
+| `/master/jadwal-dokter/pilihan` (dokter dan poliklinik untuk jadwal baru) | GET | `master.dokter:create` |
 
 Pendaftaran rawat jalan (`POST /kunjungan`) menerima `kodebooking` opsional. Nomor yang milik pasien lain, sudah dipakai, berbeda tanggal, atau menuju poli yang belum diatur ditolak bersama seluruh pendaftarannya. Dokter pilihan di anjungan dipertahankan bila DPJP tidak dikirim. Bila antreannya belum punya dokter, DPJP wajib dikirim, karena BPJS menolak antrean tanpa dokter. Bila dokternya diganti, jadwal dan perkiraan jam dihitung ulang.
 
@@ -92,7 +95,7 @@ Ubah dan hapus memakai `expectedVersion`. Dua petugas yang memanggil bersamaan t
 
 ## 4. Anjungan
 
-1. **Pasien baru** memilih cara bayar dan mendapat nomor loket dengan antrean terpendek untuk kelompoknya. Loket yang sedang dibuka didahulukan.
+1. **Pasien baru** memilih cara bayar dan mendapat nomor loket dengan antrean terpendek untuk kelompoknya. Loket yang sedang dibuka didahulukan. Bila polinya sudah diketahui (pasien lama dan check-in), pos yang melayani poli itu didahulukan di antara loket yang dibuka.
    - `kesiapan` memberi `permintaanId` baru untuk tiap pasien, dan `pasien-baru` memakainya sebagai id antrean. Bila jawaban server hilang di jaringan dan pasien menekan lagi, yang kembali adalah nomor yang sama, bukan nomor kedua.
 2. **Pasien lama** memasukkan No. RM, NIK, atau nomor kartu BPJS beserta tanggal lahir, lalu memilih jadwal.
    - Penjamin Umum dengan data lengkap langsung didaftarkan ke poli.
@@ -109,6 +112,20 @@ Layarnya satu reducer murni ([apmState](../src/components/antrean/apm/apmState.t
 [usePapanAntrean](../src/components/antrean/board/usePapanAntrean.ts) memuat perubahan tiap 10 detik selama tab terlihat dan memuat ulang semuanya tiap 10 menit. Data digabung menurut `version`, sehingga jawaban lama tidak menimpa hasil aksi petugas.
 
 Respon kedatangan membuka pendaftaran lewat `/ehis-registration/pasien/:noRm?antrean=<id>`. Dasbor pasien membaca antrean itu dari server, mengisi poli dan dokternya, lalu mengirim `kodebooking` saat kunjungan disimpan. Pasien baru dicatat di antreannya begitu No. RM terbit, jadi pendaftaran yang terputus bisa dilanjutkan tanpa membuat pasien kedua.
+
+### Pengaturan dan jadwal dokter
+
+Pengaturan (`/ehis-antrian/pengaturan`) mengatur pos, loket, dan poli. Jadwal dokter diisi di Master → Jadwal Dokter, dan halaman antrean hanya membacanya.
+
+- **Huruf loket** yang sudah dipakai loket lain ditukar dalam satu transaksi. Nomor yang sudah tercetak tidak berubah, dan hitungan tiap huruf berlanjut di loket barunya.
+- **Pos baru** bisa langsung dibuat dengan 0 sampai 20 loket, hurufnya dipilih otomatis. Pos yang masih punya loket tidak bisa dihapus.
+- **Loket** yang sedang dibuka atau masih punya pasien menunggu tidak bisa dihapus.
+- **Jadwal** yang sesinya sudah dipakai antrean tidak bisa dihapus, jadi statusnya diubah menjadi Nonaktif. Sesi yang dihapus dari jadwal disimpan sebagai terhapus karena antrean lama masih menunjuknya.
+- **Sesi yang diubah** ([rencanaSlot](../src/lib/master/jadwalDokter/rencanaSlot.ts)): jam dan kuota yang berubah berlaku juga untuk nomor yang sudah terbit di sesi itu. Sesi yang pindah hari menjadi sesi baru, jadi nomor yang sudah terbit tetap di hari lamanya. Sesi terhapus yang ditambahkan lagi dengan jam beririsan dipulihkan, sehingga kuota yang sudah terpakai tetap terhitung.
+- Sesi yang bertabrakan di jadwal yang sama ditolak server. Tabrakan dengan jadwal dokter itu di poliklinik lain hanya diperingatkan di layar.
+- Jadwal yang diubah petugas bersumber `Manual`, supaya tarikan HFIS nanti bisa membedakannya.
+
+Kedua halaman memakai dua hook yang sama. [useMuat](../src/hooks/useMuat.ts) memuat data dan membatalkan permintaan lama. Isi awal dari server tetap dimuat ulang saat halaman dibuka, karena tombol Kembali di peramban bisa memunculkan salinan lama. [useKirim](../src/hooks/useKirim.ts) menampilkan perubahan seketika, mengirimnya satu per satu supaya `expectedVersion` tidak bentrok dengan perubahan sendiri, dan mengembalikan tampilan bila server menolak. Form hanya mengirim isian yang benar-benar diubah ([hanyaUbahan](../src/lib/core/ubahan.ts)), jadi menyimpan ulang sesudah bentrok tidak menimpa isian lain milik pengguna lain.
 
 ### Display
 
@@ -189,7 +206,7 @@ node --env-file=.env prisma/scripts/seed-antrean.mts
 ```
 
 - Terapkan migrasi izin bersama kodenya. Menu Antrean sekarang memakai `antrean.view`, dan tanpa migrasi itu petugas loket kehilangan menunya.
-- Seed mengisi pos, loket A sampai F, dan kode poli hanya bila tabelnya masih kosong. Jadwal dokter diisi lewat API.
+- Seed mengisi pos, loket A sampai F, dan kode poli hanya bila tabelnya masih kosong. Jadwal dokter diisi di Master → Jadwal Dokter. Tanpa jadwal, anjungan hanya memberi nomor loket.
 - Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan` dan `Display`.
 
 Suara panggilan membutuhkan Python 3.9 atau lebih baru di mesin server:
@@ -211,8 +228,9 @@ PIPER_URL=http://127.0.0.1:5000
 
 ## 8. Belum ada
 
-- **Beranda, Monitoring, Pengaturan, dan Referensi masih membaca store peramban**, dan tidak ada lagi yang mengisi store itu. Pos dan loket yang diubah di Pengaturan tidak sampai ke server. Endpoint untuk Monitoring dan Pengaturan sudah ada di §3. Sesudah tersambung, `antreanStore`, `loketStore`, `posStore`, `loketMock`, dan `onsiteMock` bisa dihapus.
-- Antrean farmasi ([farmasiQueueStore](../src/lib/farmasi/farmasiQueueStore.ts)) dan store jadwal dokter di Master masih data peramban. Jadwal dokter di database kosong sampai diisi lewat API.
+- **Monitoring dan Beranda (selain kartu poli) masih membaca store peramban**, dan tidak ada lagi yang mengisi store itu. Endpoint Monitoring sudah ada di §3. Sesudah tersambung, `antreanStore`, `loketStore`, `posStore`, `loketMock`, dan `onsiteMock` bisa dihapus.
+- Antrean farmasi ([farmasiQueueStore](../src/lib/farmasi/farmasiQueueStore.ts)) masih data peramban.
+- Padanan kode poli BPJS di Referensi masih daftar contoh ([refMock](../src/lib/antrean/refMock.ts)), padahal kode yang dipakai server diatur di Pengaturan → Poli.
 - Menu di beranda antrean belum disaring menurut izin.
 - Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.
 - Rujukan V-Claim dan SEP otomatis di anjungan. Pasien BPJS lama selalu lewat loket.

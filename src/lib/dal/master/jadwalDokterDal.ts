@@ -6,11 +6,11 @@ const slotHidup = {
   orderBy: [{ hari: "asc" }, { jamMulai: "asc" }],
 } satisfies Prisma.JadwalDokter$slotsArgs;
 
+const namaPegawai = { gelarDepan: true, namaLengkap: true, gelarBelakang: true } satisfies Prisma.PegawaiSelect;
+
 const sertakan = {
-  dokter: {
-    select: { id: true, pegawai: { select: { gelarDepan: true, namaLengkap: true, gelarBelakang: true } } },
-  },
-  location: { select: { id: true, nama: true } },
+  dokter: { select: { id: true, statusPraktik: true, pegawai: { select: namaPegawai } } },
+  location: { select: { id: true, nama: true, antreanPoli: { select: { kode: true, aktif: true } } } },
   slots: slotHidup,
 } satisfies Prisma.JadwalDokterInclude;
 
@@ -28,7 +28,7 @@ export interface DataSlot {
 
 export function list(saring: { locationId?: string; dokterId?: string }): Promise<JadwalDokterEntity[]> {
   return db().jadwalDokter.findMany({
-    where: saring,
+    where: { ...saring, dokter: { deletedAt: null } },
     include: sertakan,
     orderBy: [{ location: { nama: "asc" } }, { createdAt: "asc" }],
   });
@@ -65,10 +65,18 @@ export function listPraktikPoli() {
     },
     orderBy: [{ location: { nama: "asc" } }, { createdAt: "asc" }],
     select: {
-      dokter: { select: { pegawai: { select: { gelarDepan: true, namaLengkap: true, gelarBelakang: true } } } },
+      dokter: { select: { pegawai: { select: namaPegawai } } },
       location: { select: { nama: true, antreanPoli: { select: { kode: true } } } },
       slots: { ...slotHidup, select: { id: true, hari: true, jamMulai: true, jamSelesai: true } },
     },
+  });
+}
+
+export function listPilihanDokter() {
+  return db().dokter.findMany({
+    where: { deletedAt: null, statusPraktik: "Aktif" },
+    orderBy: { pegawai: { namaLengkap: "asc" } },
+    select: { id: true, spesialisKode: true, pegawai: { select: namaPegawai } },
   });
 }
 
@@ -86,12 +94,34 @@ export function create(
   return db().jadwalDokter.create({ data: { ...kepala, slots: { create: slots } }, include: sertakan });
 }
 
-export async function ubah(id: string, version: number, data: { status?: string }, tx: Tx): Promise<boolean> {
+export async function ubah(
+  id: string,
+  version: number,
+  data: { status?: string; sumber: string },
+  tx: Tx,
+): Promise<boolean> {
   const { count } = await tx.jadwalDokter.updateMany({
     where: { id, version },
     data: { ...data, version: { increment: 1 } },
   });
   return count === 1;
+}
+
+export function hitungAntrean(jadwalId: string, tx: Tx): Promise<number> {
+  return tx.antrean.count({ where: { slot: { jadwalId } } });
+}
+
+export async function hapus(id: string, version: number, tx: Tx): Promise<boolean> {
+  await tx.jadwalSlot.deleteMany({ where: { jadwalId: id } });
+  const { count } = await tx.jadwalDokter.deleteMany({ where: { id, version } });
+  return count === 1;
+}
+
+export function listSlotTerhapus(jadwalId: string, tx: Tx): Promise<JadwalSlotEntity[]> {
+  return tx.jadwalSlot.findMany({
+    where: { jadwalId, deletedAt: { not: null } },
+    orderBy: { deletedAt: "desc" },
+  });
 }
 
 export async function hapusSlot(ids: string[], kini: Date, tx: Tx): Promise<void> {
@@ -102,6 +132,6 @@ export async function tambahSlot(jadwalId: string, slots: DataSlot[], tx: Tx): P
   if (slots.length > 0) await tx.jadwalSlot.createMany({ data: slots.map((s) => ({ ...s, jadwalId })) });
 }
 
-export async function ubahSlot(id: string, slot: DataSlot, tx: Tx): Promise<void> {
-  await tx.jadwalSlot.update({ where: { id }, data: slot });
+export async function simpanSlot(id: string, slot: DataSlot, tx: Tx): Promise<void> {
+  await tx.jadwalSlot.update({ where: { id }, data: { ...slot, deletedAt: null } });
 }

@@ -7,13 +7,16 @@ import * as defaultDal from "@/lib/dal/antrean/pengaturanDal";
 import type { LoketEntity, PoliEntity, PosEntity } from "@/lib/dal/antrean/pengaturanDal";
 import * as riwayatDal from "@/lib/dal/antrean/riwayatDal";
 import * as sesiLoketDal from "@/lib/dal/antrean/sesiLoketDal";
+import { listLocationsByType } from "@/lib/dal/ruanganDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { tolakKembar } from "@/lib/errors/unik";
 import type { KelompokPasien } from "@/lib/schemas/antrean/nilai";
 import type {
   BuatLoketInput,
   BuatPoliInput,
   BuatPosInput,
+  CalonPoliDTO,
   LoketDTO,
   PoliAntreanDTO,
   PosDTO,
@@ -23,6 +26,12 @@ import type {
 } from "@/lib/schemas/antrean/pengaturan";
 import { pastikanPoliklinik } from "@/lib/services/master/poliklinik";
 import { pelakuDari } from "./pelaku";
+
+const POS_KEMBAR = "Nama ini sudah dipakai pos lain";
+const LOKET_KEMBAR = "Nama atau huruf ini sudah dipakai loket lain";
+const POLI_KEMBAR = "Poliklinik atau kode ini sudah terdaftar";
+
+const urutanBerikut = (daftar: readonly { urutan: number }[]) => Math.max(-1, ...daftar.map((d) => d.urutan)) + 1;
 
 const toLoketDTO = (l: LoketEntity): LoketDTO => ({
   id: l.id,
@@ -74,10 +83,21 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     return (await dal.listPos()).map(toPosDTO);
   }
 
-  async function buatPos({ poliIds, ...data }: BuatPosInput): Promise<PosDTO> {
+  async function isiLoket(posId: string, jumlah: number, tx: Tx): Promise<void> {
+    const huruf = await dal.listHuruf(tx);
+    for (let urutan = 0; urutan < jumlah; urutan += 1) {
+      const berikut = hurufKosong(huruf);
+      huruf.push(berikut);
+      await dal.createLoket({ posId, nama: `Loket ${urutan + 1}`, huruf: berikut, terimaNomor: true, urutan }, tx);
+    }
+  }
+
+  async function buatPos({ poliIds, jumlahLoket, ...data }: BuatPosInput): Promise<PosDTO> {
     return transaction(async (tx) => {
-      const pos = await dal.createPos(data, tx);
+      const urutan = urutanBerikut(await dal.listPos(tx));
+      const pos = await tolakKembar(dal.createPos({ ...data, urutan }, tx), POS_KEMBAR);
       await dal.gantiPoliPos(pos.id, poliIds, tx);
+      await tolakKembar(isiLoket(pos.id, jumlahLoket, tx), LOKET_KEMBAR);
       return toPosDTO(await posWajib(pos.id, tx));
     });
   }
@@ -85,7 +105,8 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
   async function ubahPos(id: string, { expectedVersion, poliIds, ...data }: UbahPosInput): Promise<PosDTO> {
     return transaction(async (tx) => {
       await posWajib(id, tx);
-      if (!(await dal.ubahPos(id, expectedVersion, data, tx))) throw Errors.conflictVersion();
+      const berhasil = await tolakKembar(dal.ubahPos(id, expectedVersion, data, tx), POS_KEMBAR);
+      if (!berhasil) throw Errors.conflictVersion();
       if (poliIds) await dal.gantiPoliPos(id, poliIds, tx);
       return toPosDTO(await posWajib(id, tx));
     });
@@ -101,16 +122,23 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
 
   async function buatLoket(posId: string, input: BuatLoketInput): Promise<LoketDTO> {
     return transaction(async (tx) => {
-      await posWajib(posId, tx);
+      const { loket } = await posWajib(posId, tx);
       const huruf = input.huruf ?? hurufKosong(await dal.listHuruf(tx));
-      return toLoketDTO(await dal.createLoket({ ...input, posId, huruf }, tx));
+      const data = { ...input, posId, huruf, urutan: urutanBerikut(loket) };
+      return toLoketDTO(await tolakKembar(dal.createLoket(data, tx), LOKET_KEMBAR));
     });
   }
 
   async function ubahLoket(id: string, { expectedVersion, ...data }: UbahLoketInput): Promise<LoketDTO> {
-    await loketWajib(id);
-    if (!(await dal.ubahLoket(id, expectedVersion, data))) throw Errors.conflictVersion();
-    return toLoketDTO(await loketWajib(id));
+    return transaction(async (tx) => {
+      const { huruf } = await loketWajib(id, tx);
+      const pemilik = data.huruf && data.huruf !== huruf ? await dal.findPemilikHuruf(data.huruf, tx) : null;
+      if (pemilik) await dal.gantiHuruf(pemilik.id, hurufKosong(await dal.listHuruf(tx)), tx);
+      const berhasil = await tolakKembar(dal.ubahLoket(id, expectedVersion, data, tx), LOKET_KEMBAR);
+      if (!berhasil) throw Errors.conflictVersion();
+      if (pemilik) await dal.gantiHuruf(pemilik.id, huruf, tx);
+      return toLoketDTO(await loketWajib(id, tx));
+    });
   }
 
   async function hapusLoket(id: string, version: number, actor: Actor): Promise<void> {
@@ -141,20 +169,39 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     return (await dal.listPoli()).map(toPoliDTO);
   }
 
+  async function listCalonPoli(): Promise<CalonPoliDTO[]> {
+    const [poli, poliklinik] = await Promise.all([dal.listPoli(), listLocationsByType("Rawat_Jalan")]);
+    const terdaftar = new Set(poli.map((p) => p.locationId));
+    return poliklinik.filter((l) => !terdaftar.has(l.id)).map((l) => ({ locationId: l.id, nama: l.nama }));
+  }
+
   async function buatPoli(input: BuatPoliInput): Promise<PoliAntreanDTO> {
     await pastikanPoliklinik(input.locationId);
-    return toPoliDTO(await dal.createPoli(input));
+    return toPoliDTO(await tolakKembar(dal.createPoli(input), POLI_KEMBAR));
   }
 
   async function ubahPoli(id: string, { expectedVersion, ...data }: UbahPoliInput): Promise<PoliAntreanDTO> {
     if (!(await dal.findPoli(id))) throw Errors.notFound("Poli antrean tidak ditemukan");
-    if (!(await dal.ubahPoli(id, expectedVersion, data))) throw Errors.conflictVersion();
+    const berhasil = await tolakKembar(dal.ubahPoli(id, expectedVersion, data), POLI_KEMBAR);
+    if (!berhasil) throw Errors.conflictVersion();
     const segar = await dal.findPoli(id);
     if (!segar) throw Errors.notFound("Poli antrean tidak ditemukan");
     return toPoliDTO(segar);
   }
 
-  return { listPos, buatPos, ubahPos, hapusPos, buatLoket, ubahLoket, hapusLoket, listPoli, buatPoli, ubahPoli };
+  return {
+    listPos,
+    buatPos,
+    ubahPos,
+    hapusPos,
+    buatLoket,
+    ubahLoket,
+    hapusLoket,
+    listPoli,
+    listCalonPoli,
+    buatPoli,
+    ubahPoli,
+  };
 }
 
 export const pengaturanAntreanService = makePengaturanAntreanService();

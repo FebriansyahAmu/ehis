@@ -5,12 +5,13 @@ import { ExternalLink, LayoutGrid, MonitorPlay, MonitorSmartphone } from "lucide
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSkeletonDelay } from "@/components/master/shared";
+import { useMuat } from "@/hooks/useMuat";
 import { useAntreanStore } from "@/lib/antrean/antreanStore";
 import { alurPasien, antreanHariIni, jumlahSumber, loketHariIni, penunggu, perluPerhatian, poliHariIni } from "@/lib/antrean/beranda/ringkasan";
 import { useLoketStore } from "@/lib/antrean/loketStore";
 import { ringkasMonitor, tungguSampaiPoli } from "@/lib/antrean/monitorTask";
 import { usePosStore } from "@/lib/antrean/posStore";
-import { useJadwalDokter } from "@/lib/master/jadwalDokterStore";
+import { listJadwalAntrean } from "@/lib/api/antrean/jadwal";
 import { cn } from "@/lib/ui/utils";
 import { useSekarang } from "../board/boardShared";
 import { Halaman, KepalaHalaman, SENTUH } from "../shared/antreanUi";
@@ -29,16 +30,16 @@ export default function AntrianBerandaPage() {
   const { byKode } = useAntreanStore();
   const { session, panggilan } = useLoketStore();
   const daftarPos = usePosStore();
-  const jadwal = useJadwalDokter();
+  const jadwal = useMuat(listJadwalAntrean);
   const loaded = useSkeletonDelay(500);
   const sekarang = useSekarang();
 
-  if (!loaded) return <Kerangka />;
+  if (!loaded || (jadwal.data === null && jadwal.galat === null)) return <Kerangka />;
 
   const kini = new Date(sekarang);
   const list = antreanHariIni(byKode, kini);
   const menunggu = penunggu(list, sekarang);
-  const poli = poliHariIni(list, jadwal, kini);
+  const poli = poliHariIni(list, jadwal.data ?? [], kini);
   const { kepatuhan } = ringkasMonitor(list);
   const loket = daftarPos.flatMap((p) => p.loket);
   const tanggal = kini.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -70,7 +71,7 @@ export default function AntrianBerandaPage() {
         </div>
         <KartuAlur alur={alurPasien(list)} sumber={jumlahSumber(list)} tungguPoli={tungguSampaiPoli(list)} />
         <div className={BARIS_BAWAH}>
-          <KartuPoli daftar={poli} />
+          <KartuPoli daftar={poli} galat={jadwal.galat} onUlang={() => void jadwal.muat()} />
           <KartuLoket data={loketHariIni(list, daftarPos, panggilan, sekarang)} sesi={session} />
         </div>
         <MenuAntrean

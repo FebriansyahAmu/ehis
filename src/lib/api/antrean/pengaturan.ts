@@ -4,6 +4,7 @@ import type {
   BuatLoketInput,
   BuatPoliInput,
   BuatPosInput,
+  CalonPoliDTO,
   LoketDTO,
   PoliAntreanDTO,
   PosDTO,
@@ -46,6 +47,10 @@ export async function hapusLoket(id: string, expectedVersion: number): Promise<v
 
 export async function listPoliAntrean(signal?: AbortSignal): Promise<PoliAntreanDTO[]> {
   return (await api.get<PoliAntreanDTO[]>("/antrean/poli", { signal })).data;
+}
+
+export async function listCalonPoli(signal?: AbortSignal): Promise<CalonPoliDTO[]> {
+  return (await api.get<CalonPoliDTO[]>("/antrean/poli/calon", { signal })).data;
 }
 
 export async function buatPoliAntrean(input: Isian<typeof BuatPoliInput>): Promise<PoliAntreanDTO> {

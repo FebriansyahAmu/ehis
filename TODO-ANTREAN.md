@@ -15,7 +15,7 @@
 >
 > **Last updated:** 2026-05-31
 > **Status:** 🚧 **In progress.** `REG0` ✅ · `ANT1` ✅ (store+TaskID engine) · `ANT0` ✅ (scaffold modul) · `ANT-ONSITE` ✅ (kiosk APM Lama+Baru → ambil antrean → struk) · `ANT2` ✅ (Antrean List board: Buka Loket + tabel + filter + aksi Panggil/Respon/Batal) · `ANT3` ✅ (Pengaturan 4-tab: Mapping/CRUD Pos-Loket/Hak Akses/Jadwal · posStore reaktif) · Master Jadwal Dokter ✅ (dependency) · `ANT4` ✅ (Respon Kedatangan → bridge registrasi: PasienBaru/DaftarKunjungan persist + deep-link + emit task) · `ANT5` ✅ (Monitoring: timeline TaskID + outbox kirim/gagal/pending + koreksi/re-send + KPI compliance) · `ANT6` ✅ (Referensi 3-tab: Poli HFIS · Mobile JKN · Jadwal HFIS sync) · `ANT7` Display ✅ (layar full-screen + TTS + recall flash; Beranda dari ANT0) · `ANT-RJ` ✅ (Care RJ worklist actionable + emit T4/T5 + finalize/lock) · `ANT-FAR` ✅ (Antrean Farmasi: panggil → siapkan T6 → serah T7). **Sisa:** ANT7 Audit trail · read-only per-tab pasca-lock (follow-up) · MJKN API wrapper. Spec TaskID Antrol BPJS dikunci (2026-05-30).
-> **Backend ✅ (2026-12-23, `feat/antrean-backend`):** schema `antrean` + jadwal dokter, service, API `/api/v1/antrean/*`, izin `antrean.*`, pengirim task. **Antrean list & anjungan ✅ tersambung ke API (2026-12-23, `feat/antrean-list-anjungan-api`).** **Display ✅ siaran langsung + bel + suara Piper (2026-12-23, `feat/antrean-display-api`).** **Berikutnya:** Monitoring → Pengaturan → Beranda & Referensi, lalu web service untuk Mobile JKN.
+> **Backend ✅ (2026-12-23, `feat/antrean-backend`):** schema `antrean` + jadwal dokter, service, API `/api/v1/antrean/*`, izin `antrean.*`, pengirim task. **Antrean list & anjungan ✅ tersambung ke API (2026-12-23, `feat/antrean-list-anjungan-api`).** **Display ✅ siaran langsung + bel + suara Piper (2026-12-23, `feat/antrean-display-api`).** **Pengaturan & jadwal dokter ✅ tersambung ke API (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** **Berikutnya:** Monitoring → Beranda → Antrean farmasi, hapus store peramban, lalu web service untuk Mobile JKN.
 > **Target effort:** ~2–2.5 minggu (frontend, mock-first).
 
 > ### 🚦 Urutan Build (disepakati 2026-05-30)
@@ -201,6 +201,8 @@ src/app/ehis-antrian/
 
 > **Nomor struk per loket ✅ (2026-12-22, `feat/antrean-nomor-loket`).** Tiap loket punya huruf sendiri lintas pos (A, B, C, … lalu AA), diberikan otomatis saat loket dibuat dan bisa diubah; huruf yang sudah dipakai loket lain bertukar. Nomor `A-01`, dihitung per loket; nomor poli memakai kode poli (`JAN-01`) supaya tidak tertukar dengan huruf loket. Per pos: kelompok pasien baru yang diterima dari anjungan (BPJS · Umum · Prioritas); per loket: sakelar **Terima nomor** ([BarisLoket](src/components/antrean/pengaturan/BarisLoket.tsx)). Aturan murni + uji di [loketAntrean](src/lib/antrean/loketAntrean.ts): `pilihLoket` (antrean terpendek; kelompoknya tutup semua → loket lain) dan `giliranLoket` (antrean sendiri dulu, bila kosong **Bantu** loket lain di pos yang sama). Board: saring per loket. Pengaturan pos kini di `localStorage` (`ehis.pos.v2`), selaras antartab. **Struk tercetak otomatis** begitu nomor terbit (bawaan aktif, bisa dimatikan per mesin di Menu petugas; `ehis.apm.atur.v2`), tombolnya menjadi **Cetak ulang struk**, layar nomor kembali ke awal sesudah 15 detik. Pasien yang sudah punya nomor tidak dicetakkan sendiri. Agar tanpa dialog cetak, Chrome di mesin anjungan dijalankan dengan `--kiosk-printing`.
 
+> **Tersambung ke API ✅ (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** Tab `?tab=pos|poli|jadwal` membaca dan menyimpan ke `/antrean/pos`, `/loket`, `/poli` lewat [usePengaturan](src/components/antrean/pengaturan/usePengaturan.ts). Tab Hak akses dihapus karena izin nyata diatur di Master → Mapping → RBAC (tautan di kepala halaman). Pemetaan poli per pos kini dipakai server untuk memilih loket. `HakAksesTab` dan `aksesStore` dihapus; `posStore` tersisa untuk Monitoring dan Beranda.
+
 - [x] **Mapping Pos Antrian** (pos → loket → poli) — toggle chip poli per pos, live ke board. (2026-05-31)
 - [x] **Tambah Pos Antrian** (CRUD pos & loket) — add/rename/hapus pos + add/hapus loket + reset. (2026-05-31)
 - [x] **Hak Akses Antrian** — UI matriks peran×izin disiapkan, gating nyata `// TODO(RBAC-B0)`. (2026-05-31)
@@ -316,6 +318,8 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 
 > **Redesign shadcn ✅ (2026-12-22, `feat/antrean-monitoring-pengaturan-referensi`).** Tab di URL `?tab=poli|mjkn|jadwal`: padanan kode poli (kode berbeda disorot, salin) · kapasitas per hari/sepekan per poli ([kapasitas](src/lib/antrean/kapasitas.ts) + uji; dokter cuti/nonaktif tak lagi dihitung) · tarik jadwal HFIS menampilkan & mengonfirmasi dulu jadwal yang akan tertimpa.
 
+> **Jadwal dari server ✅ (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** Kapasitas Mobile JKN dihitung dari jadwal dokter di database. Tarikan HFIS tiruan dihapus; tabnya menyatakan belum tersambung sampai web service BPJS siap.
+
 - [x] **Referensi Poli HFIS** (mock) — mapping poli RS ↔ poli BPJS + search. (2026-05-31)
 - [x] **Referensi Mobile JKN** — kapasitas/kuota JKN & non-JKN per poli + jam praktik (derive dari Master). (2026-05-31)
 - [x] **Jadwal Dokter HFIS** — tarik/sinkron HFIS yang **mengisi Master `/ehis-master/jadwal-dokter`** (sumber tunggal); Antrean & RJ consume dari Master. (2026-05-31)
@@ -327,6 +331,8 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 **Effort:** 1–1.5 hari · **Modul:** `/ehis-master` (bukan antrean, tapi diperlukan antrean).
 
 > **Status: ✅ (2026-05-31).** Sub-menu `/ehis-master/jadwal-dokter` (group "Sumber Daya", icon CalendarDays). Store single source [jadwalDokterStore.ts](src/lib/master/jadwalDokterStore.ts) (`useSyncExternalStore`+sessionStorage, seed 15 dokter selaras kode antrean) · HFIS mock sync (`syncFromHFIS` + cap waktu) · grid mingguan 7 hari × dokter ([WeeklyGrid](src/components/master/jadwal-dokter/WeeklyGrid.tsx)) · edit slot+kuota ([SlotEditModal](src/components/master/jadwal-dokter/SlotEditModal.tsx)) · API consume `getJadwalDokter`/`getSlotFor`/`getJadwalDokterFor`/`hariFromTanggal`. ANT3.4 `JadwalDokterTab` kini **consume store ini** (bukan onsiteMock lagi). TSC + ESLint clean.
+
+> **Tersambung ke API ✅ (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** [JadwalDokterPage](src/components/master/jadwal-dokter/JadwalDokterPage.tsx) membaca dan menyimpan `master.jadwal_dokter`: jadwal baru, sesi per hari, status, hapus. `jadwalDokterStore`, `WeeklyGrid`, dan `SlotEditModal` dihapus, diganti tabel sepekan bersama di [shared/jadwal-dokter](src/components/shared/jadwal-dokter/).
 
 - [x] Sub-menu baru `/ehis-master/jadwal-dokter` + item di `masterNav` (group "Sumber Daya"). (2026-05-31)
 - [x] **Tarik jadwal via HFIS** (mock WS) → simpan sebagai jadwal RS = single source. Grid mingguan per dokter/poli + kapasitas/kuota. (2026-05-31)

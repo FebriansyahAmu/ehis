@@ -104,7 +104,7 @@ beforeEach(() => {
   palsu.listSuratKontrol.mockResolvedValue([]);
   palsu.listPoli.mockResolvedValue([poli("jantung", "JAN"), poli("interna", "INT")]);
   palsu.listCalonLoket.mockResolvedValue([
-    { id: "l-1", huruf: "A", nama: "Loket 1", pos: { kelompokPasienBaru: ["BPJS", "Umum"] } },
+    { id: "l-1", huruf: "A", nama: "Loket 1", pos: { kelompokPasienBaru: ["BPJS", "Umum"], poli: [] } },
   ]);
   palsu.listLoketDibuka.mockResolvedValue(new Set());
   palsu.findSlot.mockResolvedValue({ ...SLOT, jadwal: { locationId: "ruang-interna", dokterId: "dokter-1" } });
@@ -128,7 +128,7 @@ describe("kesiapan", () => {
   });
 
   it("menandai adanya loket khusus prioritas", async () => {
-    palsu.listCalonLoket.mockResolvedValue([{ id: "l-1", pos: { kelompokPasienBaru: ["Prioritas"] } }]);
+    palsu.listCalonLoket.mockResolvedValue([{ id: "l-1", pos: { kelompokPasienBaru: ["Prioritas"], poli: [] } }]);
     await expect(service.kesiapan()).resolves.toMatchObject({ menerimaNomor: true, loketPrioritas: true });
   });
 

@@ -66,11 +66,16 @@ export interface JadwalSlotDTO {
 
 export interface JadwalDokterDTO {
   id: string;
-  dokter: { id: string; nama: string };
-  poli: { locationId: string; nama: string };
+  dokter: { id: string; nama: string; aktif: boolean };
+  poli: { locationId: string; nama: string; kode: string | null; terimaAntrean: boolean };
   status: StatusJadwal;
   sumber: "Manual" | "HFIS";
   syncedAt: string | null;
   slots: JadwalSlotDTO[];
   version: number;
+}
+
+export interface PilihanJadwalDTO {
+  dokter: { id: string; nama: string; spesialis: string }[];
+  poli: { id: string; nama: string }[];
 }

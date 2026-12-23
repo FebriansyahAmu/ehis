@@ -1,11 +1,11 @@
 // Turunan data Beranda Antrean (murni, diuji): siapa yang sedang menunggu, apa yang perlu ditindaklanjuti,
 // alur pasien per tahap, keadaan tiap poli, dan antrean tiap loket. Komponen hanya menyusun teksnya.
 
-import type { JadwalDokter } from "@/lib/master/jadwalDokterStore";
-import { HARI_ALL, hariFromTanggal } from "@/lib/master/jadwalDokterStore";
 import type { JadwalDisplayDTO } from "@/lib/schemas/antrean/display";
+import type { JadwalDokterDTO } from "@/lib/schemas/master/jadwalDokter";
+import { hariLokal } from "../aturan/hari";
 import { praktikPada } from "../display/jadwalDisplay";
-import { kapasitasPoli } from "../kapasitas";
+import { kapasitasPoli, sedangPraktik } from "../kapasitas";
 import { adaLoket, cariLoket, samaLoket, type PosConfig } from "../loketAntrean";
 import type { PanggilanRef } from "../loketStore";
 import { jumlahKirim, siapLapor } from "../monitorTask";
@@ -207,36 +207,32 @@ export interface PoliHariIni {
 
 const URUT_PRAKTIK: Record<PraktikPoli["keadaan"], number> = { berlangsung: 0, akan: 1, selesai: 2, tidakAda: 3 };
 
-const jadwalAktif = (jadwal: readonly JadwalDokter[]): JadwalDisplayDTO[] =>
+const jadwalAktif = (jadwal: readonly JadwalDokterDTO[]): JadwalDisplayDTO[] =>
   jadwal
-    .filter((d) => d.status === "Aktif")
-    .map((d) => ({
-      dokter: d.dokterNama,
-      poli: d.poliNama,
-      poliKode: d.poliKode,
-      slots: d.slots.map(({ id, hari, jamMulai, jamSelesai }) => ({ id, hari: HARI_ALL.indexOf(hari) + 1, jamMulai, jamSelesai })),
-    }));
+    .filter(sedangPraktik)
+    .map(({ dokter, poli, slots }) => ({ dokter: dokter.nama, poli: poli.nama, poliKode: poli.kode ?? "", slots }));
 
 /** Poli yang praktik hari ini atau punya antrean; yang paling banyak menunggu di atas. */
-export function poliHariIni(list: readonly AntreanRecord[], jadwal: readonly JadwalDokter[], sekarang: Date): PoliHariIni[] {
+export function poliHariIni(list: readonly AntreanRecord[], jadwal: readonly JadwalDokterDTO[], sekarang: Date): PoliHariIni[] {
   const praktik = praktikPada(jadwalAktif(jadwal), sekarang, sekarang);
   const kini = sekarang.getTime();
 
-  return kapasitasPoli(jadwal, hariFromTanggal(sekarang))
+  return kapasitasPoli(jadwal, hariLokal(sekarang))
     .flatMap((k): PoliHariIni[] => {
-      const milik = list.filter((r) => r.kodepoli === k.poliKode && r.status !== "Batal" && r.status !== "TidakHadir");
+      if (k.kode === null) return [];
+      const milik = list.filter((r) => r.kodepoli === k.kode && r.status !== "Batal" && r.status !== "TidakHadir");
       if (k.sesi === 0 && milik.length === 0) return [];
       const tunggu = penunggu(milik, kini).filter((p) => titikTunggu(p.rec) === "poli");
       return [
         {
-          kode: k.poliKode,
-          nama: k.poliNama,
+          kode: k.kode,
+          nama: k.nama,
           menunggu: tunggu.length,
           dilayani: milik.filter((r) => r.status === "DilayaniPoli").length,
           terlama: tunggu[0]?.menit ?? null,
           terpakai: milik.length,
-          kuota: k.kuotaJKN + k.kuotaNonJKN,
-          praktik: praktikPoli(praktik.filter((b) => b.poliKode === k.poliKode)),
+          kuota: k.kuotaJkn + k.kuotaNonJkn,
+          praktik: praktikPoli(praktik.filter((b) => b.poliKode === k.kode)),
         },
       ];
     })

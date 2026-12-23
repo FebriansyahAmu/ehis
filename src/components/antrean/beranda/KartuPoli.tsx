@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KepalaKartu, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, Meter } from "@/components/bpjs/shared/vclaimUi";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { teksJam } from "@/lib/antrean/apm/tiket";
 import type { PoliHariIni, PraktikPoli } from "@/lib/antrean/beranda/ringkasan";
 import { cn } from "@/lib/ui/utils";
@@ -38,7 +39,15 @@ const TITIK_PRAKTIK: Record<PraktikPoli["keadaan"], string> = {
   tidakAda: "bg-amber-500",
 };
 
-export function KartuPoli({ daftar }: { daftar: readonly PoliHariIni[] }) {
+export function KartuPoli({
+  daftar,
+  galat,
+  onUlang,
+}: {
+  daftar: readonly PoliHariIni[];
+  galat: string | null;
+  onUlang: () => void;
+}) {
   const id = useId();
   const [semua, setSemua] = useState(false);
   const tampil = semua ? daftar : daftar.slice(0, RINGKAS);
@@ -55,9 +64,13 @@ export function KartuPoli({ daftar }: { daftar: readonly PoliHariIni[] }) {
           </Button>
         </KepalaKartu>
 
-        {daftar.length === 0 ? (
+        {galat && (
+          <GalatSederhana judul="Jadwal dokter belum termuat" pesan={galat} onUlang={onUlang} className="mx-4 w-auto" />
+        )}
+        {daftar.length === 0 && !galat && (
           <KosongData ikon={Stethoscope} judul="Tidak ada poli yang praktik hari ini" deskripsi="Poli tampil di sini sesuai jadwal dokter atau begitu ada antreannya." />
-        ) : (
+        )}
+        {daftar.length > 0 && (
           <ul id={`${id}-daftar`} className="flex flex-col divide-y divide-slate-100 px-4">
             {tampil.map((p) => (
               <BarisPoli key={p.kode} poli={p} />
