@@ -64,7 +64,6 @@ export default function SelesaikanDialog({
   const [jenis, setJenis] = useState<DisposisiInput["jenis"] | null>(
     sebelumnya && jenisOpsi.includes(sebelumnya.jenis) ? sebelumnya.jenis : null,
   );
-  // DateTimePicker global dirender lewat portal ke body → tak bisa diklik di dalam Dialog Radix.
   // Tanggal = PilihTanggal (Popover shadcn), jam diketik "HH:mm".
   const [awalWaktu] = useState(nowInputValue); // "YYYY-MM-DDTHH:mm" jam dinding lokal
   const hariIni = awalWaktu.slice(0, 10);

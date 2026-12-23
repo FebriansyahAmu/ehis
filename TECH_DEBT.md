@@ -238,7 +238,7 @@
 - [ ] Order radiologi di IGD/RI/RJ belum menampilkan riwayat reaksi kontras secara khusus saat dokter memilih pemeriksaan berkontras (hanya terlihat di daftar alergi kunjungan yang mencatatnya).
 - [ ] Alergi dari reaksi kontras belum terkirim ke SATUSEHAT: L06 menahan alergi obat tanpa kode KFA zat aktif; katalog kontras belum punya kode KFA.
 - [ ] Ekstravasasi kontras belum punya pencatatan tersendiri. Premedikasi dicatat sebagai rencana di skrining, belum menjadi order obat.
-- [ ] `DateTimePicker` global dirender ke `body`, jadi tidak bisa diklik di dalam Dialog Radix: masih dipakai di `terapi/CatatDialog`, `terapi/InstruksiDialog`, `ventilator/AksiVentilasiDialog`. Ganti dengan `PilihTanggal` + jam ketik (contoh `SelesaikanDialog`, `ReaksiDialog`).
+- [x] `Select`, `MultiSelect`, `DatePicker`, `DateTimePicker`, dan `TimePicker` global kini bisa dipakai di dalam Dialog Radix (2026-12-23, `fix/shared-dropdown-dalam-dialog`): panelnya memakai `Popover` shadcn lewat [PanelIsian](src/components/shared/inputs/PanelIsian.tsx). Sisa: [usePopover](src/components/shared/inputs/popoverShared.ts) masih menempel ke `body` dan dipakai menu tabel serta isian pilihan di `master/shared/FormPrimitives`, jadi jangan dipakai di dalam Dialog Radix.
 - [ ] Tab Citra menampilkan gambar contoh berlabel; penampil belum tersambung ke PACS (DICOMweb via ACSN).
 - [ ] Tombol Terima di landing tetap bisa menerima order tanpa verifikasi identitas (verifikasi baru diwajibkan saat merilis laporan).
 - [ ] Dokter penanda tangan laporan dipilih dari roster dan boleh berbeda dari akun login (sama seperti validasi Lab). Untuk TTE tersertifikasi, penanda tangan harus akun login.
