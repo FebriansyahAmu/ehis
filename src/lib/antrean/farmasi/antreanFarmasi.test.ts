@@ -11,6 +11,8 @@ import {
   lamaTanpaNomor,
   obatDiDepoLain,
   susunAntreanFarmasi,
+  tahanTelaah,
+  waktuSelesaiPoli,
 } from "./antreanFarmasi";
 
 const jam = (menit: number) => new Date(Date.UTC(2026, 11, 23, 3, menit)).toISOString();
@@ -106,6 +108,22 @@ describe("resep tanpa nomor antrean", () => {
     ["Batal", null, false],
   ])("status %s dengan nomor %s → belum ambil nomor: %s", (status, nomorFarmasi, belum) => {
     expect(belumAmbilNomor(antrean("a", status, 1, { nomorFarmasi }))).toBe(belum);
+  });
+
+  it.each<[string, AntreanDTO | undefined, boolean]>([
+    ["Diterima", antrean("a", "MenungguFarmasi", 1, { nomorFarmasi: null }), true],
+    ["Diterima", antrean("a", "DilayaniPoli", 1, { nomorFarmasi: null }), true],
+    ["Diterima", antrean("a", "MenungguFarmasi", 1), false],
+    ["Diterima", undefined, false],
+    ["Ditelaah", antrean("a", "DilayaniFarmasi", 1, { nomorFarmasi: null }), false],
+    ["Selesai", antrean("a", "MenungguFarmasi", 1, { nomorFarmasi: null }), false],
+  ])("telaah resep %s ditahan hanya bila pasiennya belum bernomor", (status, milikPasien, ditahan) => {
+    expect(tahanTelaah(status, milikPasien)).toBe(ditahan);
+  });
+
+  it("waktu selesai poli kosong selama pasien masih diperiksa", () => {
+    expect(waktuSelesaiPoli(antrean("a", "DilayaniPoli", 5))).toBeNull();
+    expect(waktuSelesaiPoli(antrean("b", "DilayaniFarmasi", 9, { tasks: [taskUji(5, jam(3))] }))).toBe(jam(3));
   });
 
   it("diingatkan 30 menit sejak selesai di poli, bukan sejak status terakhirnya berubah", () => {

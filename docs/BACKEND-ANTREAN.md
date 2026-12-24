@@ -129,7 +129,7 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 
 | Endpoint | Metode | Izin |
 |---|---|---|
-| `/antrean` (saring tanggal, status, jenis, cara bayar, poli, loket, `diubahSejak`; cursor) | GET | `antrean.antrean:read` |
+| `/antrean` (saring tanggal, status, jenis, cara bayar, poli, loket, `kunjunganId`, `diubahSejak`; cursor) | GET | `antrean.antrean:read` |
 | `/antrean/:id` (dengan riwayat) | GET | `antrean.antrean:read` |
 | `/antrean/:id/status` (`hadir` = check-in booking hari ini, `panggil`, `layani`, `tidakHadir`, hanya tahap loket pendaftaran) | PATCH | `antrean.antrean:update` dan `antrean.loket:create` |
 | `/antrean/:id/pasien` (`noRm`, mencatat pasien di antreannya) | PUT | `antrean.antrean:update` dan `antrean.loket:create` |
@@ -225,6 +225,9 @@ Tab Antrean di `/ehis-care/farmasi` ([AntreanFarmasi](../src/components/farmasi/
 - Daftarnya dibagi empat tahap: dipanggil, siap diserahkan, menunggu telaah, dan selesai. Pembagian, urutan, dan pencariannya murni dan beruji ([antreanFarmasi.ts](../src/lib/antrean/farmasi/antreanFarmasi.ts)).
 - Lama menunggu dihitung sejak pasien selesai di poli (task 5).
 - Kartu di Worklist resep menampilkan nomor farmasinya, atau penanda **Belum ambil nomor** dengan tombol **Beri nomor** untuk pasien yang tidak bisa memakai anjungan. Saringan penanda yang sama menampilkan semuanya sekaligus. Resep IGD, rawat inap, dan kunjungan tanpa antrean tidak diberi penanda. Nomor yang diberikan petugas langsung tercetak, kecuali cetak otomatis dimatikan.
+- Telaah resep rawat jalan yang pasiennya belum bernomor ditahan oleh [DialogTanpaNomor](../src/components/farmasi/antrean/DialogTanpaNomor.tsx): **Berikan nomor** atau **Tunda dulu**. Syaratnya satu fungsi murni, `tahanTelaah`: resep berstatus Diterima dan antrean hari ini belum bernomor farmasi. Worklist memakai antrean yang sudah dimuat; halaman resep mencari sendiri lewat `GET /antrean?kunjunganId=`, sehingga tautan langsung dan tab baru ikut tertahan.
+- Penahanan ini hanya di layar. `POST /farmasi/resep/:id/telaah` tidak memeriksa nomor, dan halaman resep terbuka seperti biasa bila antreannya tidak bisa dibaca. Alasan dan pilihan lainnya ada di GF-34 pada [GAP-ANTRIAN-FARM](GAP-ANTRIAN-FARM.md#perlu-keputusan).
+- Dialog tidak bisa ditutup selama nomor sedang diterbitkan, supaya nomor yang terbit atau pesan gagalnya selalu terlihat petugas.
 - Pasien yang 30 menit sesudah pemeriksaan belum mengambil nomor padahal resepnya berjalan disorot di atas daftar.
 - Kepala rekam medis rawat jalan memeriksa nomornya tiap 30 detik sampai pasien mengambilnya ([useTungguNomorFarmasi](../src/components/rawat-jalan/useTungguNomorFarmasi.ts)).
 - Tab ini hanya tampil bagi pemegang `antrean.farmasi:read` dan `antrean.antrean:read`.

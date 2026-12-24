@@ -3,7 +3,7 @@
 Daftar celah di alur antrean farmasi: yang sudah ditutup beserta cara kerjanya sekarang, dan yang masih terbuka beserta usulannya. Untuk pengembang EHIS dan penanggung jawab alur farmasi rawat jalan.
 Cara kerja lengkapnya ada di [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi).
 
-Status 2026-12-24, branch `feat/antrean-farmasi-lanjutan`: **15 dari 20 celah pertama selesai**. GF-20, GF-21, dan GF-23 ditutup di branch ini, bersama dua permintaan baru: memanggil pasien dari tab Antrean, dan memindai QR dengan kamera anjungan. Lima sisanya disimpan sampai ada keputusan (GF-07, GF-18, GF-19, GF-22, GF-24). Sembilan celah baru ditemukan saat mengerjakannya (GF-25 sampai GF-33).
+Status 2026-12-24, branch `feat/farmasi-telaah-cek-antrean`: **15 dari 20 celah pertama selesai**. Branch ini menahan telaah resep rawat jalan yang pasiennya belum mengambil nomor farmasi (GF-34 di [Perlu keputusan](#perlu-keputusan)). Lima sisanya disimpan sampai ada keputusan (GF-07, GF-18, GF-19, GF-22, GF-24). Sembilan celah baru ditemukan saat mengerjakannya (GF-25 sampai GF-33).
 
 ## Daftar periksa
 
@@ -52,7 +52,7 @@ Belum, temuan baru:
 3. Dokter memeriksa dan mengirim resep.
 4. Di **anjungan farmasi** (`/ehis-antrian/apm/farmasi`) pasien memindai QR dengan kamera anjungan atau pemindai, atau mengetik kode booking. Tanpa struk, pasien memakai nama, atau No. RM, NIK, atau nomor kartu BPJS. Keduanya disertai tanggal lahir.
 5. Bila kunjungannya hari ini dan resepnya sudah dikirim, nomor `FA-001` terbit dan tercetak.
-6. Petugas menelaah resep, lalu memanggil pasien ke loket yang melayani depo obatnya. Panggilan dilakukan dari tab Antrean di halaman Farmasi.
+6. Petugas menelaah resep, lalu memanggil pasien ke loket yang melayani depo obatnya. Bila pasiennya belum mengambil nomor, telaah ditahan: petugas memberi nomor saat itu juga, atau menundanya. Panggilan dilakukan dari tab Antrean di halaman Farmasi.
 7. Pasien yang dipanggil tetapi tidak datang dilewati, dan dipanggil lagi sesudah pasien lain.
 8. Resep terakhir diserahkan, antreannya selesai sendiri.
 
@@ -67,6 +67,7 @@ Hal ini dipilih saat fiturnya dibangun dan sudah berjalan. Farmasi, admisi, dan 
 | GF-03 | **Panggil berikutnya** hanya mengambil pasien yang resepnya sudah ditelaah, prioritas lebih dulu, lalu nomor terkecil. Pasien yang resepnya belum ditelaah dipanggil satu per satu dengan tombol **Panggil lebih awal**, misalnya untuk menanyakan alergi | Pasien tidak dipanggil otomatis sebelum obatnya mulai disiapkan. Akibatnya `FA-005` bisa dipanggil sebelum `FA-003` | Urut nomor tanpa melihat telaah |
 | GF-04 | Satu urutan `FA` untuk semua loket dan semua jenis resep | Mengikuti permintaan `FA-001`, `FA-002`, dan seterusnya | Awalan terpisah untuk racikan, yang lebih lama disiapkan |
 | GF-25 | Kunjungan rawat jalan bisa didaftarkan paling jauh **90 hari** ke depan. IGD dan rawat inap hanya untuk hari ini | Cukup untuk kontrol tiga bulanan, dan salah ketik tahun tertolak | Satu angka di [mendatang.ts](../src/lib/kunjungan/mendatang.ts) |
+| GF-34 | Telaah resep rawat jalan ditahan di layar bila pasiennya belum bernomor farmasi. Server tetap menerima telaahnya, dan **Telaah tanpa nomor** muncul hanya bila nomor gagal terbit atau akunnya tidak boleh memberi nomor | Pasien selalu bisa dipanggil saat obatnya siap, tetapi pelayanan obat tidak berhenti karena gangguan antrean | Server ikut menolak. Resep pasien tanpa nomor tidak bisa ditelaah sama sekali sampai nomornya terbit |
 
 ## Celah yang masih terbuka
 
@@ -108,6 +109,12 @@ Tingkat: **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil.
 | GF-33 | R | TV menyimpan pos atau poli pilihannya. Bila semuanya sudah dihapus di Pengaturan, tidak ada panggilan yang tampil | Layar kosong sampai petugas menekan **Tampilkan semua** di Atur tampilan | Pilihan yang sudah tidak ada diabaikan, dan layar memberi tahu petugas |
 
 ## Celah yang sudah ditutup
+
+### Branch `feat/farmasi-telaah-cek-antrean` (2026-12-24)
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| Telaah tanpa nomor | Resep dari poli langsung bisa ditelaah walau pasiennya belum mengambil nomor, jadi obat disiapkan untuk pasien yang tidak bisa dipanggil | Menekan **Telaah** atau nama pasien membuka dialog **Pasien belum mengambil nomor farmasi** dengan pilihan **Berikan nomor** dan **Tunda dulu**. Nomor yang terbit tampil di dialog dan tercetak, lalu petugas lanjut ke telaah. Halaman resep yang dibuka lewat tautan langsung atau tab baru menampilkan dialog yang sama. Berlaku untuk resep rawat jalan hari ini yang belum ditelaah; resep IGD, rawat inap, dan kunjungan tanpa antrean dibuka seperti biasa |
 
 ### Branch `feat/antrean-farmasi-lanjutan` (2026-12-24)
 
@@ -158,6 +165,7 @@ Tingkat: **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil.
 
 ## Belum diuji
 
+- Dialog sebelum telaah di peramban, layar sentuh, dan dengan pencetak struk. Aturannya beruji, tampilannya belum dicoba.
 - Kamera anjungan di mesin yang sebenarnya. Peramban hanya membuka kamera bila anjungan dibuka lewat `https` atau `localhost`, dan petugas menekan **Izinkan** sekali per mesin. Lewat alamat IP tanpa `https`, tombolnya tidak tampil dan pasien mengetik kode atau memakai pemindai.
 - Anjungan farmasi di mesin layar sentuh, pencetakan 58 dan 80 mm, dan pemindaian QR dari struk tercetak.
 - Dua anjungan mengambil nomor pada saat bersamaan untuk pasien yang sama. Barisnya dikunci database dan angkanya unik per tanggal, tetapi belum dicoba dengan beban nyata.

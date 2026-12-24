@@ -26,6 +26,11 @@ const tahapFarmasi = (a: AntreanDTO): TahapFarmasi | null =>
 export const belumAmbilNomor = (a: AntreanDTO): boolean =>
   a.nomorFarmasi === null && (a.status === "DilayaniPoli" || STATUS_DI_FARMASI.includes(a.status));
 
+export const menungguTelaah = (statusResep: string): boolean => statusResep === "Diterima";
+
+export const tahanTelaah = (statusResep: string, antrean: AntreanDTO | undefined): boolean =>
+  menungguTelaah(statusResep) && antrean !== undefined && belumAmbilNomor(antrean);
+
 export interface ResepDepo {
   status: string;
   depoKode?: string | null;
@@ -38,6 +43,9 @@ export function obatDiDepoLain(resep: readonly ResepDepo[], pos: PosDTO | undefi
 }
 
 const selesaiPoli = (a: AntreanDTO): string => a.tasks.find((t) => t.taskid === 5)?.waktu ?? a.statusAt;
+
+export const waktuSelesaiPoli = (a: AntreanDTO): string | null =>
+  a.status === "DilayaniPoli" ? null : selesaiPoli(a);
 
 export const BATAS_TANPA_NOMOR = 30;
 

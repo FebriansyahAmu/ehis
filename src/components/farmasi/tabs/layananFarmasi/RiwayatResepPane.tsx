@@ -17,6 +17,7 @@ import { Segmen } from "@/components/shared/landing/Segmen";
 import { listFarmasiResep } from "@/lib/api/resep/resep";
 import { STATUS_CFG, mapDbResepOrder, type FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import { PRIORITAS_BADGE, UNIT_CFG } from "@/components/farmasi/landing/farmasiLanding";
+import { urlResep } from "@/components/farmasi/urlResep";
 
 type Saring = "semua" | "berjalan" | "selesai" | "kembali" | "batal";
 
@@ -49,7 +50,7 @@ function KartuRiwayat({ h, ini }: { h: FarmasiOrder; ini: boolean }) {
         </div>
         {!ini && (
           <Button asChild size="xs" variant="outline" className="bg-white">
-            <Link href={`/ehis-care/farmasi/${h.id}`} aria-label={`Buka resep ${h.noOrder}`}>
+            <Link href={urlResep(h.id)} aria-label={`Buka resep ${h.noOrder}`}>
               Buka<ArrowUpRight />
             </Link>
           </Button>
