@@ -8,6 +8,14 @@ export const hanyaAngka = (s: string) => s.replace(/\D/g, "");
 /** Kode booking apa pun bentuk ketikannya: huruf besar, tanpa spasi atau tanda hubung. */
 export const normalKode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+export const PANJANG_KODE = { min: 8, maks: 32 } as const;
+
+export function kodeDariQr(teks: string): string | null {
+  if (!/^[A-Z0-9 -]+$/i.test(teks.trim())) return null;
+  const kode = normalKode(teks);
+  return kode.length >= PANJANG_KODE.min && kode.length <= PANJANG_KODE.maks ? kode : null;
+}
+
 export const rapikanNama = (s: string) =>
   s
     .toUpperCase()

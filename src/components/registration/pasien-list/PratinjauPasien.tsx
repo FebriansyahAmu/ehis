@@ -26,7 +26,6 @@ import {
   GOL_DARAH,
   PENJAMIN,
   STATUS_KAWIN,
-  STATUS_KUNJUNGAN,
   UNIT,
   alamatRingkas,
   fmtTanggalKalender,
@@ -35,6 +34,7 @@ import {
   labelUmur,
   namaTampil,
   perluDilengkapi,
+  statusKunjungan,
   waktuRelatif,
 } from "./pasienListShared";
 
@@ -89,7 +89,7 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
 
   const p = detail;
   const sekarang = new Date();
-  const aktif = kunjungan?.find((k) => STATUS_KUNJUNGAN[k.status]?.aktif) ?? null;
+  const aktif = kunjungan?.find((k) => statusKunjungan(k.status, k.statusAntrean === "Booked").aktif) ?? null;
   const ktp = p.alamat.find((a) => a.jenis === "KTP") ?? p.alamat[0];
   const domisili = p.alamat.find((a) => a.jenis === "Domisili");
   const darah = p.golonganDarah ? `${GOL_DARAH[p.golonganDarah] ?? p.golonganDarah}${p.rhesus === "Positif" ? "+" : p.rhesus === "Negatif" ? "−" : ""}` : null;
@@ -118,7 +118,7 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
             <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-700" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs">
               <p className="font-semibold">
-                {STATUS_KUNJUNGAN[aktif.status]?.label ?? aktif.status} — {UNIT[aktif.unit] ?? aktif.unit}
+                {statusKunjungan(aktif.status, false).label} — {UNIT[aktif.unit] ?? aktif.unit}
                 {aktif.poli ? ` · ${aktif.poli}` : ""}
               </p>
               <p className="text-[11px] text-emerald-900/80 tabular-nums">
@@ -261,7 +261,7 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
           ) : (
             <ul className="flex flex-col gap-1.5">
               {kunjungan.map((k) => {
-                const st = STATUS_KUNJUNGAN[k.status] ?? { label: k.status, tone: "slate" as const, aktif: false };
+                const st = statusKunjungan(k.status, k.statusAntrean === "Booked");
                 return (
                   <li key={k.id}>
                     <Link

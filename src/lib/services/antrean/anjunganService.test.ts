@@ -39,6 +39,7 @@ vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
   findPoliByLokasi: palsu.findPoliByLokasi,
 }));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({ listLoketDibuka: palsu.listLoketDibuka }));
+vi.mock("@/lib/dal/kunjunganDal", () => ({}));
 vi.mock("@/lib/dal/master/jadwalDokterDal", () => ({ findSlot: palsu.findSlot }));
 vi.mock("@/lib/services/kunjunganService", () => ({ kunjunganService: {} }));
 vi.mock("./batasAnjungan", () => ({ batasiAkun: vi.fn(), batasiIdentitas: vi.fn() }));

@@ -1,21 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const antreanDal = vi.hoisted(() => ({ hitungMengantre: vi.fn(), hitungPerPoli: vi.fn() }));
+const antreanDal = vi.hoisted(() => ({ hitungMengantre: vi.fn(), hitungPerPoli: vi.fn(), listResepMenunggu: vi.fn() }));
+const listPosFarmasi = vi.hoisted(() => vi.fn());
 const riwayatDal = vi.hoisted(() => ({
   listPanggilan: vi.fn(),
-  listPanggilanBernama: vi.fn(),
+  listPanggilanFarmasi: vi.fn(),
   listPanggilanPoli: vi.fn(),
   findPanggilan: vi.fn(),
 }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => antreanDal);
 vi.mock("@/lib/dal/antrean/riwayatDal", () => riwayatDal);
-vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ listPoliDipakai: () => [] }));
+vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ listPoliDipakai: () => [], listPosFarmasi }));
 vi.mock("@/lib/dal/master/jadwalDokterDal", () => ({ listPraktikPoli: () => [] }));
 vi.mock("@/lib/services/actorName", () => ({ namaTampilPegawai: (p: { namaLengkap: string }) => p.namaLengkap }));
 
 import { fixedClock } from "@/lib/core/clock";
 import type { PanggilanEntity, PanggilanPoliEntity } from "@/lib/dal/antrean/riwayatDal";
-import { makeDisplayService, pilihPoli, type IsiPoli } from "./displayService";
+import { makeDisplayService, pilihFarmasi, pilihPoli, type IsiPoli } from "./displayService";
 
 const KINI = new Date("2026-12-23T02:00:00.000Z");
 const layanan = makeDisplayService({ clock: fixedClock(KINI) });
@@ -107,27 +108,57 @@ describe("displayService", () => {
 });
 
 describe("display farmasi", () => {
-  const panggilanFarmasi = (id: string, antreanId: string, nama: string) => {
-    const p = riwayat(id, antreanId, { aksi: "panggilFarmasi", loket: { nama: "Loket farmasi 1" } });
+  const panggilanFarmasi = (id: string, antreanId: string, nama: string, posId = "pos-1") => {
+    const p = riwayat(id, antreanId, { aksi: "panggilFarmasi" });
     const nomor = { status: "DipanggilFarmasi", farmasiAngka: 7 };
-    return { ...p, antrean: { ...p.antrean!, ...nomor, pasien: { nama } } };
+    return { ...p, loket: { nama: "Loket farmasi 1", posId }, antrean: { ...p.antrean!, ...nomor, pasien: { nama } } };
   };
+  const resep = (depoKode: string) => [{ status: "Ditelaah", depoKode, depoNama: depoKode }];
+
+  beforeEach(() => {
+    listPosFarmasi.mockResolvedValue([
+      { id: "pos-1", nama: "Farmasi lantai 1", depo: ["RJ"], namaDepo: ["Depo Rawat Jalan"] },
+      { id: "pos-2", nama: "Farmasi pusat", depo: [], namaDepo: [] },
+    ]);
+    antreanDal.listResepMenunggu.mockResolvedValue([resep("RJ"), resep("RJ"), resep("PUSAT")]);
+  });
 
   it("memuat nama pasien, loket tujuan, dan jumlah yang menunggu di farmasi saja", async () => {
-    riwayatDal.listPanggilanBernama.mockResolvedValue([
+    riwayatDal.listPanggilanFarmasi.mockResolvedValue([
       panggilanFarmasi("r-3", "a-1", "Budi Santoso"),
       panggilanFarmasi("r-2", "a-2", "Siti Aminah"),
       panggilanFarmasi("r-1", "a-1", "Budi Santoso"),
     ]);
-    antreanDal.hitungMengantre.mockResolvedValue(new Map([["MenungguFarmasi", 2], ["DilayaniFarmasi", 1]]));
-    const { panggilan, menunggu } = await layanan.tampilFarmasi();
+    const { panggilan, menunggu } = await layanan.tampilFarmasi([]);
     expect(panggilan.map((p) => [p.id, p.pasien, p.panggilanKe])).toEqual([
       ["r-3", "Budi Santoso", 2],
       ["r-2", "Siti Aminah", 1],
     ]);
     expect(panggilan[0]).toMatchObject({ nomor: "FA-007", tahap: "Farmasi", tujuan: "Loket farmasi 1", masihDipanggil: true });
     expect(menunggu).toEqual({ Admisi: 0, Poli: 0, Farmasi: 3 });
-    expect(antreanDal.hitungMengantre.mock.calls[0][1]).toEqual(["MenungguFarmasi", "DilayaniFarmasi"]);
+  });
+
+  it("layar satu pos hanya memuat panggilan dan pasien menunggu pos itu", async () => {
+    riwayatDal.listPanggilanFarmasi.mockResolvedValue([
+      panggilanFarmasi("r-3", "a-1", "Budi Santoso", "pos-2"),
+      panggilanFarmasi("r-2", "a-1", "Budi Santoso", "pos-1"),
+      panggilanFarmasi("r-1", "a-2", "Siti Aminah", "pos-1"),
+    ]);
+    const isi = await layanan.isiFarmasi();
+    const layar = (...pos: string[]) => {
+      const { panggilan, menunggu } = pilihFarmasi(isi, pos);
+      return [panggilan.map((p) => p.pasien), menunggu.Farmasi];
+    };
+    expect(layar("pos-1")).toEqual([["Siti Aminah"], 2]);
+    expect(layar("pos-2")).toEqual([["Budi Santoso"], 3]);
+    expect(layar("pos-1", "pos-2")).toEqual([["Budi Santoso", "Siti Aminah"], 3]);
+  });
+
+  it("daftar pos menyebut depo yang dilayaninya", async () => {
+    expect(await layanan.daftarPosFarmasi()).toEqual([
+      { id: "pos-1", nama: "Farmasi lantai 1", ket: "Depo Rawat Jalan" },
+      { id: "pos-2", nama: "Farmasi pusat", ket: "Semua depo" },
+    ]);
   });
 });
 
@@ -158,8 +189,8 @@ describe("display poliklinik", () => {
   });
 
   it("layar satu poli tidak menerima nama pasien poli lain", () => {
-    const panggil = (poliId: string, pasien: string) =>
-      ({ poliId, panggilan: { id: pasien, pasien } }) as IsiPoli["panggilan"][number];
+    const panggil = (tempatId: string, pasien: string) =>
+      ({ tempatId, panggilan: { id: pasien, pasien } }) as IsiPoli["panggilan"][number];
     const isi: IsiPoli = {
       panggilan: [panggil("poli-1", "Budi"), panggil("poli-2", "Siti")],
       menunggu: new Map([["poli-1", 4], ["poli-2", 3]]),

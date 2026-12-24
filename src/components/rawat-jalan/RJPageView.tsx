@@ -25,7 +25,7 @@ import { listDpjpTersedia } from "@/lib/api/master/dpjpTersedia";
 import { localYmd } from "@/lib/time/localTime";
 import type { RJPoli } from "@/lib/data";
 import { rjPoliStrict } from "./rjLiveApi";
-import { fmtYmd, hitungRingkasan, isPraLayanan, toItem, type RJItem } from "./landing/rjLanding";
+import { fmtYmd, diOrderMasuk, hitungRingkasan, toItem, type RJItem } from "./landing/rjLanding";
 import { RingkasanRJ, type TujuanRingkasan } from "./landing/RingkasanRJ";
 import { WorklistRJ, type StatusSaring } from "./landing/WorklistRJ";
 import { KonsultasiMasuk } from "./landing/KonsultasiMasuk";
@@ -172,9 +172,10 @@ export default function RJPageView() {
   }, [session]);
 
   const items = useMemo(() => (data?.kunjungan ?? []).map((k) => toItem(k, dokterNama)), [data, dokterNama]);
-  const praLayanan = useMemo(() => items.filter((it) => isPraLayanan(it.order)), [items]);
-  const pascaLayanan = useMemo(() => items.filter((it) => !isPraLayanan(it.order)), [items]);
+  const praLayanan = useMemo(() => items.filter((it) => diOrderMasuk(it.order)), [items]);
+  const pascaLayanan = useMemo(() => items.filter((it) => !diOrderMasuk(it.order)), [items]);
   const ringkasan = useMemo(() => hitungRingkasan(items, periodeAktif, localYmd(new Date(now))), [items, periodeAktif, now]);
+  const menunggu = ringkasan.belumDipanggil + ringkasan.dipanggil;
   const konsulBaru = data?.konsultasi ? data.konsultasi.filter((k) => k.status === "Terkirim").length : null;
   const poli: PoliPilihan = poliPilih ?? (milik ? "saya" : "Semua");
 
@@ -218,7 +219,7 @@ export default function RJPageView() {
   }
 
   const tabs: { key: View; label: string; ikon: LucideIcon; n: number | null; sorot: boolean }[] = [
-    { key: "order", label: "Order masuk", ikon: Inbox, n: praLayanan.length, sorot: praLayanan.length > 0 },
+    { key: "order", label: "Order masuk", ikon: Inbox, n: menunggu, sorot: menunggu > 0 },
     { key: "worklist", label: "Worklist pasien", ikon: Users, n: pascaLayanan.length, sorot: false },
     { key: "konsultasi", label: "Konsultasi", ikon: MessageSquare, n: konsulBaru, sorot: !!konsulBaru },
   ];

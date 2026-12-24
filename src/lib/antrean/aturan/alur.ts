@@ -15,6 +15,7 @@ interface Langkah {
   ke: StatusAntrean;
   task?: TaskId;
   memanggil?: true;
+  melewati?: true;
 }
 
 export const SEBELUM_POLI: readonly StatusAntrean[] = ["Booked", ...STATUS_DI_LOKET];
@@ -30,8 +31,9 @@ const LANGKAH = {
   selesaiPoli: { dari: ["DilayaniPoli"], ke: "Selesai", task: 5 },
   keFarmasi: { dari: ["DilayaniPoli"], ke: "MenungguFarmasi", task: 5 },
   bukaLagi: { dari: [...STATUS_DI_FARMASI, "Selesai"], ke: "DilayaniPoli" },
-  panggilFarmasi: { dari: ["DilayaniFarmasi", "DipanggilFarmasi"], ke: "DipanggilFarmasi", memanggil: true },
-  lewatiFarmasi: { dari: ["DipanggilFarmasi"], ke: "DilayaniFarmasi" },
+  panggilFarmasi: { dari: STATUS_DI_FARMASI, ke: "DipanggilFarmasi", memanggil: true },
+  lewatiFarmasi: { dari: ["DipanggilFarmasi"], ke: "DilayaniFarmasi", melewati: true },
+  lewatiTelaah: { dari: ["DipanggilFarmasi"], ke: "MenungguFarmasi", melewati: true },
   layaniFarmasi: { dari: ["MenungguFarmasi", "DipanggilFarmasi"], ke: "DilayaniFarmasi", task: 6 },
   tungguTelaah: { dari: ["DipanggilFarmasi", "DilayaniFarmasi"], ke: "MenungguFarmasi" },
   selesaiFarmasi: { dari: STATUS_DI_FARMASI, ke: "Selesai", task: 7 },
@@ -66,6 +68,7 @@ export interface HasilLangkah {
   status: StatusAntrean;
   panggilanKe: number;
   memanggil: boolean;
+  melewati: boolean;
   tasks: TaskBaru[];
 }
 
@@ -98,6 +101,7 @@ export function langkahkan(k: KeadaanAntrean, aksi: AksiAntrean, kini: Date): Ha
     status: langkah.ke,
     panggilanKe: memanggil ? (memanggilUlang ? k.panggilanKe + 1 : 1) : k.panggilanKe,
     memanggil,
+    melewati: langkah.melewati === true,
     tasks: susunTask(k, langkah.task, kini),
   };
 }

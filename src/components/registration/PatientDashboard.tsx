@@ -36,6 +36,7 @@ import { dtoToPatientMaster } from "./pasien-list/pasienListApi";
 import { parseIndoDate } from "./patient/config";
 import { usePendaftaranAntrean } from "./patient/usePendaftaranAntrean";
 import { DaftarKunjunganModal } from "./patient/modals/DaftarKunjunganModal";
+import { batasDaftar } from "./patient/batasDaftar";
 import { BilahPasien } from "./patient/dasbor/BilahPasien";
 import { KartuIdentitas, type RingkasanDasbor } from "./patient/dasbor/KartuIdentitas";
 import { KartuProfil } from "./patient/dasbor/KartuProfil";
@@ -44,7 +45,7 @@ import { PanelJadwal, type ItemJadwal, type StatusJadwal } from "./patient/dasbo
 import { PanelTagihan } from "./patient/dasbor/PanelTagihan";
 import { PanelJaminan } from "./patient/dasbor/PanelJaminan";
 import { UbahDataDialog } from "./patient/dasbor/UbahDataDialog";
-import { UUID_RE, fmtTanggal, idTabPasien, type TabDasbor } from "./patient/dasbor/dasborShared";
+import { UUID_RE, fmtTanggal, idTabPasien, kunjunganAktif, type TabDasbor } from "./patient/dasbor/dasborShared";
 
 const TRIGGER = cn(
   "h-8 flex-none gap-1.5 rounded-md px-2.5 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900",
@@ -422,6 +423,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
         <DaftarKunjunganModal
           patient={patient}
           kodebooking={ranapMode ? undefined : antreanPasien?.kodebooking}
+          batas={ranapMode || antreanPasien ? undefined : batasDaftar(kunjunganAktif(patient))}
           initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antreanPasien?.initial}
           spriDpjp={
             ranapMode && ranapSpri

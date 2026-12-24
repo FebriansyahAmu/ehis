@@ -1,27 +1,34 @@
 "use client";
 
-// Langkah 1 "Kunjungan": unit layanan (kartu radio) · waktu & cara masuk (tanggal terkunci hari ini,
-// jam DIKETIK + "Sekarang") · isian khusus unit · keluhan utama. Ganti unit mengosongkan pilihan
+// Langkah 1 "Kunjungan": unit layanan (kartu radio) · waktu & cara masuk · isian khusus unit · keluhan utama. Ganti unit mengosongkan pilihan
 // yang hanya berlaku untuk unit lama (ruangan, bed, DPJP, triase, poli, paket).
 
-import { CalendarClock, LayoutGrid, Lock, MessageSquareText } from "lucide-react";
+import { CalendarClock, LayoutGrid, MessageSquareText } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Medan, PilihanRadio } from "@/components/registration/pasien-baru/pasienBaruShared";
-import { Bagian, InputDiketik } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
-import { fmtTanggalPanjang, sekarang, uraiJam } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanWaktu";
+import { Bagian } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { cn } from "@/lib/ui/utils";
 import { GrupKartu, KartuOpsi, TandaPilih } from "./daftarShared";
 import { DetailIgd, DetailRawatInap, DetailRawatJalan, type PropsDetail } from "./DetailUnit";
+import { WaktuKunjungan } from "./WaktuKunjungan";
 import { CARA_MASUK, UNIT_OPTS, type UnitDaftar } from "./config";
+import { pindahTanggal, tanggalPertama } from "./tanggalBooking";
 
 const MAKS_KELUHAN = 1000;
 
-export function LangkahKunjungan(props: PropsDetail & { alasanUnitTerkunci?: string }) {
-  const { b, form, ubah, galat, alasanUnitTerkunci } = props;
+interface Props extends PropsDetail {
+  alasanUnitTerkunci?: string;
+  denganNomor: boolean;
+  mulaiBesok: boolean;
+}
+
+export function LangkahKunjungan(props: Props) {
+  const { b, form, ubah, galat, alasanUnitTerkunci, denganNomor, mulaiBesok } = props;
 
   const gantiUnit = (u: UnitDaftar) => {
     if (u === form.unit) return;
     ubah({
+      ...pindahTanggal(form, tanggalPertama(u, mulaiBesok)),
       unit: u,
       caraMasuk: CARA_MASUK[u][0],
       triase: null,
@@ -68,31 +75,7 @@ export function LangkahKunjungan(props: PropsDetail & { alasanUnitTerkunci?: str
       </Bagian>
 
       <Bagian id={`${b}-h-waktu`} ikon={CalendarClock} judul="Waktu & cara masuk">
-        <div className="grid gap-3 @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-[11px] font-medium text-slate-600">Tanggal pelayanan</p>
-            <p className="flex h-9 items-center gap-2 rounded-lg bg-slate-50 px-3 text-sm text-slate-700 ring-1 ring-slate-200/70 ring-inset tabular-nums">
-              <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-              {fmtTanggalPanjang(form.tanggal)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">Hari ini — SEP tidak boleh mundur tanggal.</p>
-          </div>
-          <InputDiketik
-            id={`${b}-jam`}
-            label="Jam kedatangan"
-            wajib
-            galatLuar={galat.jam}
-            value={form.jam}
-            onChange={(v) => ubah({ jam: v })}
-            urai={uraiJam}
-            keTeks={(v) => v}
-            placeholder="hh:mm"
-            contoh="Ketik 24 jam, contoh 08:30"
-            pratinjau={(v) => `Pukul ${v}`}
-            pintasan={[{ label: "Sekarang", nilai: () => sekarang().hm }]}
-            lebar="sm:w-24"
-          />
-        </div>
+        <WaktuKunjungan b={b} form={form} ubah={ubah} galat={galat} denganNomor={denganNomor} mulaiBesok={mulaiBesok} />
         <PilihanRadio
           id={`${b}-caraMasuk`}
           label="Cara masuk"

@@ -4,6 +4,7 @@
 
 import { db, type Tx } from "@/lib/db/prisma";
 import type { KunjunganStatus, Prisma } from "@/generated/prisma/client";
+import { SUDAH_HADIR } from "./kunjungan/saringBooking";
 
 type Gender = "L" | "P";
 type GolonganDarah = "A" | "B" | "AB" | "O" | "TidakDiketahui";
@@ -159,7 +160,7 @@ function whereSaring(f: SaringPasien): Prisma.PasienWhereInput[] {
   } else if (f.penjamin) {
     and.push({ penjamin: { some: { deletedAt: null, isPrimer: true, tipe: { in: TIPE_PENJAMIN[f.penjamin] } } } });
   }
-  if (f.saring === "dilayani") and.push({ kunjungan: { some: { deletedAt: null, status: { in: STATUS_AKTIF } } } });
+  if (f.saring === "dilayani") and.push({ kunjungan: { some: { deletedAt: null, status: { in: STATUS_AKTIF }, ...SUDAH_HADIR } } });
   else if (f.saring === "lengkapi") and.push({ OR: [{ dataLengkap: false }, { isAnonim: true }] });
   else if (f.saring === "hariIni" && f.sejak) and.push({ createdAt: { gte: f.sejak } });
   return and;
@@ -193,26 +194,30 @@ export interface KunjunganTerakhirRow {
   status: string;
   waktu: Date;
   poli: string | null;
+  booking: boolean;
 }
 
-/** Kunjungan terakhir (waktu kunjungan terbaru) per pasien — satu baris per pasien (DISTINCT ON). */
+/** Kunjungan terakhir per pasien — satu baris per pasien (DISTINCT ON), booking hanya bila belum ada kunjungan lain. */
 export function kunjunganTerakhir(patientIds: string[]) {
   return db().$queryRaw<KunjunganTerakhirRow[]>`
-    SELECT DISTINCT ON (patient_id) patient_id, id, unit::text AS unit, status::text AS status,
-           waktu_kunjungan AS waktu, poli
-      FROM encounter.kunjungan
-     WHERE patient_id = ANY(${patientIds}::uuid[]) AND deleted_at IS NULL
-     ORDER BY patient_id, waktu_kunjungan DESC, id DESC`;
+    SELECT DISTINCT ON (k.patient_id) k.patient_id, k.id, k.unit::text AS unit, k.status::text AS status,
+           k.waktu_kunjungan AS waktu, k.poli, (k.status = 'Registered' AND COALESCE(a.status = 'Booked', false)) AS booking
+      FROM encounter.kunjungan k
+      LEFT JOIN antrean.antrean a ON a.kodebooking = k.antrean_kodebooking
+     WHERE k.patient_id = ANY(${patientIds}::uuid[]) AND k.deleted_at IS NULL
+     ORDER BY k.patient_id, booking, k.waktu_kunjungan DESC, k.id DESC`;
 }
 
 /** Jumlah kunjungan total & aktif per pasien. */
 export function hitungKunjungan(patientIds: string[]) {
   return db().$queryRaw<{ patient_id: string; total: number; aktif: number }[]>`
-    SELECT patient_id, COUNT(*)::int AS total,
-           COUNT(*) FILTER (WHERE status IN ('Registered', 'Queued', 'InService'))::int AS aktif
-      FROM encounter.kunjungan
-     WHERE patient_id = ANY(${patientIds}::uuid[]) AND deleted_at IS NULL
-     GROUP BY patient_id`;
+    SELECT k.patient_id, COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE k.status IN ('Registered', 'Queued', 'InService')
+                              AND a.status IS DISTINCT FROM 'Booked')::int AS aktif
+      FROM encounter.kunjungan k
+      LEFT JOIN antrean.antrean a ON a.kodebooking = k.antrean_kodebooking
+     WHERE k.patient_id = ANY(${patientIds}::uuid[]) AND k.deleted_at IS NULL
+     GROUP BY k.patient_id`;
 }
 
 /** Angka ubin halaman Pasien (pasien hidup saja). */

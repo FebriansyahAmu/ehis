@@ -1,9 +1,7 @@
-// Adapter worklist API → board RJ. KunjunganListItemDTO (GET /kunjungan) → RJPatient
-// (vocab board) + peta status puncak Kunjungan → RJOrderStatus (dipakai statusOverride).
+// Adapter worklist API → board RJ. KunjunganListItemDTO (GET /kunjungan) → RJPatient (vocab board).
 
 import type { RJPatient, RJPoli, TipePenjamin } from "@/lib/data";
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { localYmd } from "@/lib/time/localTime";
 
 const RJ_POLI: ReadonlySet<string> = new Set([
@@ -38,17 +36,6 @@ export function fmtJam(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-/** Status puncak + sub-state panggilan Kunjungan → order board (statusOverride). */
-export function orderFromStatus(status: string, callState?: string | null): RJOrderStatus {
-  switch (status) {
-    case "Registered": return "Order_Masuk";
-    case "Queued": return callState === "Dipanggil" ? "Dipanggil" : "Order_Masuk";
-    case "InService": return "Dilayani";
-    case "Cancelled": return "Dikembalikan_Admisi";
-    default: return "Selesai"; // Completed/Closed/Billed/Claimed
-  }
 }
 
 export function dtoToRJPatient(dto: KunjunganListItemDTO): RJPatient {

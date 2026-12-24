@@ -87,8 +87,9 @@ describe("obat disiapkan di depo lain", () => {
     expect(obatDiDepoLain([resep("RI")], undefined)).toBeNull();
   });
 
-  it("resep yang belum disiapkan atau tanpa depo tidak menahan panggilan", () => {
-    expect(obatDiDepoLain([resep("RI", "Diterima")], pos)).toBeNull();
+  it("resep yang belum ditelaah mengikuti depo tujuannya, resep tanpa depo tidak menahan panggilan", () => {
+    expect(obatDiDepoLain([resep("RI", "Diterima")], pos)).toBe("Depo RI");
+    expect(obatDiDepoLain([resep("RI", "Selesai")], pos)).toBeNull();
     expect(obatDiDepoLain([resep(null)], pos)).toBeNull();
     expect(obatDiDepoLain([], pos)).toBeNull();
   });

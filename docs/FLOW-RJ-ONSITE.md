@@ -2,7 +2,7 @@
 
 > Algoritma acuan implementasi alur pendaftaran RJ onsite (kiosk APM) → admisi → poli → farmasi → selesai, dengan emisi TaskID Antrol BPJS (1–7/99).
 > Pendamping: [TODO-ANTREAN.md](../TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) · [docs/API-ANTREAN.md](API-ANTREAN.md) · [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md)
-> **Last updated:** 2026-12-24 (Fase 4: pasien mengambil nomor `FA-001` di anjungan farmasi dengan kode booking). **Scope:** channel **Onsite/APM**; booking Mobile JKN masih data contoh.
+> **Last updated:** 2026-12-24 (Fase 2: kunjungan untuk hari lain menjadi booking dan pasiennya check-in; Fase 4: pasien mengambil nomor `FA-001` di anjungan farmasi dengan kode booking). **Scope:** channel **Onsite/APM**; booking Mobile JKN masih data contoh.
 
 ---
 
@@ -93,6 +93,13 @@ PROSEDUR AdmisiProses(antrean):                       # HANYA pasien BARU (Lama 
     emitTask(kodebooking, 3)                          # ⏱ T3 = selesai admisi / mulai tunggu poli
     antrean.status ← MenungguPoli
   # kunjungan kini membawa kodebooking (link antrean ↔ encounter)
+
+  JIKA tanggal kunjungan > hari ini (rawat jalan, paling jauh 90 hari):
+    antrean.status ← Booked; nomor poli + struk terbit untuk tanggal itu   # tanpa task
+    pada harinya → checkin(antrean) di anjungan, atau tombol Hadir di Antrean list
+      Umum | BPJS ber-SEP → MenungguPoli (T3)
+      BPJS tanpa SEP      → MenungguAdmisi, nomor loket (T1 bila pasien baru)
+
   # waktu tunggu admisi = T2 − T1 ; waktu layan admisi = T3 − T2
 
 ══════════════════════════════════════════════════════════════
@@ -130,6 +137,8 @@ PROSEDUR Farmasi(kunjungan):
   AKSI Siapkan/Racik:
     emitTask(kodebooking, 6)                          # mulai layan farmasi
     set jenisresep ∈ {Racikan, Non-racikan}
+  AKSI Panggil berikutnya:                            # hanya resep yang sudah ditelaah
+  AKSI Panggil lebih awal (resep belum ditelaah):     # satu pasien, dipilih petugas; tanpa task
   AKSI Lewati (pasien dipanggil, tidak datang):
     pindah ke urutan paling belakang                  # tanpa task
   AKSI Serahkan obat:

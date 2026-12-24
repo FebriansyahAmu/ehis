@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleCheck, ClipboardList, Pill, Printer, Stethoscope, type LucideIcon } from "lucide-react";
 import { StrukAntrean } from "@/components/cetakan/strukAntrean/StrukAntrean";
+import { qrFarmasi } from "@/components/cetakan/strukAntrean/isiStruk";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAturanApm } from "@/lib/antrean/apm/aturApmStore";
@@ -110,7 +111,7 @@ export function LayarNomor({
         nomor={nomor}
         rincian={[...rincian, ...tambahanStruk]}
         tujuan={arahan.judul}
-        kodebooking={kodebooking}
+        qr={kodebooking ? qrFarmasi(kodebooking) : undefined}
         lebar={lebar}
       />
     </div>

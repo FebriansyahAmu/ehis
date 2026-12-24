@@ -6,7 +6,7 @@
 // operator berganti jenis lalu kembali.
 
 import type { RefObject } from "react";
-import { HardHat, HeartPulse, ShieldCheck, ShieldHalf, Wallet } from "lucide-react";
+import { Clock, HardHat, HeartPulse, ShieldCheck, ShieldHalf, Wallet } from "lucide-react";
 import type { PatientMaster } from "@/lib/data";
 import { Bagian, Catatan } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { PilihJenisPenjamin } from "@/components/registration/kunjungan/Tabs/penjamin/PilihJenisPenjamin";
@@ -20,7 +20,7 @@ import type { GalatPenjamin } from "./validasiDaftar";
 
 export function LangkahPenjamin({
   b, patient, unit, penjamin, jenisAwal, onJenis, ubah, peserta, onPeserta, prefilledNoKartu,
-  kartuRef, namaRef, galat, pesanPeserta, onPesanPesertaClear, terbitSep, onTerbitSep,
+  kartuRef, namaRef, galat, pesanPeserta, onPesanPesertaClear, terbitSep, onTerbitSep, booking,
 }: {
   b: string;
   patient: PatientMaster;
@@ -40,6 +40,7 @@ export function LangkahPenjamin({
   onPesanPesertaClear: () => void;
   terbitSep: boolean;
   onTerbitSep: (v: boolean) => void;
+  booking: boolean;
 }) {
   const noTersimpan = patient.penjamin.nomor ?? "";
 
@@ -63,7 +64,12 @@ export function LangkahPenjamin({
             pesanLuar={pesanPeserta ?? galat.peserta ?? null}
             onPesanLuarClear={onPesanPesertaClear}
           />
-          {peserta && (
+          {peserta && booking && (
+            <Catatan nada="slate" ikon={Clock} judul="SEP diterbitkan pada hari kunjungan">
+              Rujukan dicatat sekarang. Saat check-in, pasien diarahkan ke loket admisi untuk penerbitan SEP.
+            </Catatan>
+          )}
+          {peserta && !booking && (
             <div className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200/70 ring-inset">
               <BarisSakelar
                 id={`${b}-terbitSep`}

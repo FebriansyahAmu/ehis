@@ -176,9 +176,12 @@ export function CetakTab({ kunjungan, patient }: { kunjungan: KunjunganRecord; p
 
   function cetakAntrean() {
     if (!kunjungan.antrean) return;
+    const { nomor, kodebooking, status } = kunjungan.antrean;
     cetak(
       strukPoli({
-        ...kunjungan.antrean,
+        nomor,
+        kodebooking,
+        booking: status === "Booked",
         poli: kunjungan.poli ?? "poliklinik",
         nama: patient.name,
         noRm: patient.noRM,

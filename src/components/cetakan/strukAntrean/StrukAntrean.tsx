@@ -14,7 +14,7 @@ export function StrukAntrean({
   nomor,
   rincian,
   tujuan,
-  kodebooking,
+  qr,
   lebar,
 }: IsiStruk & { lebar: LebarKertas }) {
   const rs = useRsProfil();
@@ -41,14 +41,14 @@ export function StrukAntrean({
             </Fragment>
           ))}
         </dl>
-        {kodebooking && (
+        {qr && (
           <div style={{ marginTop: "3mm", textAlign: "center" }}>
             <QRCodeSVG
-              value={kodebooking}
+              value={qr.kode}
               level="M"
               style={{ display: "block", width: SISI_QR, height: SISI_QR, margin: "0 auto 1.5mm" }}
             />
-            <p>Pindai di anjungan farmasi untuk mengambil nomor obat</p>
+            <p>{qr.petunjuk}</p>
           </div>
         )}
         <div style={{ marginTop: "2.5mm", paddingTop: "2mm", borderTop: "1px dashed #000", textAlign: "center" }}>

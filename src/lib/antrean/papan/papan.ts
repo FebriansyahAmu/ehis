@@ -161,23 +161,31 @@ export function ringkasPapan(daftar: readonly AntreanDTO[], sekarang: number): R
 }
 
 export interface AksiTersedia {
+  hadir: boolean;
   panggil: boolean;
   ulang: boolean;
   respon: boolean;
   batal: boolean;
 }
 
-export const aksiTersedia = ({ status }: Pick<AntreanDTO, "status">): AksiTersedia => ({
+export const aksiTersedia = ({ status, kunjunganId }: Pick<AntreanDTO, "status" | "kunjunganId">): AksiTersedia => ({
+  hadir: status === "Booked",
   panggil: status === "MenungguAdmisi",
   ulang: status === "DipanggilAdmisi",
   respon: status === "DipanggilAdmisi" || status === "DilayaniAdmisi",
-  batal: SEBELUM_POLI.includes(status),
+  batal: SEBELUM_POLI.includes(status) && kunjunganId === null,
 });
+
+export interface LebihAwal {
+  antrean: AntreanDTO;
+  jumlah: number;
+}
 
 export interface Giliran {
   berikutnya: AntreanDTO | null;
   membantu: string | null;
   menunggu: number;
+  lebihAwal?: LebihAwal;
 }
 
 const urutGiliran = (a: AntreanDTO, b: AntreanDTO): number =>
@@ -191,14 +199,21 @@ export const urutNomorFarmasi = (a: AntreanDTO, b: AntreanDTO): number =>
   Number(b.prioritas) - Number(a.prioritas) ||
   (a.nomorFarmasi ?? "").localeCompare(b.nomorFarmasi ?? "", "id", { numeric: true });
 
-function giliranFarmasi(siap: readonly AntreanDTO[]): Giliran {
-  const bernomor = siap.filter((a) => a.nomorFarmasi !== null).sort(urutNomorFarmasi);
-  return { berikutnya: bernomor[0] ?? null, membantu: null, menunggu: bernomor.length };
+function giliranFarmasi(daftar: readonly AntreanDTO[]): Giliran {
+  const bernomor = daftar.filter((a) => a.nomorFarmasi !== null).sort(urutNomorFarmasi);
+  const siap = bernomor.filter((a) => a.status === SIAP_DIPANGGIL.Farmasi);
+  const [antrean, ...lain] = siap.length > 0 ? [] : bernomor.filter((a) => a.status === "MenungguFarmasi");
+  return {
+    berikutnya: siap[0] ?? null,
+    membantu: null,
+    menunggu: siap.length,
+    ...(antrean ? { lebihAwal: { antrean, jumlah: lain.length + 1 } } : {}),
+  };
 }
 
 export function giliranLoket(daftar: AntreanDTO[], sesi: SesiLoketDTO, loketSepos: readonly string[]): Giliran {
-  const siap = daftar.filter((a) => a.status === SIAP_DIPANGGIL[sesi.layanan]);
-  if (sesi.layanan === "Farmasi") return giliranFarmasi(siap);
+  if (sesi.layanan === "Farmasi") return giliranFarmasi(daftar);
+  const siap = daftar.filter((a) => a.status === SIAP_DIPANGGIL.Admisi);
   const antre = sesuaiJenis(siap, sesi.jenisPasien).sort(urutGiliran);
   const milik = antre.filter((a) => a.loket?.id === sesi.loket.id);
   if (milik.length > 0) return { berikutnya: milik[0], membantu: null, menunggu: milik.length };
@@ -215,5 +230,18 @@ export function sedangDiLoket(daftar: readonly AntreanDTO[], sesi: SesiLoketDTO)
     .reduce<AntreanDTO | null>((t, a) => (t === null || a.statusAt > t.statusAt ? a : t), null);
 }
 
+const urlPasien = (noRm: string): string => `/ehis-registration/pasien/${encodeURIComponent(noRm)}`;
+
 export const urlPendaftaran = (noRm: string, antreanId: string): string =>
-  `/ehis-registration/pasien/${encodeURIComponent(noRm)}?antrean=${encodeURIComponent(antreanId)}`;
+  `${urlPasien(noRm)}?antrean=${encodeURIComponent(antreanId)}`;
+
+export function urlKunjungan({ pasien, kunjunganId }: Pick<AntreanDTO, "pasien" | "kunjunganId">, tab?: string): string | null {
+  if (!pasien || !kunjunganId) return null;
+  const alamat = `${urlPasien(pasien.noRm)}/kunjungan/${encodeURIComponent(kunjunganId)}`;
+  return tab ? `${alamat}?tab=${encodeURIComponent(tab)}` : alamat;
+}
+
+export function arahSesudahHadir(a: AntreanDTO): string {
+  if (a.status === "MenungguPoli") return `Arahkan ke ${namaPoli(a)}, nomor ${nomorTampil(a)}`;
+  return `Menunggu dipanggil di ${a.loket?.nama ?? "loket admisi"}`;
+}

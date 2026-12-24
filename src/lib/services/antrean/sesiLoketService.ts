@@ -1,5 +1,5 @@
-import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
-import { depoLain } from "@/lib/antrean/aturan/farmasi";
+import { AKSI_PANGGIL, type AksiAntrean } from "@/lib/antrean/aturan/alur";
+import { depoLain, keadaanResep, type AsalObat } from "@/lib/antrean/aturan/farmasi";
 import { awalHari, hariIni, samaHari, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { nomorBerlaku, nomorDatang } from "@/lib/antrean/nomorAntrean";
 import type { Actor } from "@/lib/auth/actor";
@@ -53,6 +53,12 @@ const BELUM_ADA: Record<LayananLoket, string> = {
   Admisi: "Belum ada pasien yang menunggu di loket ini",
   Farmasi: "Belum ada nomor farmasi yang obatnya siap diserahkan",
 };
+
+const resepBerjalan = async ({ kunjungan }: AntreanEntity): Promise<AsalObat[]> =>
+  kunjungan ? resepDal.listBerjalan(kunjungan.id) : [];
+
+const aksiLewati = (resep: AsalObat[]): AksiAntrean =>
+  keadaanResep(resep.map((r) => r.status)) === "disiapkan" ? "lewatiFarmasi" : "lewatiTelaah";
 
 const bolehMengaturLoket = (actor: Actor): boolean =>
   actor.isSuperuser || actor.permissions.has("*") || actor.permissions.has("antrean.pengaturan:update");
@@ -234,11 +240,10 @@ export function makeSesiLoketService(
 
   async function pastikanObatDiSini(a: AntreanEntity, posId: string): Promise<void> {
     if (a.farmasiAngka === null) throw Errors.forbiddenState("Pasien belum mengambil nomor farmasi. Beri nomor dahulu");
-    if (a.status === "MenungguFarmasi") throw Errors.forbiddenState("Resep pasien ini belum selesai ditelaah");
     const dilayani = await pengaturanDal.listKodeDepoPos(posId);
-    if (dilayani.length === 0 || !a.kunjungan) return;
-    const tempatLain = depoLain(await resepDal.listDisiapkan(a.kunjungan.id), dilayani);
-    if (tempatLain) throw Errors.forbiddenState(`Obat pasien ini disiapkan di ${tempatLain}. Panggil dari loket di sana`);
+    if (dilayani.length === 0) return;
+    const tempatLain = depoLain(await resepBerjalan(a), dilayani);
+    if (tempatLain) throw Errors.forbiddenState(`Resep pasien ini dilayani di ${tempatLain}. Panggil dari loket di sana`);
   }
 
   async function panggilPasien(
@@ -261,9 +266,9 @@ export function makeSesiLoketService(
     if (antrean.riwayat[0]?.loket?.id !== loketId) {
       throw Errors.forbiddenState("Pasien ini dipanggil dari loket lain. Panggil dahulu dari loket ini");
     }
-    const pelaku = await pelakuDari(actor);
+    const [pelaku, resep] = await Promise.all([pelakuDari(actor), resepBerjalan(antrean)]);
     return toAntreanDTO(
-      await transaction((tx) => mesin.langkahWajib(antrean, "lewatiFarmasi", pelaku, tx, { loketId })),
+      await transaction((tx) => mesin.langkahWajib(antrean, aksiLewati(resep), pelaku, tx, { loketId })),
     );
   }
 

@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { TipePenjamin } from "@/lib/schemas/patient";
 import { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 // ── Enum (mirror prisma encounter/bpjs) ───────────────────────────────────────
 export const KunjunganUnit = z.enum(["IGD", "RawatJalan", "RawatInap"]);
@@ -327,6 +328,7 @@ export interface KunjunganListItemDTO {
   callState: "Idle" | "Dipanggil" | null;
   recallCount: number;
   nomorAntrean: string | null;
+  statusAntrean: StatusAntrean | null;
   penjaminTipe: string;
   penjaminId: string | null;
   keluhan: string | null;
@@ -360,6 +362,7 @@ export interface KunjunganDTO {
   callState: "Idle" | "Dipanggil" | null;
   recallCount: number;
   nomorAntrean: string | null;
+  statusAntrean: StatusAntrean | null;
   kodebooking: string | null;
   antreanFarmasi: { nomor: string | null } | null;
   keluhan: string | null;

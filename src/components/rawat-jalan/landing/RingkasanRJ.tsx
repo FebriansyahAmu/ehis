@@ -60,7 +60,7 @@ export function RingkasanRJ({
       nada: "sky",
       utama: true,
       nilai: r.kunjungan,
-      ket: <>{menunggu} menunggu · {r.dilayani} dilayani · {r.selesai} selesai</>,
+      ket: <>{menunggu} menunggu · {r.dilayani} dilayani · {r.selesai} selesai{r.belumHadir > 0 && <> · {r.belumHadir} belum hadir</>}</>,
       bawah: (
         <KomposisiStatus
           className="mt-2"
@@ -69,6 +69,7 @@ export function RingkasanRJ({
             { status: "Dilayani", n: r.dilayani },
             { status: "Dipanggil", n: r.dipanggil },
             { status: "Order_Masuk", n: r.belumDipanggil },
+            { status: "Belum_Hadir", n: r.belumHadir },
           ]}
         />
       ),

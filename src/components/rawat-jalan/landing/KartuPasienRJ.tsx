@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/ui/utils";
 import { PENJAMIN_CFG } from "../rjShared";
-import { bisaBukaRekam, fmtDurasi, inisial, isPraLayanan, menitSejak, TUNGGU_LAMA, type RJItem } from "./rjLanding";
+import { bisaBukaRekam, fmtDurasi, fmtYmd, inisial, isPraLayanan, menitSejak, TUNGGU_LAMA, type RJItem } from "./rjLanding";
 import { PoliChip, SENTUH, StatusLencana } from "./rjUi";
 
 export type AksiRJ = "call" | "recall" | "receive" | "cancel";
@@ -54,6 +54,14 @@ export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it
     </Tooltip>
   );
 
+  if (it.order === "Belum_Hadir") {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="truncate text-[11px] text-slate-600">Belum check-in</span>
+        {batal}
+      </div>
+    );
+  }
   if (it.order === "Order_Masuk") {
     return (
       <div className="flex items-center gap-1">
@@ -125,7 +133,7 @@ function Waktu({ it, now }: { it: RJItem; now: number }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-slate-500 tabular-nums">
       <Clock aria-hidden="true" className="size-3 text-slate-400" />
-      {it.jam}
+      {it.order === "Belum_Hadir" ? `${fmtYmd(it.tanggal)}, ${it.jam}` : it.jam}
     </span>
   );
 }

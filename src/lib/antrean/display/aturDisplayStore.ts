@@ -13,6 +13,7 @@ const POLA_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export interface AturanDisplay {
   tahap: TahapTampil;
   poli: string[];
+  pos: string[];
   suaraPanggilan: boolean;
   bentuk: BentukMedia;
   isi: IsiVideo;
@@ -26,6 +27,7 @@ export interface AturanDisplay {
 export const ATURAN_BAWAAN: AturanDisplay = {
   tahap: "Admisi",
   poli: [],
+  pos: [],
   suaraPanggilan: true,
   bentuk: "otomatis",
   isi: "utuh",
@@ -52,6 +54,8 @@ function uraikan(mentah: string | null): Record<string, unknown> {
 const daftarTeks = (nilai: unknown): string[] =>
   Array.isArray(nilai) ? nilai.filter((v): v is string => typeof v === "string") : [];
 
+const daftarId = (nilai: unknown): string[] => daftarTeks(nilai).filter((id) => POLA_ID.test(id));
+
 export function bacaAturan(mentah: string | null): AturanDisplay {
   const o = uraikan(mentah);
   const b = ATURAN_BAWAAN;
@@ -61,7 +65,8 @@ export function bacaAturan(mentah: string | null): AturanDisplay {
   };
   return {
     tahap: TAHAP_TAMPIL.find((t) => t === o.tahap) ?? b.tahap,
-    poli: daftarTeks(o.poli).filter((id) => POLA_ID.test(id)),
+    poli: daftarId(o.poli),
+    pos: daftarId(o.pos),
     suaraPanggilan: ya("suaraPanggilan"),
     bentuk: o.bentuk === "landscape" || o.bentuk === "potret" ? o.bentuk : b.bentuk,
     isi: o.isi === "penuh" ? "penuh" : b.isi,

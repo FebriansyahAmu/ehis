@@ -3,8 +3,10 @@
 // + Adapter detail: KunjunganDTO (GET /kunjungan/:id) → KunjunganRecord untuk halaman
 //   /pasien/:id/kunjungan/:kunjunganId (Overview/Header). Format & layout identik mock.
 
-import type { KunjunganRecord, KunjunganFase, UnitKunjungan } from "@/lib/data";
+import type { KunjunganRecord, UnitKunjungan } from "@/lib/data";
 import type { KunjunganListItemDTO, KunjunganDTO } from "@/lib/api/kunjungan";
+import { tahapKunjungan } from "@/lib/kunjungan/tahap";
+import { localYmd } from "@/lib/time/localTime";
 
 const BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -38,30 +40,6 @@ const PENJAMIN_LABEL: Record<string, string> = {
   Jamkesda: "Jamkesda",
 };
 
-const STATUS_MAP: Record<string, KunjunganRecord["status"]> = {
-  Registered: "Aktif",
-  Queued: "Aktif",
-  InService: "Aktif",
-  Completed: "Selesai",
-  Closed: "Selesai",
-  Billed: "Selesai",
-  Claimed: "Selesai",
-  Cancelled: "Dibatalkan",
-};
-
-// Fase granular (untuk label/badge akurat). Registered/Queued = belum diterima di ruangan;
-// InService = sudah diterima (di ruangan). Selesai/batal mengikuti status kasar.
-const FASE_MAP: Record<string, KunjunganFase> = {
-  Registered: "BelumDiterima",
-  Queued: "BelumDiterima",
-  InService: "DalamPelayanan",
-  Completed: "Selesai",
-  Closed: "Selesai",
-  Billed: "Selesai",
-  Claimed: "Selesai",
-  Cancelled: "Dibatalkan",
-};
-
 function fmtTglIndo(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -87,8 +65,7 @@ export function dtoToKunjunganRecord(dto: KunjunganListItemDTO): KunjunganRecord
     penjamin: PENJAMIN_LABEL[dto.penjaminTipe] ?? dto.penjaminTipe,
     noSEP: dto.sep?.noSep ?? undefined,
     kodeICD: dto.kodeIcdMasuk ?? undefined,
-    status: STATUS_MAP[dto.status] ?? "Aktif",
-    fase: FASE_MAP[dto.status],
+    ...tahapKunjungan(dto, localYmd(new Date())),
     // Deep-link "Buka Rekam Medis" → worklist klinis unit terkait (by kunjungan id).
     klinisPath: KLINIS_BASE[dto.unit] ? `${KLINIS_BASE[dto.unit]}/${dto.id}` : undefined,
     detailPath: regDetailPath(dto.pasien.noRm, dto.id),
@@ -120,7 +97,9 @@ export function dtoDetailToKunjunganRecord(
     ruanganId: dto.ruanganId ?? undefined,
     poli: dto.poli ?? undefined,
     paketLayananId: dto.paketLayananId ?? null,
-    antrean: dto.nomorAntrean ? { nomor: dto.nomorAntrean, kodebooking: dto.kodebooking } : undefined,
+    antrean: dto.nomorAntrean
+      ? { nomor: dto.nomorAntrean, kodebooking: dto.kodebooking, status: dto.statusAntrean }
+      : undefined,
     keluhan: dto.keluhan ?? "",
     diagnosa: dto.diagnosaMasuk ?? "—",
     penjamin: PENJAMIN_LABEL[dto.penjaminTipe] ?? dto.penjaminTipe,
@@ -133,8 +112,7 @@ export function dtoDetailToKunjunganRecord(
     caraDatang: dto.caraDatang ?? undefined,
     // G-E: hanya status rujukan yang punya sumber (relasi). Sisanya menyusul.
     dokumen: { rujukan: dto.rujukan ? "Ada" : "Tidak Ada" },
-    status: STATUS_MAP[dto.status] ?? "Aktif",
-    fase: FASE_MAP[dto.status],
+    ...tahapKunjungan(dto, localYmd(new Date())),
     klinisPath: KLINIS_BASE[dto.unit] ? `${KLINIS_BASE[dto.unit]}/${dto.id}` : undefined,
     detailPath: regDetailPath(dto.pasien.noRm, dto.id),
   };

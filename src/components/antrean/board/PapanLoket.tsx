@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
-import { aksiTersedia, urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
+import { aksiTersedia, urlKunjungan, urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
 import { AntreanSheet } from "./AntreanSheet";
@@ -61,7 +61,9 @@ export function PapanLoket({ papan, muat, terima }: Props) {
   async function layani(a: AntreanDTO) {
     const dilayani = a.status === "DipanggilAdmisi" ? await loket.layani(a) : a;
     if (!dilayani) return;
-    if (dilayani.pasien) daftarkan(dilayani.pasien.noRm, dilayani);
+    const kunjungan = urlKunjungan(dilayani, "penjamin");
+    if (kunjungan) router.push(kunjungan);
+    else if (dilayani.pasien) daftarkan(dilayani.pasien.noRm, dilayani);
     else pasienBaru.buka(dilayani);
   }
 
@@ -81,6 +83,7 @@ export function PapanLoket({ papan, muat, terima }: Props) {
     bolehMelayani,
     bolehBatal: can("antrean.antrean", "delete"),
     onDetail: detail.buka,
+    onHadir: (a) => void loket.hadir(a),
     onPanggil: (a) => (sesi ? void loket.panggil(a) : mintaBukaLoket()),
     onRespon: (a) => (sesi ? tutupDetail(() => void layani(a)) : mintaBukaLoket()),
     onBatal: (a) => tutupDetail(() => pembatalan.buka(a)),

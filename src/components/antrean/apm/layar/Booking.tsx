@@ -15,8 +15,8 @@ export function LayarBooking({ kode, takDitemukan, onIsi, onPeriksa, onKembali }
 
   return (
     <Layar
-      judul="Check-in Mobile JKN"
-      ket="Masukkan kode booking dari aplikasi Mobile JKN."
+      judul="Check-in booking"
+      ket="Masukkan kode booking dari aplikasi Mobile JKN atau struk booking Anda."
       papan="bawah"
       onKembali={onKembali}
       onKirim={kirim}
@@ -29,10 +29,11 @@ export function LayarBooking({ kode, takDitemukan, onIsi, onPeriksa, onKembali }
           hapusGalat();
           onIsi(k);
         }}
+        onLengkap={onPeriksa}
         ket={
           takDitemukan
             ? "Periksa lagi huruf dan angkanya. Bila tetap tidak ditemukan, tunjukkan kode Anda ke petugas loket admisi."
-            : "Kode ada di rincian antrean pada aplikasi. Tidak perlu mengetik spasi atau tanda hubung."
+            : "Kode ada di rincian antrean pada aplikasi atau di struk. Tidak perlu mengetik spasi atau tanda hubung."
         }
       />
     </Layar>

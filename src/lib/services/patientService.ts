@@ -325,7 +325,7 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
       return {
         ...p,
         kunjungan: {
-          terakhir: k ? { id: k.id, unit: k.unit, status: k.status, waktu: k.waktu.toISOString(), poli: k.poli } : null,
+          terakhir: k ? { id: k.id, unit: k.unit, status: k.status, waktu: k.waktu.toISOString(), poli: k.poli, booking: k.booking } : null,
           aktif: n?.aktif ?? 0,
           total: n?.total ?? 0,
         },

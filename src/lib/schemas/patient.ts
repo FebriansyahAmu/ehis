@@ -235,8 +235,8 @@ export interface PatientDTO {
 
 /** Ringkasan kunjungan per pasien untuk daftar pasien (`?ringkas=1`). */
 export interface PatientKunjunganRingkasDTO {
-  terakhir: { id: string; unit: string; status: string; waktu: string; poli: string | null } | null;
-  /** Kunjungan berstatus Registered / Queued / InService. */
+  terakhir: { id: string; unit: string; status: string; waktu: string; poli: string | null; booking: boolean } | null;
+  /** Kunjungan berstatus Registered / Queued / InService, di luar booking yang belum check-in. */
   aktif: number;
   total: number;
 }

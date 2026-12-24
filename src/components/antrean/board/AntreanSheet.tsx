@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import { BellRing, PhoneCall, UserCheck, XCircle } from "lucide-react";
+import Link from "next/link";
+import { BellRing, FolderOpen, LogIn, PhoneCall, UserCheck, XCircle } from "lucide-react";
 import { CopyButton } from "@/components/bpjs/shared/CopyButton";
 import { UbinAngka } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { aksiTersedia, lamaTunggu, namaDokter, namaPasien, namaPoli } from "@/lib/antrean/papan/papan";
+import { aksiTersedia, lamaTunggu, namaDokter, namaPasien, namaPoli, urlKunjungan } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { AksiPapan } from "./AntreanTable";
 import { RiwayatTask } from "./RiwayatTask";
@@ -114,10 +116,11 @@ function Baris({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Aksi({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: Props["aksi"] }) {
-  const { panggil, ulang, respon, batal } = aksiTersedia(a);
+  const { hadir, panggil, ulang, respon, batal } = aksiTersedia(a);
   const membatalkan = aksi.bolehBatal && batal;
-  const melayani = aksi.bolehMelayani && (panggil || respon);
-  if (!membatalkan && !melayani) return null;
+  const melayani = aksi.bolehMelayani && (hadir || panggil || respon);
+  const alamatKunjungan = urlKunjungan(a);
+  if (!membatalkan && !melayani && !alamatKunjungan) return null;
   const terkunci = aksi.sibuk !== null;
   const memanggil = aksi.sibuk === `panggil:${a.id}`;
   return (
@@ -132,6 +135,27 @@ function Aksi({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: Props["aksi"] }
           className="mr-auto h-8 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800"
         >
           Batal atau tidak hadir
+        </TombolAksi>
+      )}
+      {alamatKunjungan && (
+        <Button size="sm" variant="ghost" asChild className="h-8 text-xs">
+          <Link href={alamatKunjungan}>
+            <FolderOpen aria-hidden="true" />
+            Buka kunjungan
+          </Link>
+        </Button>
+      )}
+      {melayani && hadir && (
+        <TombolAksi
+          size="sm"
+          gaya="utama"
+          ikon={LogIn}
+          berjalan={aksi.sibuk === `hadir:${a.id}`}
+          terkunci={terkunci}
+          onClick={() => aksi.onHadir(a)}
+          className="h-8 text-xs"
+        >
+          Pasien hadir
         </TombolAksi>
       )}
       {melayani && ulang && (

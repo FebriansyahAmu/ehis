@@ -1,4 +1,4 @@
-import { DISIAPKAN, depoLain } from "@/lib/antrean/aturan/farmasi";
+import { depoLain } from "@/lib/antrean/aturan/farmasi";
 import { memuatKata, menitSejak, urutNomorFarmasi, type DaftarAntrean } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { STATUS_DI_FARMASI, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
@@ -33,10 +33,8 @@ export interface ResepDepo {
 }
 
 export function obatDiDepoLain(resep: readonly ResepDepo[], pos: PosDTO | undefined): string | null {
-  const disiapkan = resep
-    .filter((r) => DISIAPKAN.includes(r.status))
-    .map((r) => ({ depoKode: r.depoKode ?? null, depoNama: r.depoNama ?? "depo lain" }));
-  return depoLain(disiapkan, pos?.depo.map((d) => d.kode) ?? []);
+  const obat = resep.map(({ status, depoKode = null, depoNama = "depo lain" }) => ({ status, depoKode, depoNama }));
+  return depoLain(obat, pos?.depo.map((d) => d.kode) ?? []);
 }
 
 const selesaiPoli = (a: AntreanDTO): string => a.tasks.find((t) => t.taskid === 5)?.waktu ?? a.statusAt;

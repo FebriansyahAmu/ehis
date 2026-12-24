@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
-import { DISIAPKAN } from "@/lib/antrean/aturan/farmasi";
+import { DISIAPKAN, RESEP_BERJALAN, type AsalObat } from "@/lib/antrean/aturan/farmasi";
 import { MENUNGGU_FARMASI, SIAP_DIPANGGIL } from "@/lib/antrean/aturan/layanan";
 import { db, type Tx } from "@/lib/db/prisma";
 import {
@@ -23,7 +23,7 @@ const sertakan = {
   dokter: { select: { id: true, pegawai: { select: NAMA_DOKTER } } },
   slot: { select: { jamMulai: true, jamSelesai: true } },
   loket: { select: { id: true, nama: true, huruf: true, pos: { select: { nama: true } } } },
-  kunjungan: { select: { id: true } },
+  kunjungan: { select: { id: true, sep: { select: { status: true, noSep: true, deletedAt: true } } } },
   tasks: { orderBy: { waktu: "asc" } },
   riwayat: {
     where: { aksi: { in: [AKSI_PANGGIL.Admisi, AKSI_PANGGIL.Farmasi] } },
@@ -238,17 +238,11 @@ export interface SaringSiapDipanggil {
   limit: number;
 }
 
-const obatDisiapkanDi = (depoKode: string[]): Prisma.AntreanWhereInput => ({
-  kunjungan: {
-    resepOrder: {
-      some: {
-        deletedAt: null,
-        status: { in: [...DISIAPKAN] },
-        OR: [{ depoKode: null }, { depoKode: { in: depoKode } }],
-      },
-    },
-  },
-});
+function resepDiDepo(depoKode: readonly string[], status: readonly string[]): Prisma.AntreanWhereInput {
+  if (depoKode.length === 0) return {};
+  const diDepo = [{ depoKode: null }, { depoKode: { in: [...depoKode] } }];
+  return { kunjungan: { resepOrder: { some: { deletedAt: null, status: { in: [...status] }, OR: diDepo } } } };
+}
 
 const URUT_FARMASI: Prisma.AntreanOrderByWithRelationInput[] = [
   { farmasiLewatAt: { sort: "asc", nulls: "first" } },
@@ -265,7 +259,7 @@ export function listSiapDipanggil(saring: SaringSiapDipanggil): Promise<AntreanE
       tanggal,
       status: SIAP_DIPANGGIL[layanan],
       ...(farmasi ? { farmasiAngka: { not: null } } : { loketId: { in: loketIds } }),
-      ...(depoKode.length > 0 ? obatDisiapkanDi(depoKode) : {}),
+      ...resepDiDepo(depoKode, DISIAPKAN),
       ...(jenisPasien ? { jenisPasien } : {}),
     },
     include: sertakan,
@@ -297,15 +291,35 @@ function mendahuluiDiFarmasi({ prioritas, farmasiAngka, farmasiLewatAt }: NomorF
   return { farmasiLewatAt: null, ...(prioritas ? { prioritas, ...lebihDulu } : { OR: [{ prioritas: true }, lebihDulu] }) };
 }
 
-export function hitungDiDepanFarmasi(a: NomorFarmasi): Promise<number> {
+const menungguDiFarmasi = (tanggal: Date) =>
+  ({ tanggal, status: { in: [...MENUNGGU_FARMASI] }, farmasiAngka: { not: null } }) satisfies Prisma.AntreanWhereInput;
+
+export function hitungDiDepanFarmasi(a: NomorFarmasi, depoKode: readonly string[]): Promise<number> {
   return db().antrean.count({
     where: {
-      tanggal: a.tanggal,
-      status: { in: [...MENUNGGU_FARMASI] },
-      farmasiAngka: { not: null },
+      ...menungguDiFarmasi(a.tanggal),
+      ...resepDiDepo(depoKode, RESEP_BERJALAN),
       AND: mendahuluiDiFarmasi(a),
     },
   });
+}
+
+export async function listResepMenunggu(tanggal: Date): Promise<AsalObat[][]> {
+  const baris = await db().antrean.findMany({
+    where: menungguDiFarmasi(tanggal),
+    select: {
+      kunjungan: {
+        select: {
+          resepOrder: {
+            where: { deletedAt: null, status: { in: [...RESEP_BERJALAN] } },
+            select: { status: true, depoKode: true, depoNama: true },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
+    },
+  });
+  return baris.map(({ kunjungan }) => kunjungan?.resepOrder ?? []);
 }
 
 export async function hitungDiLoket(tanggal: Date, tx?: Tx): Promise<Map<string, number>> {

@@ -18,6 +18,7 @@ interface Props {
   aksi: Pick<Loket, "sibuk" | "buka" | "tutup" | "berikutnya">;
   pilihPosRef: RefObject<HTMLButtonElement | null>;
   onRiwayat: () => void;
+  onLebihAwal?: (a: AntreanDTO) => void;
   pasien: (a: AntreanDTO) => ReactNode;
 }
 
@@ -31,6 +32,7 @@ export function PanelLoket({
   aksi,
   pilihPosRef,
   onRiwayat,
+  onLebihAwal,
   pasien,
 }: Props) {
   const judulRef = useRef<HTMLHeadingElement>(null);
@@ -65,6 +67,7 @@ export function PanelLoket({
       sibuk={aksi.sibuk}
       judulRef={judulRef}
       onBerikutnya={() => void aksi.berikutnya(sesi.id)}
+      onLebihAwal={onLebihAwal}
       onRiwayat={onRiwayat}
       onTutup={() => void aksi.tutup(sesi.id)}
     >

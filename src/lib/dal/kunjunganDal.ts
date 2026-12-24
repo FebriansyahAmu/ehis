@@ -3,7 +3,10 @@
 // difilter default. Enum di-ketik sebagai string-union lokal (DAL tetap "loose", tak
 // bergantung tipe Prisma generated — selaras patientDal).
 
+import type { Prisma } from "@/generated/prisma/client";
+import { SEBELUM_POLI } from "@/lib/antrean/aturan/alur";
 import { db, type Tx } from "@/lib/db/prisma";
+import { hadirAtauBookingSejak, SUDAH_HADIR } from "./kunjungan/saringBooking";
 
 type KunjunganUnit = "IGD" | "RawatJalan" | "RawatInap";
 type KunjunganStatus =
@@ -110,14 +113,25 @@ export function findByKodebooking(kodebooking: string, tx?: Tx) {
 // Status "aktif" = belum tuntas (belum Completed/Cancelled/Closed/Billed/Claimed).
 const ACTIVE_KUNJUNGAN_STATUS: KunjunganStatus[] = ["Registered", "Queued", "InService"];
 
-/**
- * Kunjungan aktif (belum diselesaikan/dibatalkan) milik pasien — guard pendaftaran ganda.
- * Satu pasien hanya boleh punya satu kunjungan berjalan; baru bisa daftar lagi setelah
- * yang ini Selesai/Batal. Proyeksi ringkas (cukup untuk pesan error).
- */
-export function findActiveByPatient(patientId: string, tx?: Tx) {
+export interface RentangBentrok {
+  dari?: Date;
+  sampai: Date;
+  bookingSejak?: Date;
+}
+
+const SUDAH_DARI_ADMISI: Prisma.KunjunganWhereInput = {
+  OR: [{ antreanKodebooking: null }, { antrean: { status: { notIn: [...SEBELUM_POLI] } } }],
+};
+
+export function findActiveByPatient(patientId: string, { dari, sampai, bookingSejak }: RentangBentrok, tx?: Tx) {
   return db(tx).kunjungan.findFirst({
-    where: { patientId, deletedAt: null, status: { in: ACTIVE_KUNJUNGAN_STATUS } },
+    where: {
+      patientId,
+      deletedAt: null,
+      status: { in: ACTIVE_KUNJUNGAN_STATUS },
+      waktuKunjungan: { gte: dari, lte: sampai },
+      ...(bookingSejak ? hadirAtauBookingSejak(bookingSejak) : SUDAH_HADIR),
+    },
     select: { id: true, noKunjungan: true, unit: true, status: true },
     orderBy: { createdAt: "desc" },
   });
@@ -125,7 +139,7 @@ export function findActiveByPatient(patientId: string, tx?: Tx) {
 
 export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<boolean> {
   const kunjungan = await db(tx).kunjungan.findFirst({
-    where: { patientId, deletedAt: null, status: { not: "Cancelled" } },
+    where: { patientId, deletedAt: null, status: { not: "Cancelled" }, ...SUDAH_HADIR },
     select: { id: true },
   });
   return kunjungan !== null;
@@ -133,10 +147,10 @@ export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<bool
 
 /** Worklist lintas unit — cursor by (createdAt,id) desc. */
 export async function listByUnitStatus(
-  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; cursor?: string; limit: number },
+  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; sudahDariAdmisi?: boolean; cursor?: string; limit: number },
   tx?: Tx,
 ) {
-  const { unit, units, status, patientId, dari, sampai, cursor, limit } = params;
+  const { unit, units, status, patientId, dari, sampai, sudahDariAdmisi, cursor, limit } = params;
   const rows = await db(tx).kunjungan.findMany({
     where: {
       deletedAt: null,
@@ -148,6 +162,7 @@ export async function listByUnitStatus(
       ...(dari || sampai
         ? { waktuKunjungan: { ...(dari ? { gte: dari } : {}), ...(sampai ? { lte: sampai } : {}) } }
         : {}),
+      ...(sudahDariAdmisi ? SUDAH_DARI_ADMISI : {}),
     },
     include: listInclude,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -172,6 +187,10 @@ export async function updateStatus(
     data: { ...patch, version: { increment: 1 } },
   });
   return res.count;
+}
+
+export async function catatHadir(id: string, waktuKunjungan: Date, tx: Tx): Promise<void> {
+  await tx.kunjungan.updateMany({ where: { id, deletedAt: null }, data: { waktuKunjungan } });
 }
 
 // ── Sync triase cache (denormalisasi dari medicalrecord.Triase terbaru) ────────

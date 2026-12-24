@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { estimasiDilayani, hariKe, masihBuka, sisaKuota, sisaUntuk } from "@/lib/antrean/aturan/jadwal";
 import { suratUntuk, type SuratKontrol, type TujuanKontrol } from "@/lib/antrean/aturan/kontrol";
-import type { TujuanLoket } from "@/lib/antrean/aturan/loket";
 import { hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { namaTersamar } from "@/lib/antrean/apm/isian";
-import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import { nomorBerlaku } from "@/lib/antrean/nomorAntrean";
 import type { Actor } from "@/lib/auth/actor";
-import { systemClock, type Clock } from "@/lib/core/clock";
+import { systemClock } from "@/lib/core/clock";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import * as identitasDal from "@/lib/dal/antrean/identitasDal";
@@ -15,8 +13,7 @@ import type { PasienAnjungan } from "@/lib/dal/antrean/identitasDal";
 import * as pengaturanDal from "@/lib/dal/antrean/pengaturanDal";
 import { findSlot } from "@/lib/dal/master/jadwalDokterDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
-import { Errors, isAppError } from "@/lib/errors/appError";
-import { tolakKembar } from "@/lib/errors/unik";
+import { Errors } from "@/lib/errors/appError";
 import type {
   IdentitasPasienInput,
   JadwalAnjunganDTO,
@@ -27,44 +24,31 @@ import type {
   PasienLamaInput,
   TiketDTO,
 } from "@/lib/schemas/antrean/anjungan";
-import { STATUS_GUGUR, type CaraBayar, type JenisPasien, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
-import { kunjunganService } from "@/lib/services/kunjunganService";
+import { STATUS_GUGUR, type CaraBayar, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { batasiAkun, batasiIdentitas } from "./batasAnjungan";
+import { bisaLangsungKePoli, makeCheckinService, penjaminUtama, type DepsCheckin } from "./checkinService";
 import { penandaDari, sidikIdentitas } from "./identitas";
-import { cariLoket } from "./loketTujuan";
-import { mesinAntrean, type DataAmbilNomor, type MesinAntrean, type OpsiLangkah } from "./mesinAntrean";
+import { mesinAntrean, type DataAmbilNomor } from "./mesinAntrean";
 import { antreanPasien } from "./pasienAntrean";
-import { pelakuDari, type Pelaku } from "./pelaku";
+import { pelakuDari } from "./pelaku";
 import { slotHariIni, terpakaiPerSlot } from "./slotHariIni";
 import { toTiketDTO } from "./tiketMapper";
 
 const JENIS_KONTROL = 3;
-const PENJAMIN_LEWAT_LOKET = ["Asuransi", "Jamkesda"];
-const MASIH_BERNOMOR = "Anda masih punya nomor lain di loket admisi. Pakai nomor itu, atau ubah di loket admisi";
 
 type PendaftarLoket = Pick<DataAmbilNomor, "id" | "jenisPasien" | "caraBayar" | "prioritas" | "pasienId">;
-
-interface Deps {
-  clock?: Clock;
-  mesin?: MesinAntrean;
-  daftarkan?: typeof kunjunganService.registerKunjungan;
-}
 
 const sudahBernomor = (a: AntreanEntity) =>
   Errors.conflict(`Anda sudah punya nomor ${nomorBerlaku(a)} hari ini. Pakai nomor itu, atau ubah di loket admisi`);
 
-const penjaminUtama = (p: PasienAnjungan) => p.penjamin.find((j) => j.isPrimer) ?? p.penjamin[0];
-
 const caraBayarBiasa = (p: PasienAnjungan): CaraBayar =>
   penjaminUtama(p)?.tipe.startsWith("BPJS_") ? "BPJS" : "Umum";
 
-const bisaLangsungKePoli = (caraBayar: string, p: PasienAnjungan): boolean =>
-  caraBayar === "Umum" && p.dataLengkap && !PENJAMIN_LEWAT_LOKET.includes(penjaminUtama(p)?.tipe ?? "");
-
-export function makeAnjunganService(deps: Deps = {}) {
+export function makeAnjunganService(deps: DepsCheckin = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
-  const daftarkan = deps.daftarkan ?? kunjunganService.registerKunjungan;
+  const { pastikanHarinya, loketUntuk, hadirDiLoket, arahkanKeLoket, daftarkanKePoli, checkin: hadir } =
+    makeCheckinService(deps);
 
   async function kenali(identitas: IdentitasPasienInput, actor: Actor): Promise<PasienAnjungan> {
     await batasiAkun(actor);
@@ -75,36 +59,10 @@ export function makeAnjunganService(deps: Deps = {}) {
     return pasien;
   }
 
-  async function loketUntuk(jenisPasien: JenisPasien, tujuan: TujuanLoket, tanggal: string, tx: Tx) {
-    const dipilih = await cariLoket({ ...tujuan, jenisPasien, tanggal, kini: clock.now() }, tx);
-    if (!dipilih) throw Errors.forbiddenState("Belum ada loket admisi yang menerima nomor. Hubungi petugas");
-    return dipilih;
-  }
-
   async function tiket(a: AntreanEntity): Promise<TiketDTO> {
     const { loketId } = a;
     const menunggu = a.status === "MenungguAdmisi" && loketId !== null;
     return toTiketDTO(a, menunggu ? await antreanDal.hitungDiDepan({ ...a, loketId }) : null);
-  }
-
-  const hadirDiLoket = (a: AntreanEntity, pelaku: Pelaku, tx: Tx, opsi: OpsiLangkah): Promise<AntreanEntity> =>
-    tolakKembar(mesin.langkahWajib(a, "hadirAdmisi", pelaku, tx, opsi), MASIH_BERNOMOR);
-
-  async function arahkanKeLoket(
-    a: AntreanEntity,
-    pelaku: Pelaku,
-    tx: Tx,
-    keterangan?: string,
-  ): Promise<AntreanEntity> {
-    const kelompok = a.prioritas ? "Prioritas" : (a.caraBayar as CaraBayar);
-    const tujuan = { kelompok, poliId: a.poliId } as const;
-    const { id: loketId } = await loketUntuk(a.jenisPasien as JenisPasien, tujuan, kunciTanggal(a.tanggal), tx);
-    return hadirDiLoket(a, pelaku, tx, { loketId, keterangan, patch: { loketId } });
-  }
-
-  async function keLoket(a: AntreanEntity, actor: Actor, keterangan?: string): Promise<AntreanEntity> {
-    const pelaku = await pelakuDari(actor);
-    return transaction((tx) => arahkanKeLoket(a, pelaku, tx, keterangan));
   }
 
   async function pastikanBolehBernomor(pasienId: string, tanggal: string, poliId: string | null, tx: Tx) {
@@ -132,36 +90,6 @@ export function makeAnjunganService(deps: Deps = {}) {
       );
       return hadirDiLoket(baru, pelaku, tx, { loketId: loket.id });
     });
-  }
-
-  async function kePoli(a: AntreanEntity, pasienId: string, actor: Actor): Promise<AntreanEntity> {
-    if (!a.poli || !a.dokter) return keLoket(a, actor);
-    try {
-      await daftarkan(
-        {
-          patientId: pasienId,
-          unit: "RawatJalan",
-          tanggal: kunciTanggal(a.tanggal),
-          jam: jamKini(clock.now()),
-          poli: a.poli.location.nama,
-          ruanganId: a.poli.location.id,
-          dpjpId: a.dokter.id,
-          penjaminTipe: "Umum",
-          kodebooking: a.kodebooking,
-        },
-        actor,
-      );
-    } catch (e) {
-      if (isAppError(e)) return keLoket(a, actor, e.message);
-      throw e;
-    }
-    return (await antreanDal.findById(a.id)) ?? a;
-  }
-
-  async function masukkan(a: AntreanEntity, actor: Actor): Promise<TiketDTO> {
-    const pasien = a.pasien ? await identitasDal.findPasienById(a.pasien.id) : null;
-    const langsung = pasien !== null && bisaLangsungKePoli(a.caraBayar, pasien);
-    return tiket(langsung ? await kePoli(a, pasien.id, actor) : await keLoket(a, actor));
   }
 
   async function pastikanSlot(slotId: string, kini: Date) {
@@ -256,7 +184,7 @@ export function makeAnjunganService(deps: Deps = {}) {
     if (aktif.slotId !== input.slotId || aktif.caraBayar !== input.caraBayar) {
       throw sudahBernomor(aktif);
     }
-    return aktif.status === "Booked" ? masukkan(aktif, actor) : tiket(aktif);
+    return tiket(aktif.status === "Booked" ? await hadir(aktif, actor) : aktif);
   }
 
   async function terbitkanDiPoli(
@@ -301,7 +229,7 @@ export function makeAnjunganService(deps: Deps = {}) {
       );
       return langsung ? baru : arahkanKeLoket(baru, pelaku, tx);
     });
-    return langsung ? kePoli(antrean, pasien.id, actor) : antrean;
+    return langsung ? daftarkanKePoli(antrean, pasien.id, actor) : antrean;
   }
 
   async function pasienLama(input: PasienLamaInput, actor: Actor): Promise<TiketDTO> {
@@ -322,10 +250,7 @@ export function makeAnjunganService(deps: Deps = {}) {
     if (STATUS_GUGUR.includes(antrean.status as StatusAntrean)) {
       throw Errors.forbiddenState("Booking ini sudah dibatalkan");
     }
-    const tanggal = kunciTanggal(antrean.tanggal);
-    if (tanggal !== hariIni(clock.now())) {
-      throw Errors.forbiddenState(`Booking ini untuk ${teksTanggal(tanggal)}. Check-in hanya bisa pada hari pemeriksaan`);
-    }
+    pastikanHarinya(antrean);
     return antrean;
   }
 
@@ -335,7 +260,7 @@ export function makeAnjunganService(deps: Deps = {}) {
 
   async function checkin(input: KodebookingInput, actor: Actor): Promise<TiketDTO> {
     const antrean = await cariBooking(input, actor);
-    return antrean.status === "Booked" ? masukkan(antrean, actor) : tiket(antrean);
+    return tiket(antrean.status === "Booked" ? await hadir(antrean, actor) : antrean);
   }
 
   return { kesiapan, jadwal, periksaPasien, pasienBaru, pasienLama, booking, checkin };

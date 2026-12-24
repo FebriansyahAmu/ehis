@@ -62,9 +62,10 @@ export function ringkasDaftar(ctx: {
   rujukan: RujukanPick;
   perluRujukan: boolean;
   bpjs: boolean;
-  terbitSep: boolean;
+  adaSep: boolean;
+  booking: boolean;
 }): BarisRingkas[] {
-  const { form: f, penjamin: p, peserta, rujukan, perluRujukan, bpjs, terbitSep } = ctx;
+  const { form: f, penjamin: p, peserta, rujukan, perluRujukan, bpjs, adaSep, booking } = ctx;
   const rows: BarisRingkas[] = [];
   const tri = f.unit === "IGD" && f.triase ? ` · ${triaseLabel(f.triase)}` : "";
 
@@ -112,9 +113,9 @@ export function ringkasDaftar(ctx: {
   if (bpjs) {
     rows.push({
       label: "SEP",
-      nilai: terbitSep ? "Terbit saat didaftarkan" : "Ditangguhkan",
-      status: terbitSep ? "ok" : "opsional",
-      langkah: terbitSep ? "sep" : "penjamin",
+      nilai: adaSep ? "Terbit saat didaftarkan" : booking ? "Diterbitkan pada hari kunjungan" : "Ditangguhkan",
+      status: adaSep ? "ok" : "opsional",
+      langkah: adaSep ? "sep" : "penjamin",
     });
   }
   return rows;

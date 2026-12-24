@@ -24,11 +24,15 @@ export interface SumberSiaran {
 }
 
 export const SIARAN_UMUM: SumberSiaran = { ambil: getDisplay, buka: bukaSiaranDisplay };
-export const SIARAN_FARMASI: SumberSiaran = { ambil: getDisplayFarmasi, buka: bukaSiaranFarmasi };
 
 export function siaranPoli(poli: string): SumberSiaran {
   const saring = { poli };
   return { ambil: (signal) => getDisplayPoli(saring, signal), buka: () => bukaSiaranPoli(saring) };
+}
+
+export function siaranFarmasi(pos: string): SumberSiaran {
+  const saring = { pos };
+  return { ambil: (signal) => getDisplayFarmasi(saring, signal), buka: () => bukaSiaranFarmasi(saring) };
 }
 
 export function sambungkanSiaran({ onIsi, onPutus }: PenerimaSiaran, { ambil, buka }: SumberSiaran): () => void {

@@ -7,14 +7,19 @@ import { useSyncExternalStore } from "react";
 export const LEBAR_KERTAS = [58, 80] as const;
 export type LebarKertas = (typeof LEBAR_KERTAS)[number];
 
+export const KAMERA = ["mati", "depan", "belakang"] as const;
+export type PilihanKamera = (typeof KAMERA)[number];
+export type ArahKamera = Exclude<PilihanKamera, "mati">;
+
 export interface AturanApm {
   /** Langsung cetak struk begitu nomor terbit. */
   cetakOtomatis: boolean;
   /** Lebar kertas printer termal (mm). */
   lebar: LebarKertas;
+  kamera: PilihanKamera;
 }
 
-export const ATURAN_APM_BAWAAN: AturanApm = { cetakOtomatis: true, lebar: 80 };
+export const ATURAN_APM_BAWAAN: AturanApm = { cetakOtomatis: true, lebar: 80, kamera: "depan" };
 
 const KEY = "ehis.apm.atur.v2";
 /** Di v1 cetak otomatis bawaannya mati, jadi nilai tersimpannya belum tentu pilihan petugas: hanya lebar kertas yang dibawa. */
@@ -29,6 +34,7 @@ export function bacaAturanApm(mentah: string | null): AturanApm {
     return {
       cetakOtomatis: o.cetakOtomatis !== false,
       lebar: LEBAR_KERTAS.find((l) => l === o.lebar) ?? ATURAN_APM_BAWAAN.lebar,
+      kamera: KAMERA.find((k) => k === o.kamera) ?? ATURAN_APM_BAWAAN.kamera,
     };
   } catch {
     return ATURAN_APM_BAWAAN;
