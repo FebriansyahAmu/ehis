@@ -23,6 +23,7 @@ export interface SaringDaftarAntrean extends SaringHalaman {
   caraBayar?: CaraBayar;
   poliId?: string;
   loketId?: string;
+  kunjunganId?: string;
 }
 
 export interface HalamanAntrean {

@@ -6,6 +6,7 @@
 // kerja order (stretched link di kartu) — hanya sesudah order diterima. Order yang belum diterima
 // memakai tombol Terima. Komponen shadcn: Button · Badge · Tooltip.
 
+import type { ComponentProps } from "react";
 import Link from "next/link";
 import { AlertTriangle, Check, ChevronRight, Clock, Home, ShieldAlert, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,14 +21,33 @@ import {
 } from "./farmasiLanding";
 import { NomorFarmasi } from "../antrean/NomorFarmasi";
 import type { NomorResep } from "../antrean/useNomorResep";
+import { urlResep } from "../urlResep";
 
 export interface AksiResep {
   bolehTerima: boolean;
   busyId: string | null;
   onTerima: (it: ResepItem) => void;
+  ditahan: (it: ResepItem) => boolean;
+  onDitahan: (it: ResepItem) => void;
 }
 
-const href = (it: ResepItem) => `/ehis-care/farmasi/${it.id}`;
+type TautanResepProps = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & { it: ResepItem; aksi: AksiResep };
+
+function TautanResep({ it, aksi, ...tautan }: TautanResepProps) {
+  const ditahan = aksi.ditahan(it);
+  return (
+    <Link
+      {...tautan}
+      href={urlResep(it.id)}
+      aria-haspopup={ditahan ? "dialog" : undefined}
+      onNavigate={(e) => {
+        if (!ditahan) return;
+        e.preventDefault();
+        aksi.onDitahan(it);
+      }}
+    />
+  );
+}
 
 // ── Penanda ────────────────────────────────────────────────────────────────
 
@@ -153,10 +173,10 @@ export function AksiTombol({ it, aksi, biasa = false, className }: { it: ResepIt
   const utama = !biasa && (it.tahap === "telaah" || it.tahap === "siapkan" || it.tahap === "serahkan");
   return (
     <Button asChild size="xs" variant={utama ? "default" : "outline"} className={cn("relative z-10", !utama && "bg-white", className)}>
-      <Link href={href(it)}>
+      <TautanResep it={it} aksi={aksi}>
         {t.aksi}<span className="sr-only"> resep {it.namaPasien}</span>
         <ChevronRight aria-hidden="true" />
-      </Link>
+      </TautanResep>
     </Button>
   );
 }
@@ -179,9 +199,9 @@ export function KartuResep({ it, now, aksi, nomor }: { it: ResepItem; now: numbe
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[13px] leading-tight font-semibold text-slate-900">
             {tautan ? (
-              <Link href={href(it)} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
+              <TautanResep it={it} aksi={aksi} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
                 {it.namaPasien}
-              </Link>
+              </TautanResep>
             ) : it.namaPasien}
           </h3>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground tabular-nums">
@@ -255,7 +275,7 @@ export function TabelResep({ items, now, aksi, nomor, judulId }: { items: readon
             <tr key={it.id} className="group align-top hover:bg-slate-50/70">
               <th scope="row" className="sticky left-0 z-10 border-b border-slate-100 bg-white px-3 py-2 text-left font-normal group-hover:bg-slate-50">
                 <span className="block max-w-56 truncate text-[13px] font-semibold text-slate-900">
-                  {it.tahap !== "belum" ? <Link href={href(it)} className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{it.namaPasien}</Link> : it.namaPasien}
+                  {it.tahap !== "belum" ? <TautanResep it={it} aksi={aksi} className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{it.namaPasien}</TautanResep> : it.namaPasien}
                 </span>
                 <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
                   <UnitChip it={it} /> · {it.noRM}

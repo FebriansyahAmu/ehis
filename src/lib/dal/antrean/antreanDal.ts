@@ -177,6 +177,7 @@ export interface SaringAntrean {
   caraBayar?: CaraBayar;
   poliId?: string;
   loketId?: string;
+  kunjunganId?: string;
   diubahSejak?: Date;
   adaTask?: true;
   cursor?: string;
@@ -184,11 +185,12 @@ export interface SaringAntrean {
 }
 
 export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntity[]; nextCursor: string | null }> {
-  const { cursor, limit, status, diubahSejak, adaTask, ...sama } = saring;
+  const { cursor, limit, status, kunjunganId, diubahSejak, adaTask, ...sama } = saring;
   const baris = await db().antrean.findMany({
     where: {
       ...sama,
       ...(status ? { status: { in: status } } : {}),
+      ...(kunjunganId ? { kunjungan: { id: kunjunganId } } : {}),
       ...(diubahSejak ? diubahSesudah(diubahSejak) : {}),
       ...(adaTask ? { tasks: { some: {} } } : {}),
     },

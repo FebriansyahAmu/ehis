@@ -32,6 +32,7 @@ import { WorklistBmhp } from "./landing/WorklistBmhp";
 import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
 import { useAntreanFarmasi } from "./antrean/useAntreanFarmasi";
 import { useNomorResep } from "./antrean/useNomorResep";
+import { useTahanTelaah } from "./antrean/useTahanTelaah";
 import RegisterNarPsiPane from "./narPsi/RegisterNarPsiPane";
 import PIOPane from "./pio/PIOPane";
 
@@ -92,6 +93,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
   const antrean = useAntreanFarmasi(useHariIni(hariIniServer), lihatAntrean);
   const nomorResep = useNomorResep(antrean);
   const nomor = lihatAntrean && antrean.loket ? nomorResep : null;
+  const { dialog: dialogTanpaNomor, ...tahanTelaah } = useTahanTelaah(nomorResep);
 
   const setView = useCallback((v: View) => {
     const sp = new URLSearchParams(params.toString());
@@ -218,7 +220,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
   ];
   const siap = data !== null;
   const gagalTotal = !memuat && !siap && galat !== null;
-  const aksi = { bolehTerima, busyId, onTerima: (it: ResepItem) => void terimaResep(it) };
+  const aksi = { bolehTerima, busyId, onTerima: (it: ResepItem) => void terimaResep(it), ...tahanTelaah };
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -339,6 +341,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
           </>
         )}
       </div>
+      {dialogTanpaNomor}
       {nomorResep.struk}
     </TooltipProvider>
   );

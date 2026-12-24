@@ -2,18 +2,23 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Loader2, PackageX, ArrowLeft } from "lucide-react";
 import { getFarmasiResep } from "@/lib/api/resep/resep";
 import { ApiError } from "@/lib/api/client";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { mapDbResepOrder, type FarmasiOrder } from "./farmasiShared";
 import FarmasiOrderHeader from "./FarmasiOrderHeader";
 import FarmasiOrderTabs   from "./FarmasiOrderTabs";
+import { PenjagaTelaah } from "./antrean/PenjagaTelaah";
+import { antreanTanpaNomor } from "./antrean/antreanTanpaNomor";
+import { URL_FARMASI, bolehTanpaNomor } from "./urlResep";
 
 // View state diskriminasi (satu setState per cabang → hindari cascading render). Order tinggal
 // di dalam `ready` agar transisi status dari tab (onOrderChange) langsung tercermin di header.
 type View =
   | { kind: "loading" }
-  | { kind: "ready"; order: FarmasiOrder }
+  | { kind: "ready"; order: FarmasiOrder; tanpaNomor: AntreanDTO | null }
   | { kind: "notfound" }
   | { kind: "error"; msg: string };
 
@@ -22,13 +27,15 @@ type View =
 
 export default function FarmasiOrderDetail({ id }: { id: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
+  const params = useSearchParams();
 
   useEffect(() => {
     const ac = new AbortController();
     const run = async () => {
       try {
-        const dto = await getFarmasiResep(id, ac.signal);
-        if (!ac.signal.aborted) setView({ kind: "ready", order: mapDbResepOrder(dto) });
+        const order = mapDbResepOrder(await getFarmasiResep(id, ac.signal));
+        const tanpaNomor = await antreanTanpaNomor(order, ac.signal);
+        if (!ac.signal.aborted) setView({ kind: "ready", order, tanpaNomor });
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return;
         if (!ac.signal.aborted) {
@@ -60,7 +67,7 @@ export default function FarmasiOrderDetail({ id }: { id: string }) {
         </p>
         {view.kind === "error" && <p className="text-sm text-slate-400">{view.msg}</p>}
         <Link
-          href="/ehis-care/farmasi"
+          href={URL_FARMASI}
           className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
         >
           <ArrowLeft size={13} aria-hidden="true" />Kembali ke Farmasi
@@ -72,7 +79,10 @@ export default function FarmasiOrderDetail({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <FarmasiOrderHeader order={view.order} />
-      <FarmasiOrderTabs   order={view.order} onOrderChange={(o) => setView({ kind: "ready", order: o })} />
+      <FarmasiOrderTabs   order={view.order} onOrderChange={(o) => setView({ kind: "ready", order: o, tanpaNomor: null })} />
+      {view.tanpaNomor && !bolehTanpaNomor(params) && (
+        <PenjagaTelaah key={view.order.id} resepId={view.order.id} antrean={view.tanpaNomor} />
+      )}
     </div>
   );
 }

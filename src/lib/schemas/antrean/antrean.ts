@@ -29,6 +29,7 @@ export const DaftarAntreanQuery = HalamanAntreanQuery.extend({
   caraBayar: CaraBayar.optional(),
   poliId: z.uuid().optional(),
   loketId: z.uuid().optional(),
+  kunjunganId: z.uuid().optional(),
 });
 export type DaftarAntreanQuery = z.infer<typeof DaftarAntreanQuery>;
 
