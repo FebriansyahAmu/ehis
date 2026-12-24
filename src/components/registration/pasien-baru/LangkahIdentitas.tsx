@@ -7,26 +7,19 @@
 //   "Isi dari NIK" (saran, dikonfirmasi petugas — tidak mengisi diam-diam).
 // • Semua pilihan = radio terlihat (chip/kartu); tanggal lahir diketik.
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Fingerprint, Globe, Info, Mars, ScanFace, UserX, Venus, WandSparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Fingerprint, Globe, Info, Mars, ScanFace, UserX, Venus } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { searchPatients, type PatientDTO } from "@/lib/api/patients";
+import { namaSementara } from "@/lib/pasien/identitas";
 import { cn } from "@/lib/ui/utils";
-import { Bagian, InputTanggalLahir, MEDAN_INPUT, Medan, PilihanRadio, SENTUH, type Ch } from "./pasienBaruShared";
+import { MedanNik, TemuanNik, useCekNik } from "./IsianNik";
+import { Bagian, InputTanggalLahir, MEDAN_INPUT, Medan, PilihanRadio, type Ch } from "./pasienBaruShared";
 import {
   AGAMA_OPT,
   GOL_DARAH,
   PENDIDIKAN,
   STATUS_NIKAH,
   anonName,
-  formatUmur,
-  infoDariNik,
-  isAnonName,
-  keTeksTanggal,
   type FormState,
   type IdentitasMode,
   type Medan as NamaMedan,
@@ -50,34 +43,10 @@ const GENDER = [
   { value: "P", label: "Perempuan", ikon: Venus },
 ] as const;
 
-type CekNik = { nik: string; status: "cek" | "baru" | "ada" | "galat"; pasien?: PatientDTO };
-
-/** Cek NIK 16 digit ke server (cari persis) — hasil hanya berlaku untuk NIK yang sama. */
-function useCekNik(nik: string, aktif: boolean): CekNik | null {
-  const [hasil, setHasil] = useState<CekNik | null>(null);
-  useEffect(() => {
-    if (!aktif || !/^\d{16}$/.test(nik)) return;
-    const ac = new AbortController();
-    const t = window.setTimeout(() => {
-      setHasil({ nik, status: "cek" });
-      searchPatients({ q: nik, by: "nik", limit: 1 }, ac.signal)
-        .then(({ items }) => !ac.signal.aborted && setHasil({ nik, status: items[0] ? "ada" : "baru", pasien: items[0] }))
-        .catch(() => !ac.signal.aborted && setHasil({ nik, status: "galat" }));
-    }, 250);
-    return () => {
-      window.clearTimeout(t);
-      ac.abort();
-    };
-  }, [nik, aktif]);
-  return hasil && hasil.nik === nik && aktif ? hasil : null;
-}
-
 export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
   const anon = d.identitas === "Anonim";
   const wna = d.identitas === "WNA";
   const cek = useCekNik(d.nik, d.identitas === "WNI");
-  const saran = d.identitas === "WNI" ? infoDariNik(d.nik) : null;
-  const saranBeda = saran && (saran.tanggalLahir !== d.tanggalLahir || saran.gender !== d.gender);
 
   function pilihMode(m: IdentitasMode) {
     ch("identitas", m);
@@ -93,12 +62,12 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
       ch("noKK", "");
       ch("noPaspor", "");
       ch("kewarganegaraan", "Tidak Diketahui");
-      if (!d.namaLengkap.trim() || isAnonName(d.namaLengkap)) ch("namaLengkap", anonName(d.gender));
+      if (!d.namaLengkap.trim() || namaSementara(d.namaLengkap)) ch("namaLengkap", anonName(d.gender));
     }
   }
   function pilihGender(v: string) {
     ch("gender", v);
-    if (anon && isAnonName(d.namaLengkap)) ch("namaLengkap", d.namaLengkap.replace(/^(TN|NY)\. ANONYM/i, v === "P" ? "NY. ANONYM" : "TN. ANONYM"));
+    if (anon && namaSementara(d.namaLengkap)) ch("namaLengkap", d.namaLengkap.replace(/^(TN|NY)\. ANONYM/i, v === "P" ? "NY. ANONYM" : "TN. ANONYM"));
   }
 
   const namaTampil = [d.gelarDepan.trim(), d.namaLengkap.trim()].filter(Boolean).join(" ") + (d.gelarBelakang.trim() ? `, ${d.gelarBelakang.trim()}` : "");
@@ -166,44 +135,15 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Medan
+                <MedanNik
                   id={idm("nik")}
-                  label="NIK"
+                  nik={d.nik}
+                  cek={cek}
+                  teksBaru="NIK belum terdaftar — lanjutkan pendaftaran"
                   wajib
                   galat={galat("nik")}
-                  hint={
-                    <span role="status" className="flex items-center gap-1.5 tabular-nums">
-                      {cek?.status === "cek" ? (
-                        <>
-                          <Spinner aria-hidden="true" className="size-3" /> Memeriksa NIK…
-                        </>
-                      ) : cek?.status === "baru" ? (
-                        <span className="text-emerald-800">NIK belum terdaftar — lanjutkan pendaftaran</span>
-                      ) : cek?.status === "galat" ? (
-                        "NIK belum bisa dicek — server tetap mencegah data ganda saat disimpan"
-                      ) : (
-                        `${d.nik.length}/16 digit`
-                      )}
-                    </span>
-                  }
-                >
-                  {(desc, salah) => (
-                    <Input
-                      id={idm("nik")}
-                      value={d.nik}
-                      onChange={(e) => ch("nik", e.target.value.replace(/\D/g, "").slice(0, 16))}
-                      inputMode="numeric"
-                      maxLength={16}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      enterKeyHint="next"
-                      aria-invalid={salah}
-                      aria-describedby={desc}
-                      className={cn(MEDAN_INPUT, "tracking-wide tabular-nums")}
-                    />
-                  )}
-                </Medan>
+                  onChange={(nik) => ch("nik", nik)}
+                />
                 <Medan id={idm("noKK")} label="No. Kartu Keluarga" hint="Opsional · 16 digit" galat={galat("noKK")}>
                   {(desc, salah) => (
                     <Input
@@ -222,41 +162,17 @@ export function LangkahIdentitas({ d, ch, galat, idm }: PropsLangkah) {
                 </Medan>
               </div>
 
-              {cek?.status === "ada" && cek.pasien && (
-                <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
-                  <p className="min-w-0 flex-1 basis-56">
-                    <span className="font-semibold">NIK ini sudah terdaftar</span> atas nama {cek.pasien.nama} ·{" "}
-                    <span className="tabular-nums">RM {cek.pasien.noRm}</span>. Gunakan data yang ada — menyimpan form ini tidak akan membuat RM baru.
-                  </p>
-                  <Button asChild variant="secondary" size="xs" className={cn("bg-white", SENTUH)}>
-                    <Link href={`/ehis-registration/pasien/${cek.pasien.id}`}>
-                      Buka pasien
-                      <ArrowRight aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </div>
-              )}
-
-              {saran && saranBeda && cek?.status !== "ada" && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-700">
-                  <WandSparkles aria-hidden="true" className="size-3.5 text-emerald-700" />
-                  <span className="min-w-0 flex-1 tabular-nums">
-                    NIK menyiratkan lahir {keTeksTanggal(saran.tanggalLahir)} ({formatUmur(saran.tanggalLahir)}) · {saran.gender === "P" ? "perempuan" : "laki-laki"}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => {
-                      ch("tanggalLahir", saran.tanggalLahir);
-                      pilihGender(saran.gender);
-                    }}
-                    className={cn("text-emerald-800 hover:bg-emerald-50", SENTUH)}
-                  >
-                    Isi dari NIK
-                  </Button>
-                </div>
-              )}
+              <TemuanNik
+                nik={d.nik}
+                cek={cek}
+                arahanGanda="Gunakan data yang ada — menyimpan form ini tidak akan membuat RM baru."
+                tanggalLahir={d.tanggalLahir}
+                gender={d.gender}
+                onIsi={(saran) => {
+                  ch("tanggalLahir", saran.tanggalLahir);
+                  pilihGender(saran.gender);
+                }}
+              />
             </>
           )}
         </Bagian>

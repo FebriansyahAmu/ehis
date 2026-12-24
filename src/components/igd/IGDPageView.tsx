@@ -17,6 +17,7 @@ import { useSession } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { listKunjungan, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { listRuanganByType } from "@/lib/api/ruangan";
 import { listDokter } from "@/lib/api/dokter";
@@ -31,7 +32,6 @@ import { RingkasanIGD, type TujuanRingkasan } from "./landing/RingkasanIGD";
 import { WorklistIGD, type SaringTriase, type TahapPasien } from "./landing/WorklistIGD";
 import { RuanganIGD } from "./landing/RuanganIGD";
 import { TerimaPasienDialog } from "./landing/TerimaPasienDialog";
-import { BatalOrderDialog } from "./landing/BatalOrderDialog";
 import { TriaseDialog } from "./landing/triase/TriaseDialog";
 import type { AksiIgd } from "./landing/KartuPasienIGD";
 
@@ -110,7 +110,6 @@ export default function IGDPageView() {
   const [triasePasien, setTriasePasien] = useState<SaringTriase>("Semua");
   const [tahap, setTahap] = useState<TahapPasien>("Dilayani");
   const [terima, setTerima] = useState<IgdItem | null>(null);
-  const [batal, setBatal] = useState<IgdItem | null>(null);
   const [triase, setTriase] = useState<{ pasien: IgdItem | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [umum, setUmum] = useState("");
@@ -200,23 +199,27 @@ export default function IGDPageView() {
   const pra = useMemo(() => data?.pra ?? [], [data]);
 
   // ── Aksi ──
-  const onAksi = useCallback((it: IgdItem, aksi: AksiIgd) => {
+  const pembatalan = usePembatalan(data?.kunjungan ?? [], () => void muat());
+
+  function onAksi(it: IgdItem, aksi: AksiIgd) {
     if (busy) return;
     if (aksi === "triase") setTriase({ pasien: it });
     else if (aksi === "terima") setTerima(it);
-    else setBatal(it);
-  }, [busy]);
+    else pembatalan.batalkan(it.id);
+  }
 
-  async function transisi(it: IgdItem, aksi: "receive" | "cancel", bedId?: string) {
+  async function terimaPasien(it: IgdItem, bedId?: string) {
     if (busy) return;
     setBusy(true);
     try {
-      await transitionKunjungan(it.id, aksi, it.version, { bedId });
-      toast.success(aksi === "receive" ? "Pasien diterima" : "Order dibatalkan", aksi === "receive" ? `${it.nama} mulai ditangani — rekam medis dapat dibuka` : it.nama);
-      if (aksi === "receive") { setTerima(null); setView("pasien"); setTahap("Dilayani"); } else setBatal(null);
+      await transitionKunjungan(it.id, "receive", it.version, { bedId });
+      toast.success("Pasien diterima", `${it.nama} mulai ditangani — rekam medis dapat dibuka`);
+      setTerima(null);
+      setView("pasien");
+      setTahap("Dilayani");
       await muat();
     } catch (e) {
-      toast.error(aksi === "receive" ? "Gagal menerima pasien" : "Gagal membatalkan order", e instanceof ApiError ? e.message : "Gagal memproses aksi");
+      toast.error("Gagal menerima pasien", e instanceof ApiError ? e.message : "Gagal memproses aksi");
       if (e instanceof ApiError && e.status === 409) void muat(); // versi basi / bed sudah dipakai → segarkan
     } finally {
       setBusy(false);
@@ -365,16 +368,11 @@ export default function IGDPageView() {
           dipakai={dipakai}
           busy={busy}
           bolehTriase={bolehTriase}
-          onConfirm={(bedId) => { if (terima) void transisi(terima, "receive", bedId); }}
+          onConfirm={(bedId) => { if (terima) void terimaPasien(terima, bedId); }}
           onTriase={(it) => setTriase({ pasien: it })}
           onClose={() => setTerima(null)}
         />
-        <BatalOrderDialog
-          item={batal}
-          busy={busy}
-          onConfirm={() => { if (batal) void transisi(batal, "cancel"); }}
-          onClose={() => setBatal(null)}
-        />
+        {pembatalan.dialog}
         <TriaseDialog
           open={triase !== null}
           pasien={triase?.pasien ?? null}

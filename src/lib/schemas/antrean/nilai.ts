@@ -31,7 +31,7 @@ export const TASK_GUGUR: TaskId = 99;
 export const KirimTask = z.enum(["menunggu", "diproses", "terkirim", "gagal", "tertahan", "dilewati"]);
 export type KirimTask = z.infer<typeof KirimTask>;
 
-export const SumberAntrean = z.enum(["Onsite", "MJKN", "Website"]);
+export const SumberAntrean = z.enum(["Onsite", "Loket", "MJKN", "Website"]);
 export type SumberAntrean = z.infer<typeof SumberAntrean>;
 
 export const JenisPasien = z.enum(["Baru", "Lama"]);

@@ -9,6 +9,16 @@ interface Props {
   hari: HariPapan;
 }
 
+const asalNomor = ({ anjungan, loket, online }: RingkasanPapan): string =>
+  [
+    [anjungan, "dari anjungan"],
+    [loket, "dari loket"],
+    [online, "online"],
+  ]
+    .filter(([jumlah]) => jumlah !== 0)
+    .map((bagian) => bagian.join(" "))
+    .join(", ") || "belum ada nomor";
+
 export function RingkasanAntrean({ daftar, sekarang, hari }: Props) {
   const r = ringkasPapan(daftar, sekarang);
   return (
@@ -16,7 +26,7 @@ export function RingkasanAntrean({ daftar, sekarang, hari }: Props) {
       <UbinAngka
         label={hari.ini ? "Antrean hari ini" : "Jumlah antrean"}
         nilai={r.total}
-        ket={`${r.total - r.online} dari anjungan, ${r.online} online`}
+        ket={asalNomor(r)}
       />
       {hari.ini ? <UbinHariIni r={r} /> : <UbinHariLain r={r} />}
       <UbinAngka

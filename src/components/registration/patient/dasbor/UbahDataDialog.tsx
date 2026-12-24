@@ -9,7 +9,6 @@
 // • Hanya isian berubah yang dikirim. Tanpa perubahan → Simpan nonaktif (alasan di status).
 // • Esc / Batal / tombol tutup saat ada perubahan → bilah "Buang perubahan?" (bukan dialog kedua);
 //   klik di luar tidak menutup.
-// • 409 (diubah petugas lain) → catatan + "Muat ulang" (data terbaru, isian Anda dibuang).
 // Kontak darurat & alergi tampil hanya-baca (API PATCH belum menerimanya).
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -34,6 +33,7 @@ import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
+import { IsianIdentitasAnonim } from "./IsianIdentitasAnonim";
 import {
   MEDAN_TAB, dtoKeForm, galatPertama, keInput, medanBerubah, tabDariMedan, validasiUbah, type TabUbah,
 } from "./ubahDataApi";
@@ -104,15 +104,19 @@ function Isi({
         }
         setKonflik(false);
         setGalatKirim(null);
-        onKotor(false);
       })
       .catch((e) => {
         if (!(e instanceof DOMException && e.name === "AbortError")) setMuat({ status: "galat", pesan: pesanGalat(e) });
       });
     return () => ac.abort();
-    // onKotor stabil dari induk; muat ulang hanya bila diminta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId, muatKe]);
+
+  const berubah = muat.status === "siap" && form ? medanBerubah(muat.awal, form) : [];
+  const kotor = berubah.length > 0;
+  useEffect(() => {
+    onKotor(kotor);
+  }, [kotor, onKotor]);
 
   useEffect(() => {
     const t = fokusSetelah.current;
@@ -138,14 +142,11 @@ function Isi({
   }
 
   const { dto, awal } = muat;
-  const berubah = medanBerubah(awal, form);
   const galatSemua = coba ? validasiUbah(awal, form) : {};
   const galat = (m: NamaMedan) => galatSemua[m];
   const idm = (m: NamaMedan) => `${b}-${m}`;
   const ch: Ch = (m, v) => {
-    const next = { ...form, [m]: v } as FormState;
-    setForm(next);
-    onKotor(medanBerubah(awal, next).length > 0);
+    setForm((f) => f && { ...f, [m]: v });
     if (tanyaBuang) setTanyaBuang(false);
   };
   const jumlahGalat = (t: TabUbah) => MEDAN_TAB[t].filter((m) => galatSemua[m]).length;
@@ -166,12 +167,13 @@ function Isi({
     setSibuk(true);
     try {
       const hasil = await completePatient(patientId, keInput(awal, form, dto.version));
-      toast.success("Data pasien diperbarui", hasil.nama);
+      const dikenali = dto.isAnonim && !hasil.isAnonim;
+      toast.success("Data pasien diperbarui", dikenali ? `${hasil.nama} tidak lagi ditandai tak dikenal` : hasil.nama);
       onKotor(false);
       onTersimpan(hasil);
       onTutup();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) setKonflik(true);
+      if (err instanceof ApiError && err.code === "CONFLICT_VERSION") setKonflik(true);
       else if (err instanceof ApiError) {
         const fe = err.fieldErrors();
         setGalatKirim(fe.length ? `${err.message}: ${fe.map((f) => f.message).join(", ")}` : err.message);
@@ -255,9 +257,7 @@ function Isi({
             )}
 
             <TabsContent value="identitas" className="flex flex-col gap-3">
-              {anon && (
-                <Catatan nada="amber">Pasien tak dikenal — lengkapi nama & kelahiran begitu identitas diketahui.</Catatan>
-              )}
+              {anon && <IsianIdentitasAnonim id={idm("nik")} form={form} ch={ch} galat={galat("nik")} />}
               <Bagian judul="Nama">
                 <div className="grid gap-3 @lg:grid-cols-[7rem_minmax(0,1fr)_7rem]">
                   <Medan id={idm("gelarDepan")} label="Gelar depan">
@@ -285,10 +285,12 @@ function Isi({
                 </div>
                 <PilihanRadio id={idm("gender")} label="Jenis kelamin" opsi={GENDER} value={form.gender} onChange={(v) => ch("gender", v)} varian="ikon" wajib galat={galat("gender")} />
               </Bagian>
-              <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-                <Lock aria-hidden="true" className="size-3" />
-                NIK <span className="tabular-nums">{dto.nikMasked ?? "—"}</span> tidak dapat diubah di sini.
-              </p>
+              {!anon && (
+                <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+                  <Lock aria-hidden="true" className="size-3" />
+                  NIK <span className="tabular-nums">{dto.nikMasked ?? "—"}</span> tidak dapat diubah di sini.
+                </p>
+              )}
             </TabsContent>
 
             <TabsContent value="sosial">

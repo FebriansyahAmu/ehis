@@ -1,10 +1,11 @@
 import type { Actor } from "@/lib/auth/actor";
-import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivityDal";
+import { hitungCatatan } from "@/lib/dal/kunjungan/catatanKlinisDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { KunjunganEntity } from "@/lib/dal/kunjunganDal";
 import * as spriDal from "@/lib/dal/spri/spriDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { totalCatatan } from "@/lib/kunjungan/catatanKlinis";
 import type { CancelEligibilityDTO, CancelKunjunganInput, KunjunganDTO } from "@/lib/schemas/kunjungan";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { bedAllocationService } from "@/lib/services/bedAllocationService";
@@ -17,7 +18,7 @@ export type Kunjungan = NonNullable<KunjunganEntity>;
 
 const BISA_DIBATALKAN = ["Registered", "Queued", "InService"];
 const SUDAH_DILAYANI =
-  "Kunjungan tidak dapat dibatalkan karena sudah ada rekam medis, tindakan, atau order. Batalkan tindakan atau ordernya dahulu, atau gunakan Selesaikan Kunjungan";
+  "Kunjungan tidak dapat dibatalkan karena sudah ada catatan rekam medis, tindakan, atau order. Akhiri lewat Selesaikan Kunjungan. Bila yang tercatat hanya order yang keliru, batalkan ordernya dahulu";
 
 async function lepasSumberDaya(kunjunganId: string, tx: Tx): Promise<void> {
   await bedAllocationService.release(kunjunganId, tx);
@@ -30,7 +31,7 @@ async function gugurkan(kunjungan: Kunjungan, alasan: string, tx: Tx): Promise<v
   if (!BISA_DIBATALKAN.includes(status)) {
     throw Errors.forbiddenState(`Kunjungan berstatus ${status} tidak dapat dibatalkan`);
   }
-  if (totalActivity(await countClinicalActivity(id, tx)) > 0) throw Errors.forbiddenState(SUDAH_DILAYANI);
+  if (totalCatatan(await hitungCatatan(id, tx)) > 0) throw Errors.forbiddenState(SUDAH_DILAYANI);
   await lepasSumberDaya(id, tx);
   const patch = { status: "Cancelled", callState: "Idle", alasanBatal: alasan } as const;
   if ((await kunjunganDal.updateStatus(id, version, patch, tx)) === 0) throw Errors.conflictVersion();
@@ -46,8 +47,8 @@ async function wajibAda(id: string, actor: Actor, tx?: Tx): Promise<Kunjungan> {
 
 async function kelayakan(id: string, actor: Actor): Promise<CancelEligibilityDTO> {
   const { status, version } = await wajibAda(id, actor);
-  const activity = await countClinicalActivity(id);
-  const total = totalActivity(activity);
+  const activity = await hitungCatatan(id);
+  const total = totalCatatan(activity);
   const statusCancelable = BISA_DIBATALKAN.includes(status);
   return {
     kunjunganId: id,
@@ -70,9 +71,9 @@ async function batalkan(
     pastikanBolehTransisi(actor, "cancel", kunjungan.status);
     if (expectedVersion !== undefined && kunjungan.version !== expectedVersion) throw Errors.conflictVersion();
     await gugurkan(kunjungan, alasan, tx);
-    if (kunjungan.antreanKodebooking) await antreanKunjunganService.ikutiKunjungan(id, "cancel", actor, tx, alasan);
+    if (kunjungan.antreanKodebooking) await antreanKunjunganService.ikutiKunjungan(id, "cancel", actor, tx, { alasan });
     return toKunjunganDTO(await wajibAda(id, actor, tx));
   });
 }
 
-export const pembatalanService = { lepasSumberDaya, gugurkan, kelayakan, batalkan };
+export const pembatalanService = { gugurkan, kelayakan, batalkan };

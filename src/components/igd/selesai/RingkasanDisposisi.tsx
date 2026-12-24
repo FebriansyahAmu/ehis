@@ -2,7 +2,7 @@
 // Batal Selesai / Selesaikan Kembali dan kartu di tab Pasien Pulang.
 
 import { cn } from "@/lib/ui/utils";
-import { JENIS_DISPOSISI_LABEL, fmtWaktu, type DisposisiDTO } from "./selesaiShared";
+import { JENIS_DISPOSISI_LABEL, fmtWaktu, waktuKeluarTercatat, type DisposisiDTO } from "./selesaiShared";
 
 export default function RingkasanDisposisi({
   disposisi,
@@ -18,7 +18,7 @@ export default function RingkasanDisposisi({
     { label: "Disposisi", nilai: JENIS_DISPOSISI_LABEL[disposisi.jenis] ?? disposisi.jenis },
     {
       label: disposisi.jenis === "Meninggal" ? "Waktu meninggal" : "Waktu keluar",
-      nilai: fmtWaktu(waktuKeluar ?? disposisi.waktuKeluar),
+      nilai: fmtWaktu(waktuKeluarTercatat(disposisi, waktuKeluar)),
     },
     { label: "Kondisi umum", nilai: disposisi.kondisiUmum || "—" },
     { label: "Dokter", nilai: disposisi.dokter || "—" },

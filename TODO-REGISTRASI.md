@@ -86,7 +86,7 @@
 - [x] V-Claim belum di-hit → SEP **digenerate lokal** (skenario terbit) dalam transaksi yang sama: Rujukan + SEP (`bpjs.Rujukan`/`bpjs.SEP`), noSep `{ppk}{yymmdd}V{seq}`. **Tersimpan DB + bisa dicetak** A4 ([SepCetak](src/components/registration/patient/modals/daftar-kunjungan/SepCetak.tsx)).
 
 ### REG-BE.5 Lifecycle worklist (state machine) ✅
-- [x] `PATCH /kunjungan/:id/status` — transisi `checkIn/call/recall/receive/complete/cancel/reopen` (callState + recallCount + selesaiAt immutable), **version-guarded 2-lapis** (422 ilegal · 409 stale).
+- [x] `PATCH /kunjungan/:id/status` — transisi `checkIn/call/recall/receive/complete/reopen` (batal pindah ke `POST /kunjungan/:id/batalkan`, 2026-12-24) (callState + recallCount + selesaiAt immutable), **version-guarded 2-lapis** (422 ilegal · 409 stale).
 - [x] Board RJ ([RJBoardLive](src/components/rawat-jalan/RJBoardLive.tsx)): kunjungan API muncul sbg kartu, aksi Panggil/Terima/Selesai/Batal/Ulang → transisi server + patch idempoten. Kartu seed demo tetap pakai queue mock (ruang id terpisah).
 
 ### REG-BE.6 Wiring modal + dashboard ✅

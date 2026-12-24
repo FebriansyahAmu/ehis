@@ -12,10 +12,7 @@ const palsu = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.findById, updateStatus: palsu.updateStatus }));
-vi.mock("@/lib/dal/kunjunganActivityDal", () => ({
-  countClinicalActivity: palsu.hitung,
-  totalActivity: ({ diagnosa }: { diagnosa: number }) => diagnosa,
-}));
+vi.mock("@/lib/dal/kunjungan/catatanKlinisDal", () => ({ hitungCatatan: palsu.hitung }));
 vi.mock("@/lib/dal/spri/spriDal", () => ({
   findConsumedByRiKunjungan: palsu.findSpri,
   revertConsumed: palsu.pulihkanSpri,
@@ -29,12 +26,14 @@ vi.mock("@/lib/services/antrean/antreanKunjunganService", () => ({
 }));
 
 import type { Actor } from "@/lib/auth/actor";
+import { jumlahkanCatatan } from "@/lib/kunjungan/catatanKlinis";
 import { pembatalanService } from "./pembatalanService";
 
 const LOKET = { isSuperuser: false, permissions: new Set(["registration.kunjungan:update"]) } as unknown as Actor;
 const KLINIS = { isSuperuser: false, permissions: new Set(["clinical.rekammedis:update"]) } as unknown as Actor;
 const KUNJUNGAN = { id: "k-1", version: 4, status: "Registered", antreanKodebooking: "261223ABCDEF" };
 const ALASAN = "Pasien pindah rumah sakit";
+const asesmen = (jumlah: number) => jumlahkanCatatan([{ kategori: "asesmen", jumlah }]);
 const batalkan = (actor = LOKET, expectedVersion?: number) =>
   pembatalanService.batalkan("k-1", { alasan: ALASAN, expectedVersion }, actor);
 
@@ -42,7 +41,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   palsu.findById.mockResolvedValue(KUNJUNGAN);
   palsu.updateStatus.mockResolvedValue(1);
-  palsu.hitung.mockResolvedValue({ diagnosa: 0 });
+  palsu.hitung.mockResolvedValue(asesmen(0));
   palsu.findSpri.mockResolvedValue(null);
 });
 
@@ -56,7 +55,7 @@ describe("batalkan", () => {
       expect.anything(),
     );
     expect(palsu.lepasBed).toHaveBeenCalledWith("k-1", expect.anything());
-    expect(palsu.ikutiKunjungan).toHaveBeenCalledWith("k-1", "cancel", LOKET, expect.anything(), ALASAN);
+    expect(palsu.ikutiKunjungan).toHaveBeenCalledWith("k-1", "cancel", LOKET, expect.anything(), { alasan: ALASAN });
   });
 
   it("surat perintah rawat inap yang terpakai berlaku lagi", async () => {
@@ -68,9 +67,9 @@ describe("batalkan", () => {
   it.each([
     ["sudah ada catatan klinis", {}, 1],
     ["sudah selesai", { status: "Completed" }, 0],
-  ])("ditolak bila %s", async (_, ubah, diagnosa) => {
+  ])("ditolak bila %s", async (_, ubah, catatan) => {
     palsu.findById.mockResolvedValue({ ...KUNJUNGAN, ...ubah });
-    palsu.hitung.mockResolvedValue({ diagnosa });
+    palsu.hitung.mockResolvedValue(asesmen(catatan));
     await expect(batalkan()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
     expect(palsu.updateStatus).not.toHaveBeenCalled();
     expect(palsu.lepasBed).not.toHaveBeenCalled();
@@ -95,9 +94,9 @@ describe("kelayakan", () => {
     ["Registered", 0, true],
     ["Registered", 2, false],
     ["Completed", 0, false],
-  ])("%s dengan %s catatan klinis → %s", async (status, diagnosa, cancelable) => {
+  ])("%s dengan %s catatan klinis → %s", async (status, catatan, cancelable) => {
     palsu.findById.mockResolvedValue({ ...KUNJUNGAN, status });
-    palsu.hitung.mockResolvedValue({ diagnosa });
-    await expect(pembatalanService.kelayakan("k-1", LOKET)).resolves.toMatchObject({ cancelable, totalActivity: diagnosa });
+    palsu.hitung.mockResolvedValue(asesmen(catatan));
+    await expect(pembatalanService.kelayakan("k-1", LOKET)).resolves.toMatchObject({ cancelable, totalActivity: catatan });
   });
 });

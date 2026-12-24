@@ -34,13 +34,13 @@ import { pastikanBolehReopen } from "@/lib/services/eklaim/klaimTerkaitService";
 import type { Actor } from "@/lib/auth/actor";
 import { unitScopeBypassed, type CareUnit } from "@/lib/auth/careUnit";
 import { assertUnitInScope } from "@/lib/services/clinicalScope";
-import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName } from "@/lib/schemas/kunjungan";
+import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, AksiStatus } from "@/lib/schemas/kunjungan";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { bisaDiterima, hariTerlewat, type KeadaanTerima } from "@/lib/kunjungan/penerimaan";
 import { pastikanBolehTransisi } from "@/lib/services/kunjungan/izinTransisi";
 import { pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
-import { pembatalanService } from "@/lib/services/kunjungan/pembatalanService";
 import { periodeWorklist } from "@/lib/services/kunjungan/periodeWorklist";
+import { bacaWaktuSelesai, palingAwalDiterima } from "@/lib/services/kunjungan/waktuSelesai";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
@@ -74,14 +74,6 @@ const keadaanTerima = ({ unit, status, callState, waktuKunjungan }: NonNullEntit
 });
 
 /** "YYYY-MM-DDTHH:mm" (DateTimePicker) → Date UTC wall-clock (samakan combineDateTime). */
-function parseWaktuSelesai(s?: string): Date | undefined {
-  if (!s) return undefined;
-  // DateTimePicker "YYYY-MM-DDTHH:mm" = jam dinding RS → instan nyata (lib/time/rsTime).
-  const d = parseClientDateTime(s);
-  if (!d) throw Errors.validation("Waktu selesai tidak valid");
-  return d;
-}
-
 /** Nama penjamin default bila pasien belum punya record penjamin tipe tsb. */
 function defaultPenjaminNama(tipe: string): string {
   switch (tipe) {
@@ -541,7 +533,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
   // ── State machine worklist (BACKEND-ENCOUNTER §3) ──────────────────────────--
   // callState (Idle/Dipanggil) = sub-state panggilan; recallCount naik tiap panggil-ulang.
   // Transisi ilegal → 422 (validasi); status sudah berubah saat optimistic → 409 (conflict).
-  function buildTransition(action: KunjunganActionName, k: NonNullEntity): UpdateStatusPatch {
+  function buildTransition(action: AksiStatus, k: NonNullEntity): UpdateStatusPatch {
     const s = k.status;
     const cs = k.callState;
     const bad = () => Errors.validation(`Aksi "${action}" tidak sah dari status ${s}${cs ? `/${cs}` : ""}`);
@@ -561,9 +553,6 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       case "complete": // pelayanan selesai → disposisi + kunci (di-set di transition() dgn opts)
         if (s !== "InService") throw bad();
         return { status: "Completed", callState: "Idle" };
-      case "cancel": // batal — dikembalikan ke admisi
-        if (s !== "Registered" && s !== "Queued" && s !== "InService") throw bad();
-        return { status: "Cancelled", callState: "Idle" };
       case "reopen": // batal selesai → Dilayani (selesaiAt/selesaiPertamaAt DIPERTAHANKAN; lockedAt dibuka di transition())
         if (s !== "Completed") throw bad();
         return { status: "InService", callState: "Idle" };
@@ -589,7 +578,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
    */
   async function transition(
     id: string,
-    action: KunjunganActionName,
+    action: AksiStatus,
     expectedVersion: number | undefined,
     actor: Actor,
     opts: TransitionOpts = {},
@@ -603,7 +592,6 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
 
       // Efek samping alokasi bed (dalam tx yang sama):
       //  · receive + bedId → tempati bed (Occupied) + simpan pointer Kunjungan.bedId
-      //  · complete/cancel → lepas alokasi aktif kunjungan (bed bebas kembali)
       if (action === "receive") {
         const kini = clock.now();
         if (!k.dilayaniAt) patch.dilayaniAt = hariTerlewat(keadaanTerima(k), hariIni(kini)) ? k.waktuKunjungan : kini;
@@ -618,9 +606,6 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           patch.bedId = opts.bedId;
         }
       }
-      if (action === "cancel") {
-        await pembatalanService.lepasSumberDaya(id, tx);
-      }
 
       // Selesaikan Kunjungan: gate klinis → disposisi atomik → kunci.
       if (action === "complete") {
@@ -632,12 +617,13 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         if (opts.disposisi) {
           // ── Penyelesaian DENGAN disposisi baru (pertama / "perbaikan menyeluruh") ──
           const disp = opts.disposisi;
-          const waktuSelesai = parseWaktuSelesai(opts.waktuSelesai) ?? clock.now();
+          const waktuKeluar = bacaWaktuSelesai(opts.waktuSelesai, k.dilayaniAt, disp.jenis) ?? clock.now();
+          const waktuSelesai = palingAwalDiterima(waktuKeluar, k.dilayaniAt);
           const pemeriksa = await resolveActorNama(actor);
           await disposisiDal.create({
             kunjunganId: id,
             jenis: disp.jenis,
-            waktuKeluar: waktuSelesai,
+            waktuKeluar,
             dokter: disp.dokter?.trim() || pemeriksa,
             kondisiUmum: disp.kondisiUmum.trim(),
             diagnosaKeluar: (disp.diagnosaKeluar ?? []).map((s) => s.trim()).filter(Boolean),
@@ -710,7 +696,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           // Disposisi terakhir TETAP berlaku, tgl keluar DIPERTAHANKAN → cukup kunci ulang
           // (langsung, tanpa form). Wajib pernah didisposisikan sebelumnya.
           if (!k.disposisi) throw Errors.validation("Disposisi wajib saat menyelesaikan kunjungan");
-          const waktuSelesai = parseWaktuSelesai(opts.waktuSelesai) ?? k.selesaiAt ?? clock.now();
+          const waktuSelesai = bacaWaktuSelesai(opts.waktuSelesai, k.dilayaniAt) ?? k.selesaiAt ?? clock.now();
           patch.selesaiAt = waktuSelesai;
           if (!k.selesaiPertamaAt) patch.selesaiPertamaAt = waktuSelesai;
           patch.lockedAt = clock.now();
@@ -735,7 +721,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       if (count === 0) throw Errors.conflictVersion();
       // SatuSehat (FH3/R4): catat intent sinkron Encounter di tx yang sama; kirim oleh outbox worker.
       await fhirOutbox.enqueueEncounterSync(id, action, tx);
-      if (k.antreanKodebooking) await antreanKunjunganService.ikutiKunjungan(id, action, actor, tx);
+      if (k.antreanKodebooking) {
+        await antreanKunjunganService.ikutiKunjungan(id, action, actor, tx, { waktu: patch.selesaiAt ?? undefined });
+      }
       const fresh = await dal.findById(id, tx);
       if (!fresh) throw Errors.internal("Gagal memuat kunjungan setelah transisi");
       return fresh;

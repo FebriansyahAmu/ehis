@@ -54,7 +54,7 @@ export interface UpdatePatientData {
   nama?: string; gelarDepan?: string; gelarBelakang?: string; namaIbu?: string; catatanIdentitas?: string; gender?: Gender; tempatLahir?: string; tanggalLahir?: Date;
   golonganDarah?: GolonganDarah; rhesus?: Rhesus; statusPerkawinan?: StatusPerkawinan;
   agama?: string; pendidikan?: string; pekerjaan?: string; suku?: string; kewarganegaraan?: string;
-  noHp?: string; email?: string; dataLengkap?: boolean;
+  noHp?: string; email?: string; dataLengkap?: boolean; isAnonim?: boolean;
 }
 
 // Relasi standar untuk read detail (alamat/penjamin aktif + alergi + kontak).

@@ -10,8 +10,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Ban, CheckCircle2, XCircle, AlertTriangle, Loader2, ShieldCheck, RefreshCw,
   Stethoscope, FileText, Activity, Syringe, Pill, FlaskConical, ScanLine, X,
+  ClipboardList, Gauge, HeartPulse, LogOut, Mail, MessagesSquare, Package, Salad, UserSearch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KATEGORI_CATATAN, type KategoriCatatan } from "@/lib/kunjungan/catatanKlinis";
 import type { KunjunganRecord } from "@/lib/data";
 import {
   getCancelEligibility, cancelKunjungan, type CancelEligibilityDTO,
@@ -19,17 +21,24 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ActKey = "diagnosa" | "cppt" | "observasi" | "tindakan" | "resep" | "lab" | "rad";
-
-const CATS: { key: ActKey; label: string; icon: IconComponent; group: string }[] = [
-  { key: "diagnosa",  label: "Diagnosa",       icon: Stethoscope,  group: "Rekam Medis" },
-  { key: "cppt",      label: "CPPT",           icon: FileText,     group: "Rekam Medis" },
-  { key: "observasi", label: "TTV / Observasi", icon: Activity,     group: "Rekam Medis" },
-  { key: "tindakan",  label: "Tindakan",       icon: Syringe,      group: "Tindakan" },
-  { key: "resep",     label: "Resep",          icon: Pill,         group: "Order" },
-  { key: "lab",       label: "Laboratorium",   icon: FlaskConical, group: "Order" },
-  { key: "rad",       label: "Radiologi",      icon: ScanLine,     group: "Order" },
-];
+const CATATAN: Record<KategoriCatatan, { label: string; icon: IconComponent }> = {
+  diagnosa: { label: "Diagnosa", icon: Stethoscope },
+  cppt: { label: "CPPT", icon: FileText },
+  observasi: { label: "TTV / Observasi", icon: Activity },
+  asesmen: { label: "Asesmen", icon: ClipboardList },
+  pemeriksaan: { label: "Pemeriksaan", icon: UserSearch },
+  penilaian: { label: "Penilaian", icon: Gauge },
+  keperawatan: { label: "Keperawatan", icon: HeartPulse },
+  gizi: { label: "Gizi", icon: Salad },
+  tindakan: { label: "Tindakan", icon: Syringe },
+  konsultasi: { label: "Konsultasi", icon: MessagesSquare },
+  resep: { label: "Resep", icon: Pill },
+  bmhp: { label: "BMHP", icon: Package },
+  lab: { label: "Laboratorium", icon: FlaskConical },
+  rad: { label: "Radiologi", icon: ScanLine },
+  kepulangan: { label: "Kepulangan", icon: LogOut },
+  surat: { label: "Surat", icon: Mail },
+};
 
 const STATUS_LABEL: Record<string, string> = {
   Registered: "Terdaftar", Queued: "Antrean", InService: "Dalam Pelayanan",
@@ -277,8 +286,8 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
           <div>
             <p className="mb-2 text-[9.5px] font-bold uppercase tracking-widest text-slate-400">Aktivitas Klinis</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {CATS.map((c, i) => (
-                <ActivityChip key={c.key} label={c.label} icon={c.icon} count={elig.activity[c.key]} index={i} />
+              {KATEGORI_CATATAN.map((k, i) => (
+                <ActivityChip key={k} {...CATATAN[k]} count={elig.activity[k]} index={i} />
               ))}
             </div>
           </div>
@@ -345,11 +354,14 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pl-8">
-                  {CATS.filter((c) => elig.activity[c.key] > 0).map((c) => (
-                    <span key={c.key} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 ring-1 ring-rose-200">
-                      <c.icon size={11} /> {c.label} · {elig.activity[c.key]}
-                    </span>
-                  ))}
+                  {KATEGORI_CATATAN.filter((k) => elig.activity[k] > 0).map((k) => {
+                    const { label, icon: Icon } = CATATAN[k];
+                    return (
+                      <span key={k} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 ring-1 ring-rose-200">
+                        <Icon size={11} /> {label} · {elig.activity[k]}
+                      </span>
+                    );
+                  })}
                 </div>
                 <p className="pl-8 text-[11px] leading-relaxed text-rose-700/80">
                   Batalkan order/tindakan yang keliru terlebih dahulu, atau akhiri kunjungan melalui <strong>Selesaikan Kunjungan</strong>.

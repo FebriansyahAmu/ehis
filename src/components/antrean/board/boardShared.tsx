@@ -21,6 +21,7 @@ export const JENIS_SESI: Record<SaringJenisPasien, string> = {
 
 export const SUMBER_LABEL: Record<SumberAntrean, string> = {
   Onsite: "Kiosk APM",
+  Loket: "Loket",
   MJKN: "Mobile JKN",
   Website: "Website",
 };

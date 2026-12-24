@@ -14,13 +14,13 @@ import type {
   CancelEligibilityDTO,
   KunjunganDTO,
   KunjunganListItemDTO,
-  KunjunganActionName,
+  AksiStatus,
 } from "@/lib/schemas/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KlaimTerkaitDTO } from "@/lib/schemas/eklaim/klaimTerkait";
 
 export type { KlaimTerkaitDTO };
-export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName };
+export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO };
 
 export interface RegisterKunjunganResult {
   kunjungan: KunjunganDTO;
@@ -106,10 +106,9 @@ export async function getDiagnosaUtama(
   return data;
 }
 
-/** PATCH /kunjungan/:id/status — transisi worklist (call/recall/receive/complete/cancel…). */
 export async function transitionKunjungan(
   id: string,
-  action: KunjunganActionName,
+  action: AksiStatus,
   expectedVersion?: number,
   opts?: {
     bedId?: string;
@@ -159,13 +158,14 @@ export async function listKunjungan(
   return { items: data, cursor };
 }
 
-const BATAS_BELUM_SELESAI = { limit: 50, maks: 10 };
+const BATAS_HALAMAN = { limit: 50, maks: 10 };
+export const MAKS_KUNJUNGAN = BATAS_HALAMAN.limit * BATAS_HALAMAN.maks;
+
+export const kumpulkanKunjungan = (saring: Omit<ListKunjunganParams, "cursor" | "limit">, signal?: AbortSignal) =>
+  kumpulkanHalaman((halaman) => listKunjungan({ ...saring, ...halaman }, signal), BATAS_HALAMAN);
 
 export async function listRjBelumSelesai(signal?: AbortSignal): Promise<BelumSelesai> {
-  const { items, cursor } = await kumpulkanHalaman(
-    (halaman) => listKunjungan({ unit: "RawatJalan", hari: "sebelumnya", ...halaman }, signal),
-    BATAS_BELUM_SELESAI,
-  );
+  const { items, cursor } = await kumpulkanKunjungan({ unit: "RawatJalan", hari: "sebelumnya" }, signal);
   return { daftar: items, lebih: cursor !== null };
 }
 

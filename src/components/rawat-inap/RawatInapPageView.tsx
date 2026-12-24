@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { cn } from "@/lib/ui/utils";
-import { listKunjungan, transitionKunjungan } from "@/lib/api/kunjungan";
+import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
+import { listKunjungan, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { getTree } from "@/lib/api/ruangan";
 import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
 import { listDokter } from "@/lib/api/dokter";
@@ -23,12 +24,13 @@ import type { RawatInapPatient, RIKelas } from "@/lib/data";
 import RIBoard, { type CensusStatus } from "./RIBoard";
 import { RIBedInfoPanel } from "./RIBedInfoPanel";
 import { RIBedMapModal, type PetaState, type PetaStatus } from "./RIBedMapModal";
-import { RIOrderInbox, type RIOrderBusy } from "./RIOrderInbox";
+import { RIOrderInbox } from "./RIOrderInbox";
 import { RingkasanRI } from "./RingkasanRI";
 import { buildLookups, toOrder, toPatient, type RIOrder } from "./riLandingAdapter";
 import { type BedItem, buildBedItems, countBeds, riRoomsFromTree, isToday } from "./riLandingShared";
 
 interface Data {
+  kunjungan: KunjunganListItemDTO[];
   patients: RawatInapPatient[]; // census: aktif + selesai terkini (bisa disaring)
   aktifCount: number;
   orders: RIOrder[];
@@ -56,6 +58,7 @@ async function muatData(signal?: AbortSignal): Promise<Data> {
   const aktif = worklist.items.filter((k) => k.status !== "Registered").map((k) => toPatient(k, L));
   const selesai = completedWl.items.map((k) => toPatient(k, L));
   return {
+    kunjungan: worklist.items,
     patients: [...aktif, ...selesai],
     aktifCount: aktif.length,
     orders,
@@ -70,7 +73,7 @@ export function RawatInapPageView() {
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
   const [waktu, setWaktu] = useState(0);
-  const [busy, setBusy] = useState<RIOrderBusy>(null);
+  const [menerima, setMenerima] = useState<string | null>(null);
   const [status, setStatus] = useState<CensusStatus>("Aktif");
   const [peta, setPeta] = useState<PetaState>({ buka: false, kelas: "Semua", status: "all", kunci: 0 });
   const waktuRef = useRef(0);
@@ -113,8 +116,8 @@ export function RawatInapPageView() {
   }, [muat]);
 
   async function handleTerima(o: RIOrder) {
-    if (busy) return;
-    setBusy({ id: o.id, action: "receive" });
+    if (menerima) return;
+    setMenerima(o.id);
     try {
       await transitionKunjungan(o.id, "receive", o.version);
       toast.success("Order diterima", `${o.name} mulai dirawat${o.bedKode ? ` di bed ${o.bedKode}` : ""}`);
@@ -122,23 +125,11 @@ export function RawatInapPageView() {
     } catch (e) {
       toast.error("Gagal menerima order", e instanceof ApiError ? e.message : undefined);
     } finally {
-      setBusy(null);
+      setMenerima(null);
     }
   }
 
-  async function handleBatalkan(o: RIOrder) {
-    if (busy) return;
-    setBusy({ id: o.id, action: "cancel" });
-    try {
-      await transitionKunjungan(o.id, "cancel", o.version);
-      toast.success("Order dibatalkan", `${o.name} — reservasi bed dilepas`);
-      await muat();
-    } catch (e) {
-      toast.error("Gagal membatalkan order", e instanceof ApiError ? e.message : undefined);
-    } finally {
-      setBusy(null);
-    }
-  }
+  const pembatalan = usePembatalan(data?.kunjungan ?? [], () => void muat());
 
   const bukaPeta = useCallback((kelas: RIKelas | "Semua", st: PetaStatus = "all") => {
     setPeta((p) => ({ buka: true, kelas, status: st, kunci: p.kunci + 1 }));
@@ -216,7 +207,7 @@ export function RawatInapPageView() {
           )}
 
           {siap && data.orders.length > 0 && (
-            <RIOrderInbox id={ID_ORDER} orders={data.orders} onTerima={handleTerima} onBatalkan={handleBatalkan} busy={busy} />
+            <RIOrderInbox id={ID_ORDER} orders={data.orders} onTerima={handleTerima} onBatalkan={pembatalan.batalkan} menerima={menerima} />
           )}
 
           <section ref={censusRef} aria-labelledby="census-ri" className="@container scroll-mt-4">
@@ -247,6 +238,7 @@ export function RawatInapPageView() {
           pasienRi={pasienRi}
         />
       )}
+      {pembatalan.dialog}
     </div>
   );
 }

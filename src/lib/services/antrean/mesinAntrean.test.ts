@@ -9,7 +9,7 @@ import type { AksiAntrean } from "@/lib/antrean/aturan/alur";
 import { fixedClock } from "@/lib/core/clock";
 import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
 import type { Tx } from "@/lib/db/prisma";
-import { makeMesinAntrean } from "./mesinAntrean";
+import { makeMesinAntrean, type OpsiLangkah } from "./mesinAntrean";
 
 const KINI = new Date("2026-12-23T02:00:00.000Z");
 const PELAKU = { nama: "Petugas A", userId: "u-1" };
@@ -39,9 +39,14 @@ const riwayatDal = { create: vi.fn() };
 const siaranDal = { siarkan: vi.fn() };
 const mesin = makeMesinAntrean({ clock: fixedClock(KINI), antreanDal, taskDal, riwayatDal, siaranDal });
 
-const melangkah = (awal: AntreanEntity, aksi: AksiAntrean, sesudah: Partial<AntreanEntity> = {}) => {
+const melangkah = (
+  awal: AntreanEntity,
+  aksi: AksiAntrean,
+  sesudah: Partial<AntreanEntity> = {},
+  opsi?: OpsiLangkah,
+) => {
   antreanDal.findById.mockResolvedValue({ ...awal, ...sesudah });
-  return mesin.langkah(awal, aksi, PELAKU, TX);
+  return mesin.langkah(awal, aksi, PELAKU, TX, opsi);
 };
 
 beforeEach(() => {
@@ -77,6 +82,33 @@ describe("mesinAntrean", () => {
       { antreanId: "a-1", taskid: 99, waktu: new Date("2026-12-22T16:59:00.000Z"), kirim: "menunggu", jadwalAt: KINI },
     ]);
     expect(riwayatDal.create.mock.calls[0][0]).toMatchObject({ aksi: "tidakHadir", waktu: KINI });
+  });
+
+  describe("waktu kejadian dari petugas", () => {
+    const DITERIMA = new Date("2026-12-23T00:30:00.000Z");
+    const dilayani = antrean({
+      status: "DilayaniPoli",
+      tasks: [{ taskid: 4, waktu: DITERIMA, kirim: "terkirim" }] as AntreanEntity["tasks"],
+    });
+    const waktuTask5 = async (waktu: Date) => {
+      await melangkah(dilayani, "selesaiPoli", {}, { waktu });
+      return taskDal.create.mock.calls[0][0][0].waktu;
+    };
+
+    it("dipakai untuk task, sedangkan status dan riwayat tetap waktu tombol ditekan", async () => {
+      const keluar = new Date("2026-12-23T01:05:00.000Z");
+      await expect(waktuTask5(keluar)).resolves.toEqual(keluar);
+      expect(antreanDal.ubah.mock.calls[0][2]).toMatchObject({ statusAt: KINI });
+      expect(riwayatDal.create.mock.calls[0][0]).toMatchObject({ waktu: KINI });
+      expect(riwayatDal.create.mock.calls[0][0]).not.toHaveProperty("data");
+    });
+
+    it.each([
+      ["sebelum task 4 → sesudah task 4", "2026-12-23T00:10:00.000Z", new Date(DITERIMA.getTime() + 1)],
+      ["di masa depan → sekarang", "2026-12-23T05:00:00.000Z", KINI],
+    ])("%s", async (_, waktu, hasil) => {
+      await expect(waktuTask5(new Date(waktu))).resolves.toEqual(hasil);
+    });
   });
 
   it("tanda dilewati bertahan sampai pasien dipanggil lagi", async () => {

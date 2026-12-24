@@ -85,6 +85,7 @@ export default function IGDRecordShell({
           patientName={patient.name}
           kunjunganId={patient.id}
           sebelumnya={sk.disposisi}
+          diterimaAt={life.diterimaAt}
           onSubmit={sk.complete}
           onClose={tutup}
         />

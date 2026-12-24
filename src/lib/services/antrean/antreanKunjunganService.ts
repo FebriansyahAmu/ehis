@@ -54,6 +54,11 @@ const AKSI_RESEP: Record<KeadaanResep, AksiAntrean> = {
 const AWAL_HARI = "00:00";
 const JENIS_KUNJUNGAN = { rujukanFktp: 1, kontrol: 3, rujukanAntarRs: 4 } as const;
 
+interface OpsiKunjungan {
+  alasan?: string;
+  waktu?: Date;
+}
+
 interface TujuanPoli {
   poli: PoliEntity;
   dokterId: string | null;
@@ -208,7 +213,7 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     return mesin.ambilNomor(
       {
         tanggal,
-        sumber: "Onsite",
+        sumber: "Loket",
         jenisPasien: (await kunjunganDal.pernahBerkunjung(data.patientId, tx)) ? "Lama" : "Baru",
         caraBayar: caraBayarDari(data.penjaminTipe),
         pasienId: data.patientId,
@@ -253,12 +258,18 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     else await mesin.perbarui(antrean, "ubahPenjamin", patch, pelaku, tx, catatan);
   }
 
-  async function selesaiDiPoli(a: AntreanEntity, kunjunganId: string, actor: Actor, tx: Tx): Promise<void> {
+  async function selesaiDiPoli(
+    a: AntreanEntity,
+    kunjunganId: string,
+    waktu: Date | undefined,
+    actor: Actor,
+    tx: Tx,
+  ): Promise<void> {
     if (!bisaLangkah(a.status as StatusAntrean, "keFarmasi")) return;
     const resep = keadaanResep(await resepDal.listStatusByKunjungan(kunjunganId, tx));
     const pelaku = await pelakuDari(actor);
-    if (resepBerjalan(resep)) await masukFarmasi(mesin, a, resep, pelaku, tx);
-    else await mesin.langkah(a, "selesaiPoli", pelaku, tx);
+    if (resepBerjalan(resep)) await masukFarmasi(mesin, a, resep, pelaku, tx, waktu);
+    else await mesin.langkah(a, "selesaiPoli", pelaku, tx, { waktu });
   }
 
   const bisaDibukaLagi = (a: AntreanEntity): boolean =>
@@ -269,14 +280,14 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     aksi: KunjunganActionName,
     actor: Actor,
     tx: Tx,
-    alasan = "Kunjungan dibatalkan",
+    { alasan = "Kunjungan dibatalkan", waktu }: OpsiKunjungan = {},
   ): Promise<void> {
     const antrean = await antreanDal.kunciByKunjungan(kunjunganId, tx);
     if (!antrean) return;
     if (aksi !== "cancel" && belumDiPoli(antrean)) {
       throw Errors.forbiddenState("Pasien belum check-in. Minta pasien check-in di anjungan atau loket admisi dahulu");
     }
-    if (aksi === "complete") return selesaiDiPoli(antrean, kunjunganId, actor, tx);
+    if (aksi === "complete") return selesaiDiPoli(antrean, kunjunganId, waktu, actor, tx);
     if (aksi === "reopen" && !bisaDibukaLagi(antrean)) return;
     const aksiAntrean = AKSI_KUNJUNGAN[aksi];
     if (!aksiAntrean) return;

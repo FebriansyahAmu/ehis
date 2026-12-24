@@ -18,7 +18,9 @@ import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/Pili
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
 import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeWarning";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
+import { galatWaktuSelesai } from "@/lib/kunjungan/waktuSelesai";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import { toLocalInputValue } from "@/lib/time/localTime";
 import { fmtWaktu, JENIS_DISPOSISI_LABEL, type DisposisiDTO } from "./selesaiShared";
 
 const JENIS: DisposisiInput["jenis"][] = ["Pulang", "Rawat_Inap", "Rujuk", "APS", "Meninggal"];
@@ -48,6 +50,7 @@ export default function SelesaikanDialog({
   sebelumnya,
   excludeJenis,
   hariLayanan,
+  diterimaAt,
   onSubmit,
   onClose,
 }: {
@@ -59,6 +62,7 @@ export default function SelesaikanDialog({
   /** Jenis yang tak berlaku di unit ini (mis. RI menyembunyikan "Rawat_Inap"). */
   excludeJenis?: DisposisiInput["jenis"][];
   hariLayanan?: string;
+  diterimaAt?: string | null;
   onSubmit: (disposisi: DisposisiInput, waktuSelesai: string) => Promise<void> | void;
   onClose: () => void;
 }) {
@@ -70,6 +74,7 @@ export default function SelesaikanDialog({
   // Tanggal = PilihTanggal (Popover shadcn), jam diketik "HH:mm".
   const [awalWaktu] = useState(nowInputValue); // "YYYY-MM-DDTHH:mm" jam dinding lokal
   const hariIni = awalWaktu.slice(0, 10);
+  const diterima = toLocalInputValue(diterimaAt);
   const hariKeluar = hariLayanan && hariLayanan < hariIni ? hariLayanan : hariIni;
   const terlewat = hariKeluar !== hariIni;
   const [tgl, setTgl] = useState(hariKeluar);
@@ -92,6 +97,7 @@ export default function SelesaikanDialog({
     if (!tgl) g.waktu = "Pilih tanggal selesai.";
     else if (!jamValid) g.waktu = "Tulis jam dengan format JJ:MM, mis. 14:30.";
     else if (waktu > nowInputValue()) g.waktu = "Waktu selesai tidak boleh di masa depan.";
+    else g.waktu = galatWaktuSelesai(waktu, diterima, jenis) ?? undefined;
     if (!kondisi) g.kondisi = "Pilih kondisi umum.";
     if (!ack) g.ack = "Centang konfirmasi untuk mengunci rekam medis.";
     setGalat(g);
@@ -178,7 +184,7 @@ export default function SelesaikanDialog({
               inputMode="numeric"
               autoComplete="off"
               placeholder="JJ:MM"
-              aria-invalid={(!!galat.waktu && !jamValid) || undefined}
+              aria-invalid={(!!galat.waktu && !!tgl) || undefined}
               aria-describedby={ketWaktu}
               className="h-8 w-20 text-xs tabular-nums"
             />

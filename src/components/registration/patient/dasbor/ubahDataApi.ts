@@ -7,6 +7,7 @@
 // • Email & No. HP tak bisa dikosongkan lewat API (validasi server min. panjang) → ditolak di form.
 
 import type { CompletePatientInput, PatientDTO } from "@/lib/api/patients";
+import { masihPerkiraan, namaSementara } from "@/lib/pasien/identitas";
 import {
   INITIAL_FORM, validateStep, type Errors, type FormState, type Medan,
 } from "../../pasien-baru/pasienBaruTypes";
@@ -85,7 +86,7 @@ export type TabUbah = "identitas" | "sosial" | "alamat" | "kontak";
 
 /** Isian yang bisa diubah per tab (urutan = urutan fokus galat). */
 export const MEDAN_TAB: Record<TabUbah, readonly Medan[]> = {
-  identitas: ["namaLengkap", "gelarDepan", "gelarBelakang", "namaIbu", "tempatLahir", "tanggalLahir", "gender"],
+  identitas: ["nik", "namaLengkap", "gelarDepan", "gelarBelakang", "namaIbu", "tempatLahir", "tanggalLahir", "gender"],
   sosial: ["golonganDarah", "statusPerkawinan", "agama", "pendidikan", "pekerjaan", "suku", "catatanIdentitas"],
   alamat: [
     "alamat", "rtRw", "kodePos", "provinsi", "kota", "kecamatan", "kelurahan", "kodeWilayah", "samaAlamat",
@@ -121,6 +122,11 @@ export function validasiUbah(awal: FormState, f: FormState): Errors {
   if (!anon) {
     if (!f.tempatLahir.trim()) e.tempatLahir = "Tempat lahir wajib diisi";
     if (!f.tanggalLahir) e.tanggalLahir = "Tanggal lahir wajib diisi";
+  } else if (f.nik) {
+    if (f.nik.length !== 16) e.nik = "NIK harus 16 digit angka";
+    if (namaSementara(f.namaLengkap)) e.namaLengkap = "Ganti nama sementara dengan nama sesuai KTP";
+    if (!f.tanggalLahir) e.tanggalLahir = "Tanggal lahir wajib diisi";
+    else if (masihPerkiraan(f)) e.tanggalLahir = "Masih tanggal perkiraan. Isi tanggal lahir sesuai KTP";
   }
   const hp = f.noHp.trim();
   if (!hp && (awal.noHp.trim() || !anon)) e.noHp = awal.noHp.trim() ? "No. HP tidak dapat dikosongkan — isi nomor baru" : "No. HP wajib diisi";
@@ -166,6 +172,7 @@ export function keInput(awal: FormState, kini: FormState, version: number): Comp
   const beda = (m: Medan) => awal[m] !== kini[m];
   const t = (s: string) => s.trim();
   const input: CompletePatientInput = { expectedVersion: version };
+  if (beda("nik") && kini.nik) input.nik = kini.nik;
   if (beda("namaLengkap")) input.nama = t(kini.namaLengkap).toUpperCase();
   if (beda("gelarDepan")) input.gelarDepan = t(kini.gelarDepan);
   if (beda("gelarBelakang")) input.gelarBelakang = t(kini.gelarBelakang);

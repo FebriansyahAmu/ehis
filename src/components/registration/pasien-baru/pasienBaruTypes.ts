@@ -3,6 +3,8 @@
 // Alamat = kode+nama wilayah Kemendagri (master.Wilayah) — flat + kodeWilayah dotted leaf.
 // Tanggal lahir diketik (DD/MM/YYYY) — bukan date picker: tanggal lahir jauh di masa lalu.
 
+import { tanggalAda } from "@/lib/pasien/nik";
+
 /** Mode identitas pasien — menentukan field wajib & jalur dedup di server. */
 export type IdentitasMode = "WNI" | "WNA" | "Anonim";
 
@@ -89,8 +91,6 @@ export function langkahMedan(m: Medan): number | null {
 
 // ── Anonim (Mr.Anonym) helper — nama pseudonim untuk pasien tak dikenal ──
 // Nama pasien selalu UPPERCASE → pseudonim pun uppercase agar konsisten.
-const ANON_RE = /^(TN|NY)\. ANONYM/i;
-export const isAnonName = (s: string) => ANON_RE.test(s.trim());
 /** "TN. ANONYM-1432" / "NY. ANONYM-1432" (suffix = HHMM saat generate, agar antar-Mr.Anonym terbedakan). */
 export function anonName(gender: "L" | "P" | ""): string {
   const prefix = gender === "P" ? "NY. ANONYM" : "TN. ANONYM";
@@ -119,12 +119,6 @@ export function formatUmur(iso: string): string | null {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const hariIniYmd = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-
-/** Tanggal kalender sah? (mis. 31/02 ditolak). */
-function tanggalAda(y: number, m: number, d: number): boolean {
-  if (m < 1 || m > 12 || d < 1) return false;
-  return d <= new Date(y, m, 0).getDate();
-}
 
 export type HasilTanggal = { ok: true; ymd: string } | { ok: false; pesan: string };
 
@@ -159,23 +153,6 @@ export const keTeksTanggal = (ymd: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 };
-
-/**
- * Tanggal lahir & jenis kelamin yang TERSIRAT di NIK (digit 7–12 = DDMMYY; perempuan: DD + 40).
- * Abad ditebak (YY > tahun ini → 1900-an) — hanya SARAN yang harus dikonfirmasi petugas.
- */
-export function infoDariNik(nik: string): { tanggalLahir: string; gender: "L" | "P" } | null {
-  if (!/^\d{16}$/.test(nik)) return null;
-  let dd = Number(nik.slice(6, 8));
-  const mm = Number(nik.slice(8, 10));
-  const yy = Number(nik.slice(10, 12));
-  const gender = dd > 40 ? "P" : "L";
-  if (dd > 40) dd -= 40;
-  const yyyy = yy > new Date().getFullYear() % 100 ? 1900 + yy : 2000 + yy;
-  if (!tanggalAda(yyyy, mm, dd)) return null;
-  const ymd = `${yyyy}-${pad(mm)}-${pad(dd)}`;
-  return ymd > hariIniYmd() ? null : { tanggalLahir: ymd, gender };
-}
 
 const RE_TELP = /^[0-9+\-()\s]{6,20}$/;
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

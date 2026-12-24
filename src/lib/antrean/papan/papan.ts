@@ -136,6 +136,8 @@ export const lamaTunggu = (a: AntreanDTO, sekarang: number): number | null =>
 
 export interface RingkasanPapan {
   total: number;
+  anjungan: number;
+  loket: number;
   online: number;
   booking: number;
   menunggu: number;
@@ -150,9 +152,13 @@ export function ringkasPapan(daftar: readonly AntreanDTO[], sekarang: number): R
   const hitung = (cocok: (a: AntreanDTO) => boolean) => daftar.filter(cocok).length;
   const dipanggil = daftar.filter((a) => a.status === "DipanggilAdmisi");
   const gugur = hitung((a) => STATUS_GUGUR.includes(a.status));
+  const anjungan = hitung((a) => a.sumber === "Onsite");
+  const loket = hitung((a) => a.sumber === "Loket");
   return {
     total: daftar.length,
-    online: hitung((a) => a.sumber !== "Onsite"),
+    anjungan,
+    loket,
+    online: daftar.length - anjungan - loket,
     booking: hitung((a) => a.status === "Booked"),
     menunggu: hitung((a) => a.status === "MenungguAdmisi"),
     terlama: daftar.reduce((m, a) => Math.max(m, lamaTunggu(a, sekarang) ?? 0), 0),
