@@ -16,7 +16,7 @@ import { Activity, CarFront, History, ReceiptText, UsersRound, type LucideIcon }
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/ui/utils";
 import KunjunganTab from "./KunjunganTab";
 import KlaimTab from "./KlaimTab";
@@ -47,7 +47,7 @@ function PageSkeleton() {
 }
 
 function MonitoringPageInner() {
-  const loaded = useSkeletonDelay(400);
+  const loaded = useDiPeramban();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const t = searchParams.get("tab");

@@ -9,6 +9,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { fetchMe, logout as apiLogout, type SessionDTO } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
+import { akhiriSesi, dengarkanSesi } from "@/lib/sesi/gantiSesi";
 
 interface SessionContextValue {
   session: SessionDTO | null;
@@ -53,17 +54,17 @@ export function SessionProvider({
     return () => ac.abort();
   }, [load, initialSession]);
 
+  const userId = session?.userId;
+  useEffect(() => dengarkanSesi(userId), [userId]);
+
   const refetch = useCallback(async () => {
     setLoading(true);
     await load();
   }, [load]);
 
   const logout = useCallback(async () => {
-    try {
-      await apiLogout();
-    } finally {
-      setSession(null);
-    }
+    await apiLogout();
+    akhiriSesi();
   }, []);
 
   const can = useCallback(

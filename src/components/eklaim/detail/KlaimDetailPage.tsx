@@ -12,7 +12,6 @@
  *   │ Tab Content           (scroll area)                  │
  *   └──────────────────────────────────────────────────────┘
  *
- * Skeleton 500ms via `useSkeletonDelay`, fade-in motion 0.2s.
  * 404 state via `ClaimNotFound` jika id URL tidak match `CLAIM_BOARD_MOCK`.
  */
 
@@ -20,7 +19,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ClipboardList } from "lucide-react";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { CLAIM_BOARD_MOCK } from "@/lib/eklaim/claimsMock";
 import ClaimBannerHeader from "./ClaimBannerHeader";
 import ClaimTabs from "./ClaimTabs";
@@ -48,7 +47,7 @@ interface Props {
 }
 
 export default function KlaimDetailPage({ id, initialTab }: Props) {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
   const [activeTab, setActiveTab] = useState<ClaimDetailTab>(() => findTab(initialTab));
   const [berkasGenOpen, setBerkasGenOpen] = useState(false);
   const [bandingOpen, setBandingOpen] = useState(false);

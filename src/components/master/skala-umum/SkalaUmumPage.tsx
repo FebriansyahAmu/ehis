@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import { Activity, CheckCircle2, ListChecks, Layers } from "lucide-react";
 import {
   MasterPageLayout, StatCard,
-  useMasterCrud, useSkeletonDelay,
+  useMasterCrud,
 } from "@/components/master/shared";
 import {
   SKALA_UMUM_MOCK, emptySkalaUmumRecord,
@@ -13,6 +13,7 @@ import {
 import {
   SkalaList, SkalaDetail, SkalaEmptyState, type SkalaTabKey,
 } from "@/components/master/skala-shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 // Branding sky untuk Skala Umum (parameter fisiologis dasar).
 const ACCENT = "sky" as const;
@@ -24,7 +25,7 @@ const ACTIVE_AVATAR_TEXT = "text-sky-700";
 const SINGKAT_BADGE   = "bg-sky-50 text-sky-700";
 
 export default function SkalaUmumPage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
   const [tab, setTab] = useState<SkalaTabKey>("identitas");
 
   const crud = useMasterCrud<SkalaUmumRecord>({

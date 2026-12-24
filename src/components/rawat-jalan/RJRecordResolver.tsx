@@ -17,6 +17,7 @@ import RJPatientHeader from "./RJPatientHeader";
 import RJRecordTabs from "./RJRecordTabs";
 import { useTungguNomorFarmasi, type AntreanFarmasiKunjungan } from "./useTungguNomorFarmasi";
 import RecordGateScreen from "@/components/shared/RecordGateScreen";
+import { LayarMemuat } from "@/components/layout/LayarMemuat";
 
 // id kunjungan DB = UUID; id demo/mock = "rj-1"/… → hanya UUID yang di-fetch ke API.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,14 +25,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 interface Resolved {
   patient: RJPatientDetail;
   kunjungan: KunjunganDTO;
-}
-
-function ResolverLoading() {
-  return (
-    <div className="flex h-full items-center justify-center bg-slate-50">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-sky-500" />
-    </div>
-  );
 }
 
 export default function RJRecordResolver({ id }: { id: string }) {
@@ -78,7 +71,7 @@ export default function RJRecordResolver({ id }: { id: string }) {
   useTungguNomorFarmasi(data?.kunjungan, perbaruiAntrean);
 
   if (!data) {
-    if (isUuid && state !== "done") return <ResolverLoading />;
+    if (isUuid && state !== "done") return <LayarMemuat label="Memuat rekam medis" />;
     notFound();
   }
   const { patient, kunjungan } = data;

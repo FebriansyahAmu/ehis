@@ -22,7 +22,7 @@ import { useState, useMemo, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GitBranch } from "lucide-react";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { RECONCILIATION_MOCK } from "@/lib/eklaim/reconciliationMock";
 import { matchTransfer } from "@/lib/eklaim/reconciliationMatcher";
 import type { MatchResult } from "@/lib/eklaim/reconciliationMatcher";
@@ -37,7 +37,7 @@ import { getApprovedClaimPool, computeReconKPIs } from "./reconciliationShared";
 // ── Main Page ─────────────────────────────────────────────────
 
 export default function ReconciliationPage() {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
 
   const [records, setRecords] = useState<ReconciliationRecord[]>(() => [
     ...RECONCILIATION_MOCK,

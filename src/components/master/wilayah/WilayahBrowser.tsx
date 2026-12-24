@@ -6,7 +6,7 @@ import {
   MapPinned, Search, X, Copy, Check, RotateCcw, Loader2, Home, ChevronRight, Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StatCard, useSkeletonDelay } from "@/components/master/shared";
+import { StatCard } from "@/components/master/shared";
 import { listWilayah } from "@/lib/api/wilayah";
 import { toast } from "@/lib/ui/toastStore";
 import WilayahColumn from "./WilayahColumn";
@@ -14,6 +14,7 @@ import {
   LEVELS, LEVEL_META, fmt,
   type Level, type WilayahDTO, type WilayahStats,
 } from "./wilayahBrowserShared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 interface ColState {
   parentKode: string | null;
@@ -30,7 +31,7 @@ interface WilayahBrowserProps {
 const STAT_TONE = { 1: "sky", 2: "teal", 3: "amber", 4: "emerald" } as const;
 
 export default function WilayahBrowser({ initialProvinces, stats, prefetched }: WilayahBrowserProps) {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
 
   const [cols, setCols] = useState<Record<number, ColState>>(() => ({
     1: { parentKode: null, items: initialProvinces, loading: !prefetched },

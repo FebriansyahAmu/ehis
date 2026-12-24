@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
 import CopyValueButton from "@/components/shared/CopyValueButton";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
@@ -85,7 +86,7 @@ function Ubin({
 }
 
 export function KartuIdentitas({
-  patient, ringkas, tab, onTab, panelId, onDaftar, bolehDaftar, onLengkapi,
+  patient, ringkas, tab, onTab, panelId, onDaftar, bolehDaftar, menyiapkan, onLengkapi,
 }: {
   patient: PatientMaster;
   ringkas: RingkasanDasbor;
@@ -96,6 +97,7 @@ export function KartuIdentitas({
   onDaftar: () => void;
   /** null = boleh; teks = alasan tidak boleh (izin). */
   bolehDaftar: string | null;
+  menyiapkan: boolean;
   onLengkapi?: () => void;
 }) {
   const aktif = kunjunganAktif(patient);
@@ -136,11 +138,11 @@ export function KartuIdentitas({
             type="button"
             size="xs"
             onClick={onDaftar}
-            disabled={bolehDaftar !== null}
+            disabled={bolehDaftar !== null || menyiapkan}
             aria-describedby={idKunci}
             className={SENTUH}
           >
-            <CalendarPlus aria-hidden="true" />
+            {menyiapkan ? <Spinner aria-label="Memuat data terbaru pasien" /> : <CalendarPlus aria-hidden="true" />}
             Daftar kunjungan
           </Button>
           <p id={idKunci} className="max-w-56 text-[11px] text-muted-foreground @2xl:text-right">

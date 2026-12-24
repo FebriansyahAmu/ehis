@@ -16,7 +16,7 @@ import { BedDouble, CalendarCheck2, CalendarPlus, ListChecks, type LucideIcon } 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/ui/utils";
 import DaftarSuratTab from "./DaftarSuratTab";
 import FormSurat, { type PermintaanForm } from "./FormSurat";
@@ -45,7 +45,7 @@ function PageSkeleton() {
 }
 
 function RencanaKontrolPageInner() {
-  const loaded = useSkeletonDelay(400);
+  const loaded = useDiPeramban();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const t = searchParams.get("tab");

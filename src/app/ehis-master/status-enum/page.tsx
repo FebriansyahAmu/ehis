@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import StatusEnumPage from "@/components/master/status-enum/StatusEnumPage";
 import { statusEnumService } from "@/lib/services/master/statusEnumService";
 import type { EnumEntryDTO } from "@/lib/schemas/master/statusEnum";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Status Enum — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/status-enum", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: EnumEntryDTO[] = [];

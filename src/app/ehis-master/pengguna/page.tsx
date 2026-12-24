@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { siapkanMuatAwal } from "@/lib/auth/muatAwal";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import PenggunaPage from "@/components/master/pengguna/PenggunaPage";
 import { pegawaiService } from "@/lib/services/pegawaiService";
 import { userService } from "@/lib/services/userService";
-import type { PegawaiListItemDTO } from "@/lib/schemas/pegawai";
-import type { UserListItemDTO } from "@/lib/schemas/user";
 
 export const metadata: Metadata = { title: "Pengguna Sistem — Master" };
 
@@ -12,28 +13,19 @@ export const metadata: Metadata = { title: "Pengguna Sistem — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
-  // Gagal → render dengan data kosong + prefetched:false → client refetch saat mount (degradasi anggun).
-  let initialPegawai: PegawaiListItemDTO[] = [];
-  let initialUsers: UserListItemDTO[] = [];
-  let prefetched = false;
-  try {
-    const [peg, usr] = await Promise.all([
-      pegawaiService.listPegawai({ aktif: "true", limit: 50 }),
-      userService.listUsers({ limit: 50 }),
-    ]);
-    initialPegawai = peg.items;
-    initialUsers = usr.items;
-    prefetched = true;
-  } catch {
-    /* abaikan — fallback ke client fetch */
-  }
+  await requireNavMenu(masterNav, "/ehis-master/pengguna", "/ehis-master");
+  const muat = await siapkanMuatAwal();
+
+  const [pegawai, pengguna] = await Promise.all([
+    muat("master.pegawai", () => pegawaiService.listPegawai({ aktif: "true", limit: 50 })),
+    muat("master.pengguna", () => userService.listUsers({ limit: 50 })),
+  ]);
 
   return (
     <PenggunaPage
-      initialPegawai={initialPegawai}
-      initialUsers={initialUsers}
-      prefetched={prefetched}
+      initialPegawai={pegawai?.items ?? []}
+      initialUsers={pengguna?.items ?? []}
+      prefetched={pegawai !== undefined && pengguna !== undefined}
     />
   );
 }

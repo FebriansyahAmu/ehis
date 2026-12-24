@@ -24,17 +24,6 @@ export const INV_ACCENT = {
   focus: "focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100",
 };
 
-// ── Skeleton timing ───────────────────────────────────────
-
-export function useSkeletonDelay(ms = 450): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setReady(true), ms);
-    return () => clearTimeout(t);
-  }, [ms]);
-  return ready;
-}
-
 function Bone({ className }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-lg bg-slate-100", className)} />;
 }

@@ -6,7 +6,7 @@ import {
   Droplets, UtensilsCrossed, ShieldCheck, ShieldAlert,
 } from "lucide-react";
 import {
-  MasterPageLayout, StatCard, useSkeletonDelay,
+  MasterPageLayout, StatCard,
 } from "@/components/master/shared";
 import {
   OPERASIONAL_INITIAL_STATE,
@@ -17,9 +17,10 @@ import SumberCairanPane from "./panes/SumberCairanPane";
 import DietTeksturPane from "./panes/DietTeksturPane";
 import BundleHAIPane from "./panes/BundleHAIPane";
 import PenyakitIsolasiPane from "./panes/PenyakitIsolasiPane";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 export default function OperasionalPage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
   const [activeKey, setActiveKey] = useState<OperasionalSubKey>("sumber-cairan");
   const [state, setState] = useState<OperasionalState>(OPERASIONAL_INITIAL_STATE);
 

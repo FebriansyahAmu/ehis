@@ -9,13 +9,12 @@
  *   - KPIStrip (5 hero cards)
  *   - Grid 12: kiri (lg:col-span-8) = QuickNavGrid · kanan (lg:col-span-4) = Coverage + RecentEdits
  *
- * Loading state: skeleton selama `useSkeletonDelay(500)` → fade-in motion.
  */
 
 import { useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Database, Clock } from "lucide-react";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/utils";
 import { getBerandaStats } from "./berandaShared";
 import KPIStrip from "./KPIStrip";
@@ -62,7 +61,7 @@ function PageSkeleton() {
 // ── Page ────────────────────────────────────────────────
 
 export default function BerandaMasterPage() {
-  const loaded = useSkeletonDelay(500);
+  const loaded = useDiPeramban();
   const stats = useMemo(() => getBerandaStats(), []);
 
   const timestamp = useMemo(() => {

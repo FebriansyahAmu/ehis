@@ -16,7 +16,6 @@ import Link from "next/link";
 import { PackagePlus, RotateCw, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { getInvOverview, type InvBerandaDTO } from "@/lib/api/inventory/dashboard";
 import { cn } from "@/lib/ui/utils";
@@ -39,7 +38,6 @@ interface Hasil {
 const BASI_MS = 60_000;
 
 export default function InventoryBeranda() {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehMonitoring = can("inventory.monitoring", "read");
   const bolehBarang = can("inventory.barang", "read");
@@ -82,9 +80,9 @@ export default function InventoryBeranda() {
   };
 
   const data = hasil?.data ?? null;
-  const siap = tunda && data !== null;
+  const siap = data !== null;
   // Gagal sebelum pernah berhasil → tak ada data untuk ditampilkan (kartu data disembunyikan).
-  const gagalTotal = tunda && hasil !== null && data === null;
+  const gagalTotal = hasil !== null && data === null;
   const sekarang = new Date(hasil?.waktu ?? 0);
 
   return (

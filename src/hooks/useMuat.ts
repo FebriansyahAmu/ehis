@@ -5,6 +5,7 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
   const [data, setData] = useState<T | null>(awal);
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
+  const [segar, setSegar] = useState(false);
   const terkini = useRef<T | null>(awal);
   const berjalan = useRef<AbortController | null>(null);
 
@@ -18,6 +19,7 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
       if (kontrol.signal.aborted) return;
       terkini.current = baru;
       setData(baru);
+      setSegar(true);
       setGalat(null);
     } catch (e) {
       if (!kontrol.signal.aborted) setGalat(pesanGalat(e));
@@ -37,7 +39,7 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
     };
   }, [muat]);
 
-  return { data, terkini, galat, memuat, muat };
+  return { data, terkini, galat, memuat, segar, muat };
 }
 
 export type Muatan<T> = Pick<ReturnType<typeof useMuat<T>>, "data" | "terkini" | "muat">;

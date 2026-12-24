@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import KatalogTindakanPage from "@/components/master/katalog-tindakan/KatalogTindakanPage";
 import { tindakanService } from "@/lib/services/master/tindakanService";
 import type { TindakanDTO } from "@/lib/schemas/master/tindakan";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Katalog Tindakan — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/katalog-tindakan", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: TindakanDTO[] = [];

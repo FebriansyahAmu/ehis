@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import WilayahBrowser from "@/components/master/wilayah/WilayahBrowser";
 import { wilayahService } from "@/lib/services/master/wilayahService";
 import type { WilayahDTO } from "@/lib/schemas/master/wilayah";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Wilayah Kemendagri — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/wilayah", "/ehis-master");
+
   // SSR first paint: provinsi (level 1, 38 baris) + stat jumlah per level. Level lebih dalam
   // dimuat CLIENT saat induk dipilih (lazy) — hindari muat 91k baris. Gagal → client refetch.
   let initialProvinces: WilayahDTO[] = [];

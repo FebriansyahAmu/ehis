@@ -18,7 +18,6 @@ import Link from "next/link";
 import { Banknote, RotateCw, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { listBillingKunjungan } from "@/lib/api/billing/projection";
 import {
   getPaymentSummary,
@@ -65,7 +64,6 @@ function bila<T>(boleh: boolean, f: () => Promise<T>): Promise<T> {
 const galatDari = <T,>(h: Hasil<T> | undefined): string | null => (h && !h.ok ? h.pesan : null);
 
 export default function BerandaBillingPage() {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehTagihan = can("billing.invoice", "read");
   const bolehKasir = can("billing.kasir", "read");
@@ -117,7 +115,7 @@ export default function BerandaBillingPage() {
     if (!memuat) setMuat((n) => n + 1);
   };
 
-  const siap = tunda && data !== null;
+  const siap = data !== null;
   const rows = data?.tagihan.ok ? data.tagihan.data : [];
   const summary = data?.kas.ok ? data.kas.data : null;
   const board = data?.shift.ok ? data.shift.data : null;

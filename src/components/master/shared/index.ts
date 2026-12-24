@@ -6,7 +6,6 @@
  *     MasterPageLayout, MasterListPanel, MasterDetailPanel,
  *     MasterEmptyState, MasterTabNav, StatCard,
  *     Field, TextInput, NumberInput, TextArea, Select, ToggleSwitch, ChipToggle, SectionGroup,
- *     useMasterCrud, useSkeletonDelay,
  *     getAccent, type MasterAccent,
  *   } from "@/components/master/shared";
  */
@@ -39,7 +38,7 @@ export type {
 } from "./FormPrimitives";
 
 // ── Hooks ───────────────────────────────────────────────
-export { useMasterCrud, useSkeletonDelay } from "./useMasterCrud";
+export { useMasterCrud } from "./useMasterCrud";
 export type { UseMasterCrudOptions, UseMasterCrudReturn } from "./useMasterCrud";
 
 // ── Accent system ───────────────────────────────────────

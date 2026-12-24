@@ -18,7 +18,6 @@ import { ArrowRightLeft, Inbox, Plus, RotateCw, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { listReceipts } from "@/lib/api/inventory/receipt";
 import { listTransfers } from "@/lib/api/inventory/transfer";
@@ -34,7 +33,6 @@ const BASI_MS = 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function Pengiriman({ tabAwal, dokAwal }: { tabAwal?: string; dokAwal?: string }) {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehBuat = can("inventory.pengiriman", "create");
   const bolehUbah = can("inventory.pengiriman", "update");
@@ -176,7 +174,7 @@ export default function Pengiriman({ tabAwal, dokAwal }: { tabAwal?: string; dok
           <PanelDokumen
             teks={TEKS_PENGIRIMAN.penerimaan}
             ikon={Inbox}
-            siap={tunda && penerimaan.items !== null}
+            siap={penerimaan.items !== null}
             items={penerimaan.items ?? []}
             adaLagi={penerimaan.adaLagi}
             memuatLagi={penerimaan.memuatLagi}
@@ -191,7 +189,7 @@ export default function Pengiriman({ tabAwal, dokAwal }: { tabAwal?: string; dok
           <PanelDokumen
             teks={TEKS_PENGIRIMAN.transfer}
             ikon={ArrowRightLeft}
-            siap={tunda && transfer.items !== null}
+            siap={transfer.items !== null}
             items={transfer.items ?? []}
             adaLagi={transfer.adaLagi}
             memuatLagi={transfer.memuatLagi}

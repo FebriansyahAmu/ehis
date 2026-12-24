@@ -16,7 +16,7 @@ import { MotionConfig } from "framer-motion";
 import { RotateCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { keISO } from "@/components/bpjs/shared/tanggal";
 import { useSekarang } from "@/components/bpjs/aplicares/ketersediaanShared";
 import { cn } from "@/lib/ui/utils";
@@ -37,7 +37,7 @@ const KOSONG: readonly BPJSAuditEntry[] = [];
 const GALAT_SAMBUNGAN: BPJSError = { type: "NetworkError", message: "Koneksi ke Aplicares gagal", retryable: true };
 
 export default function BerandaBPJSPage() {
-  const siap = useSkeletonDelay(400);
+  const siap = useDiPeramban();
   const log = useSyncExternalStore(subscribeAudit, getAuditEntries, () => KOSONG);
   const sekarang = useSekarang();
   // Bagian Beranda mengikuti izin menu tujuannya (RBAC bpjs.*): data kamar ↔ Aplicares,

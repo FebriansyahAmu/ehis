@@ -18,7 +18,6 @@ import { CalendarClock, Gauge, RotateCw, ShoppingCart, Wallet, type LucideIcon }
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { getInvMonitoring, type InvMonitoringDTO } from "@/lib/api/inventory/dashboard";
@@ -42,7 +41,6 @@ const BASI_MS = 60_000;
 const PERSEN = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
 
 export default function MonitoringStok({ tampilAwal, lokasiAwal }: { tampilAwal?: string; lokasiAwal?: string }) {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehBarang = can("inventory.barang", "read");
 
@@ -87,9 +85,9 @@ export default function MonitoringStok({ tampilAwal, lokasiAwal }: { tampilAwal?
 
   const data = hasil?.data ?? null;
   const waktu = hasil?.waktu ?? 0;
-  const siap = tunda && data !== null;
+  const siap = data !== null;
   // Gagal sebelum pernah berhasil → tak ada data untuk ditampilkan.
-  const gagalTotal = tunda && hasil !== null && data === null;
+  const gagalTotal = hasil !== null && data === null;
 
   const lokasiList = useMemo(() => data?.valueByLocation ?? [], [data]);
   const lingkup = lokasi !== SEMUA && lokasiList.some((l) => l.locationId === lokasi) ? lokasi : SEMUA;

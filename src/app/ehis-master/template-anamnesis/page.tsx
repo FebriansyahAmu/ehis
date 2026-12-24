@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import TemplateAnamnesisPage from "@/components/master/template-anamnesis/TemplateAnamnesisPage";
 import { templateAnamnesisService } from "@/lib/services/master/templateAnamnesisService";
 import type { TemplateAnamnesisDTO } from "@/lib/schemas/master/templateAnamnesis";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Template Anamnesis — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/template-anamnesis", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: TemplateAnamnesisDTO[] = [];

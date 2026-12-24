@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import AsesmenKatalogPage from "@/components/master/asesmen-katalog/AsesmenKatalogPage";
 import { asesmenKatalogService } from "@/lib/services/master/asesmenKatalogService";
 import type { AsesmenItemDTO } from "@/lib/schemas/master/asesmenKatalog";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Asesmen Katalog — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/asesmen-katalog", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: AsesmenItemDTO[] = [];

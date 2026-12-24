@@ -3,16 +3,17 @@
 import { useState, useMemo } from "react";
 import { Layers, ListChecks, Power, Tag } from "lucide-react";
 import {
-  MasterPageLayout, StatCard, useSkeletonDelay,
+  MasterPageLayout, StatCard,
 } from "@/components/master/shared";
 import {
   EDUKASI_COLLECTIONS, type EdukasiCollectionKey, type EdukasiEntry,
 } from "@/lib/master/edukasiMock";
 import EdukasiSidebar from "./EdukasiSidebar";
 import EdukasiTable from "./EdukasiTable";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 export default function WorkflowEdukasiPage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
   const [activeKey, setActiveKey] = useState<EdukasiCollectionKey>("topik-edukasi");
   const [collectionsState, setCollectionsState] = useState(EDUKASI_COLLECTIONS);
 

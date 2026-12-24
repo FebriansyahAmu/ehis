@@ -2,9 +2,9 @@ import { SidebarProvider } from "@/contexts/SidebarContext";
 import { SessionProvider } from "@/contexts/SessionContext";
 import Navbar from "@/components/layout/Navbar";
 import Sidebar from "@/components/layout/Sidebar";
-import { getServerActor } from "@/lib/auth/actor";
-import { authService } from "@/lib/services/authService";
-import type { SessionDTO } from "@/lib/schemas/auth";
+import { ID_ISI, LompatKeIsi } from "@/components/layout/LompatKeIsi";
+import { BilahTabKerja } from "@/components/layout/tab-kerja/BilahTabKerja";
+import { ambilSesiAwal } from "@/lib/auth/sesiAwal";
 import type { ModuleKey } from "@/lib/navigation";
 
 export default async function ModuleLayout({
@@ -14,29 +14,19 @@ export default async function ModuleLayout({
   moduleKey: ModuleKey;
   children: React.ReactNode;
 }) {
-  // Seed sesi dari server (cookie) → first paint sidebar sudah ter-filter per izin (anti-flicker).
-  // Gagal resolve (belum login / AUTH_ENFORCE=false dev) → null, jatuh ke fetch klien.
-  let initialSession: SessionDTO | null = null;
-  try {
-    const actor = await getServerActor();
-    initialSession = await authService.getSession(actor.userId);
-  } catch {
-    initialSession = null;
-  }
-
   return (
-    <SessionProvider initialSession={initialSession}>
+    <SessionProvider initialSession={await ambilSesiAwal()}>
       <SidebarProvider>
-        <div className="flex h-full min-h-screen flex-col">
+        <div className="relative flex h-full min-h-screen flex-col">
+          <LompatKeIsi />
           <Navbar activeModule={moduleKey} />
+          <BilahTabKerja />
           <div className="flex flex-1 overflow-hidden">
             <Sidebar moduleKey={moduleKey} />
-            {/* `relative` = containing block utk elemen absolute di dalam konten (mis. teks `sr-only`
-                di tabel). Tanpa ini mereka lolos dari area gulir <main>, memperpanjang tinggi dokumen,
-                dan seluruh shell bisa ikut tergulir sampai latar body terlihat di bawahnya. */}
             <main
-              id="main-content"
-              className="relative flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950"
+              id={ID_ISI}
+              tabIndex={-1}
+              className="relative flex-1 overflow-y-auto bg-slate-50 outline-none dark:bg-slate-950"
             >
               {children}
             </main>

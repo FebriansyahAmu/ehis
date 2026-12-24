@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useBerkala } from "@/hooks/useBerkala";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { useMuat } from "@/hooks/useMuat";
 import { useAturanDisplay, type AturanStore } from "@/lib/antrean/display/aturDisplayStore";
 import { JUDUL_TAHAP } from "@/lib/antrean/display/panggilan";
@@ -10,7 +11,6 @@ import type { SumberSiaran } from "@/lib/antrean/display/siaran";
 import type { PanggilanDTO, TempatDisplayDTO } from "@/lib/schemas/antrean/display";
 import { LayarAntrean } from "./LayarAntrean";
 import { PilihTempat, type TeksPilihTempat } from "./PilihTempat";
-import { useDiPeramban } from "./displayShared";
 
 const SEGARKAN_DAFTAR_MS = 5 * 60_000;
 

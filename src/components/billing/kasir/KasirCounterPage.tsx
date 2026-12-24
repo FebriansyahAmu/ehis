@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useSkeletonDelay } from "@/components/master/shared";
 import KasirHero from "./KasirHero";
 import KasirTabs, { type KasirTabKey } from "./KasirTabs";
 import DashboardPanel from "./DashboardPanel";
@@ -75,7 +74,6 @@ interface Props {
 }
 
 export default function KasirCounterPage({ initialTab, deepLinkInvoice: deepLinkProp, deepLinkMode }: Props = {}) {
-  const ready = useSkeletonDelay(500);
 
   // Shift kasir NYATA & PERSIST (billing.shift) — di-fetch tiap mount → bertahan lintas navigasi.
   //   active       = shift Open milik user login ("shift saya")
@@ -95,6 +93,7 @@ export default function KasirCounterPage({ initialTab, deepLinkInvoice: deepLink
   const [modal, setModal] = useState<"buka" | "tutup" | null>(null);
   // Counter untuk trigger re-render saat data mutated di mock store
   const [mutationTick, setMutationTick] = useState(0);
+  const [papanDimuat, setPapanDimuat] = useState(false);
   // Kwitansi preview context (auto-buka setelah save QuickBayar / Deposit,
   // atau manual dari Recent Feed reprint button).
   const [kwitansiCtx, setKwitansiCtx] = useState<KwitansiContext | null>(null);
@@ -123,7 +122,8 @@ export default function KasirCounterPage({ initialTab, deepLinkInvoice: deepLink
       .catch(() => {
         if (ac.signal.aborted) return;
         setActive(null); setOpenShifts([]); setRecents([]);
-      });
+      })
+      .finally(() => { if (!ac.signal.aborted) setPapanDimuat(true); });
     return () => ac.abort();
   }, [mutationTick]);
 
@@ -245,7 +245,7 @@ export default function KasirCounterPage({ initialTab, deepLinkInvoice: deepLink
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50/60 dark:bg-slate-950">
       <AnimatePresence mode="wait">
-        {!ready ? (
+        {!papanDimuat ? (
           <SkeletonShell key="skeleton" />
         ) : (
           <motion.div

@@ -8,9 +8,6 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 export type TabDasbor = "riwayat" | "jadwal" | "tagihan" | "jaminan";
 
-/** id elemen tab pasien di bilah atas — panel isi dasbor merujuknya (aria-labelledby). */
-export const idTabPasien = (pasienId: string) => `tab-pasien-${pasienId}`;
-
 export const PENJAMIN_TAMPIL: Record<TipePenjamin, { label: string; tone: BadgeTone }> = {
   BPJS_Non_PBI: { label: "BPJS Non-PBI", tone: "emerald" },
   BPJS_PBI: { label: "BPJS PBI", tone: "teal" },

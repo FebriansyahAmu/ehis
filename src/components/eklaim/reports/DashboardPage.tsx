@@ -14,7 +14,7 @@ import {
   Users,
   Layers,
 } from "lucide-react";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import {
   buildDashboardKPIs,
   type ReportTab,
@@ -97,7 +97,7 @@ const TONE_CLS: Record<KPITone, { icon: string; value: string; bg: string; borde
 // ── Main Page ──────────────────────────────────────────
 
 export default function DashboardPage({ initialTab = "approval" }: { initialTab?: ReportTab }) {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
   const [activeTab, setActiveTab] = useState<ReportTab>(initialTab);
   const kpis = useMemo(() => buildDashboardKPIs(), []);
 

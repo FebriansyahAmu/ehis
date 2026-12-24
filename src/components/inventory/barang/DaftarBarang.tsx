@@ -23,7 +23,6 @@ import { useCan } from "@/components/auth/Can";
 import { KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, KolomSaring, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { listInvLocations, listInvStock, type InvLocationDTO, type InvStockRowDTO } from "@/lib/api/inventory/stock";
 import { cn } from "@/lib/ui/utils";
 import { angka, fmtJamSaja } from "../beranda/berandaShared";
@@ -66,7 +65,6 @@ const PEMICU =
 
 export default function DaftarBarang({ lokasiAwal, cariAwal }: { lokasiAwal?: string; cariAwal?: string }) {
   const id = useId();
-  const tunda = useSkeletonDelay(300);
   const can = useCan();
   const bolehKebijakan = can("inventory.barang", "update");
   const bolehSesuaikan = can("inventory.opname", "create");
@@ -141,7 +139,7 @@ export default function DaftarBarang({ lokasiAwal, cariAwal }: { lokasiAwal?: st
   const rows = dataLokasi?.rows ?? null;
   const daftarLokasi = lokasiList?.ok ? lokasiList.list : [];
   const lokasiNama = daftarLokasi.find((l) => l.id === lokasi)?.nama ?? "";
-  const siap = tunda && rows !== null;
+  const siap = rows !== null;
 
   // ── Saringan & urutan (jumlah per opsi mengikuti saringan lain) ──
   const semua = rows ?? [];

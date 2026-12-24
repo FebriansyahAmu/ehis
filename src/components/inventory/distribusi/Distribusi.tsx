@@ -15,7 +15,6 @@ import Link from "next/link";
 import { Plus, RotateCw, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { listDistribusi } from "@/lib/api/inventory/distribusi";
 import { cn } from "@/lib/ui/utils";
@@ -45,7 +44,6 @@ const TEKS: TeksPanel = {
 };
 
 export default function Distribusi({ dokAwal }: { dokAwal?: string }) {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehBuat = can("inventory.distribusi", "create");
   const bolehUbah = can("inventory.distribusi", "update");
@@ -120,7 +118,7 @@ export default function Distribusi({ dokAwal }: { dokAwal?: string }) {
       <PanelDokumen
         teks={TEKS}
         ikon={Share2}
-        siap={tunda && daftar.items !== null}
+        siap={daftar.items !== null}
         items={daftar.items ?? []}
         adaLagi={daftar.adaLagi}
         memuatLagi={daftar.memuatLagi}

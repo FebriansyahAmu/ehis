@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useSkeletonDelay } from "@/components/master/shared";
 import TagihanHero from "./TagihanHero";
 import TagihanKPIStrip from "./TagihanKPIStrip";
 import TagihanFilterPanel from "./TagihanFilterPanel";
@@ -21,7 +20,6 @@ function initialFilters(): TagihanFilterState {
 }
 
 export default function TagihanBoardPage() {
-  const ready = useSkeletonDelay(500);
   const [rows, setRows] = useState<TagihanRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [filters, setFilters] = useState<TagihanFilterState>(initialFilters);
@@ -44,7 +42,7 @@ export default function TagihanBoardPage() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50/60 dark:bg-slate-950">
       <AnimatePresence mode="wait">
-        {!ready || !loaded ? (
+        {!loaded ? (
           <SkeletonShell key="skeleton" />
         ) : (
           <motion.div

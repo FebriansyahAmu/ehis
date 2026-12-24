@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { login as apiLogin } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
+import { mulaiSesi } from "@/lib/sesi/gantiSesi";
 import {
   Activity,
   ShieldCheck,
@@ -25,7 +25,6 @@ const OVERVIEW = [
 ];
 
 export default function LoginPage() {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,10 +38,8 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await apiLogin(username, password);
-      // Pasca-login selalu ke dashboard (proxy redirect bersih, tanpa ?next).
-      router.push("/ehis-dashboard");
-      router.refresh();
+      const sesi = await apiLogin(username, password);
+      mulaiSesi(sesi.userId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tidak dapat terhubung ke server. Coba lagi.");
       setSubmitting(false);
