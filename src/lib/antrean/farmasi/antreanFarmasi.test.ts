@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { antreanUji, taskUji } from "@/lib/antrean/papan/contohUji";
+import { antreanUji, posUji, taskUji } from "@/lib/antrean/papan/contohUji";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import {
   antreanPerKunjungan,
@@ -8,6 +8,8 @@ import {
   cocokTahap,
   jumlahTahap,
   lamaDiFarmasi,
+  lamaTanpaNomor,
+  obatDiDepoLain,
   susunAntreanFarmasi,
 } from "./antreanFarmasi";
 
@@ -74,6 +76,24 @@ describe("antrean farmasi", () => {
   });
 });
 
+describe("obat disiapkan di depo lain", () => {
+  const pos = { ...posUji([]), depo: [{ id: "d-1", kode: "RJ", nama: "Apotek RJ" }] };
+  const resep = (depoKode: string | null, status = "Ditelaah") => ({ status, depoKode, depoNama: `Depo ${depoKode}` });
+
+  it("hanya bila posnya dibatasi dan tidak ada satu pun obat yang disiapkan di sana", () => {
+    expect(obatDiDepoLain([resep("RI")], pos)).toBe("Depo RI");
+    expect(obatDiDepoLain([resep("RI"), resep("RJ")], pos)).toBeNull();
+    expect(obatDiDepoLain([resep("RI")], posUji([]))).toBeNull();
+    expect(obatDiDepoLain([resep("RI")], undefined)).toBeNull();
+  });
+
+  it("resep yang belum disiapkan atau tanpa depo tidak menahan panggilan", () => {
+    expect(obatDiDepoLain([resep("RI", "Diterima")], pos)).toBeNull();
+    expect(obatDiDepoLain([resep(null)], pos)).toBeNull();
+    expect(obatDiDepoLain([], pos)).toBeNull();
+  });
+});
+
 describe("resep tanpa nomor antrean", () => {
   it.each<[AntreanDTO["status"], string | null, boolean]>([
     ["DilayaniPoli", null, true],
@@ -85,6 +105,17 @@ describe("resep tanpa nomor antrean", () => {
     ["Batal", null, false],
   ])("status %s dengan nomor %s → belum ambil nomor: %s", (status, nomorFarmasi, belum) => {
     expect(belumAmbilNomor(antrean("a", status, 1, { nomorFarmasi }))).toBe(belum);
+  });
+
+  it("diingatkan 30 menit sejak selesai di poli, bukan sejak status terakhirnya berubah", () => {
+    const selesaiPoli = (menit: number) => ({ nomorFarmasi: null, tasks: [taskUji(5, jam(menit))] });
+    const daftar = [
+      antrean("lama", "DilayaniFarmasi", 25, selesaiPoli(0)),
+      antrean("baru", "MenungguFarmasi", 1, selesaiPoli(1)),
+      antrean("bernomor", "MenungguFarmasi", 0, { tasks: [taskUji(5, jam(0))] }),
+      antrean("masih di poli", "DilayaniPoli", 0, { nomorFarmasi: null }),
+    ];
+    expect(lamaTanpaNomor(daftar, Date.parse(jam(30))).map((a) => a.id)).toEqual(["lama"]);
   });
 
   it("antrean dicari menurut kunjungannya, yang belum didaftarkan dilewati", () => {

@@ -34,6 +34,7 @@ const terakhirDiubah = (a: AntreanEntity): Date =>
   new Date(Math.max(a.updatedAt.getTime(), ...a.tasks.map((t) => t.updatedAt.getTime())));
 
 export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
+  const pemanggil = a.riwayat[0]?.loket;
   return {
     id: a.id,
     kodebooking: a.kodebooking,
@@ -49,15 +50,22 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
     statusAt: a.statusAt.toISOString(),
     panggilanKe: a.panggilanKe,
     dipanggilAt: iso(a.dipanggilAt),
+    dilewatiAt: iso(a.farmasiLewatAt),
     estimasiAt: iso(a.estimasiAt),
     alasanBatal: a.alasanBatal,
     pasien: a.pasien,
     poli: a.poli
-      ? { id: a.poli.id, kode: a.poli.kode, nama: a.poli.location.nama, locationId: a.poli.location.id }
+      ? {
+          id: a.poli.id,
+          kode: a.poli.kode,
+          kodeBpjs: a.poli.kodeBpjs,
+          nama: a.poli.location.nama,
+          locationId: a.poli.location.id,
+        }
       : null,
     dokter: a.dokter ? { id: a.dokter.id, nama: namaTampilPegawai(a.dokter.pegawai) } : null,
     loket: a.loket ? { id: a.loket.id, nama: a.loket.nama, huruf: a.loket.huruf } : null,
-    loketPemanggil: a.riwayat[0]?.loket ?? null,
+    loketPemanggil: pemanggil ? { id: pemanggil.id, nama: pemanggil.nama } : null,
     kunjunganId: a.kunjungan?.id ?? null,
     tasks: a.tasks.map(toTaskDTO),
     version: a.version,

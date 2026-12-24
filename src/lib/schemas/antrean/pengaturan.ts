@@ -21,6 +21,7 @@ const KodePoliBpjs = z
   .toUpperCase()
   .regex(/^[A-Z0-9]{2,10}$/, "Kode poli BPJS tidak valid");
 const DaftarPoli = z.array(z.uuid()).max(100);
+const DaftarDepo = z.array(z.uuid()).max(50);
 const DaftarKelompok = z.array(KelompokPasien).max(3);
 
 export const MAKS_LOKET_AWAL = 20;
@@ -40,6 +41,7 @@ export const UbahPosInput = z.object({
   urutan: Urutan.optional(),
   kelompokPasienBaru: DaftarKelompok.optional(),
   poliIds: DaftarPoli.optional(),
+  depoIds: DaftarDepo.optional(),
 });
 export type UbahPosInput = z.infer<typeof UbahPosInput>;
 
@@ -90,6 +92,12 @@ export interface CalonPoliDTO {
   nama: string;
 }
 
+export interface DepoDTO {
+  id: string;
+  kode: string;
+  nama: string;
+}
+
 export interface LoketDTO {
   id: string;
   posId: string;
@@ -107,6 +115,7 @@ export interface PosDTO {
   urutan: number;
   kelompokPasienBaru: KelompokPasien[];
   poliIds: string[];
+  depo: DepoDTO[];
   loket: LoketDTO[];
   version: number;
 }

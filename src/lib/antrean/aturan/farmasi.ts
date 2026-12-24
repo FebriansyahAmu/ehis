@@ -3,7 +3,7 @@ import { STATUS_DI_FARMASI, STATUS_GUGUR, type StatusAntrean } from "@/lib/schem
 export type KeadaanResep = "tanpa" | "menunggu" | "disiapkan" | "selesai";
 
 const BELUM_DITELAAH = ["Menunggu", "Diterima"];
-const DISIAPKAN = ["Ditelaah", "Siap Diserahkan"];
+export const DISIAPKAN: readonly string[] = ["Ditelaah", "Siap Diserahkan"];
 
 export function keadaanResep(status: readonly string[]): KeadaanResep {
   const ada = (dicari: readonly string[]) => status.some((s) => dicari.includes(s));
@@ -14,6 +14,17 @@ export function keadaanResep(status: readonly string[]): KeadaanResep {
 }
 
 export const resepBerjalan = (resep: KeadaanResep): boolean => resep === "menunggu" || resep === "disiapkan";
+
+export interface AsalObat {
+  depoKode: string | null;
+  depoNama: string;
+}
+
+export function depoLain(disiapkan: readonly AsalObat[], dilayani: readonly string[]): string | null {
+  if (dilayani.length === 0 || disiapkan.length === 0) return null;
+  const adaDiSini = disiapkan.some(({ depoKode }) => depoKode === null || dilayani.includes(depoKode));
+  return adaDiSini ? null : disiapkan[0].depoNama;
+}
 
 const SUDAH_DIPERIKSA: readonly StatusAntrean[] = ["DilayaniPoli", ...STATUS_DI_FARMASI, "Selesai"];
 

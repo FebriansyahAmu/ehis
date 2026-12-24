@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { TOMBOL } from "./Layar";
 import { Beranda, type PilihanAwal } from "./layar/Beranda";
 import { LayarBooking } from "./layar/Booking";
 import { CariPasien } from "./layar/CariPasien";
@@ -6,6 +8,7 @@ import { PeriksaBooking } from "./layar/PeriksaBooking";
 import { PeriksaRencana } from "./layar/PeriksaRencana";
 import { LayarTiket } from "./layar/LayarTiket";
 import { LayarTujuan } from "./layar/Tujuan";
+import { keRencana } from "./apmState";
 import type { Anjungan } from "./useAnjungan";
 
 interface Props {
@@ -28,12 +31,17 @@ export function LayarAktif({ anjungan, onMulai, onUlang }: Props) {
       return (
         <CariPasien
           isian={s.isian}
-          takDitemukan={takDitemukan}
+          utama="Lanjut"
           onIsi={(isian) => kirim({ type: "isi", isian })}
           onCari={anjungan.cariPasien}
-          onPasienBaru={anjungan.bukaPasienBaru}
           onKembali={onKembali}
-        />
+        >
+          {takDitemukan && (
+            <Button type="button" variant="outline" className={TOMBOL} onClick={anjungan.bukaPasienBaru}>
+              Saya belum pernah berobat di sini
+            </Button>
+          )}
+        </CariPasien>
       );
 
     case "tujuan": {
@@ -100,6 +108,10 @@ export function LayarAktif({ anjungan, onMulai, onUlang }: Props) {
       );
 
     case "tiket":
-      return s.tiket && <LayarTiket tiket={s.tiket} onSelesai={onUlang} />;
+      return (
+        s.tiket && (
+          <LayarTiket tiket={s.tiket} onPoliLain={() => kirim(keRencana({ rencana }))} onSelesai={onUlang} />
+        )
+      );
   }
 }

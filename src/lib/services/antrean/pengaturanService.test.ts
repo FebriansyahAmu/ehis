@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const palsu = vi.hoisted(() => ({ listLocationsByType: vi.fn() }));
+const palsu = vi.hoisted(() => ({ listLocationsByType: vi.fn(), lepasTertahanPoli: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({ hitungDiLoket: vi.fn() }));
 vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({}));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({ create: vi.fn() }));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({ findTerbukaLoket: vi.fn() }));
+vi.mock("@/lib/dal/antrean/taskDal", () => ({ lepasTertahanPoli: palsu.lepasTertahanPoli }));
 vi.mock("@/lib/dal/ruanganDal", () => ({ listLocationsByType: palsu.listLocationsByType }));
 vi.mock("@/lib/services/master/poliklinik", () => ({ pastikanPoliklinik: vi.fn() }));
 vi.mock("./pelaku", () => ({ pelakuDari: vi.fn() }));
@@ -30,6 +31,7 @@ const pos = (id: string, urutan: number, daftar: object[] = []) => ({
   layanan: "Admisi",
   kelompokPasienBaru: [],
   poli: [],
+  depo: [],
   loket: daftar,
   version: 0,
 });
@@ -40,6 +42,7 @@ const dal = {
   createPos: vi.fn(),
   ubahPos: vi.fn(),
   gantiPoliPos: vi.fn(),
+  gantiDepoPos: vi.fn(),
   hapusPos: vi.fn(),
   findLoket: vi.fn(),
   listHuruf: vi.fn(),
@@ -48,6 +51,8 @@ const dal = {
   gantiHuruf: vi.fn(),
   ubahLoket: vi.fn(),
   listPoli: vi.fn(),
+  findPoli: vi.fn(),
+  ubahPoli: vi.fn(),
 };
 const service = makePengaturanAntreanService({ dal: dal as unknown as typeof pengaturanDal });
 const kembar = Object.assign(new Error("unik"), { code: "P2002" });
@@ -102,6 +107,20 @@ describe("pos", () => {
     });
   });
 
+  it("depo hanya disimpan di pos farmasi dan harus lokasi farmasi yang aktif", async () => {
+    dal.ubahPos.mockResolvedValue(true);
+    palsu.listLocationsByType.mockResolvedValue([{ id: "d-1", kode: "RJ", nama: "Depo Rawat Jalan" }]);
+    const ubah = (depoIds: string[]) => service.ubahPos("pos-1", { expectedVersion: 0, depoIds });
+
+    await ubah(["d-1"]);
+    expect(dal.gantiDepoPos).not.toHaveBeenCalled();
+    dal.findPos.mockResolvedValue({ ...pos("pos-1", 0), layanan: "Farmasi" });
+    await ubah(["d-1"]);
+    await ubah([]);
+    expect(dal.gantiDepoPos.mock.calls.map(([, ids]) => ids)).toEqual([["d-1"], []]);
+    await expect(ubah(["d-lain"])).rejects.toMatchObject({ code: "VALIDATION" });
+  });
+
   it("pos yang masih punya loket tidak bisa dihapus", async () => {
     await expect(service.hapusPos("pos-1", 0)).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
     expect(dal.hapusPos).not.toHaveBeenCalled();
@@ -151,6 +170,17 @@ describe("loket", () => {
 });
 
 describe("poli", () => {
+  it.each([
+    ["baru diisi → task yang tertahan dikirim", null, "INT", 1],
+    ["diganti → tidak ada yang dilepas", "INT", "IPD", 0],
+    ["tetap kosong → tetap tertahan", null, null, 0],
+  ])("kode BPJS %s", async (_, lama, baru, kali) => {
+    dal.findPoli.mockResolvedValue({ id: "poli-1", kodeBpjs: lama, location: { nama: "Interna" } });
+    dal.ubahPoli.mockResolvedValue(true);
+    await service.ubahPoli("poli-1", { expectedVersion: 0, kodeBpjs: baru });
+    expect(palsu.lepasTertahanPoli).toHaveBeenCalledTimes(kali);
+  });
+
   it("calon poli = poliklinik yang belum terdaftar", async () => {
     dal.listPoli.mockResolvedValue([{ locationId: "ruang-1" }]);
     palsu.listLocationsByType.mockResolvedValue([

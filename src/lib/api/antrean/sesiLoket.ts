@@ -33,6 +33,8 @@ export async function listPosFarmasi(signal?: AbortSignal): Promise<PosDTO[]> {
   return (await api.get<PosDTO[]>("/antrean/farmasi/pos", { signal })).data;
 }
 
-export async function panggilPasienFarmasi(antreanId: string, input: PanggilPasienInput): Promise<AntreanDTO> {
-  return (await api.post<AntreanDTO>(`/antrean/farmasi/panggil/${encodeURIComponent(antreanId)}`, input)).data;
-}
+const kirimFarmasi = (aksi: "panggil" | "lewati") => async (antreanId: string, input: PanggilPasienInput) =>
+  (await api.post<AntreanDTO>(`/antrean/farmasi/${aksi}/${encodeURIComponent(antreanId)}`, input)).data;
+
+export const panggilPasienFarmasi = kirimFarmasi("panggil");
+export const lewatiPasienFarmasi = kirimFarmasi("lewati");

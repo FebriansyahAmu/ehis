@@ -70,7 +70,7 @@ export function Layar({ judul, ket, onKembali, lain, onMulaiLagi, utama, onKirim
         </div>
       )}
 
-      <footer className="flex shrink-0 items-center gap-3 border-t border-border bg-background px-6 py-4">
+      <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-background px-6 py-4">
         {onKembali && <Button variant="outline" className={TOMBOL} onClick={onKembali}><ArrowLeft aria-hidden />Kembali</Button>}
         {lain}
         {onMulaiLagi && <MulaiLagi onYa={onMulaiLagi} />}

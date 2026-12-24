@@ -8,6 +8,7 @@ import {
   DoorClosed,
   Hourglass,
   Send,
+  Ticket,
   type LucideIcon,
 } from "lucide-react";
 import { BADGE } from "@/components/bpjs/shared/badge";
@@ -17,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { tempatTunggu } from "@/lib/antrean/beranda/menunggu";
 import type { Perhatian } from "@/lib/antrean/beranda/perhatian";
+import { BATAS_TANPA_NOMOR } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { cn } from "@/lib/ui/utils";
 import { fmtDurasi } from "../board/boardShared";
@@ -91,6 +93,13 @@ function isiPerhatian(p: Perhatian): Isi {
       return isiLoketKosong(p);
     case "belumDatang":
       return isiBelumDatang(p);
+    case "tanpaNomorFarmasi":
+      return {
+        ikon: Ticket,
+        judul: `${p.nomor.length} pasien belum mengambil nomor farmasi`,
+        rinci: `Antrean ${sebutNomor(p.nomor)} selesai di poli ${BATAS_TANPA_NOMOR} menit lebih, resepnya masih menunggu`,
+        href: ANTREAN_LIST,
+      };
     case "bookingLewat":
       return {
         ikon: CalendarClock,

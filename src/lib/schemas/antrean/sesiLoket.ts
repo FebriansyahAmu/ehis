@@ -31,6 +31,7 @@ export const AKSI_DI_LOKET = [
   "panggilAdmisi",
   "layaniAdmisi",
   "panggilFarmasi",
+  "lewatiFarmasi",
   "tidakHadir",
   "batal",
 ] as const;

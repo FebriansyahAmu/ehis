@@ -8,7 +8,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hashPii } from "@/lib/crypto/pii";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
-import type { AntreanEntity } from "@/lib/dal/antrean/antreanDal";
+import type { AntreanEntity, PasienDicari } from "@/lib/dal/antrean/antreanDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -22,7 +22,8 @@ import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 import { toAntreanDTO } from "./antreanMapper";
-import { batasiAkunFarmasi, batasiNama } from "./batasAnjungan";
+import { batasiAkunFarmasi, batasiIdentitasFarmasi, batasiNama } from "./batasAnjungan";
+import { penandaDari, sidikIdentitas } from "./identitas";
 import { masukFarmasi } from "./masukFarmasi";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pelakuDari } from "./pelaku";
@@ -35,6 +36,11 @@ const PESAN: Record<Exclude<HalanganNomor, "hariLain">, string> = {
   belumAdaResep: "Belum ada resep dari poli untuk kunjungan ini. Tanyakan ke perawat poli",
   sudahDiserahkan: "Obat untuk kunjungan ini sudah diserahkan",
   sudahDitutup: "Antrean kunjungan ini sudah selesai. Tunjukkan kode booking Anda ke loket farmasi",
+};
+
+const TIDAK_COCOK = {
+  nama: "Nama dan tanggal lahir tidak cocok dengan kunjungan poli hari ini",
+  nomor: "Nomor dan tanggal lahir tidak cocok dengan kunjungan poli hari ini",
 };
 
 interface Terbitan {
@@ -104,7 +110,7 @@ export function makeNomorFarmasiService(deps: { clock?: Clock; mesin?: MesinAntr
   }
 
   async function ambil(input: KodebookingInput, actor: Actor): Promise<TiketFarmasiDTO> {
-    batasiAkunFarmasi(actor);
+    await batasiAkunFarmasi(actor);
     return toTiket(await terbitkan(input, actor));
   }
 
@@ -112,18 +118,26 @@ export function makeNomorFarmasiService(deps: { clock?: Clock; mesin?: MesinAntr
     return toAntreanDTO((await terbitkan(input, actor)).antrean);
   }
 
-  async function cari({ nama, tanggalLahir }: CariPasienFarmasiInput, actor: Actor): Promise<KunjunganFarmasiDTO[]> {
-    const kataNama = kataDari(nama);
-    batasiAkunFarmasi(actor);
-    batasiNama(hashPii(kataNama.join(" ")));
+  async function pasienDicari(input: CariPasienFarmasiInput): Promise<PasienDicari> {
+    if (input.jenis !== "nama") {
+      await batasiIdentitasFarmasi(sidikIdentitas(input));
+      return penandaDari(input);
+    }
+    const kataNama = kataDari(input.nama);
+    await batasiNama(hashPii(kataNama.join(" ")));
+    return { kataNama };
+  }
+
+  async function cari(input: CariPasienFarmasiInput, actor: Actor): Promise<KunjunganFarmasiDTO[]> {
+    await batasiAkunFarmasi(actor);
     const antrean = await antreanDal.cariPasienPoli({
       tanggal: tanggalDb(hariIni(clock.now())),
-      kataNama,
-      tanggalLahir: tanggalDb(tanggalLahir),
+      pasien: await pasienDicari(input),
+      tanggalLahir: tanggalDb(input.tanggalLahir),
       limit: KUNJUNGAN_MAKS,
     });
     const [pertama] = antrean;
-    if (!pertama) throw Errors.notFound("Nama dan tanggal lahir tidak cocok dengan kunjungan poli hari ini");
+    if (!pertama) throw Errors.notFound(TIDAK_COCOK[input.jenis === "nama" ? "nama" : "nomor"]);
     const alasan = await Promise.all(antrean.map(async (a) => halangan(a, await resepDari(a))));
     const bisa = antrean.filter((_, i) => alasan[i] === null);
     if (alasan[0] && bisa.length === 0) throw Errors.forbiddenState(pesanHalangan(alasan[0], pertama));

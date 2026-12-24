@@ -68,6 +68,14 @@ describe("mesinAntrean", () => {
     expect(siaranDal.siarkan).toHaveBeenCalledExactlyOnceWith(TX);
   });
 
+  it("tanda dilewati hanya bertahan sampai langkah berikutnya", async () => {
+    const waktuLewat = () => antreanDal.ubah.mock.lastCall?.[2].farmasiLewatAt;
+    await melangkah(antrean({ status: "DipanggilFarmasi" }), "lewatiFarmasi");
+    expect(waktuLewat()).toEqual(KINI);
+    await melangkah(antrean({ status: "DilayaniFarmasi", farmasiLewatAt: KINI }), "panggilFarmasi");
+    expect(waktuLewat()).toBeNull();
+  });
+
   it("aksi yang tidak cocok dengan status tidak menulis apa pun", async () => {
     expect(await mesin.langkah(antrean({ status: "Selesai" }), "batal", PELAKU, TX)).toBeNull();
     await expect(mesin.langkahWajib(antrean({ status: "Selesai" }), "batal", PELAKU, TX)).rejects.toMatchObject({

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { lahirDariKetikan, maskTanggal, rapikanNama } from "@/lib/antrean/apm/isian";
-import { HURUF_NAMA_MIN, type CariPasienFarmasiInput } from "@/lib/schemas/antrean/anjunganFarmasi";
+import { HURUF_NAMA_MIN, type CariNamaInput } from "@/lib/schemas/antrean/anjunganFarmasi";
 import { Layar } from "../Layar";
 import { fokusGalat, IsianKiosk } from "../papan/IsianKiosk";
 import type { IsianFarmasi } from "./stateFarmasi";
@@ -11,7 +11,7 @@ type Medan = "nama" | "lahir";
 interface Props {
   isian: Pick<IsianFarmasi, Medan>;
   onIsi: (isian: Partial<IsianFarmasi>) => void;
-  onCari: (input: CariPasienFarmasiInput) => void;
+  onCari: (input: CariNamaInput) => void;
   onKembali: () => void;
 }
 
@@ -22,7 +22,7 @@ export function CariNama({ isian, onIsi, onCari, onKembali }: Props) {
     const nama = isian.nama.trim();
     const tanggalLahir = lahirDariKetikan(isian.lahir, new Date());
     const namaCukup = nama.length >= HURUF_NAMA_MIN;
-    if (namaCukup && tanggalLahir) return onCari({ nama, tanggalLahir });
+    if (namaCukup && tanggalLahir) return onCari({ jenis: "nama", nama, tanggalLahir });
     const g = {
       nama: namaCukup ? undefined : `Masukkan nama, paling sedikit ${HURUF_NAMA_MIN} huruf.`,
       lahir: tanggalLahir ? undefined : "Masukkan tanggal lahir lengkap, contoh 17/08/1965.",

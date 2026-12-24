@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JadwalAnjunganDTO, PasienAnjunganDTO, TiketDTO } from "@/lib/schemas/antrean/anjungan";
-import { AWAL, bukaPasien, bukaTiket, langkahLayar, reducer, type Aksi, type ApmState } from "./apmState";
+import { AWAL, bukaPasien, bukaTiket, keRencana, langkahLayar, reducer, type Aksi, type ApmState } from "./apmState";
 
 const IDENTITAS = { jenis: "nik", nomor: "1".repeat(16), tanggalLahir: "1990-01-01" } as const;
 const SLOT = {
@@ -20,6 +20,7 @@ const pasien = (ubah: Partial<PasienAnjunganDTO> = {}): PasienAnjunganDTO => ({
   caraBayar: "BPJS",
   slotKontrolId: null,
   tiket: null,
+  menungguObat: null,
   ...ubah,
 });
 const tiket = (status: TiketDTO["status"]) => ({ kodebooking: "X", status }) as TiketDTO;
@@ -68,6 +69,14 @@ describe("sesudah pasien dikenali", () => {
       pasien: null,
       rencana: null,
     });
+  });
+
+  it("yang masih menunggu obat melihat nomornya dahulu, lalu bisa memilih poliklinik lain", () => {
+    const obat = buka(cari, pasien({ menungguObat: tiket("MenungguFarmasi") }));
+    expect(obat).toMatchObject({ layar: "tiket", tiket: { asal: "menungguObat" }, pasien: { nama: "Siti A." } });
+    const lanjut = reducer(obat, keRencana(obat));
+    expect(lanjut.layar).toBe("tujuan");
+    expect(reducer(lanjut, { type: "mundur" }).layar).toBe("tiket");
   });
 
   it("nomor yang sudah berjalan langsung ditampilkan lagi", () => {

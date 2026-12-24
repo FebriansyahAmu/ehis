@@ -21,7 +21,7 @@ export const KIRIM: Record<KeadaanTask, TampilanKirim> = {
   terkirim: { label: "Terkirim", nada: "emerald", ikon: Check, bulat: "bg-emerald-600 text-white" },
   gagal: { label: "Gagal kirim", nada: "rose", ikon: AlertTriangle, bulat: BULAT_ROSE },
   koreksiDitolak: { label: "Koreksi belum diterima", nada: "rose", ikon: TimerOff, bulat: BULAT_ROSE },
-  tertahan: { label: "Menunggu poli dan dokter", nada: "slate", ikon: PauseCircle, bulat: BULAT_NETRAL },
+  tertahan: { label: "Menunggu data", nada: "slate", ikon: PauseCircle, bulat: BULAT_NETRAL },
   dilewati: { label: "Tidak dikirim", nada: "slate", ikon: Minus, bulat: BULAT_NETRAL },
 };
 

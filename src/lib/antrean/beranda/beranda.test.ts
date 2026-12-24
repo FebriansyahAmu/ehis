@@ -11,7 +11,7 @@ import { poliHariIni } from "./poliHariIni";
 
 const KINI = new Date(2026, 11, 23, 10, 0);
 const lalu = (menit: number) => new Date(KINI.getTime() - menit * 60_000).toISOString();
-const JANTUNG = { id: "p-jan", kode: "JAN", nama: "Jantung", locationId: "ruang-JAN" };
+const JANTUNG = { id: "p-jan", kode: "JAN", kodeBpjs: null, nama: "Jantung", locationId: "ruang-JAN" };
 const LOKET_A = { id: "l-A", nama: "Loket 1", huruf: "A" };
 const LOKET_B = { id: "l-B", nama: "Loket 2", huruf: "B" };
 
@@ -69,7 +69,7 @@ describe("perlu ditindaklanjuti", () => {
     expect(cari([antrean("MenungguPoli", 45), antrean("MenungguFarmasi", 75, { nomorFarmasi: "FA-001" })])).toMatchObject([
       { nada: "rose", batas: 60, jumlah: 1, terlama: { menit: 75 } },
     ]);
-    expect(cari([antrean("MenungguFarmasi", 75)])).toEqual([]);
+    expect(jenis(cari([antrean("MenungguFarmasi", 75)]))).not.toContain("tungguLama:rose");
   });
 
   it("kiriman BPJS: gagal rose, terlambat amber, yang baru antre diabaikan", () => {
@@ -105,6 +105,12 @@ describe("perlu ditindaklanjuti", () => {
     expect(jenis(cari([], { pos: [posUji([LOKET_A, LOKET_B], tutup)] }))).toEqual(["tanpaLoket:rose"]);
     expect(cari([], { pos: [posUji([LOKET_A], tutup), posUji([LOKET_B])] })).toEqual([]);
     expect(cari([], { pos: null })).toEqual([]);
+  });
+
+  it("resep menunggu 30 menit tetapi pasiennya belum mengambil nomor farmasi", () => {
+    const tertahan = antrean("MenungguFarmasi", 30);
+    const daftar = [tertahan, antrean("DilayaniFarmasi", 29), antrean("DilayaniPoli", 90)];
+    expect(cari(daftar)).toEqual([{ jenis: "tanpaNomorFarmasi", nada: "amber", nomor: [tertahan.nomor] }]);
   });
 
   it("belum datang dan booking lewat; yang mendesak di atas", () => {
@@ -151,7 +157,7 @@ describe("poli hari ini", () => {
     jadwalUji("dr. T", "THT", [slotUji(RABU, "07:00", "09:00")]),
     jadwalUji("dr. G", "GIG", [slotUji(SELASA, "08:00", "12:00")]),
   ];
-  const MATA = { id: "p-mat", kode: "MAT", nama: "Mata", locationId: "ruang-MAT" };
+  const MATA = { id: "p-mat", kode: "MAT", kodeBpjs: null, nama: "Mata", locationId: "ruang-MAT" };
 
   it("praktik hari ini atau punya antrean; yang menunggu di atas, lalu yang sedang praktik", () => {
     const daftar = [

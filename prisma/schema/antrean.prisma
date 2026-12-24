@@ -32,8 +32,21 @@ model AntreanPos {
 
   loket AntreanLoket[]
   poli  AntreanPosPoli[]
+  depo  AntreanPosDepo[]
 
   @@map("pos")
+  @@schema("antrean")
+}
+
+model AntreanPosDepo {
+  posId      String     @map("pos_id") @db.Uuid
+  pos        AntreanPos @relation(fields: [posId], references: [id], onDelete: Cascade)
+  locationId String     @map("location_id") @db.Uuid
+  location   Location   @relation("AntreanPosDepoLokasi", fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([posId, locationId])
+  @@index([locationId])
+  @@map("pos_depo")
   @@schema("antrean")
 }
 
@@ -119,7 +132,8 @@ model Antrean {
   poliAwalan String? @map("poli_awalan")
   poliAngka  Int?    @map("poli_angka")
 
-  farmasiAngka Int? @map("farmasi_angka")
+  farmasiAngka   Int?      @map("farmasi_angka")
+  farmasiLewatAt DateTime? @map("farmasi_lewat_at") @db.Timestamptz(3)
 
   estimasiAt   DateTime? @map("estimasi_at") @db.Timestamptz(3)
   status       String    @default("Booked")
@@ -155,6 +169,16 @@ model AntreanPenghitung {
 
   @@id([tanggal, awalan])
   @@map("penghitung")
+  @@schema("antrean")
+}
+
+model AntreanPercobaan {
+  kunci  String   @id
+  mulai  DateTime @db.Timestamptz(3)
+  jumlah Int
+
+  @@index([mulai])
+  @@map("percobaan")
   @@schema("antrean")
 }
 

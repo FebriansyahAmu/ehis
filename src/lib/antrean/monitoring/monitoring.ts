@@ -38,6 +38,13 @@ export function keadaanKirim(tasks: Tasks): KeadaanKirim {
   return n.terkirim > 0 ? "lengkap" : "dilewati";
 }
 
+export type SebabTertahan = "pendaftaran" | "kodePoli";
+
+export function sebabTertahan({ poli, dokter, tasks }: Pick<AntreanDTO, "poli" | "dokter" | "tasks">): SebabTertahan | null {
+  if (!tasks.some((t) => t.kirim === "tertahan")) return null;
+  return poli?.kodeBpjs === null && dokter ? "kodePoli" : "pendaftaran";
+}
+
 export function penahanKirim(tasks: Tasks): TaskId | null {
   if (tasks.some((t) => t.taskid === TASK_GUGUR)) return null;
   const gagal = tasks.filter((t) => t.kirim === "gagal").map((t) => t.taskid);

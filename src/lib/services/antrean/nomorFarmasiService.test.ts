@@ -8,6 +8,7 @@ const palsu = vi.hoisted(() => ({
   hitungDiDepanFarmasi: vi.fn(),
   listStatusByKunjungan: vi.fn(),
   batasiNama: vi.fn(),
+  batasiIdentitasFarmasi: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/crypto/pii", () => ({ hashPii: (s: string) => s }));
@@ -21,7 +22,11 @@ vi.mock("@/lib/dal/antrean/antreanDal", () => ({
 vi.mock("@/lib/dal/resep/resepDal", () => ({ listStatusByKunjungan: palsu.listStatusByKunjungan }));
 vi.mock("@/lib/services/actorName", () => ({ namaTampilPegawai: (p: { namaLengkap: string }) => p.namaLengkap }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
-vi.mock("./batasAnjungan", () => ({ batasiAkunFarmasi: vi.fn(), batasiNama: palsu.batasiNama }));
+vi.mock("./batasAnjungan", () => ({
+  batasiAkunFarmasi: vi.fn(),
+  batasiIdentitasFarmasi: palsu.batasiIdentitasFarmasi,
+  batasiNama: palsu.batasiNama,
+}));
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Anjungan farmasi", userId: "u-1" }) }));
 
@@ -119,8 +124,8 @@ describe("mengambil nomor farmasi", () => {
   });
 });
 
-describe("mencari dengan nama", () => {
-  const cari = () => service.cari({ nama: "Siti  Aminah", tanggalLahir: "1968-03-12" }, ACTOR);
+describe("mencari pasien", () => {
+  const cari = () => service.cari({ jenis: "nama", nama: "Siti  Aminah", tanggalLahir: "1968-03-12" }, ACTOR);
 
   it("nama dan tanggal lahir dicocokkan dengan kunjungan hari ini, hasilnya bernama samar", async () => {
     palsu.cariPasienPoli.mockResolvedValue([antrean()]);
@@ -129,10 +134,28 @@ describe("mencari dengan nama", () => {
     ]);
     expect(palsu.cariPasienPoli.mock.calls[0][0]).toMatchObject({
       tanggal: HARI_INI,
-      kataNama: ["siti", "aminah"],
+      pasien: { kataNama: ["siti", "aminah"] },
       tanggalLahir: new Date("1968-03-12T00:00:00.000Z"),
     });
     expect(palsu.batasiNama).toHaveBeenCalledWith("siti aminah");
+  });
+
+  it("nomor rekam medis dan tanggal lahir mencari pasien yang sama tanpa mengetik nama", async () => {
+    const dengan = (jenis: "noRm" | "nik", nomor: string) =>
+      service.cari({ jenis, nomor, tanggalLahir: "1968-03-12" }, ACTOR);
+    palsu.cariPasienPoli.mockResolvedValue([antrean()]);
+    await expect(dengan("noRm", "26120007")).resolves.toMatchObject([{ kodebooking: "261224ABCDEF" }]);
+    await dengan("nik", "3201010101010001");
+    expect(palsu.cariPasienPoli.mock.calls.map(([s]) => s.pasien)).toEqual([
+      { noRm: "26120007" },
+      { nikHash: "3201010101010001" },
+    ]);
+    expect(palsu.batasiIdentitasFarmasi).toHaveBeenCalledWith("noRm:26120007");
+    palsu.cariPasienPoli.mockResolvedValue([]);
+    await expect(dengan("noRm", "26120007")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: expect.stringContaining("Nomor dan tanggal lahir"),
+    });
   });
 
   it("hanya kunjungan yang bisa mengambil nomor yang ditawarkan", async () => {

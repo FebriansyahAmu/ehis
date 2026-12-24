@@ -13,6 +13,7 @@ interface Props {
   pos: PosDTO[];
   terbuka: SesiLoketDTO[];
   semua: AntreanDTO[];
+  calon?: AntreanDTO[];
   sesi: SesiLoketDTO | null;
   aksi: Pick<Loket, "sibuk" | "buka" | "tutup" | "berikutnya">;
   pilihPosRef: RefObject<HTMLButtonElement | null>;
@@ -20,7 +21,18 @@ interface Props {
   pasien: (a: AntreanDTO) => ReactNode;
 }
 
-export function PanelLoket({ layanan, pos, terbuka, semua, sesi, aksi, pilihPosRef, onRiwayat, pasien }: Props) {
+export function PanelLoket({
+  layanan,
+  pos,
+  terbuka,
+  semua,
+  calon = semua,
+  sesi,
+  aksi,
+  pilihPosRef,
+  onRiwayat,
+  pasien,
+}: Props) {
   const judulRef = useRef<HTMLHeadingElement>(null);
   const bertugas = sesi !== null;
   const sebelumnya = useRef(bertugas);
@@ -49,7 +61,7 @@ export function PanelLoket({ layanan, pos, terbuka, semua, sesi, aksi, pilihPosR
   return (
     <LoketAktif
       sesi={sesi}
-      giliran={giliranLoket(semua, sesi, loketSepos)}
+      giliran={giliranLoket(calon, sesi, loketSepos)}
       sibuk={aksi.sibuk}
       judulRef={judulRef}
       onBerikutnya={() => void aksi.berikutnya(sesi.id)}

@@ -119,7 +119,7 @@ PROSEDUR PoliLayani(kunjungan):                       # worklist RJ, status awal
 ══════════════════════════════════════════════════════════════
  FASE 4 — FARMASI (hanya jika ada resep)   [/ehis-care/farmasi]
 ══════════════════════════════════════════════════════════════
-PROSEDUR AmbilNomorFarmasi(kodebooking | nama + tanggal lahir):   [/ehis-antrian/apm/farmasi]
+PROSEDUR AmbilNomorFarmasi(kodebooking dari QR/ketikan | nama atau No. RM/NIK/kartu + tanggal lahir):   [/ehis-antrian/apm/farmasi]
   GUARD: kunjungan hari ini, sudah diperiksa, ada resep berjalan
   JIKA nomor farmasi sudah ada → tampilkan nomor yang sama
   JIKA status == DilayaniPoli  → emitTask(kodebooking, 5); status ← MenungguFarmasi
@@ -130,8 +130,11 @@ PROSEDUR Farmasi(kunjungan):
   AKSI Siapkan/Racik:
     emitTask(kodebooking, 6)                          # mulai layan farmasi
     set jenisresep ∈ {Racikan, Non-racikan}
+  AKSI Lewati (pasien dipanggil, tidak datang):
+    pindah ke urutan paling belakang                  # tanpa task
   AKSI Serahkan obat:
-    emitTask(kodebooking, 7)                          # obat selesai
+    JIKA masih ada resep berjalan → tetap di antrean farmasi; SELESAI AKSI
+    emitTask(kodebooking, 7)                          # obat terakhir diserahkan
     status ← Selesai   (episode kunjungan close)
 
 ══════════════════════════════════════════════════════════════

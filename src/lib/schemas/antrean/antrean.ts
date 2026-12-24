@@ -80,10 +80,11 @@ export interface AntreanDTO {
   statusAt: string;
   panggilanKe: number;
   dipanggilAt: string | null;
+  dilewatiAt: string | null;
   estimasiAt: string | null;
   alasanBatal: string | null;
   pasien: { id: string; noRm: string; nama: string } | null;
-  poli: { id: string; kode: string; nama: string; locationId: string } | null;
+  poli: { id: string; kode: string; kodeBpjs: string | null; nama: string; locationId: string } | null;
   dokter: { id: string; nama: string } | null;
   loket: { id: string; nama: string; huruf: string | null } | null;
   loketPemanggil: { id: string; nama: string } | null;

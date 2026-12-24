@@ -9,7 +9,7 @@ const riwayatDal = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => antreanDal);
 vi.mock("@/lib/dal/antrean/riwayatDal", () => riwayatDal);
-vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ listPoliAktif: () => [] }));
+vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ listPoliDipakai: () => [] }));
 vi.mock("@/lib/dal/master/jadwalDokterDal", () => ({ listPraktikPoli: () => [] }));
 vi.mock("@/lib/services/actorName", () => ({ namaTampilPegawai: (p: { namaLengkap: string }) => p.namaLengkap }));
 

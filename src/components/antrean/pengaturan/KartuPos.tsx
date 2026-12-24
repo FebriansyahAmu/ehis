@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { buatLoket, ubahPos } from "@/lib/api/antrean/pengaturan";
 import { formatNomor } from "@/lib/antrean/loketAntrean";
-import { namaLoketBaru } from "@/lib/antrean/pengaturan/pengaturan";
+import { namaLoketBaru, teksDepoPos } from "@/lib/antrean/pengaturan/pengaturan";
 import { gantiSatu, setAnggota, terbaru } from "@/lib/core/daftar";
 import type { KelompokPasien } from "@/lib/schemas/antrean/nilai";
 import type { LoketDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
@@ -12,6 +12,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "../shared/antreanUi";
 import { BarisLoket } from "./BarisLoket";
+import { DepoPos } from "./DepoPos";
 import { PilihKelompok } from "./PilihKelompok";
 import { UbahNama } from "./UbahNama";
 import type { PropsPengaturan } from "./usePengaturan";
@@ -93,7 +94,7 @@ export function KartuPos({
 
         <div className="-mt-2 flex flex-wrap items-center gap-1.5">
           {farmasi ? (
-            <p className="text-[11px] text-muted-foreground">Farmasi, memanggil nomor FA dari semua poli</p>
+            <p className="text-[11px] text-muted-foreground">{teksDepoPos(pos)}</p>
           ) : (
             <Button
               variant="ghost"
@@ -115,7 +116,9 @@ export function KartuPos({
           )}
         </div>
 
-        {!farmasi && (
+        {farmasi ? (
+          <DepoPos pos={pos} {...bersama} />
+        ) : (
           <PilihKelompok
             nilai={pos.kelompokPasienBaru}
             terkunci={!boleh.ubah}

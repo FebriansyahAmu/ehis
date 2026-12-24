@@ -20,7 +20,7 @@ export const wajibDilaporkan = ({ poli, caraBayar }: Pick<KeadaanLapor, "poli" |
 
 function kesiapanLapor(a: KeadaanLapor): "siap" | "belumLengkap" | "tidakDilaporkan" {
   if (!wajibDilaporkan(a)) return "tidakDilaporkan";
-  return a.poli !== null && a.dokterId !== null ? "siap" : "belumLengkap";
+  return a.poli?.kodeBpjs && a.dokterId ? "siap" : "belumLengkap";
 }
 
 export function dikenalBpjs(a: KeadaanLapor): boolean {

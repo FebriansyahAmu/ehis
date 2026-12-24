@@ -30,10 +30,10 @@ const UBIN: readonly Ubin[] = [
   },
   {
     kunci: "tertahan",
-    label: "Menunggu poli dan dokter",
+    label: "Menunggu data",
     ikon: PauseCircle,
     nada: "bg-slate-100 text-slate-800 aria-pressed:ring-slate-500",
-    ket: () => "dikirim sesudah dipilih di loket",
+    ket: () => "poli, dokter, atau kode poli BPJS belum diisi",
   },
   {
     kunci: "lengkap",

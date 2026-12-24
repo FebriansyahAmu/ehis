@@ -32,6 +32,13 @@ export async function lepasTertahan(antreanId: string, kini: Date, tx: Tx): Prom
   });
 }
 
+export async function lepasTertahanPoli(poliId: string, kini: Date, tx: Tx): Promise<void> {
+  await tx.antreanTask.updateMany({
+    where: { kirim: "tertahan", antrean: { poliId, dokterId: { not: null } } },
+    data: antreKirim(kini),
+  });
+}
+
 export async function lewati(antreanId: string, tx: Tx): Promise<void> {
   await tx.antreanTask.updateMany({
     where: { antreanId, kirim: { in: ["menunggu", "tertahan", "gagal"] } },

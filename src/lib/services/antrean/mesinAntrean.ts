@@ -118,6 +118,7 @@ export function makeMesinAntrean(deps: Deps = {}) {
       status: hasil.status,
       statusAt: kini,
       panggilanKe: hasil.panggilanKe,
+      farmasiLewatAt: aksi === "lewatiFarmasi" ? kini : null,
       ...(hasil.memanggil ? { dipanggilAt: kini } : {}),
     };
     await perbarui(a, aksi, patch, pelaku, tx, catatan);

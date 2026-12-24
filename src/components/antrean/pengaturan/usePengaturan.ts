@@ -2,14 +2,15 @@ import { useCallback } from "react";
 import { useCan } from "@/components/auth/Can";
 import { useKirim, type Kirim } from "@/hooks/useKirim";
 import { useMuat } from "@/hooks/useMuat";
-import { listPoliAntrean, listPos } from "@/lib/api/antrean/pengaturan";
+import { listDepo, listPoliAntrean, listPos } from "@/lib/api/antrean/pengaturan";
 import { sesiLoket } from "@/lib/api/antrean/sesiLoket";
-import type { PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
+import type { DepoDTO, PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 
 export interface DataPengaturan {
   pos: PosDTO[];
   poli: PoliAntreanDTO[];
+  depo: DepoDTO[];
   sesi: SesiLoketDTO[];
 }
 
@@ -31,13 +32,14 @@ export function usePengaturan() {
   const lihatFarmasi = can("antrean.farmasi", "read");
   const ambil = useCallback(
     async (signal: AbortSignal): Promise<DataPengaturan> => {
-      const [pos, poli, admisi, farmasi] = await Promise.all([
+      const [pos, poli, depo, admisi, farmasi] = await Promise.all([
         listPos(signal),
         listPoliAntrean(signal),
+        listDepo(signal),
         lihatAdmisi ? sesiLoket.Admisi.list(signal) : [],
         lihatFarmasi ? sesiLoket.Farmasi.list(signal) : [],
       ]);
-      return { pos, poli, sesi: [...admisi, ...farmasi] };
+      return { pos, poli, depo, sesi: [...admisi, ...farmasi] };
     },
     [lihatAdmisi, lihatFarmasi],
   );

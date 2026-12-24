@@ -110,6 +110,7 @@ export interface FarmasiOrder {
   unit:           UnitAsal;
   depo:           DepoTujuan;       // sintetis: penanda asal order per-unit (warna/filter)
   depoNama?:      string;           // depo Farmasi NYATA (dari DB) — tampil di field "Depo:"
+  depoKode?:      string | null;
   dokterPeminta:  string;
   tanggal:        string;
   jam:            string;
@@ -636,6 +637,7 @@ export function mapDbResepOrder(o: ResepOrderFarmasiDTO): FarmasiOrder {
     unit:          o.unit as UnitAsal,
     depo:          unitToDepo(o.unit),
     depoNama:      o.depoNama,
+    depoKode:      o.depoKode,
     dokterPeminta: o.penulis,
     tanggal:       o.createdAt.slice(0, 10),
     jam:           new Date(o.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),

@@ -539,8 +539,7 @@ function ObatPulangSection({
                   <p className="flex items-center gap-1 text-[10px] text-slate-400">
                     <Clock size={9} /> {o.createdAt.slice(0, 10)} {o.createdAt.slice(11, 16)} · {o.items.length} item · {o.penulis}
                   </p>
-                  {/* Batalkan — hanya sebelum diterima Farmasi (status Menunggu; backend menegakkan) */}
-                  {o.status === "Menunggu" && (
+                  {o.bisaDibatalkan && (
                     confirmCancelId === o.id ? (
                       <span className="flex items-center gap-1.5">
                         <span className="text-[10px] font-semibold text-rose-600">Batalkan order ini?</span>

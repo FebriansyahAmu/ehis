@@ -2,7 +2,6 @@
 
 // ─── Cetak Dokumen (Manajemen) ────────────────────────────────
 // Dokumen registrasi kunjungan sebagai kolom kartu interaktif, dikelompokkan:
-//   Identitas & Antrean  → selalu tersedia setelah pasien terdaftar
 //   Administrasi & Klaim → kondisional (SEP terbit · rujukan tertaut · kunjungan selesai)
 
 import { useState } from "react";
@@ -15,6 +14,8 @@ import { cn } from "@/lib/utils";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
 import { getKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { SepPrintModal } from "@/components/registration/patient/modals/daftar-kunjungan/SepCetak";
+import { strukPoli } from "@/components/cetakan/strukAntrean/isiStruk";
+import { useCetakStruk } from "@/components/cetakan/strukAntrean/useCetakStruk";
 import BuktiPendaftaranModal from "@/components/cetakan/detailKunjungan/BuktiPendaftaranModal";
 import GelangIdentitasModal from "@/components/cetakan/detailKunjungan/GelangIdentitasModal";
 
@@ -37,7 +38,14 @@ interface DocGroup {
   docs:  PrintDoc[];
 }
 
+function halanganStruk({ status, unit, antrean }: KunjunganRecord): string | null {
+  if (status === "Dibatalkan") return "Kunjungan ini sudah dibatalkan.";
+  if (unit !== "Rawat Jalan") return "Hanya untuk kunjungan rawat jalan.";
+  return antrean ? null : "Kunjungan ini tidak punya nomor antrean poliklinik.";
+}
+
 function buildGroups(k: KunjunganRecord): DocGroup[] {
+  const tanpaStruk = halanganStruk(k);
   const hasSEP     = !!k.noSEP;
   const hasRujukan = !!k.dokumen?.rujukan;
   const isDone     = k.status === "Selesai";
@@ -47,8 +55,10 @@ function buildGroups(k: KunjunganRecord): DocGroup[] {
       docs: [
         { id: "bukti",   title: "Bukti Pendaftaran", icon: FileText, status: "ready",
           desc: "Ringkasan data kunjungan & nomor registrasi." },
-        { id: "antrean", title: "Kartu Antrean",     icon: Ticket,   status: "ready",
-          desc: "Nomor antrean untuk pelayanan poliklinik." },
+        { id: "antrean", title: "Struk Antrean",     icon: Ticket,
+          status: tanpaStruk ? "locked" : "ready",
+          desc: "Nomor antrean poliklinik dan QR kode booking untuk mengambil nomor farmasi.",
+          hint: tanpaStruk ?? undefined },
         { id: "gelang",  title: "Gelang Identitas",  icon: Barcode,  status: "ready",
           desc: "Label barcode identitas pasien (patient safety)." },
       ],
@@ -162,6 +172,22 @@ export function CetakTab({ kunjungan, patient }: { kunjungan: KunjunganRecord; p
   const [buktiOpen, setBuktiOpen] = useState(false);
   // Gelang Identitas → cetak strip gelang / A4 (SKP 1) dari identitas pasien.
   const [gelangOpen, setGelangOpen] = useState(false);
+  const { cetak, lembar } = useCetakStruk();
+
+  function cetakAntrean() {
+    if (!kunjungan.antrean) return;
+    cetak(
+      strukPoli({
+        ...kunjungan.antrean,
+        poli: kunjungan.poli ?? "poliklinik",
+        nama: patient.name,
+        noRm: patient.noRM,
+        dokter: kunjungan.dokter === "—" ? null : kunjungan.dokter,
+        tanggal: kunjungan.tanggal,
+        penjamin: kunjungan.penjamin ?? null,
+      }),
+    );
+  }
 
   async function openSep() {
     if (!UUID_RE.test(kunjungan.id)) return; // pasien demo → tak ada SEP nyata
@@ -176,6 +202,7 @@ export function CetakTab({ kunjungan, patient }: { kunjungan: KunjunganRecord; p
   const cardOnClick: Record<string, (() => void) | undefined> = {
     sep: openSep,
     bukti: () => setBuktiOpen(true),
+    antrean: cetakAntrean,
     gelang: () => setGelangOpen(true),
   };
 
@@ -217,6 +244,7 @@ export function CetakTab({ kunjungan, patient }: { kunjungan: KunjunganRecord; p
         );
       })}
 
+      {lembar}
       {sepDto && <SepPrintModal kunjungan={sepDto} onClose={() => setSepDto(null)} />}
       <BuktiPendaftaranModal
         open={buktiOpen}

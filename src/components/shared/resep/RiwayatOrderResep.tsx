@@ -175,8 +175,7 @@ export default function RiwayatOrderResep({
                     </div>
                   </button>
 
-                  {/* Aksi order belum-diterima (Menunggu): Salin + Batalkan */}
-                  {o.status === "Menunggu" && (
+                  {o.bisaDibatalkan && (
                     confirmId === o.id ? (
                       <div className="flex shrink-0 items-center gap-1">
                         <span className="mr-0.5 text-[10px] font-medium text-rose-600">Batalkan?</span>

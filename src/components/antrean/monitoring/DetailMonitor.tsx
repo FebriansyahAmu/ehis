@@ -2,7 +2,7 @@ import { Pencil, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/bpjs/shared/CopyButton";
 import { TASK_LABEL, urutanTask } from "@/lib/antrean/aturan/task";
-import { penahanKirim, perluKirimUlang } from "@/lib/antrean/monitoring/monitoring";
+import { penahanKirim, perluKirimUlang, sebabTertahan, type SebabTertahan } from "@/lib/antrean/monitoring/monitoring";
 import { tujuanAntrean } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean, TaskId } from "@/lib/schemas/antrean/nilai";
@@ -20,10 +20,16 @@ export interface AksiTask {
   onKoreksi: (antreanId: string, taskid: TaskId) => void;
 }
 
+const PENJELASAN: Record<SebabTertahan, string> = {
+  pendaftaran: "Poli dan dokternya dipilih di loket.",
+  kodePoli: "Kode poli BPJS belum diisi di Pengaturan, tab Poli.",
+};
+
 export function DetailMonitor({ antrean, aksi }: { antrean: AntreanDTO; aksi: AksiTask }) {
   const { tasks, status } = antrean;
   const perluUlang = tasks.filter(perluKirimUlang);
   const penahan = penahanKirim(tasks);
+  const tertahan = sebabTertahan(antrean);
   const urutan = urutanTask(antrean.jenisPasien, tasks);
   const cari = (id: TaskId) => tasks.find((t) => t.taskid === id);
 
@@ -46,9 +52,14 @@ export function DetailMonitor({ antrean, aksi }: { antrean: AntreanDTO; aksi: Ak
         <dd>{SUMBER_LABEL[antrean.sumber]}</dd>
       </dl>
 
-      {tasks.some((t) => t.kirim === "tertahan") && (
-        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs/relaxed text-slate-700">
-          Poli dan dokternya dipilih di loket. Sesudah itu task yang tertahan terkirim sendiri dengan jam aslinya.
+      {tertahan && (
+        <p
+          className={cn(
+            "rounded-lg px-3 py-2 text-xs/relaxed",
+            tertahan === "kodePoli" ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-700",
+          )}
+        >
+          {PENJELASAN[tertahan]} Sesudah itu task yang tertahan terkirim sendiri dengan jam aslinya.
         </p>
       )}
       {aksi.boleh && perluUlang.length > 1 && (

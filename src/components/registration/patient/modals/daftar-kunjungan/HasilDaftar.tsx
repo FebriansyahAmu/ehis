@@ -62,14 +62,12 @@ export function HasilDaftar({
         <NomorPoli
           nomor={hasil.nomorAntrean}
           poli={lokasi}
-          rincian={[
-            ["Nama", hasil.pasien.nama],
-            ["No. RM", hasil.pasien.noRm],
-            ["Dokter", dokter || "Belum dipilih"],
-            ["Tanggal", fmtTanggal(localYmd(hasil.waktuKunjungan))],
-            ["Penjamin", penjamin],
-            ...(hasil.kodebooking ? [["Kode booking", hasil.kodebooking] as const] : []),
-          ]}
+          nama={hasil.pasien.nama}
+          noRm={hasil.pasien.noRm}
+          dokter={dokter || null}
+          tanggal={fmtTanggal(localYmd(hasil.waktuKunjungan))}
+          penjamin={penjamin}
+          kodebooking={hasil.kodebooking}
         />
       )}
 

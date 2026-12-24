@@ -120,6 +120,7 @@ export function dtoDetailToKunjunganRecord(
     ruanganId: dto.ruanganId ?? undefined,
     poli: dto.poli ?? undefined,
     paketLayananId: dto.paketLayananId ?? null,
+    antrean: dto.nomorAntrean ? { nomor: dto.nomorAntrean, kodebooking: dto.kodebooking } : undefined,
     keluhan: dto.keluhan ?? "",
     diagnosa: dto.diagnosaMasuk ?? "—",
     penjamin: PENJAMIN_LABEL[dto.penjaminTipe] ?? dto.penjaminTipe,

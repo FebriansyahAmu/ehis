@@ -43,7 +43,7 @@ function KepalaPos({ pos, semua, terkunci, onSet }: { pos: PosDTO } & Pick<Props
 }
 
 function StatusPoli({ poli, pos }: { poli: PoliAntreanDTO; pos: readonly PosDTO[] }) {
-  if (!poli.aktif) return <BadgeNada tone="slate">Tidak menerima antrean</BadgeNada>;
+  if (!poli.aktif) return <BadgeNada tone="slate">Tidak di anjungan</BadgeNada>;
   if (belumDilayani(pos, poli)) return <BadgeNada tone="amber">Belum dilayani</BadgeNada>;
   return <span className="text-muted-foreground tabular-nums">{jumlahPos(pos, poli.id)} pos</span>;
 }
