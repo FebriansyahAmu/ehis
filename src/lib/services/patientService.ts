@@ -7,6 +7,7 @@ import * as defaultDal from "@/lib/dal/patientDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { alamatKtp, dataBelumDiisi } from "@/lib/pasien/kelengkapan";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -70,13 +71,17 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
 
   /** Kelengkapan minimal untuk dianggap `dataLengkap` (bukan draft). */
   function isComplete(input: RegisterPatientInput): boolean {
-    return (
-      !input.isAnonim &&
-      !!input.tanggalLahir &&
-      !!input.tempatLahir &&
-      !!input.statusPerkawinan &&
-      !!input.alamatKtp?.alamat
-    );
+    return !input.isAnonim && dataBelumDiisi({ ...input, alamatKtp: input.alamatKtp?.alamat }).length === 0;
+  }
+
+  function lengkapSesudah(input: CompletePatientInput, lama: NonNullEntity): boolean {
+    if (lama.dataLengkap || lama.isAnonim) return true;
+    return dataBelumDiisi({
+      tanggalLahir: input.tanggalLahir ?? lama.tanggalLahir,
+      tempatLahir: input.tempatLahir ?? lama.tempatLahir,
+      statusPerkawinan: input.statusPerkawinan ?? lama.statusPerkawinan,
+      alamatKtp: input.alamatKtp?.alamat ?? alamatKtp(lama.alamat),
+    }).length === 0;
   }
 
   /** Periode "YYMM" zona WIB (mis. "2602") — penanda bulan reset sequence noRM. */
@@ -235,7 +240,6 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     }
   }
 
-  /** Lengkapi pasien draft → dataLengkap=true. Version guard (optimistic concurrency). */
   async function completePatient(id: string, input: CompletePatientInput, _actor: Actor): Promise<PatientDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pasien tidak ditemukan");
@@ -259,7 +263,7 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
       kewarganegaraan: input.kewarganegaraan,
       noHp: input.noHp,
       email: input.email,
-      dataLengkap: true,
+      dataLengkap: lengkapSesudah(input, existing),
       ...(input.nik ? { nikEnc: encryptPii(input.nik), nikHash: hashPii(input.nik) } : {}),
       ...(input.noKK ? { noKkEnc: encryptPii(input.noKK), noKkHash: hashPii(input.noKK) } : {}),
       ...(input.noPaspor ? { noPasporEnc: encryptPii(input.noPaspor), noPasporHash: hashPii(input.noPaspor) } : {}),

@@ -8,8 +8,13 @@ import { cn } from "@/lib/utils";
 import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
 import AdmisiRanapBoard from "@/components/registration/admisi/AdmisiRanapBoard";
 import AdmisiRjBoard from "@/components/registration/admisi/AdmisiRjBoard";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { useBelumSelesai } from "@/components/shared/kunjungan/useBelumSelesai";
+import { useTabUrl } from "@/hooks/useParamUrl";
+import { BelumSelesaiLoket } from "./BelumSelesaiLoket";
 
-type AdmisiTab = "ranap" | "rj";
+const TAB = ["ranap", "rj"] as const;
+type AdmisiTab = (typeof TAB)[number];
 
 const TABS: { id: AdmisiTab; label: string; icon: typeof BedDouble }[] = [
   { id: "ranap", label: "Admisi IGD & RI", icon: BedDouble },
@@ -51,7 +56,7 @@ function QuickActions({ onDaftarBaru }: { onDaftarBaru: () => void }) {
 
 // ── Tab Bar ────────────────────────────────────────────────
 
-function TabBar({ active, onChange }: { active: AdmisiTab; onChange: (t: AdmisiTab) => void }) {
+function TabBar({ active, belumSelesai, onChange }: { active: AdmisiTab; belumSelesai: string | null; onChange: (t: AdmisiTab) => void }) {
   return (
     <div className="inline-flex w-fit gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
       {TABS.map(({ id, label, icon: Icon }) => {
@@ -76,6 +81,12 @@ function TabBar({ active, onChange }: { active: AdmisiTab; onChange: (t: AdmisiT
             )}
             <Icon size={13} className="relative z-10 shrink-0" />
             <span className="relative z-10">{label}</span>
+            {id === "rj" && belumSelesai && (
+              <span className="relative z-10 rounded-full bg-amber-100 px-1.5 text-[10px]/4 text-amber-800 tabular-nums">
+                {belumSelesai}
+                <span className="sr-only"> kunjungan belum ditutup</span>
+              </span>
+            )}
           </button>
         );
       })}
@@ -87,7 +98,15 @@ function TabBar({ active, onChange }: { active: AdmisiTab; onChange: (t: AdmisiT
 
 export default function RegistrationBerandaPage() {
   const [modalOpen, setModalOpen] = useState(false);
-  const [tab, setTab] = useState<AdmisiTab>("ranap");
+  const [tab, setTab] = useTabUrl(TAB);
+  const { data: belumSelesai, galat, muat } = useBelumSelesai();
+  const jumlah = belumSelesai?.daftar.length ?? 0;
+  const [versiRj, setVersiRj] = useState(0);
+
+  function muatUlangRj() {
+    void muat();
+    setVersiRj((v) => v + 1);
+  }
 
   const today = new Date().toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -118,7 +137,7 @@ export default function RegistrationBerandaPage() {
           transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
           className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
         >
-          <TabBar active={tab} onChange={setTab} />
+          <TabBar active={tab} belumSelesai={jumlah > 0 ? `${jumlah}${belumSelesai?.lebih ? "+" : ""}` : null} onChange={setTab} />
           <AnimatePresence mode="wait">
             <motion.div
               key={tab}
@@ -127,7 +146,15 @@ export default function RegistrationBerandaPage() {
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
             >
-              {tab === "ranap" ? <AdmisiRanapBoard /> : <AdmisiRjBoard />}
+              {tab === "ranap" ? <AdmisiRanapBoard /> : (
+                <div className="flex flex-col gap-4">
+                  {!belumSelesai && galat && (
+                    <GalatSederhana judul="Kunjungan hari sebelumnya belum termuat" pesan={galat} onUlang={() => void muat()} />
+                  )}
+                  {belumSelesai && jumlah > 0 && <BelumSelesaiLoket data={belumSelesai} onBerubah={muatUlangRj} />}
+                  <AdmisiRjBoard key={versiRj} />
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
         </motion.div>

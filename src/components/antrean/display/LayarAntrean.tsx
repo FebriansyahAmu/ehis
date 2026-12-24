@@ -32,17 +32,31 @@ import { useSiaranDisplay } from "./useSiaranDisplay";
 import css from "./display.module.css";
 
 const LAMA_CONTOH_MS = 10_000;
+const SEMUA_POLI: readonly string[] = [];
 
 interface Props {
   judul: string;
   store: AturanStore;
   sumber: SumberSiaran | null;
   tahap: TahapTampil;
+  poliJadwal?: readonly string[];
+  catatan?: string | null;
   buatContoh: () => PanggilanDTO;
+  onBukaAtur?: () => void;
   pilihanPanggilan: ReactNode;
 }
 
-export function LayarAntrean({ judul, store, sumber, tahap, buatContoh, pilihanPanggilan }: Props) {
+export function LayarAntrean({
+  judul,
+  store,
+  sumber,
+  tahap,
+  poliJadwal = SEMUA_POLI,
+  catatan = null,
+  buatContoh,
+  onBukaAtur,
+  pilihanPanggilan,
+}: Props) {
   const aturan = useAturanDisplay(store);
   const { suaraPanggilan } = aturan;
   const video = useVideoDisplay();
@@ -83,6 +97,11 @@ export function LayarAntrean({ judul, store, sumber, tahap, buatContoh, pilihanP
     if (suaraPanggilan) pengumuman.umumkan([baru]);
   }
 
+  function bukaAtur() {
+    setAtur(true);
+    onBukaAtur?.();
+  }
+
   const ubahSuara = (nyala: boolean) => store.ubah({ suaraPanggilan: nyala });
   const bentukVideo = putar.kini ? orientasi(putar.kini.lebar, putar.kini.tinggi) : "landscape";
   const bentuk = aturan.bentuk === "otomatis" ? bentukVideo : aturan.bentuk;
@@ -106,9 +125,9 @@ export function LayarAntrean({ judul, store, sumber, tahap, buatContoh, pilihanP
           onTema={() => setTema(tema === "terang" ? "gelap" : "terang")}
           penuh={isFullscreen}
           onPenuh={toggleFullscreen}
-          onAtur={() => setAtur(true)}
+          onAtur={bukaAtur}
         />
-        <StatusLayar putus={putus} terkunci={pengumuman.terkunci} />
+        <StatusLayar putus={putus} terkunci={pengumuman.terkunci} catatan={catatan} />
 
         <main className={css.kisi} data-bentuk={bentuk} data-jadwal={aturan.jadwal ? "ya" : "tidak"}>
           <CurrentCallHero call={hero} menunggu={isi ? jumlahMenunggu(isi.menunggu, tahap) : 0} memuat={!isi} />
@@ -122,7 +141,7 @@ export function LayarAntrean({ judul, store, sumber, tahap, buatContoh, pilihanP
           />
           <RecentCallsList calls={sebelumnya} />
           {aturan.jadwal && (
-            <JadwalPanel poli={aturan.poli} berikut={aturan.berikut} jeda={aturan.jeda} paused={paused} />
+            <JadwalPanel poli={poliJadwal} berikut={aturan.berikut} jeda={aturan.jeda} paused={paused} />
           )}
         </main>
 

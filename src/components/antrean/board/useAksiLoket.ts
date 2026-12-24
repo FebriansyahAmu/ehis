@@ -36,15 +36,15 @@ export function useAksiLoket(deps: DepsLoket) {
         simpan(await tautkanPasien(a.id, { noRm, expectedVersion: a.version })),
       ),
     tidakHadir: (a: AntreanDTO) =>
-      jalankan(`batal:${a.id}`, `${a.nomor} belum bisa ditandai tidak hadir`, async () => {
+      jalankan(`batal:${a.id}`, `${nomorTampil(a)} belum bisa ditandai tidak hadir`, async () => {
         const hasil = simpan(await kirimStatus(a, "tidakHadir"));
-        toast.success(`${a.nomor} ditandai tidak hadir`);
+        toast.success(`${nomorTampil(a)} ditandai tidak hadir`, a.kunjunganId ? "Kunjungannya ikut dibatalkan" : undefined);
         return hasil;
       }),
     batalkan: (a: AntreanDTO, alasan: string) =>
-      jalankan(`batal:${a.id}`, `${a.nomor} belum bisa dibatalkan`, async () => {
+      jalankan(`batal:${a.id}`, `${nomorTampil(a)} belum bisa dibatalkan`, async () => {
         const hasil = simpan(await batalkanAntrean(a.id, { alasan, expectedVersion: a.version }));
-        toast.success(`${a.nomor} dibatalkan`);
+        toast.success(`${nomorTampil(a)} dibatalkan`);
         return hasil;
       }),
   };

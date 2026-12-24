@@ -269,7 +269,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
   );
 
   // ── Ubah data ──
-  const [ubahBuka, setUbahBuka] = useState(false);
+  const [ubah, setUbah] = useState<"ubah" | "lengkapi" | null>(null);
   const tersimpan = (dto: PatientDTO) => {
     const baru = dtoToPatientMaster(dto);
     setTabs((prev) => prev.map((t) => (t.id === dto.id ? { ...baru, riwayatKunjungan: t.riwayatKunjungan, billing: t.billing, kasir: t.kasir } : t)));
@@ -330,6 +330,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
   const alasanUbah = !isDb
     ? "Pasien demo — data contoh tidak tersimpan di server."
     : !sesiMemuat && !can("registration.pasien", "update") ? "Akun Anda tidak berwenang mengubah data pasien." : null;
+  const lengkapi = alasanUbah === null ? () => setUbah("lengkapi") : undefined;
 
   const pilihTab = (t: TabDasbor) => {
     setTab(t);
@@ -355,6 +356,7 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
             panelId={panelId}
             onDaftar={() => setDaftarBuka(true)}
             bolehDaftar={bolehDaftar}
+            onLengkapi={lengkapi}
           />
 
           <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_21rem] @7xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -409,19 +411,26 @@ export default function PatientDashboard({ patient: init }: { patient: PatientMa
             </section>
 
             <aside aria-label="Profil pasien" className="min-w-0">
-              <KartuProfil patient={tampil} onUbah={() => setUbahBuka(true)} alasanTakBisaUbah={alasanUbah} />
+              <KartuProfil patient={tampil} onUbah={() => setUbah("ubah")} alasanTakBisaUbah={alasanUbah} />
             </aside>
           </div>
         </div>
       </main>
 
       {isDb && (
-        <UbahDataDialog open={ubahBuka} onOpenChange={setUbahBuka} patientId={patient.id} onTersimpan={tersimpan} />
+        <UbahDataDialog
+          open={ubah !== null}
+          onOpenChange={(buka) => setUbah(buka ? "ubah" : null)}
+          patientId={patient.id}
+          lengkapi={ubah === "lengkapi"}
+          onTersimpan={tersimpan}
+        />
       )}
 
       {(daftarBuka || antreanPasien?.terbuka) && (
         <DaftarKunjunganModal
           patient={patient}
+          onLengkapi={lengkapi}
           kodebooking={ranapMode ? undefined : antreanPasien?.kodebooking}
           batas={ranapMode || antreanPasien ? undefined : batasDaftar(kunjunganAktif(patient))}
           initial={ranapMode ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antreanPasien?.initial}

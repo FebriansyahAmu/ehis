@@ -109,7 +109,6 @@ export const RegisterPatientInput = z
   });
 
 // ── Complete draft (PATCH /patients/:id) ──────────────────────────────────────
-// Semua opsional — melengkapi pasien draft → Service set dataLengkap=true.
 export const CompletePatientInput = z.object({
   nik: z.string().regex(NIK_RE).optional(),
   noKK: z.string().regex(NIK_RE).optional(),
@@ -147,7 +146,6 @@ export const SearchQuery = z.object({
   // ── Saringan daftar pasien (halaman Pasien registrasi). Diabaikan pada cari NIK/RM persis. ──
   /** Penjamin PRIMER pasien. BPJS = PBI + Non-PBI; Umum = tanpa penjamin primer non-Umum. */
   penjamin: z.enum(["BPJS", "Umum", "Asuransi", "Jamkesda"]).optional(),
-  /** dilayani = punya kunjungan aktif · lengkapi = data draf / pasien tak dikenal · hariIni = terdaftar hari ini (zona RS). */
   saring: z.enum(["dilayani", "lengkapi", "hariIni"]).optional(),
   urut: z.enum(["terbaru", "nama"]).default("terbaru"),
   /** "1" → tiap pasien disertai ringkasan kunjungan (terakhir + jumlah aktif/total). */

@@ -68,8 +68,8 @@ export function AvatarPasien({ p, besar = false }: { p: Pick<PatientListItemDTO,
 }
 
 /** Penanda data pasien yang perlu perhatian loket. */
-export function PenandaPasien({ p }: { p: Pick<PatientListItemDTO, "isAnonim" | "dataLengkap" | "isWna"> }) {
-  if (!p.isAnonim && p.dataLengkap && !p.isWna) return null;
+export function PenandaPasien({ p }: { p: Pick<PatientListItemDTO, "isAnonim" | "dataLengkap" | "tanggalLahir" | "isWna"> }) {
+  if (!perluDilengkapi(p) && !p.isWna) return null;
   return (
     <span className="flex flex-wrap gap-1">
       {p.isAnonim && <BadgeNada tone="amber">Tak dikenal</BadgeNada>}

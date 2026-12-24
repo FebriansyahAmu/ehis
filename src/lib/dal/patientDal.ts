@@ -161,7 +161,7 @@ function whereSaring(f: SaringPasien): Prisma.PasienWhereInput[] {
     and.push({ penjamin: { some: { deletedAt: null, isPrimer: true, tipe: { in: TIPE_PENJAMIN[f.penjamin] } } } });
   }
   if (f.saring === "dilayani") and.push({ kunjungan: { some: { deletedAt: null, status: { in: STATUS_AKTIF }, ...SUDAH_HADIR } } });
-  else if (f.saring === "lengkapi") and.push({ OR: [{ dataLengkap: false }, { isAnonim: true }] });
+  else if (f.saring === "lengkapi") and.push({ OR: [{ dataLengkap: false }, { isAnonim: true }, { tanggalLahir: null }] });
   else if (f.saring === "hariIni" && f.sejak) and.push({ createdAt: { gte: f.sejak } });
   return and;
 }

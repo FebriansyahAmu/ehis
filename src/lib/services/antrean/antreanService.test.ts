@@ -20,6 +20,7 @@ vi.mock("@/lib/dal/antrean/identitasDal", () => ({ findPasien: palsu.findPasien 
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({ findTerbukaPetugas: palsu.findTerbukaPetugas }));
 vi.mock("./checkinService", () => ({ checkinService: {} }));
+vi.mock("./tidakHadirService", () => ({ tidakHadirService: {} }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Petugas A", userId: "u-1" }) }));
@@ -31,15 +32,23 @@ import type { MesinAntrean } from "./mesinAntrean";
 
 const KINI = new Date("2026-12-23T03:00:00.000Z");
 const KEMARIN = new Date("2026-12-22T03:00:00.000Z");
+const HARI_INI = new Date("2026-12-23T00:00:00.000Z");
+const BESOK = new Date("2026-12-24T00:00:00.000Z");
 const pengguna = (...izin: string[]) => ({ userId: "u-1", permissions: new Set(izin) }) as unknown as Actor;
 const FARMASI = pengguna("antrean.antrean:update");
 const LOKET = pengguna("antrean.antrean:update", "antrean.loket:create");
 
 const mesin = { langkahWajib: vi.fn(), perbarui: vi.fn() };
 const checkin = vi.fn();
-const service = makeAntreanService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean, checkin });
-const panggil = (status: string, actor: Actor) => {
-  palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status, loketId: "l-1" });
+const tandaiTidakHadir = vi.fn();
+const service = makeAntreanService({
+  clock: fixedClock(KINI),
+  mesin: mesin as unknown as MesinAntrean,
+  checkin,
+  tandaiTidakHadir,
+});
+const panggil = (status: string, actor: Actor, tanggal = HARI_INI) => {
+  palsu.findById.mockResolvedValue({ id: "a-1", version: 1, tanggal, status, loketId: "l-1" });
   return service.ubahStatus("a-1", { aksi: "panggil", expectedVersion: 1 }, actor);
 };
 const sesi = (dibukaAt: Date, layanan = "Admisi") => ({ loketId: "l-9", dibukaAt, loket: { pos: { layanan } } });
@@ -119,6 +128,17 @@ describe("ubahStatus", () => {
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["kemarin", new Date("2026-12-22T00:00:00.000Z")],
+    ["besok", BESOK],
+  ])("antrean %s tidak bisa dipanggil", async (_, tanggal) => {
+    await expect(panggil("MenungguAdmisi", LOKET, tanggal)).rejects.toMatchObject({
+      code: "FORBIDDEN_STATE",
+      message: expect.stringContaining("hari pemeriksaan"),
+    });
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
+  });
+
   it("petugas loket memanggil dari loket yang dibukanya hari ini", async () => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI));
     await panggil("MenungguAdmisi", LOKET);
@@ -150,11 +170,31 @@ describe("ubahStatus", () => {
     expect(checkin).not.toHaveBeenCalled();
   });
 
-  it("booking yang sudah punya kunjungan tidak bisa ditandai tidak hadir dari papan", async () => {
-    palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status: "DipanggilAdmisi", kunjungan: { id: "k-1" } });
-    await expect(
-      service.ubahStatus("a-1", { aksi: "tidakHadir", expectedVersion: 1 }, LOKET),
-    ).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+  describe("tidak hadir", () => {
+    const DIPANGGIL = { id: "a-1", version: 1, tanggal: HARI_INI, status: "DipanggilAdmisi", loketId: "l-1", kunjungan: null };
+    const PENDAFTARAN = pengguna("antrean.loket:create", "registration.kunjungan:update");
+    const tandai = (antrean: object, actor = LOKET) => {
+      palsu.findById.mockResolvedValue({ ...DIPANGGIL, ...antrean });
+      return service.ubahStatus("a-1", { aksi: "tidakHadir", expectedVersion: 1 }, actor);
+    };
+    const ditandai = () => tandaiTidakHadir.mock.calls.map(([a, pelaku, , loketId]) => [a.id, pelaku.nama, loketId]);
+
+    it("dicatat atas nama petugas dan loketnya", async () => {
+      await tandai({});
+      expect(ditandai()).toEqual([["a-1", "Petugas A", "l-1"]]);
+    });
+
+    it("yang sudah punya kunjungan memerlukan izin mengubah kunjungan", async () => {
+      await expect(tandai({ kunjungan: { id: "k-1" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(ditandai()).toEqual([]);
+      await tandai({ kunjungan: { id: "k-1" } }, PENDAFTARAN);
+      expect(ditandai()).toEqual([["a-1", "Petugas A", "l-1"]]);
+    });
+
+    it("booking yang harinya belum tiba tidak bisa ditandai", async () => {
+      await expect(tandai({ status: "Booked", tanggal: BESOK })).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+      expect(ditandai()).toEqual([]);
+    });
   });
 
   it("menolak versi yang sudah basi", async () => {

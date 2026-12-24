@@ -11,6 +11,7 @@ import type {
   TipePenjamin,
 } from "@/lib/data";
 import type { PatientDTO } from "@/lib/api/patients";
+import { kelengkapanPasien } from "@/lib/pasien/kelengkapan";
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
 
@@ -88,5 +89,6 @@ export function dtoToPatientMaster(dto: PatientDTO): PatientMaster {
     riwayatKunjungan: [],
     billing: [],
     terdaftar: formatTanggal(dto.createdAt),
+    kelengkapan: kelengkapanPasien(dto),
   };
 }

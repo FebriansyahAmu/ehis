@@ -1,8 +1,6 @@
 import type { CaraBayar, KirimTask, SumberAntrean } from "@/lib/schemas/antrean/nilai";
 
 export const MAKS_PERCOBAAN = 8;
-const INTERVAL_BAWAAN_MS = 30_000;
-const INTERVAL_TERCEPAT_MS = 10_000;
 const MENIT = 60_000;
 const JEDA_TERLAMA_MS = 30 * MENIT;
 
@@ -53,10 +51,4 @@ export function sesudahGagal(percobaanSebelum: number, bisaDiulang: boolean, kin
     percobaan,
     jadwalAt: ulang ? new Date(kini.getTime() + jedaUlangMs(percobaan)) : kini,
   };
-}
-
-export function intervalKirimMs(teks: string | undefined): number {
-  if (teks === undefined || teks.trim() === "") return INTERVAL_BAWAAN_MS;
-  const nilai = Number(teks);
-  return Number.isFinite(nilai) && nilai > 0 ? Math.max(INTERVAL_TERCEPAT_MS, nilai) : 0;
 }

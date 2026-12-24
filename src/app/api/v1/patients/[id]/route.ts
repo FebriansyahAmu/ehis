@@ -1,6 +1,3 @@
-// REST: /api/v1/patients/:id — pasien tunggal (FLOWS §16).
-//   GET   → detail
-//   PATCH → lengkapi data draft (dataLengkap=true) + version guard
 import { route, reply } from "@/lib/http/route";
 import { IdParam, CompletePatientInput } from "@/lib/schemas/patient";
 import { patientService } from "@/lib/services/patientService";

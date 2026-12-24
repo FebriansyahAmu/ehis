@@ -3,6 +3,7 @@ import { antreanUji, posUji, sesiUji, taskUji } from "@/lib/antrean/papan/contoh
 import { jadwalUji, slotUji } from "@/lib/master/jadwalDokter/contohUji";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import type { KunjunganListItemDTO } from "@/lib/schemas/kunjungan";
 import { alurPasien, jumlahSumber } from "./alurPasien";
 import { loketHariIni } from "./loketHariIni";
 import { penunggu, perTitik, tempatTunggu } from "./menunggu";
@@ -54,6 +55,7 @@ describe("perlu ditindaklanjuti", () => {
       daftar,
       pos: [posUji([LOKET_A, LOKET_B])],
       sesi: [sesiUji(LOKET_A), sesiUji(LOKET_B)],
+      belumSelesai: null,
       lihatKiriman: true,
       sekarang: KINI.getTime(),
       ...isi,
@@ -84,6 +86,15 @@ describe("perlu ditindaklanjuti", () => {
     expect(cari([terlambat, baru])).toMatchObject([{ nada: "amber", terlambat: 1, nomor: [terlambat.nomor] }]);
     expect(cari([baru])).toEqual([]);
     expect(cari([gagal], { lihatKiriman: false })).toEqual([]);
+  });
+
+  it("kunjungan hari sebelumnya yang belum selesai, dipilah menurut tindak lanjutnya", () => {
+    const halaman = "/ehis-registration?tab=rj";
+    const daftar = ["InService", "Queued", "Registered"].map((status) => ({ status }) as KunjunganListItemDTO);
+    expect(cari([], { belumSelesai: { daftar, lebih: true, halaman } })).toEqual([
+      { jenis: "belumSelesai", nada: "amber", menungguDokter: 1, tidakDilayani: 2, lebih: true, halaman },
+    ]);
+    expect(cari([], { belumSelesai: { daftar: [], lebih: false, halaman } })).toEqual([]);
   });
 
   it("loket tanpa petugas yang masih punya antrean", () => {

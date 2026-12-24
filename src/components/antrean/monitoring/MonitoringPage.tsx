@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import type { ModeKirim } from "@/lib/schemas/antrean/monitoring";
-import { TANGGAL } from "@/lib/schemas/antrean/nilai";
 import { cn } from "@/lib/ui/utils";
-import { Halaman, KepalaHalaman, SENTUH, useParamUrl } from "../shared/antreanUi";
+import { Halaman, KepalaHalaman, SENTUH } from "../shared/antreanUi";
+import { PilihHari } from "../shared/PilihHari";
 import { useHariIni } from "../shared/useHariIni";
+import { useTanggalUrl } from "../shared/useTanggalUrl";
 import { PapanMonitor } from "./PapanMonitor";
-import { PilihHari } from "./PilihHari";
 import { useAksiKirim, useMonitoring } from "./useMonitoring";
 
 const MODE: Record<ModeKirim, { label: string; nada: BadgeTone } | null> = {
@@ -22,13 +22,6 @@ const MODE: Record<ModeKirim, { label: string; nada: BadgeTone } | null> = {
   sandbox: { label: "Sandbox BPJS", nada: "sky" },
   prod: null,
 };
-
-function useTanggalUrl(hariIni: string): [string, (tanggal: string) => void] {
-  const [mentah, ubah] = useParamUrl("tanggal");
-  const sah = TANGGAL.safeParse(mentah).data;
-  const tanggal = sah && sah < hariIni ? sah : hariIni;
-  return [tanggal, (pilihan) => ubah(pilihan < hariIni ? pilihan : null)];
-}
 
 export function MonitoringPage({ hariIniServer }: { hariIniServer: string }) {
   const can = useCan();

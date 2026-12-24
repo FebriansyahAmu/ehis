@@ -5,11 +5,13 @@ import Link from "next/link";
 import { LayoutGrid, RefreshCw } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { useBelumSelesai } from "@/components/shared/kunjungan/useBelumSelesai";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/contexts/SessionContext";
 import { useMuat } from "@/hooks/useMuat";
 import { listJadwalAntrean } from "@/lib/api/antrean/jadwal";
+import { halamanBelumSelesai } from "@/lib/kunjungan/belumSelesai";
 import { cn } from "@/lib/ui/utils";
 import { usePapanAntrean } from "../board/usePapanAntrean";
 import { Halaman, KepalaHalaman, SENTUH } from "../shared/antreanUi";
@@ -47,11 +49,14 @@ function BerandaPetugas({ hariIni }: { hariIni: string }) {
     JEDA_MS,
   );
   const jadwal = useMuat(listJadwalAntrean);
+  const halaman = halamanBelumSelesai(can);
+  const { data: tertinggal, muat: muatTertinggal } = useBelumSelesai(halaman !== null);
   const siap = papan !== null && (jadwal.data !== null || jadwal.galat !== null);
 
   function muatSemua() {
     void muat("penuh");
     void jadwal.muat();
+    void muatTertinggal();
   }
 
   return (
@@ -69,7 +74,18 @@ function BerandaPetugas({ hariIni }: { hariIni: string }) {
           onUlang={muatSemua}
         />
       )}
-      {siap ? <RingkasanHariIni papan={papan} jadwal={jadwal} izin={izin} /> : galat ? <MenuAntrean /> : <Kerangka />}
+      {siap ? (
+        <RingkasanHariIni
+          papan={papan}
+          jadwal={jadwal}
+          izin={izin}
+          belumSelesai={tertinggal && halaman ? { ...tertinggal, halaman } : null}
+        />
+      ) : galat ? (
+        <MenuAntrean />
+      ) : (
+        <Kerangka />
+      )}
     </Halaman>
   );
 }

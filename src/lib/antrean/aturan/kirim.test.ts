@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   MAKS_PERCOBAAN,
-  intervalKirimMs,
   jedaUlangMs,
   kirimAwal,
   sesudahGagal,
@@ -66,12 +65,5 @@ describe("pengiriman ulang", () => {
     expect(sesudahGagal(0, true, KINI)).toMatchObject({ kirim: "menunggu", percobaan: 1 });
     expect(sesudahGagal(0, false, KINI).kirim).toBe("gagal");
     expect(sesudahGagal(MAKS_PERCOBAAN - 1, true, KINI).kirim).toBe("gagal");
-  });
-
-  it("interval: kosong = bawaan, nol atau tidak terbaca = mati, terlalu cepat dinaikkan", () => {
-    expect(intervalKirimMs(undefined)).toBe(30_000);
-    expect(intervalKirimMs("0")).toBe(0);
-    expect(intervalKirimMs("abc")).toBe(0);
-    expect(intervalKirimMs("500")).toBe(10_000);
   });
 });

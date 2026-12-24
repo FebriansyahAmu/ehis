@@ -16,12 +16,14 @@ import { PENJAMIN_CFG } from "../rjShared";
 import { bisaBukaRekam, fmtDurasi, fmtYmd, inisial, isPraLayanan, menitSejak, TUNGGU_LAMA, type RJItem } from "./rjLanding";
 import { PoliChip, SENTUH, StatusLencana } from "./rjUi";
 
-export type AksiRJ = "call" | "recall" | "receive" | "cancel";
+export type AksiRJ = "call" | "recall" | "receive";
 export type AksiBusy = { id: string; aksi: AksiRJ } | null;
 
 export interface AksiProps {
   busy: AksiBusy;
   onAksi: (it: RJItem, aksi: AksiRJ) => void;
+  bolehBatal: (it: RJItem) => boolean;
+  onBatal: (it: RJItem) => void;
 }
 
 const hrefRekam = (it: RJItem) => `/ehis-care/rawat-jalan/${it.id}`;
@@ -32,22 +34,22 @@ const AVATAR: Record<string, string> = {
 };
 
 /** Tombol aksi antrean per status. Teks "sedang dilayani/terkunci" untuk status pasca-terima. */
-export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it: RJItem; padat?: boolean }) {
+export function AksiPasien({ it, busy, onAksi, bolehBatal, onBatal, padat = false }: AksiProps & { it: RJItem; padat?: boolean }) {
   const sibuk = busy?.id === it.id;
   const lagi = (a: AksiRJ) => sibuk && busy?.aksi === a;
   const tekan = (a: AksiRJ) => () => { if (!busy) onAksi(it, a); };
-  const batal = (
+  const batal = bolehBatal(it) && (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={tekan("cancel")}
+          onClick={() => { if (!busy) onBatal(it); }}
           aria-disabled={!!busy}
           aria-label={`Batalkan kunjungan ${it.nama}`}
           className={cn(SENTUH, "z-10 text-rose-600 hover:bg-rose-50 hover:text-rose-700 aria-disabled:opacity-50")}
         >
-          {lagi("cancel") ? <Spinner /> : <XCircle aria-hidden="true" />}
+          <XCircle aria-hidden="true" />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" className="text-xs">Batalkan kunjungan</TooltipContent>
@@ -62,7 +64,7 @@ export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it
       </div>
     );
   }
-  if (it.order === "Order_Masuk") {
+  if (it.order === "Order_Masuk" && !it.bisaDiterima) {
     return (
       <div className="flex items-center gap-1">
         <Button size="xs" onClick={tekan("call")} aria-disabled={!!busy} className={cn(SENTUH, "z-10 aria-disabled:opacity-60")}>
@@ -73,7 +75,7 @@ export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it
       </div>
     );
   }
-  if (it.order === "Dipanggil") {
+  if (isPraLayanan(it.order)) {
     return (
       <div className="flex items-center gap-1">
         <Button
@@ -85,10 +87,12 @@ export function AksiPasien({ it, busy, onAksi, padat = false }: AksiProps & { it
           {lagi("receive") ? <Spinner /> : <UserCheck aria-hidden="true" />}
           Terima<span className="sr-only"> {it.nama}</span>
         </Button>
-        <Button variant="outline" size="xs" onClick={tekan("recall")} aria-disabled={!!busy} className={cn(SENTUH, "z-10 aria-disabled:opacity-60")}>
-          {lagi("recall") ? <Spinner /> : <BellRing aria-hidden="true" />}
-          {padat ? "Ulang" : "Panggil ulang"}<span className="sr-only"> {it.nama}</span>
-        </Button>
+        {!it.terlewat && (
+          <Button variant="outline" size="xs" onClick={tekan("recall")} aria-disabled={!!busy} className={cn(SENTUH, "z-10 aria-disabled:opacity-60")}>
+            {lagi("recall") ? <Spinner /> : <BellRing aria-hidden="true" />}
+            {padat ? "Ulang" : "Panggil ulang"}<span className="sr-only"> {it.nama}</span>
+          </Button>
+        )}
         {batal}
       </div>
     );
@@ -120,7 +124,7 @@ function NomorAntrean({ nomor }: { nomor: string }) {
 }
 
 function Waktu({ it, now }: { it: RJItem; now: number }) {
-  if (isPraLayanan(it.order)) {
+  if (isPraLayanan(it.order) && !it.terlewat) {
     const m = menitSejak(it.waktuIso, now);
     const lama = m >= TUNGGU_LAMA;
     return (
@@ -133,7 +137,7 @@ function Waktu({ it, now }: { it: RJItem; now: number }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-slate-500 tabular-nums">
       <Clock aria-hidden="true" className="size-3 text-slate-400" />
-      {it.order === "Belum_Hadir" ? `${fmtYmd(it.tanggal)}, ${it.jam}` : it.jam}
+      {it.terlewat || it.order === "Belum_Hadir" ? `${fmtYmd(it.tanggal)}, ${it.jam}` : it.jam}
     </span>
   );
 }

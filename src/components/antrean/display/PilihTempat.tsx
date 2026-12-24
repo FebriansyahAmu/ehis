@@ -6,8 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TempatDisplayDTO } from "@/lib/schemas/antrean/display";
+import { cn } from "@/lib/ui/utils";
+import { Catatan, SENTUH } from "../shared/antreanUi";
 
 export interface TeksPilihTempat {
+  tempat: string;
   label: string;
   semua: string;
   dibatasi: string;
@@ -21,11 +24,13 @@ interface Props {
   galat: string | null;
   onMuat: () => void;
   dipilih: readonly string[];
+  hilang: number;
   onUbah: (dipilih: string[]) => void;
 }
 
-export function PilihTempat({ teks, daftar, galat, onMuat, dipilih, onUbah }: Props) {
+export function PilihTempat({ teks, daftar, galat, onMuat, dipilih, hilang, onUbah }: Props) {
   const id = useId();
+  const dibatasi = dipilih.length > 0 || hilang > 0;
   const ganti = (tempat: string, tampil: boolean) =>
     onUbah(tampil ? [...dipilih, tempat] : dipilih.filter((t) => t !== tempat));
 
@@ -34,15 +39,33 @@ export function PilihTempat({ teks, daftar, galat, onMuat, dipilih, onUbah }: Pr
       <legend className="mb-1.5 text-xs font-medium">{teks.label}</legend>
       <div className="flex items-start justify-between gap-3">
         <p id={`${id}-ket`} className="text-xs text-muted-foreground">
-          {dipilih.length > 0 ? teks.dibatasi : teks.semua}
+          {dibatasi ? teks.dibatasi : teks.semua}
         </p>
-        {dipilih.length > 0 && (
+        {dibatasi && (
           <Button type="button" variant="ghost" size="xs" onClick={() => onUbah([])}>
             Tampilkan semua
           </Button>
         )}
       </div>
-      {galat && <GalatSederhana judul={teks.galat} pesan={galat} onUlang={onMuat} />}
+      {hilang > 0 && (
+        <Catatan nada="amber">
+          {hilang} pilihan lama sudah tidak ada di Pengaturan antrean.{" "}
+          {dipilih.length > 0 ? (
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              onClick={() => onUbah([...dipilih])}
+              className={cn(SENTUH, "h-auto p-0 text-amber-900 underline")}
+            >
+              Buang pilihan lama
+            </Button>
+          ) : (
+            `Centang ${teks.tempat} untuk layar ini, atau tampilkan semua.`
+          )}
+        </Catatan>
+      )}
+      {galat && !daftar && <GalatSederhana judul={teks.galat} pesan={galat} onUlang={onMuat} />}
       {!daftar && !galat && <Skeleton className="h-28 rounded-lg" />}
       {daftar?.length === 0 && <p className="text-xs text-muted-foreground">{teks.kosong}</p>}
       {daftar && daftar.length > 0 && (

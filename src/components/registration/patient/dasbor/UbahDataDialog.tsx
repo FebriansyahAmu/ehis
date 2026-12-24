@@ -67,9 +67,10 @@ function fokus(id: string) {
 }
 
 function Isi({
-  patientId, tanyaBuang, setTanyaBuang, onKotor, onTutup, onTersimpan,
+  patientId, lengkapi, tanyaBuang, setTanyaBuang, onKotor, onTutup, onTersimpan,
 }: {
   patientId: string;
+  lengkapi: boolean;
   tanyaBuang: boolean;
   setTanyaBuang: (v: boolean) => void;
   onKotor: (v: boolean) => void;
@@ -95,7 +96,12 @@ function Isi({
         const awal = dtoKeForm(dto);
         setMuat({ status: "siap", dto, awal });
         setForm(awal);
-        setCoba(false);
+        setCoba(lengkapi);
+        const kosong = lengkapi ? galatPertama(validasiUbah(awal, awal)) : null;
+        if (kosong) {
+          setTab(tabDariMedan(kosong) ?? "identitas");
+          fokusSetelah.current = `${b}-${kosong}`;
+        }
         setKonflik(false);
         setGalatKirim(null);
         onKotor(false);
@@ -364,11 +370,12 @@ function Isi({
 }
 
 export function UbahDataDialog({
-  open, onOpenChange, patientId, onTersimpan,
+  open, onOpenChange, patientId, lengkapi = false, onTersimpan,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   patientId: string;
+  lengkapi?: boolean;
   onTersimpan: (dto: PatientDTO) => void;
 }) {
   const [tanyaBuang, setTanyaBuang] = useState(false);
@@ -395,6 +402,7 @@ export function UbahDataDialog({
       >
         <Isi
           patientId={patientId}
+          lengkapi={lengkapi}
           tanyaBuang={tanyaBuang}
           setTanyaBuang={setTanyaBuang}
           onKotor={(v) => { kotor.current = v; }}

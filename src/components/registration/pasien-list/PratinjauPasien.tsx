@@ -19,6 +19,7 @@ import CopyValueButton from "@/components/shared/CopyValueButton";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { getPatient, type PatientDTO, type PatientListItemDTO } from "@/lib/api/patients";
 import { listKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import { kelengkapanPasien } from "@/lib/pasien/kelengkapan";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { AvatarPasien, PenandaPasien } from "./TabelPasien";
@@ -92,6 +93,8 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
   const aktif = kunjungan?.find((k) => statusKunjungan(k.status, k.statusAntrean === "Booked").aktif) ?? null;
   const ktp = p.alamat.find((a) => a.jenis === "KTP") ?? p.alamat[0];
   const domisili = p.alamat.find((a) => a.jenis === "Domisili");
+  const { belumDiisi } = kelengkapanPasien(p);
+  const kekurangan = belumDiisi.length > 0 ? `Belum diisi: ${belumDiisi.join(", ")}.` : "Data pasien masih draf.";
   const darah = p.golonganDarah ? `${GOL_DARAH[p.golonganDarah] ?? p.golonganDarah}${p.rhesus === "Positif" ? "+" : p.rhesus === "Negatif" ? "−" : ""}` : null;
 
   return (
@@ -137,7 +140,7 @@ function IsiPratinjau({ awal, onTutup }: { awal: PatientListItemDTO; onTutup: ()
             <p>
               {p.isAnonim
                 ? "Pasien tak dikenal — identitas sementara. Lengkapi atau gabungkan saat identitas diketahui."
-                : "Data pasien masih draf (pendaftaran kiosk / Mobile JKN). Lengkapi di dasbor pasien sebelum pelayanan."}
+                : `${kekurangan} Lengkapi di dasbor pasien sebelum pelayanan.`}
               {p.catatanIdentitas && <span className="mt-1 block text-amber-900/80">Ciri: {p.catatanIdentitas}</span>}
             </p>
           </div>

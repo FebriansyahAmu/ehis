@@ -4,8 +4,9 @@
 //   Order_Masuk ─(Panggil)→ Dipanggil ─(Terima)→ Dilayani ─(Selesaikan di rekam)→ Selesai
 //        └──────────(Batal kunjungan)──────────→ Dikembalikan_Admisi
 
-import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import type { KunjunganDTO, KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { RJPoli, TipePenjamin } from "@/lib/data";
+import { bisaDiterima, hariTerlewat } from "@/lib/kunjungan/penerimaan";
 import { statusRJ, type RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { localYmd } from "@/lib/time/localTime";
 import { ageFrom, fmtJam, toRJPoli } from "../rjLiveApi";
@@ -30,12 +31,21 @@ export interface RJItem {
   tanggal: string;
   jam: string;
   selesaiIso: string | null;
+  status: string;
   order: RJOrderStatus;
+  terlewat: boolean;
+  bisaDiterima: boolean;
   recall: number;
   version: number;
 }
 
-export function toItem(dto: KunjunganListItemDTO, dokterNama: Readonly<Record<string, string>>): RJItem {
+export function toItem(
+  dto: KunjunganListItemDTO,
+  dokterNama: Readonly<Record<string, string>>,
+  hariIni: string,
+): RJItem {
+  const { unit, status, callState } = dto;
+  const hari = localYmd(dto.waktuKunjungan);
   return {
     id: dto.id,
     nomorAntrean: dto.nomorAntrean,
@@ -51,14 +61,23 @@ export function toItem(dto: KunjunganListItemDTO, dokterNama: Readonly<Record<st
     penjamin: dto.penjaminTipe as TipePenjamin,
     noSep: dto.sep?.noSep ?? null,
     waktuIso: dto.waktuKunjungan,
-    tanggal: localYmd(dto.waktuKunjungan),
+    tanggal: hari,
     jam: fmtJam(dto.waktuKunjungan),
     selesaiIso: dto.selesaiAt,
+    status,
     order: statusRJ(dto),
+    terlewat: hariTerlewat({ unit, hari }, hariIni),
+    bisaDiterima: bisaDiterima({ unit, status, callState, hari }, hariIni),
     recall: dto.recallCount,
     version: dto.version,
   };
 }
+
+export const tambalKunjungan = (
+  daftar: readonly KunjunganListItemDTO[],
+  { id, status, callState, recallCount, version }: KunjunganDTO,
+): KunjunganListItemDTO[] =>
+  daftar.map((k) => (k.id === id ? { ...k, status, callState, recallCount, version } : k));
 
 // ── Status antrean-poli ───────────────────────────────────
 

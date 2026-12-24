@@ -4,7 +4,7 @@
 import type { RegisterKunjunganInput, RujukanInput, SepInput } from "@/lib/schemas/kunjungan";
 import type { SepDraft } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
 import { NAKER_NAMA } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
-import { HAK_TO_RIKELAS, isBpjs, type KunjunganForm, type PenjaminForm, type RujukanPick } from "./config";
+import { HAK_TO_RIKELAS, UNIT_API, isBpjs, type KunjunganForm, type PenjaminForm, type RujukanPick } from "./config";
 
 const SUMBER_MAP = { masuk: "RujukanMasuk", kontrol: "KontrolPascaRanap" } as const;
 const JNS_MAP = { "1": "RawatInap", "2": "RawatJalan" } as const;
@@ -50,7 +50,7 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
 
   const isIgd = form.unit === "IGD";
   const isRi = form.unit === "Rawat Inap";
-  const unit = isIgd ? "IGD" : isRi ? "RawatInap" : "RawatJalan";
+  const unit = UNIT_API[form.unit];
   const poli = unit === "RawatJalan" ? form.poli : undefined; // poli hanya Rawat Jalan
 
   const asal = issueSep ? sepDraft : asalRujukan(rujukan, sepDraft);

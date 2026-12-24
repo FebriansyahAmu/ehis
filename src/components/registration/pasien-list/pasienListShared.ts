@@ -146,5 +146,5 @@ export function alamatRingkas(a: PatientAddressDTO | undefined): string {
   return [jalan, wilayah, a.kodePos].filter(Boolean).join(" · ");
 }
 
-/** Data perlu dilengkapi di loket: draf (kiosk/MJKN) atau pasien tak dikenal. */
-export const perluDilengkapi = (p: Pick<PatientDTO, "dataLengkap" | "isAnonim">) => !p.dataLengkap || p.isAnonim;
+export const perluDilengkapi = (p: Pick<PatientDTO, "dataLengkap" | "isAnonim" | "tanggalLahir">) =>
+  !p.dataLengkap || p.isAnonim || !p.tanggalLahir;

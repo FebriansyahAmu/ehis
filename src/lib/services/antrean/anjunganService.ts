@@ -47,7 +47,7 @@ const caraBayarBiasa = (p: PasienAnjungan): CaraBayar =>
 export function makeAnjunganService(deps: DepsCheckin = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
-  const { pastikanHarinya, loketUntuk, hadirDiLoket, arahkanKeLoket, daftarkanKePoli, checkin: hadir } =
+  const { pastikanBisaCheckin, loketUntuk, hadirDiLoket, arahkanKeLoket, daftarkanKePoli, checkin: hadir } =
     makeCheckinService(deps);
 
   async function kenali(identitas: IdentitasPasienInput, actor: Actor): Promise<PasienAnjungan> {
@@ -250,7 +250,7 @@ export function makeAnjunganService(deps: DepsCheckin = {}) {
     if (STATUS_GUGUR.includes(antrean.status as StatusAntrean)) {
       throw Errors.forbiddenState("Booking ini sudah dibatalkan");
     }
-    pastikanHarinya(antrean);
+    pastikanBisaCheckin(antrean);
     return antrean;
   }
 

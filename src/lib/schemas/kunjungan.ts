@@ -180,8 +180,12 @@ export const WorklistQuery = z.object({
   /** Filter periode by waktuKunjungan (inklusif, tanggal-saja "YYYY-MM-DD"). */
   dari: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal 'dari' tidak valid").optional(),
   sampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal 'sampai' tidak valid").optional(),
+  hari: z.enum(["ini", "sebelumnya"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+}).refine(({ hari, dari, sampai }) => !hari || (!dari && !sampai), {
+  path: ["hari"],
+  message: "Pilih hari atau rentang tanggal, bukan keduanya",
 });
 
 export const IdParam = z.object({ id: z.string().uuid("ID tidak valid") });

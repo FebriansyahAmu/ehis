@@ -3,7 +3,7 @@
 Daftar celah di alur antrean farmasi: yang sudah ditutup beserta cara kerjanya sekarang, dan yang masih terbuka beserta usulannya. Untuk pengembang EHIS dan penanggung jawab alur farmasi rawat jalan.
 Cara kerja lengkapnya ada di [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi).
 
-Status 2026-12-24, branch `feat/farmasi-telaah-cek-antrean`: **15 dari 20 celah pertama selesai**. Branch ini menahan telaah resep rawat jalan yang pasiennya belum mengambil nomor farmasi (GF-34 di [Perlu keputusan](#perlu-keputusan)). Lima sisanya disimpan sampai ada keputusan (GF-07, GF-18, GF-19, GF-22, GF-24). Sembilan celah baru ditemukan saat mengerjakannya (GF-25 sampai GF-33).
+Status 2026-12-24, branch `feat/antrean-booking-lanjutan`: **22 dari 29 celah (GF-05 sampai GF-33) selesai**. Tujuh sisanya menunggu keputusan rumah sakit atau akses BPJS. Sepuluh celah baru ditemukan saat mengerjakannya (GF-35 sampai GF-44) dan belum dikerjakan. Kode GF-01 sampai GF-04 dan GF-34 adalah pilihan yang perlu disetujui, bukan celah.
 
 ## Daftar periksa
 
@@ -23,27 +23,37 @@ Selesai:
 - [x] GF-17 Resep yang dikembalikan membuat antrean tidak pernah selesai
 - [x] GF-20 Kunjungan yang didaftarkan untuk tanggal lain tidak punya kode booking
 - [x] GF-21 Jumlah pasien di depan menghitung semua depo
+- [x] GF-22 Cetak otomatis di komputer farmasi hanya bisa diatur dari anjungan
 - [x] GF-23 Layar TV farmasi belum bisa disaring per depo
+- [x] GF-24 Data pasien tanpa tanggal lahir tidak bisa dicari di anjungan
+- [x] GF-27 Booking yang pasiennya tidak datang tidak pernah ditutup
+- [x] GF-28 Pasien booking yang tidak datang ke loket tidak bisa ditandai Tidak hadir
+- [x] GF-29 Check-in ditolak selama kunjungan lain belum diselesaikan
+- [x] GF-30 Belum ada daftar booking untuk hari berikutnya
+- [x] GF-33 TV yang pos atau polinya sudah dihapus tampil kosong
 
 Belum, menunggu keputusan atau pihak luar:
 
 - [ ] GF-07 Resep ditebus keesokan harinya
 - [ ] GF-18 Nomor farmasi belum dikirim ke BPJS
 - [ ] GF-19 Nomor farmasi belum bisa diambil dari Mobile JKN
-- [ ] GF-22 Cetak otomatis di komputer farmasi hanya bisa diatur dari anjungan
-- [ ] GF-24 Data pasien tanpa tanggal lahir tidak bisa dicari di anjungan
-
-Belum, temuan baru:
-
 - [ ] GF-25 Batas mendaftarkan kunjungan untuk hari lain
 - [ ] GF-26 Kuota dan hari praktik dokter tidak terlihat saat memilih tanggal
-- [ ] GF-27 Booking yang pasiennya tidak datang tidak pernah ditutup
-- [ ] GF-28 Pasien booking yang tidak datang ke loket tidak bisa ditandai Tidak hadir
-- [ ] GF-29 Check-in ditolak selama kunjungan lain belum diselesaikan
-- [ ] GF-30 Belum ada daftar booking untuk hari berikutnya
 - [ ] GF-31 Booking dari loket baru dikirim ke BPJS saat pasien check-in
 - [ ] GF-32 QR dari Mobile JKN belum pernah dicoba
-- [ ] GF-33 TV yang pos atau polinya sudah dihapus tampil kosong
+
+Belum, temuan baru yang menunggu ditinjau:
+
+- [ ] GF-35 Worklist Rawat Jalan berhenti di 50 kunjungan
+- [ ] GF-36 SEP tidak ikut terhapus di BPJS saat kunjungan dibatalkan
+- [ ] GF-37 Pembatalan tidak melihat semua catatan klinis
+- [ ] GF-38 Pembatalan di IGD dan rawat inap tidak memeriksa catatan klinis
+- [ ] GF-39 Petugas poli tidak bisa membatalkan pasien yang sudah dipanggil
+- [ ] GF-40 Antrean yang obatnya tidak diambil tidak pernah ditutup
+- [ ] GF-41 Jam selesai poli yang dikirim ke BPJS adalah jam tombolnya ditekan
+- [ ] GF-42 Pasien tanpa identitas tetap anonim sesudah datanya dilengkapi
+- [ ] GF-43 Nomor yang dibuat di loket tertulis dari anjungan
+- [ ] GF-44 Waktu selesai yang lebih awal dari jam pasien diterima tidak ditolak
 
 ## Alur yang berlaku
 
@@ -55,6 +65,13 @@ Belum, temuan baru:
 6. Petugas menelaah resep, lalu memanggil pasien ke loket yang melayani depo obatnya. Bila pasiennya belum mengambil nomor, telaah ditahan: petugas memberi nomor saat itu juga, atau menundanya. Panggilan dilakukan dari tab Antrean di halaman Farmasi.
 7. Pasien yang dipanggil tetapi tidak datang dilewati, dan dipanggil lagi sesudah pasien lain.
 8. Resep terakhir diserahkan, antreannya selesai sendiri.
+
+Bila pasien tidak datang atau kunjungannya tertinggal:
+
+- **Tidak datang pada hari pemeriksaan.** Sesudah harinya lewat, server menutup antreannya sebagai Tidak hadir dan membatalkan kunjungannya. Booking yang SEP-nya sudah terbit tidak ditutup sendiri, karena SEP-nya harus dihapus di V-Claim lebih dulu.
+- **Tidak datang saat dipanggil di loket admisi.** Petugas menekan **Tidak hadir** di Antrean list, dan kunjungannya ikut dibatalkan.
+- **Sudah diperiksa, tetapi dokter lupa menekan Selesaikan.** Kunjungannya muncul di tab **Belum selesai** pada halaman Rawat Jalan sejak hari berikutnya. Dokter membuka rekam medisnya, mengisi diagnosa utama, lalu menekan Selesaikan.
+- **Sudah terdaftar di poli, tetapi tidak pernah dilayani.** Kunjungannya muncul di tab yang sama dan di Beranda pendaftaran, lalu dibatalkan petugas dengan alasan.
 
 ## Perlu keputusan
 
@@ -73,42 +90,72 @@ Hal ini dipilih saat fiturnya dibangun dan sudah berjalan. Farmasi, admisi, dan 
 
 Tingkat: **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil.
 
-### Disimpan sampai ada keputusan
+### Menunggu keputusan atau pihak luar
 
 | Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
 |---|:---:|---|---|---|
 | GF-07 | S | Resep baru ditebus keesokan harinya | Kode booking ditolak karena bukan untuk hari ini. Obat diserahkan langsung dari Worklist resep | **Menunggu keputusan** berapa hari resep boleh ditebus. Sesudah itu nomor diterbitkan pada tanggal penebusan |
 | GF-18 | S | `antrean/farmasi/add` (`nomorantrean`, `jenisresep`) belum dikirim ke BPJS | Peserta tidak melihat nomor farmasinya di Mobile JKN. Task 6 dan 7 tetap dikirim | **Menunggu sandbox Antrean RS.** Dikirim saat nomor `FA` terbit. Jenis resep racikan atau non-racikan diturunkan dari isi resep |
 | GF-19 | S | `POST /antrean-farmasi` yang dipanggil Mobile JKN belum ada | Nomor farmasi belum bisa diambil dari ponsel | **Menunggu web service Mobile JKN** (`x-token`), yang belum ada untuk semua antrean. Isinya pembungkus tipis di atas [nomorFarmasiService](../src/lib/services/antrean/nomorFarmasiService.ts) |
-| GF-22 | R | Petugas farmasi yang menekan **Beri nomor** memakai pengaturan cetak otomatis dan lebar kertas dari peramban yang sama | Pengaturannya hanya bisa diubah dari Menu petugas di anjungan, dibuka di komputer itu | Pengaturan struk dipindah ke Pengaturan antrean |
-| GF-24 | R | Semua pencarian di anjungan memerlukan tanggal lahir | Pasien yang datanya tanpa tanggal lahir memakai kode booking, atau petugas menekan **Beri nomor** | Lengkapi tanggal lahir saat pendaftaran. Tidak perlu perubahan di anjungan |
-
-### Temuan baru dan hubungannya
-
-**Muncul karena kunjungan kini bisa didaftarkan untuk hari lain (GF-20).** Sebelumnya antrean hanya ada pada hari yang sama, jadi keadaan ini belum pernah terjadi.
-
-| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
-|---|:---:|---|---|---|
 | GF-26 | S | Pendaftaran ke dokter yang tidak praktik pada tanggal itu ditolak dengan menyebut hari praktiknya, tetapi hari praktik dan sisa kuota tidak tampil saat memilih tanggal. Kuota juga tidak diperiksa di loket | Petugas bisa mendaftarkan melebihi kuota tanpa peringatan. Lihat jadwal di Pengaturan antrean → Jadwal | **Menunggu keputusan** apakah loket boleh melebihi kuota. Hari praktik dan sisa kuota ditampilkan di pilihan tanggal, dengan peringatan atau penolakan sesuai keputusan itu |
-| GF-27 | S | Booking yang tanggalnya lewat tetap berstatus Booked, dan kunjungannya tetap Registered | Dasbor pasien menandainya **Tidak datang** dan pasien bisa didaftarkan lagi, tetapi task 99 tidak tercatat dan barisnya menumpuk. Petugas membatalkan lewat tab Batalkan Kunjungan | Penutupan otomatis tiap malam: antrean menjadi Tidak hadir, kunjungan dibatalkan dengan alasan tetap, task 99 dicatat. Bisa sekaligus menutup antrean lain yang tertinggal |
-| GF-28 | S | Pasien booking yang sudah check-in dan diarahkan ke loket admisi, lalu tidak datang saat dipanggil, tidak bisa ditandai **Tidak hadir** karena sudah punya kunjungan | Petugas membatalkan lewat kunjungannya. Pesan penolakannya sudah menyebut itu | Tombol Tidak hadir ikut membatalkan kunjungan yang belum punya catatan klinis |
-| GF-29 | S | Check-in ditolak bila pasien punya kunjungan lain yang belum diselesaikan, misalnya kunjungan minggu lalu yang lupa ditutup dokter | Pasien diarahkan ke loket admisi, dan petugas menyelesaikan kunjungan lama lebih dulu | Daftar kunjungan rawat jalan kemarin yang belum selesai, supaya ditutup sebelum pasiennya datang lagi |
-| GF-30 | R | Antrean list, Beranda, dan worklist poli hanya menampilkan hari ini | Petugas tidak bisa melihat siapa yang dijadwalkan besok, kecuali membuka pasiennya satu per satu | Pilihan tanggal di Antrean list, hanya baca untuk hari lain |
-
-**Berhubungan dengan BPJS.** Baru bisa dipastikan bersama GF-18 dan GF-19, saat akses sandbox Antrean RS ada.
-
-| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
-|---|:---:|---|---|---|
 | GF-31 | S | Pengiriman ke BPJS dimulai dari task, sedangkan booking belum punya task | Booking yang dibuat di loket belum terlihat di Mobile JKN sampai pasiennya check-in | `antrean/add` dikirim begitu booking dibuat, dan `antrean/batal` bila dibatalkan |
 | GF-32 | R | Isi QR yang ditampilkan Mobile JKN belum diketahui | Anjungan menerima QR yang isinya kode booking saja. QR lain ditolak dengan pesan, dan pasien mengetik kodenya | Uji dengan booking Mobile JKN yang sebenarnya. Bila isinya berbeda, cukup [kodeDariQr](../src/lib/antrean/apm/isian.ts) yang disesuaikan |
 
-**Berhubungan dengan pos dan depo (GF-15, GF-21, GF-23).** Hanya terasa di rumah sakit dengan beberapa depo rawat jalan.
+### Temuan baru, belum dikerjakan
+
+Ditemukan saat mengerjakan GF-22 sampai GF-33. Keadaannya sudah ada sebelum branch ini.
+
+**Berhubungan dengan pembatalan kunjungan (GF-27, GF-28, GF-29).**
 
 | Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
 |---|:---:|---|---|---|
-| GF-33 | R | TV menyimpan pos atau poli pilihannya. Bila semuanya sudah dihapus di Pengaturan, tidak ada panggilan yang tampil | Layar kosong sampai petugas menekan **Tampilkan semua** di Atur tampilan | Pilihan yang sudah tidak ada diabaikan, dan layar memberi tahu petugas |
+| GF-36 | S | Server belum punya sambungan hapus SEP (`SEP/2.0/delete`) | Kunjungan dibatalkan di EHIS, sedangkan SEP-nya tetap terbit di BPJS sampai petugas menghapusnya di V-Claim. Dialog pembatalan sudah mengingatkan. Karena itu juga booking ber-SEP tidak ditutup sendiri | SEP dihapus lewat server lebih dulu, lalu kunjungannya dibatalkan. Booking ber-SEP kemudian bisa ikut ditutup sendiri |
+| GF-37 | S | Kunjungan dianggap belum dilayani bila belum ada diagnosa, CPPT, tanda vital, tindakan, resep, order lab, dan order radiologi. Anamnesis, asesmen, asuhan keperawatan, pemeriksaan fisik, BMHP, dan catatan lain tidak dihitung | Kunjungan yang baru berisi anamnesis atau asesmen perawat masih bisa dibatalkan, dan catatannya ikut tersembunyi | Semua tabel rekam medis per kunjungan dihitung dari satu daftar, dengan uji yang gagal bila ada tabel baru yang belum didaftarkan |
+| GF-38 | S | Tombol batal di halaman IGD dan rawat inap memakai jalur lama yang tidak memeriksa catatan klinis dan tidak menanyakan alasan | Order IGD yang sudah ditriase bisa dibatalkan tanpa alasan tercatat | Pakai dialog dan endpoint yang sama dengan rawat jalan (`POST /kunjungan/:id/batalkan`), lalu aksi `cancel` di jalur lama dihapus |
+| GF-39 | R | Dokter dan perawat hanya boleh membatalkan kunjungan yang belum dipanggil | Pasien yang sudah dipanggil ke poli lalu pulang harus dibatalkan petugas pendaftaran | **Menunggu keputusan** apakah poli boleh membatalkannya selama belum ada catatan klinis |
+
+**Berhubungan dengan jumlah pasien dan hari yang lewat.**
+
+| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
+|---|:---:|---|---|---|
+| GF-35 | S | Worklist Rawat Jalan memuat 50 kunjungan berjalan yang paling baru didaftarkan, dan 30 yang selesai | Di hari yang ramai, pasien yang paling lama menunggu justru yang tidak tampil. Halaman menyebutkan bahwa daftarnya terpotong, dan petugas mempersempit periodenya | Halaman berikutnya ikut dimuat, seperti yang sekarang dipakai tab Belum selesai ([kumpulkanHalaman](../src/lib/api/halaman.ts)) |
+| GF-40 | R | Antrean yang sudah sampai di farmasi dan obatnya tidak diambil tetap terbuka | Resepnya tetap di Worklist resep, dan antreannya tidak pernah selesai | Ditutup bersama resepnya sesudah masa tebus lewat, jadi menunggu keputusan GF-07 |
+
+**Berhubungan dengan kiriman ke BPJS dan SATUSEHAT.**
+
+| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
+|---|:---:|---|---|---|
+| GF-41 | S | Task 5 (selesai poli) memakai jam dokter menekan Selesaikan, bukan waktu keluar yang diisi di formulirnya. Untuk kunjungan hari sebelumnya dipakai menit terakhir hari itu | Lama pelayanan poli di BPJS lebih panjang daripada sebenarnya bila dokter menyelesaikan belakangan. Jamnya bisa dikoreksi di Monitoring | Pakai waktu keluar yang diisi dokter, selama letaknya sesudah task 4 |
+| GF-42 | S | Pasien yang didaftarkan tanpa identitas tetap bertanda anonim walaupun datanya sudah dilengkapi | Pasien itu tidak bisa didaftarkan ke SATUSEHAT, dan tetap muncul di saringan **Perlu dilengkapi** | Tanda anonim dilepas saat nama, tanggal lahir, dan NIK sudah diisi petugas |
+| GF-43 | R | Antrean hanya mengenal tiga asal: anjungan, Mobile JKN, dan website. Nomor yang dibuat di loket tercatat sebagai anjungan | Booking dari loket tertulis **Kiosk APM** di Antrean list, dan hitungan pasien dari anjungan terlalu besar | Asal **Loket** ditambahkan |
+| GF-44 | R | Dialog Selesaikan hanya menolak waktu selesai yang belum terjadi, dan server tidak memeriksanya. Berlaku untuk rawat jalan, IGD, dan rawat inap | Jam yang salah ketik membuat jam pulang lebih awal dari jam masuk di rekam medis dan data klaim. Kiriman ke SATUSEHAT memakai jam diterima sebagai gantinya | Dialog dan server menolak waktu selesai yang lebih awal dari jam pasien diterima |
 
 ## Celah yang sudah ditutup
+
+### Branch `feat/antrean-booking-lanjutan` (2026-12-24)
+
+#### Pasien yang tidak datang dan kunjungan yang tertinggal
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-27 | Booking yang tanggalnya lewat tetap terbuka selamanya. Task 99 tidak tercatat dan barisnya menumpuk | Server memeriksa tiap 15 menit. Antrean hari sebelumnya yang belum sampai ke poli menjadi **Tidak hadir** dengan task 99, dan kunjungannya dibatalkan dengan alasan tetap. Nomor loket yang tertinggal ikut ditutup. Booking yang SEP-nya sudah terbit atau yang sudah punya catatan klinis dibiarkan, dan tampil di Belum selesai |
+| GF-28 | Pasien booking yang sudah check-in tidak bisa ditandai Tidak hadir di loket | Tidak hadir bisa dipilih untuk semua pasien yang belum sampai ke poli, juga yang sudah punya kunjungan. Kunjungannya ikut dibatalkan. Bila sudah ada catatan klinis, order, atau SEP terbit, server menolak dan menyebut sebabnya |
+| GF-29 | Kunjungan lama yang lupa diselesaikan baru ketahuan saat pasiennya datang lagi dan check-in-nya ditolak | Tab **Belum selesai** di halaman Rawat Jalan memuat kunjungan hari sebelumnya, yang paling lama lebih dulu: yang sudah diperiksa untuk diselesaikan dokter, dan yang tidak pernah dilayani untuk dibatalkan atau diterima. Daftar yang sama ada di Beranda pendaftaran bagi loket, dan jumlahnya disorot di Beranda Antrean. Pasien hari sebelumnya bisa langsung diterima tanpa dipanggil di TV, dan jam mulainya memakai jam kunjungan itu. Saat diselesaikan, tanggal keluarnya sudah terisi hari kunjungan dan dokter menulis jamnya, supaya tanggal pulang di rekam medis dan klaim tidak menjadi hari ini. Kunjungan tidak pernah diselesaikan otomatis |
+| Batal di Rawat Jalan | Kunjungan dibatalkan tanpa alasan dan tanpa pemeriksaan catatan klinis | Halaman Rawat Jalan dan Beranda pendaftaran memakai satu dialog: alasannya tercatat, kunjungan yang sudah dilayani ditolak, dan SEP yang harus dihapus di V-Claim disebutkan. Tab Batalkan Kunjungan memakai pemeriksaan server yang sama |
+
+#### Melihat hari lain dan mengatur perangkat
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-30 | Antrean list hanya menampilkan hari ini | Pilihan tanggal di kepala Antrean list, tersimpan di alamat halaman. Hari lain hanya bisa dibaca: tidak ada tombol panggil, layani, maupun hadir. Kunjungannya diubah atau dibatalkan lewat **Buka kunjungan**. Petugas poli melihat jadwal berikutnya lewat periode **Rentang** di halaman Rawat Jalan |
+| GF-22 | Cetak otomatis dan lebar kertas hanya bisa diatur dari Menu petugas di anjungan | Tab **Struk** di Pengaturan antrean, dan tombol pengaturan di tab Antrean halaman Farmasi karena akun Apoteker tidak bisa membuka Pengaturan. Pengaturannya tersimpan per komputer |
+| GF-33 | TV yang semua pos atau polinya sudah dihapus tampil kosong tanpa keterangan | Pilihan yang sudah tidak ada diabaikan selama masih ada pilihan lain yang berlaku. Bila tidak ada yang tersisa, layar tetap kosong dan memberi tahu petugas untuk memilih lagi. TV itu sengaja tidak menampilkan semua poli, supaya nama pasien poli lain tidak muncul di sana |
+
+#### Data pasien
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-24 | Pasien tanpa tanggal lahir bisa didaftarkan ke rawat jalan, lalu tidak ditemukan di anjungan | Pendaftaran rawat jalan ditahan sampai tanggal lahirnya diisi, di layar dan di server. Dialog menyebut isian yang kurang, dan **Lengkapi data** membuka formulir pada isian pertama yang kosong. Data pasien dianggap lengkap begitu semua isian wajibnya terisi. IGD tidak ditahan |
 
 ### Branch `feat/farmasi-telaah-cek-antrean` (2026-12-24)
 
@@ -157,14 +204,17 @@ Tingkat: **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil.
 
 ## Urutan yang disarankan
 
-1. **GF-27**, bersama GF-28. Tidak menunggu pihak luar, dan makin lama ditunda makin banyak booking lama yang menumpuk.
-2. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati.
-3. **GF-07**, begitu farmasi menetapkan masa tebus resep.
-4. **GF-18**, **GF-19**, **GF-31**, dan **GF-32** bersama pengujian Antrean RS di sandbox BPJS.
-5. Sisanya kecil dan bisa disisipkan: GF-30, GF-29, GF-22, GF-33, GF-24.
+1. **GF-35**. Tidak menunggu siapa pun, dan yang tidak tampil justru pasien yang paling lama menunggu.
+2. **GF-37** bersama **GF-38**, karena menyangkut catatan klinis yang bisa ikut tersembunyi.
+3. **GF-41** sampai **GF-44**. Masing-masing kecil dan memperbaiki data yang keluar ke BPJS dan SATUSEHAT.
+4. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati. **GF-39** bisa diputuskan bersamaan.
+5. **GF-07** bersama **GF-40**, begitu farmasi menetapkan masa tebus resep.
+6. **GF-18**, **GF-19**, **GF-31**, **GF-32**, dan **GF-36** bersama pengujian di sandbox BPJS.
 
 ## Belum diuji
 
+- Tampilan branch `feat/antrean-booking-lanjutan` di peramban: tab Belum selesai, dialog pembatalan, pilihan tanggal, tab Struk, dan pesan di TV. Aturannya beruji, dan penutupan, penerimaan pasien hari sebelumnya, serta daftar tertinggalnya sudah dicoba di database pengembangan.
+- Penutupan otomatis dengan aplikasi yang berjalan di beberapa proses sekaligus. Tiap antrean dikunci database saat ditutup, tetapi belum dicoba dengan beban nyata.
 - Dialog sebelum telaah di peramban, layar sentuh, dan dengan pencetak struk. Aturannya beruji, tampilannya belum dicoba.
 - Kamera anjungan di mesin yang sebenarnya. Peramban hanya membuka kamera bila anjungan dibuka lewat `https` atau `localhost`, dan petugas menekan **Izinkan** sekali per mesin. Lewat alamat IP tanpa `https`, tombolnya tidak tampil dan pasien mengetik kode atau memakai pemindai.
 - Anjungan farmasi di mesin layar sentuh, pencetakan 58 dan 80 mm, dan pemindaian QR dari struk tercetak.

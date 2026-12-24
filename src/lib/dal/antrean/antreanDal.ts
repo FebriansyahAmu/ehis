@@ -1,5 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { AKSI_PANGGIL, SEBELUM_POLI } from "@/lib/antrean/aturan/alur";
 import { DISIAPKAN, RESEP_BERJALAN, type AsalObat } from "@/lib/antrean/aturan/farmasi";
 import { MENUNGGU_FARMASI, SIAP_DIPANGGIL } from "@/lib/antrean/aturan/layanan";
 import { db, type Tx } from "@/lib/db/prisma";
@@ -201,6 +201,29 @@ export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntit
   });
   const items = baris.slice(0, limit);
   return { items, nextCursor: baris.length > limit ? items[items.length - 1].id : null };
+}
+
+const BER_SEP: Prisma.KunjunganWhereInput = { sep: { status: "Terbit", noSep: { not: null }, deletedAt: null } };
+
+export interface SaringTertinggal {
+  sebelum: Date;
+  sesudah?: string;
+  limit: number;
+}
+
+export async function listTertinggal({ sebelum, sesudah, limit }: SaringTertinggal): Promise<string[]> {
+  const baris = await db().antrean.findMany({
+    where: {
+      tanggal: { lt: sebelum },
+      status: { in: [...SEBELUM_POLI] },
+      NOT: { kunjungan: BER_SEP },
+      ...(sesudah ? { id: { gt: sesudah } } : {}),
+    },
+    select: { id: true },
+    orderBy: { id: "asc" },
+    take: limit,
+  });
+  return baris.map(({ id }) => id);
 }
 
 export type PasienDicari = { kataNama: string[] } | PenandaPasien;

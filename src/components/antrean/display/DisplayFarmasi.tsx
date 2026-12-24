@@ -8,6 +8,7 @@ import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
 import { LayarPerTempat } from "./LayarPerTempat";
 
 const TEKS = {
+  tempat: "pos farmasi",
   label: "Pos farmasi yang tampil",
   semua: "Semua pos farmasi tampil, beserta nama pasiennya. Centang untuk membatasi.",
   dibatasi: "Hanya pasien pos farmasi terpilih yang tampil. Suara hanya membacakan nomor dan loket.",

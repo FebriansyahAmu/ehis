@@ -41,6 +41,12 @@ export const triaseLabel = (t: TriaseLevel | null) => {
 };
 
 /** Cara masuk per unit — disimpan sebagai teks `kunjungan.caraMasuk` (tampil di riwayat dasbor). */
+export const UNIT_API = {
+  IGD: "IGD",
+  "Rawat Jalan": "RawatJalan",
+  "Rawat Inap": "RawatInap",
+} as const satisfies Record<UnitDaftar, string>;
+
 export const CARA_MASUK: Record<UnitDaftar, readonly string[]> = {
   "Rawat Jalan": ["Datang sendiri", "Rujukan FKTP", "Rujukan RS lain", "Kontrol ulang"],
   IGD: ["Datang sendiri", "Diantar ambulans", "Rujukan FKTP", "Rujukan RS lain"],

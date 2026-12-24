@@ -3,7 +3,7 @@ import type { JadwalDokterDTO } from "@/lib/schemas/master/jadwalDokter";
 import { alurPasien, jumlahSumber } from "@/lib/antrean/beranda/alurPasien";
 import { loketHariIni } from "@/lib/antrean/beranda/loketHariIni";
 import { penunggu } from "@/lib/antrean/beranda/menunggu";
-import { perluPerhatian } from "@/lib/antrean/beranda/perhatian";
+import { perluPerhatian, type SumberPerhatian } from "@/lib/antrean/beranda/perhatian";
 import { poliHariIni } from "@/lib/antrean/beranda/poliHariIni";
 import { ringkasMonitor, tungguSampaiPoli } from "@/lib/antrean/monitoring/monitoring";
 import { cn } from "@/lib/ui/utils";
@@ -37,7 +37,14 @@ function infoLoket({ pos }: Papan): string {
   return `${loket.filter((l) => l.terimaNomor).length} dari ${loket.length} loket menerima nomor`;
 }
 
-export function RingkasanHariIni({ papan, jadwal, izin }: { papan: Papan; jadwal: JadwalBeranda; izin: IzinBeranda }) {
+interface Props {
+  papan: Papan;
+  jadwal: JadwalBeranda;
+  izin: IzinBeranda;
+  belumSelesai: SumberPerhatian["belumSelesai"];
+}
+
+export function RingkasanHariIni({ papan, jadwal, izin, belumSelesai }: Props) {
   const sekarang = useSekarang();
   const daftar = useMemo(() => [...papan.antrean.values()], [papan.antrean]);
   const { kepatuhan } = ringkasMonitor(daftar);
@@ -52,6 +59,7 @@ export function RingkasanHariIni({ papan, jadwal, izin }: { papan: Papan; jadwal
             daftar,
             pos: izin.pengaturan ? papan.pos : null,
             sesi: izin.loket ? papan.sesi : null,
+            belumSelesai,
             lihatKiriman: izin.kiriman,
             sekarang,
           })}

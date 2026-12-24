@@ -32,6 +32,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { AksiTombol, type AksiResep } from "../landing/KartuResep";
 import { berjalan, type ResepItem } from "../landing/farmasiLanding";
+import { AturStruk } from "./AturStruk";
 import { KartuAntrean, TAHAP_ANTREAN } from "./KartuAntrean";
 import { useAksiFarmasi } from "./useAksiFarmasi";
 import type { DataAntreanFarmasi } from "./useAntreanFarmasi";
@@ -127,6 +128,7 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
             tanpaNomor={tanpaNomor}
             onTanpaNomor={onTanpaNomor}
             lihatLayar={can("antrean.displayfarmasi", "read")}
+            aturStruk={can("antrean.farmasi", "update")}
           >
             {(item) => (
               <KartuAntrean
@@ -154,12 +156,14 @@ function DaftarAntrean({
   tanpaNomor,
   onTanpaNomor,
   lihatLayar,
+  aturStruk,
   children,
 }: {
   daftar: ItemAntrean[];
   tanpaNomor: number;
   onTanpaNomor: () => void;
   lihatLayar: boolean;
+  aturStruk: boolean;
   children: (item: ItemAntrean) => ReactNode;
 }) {
   const [saring, setSaring] = useState<SaringFarmasi>("berjalan");
@@ -200,6 +204,7 @@ function DaftarAntrean({
             </Link>
           </Button>
         )}
+        {aturStruk && <AturStruk />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">

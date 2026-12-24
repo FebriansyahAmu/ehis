@@ -20,6 +20,7 @@ const antrean = (ubah: Partial<AntreanEntity> = {}): AntreanEntity =>
   ({
     id: "a-1",
     version: 3,
+    tanggal: new Date("2026-12-23T00:00:00.000Z"),
     status: "MenungguPoli",
     jenisPasien: "Lama",
     sumber: "Onsite",
@@ -66,6 +67,16 @@ describe("mesinAntrean", () => {
       TX,
     );
     expect(siaranDal.siarkan).toHaveBeenCalledExactlyOnceWith(TX);
+  });
+
+  it("antrean hari sebelumnya: task dicatat di hari itu, riwayat dan jadwal kirim tetap waktu sebenarnya", async () => {
+    const kemarin = antrean({ status: "Booked", tanggal: new Date("2026-12-22T00:00:00.000Z"), tasks: [] });
+    await melangkah({ ...kemarin, didaftarkanAt: KINI }, "tidakHadir");
+    expect(antreanDal.ubah.mock.calls[0][2]).toMatchObject({ status: "TidakHadir", statusAt: KINI });
+    expect(taskDal.create.mock.calls[0][0]).toEqual([
+      { antreanId: "a-1", taskid: 99, waktu: new Date("2026-12-22T16:59:00.000Z"), kirim: "menunggu", jadwalAt: KINI },
+    ]);
+    expect(riwayatDal.create.mock.calls[0][0]).toMatchObject({ aksi: "tidakHadir", waktu: KINI });
   });
 
   it("tanda dilewati bertahan sampai pasien dipanggil lagi", async () => {

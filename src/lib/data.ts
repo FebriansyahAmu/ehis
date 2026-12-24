@@ -1,3 +1,4 @@
+import type { Kelengkapan } from "@/lib/pasien/kelengkapan";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 // ── Types ─────────────────────────────────────────────────
@@ -711,6 +712,7 @@ export interface PatientMaster {
   billing: BillingRecord[];
   kasir?: KasirData;
   terdaftar: string;
+  kelengkapan?: Kelengkapan;
 }
 
 // ── Patient Master mock data ──────────────────────────────
