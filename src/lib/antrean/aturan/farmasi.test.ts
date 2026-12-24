@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { keadaanResep } from "./farmasi";
+import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import { halanganNomorFarmasi, keadaanResep, type KeadaanKunjungan } from "./farmasi";
 
 describe("keadaanResep", () => {
   it.each([
@@ -13,5 +14,29 @@ describe("keadaanResep", () => {
     [["Selesai", "Dikembalikan"], "selesai"],
   ])("%j → %s", (status, keadaan) => {
     expect(keadaanResep(status)).toBe(keadaan);
+  });
+});
+
+describe("halanganNomorFarmasi", () => {
+  const halangan = (ubah: Partial<KeadaanKunjungan>) =>
+    halanganNomorFarmasi({ status: "DilayaniPoli", untukHariIni: true, resep: "menunggu", ...ubah });
+
+  it.each<StatusAntrean>(["DilayaniPoli", "MenungguFarmasi", "DilayaniFarmasi", "DipanggilFarmasi"])(
+    "resep berjalan dan status %s boleh mengambil nomor",
+    (status) => {
+      expect(halangan({ status })).toBeNull();
+      expect(halangan({ status, resep: "disiapkan" })).toBeNull();
+    },
+  );
+
+  it.each<[string, Partial<KeadaanKunjungan>, string]>([
+    ["antreannya dibatalkan", { status: "Batal" }, "gugur"],
+    ["kode booking untuk hari lain", { untukHariIni: false }, "hariLain"],
+    ["masih menunggu di poli", { status: "MenungguPoli" }, "belumDiperiksa"],
+    ["poli belum memesan resep", { resep: "tanpa" }, "belumAdaResep"],
+    ["obatnya sudah diserahkan", { status: "Selesai", resep: "selesai" }, "sudahDiserahkan"],
+    ["antreannya sudah ditutup lalu ada resep baru", { status: "Selesai" }, "sudahDitutup"],
+  ])("ditolak bila %s", (_, ubah, alasan) => {
+    expect(halangan(ubah)).toBe(alasan);
   });
 });

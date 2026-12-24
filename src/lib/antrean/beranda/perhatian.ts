@@ -10,7 +10,7 @@ const DIPANGGIL: readonly StatusAntrean[] = ["DipanggilAdmisi", "DipanggilPoli",
 
 export interface LoketTanpaPetugas {
   nama: string;
-  huruf: string;
+  huruf: string | null;
   menunggu: number;
 }
 

@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { cn } from "@/lib/ui/utils";
 import type { RJPoli, TipePenjamin } from "@/lib/data";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/rjQueueStore";
+import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { PENJAMIN_CFG } from "../rjShared";
 import { RJ_STATUS, type RJItem } from "./rjLanding";
 import { cocokPoli, PoliStrip, type PoliPilihan } from "./PoliStrip";

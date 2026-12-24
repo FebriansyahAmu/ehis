@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { KelompokPasien, Versi } from "./nilai";
+import { AWALAN_FARMASI } from "@/lib/antrean/loketAntrean";
+import { KelompokPasien, LayananLoket, Versi } from "./nilai";
 
 const Nama = z.string().trim().min(1, "Nama wajib diisi").max(60, "Nama paling banyak 60 huruf");
 const Urutan = z.number().int().min(0).max(999);
@@ -7,7 +8,8 @@ const HurufLoket = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z]{1,2}$/, "Huruf loket terdiri dari 1–2 huruf");
+  .regex(/^[A-Z]{1,2}$/, "Huruf loket terdiri dari 1–2 huruf")
+  .refine((huruf) => huruf !== AWALAN_FARMASI, `Huruf ${AWALAN_FARMASI} dipakai nomor farmasi. Pilih huruf lain`);
 const KodePoli = z
   .string()
   .trim()
@@ -25,6 +27,7 @@ export const MAKS_LOKET_AWAL = 20;
 
 export const BuatPosInput = z.object({
   nama: Nama,
+  layanan: LayananLoket.default("Admisi"),
   kelompokPasienBaru: DaftarKelompok.default([]),
   poliIds: DaftarPoli.default([]),
   jumlahLoket: z.number().int().min(0).max(MAKS_LOKET_AWAL).default(0),
@@ -91,7 +94,7 @@ export interface LoketDTO {
   id: string;
   posId: string;
   nama: string;
-  huruf: string;
+  huruf: string | null;
   terimaNomor: boolean;
   urutan: number;
   version: number;
@@ -100,6 +103,7 @@ export interface LoketDTO {
 export interface PosDTO {
   id: string;
   nama: string;
+  layanan: LayananLoket;
   urutan: number;
   kelompokPasienBaru: KelompokPasien[];
   poliIds: string[];

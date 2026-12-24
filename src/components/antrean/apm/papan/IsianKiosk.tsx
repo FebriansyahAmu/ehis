@@ -46,7 +46,7 @@ export function IsianKiosk({ id, label, nilai, onUbah, tata, ket, galat, contoh,
         inputMode="none"
         autoComplete="off"
         autoCorrect="off"
-        autoCapitalize={tata === "kode" ? "characters" : "off"}
+        autoCapitalize={tata === "angka" ? "off" : "characters"}
         spellCheck={false}
         aria-invalid={galat ? true : false}
         aria-describedby={galat ? `${id}-galat` : ket ? `${id}-ket` : undefined}

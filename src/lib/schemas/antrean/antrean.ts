@@ -70,6 +70,7 @@ export interface AntreanDTO {
   kodebooking: string;
   nomor: string;
   nomorPoli: string | null;
+  nomorFarmasi: string | null;
   tanggal: string;
   sumber: SumberAntrean;
   jenisPasien: JenisPasien;
@@ -84,7 +85,7 @@ export interface AntreanDTO {
   pasien: { id: string; noRm: string; nama: string } | null;
   poli: { id: string; kode: string; nama: string; locationId: string } | null;
   dokter: { id: string; nama: string } | null;
-  loket: { id: string; nama: string; huruf: string } | null;
+  loket: { id: string; nama: string; huruf: string | null } | null;
   loketPemanggil: { id: string; nama: string } | null;
   kunjunganId: string | null;
   tasks: TaskDTO[];

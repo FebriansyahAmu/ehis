@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
-export type Tata = "angka" | "kode";
+export type Tata = "angka" | "kode" | "nama";
 
 interface Papan {
   tata: Tata;

@@ -1,8 +1,9 @@
 import { useCallback } from "react";
 import type { DaftarAntrean } from "@/lib/antrean/papan/papan";
+import { posLayanan } from "@/lib/antrean/pengaturan/pengaturan";
 import { listAntrean, semuaHalaman } from "@/lib/api/antrean/antrean";
 import { listPos } from "@/lib/api/antrean/pengaturan";
-import { listSesiLoket } from "@/lib/api/antrean/sesiLoket";
+import { sesiLoket } from "@/lib/api/antrean/sesiLoket";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { useAntreanBerkala, type AmbilAntrean } from "../shared/useAntreanBerkala";
@@ -23,10 +24,10 @@ export function usePapanAntrean(
 ) {
   const ambil = useCallback<AmbilAntrean<DataLoket>>(
     async ({ sejak, lama, signal }) => {
-      const muatPos = () => (sejak && lama ? lama.pos : listPos(signal));
+      const muatPos = async () => (sejak && lama ? lama.pos : posLayanan(await listPos(signal), "Admisi"));
       const [{ items }, sesi, pos] = await Promise.all([
         semuaHalaman((halaman) => listAntrean({ ...halaman, tanggal, diubahSejak: sejak }, signal)),
-        lihatLoket ? listSesiLoket(signal) : [],
+        lihatLoket ? sesiLoket.Admisi.list(signal) : [],
         lihatPos ? muatPos() : [],
       ]);
       return { antrean: items, lain: { sesi, pos } };

@@ -93,3 +93,4 @@ export function makeSiaranDisplay<T>({ ambil, clock = systemClock, dengarkan = d
 
 export const siaranDisplay = makeSiaranDisplay<IsiDisplay>({ ambil: displayService.isi });
 export const siaranPoli = makeSiaranDisplay<IsiPoli>({ ambil: displayService.isiPoli });
+export const siaranFarmasi = makeSiaranDisplay<IsiDisplay>({ ambil: displayService.isiFarmasi });

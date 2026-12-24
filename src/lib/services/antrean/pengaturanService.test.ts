@@ -13,7 +13,7 @@ vi.mock("./pelaku", () => ({ pelakuDari: vi.fn() }));
 import type * as pengaturanDal from "@/lib/dal/antrean/pengaturanDal";
 import { makePengaturanAntreanService } from "./pengaturanService";
 
-const loket = (id: string, huruf: string, urutan = 0) => ({
+const loket = (id: string, huruf: string | null, urutan = 0, layanan = "Admisi") => ({
   id,
   huruf,
   urutan,
@@ -21,11 +21,13 @@ const loket = (id: string, huruf: string, urutan = 0) => ({
   nama: `Loket ${huruf}`,
   terimaNomor: true,
   version: 0,
+  pos: { layanan },
 });
 const pos = (id: string, urutan: number, daftar: object[] = []) => ({
   id,
   urutan,
   nama: id,
+  layanan: "Admisi",
   kelompokPasienBaru: [],
   poli: [],
   loket: daftar,
@@ -63,13 +65,33 @@ beforeEach(() => {
 describe("pos", () => {
   it("pos baru masuk urutan terakhir dan loketnya memakai huruf yang belum terpakai", async () => {
     dal.listPos.mockResolvedValue([pos("a", 0), pos("b", 2)]);
-    await service.buatPos({ nama: "Eksekutif", kelompokPasienBaru: [], poliIds: ["p-1"], jumlahLoket: 2 });
+    await service.buatPos({
+      nama: "Eksekutif",
+      layanan: "Admisi",
+      kelompokPasienBaru: [],
+      poliIds: ["p-1"],
+      jumlahLoket: 2,
+    });
     expect(dal.createPos).toHaveBeenCalledWith(expect.objectContaining({ nama: "Eksekutif", urutan: 3 }), {});
     expect(dal.gantiPoliPos).toHaveBeenCalledWith("pos-baru", ["p-1"], {});
     expect(dal.createLoket.mock.calls.map(([d]) => [d.nama, d.huruf, d.urutan])).toEqual([
       ["Loket 1", "C", 0],
       ["Loket 2", "E", 1],
     ]);
+  });
+
+  it("loket pos farmasi tanpa huruf dan tanpa poli", async () => {
+    dal.listPos.mockResolvedValue([]);
+    await service.buatPos({
+      nama: "Farmasi",
+      layanan: "Farmasi",
+      kelompokPasienBaru: [],
+      poliIds: ["p-1"],
+      jumlahLoket: 1,
+    });
+    expect(dal.gantiPoliPos).not.toHaveBeenCalled();
+    expect(dal.createLoket.mock.calls.map(([d]) => [d.nama, d.huruf])).toEqual([["Loket farmasi 1", null]]);
+    expect(dal.listHuruf).not.toHaveBeenCalled();
   });
 
   it("nama yang sama ditolak dengan pesan yang jelas", async () => {
@@ -106,6 +128,16 @@ describe("loket", () => {
     await service.ubahLoket("l-a", { expectedVersion: 0, huruf: "A", nama: "Loket Utama" });
     expect(dal.findPemilikHuruf).not.toHaveBeenCalled();
     expect(dal.gantiHuruf).not.toHaveBeenCalled();
+  });
+
+  it("loket farmasi menolak huruf nomor", async () => {
+    dal.findPos.mockResolvedValue({ ...pos("pos-f", 0), layanan: "Farmasi" });
+    dal.findLoket.mockResolvedValue(loket("l-f", null, 0, "Farmasi"));
+    const ditolak = { code: "VALIDATION" };
+    await expect(service.buatLoket("pos-f", { nama: "Loket farmasi 1", huruf: "C", terimaNomor: true })).rejects.toMatchObject(ditolak);
+    await expect(service.ubahLoket("l-f", { expectedVersion: 0, huruf: "C" })).rejects.toMatchObject(ditolak);
+    expect(dal.createLoket).not.toHaveBeenCalled();
+    expect(dal.ubahLoket).not.toHaveBeenCalled();
   });
 
   it("versi basi ditolak sebelum hurufnya selesai ditukar", async () => {

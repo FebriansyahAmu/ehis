@@ -6,7 +6,7 @@
 
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { RJPoli, TipePenjamin } from "@/lib/data";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/rjQueueStore";
+import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { localYmd } from "@/lib/time/localTime";
 import { ageFrom, fmtJam, orderFromStatus, toRJPoli } from "../rjLiveApi";
 

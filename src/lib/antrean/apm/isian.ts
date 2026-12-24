@@ -8,6 +8,14 @@ export const hanyaAngka = (s: string) => s.replace(/\D/g, "");
 /** Kode booking apa pun bentuk ketikannya: huruf besar, tanpa spasi atau tanda hubung. */
 export const normalKode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+export const rapikanNama = (s: string) =>
+  s
+    .toUpperCase()
+    .replace(/[^\p{L} .'-]/gu, "")
+    .replace(/^\s+/, "")
+    .replace(/\s{2,}/g, " ")
+    .slice(0, 60);
+
 /** Ketikan angka → "12/03/1968". Garis miring baru muncul bersama angka sesudahnya agar bisa dihapus. */
 export function maskTanggal(ketikan: string): string {
   const a = hanyaAngka(ketikan).slice(0, 8);

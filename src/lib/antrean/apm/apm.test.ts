@@ -3,7 +3,15 @@ import type { JadwalAnjunganDTO, SlotAnjunganDTO, TiketDTO } from "@/lib/schemas
 import { ATURAN_APM_BAWAAN, bacaAturanApm } from "./aturApmStore";
 import { lahirDariKetikan, maskTanggal, namaTersamar, normalKode } from "./isian";
 import { cariPilihan, identitasDari, poliBuka, sisaPoli, sisaSlot, slotTersedia } from "./rencana";
-import { arahanTiket, labelNomor, perkiraanLayan, rincianTiket, sebutPoli } from "./tiket";
+import {
+  arahanFarmasi,
+  arahanTiket,
+  labelNomor,
+  perkiraanLayan,
+  rincianFarmasi,
+  rincianTiket,
+  sebutPoli,
+} from "./tiket";
 
 const KINI = new Date(2026, 11, 22, 9);
 
@@ -124,7 +132,10 @@ describe("arahan tiket", () => {
     const judul = (ubah: Partial<TiketDTO>) => arahanTiket(tiket(ubah)).judul;
     expect(judul({ status: "MenungguPoli", tujuan: POLI })).toBe("Langsung ke ruang tunggu Poli Jantung");
     expect(judul({ status: "DipanggilPoli", tujuan: POLI })).toBe("Segera ke Poli Jantung");
-    expect(judul({ status: "MenungguFarmasi", tujuan: { jenis: "Farmasi", nama: "Farmasi", pos: null } })).toBe("Ke loket farmasi");
+    const farmasi = (jenis: "AnjunganFarmasi" | "Farmasi") => ({ jenis, nama: "Farmasi", pos: null });
+    expect(judul({ status: "MenungguFarmasi", tujuan: farmasi("AnjunganFarmasi") })).toBe("Ambil nomor di anjungan farmasi");
+    expect(judul({ status: "MenungguFarmasi", tujuan: farmasi("Farmasi") })).toBe("Tunggu di ruang tunggu farmasi");
+    expect(arahanFarmasi("DipanggilFarmasi").judul).toBe("Segera ke loket farmasi");
     expect(judul({ status: "Selesai", tujuan: null })).toBe("Kunjungan ini sudah selesai");
   });
 });
@@ -136,6 +147,7 @@ describe("isi tiket", () => {
       ["Nama", "Pasien baru"],
       ["Tanggal", "22 Desember 2026"],
       ["Penjamin", "BPJS Kesehatan"],
+      ["Kode booking", nomorLoket().kodebooking],
     ]);
   });
 
@@ -146,7 +158,18 @@ describe("isi tiket", () => {
       Dokter: "dr. A",
       Jadwal: "22 Desember 2026, 08.00–12.00",
       Penjamin: "BPJS Kesehatan",
+      "Kode booking": "20261222J101",
     });
+  });
+
+  it("tiket farmasi menyebut poli asal, dokter, dan kode booking", () => {
+    const farmasi = { ...tiket(), nomor: "FA-001", poli: "Poli Jantung", dokter: null, diDepan: 2, sudahAda: false };
+    expect(rincianFarmasi(farmasi)).toEqual([
+      ["Nama", "Joko P."],
+      ["Poliklinik", "Poli Jantung"],
+      ["Tanggal", "22 Desember 2026"],
+      ["Kode booking", "20261222J101"],
+    ]);
   });
 
   it("nama pos yang sama dengan loketnya disebut sekali", () => {

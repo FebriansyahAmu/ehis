@@ -1,5 +1,4 @@
-import { useReducer, useRef } from "react";
-import { pesanGalat } from "@/components/shared/GalatMuat";
+import { useReducer } from "react";
 import {
   ambilNomorPasienBaru,
   ambilNomorPasienLama,
@@ -9,33 +8,14 @@ import {
   getKesiapanAnjungan,
   periksaPasien,
 } from "@/lib/api/antrean/anjungan";
-import { ApiError } from "@/lib/api/client";
 import type { IdentitasPasienInput } from "@/lib/schemas/antrean/anjungan";
 import type { CaraBayar } from "@/lib/schemas/antrean/nilai";
-import { AWAL, bukaPasien, bukaTiket, reducer, terbit, type Aksi, type Galat } from "./apmState";
-
-const BATAS_TUNGGU = 15_000;
-
-const berkode = (e: unknown, kode: string) => e instanceof ApiError && e.code === kode;
-const galatDari = (e: unknown): Galat => ({ pesan: pesanGalat(e), takDitemukan: berkode(e, "NOT_FOUND") });
-const gagal = (e: unknown): Aksi => ({ type: "gagal", galat: galatDari(e) });
+import { AWAL, bukaPasien, bukaTiket, reducer, terbit, type Aksi } from "./apmState";
+import { berkode, galatDari, usePermintaan } from "./usePermintaan";
 
 export function useAnjungan() {
   const [s, terapkan] = useReducer(reducer, AWAL);
-  const berjalan = useRef(false);
-
-  const kirim = (aksi: Aksi) => {
-    if (!berjalan.current) terapkan(aksi);
-  };
-
-  const minta = async (kerja: (signal: AbortSignal) => Promise<Aksi>) => {
-    if (berjalan.current) return;
-    berjalan.current = true;
-    terapkan({ type: "mulai" });
-    const hasil = await kerja(AbortSignal.timeout(BATAS_TUNGGU)).catch(gagal);
-    berjalan.current = false;
-    terapkan(hasil);
-  };
+  const { kirim, minta } = usePermintaan<Aksi>(terapkan);
 
   const bukaPasienBaru = () =>
     minta(async (signal) => ({ type: "ke", layar: "baru", ubah: { kesiapan: await getKesiapanAnjungan(signal) } }));

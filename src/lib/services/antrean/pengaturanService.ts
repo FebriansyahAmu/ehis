@@ -1,5 +1,5 @@
 import { hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
-import { hurufKosong } from "@/lib/antrean/loketAntrean";
+import { hurufKosong, namaLoket } from "@/lib/antrean/loketAntrean";
 import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hitungDiLoket } from "@/lib/dal/antrean/antreanDal";
@@ -11,7 +11,7 @@ import { listLocationsByType } from "@/lib/dal/ruanganDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { tolakKembar } from "@/lib/errors/unik";
-import type { KelompokPasien } from "@/lib/schemas/antrean/nilai";
+import type { KelompokPasien, LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type {
   BuatLoketInput,
   BuatPoliInput,
@@ -46,6 +46,7 @@ const toLoketDTO = (l: LoketEntity): LoketDTO => ({
 const toPosDTO = (p: PosEntity): PosDTO => ({
   id: p.id,
   nama: p.nama,
+  layanan: p.layanan as LayananLoket,
   urutan: p.urutan,
   kelompokPasienBaru: p.kelompokPasienBaru as KelompokPasien[],
   poliIds: p.poli.map((x) => x.poliId),
@@ -63,6 +64,10 @@ const toPoliDTO = (p: PoliEntity): PoliAntreanDTO => ({
   version: p.version,
 });
 
+function pastikanBolehBerhuruf(layanan: string, huruf: string | undefined): void {
+  if (huruf && layanan === "Farmasi") throw Errors.validation("Loket farmasi tidak memakai huruf nomor");
+}
+
 export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof defaultDal } = {}) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
@@ -79,35 +84,42 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     return loket;
   }
 
-  async function listPos(): Promise<PosDTO[]> {
-    return (await dal.listPos()).map(toPosDTO);
+  async function listPos(layanan?: LayananLoket): Promise<PosDTO[]> {
+    return (await dal.listPos({ layanan })).map(toPosDTO);
   }
 
-  async function isiLoket(posId: string, jumlah: number, tx: Tx): Promise<void> {
-    const huruf = await dal.listHuruf(tx);
-    for (let urutan = 0; urutan < jumlah; urutan += 1) {
-      const berikut = hurufKosong(huruf);
-      huruf.push(berikut);
-      await dal.createLoket({ posId, nama: `Loket ${urutan + 1}`, huruf: berikut, terimaNomor: true, urutan }, tx);
+  async function hurufBaru(layanan: string, jumlah: number, tx: Tx): Promise<(string | null)[]> {
+    if (layanan === "Farmasi") return Array.from({ length: jumlah }, () => null);
+    const terpakai = await dal.listHuruf(tx);
+    return Array.from({ length: jumlah }, () => {
+      const huruf = hurufKosong(terpakai);
+      terpakai.push(huruf);
+      return huruf;
+    });
+  }
+
+  async function isiLoket({ id: posId, layanan }: { id: string; layanan: LayananLoket }, jumlah: number, tx: Tx) {
+    for (const [urutan, huruf] of (await hurufBaru(layanan, jumlah, tx)).entries()) {
+      await dal.createLoket({ posId, nama: namaLoket(layanan, urutan + 1), huruf, terimaNomor: true, urutan }, tx);
     }
   }
 
   async function buatPos({ poliIds, jumlahLoket, ...data }: BuatPosInput): Promise<PosDTO> {
     return transaction(async (tx) => {
-      const urutan = urutanBerikut(await dal.listPos(tx));
+      const urutan = urutanBerikut(await dal.listPos({}, tx));
       const pos = await tolakKembar(dal.createPos({ ...data, urutan }, tx), POS_KEMBAR);
-      await dal.gantiPoliPos(pos.id, poliIds, tx);
-      await tolakKembar(isiLoket(pos.id, jumlahLoket, tx), LOKET_KEMBAR);
+      if (data.layanan === "Admisi") await dal.gantiPoliPos(pos.id, poliIds, tx);
+      await tolakKembar(isiLoket({ id: pos.id, layanan: data.layanan }, jumlahLoket, tx), LOKET_KEMBAR);
       return toPosDTO(await posWajib(pos.id, tx));
     });
   }
 
   async function ubahPos(id: string, { expectedVersion, poliIds, ...data }: UbahPosInput): Promise<PosDTO> {
     return transaction(async (tx) => {
-      await posWajib(id, tx);
+      const { layanan } = await posWajib(id, tx);
       const berhasil = await tolakKembar(dal.ubahPos(id, expectedVersion, data, tx), POS_KEMBAR);
       if (!berhasil) throw Errors.conflictVersion();
-      if (poliIds) await dal.gantiPoliPos(id, poliIds, tx);
+      if (poliIds && layanan === "Admisi") await dal.gantiPoliPos(id, poliIds, tx);
       return toPosDTO(await posWajib(id, tx));
     });
   }
@@ -122,8 +134,9 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
 
   async function buatLoket(posId: string, input: BuatLoketInput): Promise<LoketDTO> {
     return transaction(async (tx) => {
-      const { loket } = await posWajib(posId, tx);
-      const huruf = input.huruf ?? hurufKosong(await dal.listHuruf(tx));
+      const { loket, layanan } = await posWajib(posId, tx);
+      pastikanBolehBerhuruf(layanan, input.huruf);
+      const huruf = input.huruf ?? (await hurufBaru(layanan, 1, tx))[0];
       const data = { ...input, posId, huruf, urutan: urutanBerikut(loket) };
       return toLoketDTO(await tolakKembar(dal.createLoket(data, tx), LOKET_KEMBAR));
     });
@@ -131,7 +144,8 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
 
   async function ubahLoket(id: string, { expectedVersion, ...data }: UbahLoketInput): Promise<LoketDTO> {
     return transaction(async (tx) => {
-      const { huruf } = await loketWajib(id, tx);
+      const { huruf, pos } = await loketWajib(id, tx);
+      pastikanBolehBerhuruf(pos.layanan, data.huruf);
       const pemilik = data.huruf && data.huruf !== huruf ? await dal.findPemilikHuruf(data.huruf, tx) : null;
       if (pemilik) await dal.gantiHuruf(pemilik.id, hurufKosong(await dal.listHuruf(tx)), tx);
       const berhasil = await tolakKembar(dal.ubahLoket(id, expectedVersion, data, tx), LOKET_KEMBAR);
@@ -155,7 +169,7 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
         {
           loketId: id,
           aksi: "hapusLoket",
-          keterangan: `${loket.nama} (${loket.huruf})`,
+          keterangan: loket.huruf ? `${loket.nama} (${loket.huruf})` : loket.nama,
           oleh: pelaku.nama,
           olehUserId: pelaku.userId,
           waktu: kini,

@@ -8,7 +8,7 @@
 import { useMemo } from "react";
 import type { RJPoli } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/rjQueueStore";
+import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { POLI_CFG } from "../rjShared";
 import type { RJItem } from "./rjLanding";
 import { KomposisiStatus, SENTUH } from "./rjUi";

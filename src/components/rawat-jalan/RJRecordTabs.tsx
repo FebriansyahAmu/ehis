@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import type { RJPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { useRJQueue } from "@/lib/rawat-jalan/rjQueueStore";
 
 import AsesmenAwalRJTab from "./tabs/AsesmenAwalRJTab";
 import TTVTab           from "./tabs/TTVTab";
@@ -114,9 +113,7 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 
 export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) {
   const [active, setActive] = useState<TabId>("asesmen-awal");
-  const queue = useRJQueue();
-  // Terkunci = kunjungan Selesai (real DB lockedAt) atau lock demo (store lokal pasien contoh).
-  const locked = !!patient.lockedAt || (queue[patient.id]?.locked ?? false);
+  const locked = !!patient.lockedAt;
   // Tab Disposisi, Rujukan Keluar & Surat/Dokumen DIKECUALIKAN dari kunci: rujukan/admisi/SPRI + penerbitan/cetak
   // surat dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGD/RI (kecuali Pasien Pulang).
   const lockExempt = active === "disposisi" || active === "surat" || active === "rujukan-keluar";

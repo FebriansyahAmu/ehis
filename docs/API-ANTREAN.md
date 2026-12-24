@@ -95,7 +95,7 @@ Res: `{ response:{ norm }, metadata:{ code:200, message:"Harap datang ke admisi 
 - ⚠️ Kode wilayah BPJS ≠ Kemendagri (map saat FHIR). `rw`=RT, `rt`=RW (label terbalik).
 
 ### 5.7 `POST /antrean-farmasi`
-Req: `{ kodebooking }` → Res: `{ jenisresep, nomorantrean, keterangan }`. → task 6.
+Req: `{ kodebooking }` → Res: `{ jenisresep, nomorantrean, keterangan }`. `nomorantrean` = nomor farmasi `FA-001`, diterbitkan layanan yang sama dengan anjungan farmasi ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi)). Mengambil nomor tidak mencatat task 6. Task itu mengikuti telaah resep. Pembungkusnya belum dibuat.
 
 ### 5.8 `POST /antrean-farmasi/status`
 Req: `{ kodebooking }` → Res: `{ jenisresep, totalantrean, sisaantrean, antreanpanggil, keterangan }`.
@@ -126,5 +126,5 @@ MJKN → POST /antrean (ulang, kini dgn norm) → Res { kodebooking } ✔
 ---
 
 ## 7. Catatan implementasi
-- **Mock-first**: `antreanStore` mengimplement endpoint REST-style ini. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../TODOS_BACKEND.md)).
+- Aturan task sudah berjalan di server ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md)); endpoint yang dipanggil Mobile JKN belum ada. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../TODOS_BACKEND.md)).
 - **Validasi TaskID** di domain. **Jadwal operasi** stub sampai modul Bedah ada.

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useDialog } from "@/hooks/useDialog";
 import { ubahPos } from "@/lib/api/antrean/pengaturan";
-import { belumDilayani } from "@/lib/antrean/pengaturan/pengaturan";
+import { belumDilayani, posLayanan } from "@/lib/antrean/pengaturan/pengaturan";
 import { gantiSatu, setAnggota, terbaru } from "@/lib/core/daftar";
 import type { PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import { toast } from "@/lib/ui/toastStore";
@@ -23,7 +23,8 @@ const setPoliPos = (pos: PosDTO, poli: readonly PoliAntreanDTO[], dilayani: bool
 
 export function PemetaanPoliTab({ data, kirim, boleh, onTambahPos }: PropsPengaturan & { onTambahPos: () => void }) {
   const id = useId();
-  const { pos, poli } = data;
+  const { poli } = data;
+  const pos = posLayanan(data.pos, "Admisi");
   const [cari, setCari] = useState("");
   const [saring, setSaring] = useState<Saring>("semua");
   const dialog = useDialog<{ poli?: PoliAntreanDTO }>();
@@ -76,7 +77,7 @@ export function PemetaanPoliTab({ data, kirim, boleh, onTambahPos }: PropsPengat
             {pos.length === 0 ? (
               <KosongData
                 ikon={MapPin}
-                judul="Belum ada pos antrean"
+                judul="Belum ada pos pendaftaran"
                 deskripsi="Tambahkan pos dahulu, lalu tentukan poli yang dilayaninya."
               >
                 <Button size="xs" variant="secondary" onClick={onTambahPos}>

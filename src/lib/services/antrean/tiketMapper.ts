@@ -20,7 +20,9 @@ function tujuanPasien(a: AntreanEntity, status: StatusAntrean): TujuanPasien | n
     return { jenis: "Loket", nama: a.loket?.nama ?? "Loket admisi", pos: a.loket?.pos.nama ?? null };
   }
   if (DI_POLI.includes(status)) return { jenis: "Poli", nama: a.poli?.location.nama ?? "Poliklinik", pos: null };
-  return { jenis: "Farmasi", nama: "Farmasi", pos: null };
+  return a.farmasiAngka === null
+    ? { jenis: "AnjunganFarmasi", nama: "Anjungan farmasi", pos: null }
+    : { jenis: "Farmasi", nama: "Farmasi", pos: null };
 }
 
 export function toTiketDTO(a: AntreanEntity, diDepan: number | null): TiketDTO {

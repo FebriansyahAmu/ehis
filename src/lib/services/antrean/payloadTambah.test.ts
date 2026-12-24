@@ -51,9 +51,10 @@ describe("susunTambah", () => {
   });
 
   it("sesudah didaftarkan, nomor poli yang dilaporkan", () => {
-    expect(susunTambah(antrean({ awalan: "A", angka: 9, poliAwalan: "JAN", poliAngka: 4 }), LENGKAP)).toMatchObject({
-      payload: { nomorantrean: "JAN-04", angkaantrean: 4 },
-    });
+    const diPoli = { awalan: "A", angka: 9, poliAwalan: "JAN", poliAngka: 4 };
+    const payload = { nomorantrean: "JAN-04", angkaantrean: 4 };
+    expect(susunTambah(antrean(diPoli), LENGKAP)).toMatchObject({ payload });
+    expect(susunTambah(antrean({ ...diPoli, farmasiAngka: 2 }), LENGKAP)).toMatchObject({ payload });
   });
 
   it("pasien umum dikirim tanpa nomor kartu dan rujukan", () => {

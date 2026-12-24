@@ -1,12 +1,14 @@
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { MENUNGGU_FARMASI } from "@/lib/antrean/aturan/layanan";
 import { awalHari, hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
-import { nomorBerlaku, nomorDatang } from "@/lib/antrean/nomorAntrean";
+import { nomorBerlaku, nomorDatang, nomorDiPoli } from "@/lib/antrean/nomorAntrean";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import { hitungPerPoli, hitungStatus } from "@/lib/dal/antrean/antreanDal";
+import { hitungMengantre, hitungPerPoli } from "@/lib/dal/antrean/antreanDal";
 import { listPoliAktif } from "@/lib/dal/antrean/pengaturanDal";
 import {
   findPanggilan,
   listPanggilan,
+  listPanggilanBernama,
   listPanggilanPoli,
   type PanggilanEntity,
   type PanggilanPoliEntity,
@@ -23,19 +25,25 @@ import type {
 import { TahapPanggil, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 
-const MENUNGGU: Record<TahapPanggil, StatusAntrean> = {
-  Admisi: "MenungguAdmisi",
-  Poli: "MenungguPoli",
-  Farmasi: "MenungguFarmasi",
+const MENUNGGU: Record<TahapPanggil, readonly StatusAntrean[]> = {
+  Admisi: ["MenungguAdmisi"],
+  Poli: ["MenungguPoli"],
+  Farmasi: MENUNGGU_FARMASI,
 };
 const DIPANGGIL: Record<TahapPanggil, StatusAntrean> = {
   Admisi: "DipanggilAdmisi",
   Poli: "DipanggilPoli",
   Farmasi: "DipanggilFarmasi",
 };
+const NOMOR: Record<TahapPanggil, (a: NonNullable<PanggilanEntity["antrean"]>) => string> = {
+  Admisi: nomorDatang,
+  Poli: nomorDiPoli,
+  Farmasi: nomorBerlaku,
+};
 const DIBACA_PER_TAHAP = 60;
 const TAMPIL_PER_TAHAP = 12;
-const TAMPIL_LINTAS_POLI = 24;
+const DIBACA_FARMASI = 120;
+const TAMPIL_LAYAR = 24;
 
 export interface IsiPoli {
   panggilan: { poliId: string; panggilan: PanggilanDTO }[];
@@ -43,7 +51,7 @@ export interface IsiPoli {
 }
 
 function tujuan({ loket, antrean }: PanggilanEntity, tahap: TahapPanggil): string {
-  if (tahap === "Farmasi") return "Farmasi";
+  if (tahap === "Farmasi") return loket?.nama ?? "Farmasi";
   if (tahap === "Admisi") return loket?.nama ?? "Loket pendaftaran";
   return antrean?.poli?.location.nama ?? "Poliklinik";
 }
@@ -53,7 +61,7 @@ function toPanggilan(p: PanggilanEntity, tahap: TahapPanggil, panggilanKe: numbe
   return [
     {
       id: p.id,
-      nomor: tahap === "Admisi" ? nomorDatang(p.antrean) : nomorBerlaku(p.antrean),
+      nomor: NOMOR[tahap](p.antrean),
       tahap,
       tujuan: tujuan(p, tahap),
       poli: tahap === "Admisi" ? (p.antrean.poli?.location.nama ?? null) : null,
@@ -64,10 +72,10 @@ function toPanggilan(p: PanggilanEntity, tahap: TahapPanggil, panggilanKe: numbe
   ];
 }
 
-function terakhirPerNomor(riwayat: PanggilanEntity[], tahap: TahapPanggil): PanggilanDTO[] {
+function terakhirPerNomor(riwayat: PanggilanEntity[], tahap: TahapPanggil, maks: number): PanggilanDTO[] {
   const perNomor = Map.groupBy(riwayat, (p) => p.antrean?.id);
   return [...perNomor.values()]
-    .slice(0, TAMPIL_PER_TAHAP)
+    .slice(0, maks)
     .flatMap((panggilan) => toPanggilan(panggilan[0], tahap, panggilan.length));
 }
 
@@ -91,7 +99,7 @@ export function pilihPoli({ panggilan, menunggu }: IsiPoli, poliIds: readonly st
   return {
     panggilan: panggilan
       .filter((p) => tampil(p.poliId))
-      .slice(0, TAMPIL_LINTAS_POLI)
+      .slice(0, TAMPIL_LAYAR)
       .map((p) => p.panggilan),
     menunggu: { Admisi: 0, Poli: jumlah, Farmasi: 0 },
   };
@@ -100,23 +108,41 @@ export function pilihPoli({ panggilan, menunggu }: IsiPoli, poliIds: readonly st
 export function makeDisplayService(deps: { clock?: Clock } = {}) {
   const clock = deps.clock ?? systemClock;
 
+  async function hitungMenunggu(tahap: readonly TahapPanggil[]): Promise<IsiDisplay["menunggu"]> {
+    const status = tahap.flatMap((t) => MENUNGGU[t]);
+    const jumlah = await hitungMengantre(tanggalDb(hariIni(clock.now())), status);
+    const di = (t: TahapPanggil) => MENUNGGU[t].reduce((n, s) => n + (jumlah.get(s) ?? 0), 0);
+    return { Admisi: di("Admisi"), Poli: di("Poli"), Farmasi: di("Farmasi") };
+  }
+
   async function isi(): Promise<IsiDisplay> {
-    const kini = clock.now();
-    const [jumlah, ...riwayat] = await Promise.all([
-      hitungStatus(tanggalDb(hariIni(kini)), Object.values(MENUNGGU)),
-      ...TahapPanggil.options.map((t) => listPanggilan(AKSI_PANGGIL[t], awalHari(kini), DIBACA_PER_TAHAP)),
+    const sejak = awalHari(clock.now());
+    const [menunggu, ...riwayat] = await Promise.all([
+      hitungMenunggu(TahapPanggil.options),
+      ...TahapPanggil.options.map((t) => listPanggilan(AKSI_PANGGIL[t], sejak, DIBACA_PER_TAHAP)),
     ]);
-    const menunggu = (t: TahapPanggil) => jumlah.get(MENUNGGU[t]) ?? 0;
     return {
-      panggilan: TahapPanggil.options.flatMap((t, i) => terakhirPerNomor(riwayat[i], t)),
-      menunggu: { Admisi: menunggu("Admisi"), Poli: menunggu("Poli"), Farmasi: menunggu("Farmasi") },
+      panggilan: TahapPanggil.options.flatMap((t, i) => terakhirPerNomor(riwayat[i], t, TAMPIL_PER_TAHAP)),
+      menunggu,
+    };
+  }
+
+  async function isiFarmasi(): Promise<IsiDisplay> {
+    const [menunggu, riwayat] = await Promise.all([
+      hitungMenunggu(["Farmasi"]),
+      listPanggilanBernama(AKSI_PANGGIL.Farmasi, awalHari(clock.now()), DIBACA_FARMASI),
+    ]);
+    const nama = new Map(riwayat.map((p) => [p.id, p.antrean?.pasien?.nama]));
+    return {
+      panggilan: terakhirPerNomor(riwayat, "Farmasi", TAMPIL_LAYAR).map((p) => ({ ...p, pasien: nama.get(p.id) })),
+      menunggu,
     };
   }
 
   async function isiPoli(): Promise<IsiPoli> {
     const kini = clock.now();
     const [menunggu, riwayat] = await Promise.all([
-      hitungPerPoli(tanggalDb(hariIni(kini)), MENUNGGU.Poli),
+      hitungPerPoli(tanggalDb(hariIni(kini)), "MenungguPoli"),
       listPanggilanPoli(awalHari(kini), TAMPIL_PER_TAHAP),
     ]);
     return { panggilan: riwayat.flatMap(toPanggilanPoli), menunggu };
@@ -128,6 +154,10 @@ export function makeDisplayService(deps: { clock?: Clock } = {}) {
 
   async function tampilPoli(poliIds: readonly string[]): Promise<DisplayDTO> {
     return { waktu: clock.now().toISOString(), ...pilihPoli(await isiPoli(), poliIds) };
+  }
+
+  async function tampilFarmasi(): Promise<DisplayDTO> {
+    return { waktu: clock.now().toISOString(), ...(await isiFarmasi()) };
   }
 
   async function daftarPoli(): Promise<PoliDisplayDTO[]> {
@@ -152,7 +182,7 @@ export function makeDisplayService(deps: { clock?: Clock } = {}) {
     }));
   }
 
-  return { isi, isiPoli, tampil, tampilPoli, daftarPoli, panggilan, jadwal };
+  return { isi, isiPoli, isiFarmasi, tampil, tampilPoli, tampilFarmasi, daftarPoli, panggilan, jadwal };
 }
 
 export const displayService = makeDisplayService();

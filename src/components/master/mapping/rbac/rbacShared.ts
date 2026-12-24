@@ -104,6 +104,9 @@ export const PERMISSION_TREE: PermissionModule[] = [
       { key: "antrean.anjungan",      label: "Anjungan Mandiri (APM)",       actions: ["read", "create"] },
       { key: "antrean.display",       label: "Layar Display",                actions: ["read"] },
       { key: "antrean.displaypoli",   label: "Layar Display Poliklinik (nama pasien)", actions: ["read"] },
+      { key: "antrean.farmasi",       label: "Loket Farmasi (Buka / Panggil / Tutup)", actions: ["read", "create", "update"] },
+      { key: "antrean.displayfarmasi", label: "Layar Display Farmasi (nama pasien)", actions: ["read"] },
+      { key: "antrean.anjunganfarmasi", label: "Anjungan Farmasi (Ambil Nomor)", actions: ["read", "create"] },
     ],
   },
   {
@@ -213,7 +216,7 @@ export const ACTION_CFG: Record<
 
 export const ROLE_ORDER: UserRole[] = [
   "Admin", "Dokter", "Perawat", "Apoteker", "Radiografer", "Analis", "SpPK", "SpRad", "Kasir", "Registrasi",
-  "Anjungan", "Display", "DisplayPoli",
+  "Anjungan", "AnjunganFarmasi", "Display", "DisplayPoli", "DisplayFarmasi",
 ];
 
 // ── Helpers ───────────────────────────────────────────────
@@ -298,7 +301,10 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "clinical.rekonsiliasi": ["read", "create"],
     "ancillary.farmasi.telaah": ["read", "update"],
     "ancillary.farmasi.serah": ["read", "update"],
+    "antrean.view": ["read"],
     "antrean.antrean": ["read", "update"],
+    "antrean.farmasi": ["read", "create", "update"],
+    "antrean.anjunganfarmasi": ["read", "create"],
     "master.view": ["read"], // gate modul Master (kelola katalog)
     "master.katalog": ["read", "update"],
     // Inventory/Logistik = tanggung jawab Apoteker sampai role Logistik dedikasi dibuat.
@@ -377,6 +383,10 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "antrean.view": ["read"],
     "antrean.anjungan": ["read", "create"],
   },
+  AnjunganFarmasi: {
+    "antrean.view": ["read"],
+    "antrean.anjunganfarmasi": ["read", "create"],
+  },
   Display: {
     "antrean.view": ["read"],
     "antrean.display": ["read"],
@@ -385,6 +395,11 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
     "antrean.view": ["read"],
     "antrean.display": ["read"],
     "antrean.displaypoli": ["read"],
+  },
+  DisplayFarmasi: {
+    "antrean.view": ["read"],
+    "antrean.display": ["read"],
+    "antrean.displayfarmasi": ["read"],
   },
 };
 

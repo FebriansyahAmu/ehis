@@ -815,7 +815,6 @@ export function DaftarKunjunganModal({
                         <HasilDaftar
                           hasil={hasil}
                           dokter={form.dpjpNama}
-                          kodebooking={kodebooking}
                           onCetak={() => setCetak(true)}
                           onSelesai={onClose}
                         />

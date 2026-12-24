@@ -34,7 +34,7 @@ export function MenuAntrean({ info = {} }: { info?: Partial<Record<HrefMenu, str
         {menu.length === 0 && (
           <KosongData
             ikon={MonitorPlay}
-            judul="Akun ini khusus untuk layar pasien"
+            judul="Akun ini khusus untuk layar dan anjungan"
             deskripsi="Buka layarnya lewat tombol di kanan atas."
           />
         )}

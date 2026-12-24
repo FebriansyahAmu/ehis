@@ -109,6 +109,11 @@ function Baris({ antrean: a, sekarang, aksi }: { antrean: AntreanDTO; sekarang: 
               <span className="tabular-nums">Poli {a.nomorPoli}</span>
             </BadgeNada>
           )}
+          {a.nomorFarmasi && (
+            <BadgeNada tone="teal">
+              <span className="tabular-nums">Farmasi {a.nomorFarmasi}</span>
+            </BadgeNada>
+          )}
           {a.prioritas && <BadgeNada tone="amber">Prioritas</BadgeNada>}
           <span className="text-[11px] text-muted-foreground">{SUMBER_LABEL[a.sumber]}</span>
         </span>

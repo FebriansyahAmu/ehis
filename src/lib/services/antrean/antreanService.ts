@@ -24,13 +24,11 @@ import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pastikanUntukPasien } from "./pasienAntrean";
 import { pelakuDari } from "./pelaku";
 
-const DI_FARMASI = ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"];
-
-function aksiUntuk(aksi: AksiManual, status: string): AksiAntrean {
-  if (aksi === "layani") return "layaniAdmisi";
-  if (aksi === "tidakHadir") return "tidakHadir";
-  return DI_FARMASI.includes(status) ? "panggilFarmasi" : "panggilAdmisi";
-}
+const AKSI: Record<AksiManual, AksiAntrean> = {
+  panggil: "panggilAdmisi",
+  layani: "layaniAdmisi",
+  tidakHadir: "tidakHadir",
+};
 
 export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean } = {}) {
   const clock = deps.clock ?? systemClock;
@@ -69,17 +67,18 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
 
   async function loketDibuka(actor: Actor): Promise<string | undefined> {
     const sesi = await sesiLoketDal.findTerbukaPetugas(actor.userId);
-    return sesi && samaHari(sesi.dibukaAt, clock.now()) ? sesi.loketId : undefined;
+    const admisi = sesi?.loket.pos.layanan === "Admisi" && samaHari(sesi.dibukaAt, clock.now());
+    return admisi ? sesi.loketId : undefined;
   }
 
   async function ubahStatus(id: string, input: UbahStatusInput, actor: Actor): Promise<AntreanDTO> {
+    assertCan(actor, "antrean.loket", "create");
     const antrean = await wajibAda(id, input.expectedVersion);
-    const aksi = aksiUntuk(input.aksi, antrean.status);
-    const diFarmasi = aksi === "panggilFarmasi";
-    if (!diFarmasi) assertCan(actor, "antrean.loket", "create");
     const pelaku = await pelakuDari(actor);
-    const loketId = diFarmasi ? undefined : ((await loketDibuka(actor)) ?? antrean.loketId ?? undefined);
-    return toAntreanDTO(await transaction((tx) => mesin.langkahWajib(antrean, aksi, pelaku, tx, { loketId })));
+    const loketId = (await loketDibuka(actor)) ?? antrean.loketId ?? undefined;
+    return toAntreanDTO(
+      await transaction((tx) => mesin.langkahWajib(antrean, AKSI[input.aksi], pelaku, tx, { loketId })),
+    );
   }
 
   async function tautkanPasien(id: string, input: TautkanPasienInput, actor: Actor): Promise<AntreanDTO> {

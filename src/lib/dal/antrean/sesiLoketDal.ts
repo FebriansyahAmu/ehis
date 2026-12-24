@@ -1,16 +1,16 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
-import type { JenisPasien } from "@/lib/schemas/antrean/nilai";
+import type { JenisPasien, LayananLoket } from "@/lib/schemas/antrean/nilai";
 
 const sertakan = {
-  loket: { select: { id: true, nama: true, huruf: true, posId: true, pos: { select: { nama: true } } } },
+  loket: { select: { id: true, nama: true, posId: true, pos: { select: { nama: true, layanan: true } } } },
 } satisfies Prisma.AntreanSesiLoketInclude;
 
 export type SesiLoketEntity = Prisma.AntreanSesiLoketGetPayload<{ include: typeof sertakan }>;
 
-export function listTerbuka(sejak: Date): Promise<SesiLoketEntity[]> {
+export function listTerbuka(layanan: LayananLoket, sejak: Date): Promise<SesiLoketEntity[]> {
   return db().antreanSesiLoket.findMany({
-    where: { ditutupAt: null, dibukaAt: { gte: sejak } },
+    where: { ditutupAt: null, dibukaAt: { gte: sejak }, loket: { pos: { layanan } } },
     include: sertakan,
     orderBy: { dibukaAt: "asc" },
   });

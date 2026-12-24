@@ -15,7 +15,8 @@ export const TOMBOL = "h-14 rounded-xl px-6 text-lg has-[>svg]:px-6 [&_svg:not([
 interface Props {
   judul: string;
   ket?: ReactNode;
-  onKembali: () => void;
+  onKembali?: () => void;
+  lain?: ReactNode;
   /** Tidak diisi di langkah pertama: "Kembali" sudah kembali ke awal. */
   onMulaiLagi?: () => void;
   /** Tombol utama di kanan bawah. `onKirim` menjadikan layar ini formulir. */
@@ -29,7 +30,7 @@ interface Props {
 }
 
 /** Kerangka satu langkah: judul, isi yang bergulir, papan ketik, dan bilah tombol yang selalu terlihat. */
-export function Layar({ judul, ket, onKembali, onMulaiLagi, utama, onKirim, papan, luas, children }: Props) {
+export function Layar({ judul, ket, onKembali, lain, onMulaiLagi, utama, onKirim, papan, luas, children }: Props) {
   const formId = useId();
   const refJudul = useRef<HTMLHeadingElement>(null);
 
@@ -70,7 +71,8 @@ export function Layar({ judul, ket, onKembali, onMulaiLagi, utama, onKirim, papa
       )}
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-border bg-background px-6 py-4">
-        <Button variant="outline" className={TOMBOL} onClick={onKembali}><ArrowLeft aria-hidden />Kembali</Button>
+        {onKembali && <Button variant="outline" className={TOMBOL} onClick={onKembali}><ArrowLeft aria-hidden />Kembali</Button>}
+        {lain}
         {onMulaiLagi && <MulaiLagi onYa={onMulaiLagi} />}
         {utama && (
           <Button

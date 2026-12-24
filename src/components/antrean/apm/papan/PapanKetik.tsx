@@ -57,18 +57,25 @@ function PapanAngka({ besar }: { besar: boolean }) {
   );
 }
 
-function PapanKode() {
-  const { hapus, kosongkan } = usePapan();
+function PapanHuruf({ denganAngka }: { denganAngka: boolean }) {
+  const { tekan, hapus, kosongkan } = usePapan();
   const [atas, tengah, bawah] = HURUF;
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-2">
-      <Baris tuts={ANGKA_BARIS} />
+      {denganAngka && <Baris tuts={ANGKA_BARIS} />}
       <Baris tuts={atas} />
       <Baris tuts={tengah} />
       <Baris tuts={bawah}>
         <Tuts onTekan={hapus} label="Hapus satu huruf" className="max-w-32 bg-transparent shadow-none"><Delete aria-hidden /></Tuts>
         <Tuts onTekan={kosongkan} className="max-w-32 bg-transparent text-base shadow-none">Kosongkan</Tuts>
       </Baris>
+      {!denganAngka && (
+        <div className="flex justify-center">
+          <Tuts onTekan={() => tekan(" ")} className="max-w-md text-base">
+            Spasi
+          </Tuts>
+        </div>
+      )}
     </div>
   );
 }
@@ -78,7 +85,7 @@ export function PapanKetik({ besar = false }: { besar?: boolean }) {
   const { tata } = usePapan();
   return (
     <div role="group" aria-label="Papan ketik di layar">
-      {tata === "angka" ? <PapanAngka besar={besar} /> : <PapanKode />}
+      {tata === "angka" ? <PapanAngka besar={besar} /> : <PapanHuruf denganAngka={tata === "kode"} />}
     </div>
   );
 }

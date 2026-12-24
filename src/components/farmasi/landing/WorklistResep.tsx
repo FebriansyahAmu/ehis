@@ -6,7 +6,7 @@
 // Komponen shadcn: Input · Select · Button · Empty.
 
 import { useId, useMemo, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, Home, LayoutGrid, List, Pill, Search, Siren, Timer, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Home, LayoutGrid, List, Pill, Search, Siren, Ticket, Timer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,9 +16,11 @@ import { cn } from "@/lib/ui/utils";
 import type { UnitAsal } from "../farmasiShared";
 import { berjalan, statusTat, TAHAP, UNIT_CFG, URUT_LABEL, urutkan, type ResepItem, type TahapResep, type UrutResep } from "./farmasiLanding";
 import { KartuResep, TabelResep, type AksiResep } from "./KartuResep";
+import { antreanResep, resepTanpaNomor } from "../antrean/NomorFarmasi";
+import type { NomorResep } from "../antrean/useNomorResep";
 
 export type SaringTahap = "aktif" | "belum" | "telaah" | "siapkan" | "selesai" | "kembali" | "semua";
-type Penanda = "ham" | "cito" | "pulang" | "lewat";
+type Penanda = "ham" | "cito" | "pulang" | "lewat" | "tanpaNomor";
 type Tampilan = "kartu" | "daftar";
 
 const PER_HALAMAN = 12;
@@ -36,6 +38,7 @@ const PENANDA_OPSI: { value: Penanda; label: string; ikon: typeof Pill; aktif: s
   { value: "ham", label: "HAM", ikon: AlertTriangle, aktif: "bg-rose-50 text-rose-800 ring-rose-300" },
   { value: "lewat", label: "Lewat target", ikon: Timer, aktif: "bg-rose-50 text-rose-800 ring-rose-300" },
   { value: "pulang", label: "Obat pulang", ikon: Home, aktif: "bg-sky-50 text-sky-800 ring-sky-300" },
+  { value: "tanpaNomor", label: "Belum ambil nomor", ikon: Ticket, aktif: "bg-amber-50 text-amber-800 ring-amber-300" },
 ];
 
 const cocokTahap = (it: ResepItem, t: SaringTahap): boolean =>
@@ -48,7 +51,7 @@ const cocokTahap = (it: ResepItem, t: SaringTahap): boolean =>
 let tampilanTerakhir: Tampilan = "kartu";
 
 export function WorklistResep({
-  items, tahap, onTahap, penanda, onPenanda, now, memuat, aksi,
+  items, tahap, onTahap, penanda, onPenanda, now, memuat, aksi, nomor,
 }: {
   items: readonly ResepItem[];
   tahap: SaringTahap;
@@ -58,6 +61,7 @@ export function WorklistResep({
   now: number;
   memuat: boolean;
   aksi: AksiResep;
+  nomor: NomorResep | null;
 }) {
   const judulId = useId();
   const [q, setQ] = useState("");
@@ -65,6 +69,7 @@ export function WorklistResep({
   const [urut, setUrut] = useState<UrutResep>("prioritas");
   const [tampilan, setTampilanState] = useState<Tampilan>(tampilanTerakhir);
   const [halaman, setHalaman] = useState(1);
+  const perKunjungan = nomor?.perKunjungan;
   const setTampilan = (t: Tampilan) => { tampilanTerakhir = t; setTampilanState(t); };
 
   // Saringan selain tahap → dasar angka tiap opsi tahap (angka = isi daftar bila dipilih).
@@ -72,13 +77,14 @@ export function WorklistResep({
     const kata = q.trim().toLowerCase();
     return items.filter((it) =>
       (unit === "Semua" || it.unit === unit) &&
-      (!kata || it.cari.includes(kata)) &&
+      (!kata || it.cari.includes(kata) || antreanResep(it, perKunjungan)?.nomorFarmasi?.toLowerCase().includes(kata)) &&
       (!penanda.has("ham") || it.hasHAM) &&
       (!penanda.has("cito") || it.prioritas === "CITO") &&
       (!penanda.has("pulang") || it.isObatPulang) &&
-      (!penanda.has("lewat") || (berjalan(it) && statusTat(it, now) === "lewat")),
+      (!penanda.has("lewat") || (berjalan(it) && statusTat(it, now) === "lewat")) &&
+      (!penanda.has("tanpaNomor") || resepTanpaNomor(it, antreanResep(it, perKunjungan))),
     );
-  }, [items, q, unit, penanda, now]);
+  }, [items, q, unit, penanda, now, perKunjungan]);
 
   const nTahap = useMemo(() => {
     const n = {} as Record<SaringTahap, number>;
@@ -168,7 +174,7 @@ export function WorklistResep({
             ]}
           />
           <div role="group" aria-label="Penanda" className="flex flex-wrap items-center gap-1">
-            {PENANDA_OPSI.map(({ value, label, ikon: Ikon, aktif }) => {
+            {PENANDA_OPSI.filter(({ value }) => value !== "tanpaNomor" || nomor !== null).map(({ value, label, ikon: Ikon, aktif }) => {
               const on = penanda.has(value);
               return (
                 <button
@@ -220,12 +226,12 @@ export function WorklistResep({
         <>
           {tampilan === "daftar" && (
             <div className="hidden @4xl:block">
-              <TabelResep items={tampil} now={now} aksi={aksi} judulId={judulId} />
+              <TabelResep items={tampil} now={now} aksi={aksi} nomor={nomor} judulId={judulId} />
             </div>
           )}
           <ul className={cn("grid grid-cols-1 gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-3", tampilan === "daftar" && "@4xl:hidden")}>
             {tampil.map((it) => (
-              <li key={it.id}><KartuResep it={it} now={now} aksi={aksi} /></li>
+              <li key={it.id}><KartuResep it={it} now={now} aksi={aksi} nomor={nomor} /></li>
             ))}
           </ul>
         </>

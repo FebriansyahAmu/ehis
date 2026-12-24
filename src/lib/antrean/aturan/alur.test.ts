@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JenisPasien, StatusAntrean } from "@/lib/schemas/antrean/nilai";
-import { langkahkan, type AksiAntrean, type KeadaanAntrean } from "./alur";
+import { bisaLangkah, langkahkan, type AksiAntrean, type KeadaanAntrean } from "./alur";
 
 const MULAI = new Date("2026-12-23T01:00:00.000Z");
 
@@ -79,6 +79,14 @@ describe("langkahkan", () => {
     expect(taskid(akhir)).toEqual([3, 4, 5]);
   });
 
+  it("memanggil di farmasi tidak mengubah task, hanya sesudah poli selesai", () => {
+    const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "panggilFarmasi", "panggilFarmasi"]);
+    expect(akhir).toMatchObject({ status: "DipanggilFarmasi", panggilanKe: 2 });
+    expect(taskid(akhir)).toEqual([3, 4, 5]);
+    expect(bisaLangkah("DilayaniPoli", "keFarmasi")).toBe(true);
+    expect(bisaLangkah("MenungguPoli", "keFarmasi")).toBe(false);
+  });
+
   it("waktu task selalu sesudah task sebelumnya", () => {
     const nanti = new Date(MULAI.getTime() + 60_000);
     const hasil = langkahkan({ ...DI("MenungguPoli"), tasks: [{ taskid: 3, waktu: nanti }] }, "panggilPoli", MULAI);
@@ -107,8 +115,11 @@ describe("langkahkan", () => {
     expect(taskid(akhir)).toEqual([3, 4, 5, 6]);
   });
 
-  it("antrean farmasi yang dibuka lagi bisa dibatalkan", () => {
-    const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "bukaLagi", "batal"]);
+  it.each<AksiAntrean[][]>([
+    [["daftarPoli", "layaniPoli", "keFarmasi", "bukaLagi", "batal"]],
+    [["daftarPoli", "layaniPoli", "keFarmasi", "batal"]],
+  ])("kunjungan yang batal di tahap farmasi ikut membatalkan antreannya: %j", (aksi) => {
+    const akhir = jalankan("Lama", aksi);
     expect(akhir.status).toBe("Batal");
     expect(taskid(akhir)).toEqual([3, 4, 5, 99]);
   });
@@ -119,7 +130,6 @@ describe("langkahkan", () => {
     ["MenungguPoli", "tidakHadir"],
     ["MenungguPoli", "daftarPoli"],
     ["Booked", "panggilAdmisi"],
-    ["MenungguFarmasi", "batal"],
   ])("menolak aksi %s → %s", (status, aksi) => {
     expect(langkahkan(DI(status), aksi, MULAI)).toBeNull();
   });

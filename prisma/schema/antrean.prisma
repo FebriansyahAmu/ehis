@@ -22,6 +22,7 @@ model AntreanPos {
   id                 String   @id @default(uuid(7)) @db.Uuid
   nama               String
   urutan             Int      @default(0)
+  layanan            String   @default("Admisi")
   kelompokPasienBaru String[] @default([]) @map("kelompok_pasien_baru")
 
   version   Int       @default(0)
@@ -54,7 +55,7 @@ model AntreanLoket {
   pos   AntreanPos @relation(fields: [posId], references: [id], onDelete: Restrict)
 
   nama        String
-  huruf       String
+  huruf       String?
   terimaNomor Boolean @default(true) @map("terima_nomor")
   urutan      Int     @default(0)
 
@@ -118,6 +119,8 @@ model Antrean {
   poliAwalan String? @map("poli_awalan")
   poliAngka  Int?    @map("poli_angka")
 
+  farmasiAngka Int? @map("farmasi_angka")
+
   estimasiAt   DateTime? @map("estimasi_at") @db.Timestamptz(3)
   status       String    @default("Booked")
   statusAt     DateTime  @default(now()) @map("status_at") @db.Timestamptz(3)
@@ -137,6 +140,7 @@ model Antrean {
 
   @@unique([tanggal, awalan, angka])
   @@unique([tanggal, poliAwalan, poliAngka])
+  @@unique([tanggal, farmasiAngka])
   @@index([tanggal, status])
   @@index([slotId, tanggal])
   @@index([pasienId, tanggal])

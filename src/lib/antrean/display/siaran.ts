@@ -1,4 +1,11 @@
-import { bukaSiaranDisplay, bukaSiaranPoli, getDisplay, getDisplayPoli } from "@/lib/api/antrean/display";
+import {
+  bukaSiaranDisplay,
+  bukaSiaranFarmasi,
+  bukaSiaranPoli,
+  getDisplay,
+  getDisplayFarmasi,
+  getDisplayPoli,
+} from "@/lib/api/antrean/display";
 import type { DisplayDTO } from "@/lib/schemas/antrean/display";
 
 const BATAS_AMBIL_MS = 15_000;
@@ -17,6 +24,7 @@ export interface SumberSiaran {
 }
 
 export const SIARAN_UMUM: SumberSiaran = { ambil: getDisplay, buka: bukaSiaranDisplay };
+export const SIARAN_FARMASI: SumberSiaran = { ambil: getDisplayFarmasi, buka: bukaSiaranFarmasi };
 
 export function siaranPoli(poli: string): SumberSiaran {
   const saring = { poli };

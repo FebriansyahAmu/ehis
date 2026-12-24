@@ -3,6 +3,7 @@ import type { DisplayDTO, JadwalDisplayDTO, PoliDisplayDTO, SuaraQuery } from "@
 
 const UMUM = "/antrean/display";
 const POLI = "/antrean/display/poli";
+const FARMASI = "/antrean/display/farmasi";
 
 export interface SaringPoli {
   poli: string;
@@ -14,6 +15,10 @@ export async function getDisplay(signal?: AbortSignal): Promise<DisplayDTO> {
 
 export async function getDisplayPoli(saring: SaringPoli, signal?: AbortSignal): Promise<DisplayDTO> {
   return (await api.get<DisplayDTO>(POLI, { query: { ...saring }, signal })).data;
+}
+
+export async function getDisplayFarmasi(signal?: AbortSignal): Promise<DisplayDTO> {
+  return (await api.get<DisplayDTO>(FARMASI, { signal })).data;
 }
 
 export async function getPoliDisplay(signal?: AbortSignal): Promise<PoliDisplayDTO[]> {
@@ -30,6 +35,8 @@ export async function getSuaraPanggilan(suara: Partial<SuaraQuery>, signal?: Abo
 }
 
 export const bukaSiaranDisplay = (): EventSource => new EventSource(buildUrl(`${UMUM}/siaran`));
+
+export const bukaSiaranFarmasi = (): EventSource => new EventSource(buildUrl(`${FARMASI}/siaran`));
 
 export const bukaSiaranPoli = (saring: SaringPoli): EventSource =>
   new EventSource(buildUrl(`${POLI}/siaran`, { ...saring }));

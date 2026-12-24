@@ -22,7 +22,7 @@ import type {
   FarmasiDispensingInput, ResepDispensingDTO,
 } from "@/lib/schemas/resep/resep";
 import type {
-  ResepOrderEntity, ResepOrderFarmasiEntity, ResepTelaahEntity, ResepDispensingEntity,
+  CreateResepOrderData, ResepOrderEntity, ResepOrderFarmasiEntity, ResepTelaahEntity, ResepDispensingEntity,
 } from "@/lib/dal/resep/resepDal";
 
 type Dal = typeof defaultDal;
@@ -157,7 +157,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     // TTE (mock always-success): resep ditanda-tangani elektronik oleh dokter saat dibuat. Hanya
     // role ber-izin clinical.resep:create (Dokter) yang sampai sini → penanda tangan = penulis/DPJP.
     const signedAt = clock.now();
-    const row = await dal.create({
+    const data: CreateResepOrderData = {
       kunjunganId,
       depoKode: input.depoKode ?? null,
       depoNama: input.depoNama,
@@ -191,6 +191,11 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
         isHAM: it.isHAM,
         harga: it.harga ?? null,
       })),
+    };
+    const row = await transaction(async (tx) => {
+      const order = await dal.create(data, tx);
+      await antreanKunjunganService.ikutiResep(kunjunganId, actor, tx);
+      return order;
     });
     return toDTO(row);
   }

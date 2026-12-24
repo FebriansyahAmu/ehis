@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Printer } from "lucide-react";
-import { StrukAntrean } from "@/components/cetakan/strukAntrean/StrukAntrean";
+import { TombolCetakStruk } from "@/components/cetakan/strukAntrean/TombolCetakStruk";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
-import { Button } from "@/components/ui/button";
-import { useAturanApm } from "@/lib/antrean/apm/aturApmStore";
-import { useRsProfil } from "@/lib/master/rsProfilClient";
 import { cn } from "@/lib/ui/utils";
 
 interface Props {
@@ -16,10 +11,6 @@ interface Props {
 }
 
 export function NomorPoli({ nomor, poli, rincian }: Props) {
-  const { lebar } = useAturanApm();
-  const { mencetak, cetak } = useCetakStruk();
-  useRsProfil();
-
   return (
     <section
       aria-label="Nomor antrean poliklinik"
@@ -30,33 +21,12 @@ export function NomorPoli({ nomor, poli, rincian }: Props) {
         <p className="text-sm font-medium text-slate-900">Nomor antrean {poli}</p>
         <p className="text-xs text-muted-foreground">Sampaikan ke pasien. Nomor ini yang dipanggil di layar poliklinik.</p>
       </div>
-      <Button type="button" size="xs" variant="outline" onClick={cetak} className={cn(SENTUH, "bg-white")}>
-        <Printer aria-hidden="true" />
+      <TombolCetakStruk
+        className={cn(SENTUH, "bg-white")}
+        struk={{ label: "Nomor antrean poliklinik", nomor, rincian, tujuan: `Silakan menuju ${poli}` }}
+      >
         Cetak nomor
-      </Button>
-      {mencetak && (
-        <StrukAntrean
-          label="Nomor antrean poliklinik"
-          nomor={nomor}
-          rincian={rincian}
-          tujuan={`Silakan menuju ${poli}`}
-          lebar={lebar}
-        />
-      )}
+      </TombolCetakStruk>
     </section>
   );
-}
-
-function useCetakStruk() {
-  const [mencetak, setMencetak] = useState(false);
-
-  useEffect(() => {
-    if (!mencetak) return;
-    const selesai = () => setMencetak(false);
-    window.addEventListener("afterprint", selesai);
-    window.print();
-    return () => window.removeEventListener("afterprint", selesai);
-  }, [mencetak]);
-
-  return { mencetak, cetak: () => setMencetak(true) };
 }

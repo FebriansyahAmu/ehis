@@ -18,6 +18,11 @@ const versiLoket = ({ pos }: DataPengaturan, loket: LoketDTO) =>
     loket,
   ).version;
 
+function ketNomor({ huruf, terimaNomor }: LoketDTO): string {
+  if (huruf === null) return "Memanggil nomor farmasi.";
+  return terimaNomor ? `${formatNomor(huruf, 1)}, ${formatNomor(huruf, 2)}, dst.` : "Tidak menerima nomor baru.";
+}
+
 export function BarisLoket({ loket, data, kirim, boleh, onHapus }: PropsPengaturan & { loket: LoketDTO; onHapus: () => void }) {
   const { huruf, nama, terimaNomor } = loket;
   const petugas = data.sesi.find((s) => s.loket.id === loket.id)?.petugas;
@@ -42,8 +47,8 @@ export function BarisLoket({ loket, data, kirim, boleh, onHapus }: PropsPengatur
     <li className={cn("rounded-lg px-2.5 py-1.5", petugas ? "bg-emerald-50" : "bg-slate-50")}>
       <UbahNama
         nilai={nama}
-        label={`nama dan huruf ${nama}`}
-        huruf={{ nilai: huruf, akibat: akibatHuruf }}
+        label={huruf === null ? `nama ${nama}` : `nama dan huruf ${nama}`}
+        huruf={huruf === null ? undefined : { nilai: huruf, akibat: akibatHuruf }}
         terkunci={!boleh.ubah}
         onSimpan={(ubahan) =>
           kirim((kini) => ubahLoket(loket.id, { ...ubahan, expectedVersion: versiLoket(kini, loket) }))
@@ -63,29 +68,33 @@ export function BarisLoket({ loket, data, kirim, boleh, onHapus }: PropsPengatur
         }
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-sm font-semibold",
-              terimaNomor ? "bg-emerald-100 text-emerald-900" : "bg-slate-200/70 text-slate-600",
-            )}
-          >
-            {huruf}
-          </span>
+          {huruf !== null && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-sm font-semibold",
+                terimaNomor ? "bg-emerald-100 text-emerald-900" : "bg-slate-200/70 text-slate-600",
+              )}
+            >
+              {huruf}
+            </span>
+          )}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-medium">{nama}</span>
             <span className="block truncate text-[11px] text-muted-foreground tabular-nums">
-              {terimaNomor ? `${formatNomor(huruf, 1)}, ${formatNomor(huruf, 2)}, dst.` : "Tidak menerima nomor baru."}
+              {ketNomor(loket)}
               {petugas && <span className="text-emerald-800"> Dibuka {petugas}</span>}
             </span>
           </span>
-          <Switch
-            checked={terimaNomor}
-            disabled={!boleh.ubah}
-            onCheckedChange={(terima) => void gantiTerima(terima)}
-            aria-label={`${nama} menerima nomor dari anjungan`}
-            className={cn(SENTUH, "mr-2")}
-          />
+          {huruf !== null && (
+            <Switch
+              checked={terimaNomor}
+              disabled={!boleh.ubah}
+              onCheckedChange={(terima) => void gantiTerima(terima)}
+              aria-label={`${nama} menerima nomor baru`}
+              className={cn(SENTUH, "mr-2")}
+            />
+          )}
         </span>
       </UbahNama>
     </li>

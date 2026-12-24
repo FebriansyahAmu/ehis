@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UserCheck } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
-import { urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
+import { aksiTersedia, urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
 import { AntreanSheet } from "./AntreanSheet";
@@ -10,7 +11,9 @@ import type { AksiPapan } from "./AntreanTable";
 import { BatalModal } from "./BatalModal";
 import { KartuDaftar } from "./KartuDaftar";
 import { PanelLoket } from "./PanelLoket";
+import { PasienDiLoket } from "./PasienDiLoket";
 import { RiwayatLoketSheet } from "./RiwayatLoketSheet";
+import { TombolAksi } from "./TombolAksi";
 import { useSekarang } from "./boardShared";
 import { useAksiLoket } from "./useAksiLoket";
 import { useDialogAntrean } from "./useDialogAntrean";
@@ -85,17 +88,37 @@ export function PapanLoket({ papan, muat, terima }: Props) {
   const dibatalkan = pembatalan.antrean;
   const didaftarkan = pasienBaru.antrean;
 
+  function pasienDiLoket(a: AntreanDTO) {
+    const { ulang } = aksiTersedia(a);
+    return (
+      <PasienDiLoket antrean={a} nomor={a.nomor} dipanggil={ulang} sibuk={loket.sibuk} onPanggil={aksi.onPanggil}>
+        <TombolAksi
+          gaya="utama"
+          ikon={UserCheck}
+          berjalan={loket.sibuk === `layani:${a.id}`}
+          terkunci={loket.sibuk !== null}
+          onClick={() => aksi.onRespon(a)}
+        >
+          {ulang ? "Respon" : "Lanjutkan"}
+          <span className="sr-only"> kedatangan {a.nomor}</span>
+        </TombolAksi>
+      </PasienDiLoket>
+    );
+  }
+
   return (
     <>
       {bolehMelayani && (
         <PanelLoket
-          papan={papan}
+          layanan="Admisi"
+          pos={papan.pos}
+          terbuka={papan.sesi}
           semua={semua}
           sesi={sesi}
           aksi={loket}
           pilihPosRef={pilihPosRef}
-          onRespon={aksi.onRespon}
           onRiwayat={() => setRiwayat(true)}
+          pasien={pasienDiLoket}
         />
       )}
       <KartuDaftar semua={semua} sekarang={sekarang} aksi={aksi} />

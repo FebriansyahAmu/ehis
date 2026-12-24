@@ -123,6 +123,7 @@ export type UbahAturan = AturanStore["ubah"];
 
 export const aturanUmum = makeAturanStore("ehis.display.atur.v1");
 export const aturanPoli = makeAturanStore("ehis.display.poli.v1");
+export const aturanFarmasi = makeAturanStore("ehis.display.farmasi.v1");
 
 export function useAturanDisplay(store: AturanStore): AturanDisplay {
   return useSyncExternalStore(store.langganan, store.baca, () => ATURAN_BAWAAN);

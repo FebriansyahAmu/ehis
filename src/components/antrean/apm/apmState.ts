@@ -6,6 +6,7 @@ import type {
   PasienAnjunganDTO,
   TiketDTO,
 } from "@/lib/schemas/antrean/anjungan";
+import type { AksiPermintaan, Galat } from "./usePermintaan";
 
 export type NamaLayar = "beranda" | "cari" | "tujuan" | "periksa" | "baru" | "booking" | "tiket";
 
@@ -25,11 +26,6 @@ export interface PasienTerbuka {
 export interface Tiket {
   data: TiketDTO;
   asal: "ambil" | "checkin" | "ulang";
-}
-
-export interface Galat {
-  pesan: string;
-  takDitemukan: boolean;
 }
 
 interface Data {
@@ -69,8 +65,7 @@ export type Aksi =
   | { type: "ke"; layar: NamaLayar; arah?: ApmState["arah"]; ubah?: Partial<Data> }
   | { type: "mundur" }
   | { type: "ulang" }
-  | { type: "mulai" }
-  | { type: "gagal"; galat: Galat }
+  | AksiPermintaan
   | { type: "jadwalBaru"; jadwal: JadwalAnjunganDTO[]; galat: Galat };
 
 const TENANG = { sibuk: false, galat: null };

@@ -1,38 +1,42 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { giliranLoket, sedangDiLoket } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
+import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
+import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { FormBukaLoket } from "./FormBukaLoket";
 import { LoketAktif } from "./LoketAktif";
-import type { AksiLoket } from "./useAksiLoket";
-import type { Papan } from "./usePapanAntrean";
+import type { Loket } from "./useLoket";
 
 interface Props {
-  papan: Papan;
+  layanan: LayananLoket;
+  pos: PosDTO[];
+  terbuka: SesiLoketDTO[];
   semua: AntreanDTO[];
   sesi: SesiLoketDTO | null;
-  aksi: AksiLoket;
+  aksi: Pick<Loket, "sibuk" | "buka" | "tutup" | "berikutnya">;
   pilihPosRef: RefObject<HTMLButtonElement | null>;
-  onRespon: (a: AntreanDTO) => void;
   onRiwayat: () => void;
+  pasien: (a: AntreanDTO) => ReactNode;
 }
 
-export function PanelLoket({ papan, semua, sesi, aksi, pilihPosRef, onRespon, onRiwayat }: Props) {
+export function PanelLoket({ layanan, pos, terbuka, semua, sesi, aksi, pilihPosRef, onRiwayat, pasien }: Props) {
   const judulRef = useRef<HTMLHeadingElement>(null);
-  const terbuka = sesi !== null;
-  const sebelumnya = useRef(terbuka);
+  const bertugas = sesi !== null;
+  const sebelumnya = useRef(bertugas);
 
   useEffect(() => {
-    if (sebelumnya.current === terbuka) return;
-    sebelumnya.current = terbuka;
+    if (sebelumnya.current === bertugas) return;
+    sebelumnya.current = bertugas;
     if (document.activeElement === document.body) judulRef.current?.focus();
-  }, [terbuka]);
+  }, [bertugas]);
 
   if (!sesi) {
     return (
       <FormBukaLoket
-        pos={papan.pos}
-        sesi={papan.sesi}
+        layanan={layanan}
+        pos={pos}
+        sesi={terbuka}
         berjalan={aksi.sibuk === "buka"}
         judulRef={judulRef}
         pilihPosRef={pilihPosRef}
@@ -40,19 +44,19 @@ export function PanelLoket({ papan, semua, sesi, aksi, pilihPosRef, onRespon, on
       />
     );
   }
-  const loketSepos = papan.pos.find((p) => p.id === sesi.loket.posId)?.loket.map((l) => l.id) ?? [];
+  const loketSepos = pos.find((p) => p.id === sesi.loket.posId)?.loket.map((l) => l.id) ?? [];
+  const sedang = sedangDiLoket(semua, sesi);
   return (
     <LoketAktif
       sesi={sesi}
-      sedang={sedangDiLoket(semua, sesi)}
       giliran={giliranLoket(semua, sesi, loketSepos)}
       sibuk={aksi.sibuk}
       judulRef={judulRef}
       onBerikutnya={() => void aksi.berikutnya(sesi.id)}
-      onPanggil={(a) => void aksi.panggil(a)}
-      onRespon={onRespon}
       onRiwayat={onRiwayat}
       onTutup={() => void aksi.tutup(sesi.id)}
-    />
+    >
+      {sedang && pasien(sedang)}
+    </LoketAktif>
   );
 }

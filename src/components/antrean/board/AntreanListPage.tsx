@@ -1,22 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ListChecks, MonitorPlay, MonitorSmartphone, RefreshCw, type LucideIcon } from "lucide-react";
+import { ListChecks, RefreshCw, type LucideIcon } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/ui/utils";
 import { Halaman, KepalaHalaman } from "../shared/antreanUi";
+import { LAYAR_ANTREAN } from "../shared/layarAntrean";
 import { useHariIni } from "../shared/useHariIni";
 import { PapanLoket } from "./PapanLoket";
 import { usePapanAntrean } from "./usePapanAntrean";
-
-const LAYAR = [
-  { izin: "antrean.display", href: "/ehis-antrian/display", ikon: MonitorPlay, label: "Layar display" },
-  { izin: "antrean.displaypoli", href: "/ehis-antrian/display/poli", ikon: MonitorPlay, label: "Layar poliklinik" },
-  { izin: "antrean.anjungan", href: "/ehis-antrian/apm", ikon: MonitorSmartphone, label: "Anjungan" },
-];
 
 export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   const can = useCan();
@@ -28,7 +23,7 @@ export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   return (
     <Halaman>
       <KepalaHalaman ikon={ListChecks} judul="Antrean list" deskripsi="Loket admisi rawat jalan, antrean anjungan dan Mobile JKN hari ini">
-        {LAYAR.filter(({ izin }) => can(izin, "read")).map(({ izin, ...tautan }) => (
+        {LAYAR_ANTREAN.filter(({ izin }) => can(izin, "read")).map(({ izin, ...tautan }) => (
           <TautanLayar key={izin} {...tautan} />
         ))}
         <Button variant="ghost" size="xs" onClick={() => void muat("penuh")}>

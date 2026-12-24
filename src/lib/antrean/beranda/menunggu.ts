@@ -12,6 +12,9 @@ const TITIK: Partial<Record<StatusAntrean, TitikTunggu>> = {
   MenungguFarmasi: "farmasi",
 };
 
+const titikDari = ({ status, nomorFarmasi }: AntreanDTO): TitikTunggu | undefined =>
+  status === "MenungguFarmasi" && nomorFarmasi === null ? undefined : TITIK[status];
+
 export interface Penunggu {
   antrean: AntreanDTO;
   titik: TitikTunggu;
@@ -21,7 +24,7 @@ export interface Penunggu {
 export const penunggu = (daftar: readonly AntreanDTO[], sekarang: number): Penunggu[] =>
   daftar
     .flatMap((antrean) => {
-      const titik = TITIK[antrean.status];
+      const titik = titikDari(antrean);
       return titik ? [{ antrean, titik, menit: menitSejak(antrean.statusAt, sekarang) }] : [];
     })
     .sort((a, b) => a.antrean.statusAt.localeCompare(b.antrean.statusAt));
