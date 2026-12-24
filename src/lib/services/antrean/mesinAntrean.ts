@@ -30,6 +30,7 @@ interface Catatan {
 
 export interface OpsiLangkah extends Catatan {
   patch?: PatchAntrean;
+  waktu?: Date;
 }
 
 type AksiTanpaLangkah = "jadwalkan" | "ubahPenjamin" | "tautkanPasien" | "ambilNomorFarmasi";
@@ -103,16 +104,17 @@ export function makeMesinAntrean(deps: Deps = {}) {
     aksi: AksiAntrean,
     pelaku: Pelaku,
     tx: Tx,
-    { patch: isian, ...catatan }: OpsiLangkah = {},
+    { patch: isian, waktu, ...catatan }: OpsiLangkah = {},
   ): Promise<AntreanEntity | null> {
     const kini = clock.now();
+    const terjadi = waktu && waktu < kini ? waktu : kini;
     const keadaan = {
       status: a.status as StatusAntrean,
       jenisPasien: a.jenisPasien as JenisPasien,
       panggilanKe: a.panggilanKe,
       tasks: a.tasks,
     };
-    const hasil = langkahkan(keadaan, aksi, waktuLayanan(a.tanggal, kini));
+    const hasil = langkahkan(keadaan, aksi, waktuLayanan(a.tanggal, terjadi));
     if (!hasil) return null;
 
     const patch: PatchAntrean = {

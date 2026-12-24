@@ -10,7 +10,8 @@ export async function masukFarmasi(
   resep: KeadaanResep,
   pelaku: Pelaku,
   tx: Tx,
+  selesaiDiPoli?: Date,
 ): Promise<AntreanEntity> {
-  const diFarmasi = await mesin.langkahWajib(diPoli, "keFarmasi", pelaku, tx);
+  const diFarmasi = await mesin.langkahWajib(diPoli, "keFarmasi", pelaku, tx, { waktu: selesaiDiPoli });
   return resep === "disiapkan" ? mesin.langkahWajib(diFarmasi, "layaniFarmasi", pelaku, tx) : diFarmasi;
 }

@@ -92,6 +92,7 @@ export default function RIRecordShell({
           kunjunganId={patient.id}
           sebelumnya={sk.disposisi}
           excludeJenis={["Rawat_Inap"]}
+          diterimaAt={life.diterimaAt}
           onSubmit={sk.complete}
           onClose={tutup}
         />

@@ -96,10 +96,12 @@ describe("daftar", () => {
       antrean("b", { status: "DipanggilAdmisi", panggilanKe: 2 }),
       antrean("c", { status: "DipanggilPoli", sumber: "MJKN" }),
       antrean("d", { status: "TidakHadir" }),
-      antrean("e", { status: "Booked" }),
+      antrean("e", { status: "Booked", sumber: "Loket" }),
     ];
     expect(ringkasPapan(daftar, Date.parse(jam(45)))).toEqual({
       total: 5,
+      anjungan: 3,
+      loket: 1,
       online: 1,
       booking: 1,
       menunggu: 1,

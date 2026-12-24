@@ -4,10 +4,14 @@ import { BatalkanKunjunganDialog } from "./BatalkanKunjunganDialog";
 
 export function usePembatalan(daftar: readonly KunjunganListItemDTO[], onBerubah: () => void) {
   const { isi, buka, ke, tampilkan, setBuka } = useDialog<KunjunganListItemDTO>();
-  const kunjungan = isi && (daftar.find((k) => k.id === isi.id) ?? isi);
+  const cari = (id: string) => daftar.find((k) => k.id === id);
+  const kunjungan = isi && (cari(isi.id) ?? isi);
 
   return {
-    batalkan: tampilkan,
+    batalkan: (id: string) => {
+      const dipilih = cari(id);
+      if (dipilih) tampilkan(dipilih);
+    },
     dialog: kunjungan && (
       <BatalkanKunjunganDialog
         key={ke}

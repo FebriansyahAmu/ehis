@@ -100,6 +100,7 @@ export function dtoToRJPatientDetail(
     hubunganKeluarga: kontak?.hubungan ?? "—",
     noBpjs,
     noSep: k.sep?.noSep ?? undefined,
+    diterimaAt: k.dilayaniAt,
     selesaiAt: k.selesaiAt ?? undefined,
     lockedAt: k.lockedAt ?? undefined,
     version: k.version,

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Globe, MonitorSmartphone, Smartphone, type LucideIcon } from "lucide-react";
+import { Globe, MonitorSmartphone, Smartphone, Ticket, type LucideIcon } from "lucide-react";
 import { KepalaKartu } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { Card } from "@/components/ui/card";
@@ -19,6 +19,7 @@ const WARNA: Record<KunciTahap, string> = {
 
 const IKON_SUMBER: Record<SumberAntrean, LucideIcon> = {
   Onsite: MonitorSmartphone,
+  Loket: Ticket,
   MJKN: Smartphone,
   Website: Globe,
 };

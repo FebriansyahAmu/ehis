@@ -3,7 +3,7 @@
 Daftar celah di alur antrean farmasi: yang sudah ditutup beserta cara kerjanya sekarang, dan yang masih terbuka beserta usulannya. Untuk pengembang EHIS dan penanggung jawab alur farmasi rawat jalan.
 Cara kerja lengkapnya ada di [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi).
 
-Status 2026-12-24, branch `feat/antrean-booking-lanjutan`: **22 dari 29 celah (GF-05 sampai GF-33) selesai**. Tujuh sisanya menunggu keputusan rumah sakit atau akses BPJS. Sepuluh celah baru ditemukan saat mengerjakannya (GF-35 sampai GF-44) dan belum dikerjakan. Kode GF-01 sampai GF-04 dan GF-34 adalah pilihan yang perlu disetujui, bukan celah.
+Status 2026-12-24, branch `feat/antrean-celah-lanjutan`: **29 dari 46 celah selesai**. Dari 17 sisanya, sepuluh menunggu keputusan rumah sakit atau akses BPJS, dan tujuh baru ditemukan (GF-45 sampai GF-51). Kode GF-01 sampai GF-04 dan GF-34 adalah pilihan yang perlu disetujui, bukan celah.
 
 ## Daftar periksa
 
@@ -31,6 +31,13 @@ Selesai:
 - [x] GF-29 Check-in ditolak selama kunjungan lain belum diselesaikan
 - [x] GF-30 Belum ada daftar booking untuk hari berikutnya
 - [x] GF-33 TV yang pos atau polinya sudah dihapus tampil kosong
+- [x] GF-35 Worklist Rawat Jalan berhenti di 50 kunjungan
+- [x] GF-37 Pembatalan tidak melihat semua catatan klinis
+- [x] GF-38 Pembatalan di IGD dan rawat inap tidak memeriksa catatan klinis
+- [x] GF-41 Jam selesai poli yang dikirim ke BPJS adalah jam tombolnya ditekan
+- [x] GF-42 Pasien tanpa identitas tetap anonim sesudah datanya dilengkapi
+- [x] GF-43 Nomor yang dibuat di loket tertulis dari anjungan
+- [x] GF-44 Waktu selesai yang lebih awal dari jam pasien diterima tidak ditolak
 
 Belum, menunggu keputusan atau pihak luar:
 
@@ -41,19 +48,19 @@ Belum, menunggu keputusan atau pihak luar:
 - [ ] GF-26 Kuota dan hari praktik dokter tidak terlihat saat memilih tanggal
 - [ ] GF-31 Booking dari loket baru dikirim ke BPJS saat pasien check-in
 - [ ] GF-32 QR dari Mobile JKN belum pernah dicoba
+- [ ] GF-36 SEP tidak ikut terhapus di BPJS saat kunjungan dibatalkan
+- [ ] GF-39 Petugas poli tidak bisa membatalkan pasien yang sudah dipanggil
+- [ ] GF-40 Antrean yang obatnya tidak diambil tidak pernah ditutup
 
 Belum, temuan baru yang menunggu ditinjau:
 
-- [ ] GF-35 Worklist Rawat Jalan berhenti di 50 kunjungan
-- [ ] GF-36 SEP tidak ikut terhapus di BPJS saat kunjungan dibatalkan
-- [ ] GF-37 Pembatalan tidak melihat semua catatan klinis
-- [ ] GF-38 Pembatalan di IGD dan rawat inap tidak memeriksa catatan klinis
-- [ ] GF-39 Petugas poli tidak bisa membatalkan pasien yang sudah dipanggil
-- [ ] GF-40 Antrean yang obatnya tidak diambil tidak pernah ditutup
-- [ ] GF-41 Jam selesai poli yang dikirim ke BPJS adalah jam tombolnya ditekan
-- [ ] GF-42 Pasien tanpa identitas tetap anonim sesudah datanya dilengkapi
-- [ ] GF-43 Nomor yang dibuat di loket tertulis dari anjungan
-- [ ] GF-44 Waktu selesai yang lebih awal dari jam pasien diterima tidak ditolak
+- [ ] GF-45 Daftar IGD dan rawat inap berhenti di 50 kunjungan
+- [ ] GF-46 Kunjungan yang sudah ada pembayarannya bisa dibatalkan
+- [ ] GF-47 Task 5 tidak ikut berubah saat waktu keluar dikoreksi
+- [ ] GF-48 Pasien tak dikenal yang ternyata sudah punya No. RM
+- [ ] GF-49 Pasien tak dikenal yang ternyata warga negara asing
+- [ ] GF-50 Waktu keluar yang belum terjadi diterima dari tab Pasien Pulang
+- [ ] GF-51 Pasien pulang sebelum petugas menekan Terima
 
 ## Alur yang berlaku
 
@@ -100,37 +107,49 @@ Tingkat: **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil.
 | GF-26 | S | Pendaftaran ke dokter yang tidak praktik pada tanggal itu ditolak dengan menyebut hari praktiknya, tetapi hari praktik dan sisa kuota tidak tampil saat memilih tanggal. Kuota juga tidak diperiksa di loket | Petugas bisa mendaftarkan melebihi kuota tanpa peringatan. Lihat jadwal di Pengaturan antrean → Jadwal | **Menunggu keputusan** apakah loket boleh melebihi kuota. Hari praktik dan sisa kuota ditampilkan di pilihan tanggal, dengan peringatan atau penolakan sesuai keputusan itu |
 | GF-31 | S | Pengiriman ke BPJS dimulai dari task, sedangkan booking belum punya task | Booking yang dibuat di loket belum terlihat di Mobile JKN sampai pasiennya check-in | `antrean/add` dikirim begitu booking dibuat, dan `antrean/batal` bila dibatalkan |
 | GF-32 | R | Isi QR yang ditampilkan Mobile JKN belum diketahui | Anjungan menerima QR yang isinya kode booking saja. QR lain ditolak dengan pesan, dan pasien mengetik kodenya | Uji dengan booking Mobile JKN yang sebenarnya. Bila isinya berbeda, cukup [kodeDariQr](../src/lib/antrean/apm/isian.ts) yang disesuaikan |
+| GF-36 | S | Server belum punya sambungan hapus SEP (`SEP/2.0/delete`) | Kunjungan dibatalkan di EHIS, sedangkan SEP-nya tetap terbit di BPJS sampai petugas menghapusnya di V-Claim. Dialog pembatalan sudah mengingatkan. Karena itu juga booking ber-SEP tidak ditutup sendiri | **Menunggu sandbox V-Claim.** SEP dihapus lewat server lebih dulu, lalu kunjungannya dibatalkan. Booking ber-SEP kemudian bisa ikut ditutup sendiri |
+| GF-39 | R | Dokter dan perawat hanya boleh membatalkan kunjungan yang belum dipanggil | Pasien yang sudah dipanggil ke poli lalu pulang harus dibatalkan petugas pendaftaran | **Menunggu keputusan** apakah poli boleh membatalkannya selama belum ada catatan klinis |
+| GF-40 | R | Antrean yang sudah sampai di farmasi dan obatnya tidak diambil tetap terbuka | Resepnya tetap di Worklist resep, dan antreannya tidak pernah selesai | Ditutup bersama resepnya sesudah masa tebus lewat, jadi menunggu keputusan GF-07 |
 
 ### Temuan baru, belum dikerjakan
 
-Ditemukan saat mengerjakan GF-22 sampai GF-33. Keadaannya sudah ada sebelum branch ini.
-
-**Berhubungan dengan pembatalan kunjungan (GF-27, GF-28, GF-29).**
+Ditemukan saat mengerjakan GF-35 sampai GF-44. GF-51 muncul karena aturan baru di GF-44. Yang lain sudah ada sebelumnya.
 
 | Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
 |---|:---:|---|---|---|
-| GF-36 | S | Server belum punya sambungan hapus SEP (`SEP/2.0/delete`) | Kunjungan dibatalkan di EHIS, sedangkan SEP-nya tetap terbit di BPJS sampai petugas menghapusnya di V-Claim. Dialog pembatalan sudah mengingatkan. Karena itu juga booking ber-SEP tidak ditutup sendiri | SEP dihapus lewat server lebih dulu, lalu kunjungannya dibatalkan. Booking ber-SEP kemudian bisa ikut ditutup sendiri |
-| GF-37 | S | Kunjungan dianggap belum dilayani bila belum ada diagnosa, CPPT, tanda vital, tindakan, resep, order lab, dan order radiologi. Anamnesis, asesmen, asuhan keperawatan, pemeriksaan fisik, BMHP, dan catatan lain tidak dihitung | Kunjungan yang baru berisi anamnesis atau asesmen perawat masih bisa dibatalkan, dan catatannya ikut tersembunyi | Semua tabel rekam medis per kunjungan dihitung dari satu daftar, dengan uji yang gagal bila ada tabel baru yang belum didaftarkan |
-| GF-38 | S | Tombol batal di halaman IGD dan rawat inap memakai jalur lama yang tidak memeriksa catatan klinis dan tidak menanyakan alasan | Order IGD yang sudah ditriase bisa dibatalkan tanpa alasan tercatat | Pakai dialog dan endpoint yang sama dengan rawat jalan (`POST /kunjungan/:id/batalkan`), lalu aksi `cancel` di jalur lama dihapus |
-| GF-39 | R | Dokter dan perawat hanya boleh membatalkan kunjungan yang belum dipanggil | Pasien yang sudah dipanggil ke poli lalu pulang harus dibatalkan petugas pendaftaran | **Menunggu keputusan** apakah poli boleh membatalkannya selama belum ada catatan klinis |
-
-**Berhubungan dengan jumlah pasien dan hari yang lewat.**
-
-| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
-|---|:---:|---|---|---|
-| GF-35 | S | Worklist Rawat Jalan memuat 50 kunjungan berjalan yang paling baru didaftarkan, dan 30 yang selesai | Di hari yang ramai, pasien yang paling lama menunggu justru yang tidak tampil. Halaman menyebutkan bahwa daftarnya terpotong, dan petugas mempersempit periodenya | Halaman berikutnya ikut dimuat, seperti yang sekarang dipakai tab Belum selesai ([kumpulkanHalaman](../src/lib/api/halaman.ts)) |
-| GF-40 | R | Antrean yang sudah sampai di farmasi dan obatnya tidak diambil tetap terbuka | Resepnya tetap di Worklist resep, dan antreannya tidak pernah selesai | Ditutup bersama resepnya sesudah masa tebus lewat, jadi menunggu keputusan GF-07 |
-
-**Berhubungan dengan kiriman ke BPJS dan SATUSEHAT.**
-
-| Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
-|---|:---:|---|---|---|
-| GF-41 | S | Task 5 (selesai poli) memakai jam dokter menekan Selesaikan, bukan waktu keluar yang diisi di formulirnya. Untuk kunjungan hari sebelumnya dipakai menit terakhir hari itu | Lama pelayanan poli di BPJS lebih panjang daripada sebenarnya bila dokter menyelesaikan belakangan. Jamnya bisa dikoreksi di Monitoring | Pakai waktu keluar yang diisi dokter, selama letaknya sesudah task 4 |
-| GF-42 | S | Pasien yang didaftarkan tanpa identitas tetap bertanda anonim walaupun datanya sudah dilengkapi | Pasien itu tidak bisa didaftarkan ke SATUSEHAT, dan tetap muncul di saringan **Perlu dilengkapi** | Tanda anonim dilepas saat nama, tanggal lahir, dan NIK sudah diisi petugas |
-| GF-43 | R | Antrean hanya mengenal tiga asal: anjungan, Mobile JKN, dan website. Nomor yang dibuat di loket tercatat sebagai anjungan | Booking dari loket tertulis **Kiosk APM** di Antrean list, dan hitungan pasien dari anjungan terlalu besar | Asal **Loket** ditambahkan |
-| GF-44 | R | Dialog Selesaikan hanya menolak waktu selesai yang belum terjadi, dan server tidak memeriksanya. Berlaku untuk rawat jalan, IGD, dan rawat inap | Jam yang salah ketik membuat jam pulang lebih awal dari jam masuk di rekam medis dan data klaim. Kiriman ke SATUSEHAT memakai jam diterima sebagai gantinya | Dialog dan server menolak waktu selesai yang lebih awal dari jam pasien diterima |
+| GF-45 | S | Halaman IGD dan rawat inap memuat 50 kunjungan berjalan yang paling baru didaftarkan | Di bangsal dengan lebih dari 50 pasien, yang paling lama dirawat tidak tampil. IGD menyebutkan bahwa daftarnya terpotong, rawat inap tidak | Halaman berikutnya ikut dimuat, seperti Worklist Rawat Jalan ([kumpulkanKunjungan](../src/lib/api/kunjungan.ts)) |
+| GF-46 | S | Pembatalan tidak memeriksa pembayaran | Kunjungan yang uang mukanya sudah diterima bisa dibatalkan, lalu hilang dari papan tagihan. Pembayarannya tetap tersimpan, tetapi petugas tidak melihatnya lagi | Pembatalan ditolak sampai pembayarannya dikembalikan di Kasir |
+| GF-47 | R | Task 5 hanya dicatat sekali | Bila dokter membuka lagi kunjungannya dan memperbaiki waktu keluar, BPJS tetap memegang jam yang lama. Jamnya bisa dikoreksi di Monitoring | Task 5 yang belum terkirim ikut diperbarui, dan yang sudah terkirim ditawarkan untuk dikoreksi |
+| GF-48 | S | Pasien yang didaftarkan tanpa identitas ternyata sudah punya No. RM | NIK-nya ditolak dengan menyebut nama dan No. RM pemiliknya, jadi rekam medisnya tetap terbagi dua | Fitur menggabungkan dua No. RM, dengan persetujuan petugas rekam medis |
+| GF-49 | R | Tanda tak dikenal hanya lepas dengan NIK | Warga negara asing yang didaftarkan tanpa identitas tetap bertanda tak dikenal walaupun paspornya sudah ada | Nomor paspor diterima sebagai pengganti NIK |
+| GF-50 | R | Dialog Selesaikan menolak waktu keluar yang belum terjadi, tetapi tab Pasien Pulang dan server tidak | Salah ketik tanggal membuat pasien tercatat pulang besok | Aturan yang sama dipakai di ketiganya ([waktuSelesai](../src/lib/kunjungan/waktuSelesai.ts)) |
+| GF-51 | R | Waktu keluar paling awal adalah jam petugas menekan **Terima** | Bila **Terima** baru ditekan sesudah pasiennya pulang, jam keluar yang sebenarnya ditolak dan dokter memakai jam diterima. Waktu meninggal tidak terkena aturan ini | **Menunggu keputusan** apakah jam diterima boleh dikoreksi, dan oleh siapa |
 
 ## Celah yang sudah ditutup
+
+### Branch `feat/antrean-celah-lanjutan` (2026-12-24)
+
+#### Pembatalan kunjungan
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-37 | Hanya diagnosa, CPPT, tanda vital, tindakan, resep, lab, dan radiologi yang menahan pembatalan | Semua jenis catatan rekam medis menahannya, termasuk asesmen, asuhan keperawatan, pemeriksaan fisik, BMHP, dan surat. Daftarnya satu berkas ([tabelCatatan](../src/lib/dal/kunjungan/tabelCatatan.ts)), dan ujinya gagal bila ada tabel baru yang belum didaftarkan. Order yang sudah dibatalkan tidak lagi menahan. Triase saja juga tidak, supaya pasien yang pulang sebelum ditangani bisa dibatalkan |
+| GF-38 | Tombol batal di IGD dan rawat inap memakai jalur lama, tanpa alasan dan tanpa pemeriksaan catatan klinis | IGD, rawat inap, dan rawat jalan memakai satu dialog dan satu endpoint. Alasannya wajib, dengan pilihan cepat menurut unitnya. Aksi `cancel` di `PATCH /kunjungan/:id/status` sudah dihapus. Yang boleh membatalkan tidak berubah |
+
+#### Daftar pasien
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-35 | Worklist Rawat Jalan berhenti di 50 kunjungan terbaru, jadi pasien yang paling lama menunggu tidak tampil | Halaman berikutnya ikut dimuat sampai 500 kunjungan, dan halaman memberi tahu bila lebih dari itu. Kunjungan hari sebelumnya yang baru diselesaikan hari ini tetap tampil di daftar selesai |
+| GF-43 | Nomor yang dibuat di loket tercatat dari **Kiosk APM** | Asalnya tercatat **Loket**, dan Antrean list menghitungnya terpisah dari anjungan. Nomor yang terbit sebelum perubahan ini tetap tertulis Kiosk APM, karena asalnya tidak bisa dibedakan lagi |
+
+#### Waktu keluar dan identitas pasien
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-41 | Task 5 memakai jam dokter menekan Selesaikan | Task 5 memakai waktu keluar yang diisi dokter, selama letaknya sesudah task 4 |
+| GF-44 | Waktu keluar sebelum pasien diterima tersimpan begitu saja | Dialog Selesaikan, tab Pasien Pulang, dan server menolaknya dengan menyebut jam pasien diterima. Berlaku untuk rawat jalan, IGD, dan rawat inap. Waktu meninggal dikecualikan: jamnya disimpan apa adanya di data kepulangan, sedangkan jam selesai kunjungan paling awal sama dengan jam diterima |
+| GF-42 | Pasien tanpa identitas tetap bertanda tak dikenal walaupun datanya sudah dilengkapi, dan NIK-nya tidak bisa diisi | NIK bisa diisi di **Ubah data pasien**. Tandanya lepas begitu nama, tanggal lahir, dan NIK terisi, lalu pasiennya bisa didaftarkan ke SATUSEHAT. Tanggal lahir yang masih perkiraan umur ditolak, kecuali NIK-nya memang menyebut 1 Januari. NIK yang sudah dipakai pasien lain ditolak dengan menyebut pemiliknya. Sesudah itu pasien mengikuti kelengkapan data yang sama dengan pasien lain |
 
 ### Branch `feat/antrean-booking-lanjutan` (2026-12-24)
 
@@ -204,15 +223,16 @@ Ditemukan saat mengerjakan GF-22 sampai GF-33. Keadaannya sudah ada sebelum bran
 
 ## Urutan yang disarankan
 
-1. **GF-35**. Tidak menunggu siapa pun, dan yang tidak tampil justru pasien yang paling lama menunggu.
-2. **GF-37** bersama **GF-38**, karena menyangkut catatan klinis yang bisa ikut tersembunyi.
-3. **GF-41** sampai **GF-44**. Masing-masing kecil dan memperbaiki data yang keluar ke BPJS dan SATUSEHAT.
-4. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati. **GF-39** bisa diputuskan bersamaan.
-5. **GF-07** bersama **GF-40**, begitu farmasi menetapkan masa tebus resep.
+1. **GF-46**, karena menyangkut uang yang sudah diterima.
+2. **GF-45**, **GF-47**, **GF-49**, dan **GF-50**. Kecil dan tidak menunggu siapa pun.
+3. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati. **GF-39** dan **GF-51** bisa diputuskan bersamaan.
+4. **GF-07** bersama **GF-40**, begitu farmasi menetapkan masa tebus resep.
+5. **GF-48** bersama petugas rekam medis, karena menggabungkan dua rekam medis tidak bisa dikembalikan begitu saja.
 6. **GF-18**, **GF-19**, **GF-31**, **GF-32**, dan **GF-36** bersama pengujian di sandbox BPJS.
 
 ## Belum diuji
 
+- Tampilan branch `feat/antrean-celah-lanjutan` di peramban: dialog batal di IGD dan rawat inap, isian NIK pasien tak dikenal, dan pesan waktu keluar. Aturannya beruji, dan jalur servernya sudah dicoba di database pengembangan.
 - Tampilan branch `feat/antrean-booking-lanjutan` di peramban: tab Belum selesai, dialog pembatalan, pilihan tanggal, tab Struk, dan pesan di TV. Aturannya beruji, dan penutupan, penerimaan pasien hari sebelumnya, serta daftar tertinggalnya sudah dicoba di database pengembangan.
 - Penutupan otomatis dengan aplikasi yang berjalan di beberapa proses sekaligus. Tiap antrean dikunci database saat ditutup, tetapi belum dicoba dengan beban nyata.
 - Dialog sebelum telaah di peramban, layar sentuh, dan dengan pencetak struk. Aturannya beruji, tampilannya belum dicoba.

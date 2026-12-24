@@ -7,8 +7,9 @@ import {
 } from "lucide-react";
 import type { DisposisiInput, SpriInput } from "@/lib/schemas/disposisi/disposisi";
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
+import { galatWaktuSelesai } from "@/lib/kunjungan/waktuSelesai";
 import { toLocalInputValue } from "@/lib/time/localTime";
-import type { SelesaiInfo } from "@/components/igd/selesai/selesaiShared";
+import { waktuKeluarTercatat, type SelesaiInfo } from "@/components/igd/selesai/selesaiShared";
 import RingkasanPulang from "./pasienPulang/RingkasanPulang";
 import DisposisiTercatat, { type ModeTercatat } from "./pasienPulang/DisposisiTercatat";
 import { Select, DateTimePicker } from "@/components/shared/inputs";
@@ -125,7 +126,7 @@ export default function PasienPulangTab({
     if (s !== "Rawat_Inap" && !excludeStatus?.includes(s)) setStatusPulang(s);
     if (tercatat.dokter) setDokterPulang(tercatat.dokter);
     setCatatanUmum(tercatat.catatan ?? "");
-    if (modeTercatat === "koreksi") setWaktuPulang(toLocalInputValue(selesai?.selesaiAt ?? tercatat.waktuKeluar));
+    if (modeTercatat === "koreksi") setWaktuPulang(toLocalInputValue(waktuKeluarTercatat(tercatat, selesai?.selesaiAt)));
     if (tercatat.diagnosaKeluar.length > 0) {
       const dariRm = new Map(patient.diagnosa.map((d) => [`${d.kodeIcd10} ${d.namaDiagnosis}`, d.id]));
       setDiagnosaKeluar(tercatat.diagnosaKeluar.flatMap((l) => dariRm.get(l) ?? []));
@@ -188,9 +189,15 @@ export default function PasienPulangTab({
     ...extraDiagnosa,
   ], [patient.diagnosa, diagnosaKeluar, extraDiagnosa]);
 
+  const galatWaktu =
+    waktuPulang && statusPulang
+      ? galatWaktuSelesai(waktuPulang, toLocalInputValue(selesai?.diterimaAt), STATUS_TO_JENIS[statusPulang])
+      : null;
+
   const canSubmit =
     statusPulang !== null &&
     waktuPulang !== "" &&
+    galatWaktu === null &&
     (statusPulang !== "Meninggal"  || matiConfirmed) &&
     (statusPulang !== "APS"        || apsConfirmed) &&
     (statusPulang !== "Rawat_Inap" || spriForm !== null);
@@ -422,7 +429,11 @@ export default function PasienPulangTab({
                   placeholder="— Pilih dokter penanggung jawab —"
                 />
               </Field>
-              <Field label={isMeninggal ? "Tanggal & Jam Meninggal" : "Tanggal & Jam Pulang"} required>
+              <Field
+                label={isMeninggal ? "Tanggal & Jam Meninggal" : "Tanggal & Jam Pulang"}
+                required
+                galat={galatWaktu}
+              >
                 <DateTimePicker
                   value={waktuPulang}
                   onChange={setWaktuPulang}
@@ -628,7 +639,7 @@ export default function PasienPulangTab({
               })()}
               {!canSubmit && (
                 <p className={cn("text-[11px]", isMeninggal ? "text-slate-500" : "text-slate-400")}>
-                  Lengkapi semua field wajib
+                  {galatWaktu ? "Perbaiki waktu pulang" : "Lengkapi semua field wajib"}
                   {statusPulang === "Rawat_Inap" && " + terbitkan SPRI"}
                   {statusPulang === "APS" && " + konfirmasi APS"}
                   {statusPulang === "Meninggal" && " + konfirmasi SKM"}

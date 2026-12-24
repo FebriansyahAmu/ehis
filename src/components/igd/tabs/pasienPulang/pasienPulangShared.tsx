@@ -134,11 +134,13 @@ export function Field({
   label,
   required,
   hint,
+  galat,
   children,
 }: {
   label: string;
   required?: boolean;
   hint?: string;
+  galat?: string | null;
   children: React.ReactNode;
 }) {
   return (
@@ -149,6 +151,7 @@ export function Field({
       </label>
       {children}
       {hint && <p className="text-[10px] text-slate-400">{hint}</p>}
+      {galat && <p role="alert" className="text-[11px] text-red-600">{galat}</p>}
     </div>
   );
 }

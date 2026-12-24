@@ -11,8 +11,13 @@ const PASIEN = "01a2a7bf-886b-727e-9549-131cc52740ad";
 const periode = (query: object) => periodeWorklist(WorklistQuery.parse(query), KINI);
 
 describe("periodeWorklist", () => {
-  it("hari ini: dari tengah malam sampai tengah malam di rumah sakit, sesudah admisi", () => {
-    expect(periode({ hari: "ini" })).toEqual({ dari: AWAL_HARI, sampai: AKHIR_HARI, sudahDariAdmisi: true });
+  it("hari ini: dari tengah malam sampai tengah malam di rumah sakit, juga yang baru ditutup hari ini", () => {
+    expect(periode({ hari: "ini" })).toEqual({
+      dari: AWAL_HARI,
+      sampai: AKHIR_HARI,
+      ditutupSejak: AWAL_HARI,
+      sudahDariAdmisi: true,
+    });
   });
 
   it("hari sebelumnya: yang terlama lebih dulu, termasuk yang tertahan sebelum poli", () => {

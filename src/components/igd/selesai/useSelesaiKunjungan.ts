@@ -23,6 +23,7 @@ interface Life {
   version: number;
   locked: boolean;
   selesaiAt: string | null;
+  diterimaAt: string | null;
   disposisi: string | null;
 }
 
@@ -31,6 +32,7 @@ const lifeFrom = (k: KunjunganDTO): Life => ({
   version: k.version,
   locked: !!k.lockedAt,
   selesaiAt: k.selesaiAt,
+  diterimaAt: k.dilayaniAt,
   disposisi: k.disposisi,
 });
 
@@ -67,7 +69,7 @@ export function useSelesaiKunjungan({
   const [life, setLife] = useState<Life>(() =>
     initialKunjungan
       ? lifeFrom(initialKunjungan)
-      : { status: "InService", version: 0, locked: false, selesaiAt: null, disposisi: null },
+      : { status: "InService", version: 0, locked: false, selesaiAt: null, diterimaAt: null, disposisi: null },
   );
   const [disposisi, setDisposisi] = useState<DisposisiDTO | null>(null);
 
@@ -169,6 +171,7 @@ export function useSelesaiKunjungan({
     disposisi,
     locked: life.locked,
     selesaiAt: life.selesaiAt,
+    diterimaAt: life.diterimaAt,
     bisaKunciUlang,
     onRelock: relock,
   };

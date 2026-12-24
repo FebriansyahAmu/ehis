@@ -4,6 +4,9 @@ import type { DisposisiDTO } from "@/lib/schemas/disposisi/disposisi";
 
 export type { DisposisiDTO };
 
+export const waktuKeluarTercatat = ({ jenis, waktuKeluar }: DisposisiDTO, selesaiAt?: string | null): string =>
+  jenis === "Meninggal" ? waktuKeluar : (selesaiAt ?? waktuKeluar);
+
 /**
  * Tujuan Batal Selesai:
  *  · "koreksi"     — perbaiki isi rekam medis; disposisi & waktu keluar TETAP → kunci ulang langsung.
@@ -40,6 +43,7 @@ export interface SelesaiInfo {
   disposisi: DisposisiDTO | null;
   locked: boolean;
   selesaiAt: string | null;
+  diterimaAt: string | null;
   bisaKunciUlang: boolean;
   onRelock?: () => Promise<void>;
 }

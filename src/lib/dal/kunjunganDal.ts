@@ -146,10 +146,11 @@ export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<bool
 }
 
 export async function listByUnitStatus(
-  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; sudahDariAdmisi?: boolean; terlamaDulu?: boolean; cursor?: string; limit: number },
+  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; ditutupSejak?: Date; sudahDariAdmisi?: boolean; terlamaDulu?: boolean; cursor?: string; limit: number },
   tx?: Tx,
 ) {
-  const { unit, units, status, patientId, dari, sampai, sudahDariAdmisi, terlamaDulu, cursor, limit } = params;
+  const { unit, units, status, patientId, dari, sampai, ditutupSejak, sudahDariAdmisi, terlamaDulu, cursor, limit } = params;
+  const periode: Prisma.KunjunganWhereInput = dari || sampai ? { waktuKunjungan: { gte: dari, lte: sampai } } : {};
   const rows = await db(tx).kunjungan.findMany({
     where: {
       deletedAt: null,
@@ -157,11 +158,10 @@ export async function listByUnitStatus(
       ...(units ? { unit: { in: units } } : unit ? { unit } : {}),
       ...(patientId ? { patientId } : {}),
       ...(status && status.length ? { status: { in: status } } : {}),
-      // Periode by waktuKunjungan (inklusif). dari = awal hari, sampai = akhir hari.
-      ...(dari || sampai
-        ? { waktuKunjungan: { ...(dari ? { gte: dari } : {}), ...(sampai ? { lte: sampai } : {}) } }
-        : {}),
-      ...(sudahDariAdmisi ? SUDAH_DARI_ADMISI : {}),
+      AND: [
+        ditutupSejak ? { OR: [periode, { lockedAt: { gte: ditutupSejak } }] } : periode,
+        sudahDariAdmisi ? SUDAH_DARI_ADMISI : {},
+      ],
     },
     include: listInclude,
     orderBy: terlamaDulu ? [{ waktuKunjungan: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],

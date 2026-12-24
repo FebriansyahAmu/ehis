@@ -283,6 +283,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
           patientName={patient.name}
           kunjunganId={patient.id}
           hariLayanan={patient.tanggalKunjungan}
+          diterimaAt={patient.diterimaAt}
           onSubmit={handleComplete}
           onClose={() => setDialogOpen(false)}
         />

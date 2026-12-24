@@ -62,7 +62,7 @@ export function BelumSelesaiLoket({ data: { daftar, lebih }, onBerubah }: Props)
               variant="ghost"
               size="xs"
               className={cn(SENTUH, "text-rose-700 hover:bg-rose-50 hover:text-rose-800")}
-              onClick={() => batalkan(k)}
+              onClick={() => batalkan(k.id)}
             >
               <XCircle aria-hidden="true" />
               Batalkan<span className="sr-only"> kunjungan {k.pasien.nama}</span>

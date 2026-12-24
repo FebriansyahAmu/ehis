@@ -7,6 +7,8 @@ import * as defaultDal from "@/lib/dal/patientDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { tolakKembar } from "@/lib/errors/unik";
+import { identitasDiketahui } from "@/lib/pasien/identitas";
 import { alamatKtp, dataBelumDiisi } from "@/lib/pasien/kelengkapan";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
@@ -74,8 +76,21 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return !input.isAnonim && dataBelumDiisi({ ...input, alamatKtp: input.alamatKtp?.alamat }).length === 0;
   }
 
-  function lengkapSesudah(input: CompletePatientInput, lama: NonNullEntity): boolean {
-    if (lama.dataLengkap || lama.isAnonim) return true;
+  const dikenaliSesudah = (input: CompletePatientInput, lama: NonNullEntity): boolean =>
+    lama.isAnonim &&
+    identitasDiketahui({
+      nama: input.nama ?? lama.nama,
+      tanggalLahir: input.tanggalLahir ?? lama.tanggalLahir?.toISOString().slice(0, 10) ?? "",
+      nik: input.nik ?? (lama.nikEnc ? decryptPii(lama.nikEnc) : ""),
+    });
+
+  async function pastikanNikBebas(nik: string, pasienId: string): Promise<void> {
+    const pemilik = await dal.findByNikHash(hashPii(nik));
+    if (pemilik && pemilik.id !== pasienId) throw Errors.conflict(`NIK sudah dipakai pasien ${pemilik.nama}, RM ${pemilik.noRm}`);
+  }
+
+  function lengkapSesudah(input: CompletePatientInput, lama: NonNullEntity, dikenali: boolean): boolean {
+    if (lama.isAnonim ? !dikenali : lama.dataLengkap) return true;
     return dataBelumDiisi({
       tanggalLahir: input.tanggalLahir ?? lama.tanggalLahir,
       tempatLahir: input.tempatLahir ?? lama.tempatLahir,
@@ -243,6 +258,8 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
   async function completePatient(id: string, input: CompletePatientInput, _actor: Actor): Promise<PatientDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pasien tidak ditemukan");
+    if (input.nik) await pastikanNikBebas(input.nik, id);
+    const dikenali = dikenaliSesudah(input, existing);
 
     const patch: UpdatePatientData = {
       nama: input.nama,
@@ -260,17 +277,21 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
       pendidikan: input.pendidikan,
       pekerjaan: input.pekerjaan,
       suku: input.suku,
-      kewarganegaraan: input.kewarganegaraan,
+      kewarganegaraan: input.kewarganegaraan ?? (dikenali ? "WNI" : undefined),
       noHp: input.noHp,
       email: input.email,
-      dataLengkap: lengkapSesudah(input, existing),
+      dataLengkap: lengkapSesudah(input, existing, dikenali),
+      ...(dikenali ? { isAnonim: false } : {}),
       ...(input.nik ? { nikEnc: encryptPii(input.nik), nikHash: hashPii(input.nik) } : {}),
       ...(input.noKK ? { noKkEnc: encryptPii(input.noKK), noKkHash: hashPii(input.noKK) } : {}),
       ...(input.noPaspor ? { noPasporEnc: encryptPii(input.noPaspor), noPasporHash: hashPii(input.noPaspor) } : {}),
     };
 
     const updated = await transaction(async (tx) => {
-      const count = await dal.updateWithVersion(id, input.expectedVersion, patch, tx);
+      const count = await tolakKembar(
+        dal.updateWithVersion(id, input.expectedVersion, patch, tx),
+        "Nomor identitas sudah dipakai pasien lain",
+      );
       if (count === 0) throw Errors.conflictVersion();
       if (input.alamatKtp) await dal.upsertAddress(id, { ...input.alamatKtp, jenis: "KTP" }, tx);
       if (input.alamatDomisili) await dal.upsertAddress(id, { ...input.alamatDomisili, jenis: "Domisili" }, tx);

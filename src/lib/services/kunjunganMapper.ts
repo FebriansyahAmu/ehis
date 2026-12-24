@@ -58,6 +58,7 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
     selesaiPertamaAt: k.selesaiPertamaAt ? k.selesaiPertamaAt.toISOString() : null,
     disposisi: k.disposisi,
     alasanReopen: k.alasanReopen,
+    dilayaniAt: k.dilayaniAt ? k.dilayaniAt.toISOString() : null,
     version: k.version,
     createdAt: k.createdAt.toISOString(),
   };

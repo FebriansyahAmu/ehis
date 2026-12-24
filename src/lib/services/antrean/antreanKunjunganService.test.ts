@@ -237,7 +237,7 @@ describe("daftarkan tanpa nomor antrean", () => {
     await expect(tanpaKode()).resolves.toBe("261223OTOMAT");
     expect(mesin.ambilNomor.mock.calls[0][0]).toMatchObject({
       tanggal: "2026-12-23",
-      sumber: "Onsite",
+      sumber: "Loket",
       jenisPasien: "Lama",
       pasienId: "p-1",
       poliId: "poli-1",
@@ -443,10 +443,11 @@ describe("ikutiPenjamin", () => {
 const aksiDijalankan = () => [...mesin.langkah.mock.calls, ...mesin.langkahWajib.mock.calls].map((c) => c[1]);
 
 describe("ikutiKunjungan", () => {
+  const KELUAR = new Date("2026-12-23T03:05:00.000Z");
   const selesai = async (ubah: Partial<AntreanEntity> = {}, resep = ["Menunggu"]) => {
     antreanDal.kunciByKunjungan.mockResolvedValue(antrean({ status: "DilayaniPoli", ...ubah }));
     palsu.listStatusByKunjungan.mockResolvedValue(resep);
-    await service.ikutiKunjungan("k-1", "complete", ACTOR, TX);
+    await service.ikutiKunjungan("k-1", "complete", ACTOR, TX, { waktu: KELUAR });
   };
 
   it.each([
@@ -468,6 +469,15 @@ describe("ikutiKunjungan", () => {
   ])("selesai dengan resep %j → %j", async (status, aksi) => {
     await selesai({}, status);
     expect(aksiDijalankan()).toEqual(aksi);
+  });
+
+  it.each([
+    ["langsung pulang", [], [["selesaiPoli", KELUAR]]],
+    ["lanjut ke farmasi", ["Ditelaah"], [["keFarmasi", KELUAR], ["layaniFarmasi", undefined]]],
+  ])("waktu keluar hanya dipakai untuk langkah selesai di poli, %s", async (_, resep, langkah) => {
+    await selesai({}, resep);
+    const panggilan = [...mesin.langkah.mock.calls, ...mesin.langkahWajib.mock.calls];
+    expect(panggilan.map(([, aksi, , , opsi]) => [aksi, opsi?.waktu])).toEqual(langkah);
   });
 
   it("nomor farmasi tidak terbit sendiri saat kunjungan selesai", async () => {

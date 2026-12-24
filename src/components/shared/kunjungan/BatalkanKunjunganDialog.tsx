@@ -17,13 +17,7 @@ import { cancelKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan"
 import { nomorSepTerbit } from "@/lib/kunjungan/belumSelesai";
 import { localYmd } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
-
-const ALASAN = [
-  "Pasien tidak datang",
-  "Pasien pulang sebelum dilayani",
-  "Salah daftar",
-  "Pindah ke poli atau hari lain",
-] as const;
+import { teksPembatalan } from "./teksPembatalan";
 
 const PESAN = "rounded-xl p-3 text-xs/relaxed";
 
@@ -35,7 +29,8 @@ interface Props {
 }
 
 export function BatalkanKunjunganDialog({ kunjungan, open, onTutup, onBerubah }: Props) {
-  const [alasan, setAlasan] = useState<Alasan>({ pilihan: ALASAN[0], catatan: "" });
+  const teks = teksPembatalan(kunjungan);
+  const [alasan, setAlasan] = useState<Alasan>({ pilihan: teks.alasan[0], catatan: "" });
   const [berjalan, setBerjalan] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const { pasien, poli, noKunjungan } = kunjungan;
@@ -69,14 +64,12 @@ export function BatalkanKunjunganDialog({ kunjungan, open, onTutup, onBerubah }:
           <DialogHeader className="gap-0.5 px-5 pt-5 pr-12 text-left">
             <DialogTitle className="text-sm font-semibold">Batalkan kunjungan {pasien.nama}?</DialogTitle>
             <DialogDescription className="text-xs tabular-nums">
-              {[poli ?? "Rawat jalan", teksTanggal(localYmd(kunjungan.waktuKunjungan)), noKunjungan].join(" · ")}
+              {[poli ?? teks.layanan, teksTanggal(localYmd(kunjungan.waktuKunjungan)), noKunjungan].join(" · ")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 px-5 py-4">
-            <p className={`${PESAN} bg-slate-50 text-muted-foreground`}>
-              Antreannya ikut dihentikan. Bila pasien datang lagi, daftarkan kunjungan baru.
-            </p>
+            <p className={`${PESAN} bg-slate-50 text-muted-foreground`}>{teks.akibat}</p>
             {noSep && (
               <p className={`${PESAN} flex gap-2 bg-amber-50 text-amber-900`}>
                 <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -86,7 +79,7 @@ export function BatalkanKunjunganDialog({ kunjungan, open, onTutup, onBerubah }:
               </p>
             )}
             <PilihAlasan
-              daftar={ALASAN}
+              daftar={teks.alasan}
               nilai={alasan}
               onUbah={setAlasan}
               contoh="Contoh: sudah dihubungi, berobat di tempat lain"

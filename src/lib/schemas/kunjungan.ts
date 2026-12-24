@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { TipePenjamin } from "@/lib/schemas/patient";
 import { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import type { JumlahCatatan } from "@/lib/kunjungan/catatanKlinis";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 // ── Enum (mirror prisma encounter/bpjs) ───────────────────────────────────────
@@ -193,14 +194,14 @@ export const IdParam = z.object({ id: z.string().uuid("ID tidak valid") });
 // ── Transisi status (PATCH /kunjungan/:id/status) ─────────────────────────────
 // State machine worklist RJ. callState (Idle/Dipanggil) = sub-state, tak ubah status puncak.
 //   Registered ─call→ Queued/Dipanggil ─receive→ InService ─complete→ Completed
-//        └─checkIn→ Queued        └─recall (++count)      └─cancel→ Cancelled
 //   Completed ─reopen→ InService
 export const KunjunganActionName = z.enum([
   "checkIn", "call", "recall", "receive", "complete", "cancel", "reopen",
 ]);
+export const AksiStatus = KunjunganActionName.exclude(["cancel"]);
 export const TransitionInput = z
   .object({
-    action: KunjunganActionName,
+    action: AksiStatus,
     /** Optimistic concurrency — bila dikirim, ditolak (409) saat version sudah berubah. */
     expectedVersion: z.number().int().nonnegative().optional(),
     /** Bed yang ditempati saat `receive` (IGD). Bila ada → buat alokasi Occupied + set Kunjungan.bedId. */
@@ -244,6 +245,7 @@ export type RujukanInput = z.infer<typeof RujukanInput>;
 export type SepInput = z.infer<typeof SepInput>;
 export type WorklistQuery = z.infer<typeof WorklistQuery>;
 export type KunjunganActionName = z.infer<typeof KunjunganActionName>;
+export type AksiStatus = z.infer<typeof AksiStatus>;
 export type TransitionInput = z.infer<typeof TransitionInput>;
 
 // ── DTO output ────────────────────────────────────────────────────────────────
@@ -256,10 +258,7 @@ export interface CancelEligibilityDTO {
   /** true = status masih transisional (Registered/Queued/InService). */
   statusCancelable: boolean;
   /** Rincian jumlah aktivitas klinis per kategori (0 semua = kunjungan masih bersih). */
-  activity: {
-    diagnosa: number; cppt: number; observasi: number;
-    tindakan: number; resep: number; lab: number; rad: number;
-  };
+  activity: JumlahCatatan;
   totalActivity: number;
   /** true = boleh dibatalkan (statusCancelable && totalActivity === 0). */
   cancelable: boolean;
@@ -390,6 +389,7 @@ export interface KunjunganDTO {
   selesaiPertamaAt: string | null; // ISO — waktu selesai pertama (audit)
   disposisi: string | null; // jenis disposisi terbaru
   alasanReopen: string | null; // alasan batal-selesai terakhir
+  dilayaniAt: string | null;
   version: number;
   createdAt: string;
 }
