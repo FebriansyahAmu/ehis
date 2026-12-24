@@ -106,6 +106,14 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).kunjungan.findFirst({ where: { id, deletedAt: null }, include: detailInclude });
 }
 
+export async function kunci(id: string, tx?: Tx): Promise<KunjunganStatus | null> {
+  const [baris] = await db(tx).$queryRaw<{ status: KunjunganStatus }[]>`
+    SELECT status::text AS status FROM encounter.kunjungan
+    WHERE id = ${id}::uuid AND deleted_at IS NULL
+    FOR NO KEY UPDATE`;
+  return baris?.status ?? null;
+}
+
 export function findByKodebooking(kodebooking: string, tx?: Tx) {
   return db(tx).kunjungan.findFirst({ where: { antreanKodebooking: kodebooking, deletedAt: null }, include: detailInclude });
 }

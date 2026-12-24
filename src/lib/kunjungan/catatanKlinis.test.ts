@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jumlahkanCatatan, KATEGORI_CATATAN, totalCatatan } from "./catatanKlinis";
+import { jumlahkanCatatan, KATEGORI_CATATAN } from "./catatanKlinis";
 
 describe("jumlah catatan klinis", () => {
   it("menjumlahkan beberapa tabel dalam satu kategori", () => {
@@ -9,12 +9,11 @@ describe("jumlah catatan klinis", () => {
       { kategori: "resep", jumlah: 1 },
     ]);
     expect(jumlah).toMatchObject({ asesmen: 3, resep: 1, diagnosa: 0 });
-    expect(totalCatatan(jumlah)).toBe(4);
   });
 
   it("tanpa catatan semua kategori nol", () => {
     const jumlah = jumlahkanCatatan([]);
     expect(Object.keys(jumlah)).toEqual([...KATEGORI_CATATAN]);
-    expect(totalCatatan(jumlah)).toBe(0);
+    expect(Object.values(jumlah).every((n) => n === 0)).toBe(true);
   });
 });

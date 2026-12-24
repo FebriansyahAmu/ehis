@@ -1,7 +1,6 @@
 "use client";
 
 // Batalkan Kunjungan (grup Manajemen) — pengganti "Hapus Kunjungan".
-// Aturan: kunjungan HANYA bisa dibatalkan bila BELUM ada rekam medis / tindakan / order
 // UI menampilkan kelayakan interaktif (rincian aktivitas per kategori + verdict live).
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +12,8 @@ import {
   ClipboardList, Gauge, HeartPulse, LogOut, Mail, MessagesSquare, Package, Salad, UserSearch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { KATEGORI_CATATAN, type KategoriCatatan } from "@/lib/kunjungan/catatanKlinis";
+import { PenahanBatal } from "@/components/shared/kunjungan/PenahanBatal";
+import { KATEGORI_CATATAN, LABEL_CATATAN, type KategoriCatatan } from "@/lib/kunjungan/catatanKlinis";
 import type { KunjunganRecord } from "@/lib/data";
 import {
   getCancelEligibility, cancelKunjungan, type CancelEligibilityDTO,
@@ -21,23 +21,23 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CATATAN: Record<KategoriCatatan, { label: string; icon: IconComponent }> = {
-  diagnosa: { label: "Diagnosa", icon: Stethoscope },
-  cppt: { label: "CPPT", icon: FileText },
-  observasi: { label: "TTV / Observasi", icon: Activity },
-  asesmen: { label: "Asesmen", icon: ClipboardList },
-  pemeriksaan: { label: "Pemeriksaan", icon: UserSearch },
-  penilaian: { label: "Penilaian", icon: Gauge },
-  keperawatan: { label: "Keperawatan", icon: HeartPulse },
-  gizi: { label: "Gizi", icon: Salad },
-  tindakan: { label: "Tindakan", icon: Syringe },
-  konsultasi: { label: "Konsultasi", icon: MessagesSquare },
-  resep: { label: "Resep", icon: Pill },
-  bmhp: { label: "BMHP", icon: Package },
-  lab: { label: "Laboratorium", icon: FlaskConical },
-  rad: { label: "Radiologi", icon: ScanLine },
-  kepulangan: { label: "Kepulangan", icon: LogOut },
-  surat: { label: "Surat", icon: Mail },
+const IKON: Record<KategoriCatatan, IconComponent> = {
+  diagnosa: Stethoscope,
+  cppt: FileText,
+  observasi: Activity,
+  asesmen: ClipboardList,
+  pemeriksaan: UserSearch,
+  penilaian: Gauge,
+  keperawatan: HeartPulse,
+  gizi: Salad,
+  tindakan: Syringe,
+  konsultasi: MessagesSquare,
+  resep: Pill,
+  bmhp: Package,
+  lab: FlaskConical,
+  rad: ScanLine,
+  kepulangan: LogOut,
+  surat: Mail,
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -239,7 +239,7 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
     <div className="w-full space-y-4">
       <SectionHead
         title="Batalkan Kunjungan"
-        desc="Batalkan pendaftaran kunjungan yang keliru. Hanya bisa dilakukan bila belum ada rekam medis, tindakan, atau order."
+        desc="Batalkan pendaftaran kunjungan yang keliru. Hanya bisa dilakukan bila rekam medisnya belum diisi dan pasien belum membayar."
       />
 
       {/* Konteks kunjungan */}
@@ -287,7 +287,7 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
             <p className="mb-2 text-[9.5px] font-bold uppercase tracking-widest text-slate-400">Aktivitas Klinis</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {KATEGORI_CATATAN.map((k, i) => (
-                <ActivityChip key={k} {...CATATAN[k]} count={elig.activity[k]} index={i} />
+                <ActivityChip key={k} label={LABEL_CATATAN[k]} icon={IKON[k]} count={elig.activity[k]} index={i} />
               ))}
             </div>
           </div>
@@ -301,7 +301,7 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
                   <ShieldCheck size={20} className="shrink-0 text-emerald-600" />
                   <div>
                     <p className="text-[13px] font-bold text-emerald-800">Kunjungan dapat dibatalkan</p>
-                    <p className="text-[11px] text-emerald-700/80">Belum ada rekam medis, tindakan, atau order pada kunjungan ini.</p>
+                    <p className="text-[11px] text-emerald-700/80">Rekam medisnya belum diisi dan pasien belum membayar.</p>
                   </div>
                 </div>
 
@@ -345,27 +345,12 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
               </motion.div>
             ) : (
               <motion.div key="blocked" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
-                className="space-y-2 rounded-xl border-2 border-rose-300 bg-rose-50/70 p-4">
-                <div className="flex items-center gap-2.5">
-                  <XCircle size={20} className="shrink-0 text-rose-600" />
-                  <div>
-                    <p className="text-[13px] font-bold text-rose-800">Tidak dapat dibatalkan</p>
-                    <p className="text-[11px] text-rose-700/80">Kunjungan sudah memiliki aktivitas klinis ({elig.totalActivity} entri).</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 pl-8">
-                  {KATEGORI_CATATAN.filter((k) => elig.activity[k] > 0).map((k) => {
-                    const { label, icon: Icon } = CATATAN[k];
-                    return (
-                      <span key={k} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 ring-1 ring-rose-200">
-                        <Icon size={11} /> {label} · {elig.activity[k]}
-                      </span>
-                    );
-                  })}
-                </div>
-                <p className="pl-8 text-[11px] leading-relaxed text-rose-700/80">
-                  Batalkan order/tindakan yang keliru terlebih dahulu, atau akhiri kunjungan melalui <strong>Selesaikan Kunjungan</strong>.
+                className="space-y-2 rounded-xl border-2 border-rose-300 p-3">
+                <p className="flex items-center gap-2 text-[13px] font-bold text-rose-800">
+                  <XCircle size={18} className="shrink-0 text-rose-600" />
+                  Tidak dapat dibatalkan
                 </p>
+                <PenahanBatal {...elig} />
               </motion.div>
             )}
           </AnimatePresence>

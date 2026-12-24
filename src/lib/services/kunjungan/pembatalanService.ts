@@ -1,11 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
+import * as paymentDal from "@/lib/dal/billing/paymentDal";
 import { hitungCatatan } from "@/lib/dal/kunjungan/catatanKlinisDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { KunjunganEntity } from "@/lib/dal/kunjunganDal";
 import * as spriDal from "@/lib/dal/spri/spriDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
-import { totalCatatan } from "@/lib/kunjungan/catatanKlinis";
+import { halanganBatal, statusBisaBatal, type KeadaanBatal } from "@/lib/kunjungan/halanganBatal";
 import type { CancelEligibilityDTO, CancelKunjunganInput, KunjunganDTO } from "@/lib/schemas/kunjungan";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { bedAllocationService } from "@/lib/services/bedAllocationService";
@@ -16,9 +17,11 @@ import { pastikanBolehTransisi } from "./izinTransisi";
 
 export type Kunjungan = NonNullable<KunjunganEntity>;
 
-const BISA_DIBATALKAN = ["Registered", "Queued", "InService"];
-const SUDAH_DILAYANI =
-  "Kunjungan tidak dapat dibatalkan karena sudah ada catatan rekam medis, tindakan, atau order. Akhiri lewat Selesaikan Kunjungan. Bila yang tercatat hanya order yang keliru, batalkan ordernya dahulu";
+async function bacaKeadaan({ id, status }: Pick<Kunjungan, "id" | "status">, tx?: Tx): Promise<KeadaanBatal> {
+  const catatan = await hitungCatatan(id, tx);
+  const uangDiterima = await paymentDal.jumlahDiterima(id, tx);
+  return { status, catatan, uangDiterima };
+}
 
 async function lepasSumberDaya(kunjunganId: string, tx: Tx): Promise<void> {
   await bedAllocationService.release(kunjunganId, tx);
@@ -26,15 +29,18 @@ async function lepasSumberDaya(kunjunganId: string, tx: Tx): Promise<void> {
   if (spri) await spriDal.revertConsumed(spri.id, spri.noReferensi ? "Terbit" : "MenungguRef", tx);
 }
 
+async function pastikanBisaBatal(kunjungan: Kunjungan, tx: Tx): Promise<void> {
+  const halangan = halanganBatal(await bacaKeadaan(kunjungan, tx));
+  if (halangan.length > 0) throw Errors.forbiddenState(halangan.join(". "));
+}
+
 async function gugurkan(kunjungan: Kunjungan, alasan: string, tx: Tx): Promise<void> {
-  const { id, status, version } = kunjungan;
-  if (!BISA_DIBATALKAN.includes(status)) {
-    throw Errors.forbiddenState(`Kunjungan berstatus ${status} tidak dapat dibatalkan`);
-  }
-  if (totalCatatan(await hitungCatatan(id, tx)) > 0) throw Errors.forbiddenState(SUDAH_DILAYANI);
+  const { id, version } = kunjungan;
+  await pastikanBisaBatal(kunjungan, tx);
   await lepasSumberDaya(id, tx);
   const patch = { status: "Cancelled", callState: "Idle", alasanBatal: alasan } as const;
   if ((await kunjunganDal.updateStatus(id, version, patch, tx)) === 0) throw Errors.conflictVersion();
+  await pastikanBisaBatal(kunjungan, tx);
   await fhirOutbox.enqueueEncounterSync(id, "cancel", tx);
 }
 
@@ -46,18 +52,18 @@ async function wajibAda(id: string, actor: Actor, tx?: Tx): Promise<Kunjungan> {
 }
 
 async function kelayakan(id: string, actor: Actor): Promise<CancelEligibilityDTO> {
-  const { status, version } = await wajibAda(id, actor);
-  const activity = await hitungCatatan(id);
-  const total = totalCatatan(activity);
-  const statusCancelable = BISA_DIBATALKAN.includes(status);
+  const kunjungan = await wajibAda(id, actor);
+  const keadaan = await bacaKeadaan(kunjungan);
+  const halangan = halanganBatal(keadaan);
   return {
     kunjunganId: id,
-    status,
-    version,
-    statusCancelable,
-    activity,
-    totalActivity: total,
-    cancelable: statusCancelable && total === 0,
+    status: kunjungan.status,
+    version: kunjungan.version,
+    statusCancelable: statusBisaBatal(kunjungan.status),
+    activity: keadaan.catatan,
+    uangDiterima: keadaan.uangDiterima,
+    halangan,
+    cancelable: halangan.length === 0,
   };
 }
 

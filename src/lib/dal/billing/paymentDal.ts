@@ -30,6 +30,14 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).payment.findUnique({ where: { id } });
 }
 
+export async function jumlahDiterima(kunjunganId: string, tx?: Tx): Promise<number> {
+  const { _sum } = await db(tx).payment.aggregate({
+    where: { voided: false, invoice: { kunjunganId } },
+    _sum: { nominal: true },
+  });
+  return _sum.nominal ?? 0;
+}
+
 /** Void ter-guard (atomik via where) — hanya bila belum voided. Return count: 1 = berhasil. */
 export async function voidGuarded(
   id: string,

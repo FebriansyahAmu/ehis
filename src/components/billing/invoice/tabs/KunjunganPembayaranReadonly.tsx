@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/components/auth/Can";
+import { pesanGalat } from "@/components/shared/GalatMuat";
 import { voidPayment } from "@/lib/api/billing/invoice";
+import { toast } from "@/lib/ui/toastStore";
 import { fmtRupiah, METODE_CFG, type PaymentRecord, type MetodeBayar } from "../invoiceShared";
 import { ModalShell, Field, ModalFooter, inputCn } from "../modals/AddItemModal";
 import PaymentSummaryCard from "./payment/PaymentSummaryCard";
@@ -56,7 +58,7 @@ export default function KunjunganPembayaranReadonly({
       setVoidAlasan("");
       onChanged?.();
     } catch (e) {
-      console.error("[Void] gagal:", e);
+      toast.error("Kwitansi tidak dibatalkan", pesanGalat(e));
     } finally {
       setVoidBusy(false);
     }
