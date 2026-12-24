@@ -96,10 +96,10 @@ describe("aturDisplayStore", () => {
     expect(bacaAturan('{"tahap":"Farmasi","suaraPanggilan":false}')).toMatchObject({ tahap: "Farmasi", suaraPanggilan: false });
   });
 
-  it("menyimpan pilihan poli dan membuang isi yang bukan id poli", () => {
+  it.each(["poli", "pos"] as const)("menyimpan pilihan %s dan membuang isi yang bukan id", (kunci) => {
     const id = "0a1b2c3d-0000-4000-8000-000000000001";
-    expect(bacaAturan(JSON.stringify({ poli: [id, "JAN", 7] })).poli).toEqual([id]);
-    expect(bacaAturan('{"poli":"JAN"}').poli).toEqual([]);
+    expect(bacaAturan(JSON.stringify({ [kunci]: [id, "JAN", 7] }))[kunci]).toEqual([id]);
+    expect(bacaAturan(JSON.stringify({ [kunci]: "JAN" }))[kunci]).toEqual([]);
   });
 
   it("merapikan teks berjalan", () => {

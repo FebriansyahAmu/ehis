@@ -19,6 +19,7 @@ vi.mock("@/lib/dal/antrean/antreanDal", () => ({
 vi.mock("@/lib/dal/antrean/identitasDal", () => ({ findPasien: palsu.findPasien }));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({ findTerbukaPetugas: palsu.findTerbukaPetugas }));
+vi.mock("./checkinService", () => ({ checkinService: {} }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
 vi.mock("./mesinAntrean", () => ({ mesinAntrean: {} }));
 vi.mock("./pelaku", () => ({ pelakuDari: async () => ({ nama: "Petugas A", userId: "u-1" }) }));
@@ -35,7 +36,8 @@ const FARMASI = pengguna("antrean.antrean:update");
 const LOKET = pengguna("antrean.antrean:update", "antrean.loket:create");
 
 const mesin = { langkahWajib: vi.fn(), perbarui: vi.fn() };
-const service = makeAntreanService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean });
+const checkin = vi.fn();
+const service = makeAntreanService({ clock: fixedClock(KINI), mesin: mesin as unknown as MesinAntrean, checkin });
 const panggil = (status: string, actor: Actor) => {
   palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status, loketId: "l-1" });
   return service.ubahStatus("a-1", { aksi: "panggil", expectedVersion: 1 }, actor);
@@ -78,6 +80,12 @@ describe("tautkanPasien", () => {
   it("mencatat pasien di antreannya", async () => {
     await tautkan();
     expect(mesin.perbarui.mock.calls[0].slice(0, 3)).toEqual([ANTREAN, "tautkanPasien", { pasienId: "p-1" }]);
+  });
+
+  it("ditolak bila antreannya sudah punya kunjungan", async () => {
+    palsu.findById.mockResolvedValue({ ...ANTREAN, status: "Booked", kunjungan: { id: "k-1" } });
+    await expect(tautkan()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(mesin.perbarui).not.toHaveBeenCalled();
   });
 
   it("mengulang pasien yang sama tidak mengubah apa pun", async () => {
@@ -124,6 +132,29 @@ describe("ubahStatus", () => {
     palsu.findTerbukaPetugas.mockResolvedValue(terbuka);
     await panggil("MenungguAdmisi", LOKET);
     expect(dijalankan()).toEqual([["panggilAdmisi", "l-1"]]);
+  });
+
+  const hadir = (status: string, actor = LOKET) => {
+    palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status });
+    return service.ubahStatus("a-1", { aksi: "hadir", expectedVersion: 1 }, actor);
+  };
+
+  it("pasien booking yang datang ke loket check-in di loket itu", async () => {
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI));
+    await hadir("Booked");
+    expect(checkin).toHaveBeenCalledWith(expect.objectContaining({ id: "a-1" }), LOKET, { loketId: "l-9" });
+  });
+
+  it("pasien yang sudah check-in tidak dicatat dua kali", async () => {
+    await expect(hadir("MenungguAdmisi")).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(checkin).not.toHaveBeenCalled();
+  });
+
+  it("booking yang sudah punya kunjungan tidak bisa ditandai tidak hadir dari papan", async () => {
+    palsu.findById.mockResolvedValue({ id: "a-1", version: 1, status: "DipanggilAdmisi", kunjungan: { id: "k-1" } });
+    await expect(
+      service.ubahStatus("a-1", { aksi: "tidakHadir", expectedVersion: 1 }, LOKET),
+    ).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
   });
 
   it("menolak versi yang sudah basi", async () => {

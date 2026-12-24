@@ -35,6 +35,7 @@ import { assertUnitInScope } from "@/lib/services/clinicalScope";
 import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName, CancelKunjunganInput, CancelEligibilityDTO } from "@/lib/schemas/kunjungan";
 import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivityDal";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
+import { akhirHari, pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
@@ -167,6 +168,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     }
 
     const waktu = combineDateTime(input.tanggal, input.jam);
+    pastikanBisaDijadwalkan(input.unit, waktu, clock.now());
 
     // SEP turunan: No. Telepon dari data pasien (input override) — BPJS menolak SEP tanpa kontak.
     // Diagnosa awal efektif = yang dikirim form (RI = diagnosa utama IGD, ter-prefill dari SPRI).
@@ -207,7 +209,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       // Guard kunjungan ganda: pasien tak boleh punya >1 kunjungan berjalan. Kunjungan
       // aktif (Registered/Queued/InService) harus Diselesaikan/Dibatalkan dulu sebelum
       // daftar lagi. Dicek dalam tx (early) sebelum men-konsumsi nomor urut.
-      const active = await dal.findActiveByPatient(patient.id, tx);
+      const active = await dal.findActiveByPatient(patient.id, rentangBentrok(input.unit, waktu, clock.now()), tx);
       if (active) {
         throw Errors.conflict(
           `Pasien masih memiliki kunjungan aktif (${active.noKunjungan} · ${UNIT_LABEL[active.unit] ?? active.unit} · ${STATUS_LABEL[active.status] ?? active.status}). Selesaikan atau batalkan kunjungan tersebut dulu sebelum mendaftarkan kunjungan baru.`,
@@ -789,6 +791,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
 
     // Periode by waktuKunjungan (tanggal-saja, inklusif) menurut hari kalender RS:
     // dari = 00:00 RS, sampai = 23:59:59.999 RS.
+    const langsung = !query.patientId && !query.dari && !query.sampai;
     const dari = query.dari ? (rsStartOfDay(query.dari) ?? undefined) : undefined;
     const sampai = query.sampai ? (rsEndOfDay(query.sampai) ?? undefined) : undefined;
 
@@ -798,7 +801,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       status,
       patientId: query.patientId,
       dari,
-      sampai,
+      sampai: langsung ? akhirHari(clock.now()) : sampai,
+      sudahDariAdmisi: langsung,
       cursor: query.cursor,
       limit: query.limit,
     });

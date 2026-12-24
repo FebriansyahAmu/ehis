@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { BellRing, Eye, MoreHorizontal, PhoneCall, UserCheck, XCircle } from "lucide-react";
+import Link from "next/link";
+import { BellRing, Eye, FolderOpen, LogIn, MoreHorizontal, PhoneCall, UserCheck, XCircle } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import {
   namaDokter,
   namaPasien,
   namaPoli,
+  urlKunjungan,
 } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { STATUS_AKHIR } from "@/lib/schemas/antrean/nilai";
@@ -39,6 +41,7 @@ export interface AksiPapan {
   bolehMelayani: boolean;
   bolehBatal: boolean;
   onDetail: (a: AntreanDTO) => void;
+  onHadir: (a: AntreanDTO) => void;
   onPanggil: (a: AntreanDTO) => void;
   onRespon: (a: AntreanDTO) => void;
   onBatal: (a: AntreanDTO) => void;
@@ -188,7 +191,21 @@ function Waktu({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number
 }
 
 function AksiUtama({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan }) {
-  const { panggil, ulang } = aksiTersedia(a);
+  const { hadir, panggil, ulang } = aksiTersedia(a);
+  if (aksi.bolehMelayani && hadir) {
+    return (
+      <TombolAksi
+        variant="secondary"
+        ikon={LogIn}
+        berjalan={aksi.sibuk === `hadir:${a.id}`}
+        terkunci={aksi.sibuk !== null}
+        onClick={() => aksi.onHadir(a)}
+      >
+        Hadir
+        <span className="sr-only"> {namaPasien(a)}</span>
+      </TombolAksi>
+    );
+  }
   if (!aksi.bolehMelayani || !(panggil || diLoketIni(a, aksi.sesi))) return null;
   const jalankan = panggil ? aksi.onPanggil : aksi.onRespon;
   return (
@@ -211,6 +228,7 @@ function MenuBaris({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan 
   const membatalkan = aksi.bolehBatal && batal;
   const terkunci = aksi.sibuk !== null;
   const tanpaLoket = aksi.sesi === null;
+  const alamatKunjungan = urlKunjungan(a);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -227,6 +245,14 @@ function MenuBaris({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan 
           <Eye aria-hidden="true" />
           Lihat detail
         </DropdownMenuItem>
+        {alamatKunjungan && (
+          <DropdownMenuItem className="text-xs" asChild>
+            <Link href={alamatKunjungan}>
+              <FolderOpen aria-hidden="true" />
+              Buka kunjungan
+            </Link>
+          </DropdownMenuItem>
+        )}
         {melayani && (panggil || ulang) && (
           <DropdownMenuItem className="text-xs" disabled={terkunci || tanpaLoket} onSelect={() => aksi.onPanggil(a)}>
             {ulang ? <BellRing aria-hidden="true" /> : <PhoneCall aria-hidden="true" />}

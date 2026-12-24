@@ -55,6 +55,19 @@ export function listHari(
   });
 }
 
+export async function listHariPraktik(dokterId: string, locationId: string, tx?: Tx): Promise<number[]> {
+  const slots = await db(tx).jadwalSlot.findMany({
+    where: {
+      deletedAt: null,
+      jadwal: { dokterId, locationId, status: "Aktif", dokter: { deletedAt: null, statusPraktik: "Aktif" } },
+    },
+    distinct: ["hari"],
+    orderBy: { hari: "asc" },
+    select: { hari: true },
+  });
+  return slots.map(({ hari }) => hari);
+}
+
 export function listPraktikPoli() {
   return db().jadwalDokter.findMany({
     where: {

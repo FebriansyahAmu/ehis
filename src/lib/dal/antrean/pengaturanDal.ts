@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import type { PosFarmasi } from "@/lib/antrean/aturan/farmasi";
 import { db, type Tx } from "@/lib/db/prisma";
 import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 
@@ -74,6 +75,15 @@ export async function gantiPoliPos(posId: string, poliIds: string[], tx: Tx): Pr
 export async function gantiDepoPos(posId: string, locationIds: string[], tx: Tx): Promise<void> {
   await tx.antreanPosDepo.deleteMany({ where: { posId } });
   await tx.antreanPosDepo.createMany({ data: [...new Set(locationIds)].map((locationId) => ({ posId, locationId })) });
+}
+
+export async function listPosFarmasi(): Promise<(PosFarmasi & { nama: string; namaDepo: string[] })[]> {
+  return (await listPos({ layanan: "Farmasi" })).map(({ id, nama, depo }) => ({
+    id,
+    nama,
+    depo: depo.map((d) => d.location.kode),
+    namaDepo: depo.map((d) => d.location.nama),
+  }));
 }
 
 export async function listKodeDepoPos(posId: string, tx?: Tx): Promise<string[]> {

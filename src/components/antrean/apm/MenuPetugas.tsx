@@ -10,15 +10,34 @@ import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSe
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { LEBAR_KERTAS, ubahAturanApm, useAturanApm } from "@/lib/antrean/apm/aturApmStore";
+import {
+  LEBAR_KERTAS, ubahAturanApm, useAturanApm, type LebarKertas, type PilihanKamera,
+} from "@/lib/antrean/apm/aturApmStore";
 import { cn } from "@/lib/ui/utils";
 import { TOMBOL } from "./Layar";
+import { useKamera, type KeadaanKamera } from "./pindai/useKamera";
 import type { useFullscreen } from "./useFullscreen";
+
+const PILIHAN_KERTAS = LEBAR_KERTAS.map((l) => ({ nilai: l, label: `${l} mm` }));
+
+const PILIHAN_KAMERA: readonly { nilai: PilihanKamera; label: string }[] = [
+  { nilai: "depan", label: "Depan" },
+  { nilai: "belakang", label: "Belakang" },
+  { nilai: "mati", label: "Mati" },
+];
+
+const KET_KAMERA: Record<KeadaanKamera, string> = {
+  memeriksa: "Memeriksa kamera di mesin ini.",
+  ada: "Pasien memindai QR di struk pendaftaran. Saat pertama dipakai, pilih Izinkan di Chrome.",
+  tidakAda: "Tidak ada kamera di mesin ini, jadi tombol Pindai QR tidak ditampilkan.",
+  terkunci: "Kamera hanya bisa dipakai bila anjungan dibuka lewat https atau localhost, jadi tombol Pindai QR tidak ditampilkan.",
+};
 
 /** Pengaturan mesin untuk petugas; hanya ada di layar awal agar tidak mengganggu pasien. */
 export function MenuPetugas({ layarPenuh }: { layarPenuh: ReturnType<typeof useFullscreen> }) {
   const router = useRouter();
   const aturan = useAturanApm();
+  const kamera = useKamera();
 
   const tutup = () => {
     layarPenuh.exit();
@@ -49,20 +68,22 @@ export function MenuPetugas({ layarPenuh }: { layarPenuh: ReturnType<typeof useF
             <Switch id="apm-cetak" checked={aturan.cetakOtomatis} onCheckedChange={(v) => ubahAturanApm({ cetakOtomatis: v })} />
           </Field>
 
-          <FieldSet className="gap-0">
-            <FieldLegend variant="label" className="mb-3 text-base">Lebar kertas printer</FieldLegend>
-            <RadioGroup
-              value={String(aturan.lebar)}
-              onValueChange={(v) => ubahAturanApm({ lebar: LEBAR_KERTAS.find((l) => String(l) === v) ?? 80 })}
-              className="grid-cols-2"
-            >
-              {LEBAR_KERTAS.map((l) => (
-                <FieldLabel key={l} htmlFor={`apm-kertas-${l}`} className="h-14 w-full items-center gap-3 rounded-xl border border-border px-4 text-base">
-                  <RadioGroupItem id={`apm-kertas-${l}`} value={String(l)} />{l} mm
-                </FieldLabel>
-              ))}
-            </RadioGroup>
-          </FieldSet>
+          <PilihanMesin<LebarKertas>
+            id="apm-kertas"
+            judul="Lebar kertas printer"
+            nilai={aturan.lebar}
+            pilihan={PILIHAN_KERTAS}
+            onUbah={(lebar) => ubahAturanApm({ lebar })}
+          />
+
+          <PilihanMesin<PilihanKamera>
+            id="apm-kamera"
+            judul="Kamera untuk memindai QR"
+            ket={KET_KAMERA[kamera]}
+            nilai={aturan.kamera}
+            pilihan={PILIHAN_KAMERA}
+            onUbah={(pilihan) => ubahAturanApm({ kamera: pilihan })}
+          />
         </div>
 
         <Separator />
@@ -78,5 +99,43 @@ export function MenuPetugas({ layarPenuh }: { layarPenuh: ReturnType<typeof useF
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface PropsPilihan<T extends string | number> {
+  id: string;
+  judul: string;
+  ket?: string;
+  nilai: T;
+  pilihan: readonly { nilai: T; label: string }[];
+  onUbah: (nilai: T) => void;
+}
+
+function PilihanMesin<T extends string | number>({ id, judul, ket, nilai, pilihan, onUbah }: PropsPilihan<T>) {
+  return (
+    <FieldSet className="gap-0">
+      <FieldLegend variant="label" className="mb-3 text-base">{judul}</FieldLegend>
+      <RadioGroup
+        value={String(nilai)}
+        onValueChange={(v) => {
+          const dipilih = pilihan.find((p) => String(p.nilai) === v);
+          if (dipilih) onUbah(dipilih.nilai);
+        }}
+        aria-describedby={ket ? `${id}-ket` : undefined}
+        className="auto-cols-fr grid-flow-col"
+      >
+        {pilihan.map((p) => (
+          <FieldLabel
+            key={p.nilai}
+            htmlFor={`${id}-${p.nilai}`}
+            className="h-14 w-full items-center gap-3 rounded-xl border border-border px-4 text-base"
+          >
+            <RadioGroupItem id={`${id}-${p.nilai}`} value={String(p.nilai)} />
+            {p.label}
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+      {ket && <FieldDescription id={`${id}-ket`} className="mt-2">{ket}</FieldDescription>}
+    </FieldSet>
   );
 }

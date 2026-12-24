@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JadwalAnjunganDTO, SlotAnjunganDTO, TiketDTO } from "@/lib/schemas/antrean/anjungan";
 import { ATURAN_APM_BAWAAN, bacaAturanApm } from "./aturApmStore";
-import { lahirDariKetikan, maskTanggal, namaTersamar, normalKode } from "./isian";
+import { kodeDariQr, lahirDariKetikan, maskTanggal, namaTersamar, normalKode } from "./isian";
 import { cariPilihan, identitasDari, poliBuka, sisaPoli, sisaSlot, slotTersedia } from "./rencana";
 import {
   arahanFarmasi,
@@ -191,16 +191,32 @@ describe("isi tiket", () => {
   });
 });
 
+describe("kode dari QR", () => {
+  it("membaca kode booking apa adanya atau berpemisah", () => {
+    expect(kodeDariQr("20261224A001")).toBe("20261224A001");
+    expect(kodeDariQr(" 20261224-a001 ")).toBe("20261224A001");
+  });
+
+  it("menolak QR lain: tautan, isi terlalu pendek, atau terlalu panjang", () => {
+    expect(kodeDariQr("https://contoh.id/20261224A001")).toBeNull();
+    expect(kodeDariQr('{"kode":"20261224A001"}')).toBeNull();
+    expect(kodeDariQr("A001")).toBeNull();
+    expect(kodeDariQr("A".repeat(33))).toBeNull();
+    expect(kodeDariQr("")).toBeNull();
+  });
+});
+
 describe("pengaturan anjungan", () => {
   it("nilai rusak kembali ke bawaan", () => {
     expect(bacaAturanApm(null)).toEqual(ATURAN_APM_BAWAAN);
     expect(bacaAturanApm("{rusak")).toEqual(ATURAN_APM_BAWAAN);
-    expect(bacaAturanApm('{"cetakOtomatis":"ya","lebar":100}')).toEqual(ATURAN_APM_BAWAAN);
+    expect(bacaAturanApm('{"cetakOtomatis":"ya","lebar":100,"kamera":"atas"}')).toEqual(ATURAN_APM_BAWAAN);
   });
 
   it("struk dicetak otomatis kecuali petugas mematikannya", () => {
     expect(ATURAN_APM_BAWAAN.cetakOtomatis).toBe(true);
-    expect(bacaAturanApm('{"lebar":58}')).toEqual({ cetakOtomatis: true, lebar: 58 });
-    expect(bacaAturanApm('{"cetakOtomatis":false,"lebar":58}')).toEqual({ cetakOtomatis: false, lebar: 58 });
+    expect(bacaAturanApm('{"lebar":58}')).toEqual({ ...ATURAN_APM_BAWAAN, lebar: 58 });
+    expect(bacaAturanApm('{"cetakOtomatis":false,"lebar":58}')).toEqual({ ...ATURAN_APM_BAWAAN, cetakOtomatis: false, lebar: 58 });
+    expect(bacaAturanApm('{"kamera":"mati"}')).toEqual({ ...ATURAN_APM_BAWAAN, kamera: "mati" });
   });
 });

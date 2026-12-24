@@ -1,4 +1,4 @@
-import { BellRing, Clock, MapPin, PhoneCall, Stethoscope, UserX } from "lucide-react";
+import { BellRing, Clock, MapPin, PhoneCall, Stethoscope, UserX, type LucideIcon } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
 import { TombolAksi } from "@/components/antrean/board/TombolAksi";
@@ -18,6 +18,12 @@ export const TAHAP_ANTREAN: Record<TahapFarmasi, { label: string; tone: BadgeTon
   siap: { label: "Siap dipanggil", tone: "teal", dot: "bg-teal-500" },
   telaah: { label: "Menunggu telaah", tone: "amber", dot: "bg-amber-500" },
   selesai: { label: "Selesai", tone: "emerald", dot: "bg-emerald-500" },
+};
+
+const PANGGIL: Record<Exclude<TahapFarmasi, "selesai">, { label: string; ikon: LucideIcon; utama: boolean }> = {
+  dipanggil: { label: "Panggil ulang", ikon: BellRing, utama: false },
+  siap: { label: "Panggil", ikon: PhoneCall, utama: true },
+  telaah: { label: "Panggil lebih awal", ikon: PhoneCall, utama: false },
 };
 
 interface Props {
@@ -47,6 +53,7 @@ export function KartuAntrean({
   const nomor = nomorTampil(a);
   const lama = lamaDiFarmasi(item, sekarang);
   const tampil = TAHAP_ANTREAN[tahap];
+  const panggil = tahap === "selesai" ? null : PANGGIL[tahap];
 
   return (
     <article
@@ -103,10 +110,10 @@ export function KartuAntrean({
         )}
         {tahap === "dipanggil" && a.loketPemanggil && <span>{a.loketPemanggil.nama}</span>}
         {tahap === "dipanggil" && a.panggilanKe > 1 && <span>{a.panggilanKe}× dipanggil</span>}
-        {tahap === "siap" && a.dilewatiAt && <span className="text-amber-800">Dilewati {fmtJam(a.dilewatiAt)}</span>}
+        {a.dilewatiAt && <span className="text-amber-800">Dilewati {fmtJam(a.dilewatiAt)}</span>}
       </div>
 
-      {tahap !== "selesai" && (
+      {panggil && (
         <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2">
           {a.nomorFarmasi && a.pasien && (
             <CetakNomorFarmasi
@@ -132,23 +139,23 @@ export function KartuAntrean({
               Lewati<span className="sr-only"> {nomor}, pasien belum datang</span>
             </TombolAksi>
           )}
-          {obatDi && tahap !== "telaah" && (
+          {obatDi && (
             <p className="inline-flex items-center gap-1 text-[11px] text-slate-600">
               <MapPin aria-hidden="true" className="size-3 shrink-0 text-slate-400" />
               Dipanggil dari {obatDi}
             </p>
           )}
-          {bolehMemanggil && tahap !== "telaah" && !obatDi && (
+          {bolehMemanggil && !obatDi && (
             <TombolAksi
-              gaya={tahap === "siap" ? "utama" : "biasa"}
-              variant={tahap === "siap" ? "default" : "outline"}
-              ikon={tahap === "siap" ? PhoneCall : BellRing}
+              gaya={panggil.utama ? "utama" : "biasa"}
+              variant={panggil.utama ? "default" : "outline"}
+              ikon={panggil.ikon}
               berjalan={sibuk === `panggil:${a.id}`}
               terkunci={sibuk !== null}
               onClick={() => onPanggil(a)}
               className={SENTUH}
             >
-              {tahap === "siap" ? "Panggil" : "Panggil ulang"}
+              {panggil.label}
               <span className="sr-only"> {nomor}</span>
             </TombolAksi>
           )}

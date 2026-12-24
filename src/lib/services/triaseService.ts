@@ -13,6 +13,7 @@ import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/triaseDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as patientDal from "@/lib/dal/patientDal";
+import { rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
 import { patientService } from "@/lib/services/patientService";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { parseClientDateTime, rsEndOfDay, rsStartOfDay } from "@/lib/time/rsTime";
@@ -204,7 +205,7 @@ export function makeTriaseService(deps: { clock?: Clock; dal?: Dal } = {}) {
     if (input.pasienId) {
       const p = await patientDal.findById(input.pasienId);
       if (!p) throw Errors.notFound("Pasien tidak ditemukan");
-      const aktif = await kunjunganDal.findActiveByPatient(p.id);
+      const aktif = await kunjunganDal.findActiveByPatient(p.id, rentangBentrok("IGD", now, now));
       if (aktif?.unit === "IGD") {
         throw Errors.conflict(
           `Pasien sudah terdaftar di IGD (${aktif.noKunjungan}) — lakukan triase dari kartunya di daftar IGD.`,

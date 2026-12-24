@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { TahapPanggil } from "./nilai";
 
-const MAKS_POLI = 60;
+const MAKS_TEMPAT = 60;
+
+const daftarId = (pesan: string) =>
+  z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").filter(Boolean))
+    .pipe(z.array(z.uuid(pesan)).max(MAKS_TEMPAT));
 
 export const SuaraQuery = z.object({
   panggilan: z.uuid("Panggilan tidak valid").optional(),
@@ -9,14 +16,11 @@ export const SuaraQuery = z.object({
 });
 export type SuaraQuery = z.infer<typeof SuaraQuery>;
 
-export const DisplayPoliQuery = z.object({
-  poli: z
-    .string()
-    .default("")
-    .transform((s) => s.split(",").filter(Boolean))
-    .pipe(z.array(z.uuid("Poliklinik tidak valid")).max(MAKS_POLI)),
-});
+export const DisplayPoliQuery = z.object({ poli: daftarId("Poliklinik tidak valid") });
 export type DisplayPoliQuery = z.infer<typeof DisplayPoliQuery>;
+
+export const DisplayFarmasiQuery = z.object({ pos: daftarId("Pos farmasi tidak valid") });
+export type DisplayFarmasiQuery = z.infer<typeof DisplayFarmasiQuery>;
 
 export interface PanggilanDTO {
   id: string;
@@ -55,8 +59,8 @@ export interface JadwalDisplayDTO {
   slots: SlotDisplayDTO[];
 }
 
-export interface PoliDisplayDTO {
+export interface TempatDisplayDTO {
   id: string;
-  kode: string;
   nama: string;
+  ket: string;
 }

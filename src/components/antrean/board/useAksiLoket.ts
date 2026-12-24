@@ -1,3 +1,5 @@
+import { arahSesudahHadir } from "@/lib/antrean/papan/papan";
+import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { batalkanAntrean, tautkanPasien, ubahStatusAntrean } from "@/lib/api/antrean/antrean";
 import type { AksiManual, AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
@@ -17,6 +19,12 @@ export function useAksiLoket(deps: DepsLoket) {
 
   return {
     ...loket,
+    hadir: (a: AntreanDTO) =>
+      jalankan(`hadir:${a.id}`, `${nomorTampil(a)} belum bisa ditandai hadir`, async () => {
+        const hasil = simpan(await kirimStatus(a, "hadir"));
+        toast.success("Pasien hadir", arahSesudahHadir(hasil));
+        return hasil;
+      }),
     panggil: (a: AntreanDTO) =>
       jalankan(`panggil:${a.id}`, `${a.nomor} belum bisa dipanggil`, async () =>
         terpanggil(await kirimStatus(a, "panggil")),

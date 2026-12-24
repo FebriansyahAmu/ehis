@@ -9,6 +9,9 @@ function antreanFarmasi({ antrean }: NonNullable<KunjunganEntity>): KunjunganDTO
   return { nomor: nomorFarmasi(antrean) };
 }
 
+const statusAntrean = ({ antrean }: { antrean: { status: string } | null }): StatusAntrean | null =>
+  (antrean?.status ?? null) as StatusAntrean | null;
+
 export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
   return {
     id: k.id,
@@ -31,6 +34,7 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
     callState: k.callState,
     recallCount: k.recallCount,
     nomorAntrean: k.antrean ? nomorDiPoli(k.antrean) : null,
+    statusAntrean: statusAntrean(k),
     kodebooking: k.antrean?.kodebooking ?? null,
     antreanFarmasi: antreanFarmasi(k),
     keluhan: k.keluhan,
@@ -76,6 +80,7 @@ export function toKunjunganListDTO(k: KunjunganListEntity): KunjunganListItemDTO
     callState: k.callState,
     recallCount: k.recallCount,
     nomorAntrean: k.antrean ? nomorDiPoli(k.antrean) : null,
+    statusAntrean: statusAntrean(k),
     penjaminTipe: k.penjaminTipe,
     penjaminId: k.penjaminId,
     keluhan: k.keluhan,

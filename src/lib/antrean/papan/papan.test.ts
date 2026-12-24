@@ -6,6 +6,7 @@ import {
   SARING_AWAL,
   adaSaringan,
   aksiTersedia,
+  arahSesudahHadir,
   gabungAntrean,
   gantiAntrean,
   giliranLoket,
@@ -16,6 +17,7 @@ import {
   ringkasPapan,
   saringSelainStatus,
   sedangDiLoket,
+  urlKunjungan,
   urutkanPapan,
 } from "./papan";
 
@@ -151,10 +153,17 @@ describe("loket", () => {
     const giliran = (...daftar: AntreanDTO[]) => giliranLoket(daftar, farmasi, ["f-1", "f-2"]);
     const berikutnya = (...daftar: AntreanDTO[]) => giliran(...daftar).berikutnya?.id;
 
-    expect(giliran(antrean("admisi"), telaah, siap("tanpa", null))).toEqual({ berikutnya: null, membantu: null, menunggu: 0 });
-    expect(giliran(telaah, siap("b", "FA-010", { statusAt: jam(1) }), siap("a", "FA-009", { statusAt: jam(9) }))).toMatchObject({
-      berikutnya: { id: "a" },
+    expect(giliran(antrean("admisi"), siap("tanpa", null))).toEqual({ berikutnya: null, membantu: null, menunggu: 0 });
+    expect(giliran(telaah, siap("b", "FA-010", { statusAt: jam(1) }), siap("a", "FA-009", { statusAt: jam(9) }))).toEqual({
+      berikutnya: expect.objectContaining({ id: "a" }),
+      membantu: null,
       menunggu: 2,
+    });
+    expect(giliran({ ...telaah, id: "kedua", nomorFarmasi: "FA-002" }, telaah)).toEqual({
+      berikutnya: null,
+      membantu: null,
+      menunggu: 0,
+      lebihAwal: { antrean: telaah, jumlah: 2 },
     });
     expect(berikutnya(siap("ribuan", "FA-1000"), siap("ratusan", "FA-999"))).toBe("ratusan");
     expect(berikutnya(siap("biasa", "FA-002"), siap("lansia", "FA-008", { prioritas: true }))).toBe("lansia");
@@ -176,8 +185,28 @@ describe("loket", () => {
   });
 
   it("aksi mengikuti status", () => {
-    expect(aksiTersedia({ status: "MenungguAdmisi" })).toEqual({ panggil: true, ulang: false, respon: false, batal: true });
-    expect(aksiTersedia({ status: "DilayaniAdmisi" })).toEqual({ panggil: false, ulang: false, respon: true, batal: true });
-    expect(aksiTersedia({ status: "MenungguPoli" })).toEqual({ panggil: false, ulang: false, respon: false, batal: false });
+    const aksi = (status: AntreanDTO["status"], kunjunganId: string | null = null) =>
+      Object.entries(aksiTersedia({ status, kunjunganId })).flatMap(([nama, boleh]) => (boleh ? [nama] : []));
+    expect(aksi("Booked")).toEqual(["hadir", "batal"]);
+    expect(aksi("MenungguAdmisi")).toEqual(["panggil", "batal"]);
+    expect(aksi("DipanggilAdmisi")).toEqual(["ulang", "respon", "batal"]);
+    expect(aksi("DilayaniAdmisi")).toEqual(["respon", "batal"]);
+    expect(aksi("MenungguPoli")).toEqual([]);
+    expect(aksi("Booked", "kunjungan-1")).toEqual(["hadir"]);
+  });
+
+  it("antrean yang sudah punya kunjungan dibuka di detail kunjungannya", () => {
+    const terdaftar = antrean("a", { kunjunganId: "k-1", pasien: { id: "p-1", noRm: "26120001", nama: "Siti Aminah" } });
+    expect(urlKunjungan(terdaftar)).toBe("/ehis-registration/pasien/26120001/kunjungan/k-1");
+    expect(urlKunjungan(terdaftar, "penjamin")).toBe("/ehis-registration/pasien/26120001/kunjungan/k-1?tab=penjamin");
+    expect(urlKunjungan({ ...terdaftar, kunjunganId: null })).toBeNull();
+    expect(urlKunjungan({ ...terdaftar, pasien: null })).toBeNull();
+  });
+
+  it("sesudah ditandai hadir, petugas tahu ke mana pasien diarahkan", () => {
+    const kePoli = antrean("a", { status: "MenungguPoli", nomor: "INT-03", nomorPoli: "INT-03" });
+    expect(arahSesudahHadir(kePoli)).toContain("nomor INT-03");
+    const keLoket = antrean("b", { status: "MenungguAdmisi", loket: LOKET_1 });
+    expect(arahSesudahHadir(keLoket)).toBe(`Menunggu dipanggil di ${LOKET_1.nama}`);
   });
 });

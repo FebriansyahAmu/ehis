@@ -7,6 +7,8 @@ const palsu = vi.hoisted(() => ({
   cariPasienPoli: vi.fn(),
   hitungDiDepanFarmasi: vi.fn(),
   listStatusByKunjungan: vi.fn(),
+  listBerjalan: vi.fn(),
+  listPosFarmasi: vi.fn(),
   batasiNama: vi.fn(),
   batasiIdentitasFarmasi: vi.fn(),
 }));
@@ -19,7 +21,11 @@ vi.mock("@/lib/dal/antrean/antreanDal", () => ({
   cariPasienPoli: palsu.cariPasienPoli,
   hitungDiDepanFarmasi: palsu.hitungDiDepanFarmasi,
 }));
-vi.mock("@/lib/dal/resep/resepDal", () => ({ listStatusByKunjungan: palsu.listStatusByKunjungan }));
+vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({ listPosFarmasi: palsu.listPosFarmasi }));
+vi.mock("@/lib/dal/resep/resepDal", () => ({
+  listStatusByKunjungan: palsu.listStatusByKunjungan,
+  listBerjalan: palsu.listBerjalan,
+}));
 vi.mock("@/lib/services/actorName", () => ({ namaTampilPegawai: (p: { namaLengkap: string }) => p.namaLengkap }));
 vi.mock("./antreanMapper", () => ({ toAntreanDTO: (a: object) => a }));
 vi.mock("./batasAnjungan", () => ({
@@ -68,6 +74,8 @@ beforeEach(() => {
   palsu.kunciByKodebooking.mockResolvedValue(antrean());
   palsu.findById.mockResolvedValue(antrean({ status: "MenungguFarmasi", farmasiAngka: 7 }));
   palsu.listStatusByKunjungan.mockResolvedValue(["Menunggu"]);
+  palsu.listBerjalan.mockResolvedValue([{ status: "Menunggu", depoKode: "RJ", depoNama: "Depo Rawat Jalan" }]);
+  palsu.listPosFarmasi.mockResolvedValue([]);
   palsu.nomorBerikut.mockResolvedValue(7);
   palsu.hitungDiDepanFarmasi.mockResolvedValue(2);
   mesin.langkahWajib.mockImplementation(async (a: AntreanEntity, aksi: string) => ({
@@ -116,6 +124,15 @@ describe("mengambil nomor farmasi", () => {
     await expect(ambil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE", message: expect.stringContaining(pesan) });
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
     expect(palsu.nomorBerikut).not.toHaveBeenCalled();
+  });
+
+  it("jumlah di depan hanya menghitung depo yang satu urutan dengan resepnya", async () => {
+    palsu.listPosFarmasi.mockResolvedValue([
+      { id: "pos-1", depo: ["RJ"] },
+      { id: "pos-2", depo: ["PUSAT"] },
+    ]);
+    await ambil();
+    expect(palsu.hitungDiDepanFarmasi).toHaveBeenCalledWith(expect.objectContaining({ farmasiAngka: 7 }), ["RJ"]);
   });
 
   it("kode yang tidak dikenal ditolak", async () => {

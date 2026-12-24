@@ -94,6 +94,7 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
               aksi={aksi}
               pilihPosRef={pilihPosRef}
               onRiwayat={() => setRiwayat(true)}
+              onLebihAwal={panggil}
               pasien={(a) => (
                 <PasienDiLoket antrean={a} nomor={nomorTampil(a)} dipanggil sibuk={aksi.sibuk} onPanggil={panggil}>
                   {resepDari(a).map((r) => (

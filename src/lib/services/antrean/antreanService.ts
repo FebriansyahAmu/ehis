@@ -20,19 +20,31 @@ import type {
 } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { toAntreanDTO } from "./antreanMapper";
+import { checkinService } from "./checkinService";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pastikanUntukPasien } from "./pasienAntrean";
 import { pelakuDari } from "./pelaku";
 
-const AKSI: Record<AksiManual, AksiAntrean> = {
+const AKSI: Record<Exclude<AksiManual, "hadir">, AksiAntrean> = {
   panggil: "panggilAdmisi",
   layani: "layaniAdmisi",
   tidakHadir: "tidakHadir",
 };
 
-export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean } = {}) {
+function pastikanTanpaKunjungan({ kunjungan }: AntreanEntity): void {
+  if (kunjungan) throw Errors.forbiddenState("Pasien sudah terdaftar di poli. Ubah atau batalkan lewat kunjungannya");
+}
+
+interface Deps {
+  clock?: Clock;
+  mesin?: MesinAntrean;
+  checkin?: typeof checkinService.checkin;
+}
+
+export function makeAntreanService(deps: Deps = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
+  const checkin = deps.checkin ?? checkinService.checkin;
 
   async function wajibAda(id: string, version?: number): Promise<AntreanEntity> {
     const antrean = await antreanDal.findById(id);
@@ -71,14 +83,19 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     return admisi ? sesi.loketId : undefined;
   }
 
-  async function ubahStatus(id: string, input: UbahStatusInput, actor: Actor): Promise<AntreanDTO> {
+  async function hadir(antrean: AntreanEntity, actor: Actor): Promise<AntreanDTO> {
+    if (antrean.status !== "Booked") throw Errors.forbiddenState("Pasien ini sudah check-in");
+    return toAntreanDTO(await checkin(antrean, actor, { loketId: await loketDibuka(actor) }));
+  }
+
+  async function ubahStatus(id: string, { aksi, expectedVersion }: UbahStatusInput, actor: Actor): Promise<AntreanDTO> {
     assertCan(actor, "antrean.loket", "create");
-    const antrean = await wajibAda(id, input.expectedVersion);
+    const antrean = await wajibAda(id, expectedVersion);
+    if (aksi === "hadir") return hadir(antrean, actor);
+    if (aksi === "tidakHadir") pastikanTanpaKunjungan(antrean);
     const pelaku = await pelakuDari(actor);
     const loketId = (await loketDibuka(actor)) ?? antrean.loketId ?? undefined;
-    return toAntreanDTO(
-      await transaction((tx) => mesin.langkahWajib(antrean, AKSI[input.aksi], pelaku, tx, { loketId })),
-    );
+    return toAntreanDTO(await transaction((tx) => mesin.langkahWajib(antrean, AKSI[aksi], pelaku, tx, { loketId })));
   }
 
   async function tautkanPasien(id: string, input: TautkanPasienInput, actor: Actor): Promise<AntreanDTO> {
@@ -89,6 +106,7 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     ]);
     if (!pasien) throw Errors.notFound("Pasien tidak ditemukan");
     if (antrean.pasien?.id === pasien.id) return toAntreanDTO(antrean);
+    pastikanTanpaKunjungan(antrean);
     if (!SEBELUM_POLI.includes(antrean.status as StatusAntrean)) {
       throw Errors.forbiddenState("Data pasien hanya bisa diisi selama antrean masih di admisi");
     }
@@ -102,9 +120,7 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
 
   async function batal(id: string, input: BatalAntreanInput, actor: Actor): Promise<AntreanDTO> {
     const antrean = await wajibAda(id, input.expectedVersion);
-    if (antrean.kunjungan) {
-      throw Errors.forbiddenState("Pasien sudah terdaftar di poli. Batalkan lewat kunjungannya");
-    }
+    pastikanTanpaKunjungan(antrean);
     const [pelaku, loketId] = await Promise.all([pelakuDari(actor), loketDibuka(actor)]);
     const hasil = await transaction((tx) =>
       mesin.langkahWajib(antrean, "batal", pelaku, tx, {

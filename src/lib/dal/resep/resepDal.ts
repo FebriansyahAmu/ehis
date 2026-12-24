@@ -1,7 +1,7 @@
 // resepDal — Prisma murni medicalrecord.ResepOrder (+ ResepItem nested). Read filter
 // deletedAt: null. Tanpa aturan bisnis. Terima `tx?`. Selaras tindakanMedisDal.
 
-import { DISIAPKAN, type AsalObat } from "@/lib/antrean/aturan/farmasi";
+import { RESEP_BERJALAN, type AsalObat } from "@/lib/antrean/aturan/farmasi";
 import { db, type Tx } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -79,10 +79,10 @@ export async function listStatusByKunjungan(kunjunganId: string, tx?: Tx): Promi
   return baris.map((b) => b.status);
 }
 
-export function listDisiapkan(kunjunganId: string, tx?: Tx): Promise<AsalObat[]> {
+export function listBerjalan(kunjunganId: string, tx?: Tx): Promise<AsalObat[]> {
   return db(tx).resepOrder.findMany({
-    where: { kunjunganId, deletedAt: null, status: { in: [...DISIAPKAN] } },
-    select: { depoKode: true, depoNama: true },
+    where: { kunjunganId, deletedAt: null, status: { in: [...RESEP_BERJALAN] } },
+    select: { status: true, depoKode: true, depoNama: true },
     orderBy: { createdAt: "asc" },
   });
 }

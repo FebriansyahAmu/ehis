@@ -1,5 +1,6 @@
-import { bisaLangkah, type AksiAntrean } from "@/lib/antrean/aturan/alur";
+import { bisaLangkah, SEBELUM_POLI, type AksiAntrean } from "@/lib/antrean/aturan/alur";
 import { depoLain, keadaanResep, resepBerjalan, type KeadaanResep } from "@/lib/antrean/aturan/farmasi";
+import { namaHari } from "@/lib/antrean/aturan/hari";
 import { estimasiDilayani, slotTerdekat } from "@/lib/antrean/aturan/jadwal";
 import { wajibDilaporkan } from "@/lib/antrean/aturan/kirim";
 import { hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
@@ -11,10 +12,17 @@ import type { AntreanEntity, PatchAntrean } from "@/lib/dal/antrean/antreanDal";
 import * as pengaturanDal from "@/lib/dal/antrean/pengaturanDal";
 import type { PoliEntity } from "@/lib/dal/antrean/pengaturanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import { listHariPraktik } from "@/lib/dal/master/jadwalDokterDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
-import { STATUS_DI_FARMASI, type CaraBayar, type StatusAntrean, type TaskId } from "@/lib/schemas/antrean/nilai";
+import {
+  STATUS_DI_FARMASI,
+  STATUS_DI_LOKET,
+  type CaraBayar,
+  type StatusAntrean,
+  type TaskId,
+} from "@/lib/schemas/antrean/nilai";
 import type { KunjunganActionName, RegisterKunjunganInput } from "@/lib/schemas/kunjungan";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { masukFarmasi } from "./masukFarmasi";
@@ -82,15 +90,20 @@ function dasarPenjamin({ penjaminTipe, rujukan, sep }: DataPenjamin, a: AntreanE
 const dokterTujuan = (a: AntreanEntity | null, poli: PoliEntity, { dpjpId }: DataPendaftaran): string | null =>
   dpjpId ?? (a?.poliId === poli.id ? a.dokterId : null);
 
-async function sedangMengambilObat(a: AntreanEntity, kunjunganId: string, tx: Tx): Promise<boolean> {
-  if (a.status !== "DipanggilFarmasi" || !a.tasks.some((t) => t.taskid === TASK_OBAT_DISIAPKAN)) return false;
+async function tetapDiLoket(a: AntreanEntity, resep: KeadaanResep, kunjunganId: string, tx: Tx): Promise<boolean> {
+  if (a.status !== "DipanggilFarmasi") return false;
+  const pernahDisiapkan = a.tasks.some((t) => t.taskid === TASK_OBAT_DISIAPKAN);
+  if (resep === "menunggu") return !pernahDisiapkan;
+  if (resep !== "disiapkan" || !pernahDisiapkan) return false;
   const posId = a.riwayat[0]?.loket?.posId;
   if (!posId) return true;
   const dilayani = await pengaturanDal.listKodeDepoPos(posId, tx);
-  return depoLain(await resepDal.listDisiapkan(kunjunganId, tx), dilayani) === null;
+  return depoLain(await resepDal.listBerjalan(kunjunganId, tx), dilayani) === null;
 }
 
 const diFarmasi = (a: AntreanEntity): boolean => STATUS_DI_FARMASI.includes(a.status as StatusAntrean);
+const diLoket = (a: AntreanEntity): boolean => STATUS_DI_LOKET.includes(a.status as StatusAntrean);
+const belumDiPoli = (a: AntreanEntity): boolean => SEBELUM_POLI.includes(a.status as StatusAntrean);
 const bernomorFarmasi = (a: AntreanEntity): boolean => a.farmasiAngka !== null;
 
 function nomorUntukPoli(dipegang: readonly AntreanEntity[], poli: PoliEntity): AntreanEntity | null {
@@ -106,6 +119,13 @@ function nomorUntukPoli(dipegang: readonly AntreanEntity[], poli: PoliEntity): A
 function pastikanBerdokter(dokterId: string | null, poli: PoliEntity, { penjaminTipe }: DataPendaftaran): void {
   if (dokterId || !poli.aktif || !wajibDilaporkan({ poli, caraBayar: caraBayarDari(penjaminTipe) })) return;
   throw Errors.validation("Pilih DPJP dahulu. Antrean poli ini dilaporkan ke BPJS beserta dokternya");
+}
+
+async function pastikanTanpaJadwal({ locationId, location }: PoliEntity, dokterId: string, tx: Tx): Promise<void> {
+  const hari = await listHariPraktik(dokterId, locationId, tx);
+  if (hari.length === 0) return;
+  const praktik = hari.map(namaHari).join(", ");
+  throw Errors.validation(`Dokter ini praktik di ${location.nama} hari ${praktik}. Pilih tanggal atau dokter lain`);
 }
 
 export function makeAntreanKunjunganService(deps: Deps = {}) {
@@ -134,7 +154,10 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     const tanggal = kunciTanggal(a.tanggal);
     const slots = await slotTanggal(tanggal, { locationIds: [poli.locationId], dokterId }, tx);
     const dipilih = slotTerdekat(slots, tanggal === hariIni(kini) ? jamKini(kini) : AWAL_HARI);
-    if (!dipilih) return { slotId: null, estimasiAt: null };
+    if (!dipilih) {
+      if (tanggal > hariIni(kini)) await pastikanTanpaJadwal(poli, dokterId, tx);
+      return { slotId: null, estimasiAt: null };
+    }
     const { slot, terpakai } = dipilih;
     return { slotId: slot.id, estimasiAt: estimasiDilayani(tanggal, slot, terpakai.jkn + terpakai.nonJkn, kini) };
   }
@@ -151,17 +174,18 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     tx: Tx,
   ): Promise<string> {
     const { poli, dokterId } = tujuan;
-    await mesin.langkahWajib(a, "daftarPoli", await pelakuDari(actor), tx, {
-      patch: {
-        pasienId: data.patientId,
-        poliId: poli.id,
-        poliAwalan: poli.kode,
-        poliAngka: await angkaPoli(a, poli.kode, tx),
-        dokterId,
-        ...(await jadwalUntuk(a, tujuan, tx)),
-        ...dasarPenjamin(data, a),
-      },
-    });
+    const pelaku = await pelakuDari(actor);
+    const patch: PatchAntrean = {
+      pasienId: data.patientId,
+      poliId: poli.id,
+      poliAwalan: poli.kode,
+      poliAngka: await angkaPoli(a, poli.kode, tx),
+      dokterId,
+      ...(await jadwalUntuk(a, tujuan, tx)),
+      ...dasarPenjamin(data, a),
+    };
+    if (kunciTanggal(a.tanggal) > hariIni(clock.now())) await mesin.perbarui(a, "jadwalkan", patch, pelaku, tx);
+    else await mesin.langkahWajib(a, "daftarPoli", pelaku, tx, { patch });
     return a.kodebooking;
   }
 
@@ -205,8 +229,8 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
   ): Promise<string | undefined> {
     if (data.kodebooking) return pakaiNomor(data.kodebooking, data, waktu, actor, tx);
 
-    const tanggal = hariIni(clock.now());
-    if (rsDayKey(waktu) !== tanggal) return undefined;
+    const tanggal = rsDayKey(waktu);
+    if (tanggal < hariIni(clock.now())) return undefined;
     const poli = await poliTujuan(data, tx);
     if (!poli) return undefined;
 
@@ -223,9 +247,10 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     const antrean = await antreanDal.kunciByKunjungan(kunjunganId, tx);
     if (!antrean) return;
     const patch = dasarPenjamin(data, antrean);
-    await mesin.perbarui(antrean, "ubahPenjamin", patch, await pelakuDari(actor), tx, {
-      data: { lama: antrean.caraBayar, baru: data.penjaminTipe },
-    });
+    const pelaku = await pelakuDari(actor);
+    const catatan = { data: { lama: antrean.caraBayar, baru: data.penjaminTipe } };
+    if (diLoket(antrean)) await mesin.langkahWajib(antrean, "daftarPoli", pelaku, tx, { patch, ...catatan });
+    else await mesin.perbarui(antrean, "ubahPenjamin", patch, pelaku, tx, catatan);
   }
 
   async function selesaiDiPoli(a: AntreanEntity, kunjunganId: string, actor: Actor, tx: Tx): Promise<void> {
@@ -248,6 +273,9 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
   ): Promise<void> {
     const antrean = await antreanDal.kunciByKunjungan(kunjunganId, tx);
     if (!antrean) return;
+    if (aksi !== "cancel" && belumDiPoli(antrean)) {
+      throw Errors.forbiddenState("Pasien belum check-in. Minta pasien check-in di anjungan atau loket admisi dahulu");
+    }
     if (aksi === "complete") return selesaiDiPoli(antrean, kunjunganId, actor, tx);
     if (aksi === "reopen" && !bisaDibukaLagi(antrean)) return;
     const aksiAntrean = AKSI_KUNJUNGAN[aksi];
@@ -272,7 +300,7 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
       if (!bernomorFarmasi(antrean) || !resepBerjalan(resep)) return;
       return kembaliKeFarmasi(antrean, resep, await pelakuDari(actor), tx);
     }
-    if (resep === "disiapkan" && (await sedangMengambilObat(antrean, kunjunganId, tx))) return;
+    if (await tetapDiLoket(antrean, resep, kunjunganId, tx)) return;
     await mesin.langkah(antrean, AKSI_RESEP[resep], await pelakuDari(actor), tx);
   }
 

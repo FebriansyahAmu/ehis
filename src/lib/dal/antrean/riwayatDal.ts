@@ -74,12 +74,13 @@ const PANGGILAN_POLI = {
   },
 } satisfies Prisma.AntreanRiwayatSelect;
 
-const PANGGILAN_BERNAMA = {
+const PANGGILAN_FARMASI = {
   ...PANGGILAN,
+  loket: { select: { nama: true, posId: true } },
   antrean: { select: { ...ANTREAN_DIPANGGIL, pasien: { select: { nama: true } } } },
 } satisfies Prisma.AntreanRiwayatSelect;
 
-export type PanggilanBernamaEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN_BERNAMA }>;
+export type PanggilanFarmasiEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN_FARMASI }>;
 export type PanggilanEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN }>;
 export type PanggilanPoliEntity = Prisma.AntreanRiwayatGetPayload<{ select: typeof PANGGILAN_POLI }> & {
   panggilanKe: number;
@@ -96,8 +97,11 @@ export function listPanggilan(aksi: string, sejak: Date, limit: number): Promise
   return db().antreanRiwayat.findMany({ ...panggilanSejak(aksi, sejak, limit), select: PANGGILAN });
 }
 
-export function listPanggilanBernama(aksi: string, sejak: Date, limit: number): Promise<PanggilanBernamaEntity[]> {
-  return db().antreanRiwayat.findMany({ ...panggilanSejak(aksi, sejak, limit), select: PANGGILAN_BERNAMA });
+export function listPanggilanFarmasi(sejak: Date, limit: number): Promise<PanggilanFarmasiEntity[]> {
+  return db().antreanRiwayat.findMany({
+    ...panggilanSejak(AKSI_PANGGIL.Farmasi, sejak, limit),
+    select: PANGGILAN_FARMASI,
+  });
 }
 
 export function findPanggilan(id: string, aksi: readonly string[], sejak: Date): Promise<PanggilanEntity | null> {

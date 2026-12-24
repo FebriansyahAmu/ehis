@@ -2,7 +2,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { dengarkanAntrean } from "@/lib/dal/antrean/siaranDal";
 import { Errors } from "@/lib/errors/appError";
 import type { DisplayDTO, IsiDisplay } from "@/lib/schemas/antrean/display";
-import { displayService, type IsiPoli } from "./displayService";
+import { displayService, type IsiFarmasi, type IsiPoli } from "./displayService";
 
 const MAKS_LAYAR = 100;
 const JEDA_GABUNG_MS = 100;
@@ -93,4 +93,4 @@ export function makeSiaranDisplay<T>({ ambil, clock = systemClock, dengarkan = d
 
 export const siaranDisplay = makeSiaranDisplay<IsiDisplay>({ ambil: displayService.isi });
 export const siaranPoli = makeSiaranDisplay<IsiPoli>({ ambil: displayService.isiPoli });
-export const siaranFarmasi = makeSiaranDisplay<IsiDisplay>({ ambil: displayService.isiFarmasi });
+export const siaranFarmasi = makeSiaranDisplay<IsiFarmasi>({ ambil: displayService.isiFarmasi });

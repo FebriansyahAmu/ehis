@@ -82,12 +82,12 @@ import type { PatientMaster, TipePenjamin } from "@/lib/data";
 import { registerKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
-import { localYmd } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { PENJAMIN_CFG } from "../config";
+import type { BatasDaftar } from "../batasDaftar";
 import { SepPrintModal } from "./daftar-kunjungan/SepCetak";
-import { buildRegisterInput } from "./daftar-kunjungan/daftarKunjunganApi";
+import { asalRujukan, buildRegisterInput } from "./daftar-kunjungan/daftarKunjunganApi";
 import { fokusIsian } from "./daftar-kunjungan/daftarShared";
 import { LangkahKunjungan } from "./daftar-kunjungan/LangkahKunjungan";
 import { LangkahPenjamin } from "./daftar-kunjungan/LangkahPenjamin";
@@ -96,6 +96,7 @@ import { LangkahPeriksa } from "./daftar-kunjungan/LangkahPeriksa";
 import { PenandaLangkah } from "./daftar-kunjungan/PenandaLangkah";
 import { RingkasanDaftar } from "./daftar-kunjungan/RingkasanDaftar";
 import { HasilDaftar } from "./daftar-kunjungan/HasilDaftar";
+import { mendatang, waktuPertama } from "./daftar-kunjungan/tanggalBooking";
 import {
   URUTAN_KUNJUNGAN,
   dpjpWajib,
@@ -190,6 +191,7 @@ export function DaftarKunjunganModal({
   onRegistered,
   initial,
   spriDpjp: spri,
+  batas = { mulaiBesok: false },
 }: {
   patient: PatientMaster;
   onClose: () => void;
@@ -200,6 +202,7 @@ export function DaftarKunjunganModal({
   initial?: Partial<KunjunganForm>;
   /** SPRI admisi RI → prefill SPRI & diagnosa SEP + peringatan DPJP berbeda. */
   spriDpjp?: SpriDpjpHint;
+  batas?: BatasDaftar;
 }) {
   const b = useId();
   const sesi = useSessionOptional();
@@ -208,11 +211,9 @@ export function DaftarKunjunganModal({
   // Tanggal & jam default LOKAL (jam dinding RS) — server mengubahnya ke instan via RS_TIMEZONE.
   const [form, setForm] = useState<KunjunganForm>(() => {
     const unit = initial?.unit ?? "Rawat Jalan";
-    const n = new Date();
     return {
       unit,
-      tanggal: localYmd(n),
-      jam: `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`,
+      ...waktuPertama(unit, batas.mulaiBesok),
       caraMasuk: CARA_MASUK[unit][0],
       keluhan: "",
       triase: null,
@@ -279,7 +280,8 @@ export function DaftarKunjunganModal({
   // ── Turunan ──
   const bpjs = penjamin.jenis === "bpjs-jkn";
   const perluRujukan = bpjs && form.unit === "Rawat Jalan";
-  const adaSep = bpjs && terbitSep;
+  const booking = mendatang(form);
+  const adaSep = bpjs && terbitSep && !booking;
   const langkah = useMemo<LangkahDaftar[]>(
     () => [
       "kunjungan",
@@ -328,7 +330,7 @@ export function DaftarKunjunganModal({
     ? "Nomor antrean hanya berlaku untuk rawat jalan."
     : spri && initial?.unit === "Rawat Inap"
       ? "Admisi dari SPRI, unit rawat inap."
-      : undefined;
+      : batas.alasanUnitTerkunci;
 
   // ── Kirim ──
   const [mengirim, setMengirim] = useState(false);
@@ -493,15 +495,7 @@ export function DaftarKunjunganModal({
       ...(rj
         ? {
             noRujukan: rujukan.noRujukan,
-            asalRujukan:
-              rujukan.source === "kontrol"
-                ? ("2" as const)
-                : (rujukan.asalRujukan ?? d.asalRujukan),
-            ppkRujukan:
-              rujukan.source === "kontrol"
-                ? d.ppkPelayanan
-                : rujukan.ppkRujukan || d.ppkRujukan,
-            tglRujukan: rujukan.tglRujukan || d.tglRujukan,
+            ...asalRujukan(rujukan, d),
           }
         : {
             noRujukan: "",
@@ -606,7 +600,7 @@ export function DaftarKunjunganModal({
         );
       else
         toast.success(
-          message ?? "Kunjungan terdaftar",
+          kunjungan.statusAntrean === "Booked" ? "Booking tersimpan" : (message ?? "Kunjungan terdaftar"),
           kunjungan.sep?.noSep
             ? `SEP ${kunjungan.sep.noSep} terbit`
             : `No. ${kunjungan.noKunjungan}`,
@@ -664,7 +658,8 @@ export function DaftarKunjunganModal({
     rujukan,
     perluRujukan,
     bpjs,
-    terbitSep,
+    adaSep,
+    booking,
   });
   const draftEff = { ...draft, diagAwal: diag?.code ?? "" };
 
@@ -694,7 +689,9 @@ export function DaftarKunjunganModal({
         : 0;
   const labelKirim = adaSep
     ? "Daftarkan & terbitkan SEP"
-    : "Daftarkan kunjungan";
+    : booking
+      ? "Simpan booking"
+      : "Daftarkan kunjungan";
   const usia = Number.isFinite(patient.age) ? `${patient.age} th` : "";
   const alergi = patient.alergi?.filter(Boolean) ?? [];
 
@@ -722,7 +719,7 @@ export function DaftarKunjunganModal({
           <MotionConfig reducedMotion="user">
             <DialogHeader className="gap-2 border-b border-slate-100 px-5 pt-5 pb-3 text-left">
               <DialogTitle className="text-base text-slate-900">
-                {hasil ? "Kunjungan terdaftar" : "Daftarkan kunjungan"}
+                {!hasil ? "Daftarkan kunjungan" : hasil.statusAntrean === "Booked" ? "Booking tersimpan" : "Kunjungan terdaftar"}
               </DialogTitle>
               <DialogDescription className="text-xs">
                 {patient.name} ·{" "}
@@ -906,6 +903,8 @@ export function DaftarKunjunganModal({
                               patientNama={patient.name}
                               wajibDpjp={wajibDpjp}
                               alasanUnitTerkunci={alasanUnitTerkunci}
+                              denganNomor={kodebooking !== undefined}
+                              mulaiBesok={batas.mulaiBesok}
                             />
                           )}
 
@@ -930,6 +929,7 @@ export function DaftarKunjunganModal({
                               onPesanPesertaClear={() => setPesanPeserta(null)}
                               terbitSep={terbitSep}
                               onTerbitSep={setTerbitSep}
+                              booking={booking}
                             />
                           )}
 
@@ -1024,6 +1024,7 @@ export function DaftarKunjunganModal({
                                 {(dpjp) => (
                                   <LangkahPeriksa
                                     b={b}
+                                    booking={booking}
                                     demo={!isDb}
                                     kelompok={kelompok}
                                     onUbah={(l) => keLangkah(l)}
@@ -1057,6 +1058,7 @@ export function DaftarKunjunganModal({
                             ) : (
                               <LangkahPeriksa
                                 b={b}
+                                booking={booking}
                                 demo={!isDb}
                                 kelompok={kelompok}
                                 onUbah={(l) => keLangkah(l)}

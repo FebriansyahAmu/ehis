@@ -39,6 +39,9 @@ export const STATUS_LABEL: Record<string, string> = {
 // Fase granular → label + badge + stripe. Membedakan "Belum Diterima" (baru daftar, belum
 // diterima di ruangan) dari "Di Ruangan" (sudah diterima/dilayani). Lihat KunjunganRecord.fase.
 export const FASE_CFG: Record<KunjunganFase, { label: string; badge: string; stripe: string }> = {
+  Terjadwal:      { label: "Terjadwal",      badge: "bg-teal-100 text-teal-800 ring-1 ring-teal-200",        stripe: "bg-teal-400" },
+  BelumCheckin:   { label: "Belum check-in", badge: "bg-amber-100 text-amber-700 ring-1 ring-amber-200",     stripe: "bg-amber-400" },
+  TidakDatang:    { label: "Tidak datang",   badge: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",      stripe: "bg-slate-300" },
   BelumDiterima:  { label: "Belum Diterima", badge: "bg-amber-100 text-amber-700 ring-1 ring-amber-200",     stripe: "bg-amber-400" },
   DalamPelayanan: { label: "Di Ruangan",     badge: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",           stripe: "bg-sky-400" },
   Selesai:        { label: "Selesai",        badge: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200", stripe: "bg-emerald-400" },

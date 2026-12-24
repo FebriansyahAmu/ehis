@@ -3,6 +3,7 @@
 // dikecualikan. Header kunjungan diambil typed via Prisma. Tanpa aturan bisnis (akomodasi & mapping
 // di service). Cast SUM ke ::bigint → aman > 2^31 (dikonversi Number di service).
 
+import { SUDAH_HADIR } from "@/lib/dal/kunjungan/saringBooking";
 import { db } from "@/lib/db/prisma";
 
 export interface OrderAggRow {
@@ -180,7 +181,7 @@ export function listRecentPaymentRows(shiftId: string | undefined, limit: number
  */
 export function listBillableHeaders(limit: number) {
   return db().kunjungan.findMany({
-    where: { deletedAt: null, status: { not: "Cancelled" } },
+    where: { deletedAt: null, status: { not: "Cancelled" }, ...SUDAH_HADIR },
     orderBy: { waktuKunjungan: "desc" },
     take: limit,
     select: {
@@ -198,7 +199,7 @@ export function listBillableHeaders(limit: number) {
  */
 export function listBillableHeadersByPatient(patientId: string) {
   return db().kunjungan.findMany({
-    where: { patientId, deletedAt: null, status: { not: "Cancelled" } },
+    where: { patientId, deletedAt: null, status: { not: "Cancelled" }, ...SUDAH_HADIR },
     orderBy: { waktuKunjungan: "desc" },
     select: {
       id: true, noKunjungan: true, unit: true, status: true,

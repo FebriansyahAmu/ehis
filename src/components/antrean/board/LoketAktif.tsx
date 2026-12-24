@@ -3,6 +3,7 @@ import { DoorClosed, DoorOpen, History, PhoneCall } from "lucide-react";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { Card } from "@/components/ui/card";
 import { nomorDiLoket, type Giliran } from "@/lib/antrean/papan/papan";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { TombolAksi } from "./TombolAksi";
@@ -19,6 +20,7 @@ interface Props {
   sibuk: string | null;
   judulRef: RefObject<HTMLHeadingElement | null>;
   onBerikutnya: () => void;
+  onLebihAwal?: (a: AntreanDTO) => void;
   onRiwayat: () => void;
   onTutup: () => void;
   children: ReactNode;
@@ -30,13 +32,15 @@ export function LoketAktif({
   sibuk,
   judulRef,
   onBerikutnya,
+  onLebihAwal,
   onRiwayat,
   onTutup,
   children,
 }: Props) {
   const id = useId();
-  const { berikutnya, membantu, menunggu } = giliran;
+  const { berikutnya, membantu, menunggu, lebihAwal } = giliran;
   const teks = TEKS[sesi.layanan];
+  const jumlahMenunggu = menunggu > 0 ? `${menunggu} ${teks.menunggu}` : teks.kosong;
   const keterangan = [
     sesi.petugas,
     sesi.layanan === "Admisi" && JENIS_SESI[sesi.jenisPasien],
@@ -69,19 +73,33 @@ export function LoketAktif({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0">
-          <TombolAksi
-            gaya="utama"
-            ikon={PhoneCall}
-            berjalan={sibuk === "berikutnya"}
-            terkunci={!berikutnya || sibuk !== null}
-            onClick={onBerikutnya}
-            aria-describedby={`${id}-menunggu`}
-          >
-            {membantu ? `Bantu ${membantu}` : "Panggil berikutnya"}
-            {berikutnya && <span className="tabular-nums opacity-80">{nomorDiLoket(berikutnya, sesi.layanan)}</span>}
-          </TombolAksi>
+          {lebihAwal && onLebihAwal ? (
+            <TombolAksi
+              variant="outline"
+              ikon={PhoneCall}
+              berjalan={sibuk === `panggil:${lebihAwal.antrean.id}`}
+              terkunci={sibuk !== null}
+              onClick={() => onLebihAwal(lebihAwal.antrean)}
+              aria-describedby={`${id}-menunggu`}
+            >
+              Panggil lebih awal
+              <span className="tabular-nums opacity-80">{nomorDiLoket(lebihAwal.antrean, sesi.layanan)}</span>
+            </TombolAksi>
+          ) : (
+            <TombolAksi
+              gaya="utama"
+              ikon={PhoneCall}
+              berjalan={sibuk === "berikutnya"}
+              terkunci={!berikutnya || sibuk !== null}
+              onClick={onBerikutnya}
+              aria-describedby={`${id}-menunggu`}
+            >
+              {membantu ? `Bantu ${membantu}` : "Panggil berikutnya"}
+              {berikutnya && <span className="tabular-nums opacity-80">{nomorDiLoket(berikutnya, sesi.layanan)}</span>}
+            </TombolAksi>
+          )}
           <span id={`${id}-menunggu`} className="text-[11px] text-muted-foreground tabular-nums">
-            {menunggu > 0 ? `${menunggu} ${teks.menunggu}` : teks.kosong}
+            {lebihAwal ? `${lebihAwal.jumlah} nomor menunggu telaah` : jumlahMenunggu}
           </span>
           <TombolAksi variant="ghost" ikon={History} onClick={onRiwayat} aria-haspopup="dialog">
             Riwayat loket

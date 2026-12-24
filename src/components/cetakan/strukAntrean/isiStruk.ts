@@ -5,8 +5,18 @@ export interface IsiStruk {
   nomor: string;
   rincian: readonly BarisRincian[];
   tujuan: string;
-  kodebooking?: string | null;
+  qr?: QrStruk;
 }
+
+export interface QrStruk {
+  kode: string;
+  petunjuk: string;
+}
+
+const PINDAI_FARMASI = "Pindai di anjungan farmasi untuk mengambil nomor obat";
+const PINDAI_CHECKIN = "Pindai di anjungan pendaftaran saat datang";
+
+export const qrFarmasi = (kode: string): QrStruk => ({ kode, petunjuk: PINDAI_FARMASI });
 
 export interface DataStrukPoli {
   nomor: string;
@@ -17,6 +27,12 @@ export interface DataStrukPoli {
   tanggal: string;
   penjamin: string | null;
   kodebooking: string | null;
+  booking: boolean;
+}
+
+function qrPoli({ kodebooking, booking }: DataStrukPoli): QrStruk | undefined {
+  if (!kodebooking) return undefined;
+  return booking ? { kode: kodebooking, petunjuk: PINDAI_CHECKIN } : qrFarmasi(kodebooking);
 }
 
 export const strukPoli = (d: DataStrukPoli): IsiStruk => ({
@@ -25,13 +41,14 @@ export const strukPoli = (d: DataStrukPoli): IsiStruk => ({
   rincian: barisBerisi([
     ["Nama", d.nama],
     ["No. RM", d.noRm],
+    ["Poliklinik", d.booking ? d.poli : null],
     ["Dokter", d.dokter ?? "Belum dipilih"],
     ["Tanggal", d.tanggal],
     ["Penjamin", d.penjamin],
     ["Kode booking", d.kodebooking],
   ]),
-  tujuan: `Silakan menuju ${d.poli}`,
-  kodebooking: d.kodebooking,
+  tujuan: d.booking ? `Check-in dahulu pada ${d.tanggal}` : `Silakan menuju ${d.poli}`,
+  qr: qrPoli(d),
 });
 
 export interface DataStrukFarmasi {

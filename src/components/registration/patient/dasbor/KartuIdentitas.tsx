@@ -20,7 +20,8 @@ import type { PatientMaster } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
 import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { kunjunganStatusView } from "../config";
-import { PENJAMIN_TAMPIL, inisial, kunjunganAktif, nadaGender, rupiah, type TabDasbor } from "./dasborShared";
+import { ketDaftar } from "../batasDaftar";
+import { PENJAMIN_TAMPIL, inisial, kunjunganAktif, nadaGender, nadaKunjungan, rupiah, type TabDasbor } from "./dasborShared";
 
 export interface RingkasanDasbor {
   jadwalMendatang: number;
@@ -97,12 +98,10 @@ export function KartuIdentitas({
   const status = aktif ? kunjunganStatusView(aktif) : null;
   const pj = PENJAMIN_TAMPIL[patient.penjamin.tipe] ?? { label: patient.penjamin.tipe, tone: "slate" as const };
   const alergi = (patient.alergi ?? []).filter(Boolean);
-  const kunci = aktif
-    ? `Masih ada kunjungan aktif ${aktif.noKunjungan} — selesaikan atau batalkan dulu.`
-    : bolehDaftar;
   const idKunci = `${panelId}-kunci`;
   const gol = patient.golonganDarah && patient.golonganDarah !== "-" ? patient.golonganDarah : null;
   const jumlahAktif = patient.riwayatKunjungan.filter((k) => k.status === "Aktif").length;
+  const terjadwal = patient.riwayatKunjungan.filter((k) => k.fase === "Terjadwal").at(-1);
   const terakhir = patient.riwayatKunjungan[0];
 
   return (
@@ -115,7 +114,7 @@ export function KartuIdentitas({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="text-lg leading-tight font-semibold text-slate-900">{patient.name}</h1>
-              {status && <BadgeNada tone={aktif?.fase === "BelumDiterima" ? "amber" : "emerald"} titik>{status.label}</BadgeNada>}
+              {aktif && status && <BadgeNada tone={nadaKunjungan(aktif)} titik>{status.label}</BadgeNada>}
             </div>
             <p className="mt-0.5 text-xs text-slate-600">
               {patient.age} th · {patient.gender === "P" ? "Perempuan" : "Laki-laki"}
@@ -133,15 +132,15 @@ export function KartuIdentitas({
             type="button"
             size="xs"
             onClick={onDaftar}
-            disabled={!!kunci}
-            aria-describedby={kunci ? idKunci : undefined}
+            disabled={bolehDaftar !== null}
+            aria-describedby={idKunci}
             className={SENTUH}
           >
             <CalendarPlus aria-hidden="true" />
             Daftar kunjungan
           </Button>
           <p id={idKunci} className="max-w-56 text-[11px] text-muted-foreground @2xl:text-right">
-            {kunci ?? "IGD · rawat jalan · rawat inap"}
+            {bolehDaftar ?? ketDaftar(aktif)}
           </p>
         </div>
       </div>
@@ -191,7 +190,11 @@ export function KartuIdentitas({
           ikon={ClipboardList}
           label="Kunjungan"
           nilai={patient.riwayatKunjungan.length}
-          ket={jumlahAktif ? `${jumlahAktif} sedang dilayani` : terakhir ? `terakhir ${terakhir.tanggal}` : "belum pernah"}
+          ket={
+            jumlahAktif ? `${jumlahAktif} sedang dilayani`
+              : terjadwal ? `booking ${terjadwal.tanggal}`
+              : terakhir ? `terakhir ${terakhir.tanggal}` : "belum pernah"
+          }
           aktif={tab === "riwayat"}
           nada={jumlahAktif ? "emerald" : undefined}
           onClick={() => onTab("riwayat")}

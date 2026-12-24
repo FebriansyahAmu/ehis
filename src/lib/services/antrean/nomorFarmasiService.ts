@@ -1,4 +1,10 @@
-import { halanganNomorFarmasi, keadaanResep, type HalanganNomor, type KeadaanResep } from "@/lib/antrean/aturan/farmasi";
+import {
+  depoSeurutan,
+  halanganNomorFarmasi,
+  keadaanResep,
+  type HalanganNomor,
+  type KeadaanResep,
+} from "@/lib/antrean/aturan/farmasi";
 import { hariIni, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { namaTersamar } from "@/lib/antrean/apm/isian";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
@@ -9,6 +15,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { hashPii } from "@/lib/crypto/pii";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity, PasienDicari } from "@/lib/dal/antrean/antreanDal";
+import { listPosFarmasi } from "@/lib/dal/antrean/pengaturanDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -97,14 +104,20 @@ export function makeNomorFarmasiService(deps: { clock?: Clock; mesin?: MesinAntr
     });
   }
 
+  async function hitungDiDepan(a: AntreanEntity): Promise<number> {
+    const { farmasiAngka, kunjungan } = a;
+    if (farmasiAngka === null || !kunjungan) return 0;
+    const [resep, pos] = await Promise.all([resepDal.listBerjalan(kunjungan.id), listPosFarmasi()]);
+    return antreanDal.hitungDiDepanFarmasi({ ...a, farmasiAngka }, depoSeurutan(resep, pos));
+  }
+
   async function toTiket({ antrean: a, sudahAda }: Terbitan): Promise<TiketFarmasiDTO> {
-    const { farmasiAngka } = a;
     return {
       ...toKunjunganDTO(a),
       nomor: nomorBerlaku(a),
       tanggal: kunciTanggal(a.tanggal),
       status: a.status as StatusAntrean,
-      diDepan: farmasiAngka === null ? 0 : await antreanDal.hitungDiDepanFarmasi({ ...a, farmasiAngka }),
+      diDepan: await hitungDiDepan(a),
       sudahAda,
     };
   }

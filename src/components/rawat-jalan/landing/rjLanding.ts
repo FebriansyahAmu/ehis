@@ -6,9 +6,9 @@
 
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { RJPoli, TipePenjamin } from "@/lib/data";
-import type { RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
+import { statusRJ, type RJOrderStatus } from "@/lib/rawat-jalan/statusAntreanRJ";
 import { localYmd } from "@/lib/time/localTime";
-import { ageFrom, fmtJam, orderFromStatus, toRJPoli } from "../rjLiveApi";
+import { ageFrom, fmtJam, toRJPoli } from "../rjLiveApi";
 
 export interface RJItem {
   id: string;
@@ -54,7 +54,7 @@ export function toItem(dto: KunjunganListItemDTO, dokterNama: Readonly<Record<st
     tanggal: localYmd(dto.waktuKunjungan),
     jam: fmtJam(dto.waktuKunjungan),
     selesaiIso: dto.selesaiAt,
-    order: orderFromStatus(dto.status, dto.callState),
+    order: statusRJ(dto),
     recall: dto.recallCount,
     version: dto.version,
   };
@@ -72,6 +72,7 @@ export interface StatusDef {
 }
 
 export const RJ_STATUS: Record<RJOrderStatus, StatusDef> = {
+  Belum_Hadir:         { label: "Belum hadir",     badge: "bg-white text-slate-600 ring-1 ring-slate-200 ring-inset", dot: "bg-slate-300", bar: "bg-slate-200" },
   Order_Masuk:         { label: "Belum dipanggil", badge: "bg-slate-100 text-slate-700",     dot: "bg-slate-400",   bar: "bg-slate-300" },
   Dipanggil:           { label: "Dipanggil",       badge: "bg-amber-100 text-amber-800",     dot: "bg-amber-500",   bar: "bg-amber-400" },
   Dilayani:            { label: "Dilayani",        badge: "bg-sky-100 text-sky-800",         dot: "bg-sky-500",     bar: "bg-sky-500" },
@@ -82,6 +83,7 @@ export const RJ_STATUS: Record<RJOrderStatus, StatusDef> = {
 /** Status yang tampil di tab "Order masuk" (antrean pra-pelayanan). */
 export const PRA_LAYANAN: readonly RJOrderStatus[] = ["Order_Masuk", "Dipanggil"];
 export const isPraLayanan = (o: RJOrderStatus): boolean => PRA_LAYANAN.includes(o);
+export const diOrderMasuk = (o: RJOrderStatus): boolean => o === "Belum_Hadir" || isPraLayanan(o);
 /** Rekam medis boleh dibuka hanya sesudah pasien diterima (dilayani) atau selesai. */
 export const bisaBukaRekam = (o: RJOrderStatus): boolean => o === "Dilayani" || o === "Selesai";
 
@@ -90,6 +92,7 @@ export const bisaBukaRekam = (o: RJOrderStatus): boolean => o === "Dilayani" || 
 export interface Ringkasan {
   /** Kunjungan dalam cakupan (hari ini saat tampilan langsung, atau periode terpilih). */
   kunjungan: number;
+  belumHadir: number;
   belumDipanggil: number;
   dipanggil: number;
   dilayani: number;
@@ -98,13 +101,14 @@ export interface Ringkasan {
 }
 
 export function hitungRingkasan(items: readonly RJItem[], periodeAktif: boolean, hariIni: string): Ringkasan {
-  const r: Ringkasan = { kunjungan: 0, belumDipanggil: 0, dipanggil: 0, dilayani: 0, selesai: 0, dikembalikan: 0 };
+  const r: Ringkasan = { kunjungan: 0, belumHadir: 0, belumDipanggil: 0, dipanggil: 0, dilayani: 0, selesai: 0, dikembalikan: 0 };
   for (const it of items) {
     // Tampilan langsung memuat semua antrean aktif + selesai terkini (bisa hari lalu) →
     // "kunjungan" & "selesai" dibatasi hari ini agar angkanya bermakna.
     const hari = periodeAktif || it.tanggal === hariIni;
     if (hari) r.kunjungan++;
     switch (it.order) {
+      case "Belum_Hadir": r.belumHadir++; break;
       case "Order_Masuk": r.belumDipanggil++; break;
       case "Dipanggil": r.dipanggil++; break;
       case "Dilayani": r.dilayani++; break;

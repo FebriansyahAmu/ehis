@@ -32,6 +32,8 @@ export interface OpsiLangkah extends Catatan {
   patch?: PatchAntrean;
 }
 
+type AksiTanpaLangkah = "jadwalkan" | "ubahPenjamin" | "tautkanPasien" | "ambilNomorFarmasi";
+
 export type DataAmbilNomor = Omit<BuatAntrean, "kodebooking" | "tanggal"> & { tanggal: string };
 
 interface Deps {
@@ -86,7 +88,7 @@ export function makeMesinAntrean(deps: Deps = {}) {
 
   async function perbarui(
     a: AntreanEntity,
-    aksi: AksiAntrean | "ubahPenjamin" | "tautkanPasien" | "ambilNomorFarmasi",
+    aksi: AksiAntrean | AksiTanpaLangkah,
     patch: PatchAntrean,
     pelaku: Pelaku,
     tx: Tx,
@@ -118,8 +120,8 @@ export function makeMesinAntrean(deps: Deps = {}) {
       status: hasil.status,
       statusAt: kini,
       panggilanKe: hasil.panggilanKe,
-      farmasiLewatAt: aksi === "lewatiFarmasi" ? kini : null,
-      ...(hasil.memanggil ? { dipanggilAt: kini } : {}),
+      ...(hasil.melewati ? { farmasiLewatAt: kini } : {}),
+      ...(hasil.memanggil ? { dipanggilAt: kini, farmasiLewatAt: null } : {}),
     };
     await perbarui(a, aksi, patch, pelaku, tx, catatan);
     const diperbarui = await muat(a.id, tx);

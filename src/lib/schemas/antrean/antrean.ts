@@ -32,7 +32,7 @@ export const DaftarAntreanQuery = HalamanAntreanQuery.extend({
 });
 export type DaftarAntreanQuery = z.infer<typeof DaftarAntreanQuery>;
 
-export const AksiManual = z.enum(["panggil", "layani", "tidakHadir"]);
+export const AksiManual = z.enum(["hadir", "panggil", "layani", "tidakHadir"]);
 export type AksiManual = z.infer<typeof AksiManual>;
 
 export const UbahStatusInput = z.object({

@@ -20,7 +20,6 @@ import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import {
   PENJAMIN,
-  STATUS_KUNJUNGAN,
   UNIT,
   angka,
   fmtTanggalKalender,
@@ -30,6 +29,7 @@ import {
   namaTampil,
   penjaminPrimer,
   perluDilengkapi,
+  statusKunjungan,
   terdaftarHariIni,
   waktuRelatif,
 } from "./pasienListShared";
@@ -82,7 +82,7 @@ export function PenandaPasien({ p }: { p: Pick<PatientListItemDTO, "isAnonim" | 
 function SelKunjungan({ p, sekarang }: { p: PatientListItemDTO; sekarang: Date }) {
   const k = p.kunjungan;
   if (!k?.terakhir) return <span className="text-muted-foreground">Belum pernah berkunjung</span>;
-  const st = STATUS_KUNJUNGAN[k.terakhir.status] ?? { label: k.terakhir.status, tone: "slate" as const, aktif: false };
+  const st = statusKunjungan(k.terakhir.status, k.terakhir.booking);
   const unit = UNIT[k.terakhir.unit] ?? k.terakhir.unit;
   return (
     <span className="flex min-w-0 flex-col gap-0.5">

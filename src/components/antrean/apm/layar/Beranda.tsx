@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ArrowRight, Check, IdCard, Smartphone, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowRight, CalendarCheck, Check, IdCard, UserPlus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/ui/utils";
 
@@ -62,10 +62,10 @@ export function Beranda({ onPilih }: { onPilih: (layar: PilihanAwal) => void }) 
               "hover:border-primary/50 hover:bg-primary/10 active:scale-[0.99] motion-reduce:active:scale-100",
             )}
           >
-            <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><Smartphone className="size-8" aria-hidden /></span>
+            <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><CalendarCheck className="size-8" aria-hidden /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-2xl leading-tight font-semibold tracking-tight">Check-in Mobile JKN</span>
-              <span className="mt-1 block text-lg leading-snug text-muted-foreground">Sudah booking lewat aplikasi? Masukkan kode booking Anda di sini.</span>
+              <span className="block text-2xl leading-tight font-semibold tracking-tight">Check-in booking</span>
+              <span className="mt-1 block text-lg leading-snug text-muted-foreground">Sudah booking lewat Mobile JKN atau di rumah sakit ini? Siapkan kode booking atau struknya.</span>
             </span>
             <ArrowRight className="size-7 text-primary" aria-hidden />
           </Button>

@@ -35,7 +35,15 @@ export const PENJAMIN: Record<string, { label: string; tone: BadgeTone }> = {
 export const UNIT: Record<string, string> = { IGD: "IGD", RawatJalan: "Rawat jalan", RawatInap: "Rawat inap" };
 
 /** Status kunjungan (lifecycle encounter) → label + nada. Aktif = Registered/Queued/InService. */
-export const STATUS_KUNJUNGAN: Record<string, { label: string; tone: BadgeTone; aktif: boolean }> = {
+interface StatusKunjungan {
+  label: string;
+  tone: BadgeTone;
+  aktif: boolean;
+}
+
+const BOOKING: StatusKunjungan = { label: "Booking", tone: "sky", aktif: false };
+
+const STATUS_KUNJUNGAN: Record<string, StatusKunjungan> = {
   Registered: { label: "Menunggu diterima", tone: "amber", aktif: true },
   Queued: { label: "Dalam antrean", tone: "amber", aktif: true },
   InService: { label: "Sedang dilayani", tone: "emerald", aktif: true },
@@ -45,6 +53,11 @@ export const STATUS_KUNJUNGAN: Record<string, { label: string; tone: BadgeTone; 
   Claimed: { label: "Selesai · diklaim", tone: "slate", aktif: false },
   Cancelled: { label: "Dibatalkan", tone: "rose", aktif: false },
 };
+
+export function statusKunjungan(status: string, booking: boolean): StatusKunjungan {
+  if (booking && status === "Registered") return BOOKING;
+  return STATUS_KUNJUNGAN[status] ?? { label: status, tone: "slate", aktif: false };
+}
 
 export const GOL_DARAH: Record<string, string> = { A: "A", B: "B", AB: "AB", O: "O", TidakDiketahui: "Tidak diketahui" };
 export const STATUS_KAWIN: Record<string, string> = {

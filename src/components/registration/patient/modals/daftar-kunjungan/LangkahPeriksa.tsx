@@ -123,7 +123,7 @@ export function KonfirmasiKelas({
 }
 
 export function LangkahPeriksa({
-  b, demo, kelompok, onUbah, kelas, sep,
+  b, demo, kelompok, onUbah, kelas, sep, booking,
 }: {
   b: string;
   demo: boolean;
@@ -132,6 +132,7 @@ export function LangkahPeriksa({
   kelas: { hak: string; kamar: string; value: KelasDecision | null; onChange: (v: KelasDecision) => void; galat?: string } | null;
   /** null = bukan BPJS. */
   sep: { terbit: boolean; grup: GrupPeriksa[]; draft: SepDraft } | null;
+  booking: boolean;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -153,8 +154,10 @@ export function LangkahPeriksa({
             <PeriksaSep grup={sep.grup} draft={sep.draft} onUbah={() => onUbah("sep")} />
           </Bagian>
         ) : (
-          <Catatan nada="slate" ikon={Clock} judul="SEP ditangguhkan">
-            Kunjungan didaftarkan dengan penjamin BPJS tanpa SEP. Terbitkan nanti dari tab Ubah Penjamin di detail kunjungan.
+          <Catatan nada="slate" ikon={Clock} judul={booking ? "SEP diterbitkan pada hari kunjungan" : "SEP ditangguhkan"}>
+            {booking
+              ? "Saat check-in, pasien diarahkan ke loket admisi. SEP diterbitkan di sana dari tab Ubah Penjamin."
+              : "Kunjungan didaftarkan dengan penjamin BPJS tanpa SEP. Terbitkan nanti dari tab Ubah Penjamin di detail kunjungan."}
           </Catatan>
         ))}
     </div>

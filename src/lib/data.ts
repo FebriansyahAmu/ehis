@@ -1,3 +1,5 @@
+import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
+
 // ── Types ─────────────────────────────────────────────────
 
 export type PatientStatus   = "Selesai" | "Menunggu" | "Dalam Perawatan" | "Kritis";
@@ -566,7 +568,14 @@ export interface KontakDarurat {
 }
 
 /** Fase lifecycle kunjungan (granular) untuk tampilan status di Riwayat registrasi. */
-export type KunjunganFase = "BelumDiterima" | "DalamPelayanan" | "Selesai" | "Dibatalkan";
+export type KunjunganFase =
+  | "Terjadwal"
+  | "BelumCheckin"
+  | "TidakDatang"
+  | "BelumDiterima"
+  | "DalamPelayanan"
+  | "Selesai"
+  | "Dibatalkan";
 
 export interface KunjunganRecord {
   id: string;
@@ -585,7 +594,7 @@ export interface KunjunganRecord {
   poli?: string;
   /** Paket Layanan terpilih (master.PaketLayanan id) — tab Ubah Paket; billing proyeksikan charge. */
   paketLayananId?: string | null;
-  antrean?: { nomor: string; kodebooking: string | null };
+  antrean?: { nomor: string; kodebooking: string | null; status: StatusAntrean | null };
   keluhan: string;
   diagnosa: string;
   penjamin?: string;
@@ -602,7 +611,7 @@ export interface KunjunganRecord {
     rujukan?: "Ada" | "Tidak Ada";
     pengantarPasien?: "Ada" | "Tidak Ada";
   };
-  status: "Selesai" | "Aktif" | "Dibatalkan";
+  status: "Selesai" | "Aktif" | "Dibatalkan" | "Booking";
   /**
    * Fase lifecycle granular (turunan status DB worklist) untuk label/badge yang akurat:
    * "BelumDiterima" (Registered/Queued — belum diterima di ruangan) · "DalamPelayanan"

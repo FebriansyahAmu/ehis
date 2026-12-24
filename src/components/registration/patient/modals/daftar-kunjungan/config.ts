@@ -62,7 +62,6 @@ export const RIKELAS_LABEL: Record<string, string> = {
 // ── State form ──────────────────────────────────────────────
 export interface KunjunganForm {
   unit: UnitDaftar;
-  /** Tanggal pelayanan = hari ini (terkunci — SEP tidak boleh mundur tanggal). */
   tanggal: string;
   /** Jam dinding RS "HH:mm" (server mengubahnya ke instan via RS_TIMEZONE). */
   jam: string;

@@ -1,28 +1,32 @@
 "use client";
 
+import { getPosFarmasiDisplay } from "@/lib/api/antrean/display";
 import { aturanFarmasi } from "@/lib/antrean/display/aturDisplayStore";
-import { JUDUL_TAHAP, panggilanContoh } from "@/lib/antrean/display/panggilan";
-import { SIARAN_FARMASI } from "@/lib/antrean/display/siaran";
+import { panggilanContoh } from "@/lib/antrean/display/panggilan";
+import { siaranFarmasi } from "@/lib/antrean/display/siaran";
 import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
-import { LayarAntrean } from "./LayarAntrean";
-import { Pilihan } from "./aturUi";
+import { LayarPerTempat } from "./LayarPerTempat";
+
+const TEKS = {
+  label: "Pos farmasi yang tampil",
+  semua: "Semua pos farmasi tampil, beserta nama pasiennya. Centang untuk membatasi.",
+  dibatasi: "Hanya pasien pos farmasi terpilih yang tampil. Suara hanya membacakan nomor dan loket.",
+  galat: "Daftar pos farmasi belum termuat",
+  kosong: "Belum ada pos farmasi di Pengaturan antrean.",
+};
 
 const buatContoh = (): PanggilanDTO => ({ ...panggilanContoh("Farmasi"), pasien: "Contoh Nama Pasien" });
 
 export default function DisplayFarmasi() {
   return (
-    <LayarAntrean
-      judul={JUDUL_TAHAP.Farmasi}
-      store={aturanFarmasi}
-      sumber={SIARAN_FARMASI}
+    <LayarPerTempat
       tahap="Farmasi"
+      store={aturanFarmasi}
+      kunci="pos"
+      ambilDaftar={getPosFarmasiDisplay}
+      siaran={siaranFarmasi}
       buatContoh={buatContoh}
-      pilihanPanggilan={
-        <Pilihan
-          label="Panggilan yang tampil"
-          ket="Semua loket farmasi, beserta nama pasiennya. Suara hanya membacakan nomor dan loket."
-        />
-      }
+      teks={TEKS}
     />
   );
 }

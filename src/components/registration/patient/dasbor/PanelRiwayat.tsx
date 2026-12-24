@@ -19,9 +19,17 @@ import type { KunjunganRecord } from "@/lib/data";
 import type { SpriDTO } from "@/lib/api/spri/spri";
 import { cn } from "@/lib/ui/utils";
 import { UNIT_CFG, kunjunganStatusView } from "../config";
-import { isJkn } from "./dasborShared";
+import { isJkn, nadaKunjungan } from "./dasborShared";
 
-type Saring = "semua" | "Aktif" | "Selesai" | "Dibatalkan";
+type Saring = "semua" | KunjunganRecord["status"];
+const LABEL_SARING: Record<Saring, string> = {
+  semua: "Semua",
+  Booking: "Booking",
+  Aktif: "Sedang dilayani",
+  Selesai: "Selesai",
+  Dibatalkan: "Dibatalkan",
+};
+const URUT_SARING = Object.keys(LABEL_SARING) as Saring[];
 const BATAS = 6;
 const kunci = (k: KunjunganRecord) => k.id || k.noKunjungan;
 
@@ -48,7 +56,7 @@ function Kunjungan({
   const uc = UNIT_CFG[k.unit];
   const Ikon = uc.icon;
   const sv = kunjunganStatusView(k);
-  const tone = k.fase === "BelumDiterima" ? "amber" : k.status === "Aktif" ? "emerald" : k.status === "Selesai" ? "sky" : "slate";
+  const tone = nadaKunjungan(k);
   const dpjp = k.dokter && k.dokter !== "—" ? k.dokter : null;
   const lokasi = k.ruangan?.trim() || k.poli?.trim();
   const orders = k.orderedServices ?? [];
@@ -168,7 +176,7 @@ export function PanelRiwayat({
   const [saring, setSaring] = useState<Saring>("semua");
   const [semua, setSemua] = useState(false);
   const terakhirKey = useMemo(() => {
-    const t = kunjungan.find((k) => k.status === "Aktif") ?? kunjungan[0];
+    const t = kunjungan.find((k) => k.status === "Aktif") ?? kunjungan.find((k) => k.status !== "Booking") ?? kunjungan[0];
     return t ? kunci(t) : "";
   }, [kunjungan]);
 
@@ -183,9 +191,9 @@ export function PanelRiwayat({
   }
 
   const jumlah = (s: Saring) => (s === "semua" ? kunjungan.length : kunjungan.filter((k) => k.status === s).length);
-  const opsi = (["semua", "Aktif", "Selesai", "Dibatalkan"] as const)
+  const opsi = URUT_SARING
     .filter((s) => s === "semua" || jumlah(s) > 0)
-    .map((s) => ({ value: s, label: `${s === "semua" ? "Semua" : s === "Aktif" ? "Sedang dilayani" : s} (${jumlah(s)})` }));
+    .map((s) => ({ value: s, label: `${LABEL_SARING[s]} (${jumlah(s)})` }));
   const tersaring = saring === "semua" ? kunjungan : kunjungan.filter((k) => k.status === saring);
   const tampil = semua ? tersaring : tersaring.slice(0, BATAS);
 

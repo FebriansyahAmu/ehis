@@ -1,7 +1,7 @@
 // Helper bersama dasbor pasien (/ehis-registration/pasien/[id]).
 
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
-import type { KunjunganRecord, PatientMaster, TipePenjamin } from "@/lib/data";
+import type { KunjunganFase, KunjunganRecord, PatientMaster, TipePenjamin } from "@/lib/data";
 
 /** id pasien/kunjungan DB = UUID; data demo = "RM-…" / "kj-…" (tanpa API). */
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +30,19 @@ export const nadaGender = (g: PatientMaster["gender"]) => (g === "P" ? "bg-rose-
 /** Kunjungan aktif terbaru (status kasar "Aktif" = Registered/Queued/InService). */
 export const kunjunganAktif = (p: PatientMaster): KunjunganRecord | undefined =>
   p.riwayatKunjungan.find((k) => k.status === "Aktif");
+
+const MENUNGGU: readonly (KunjunganFase | undefined)[] = ["BelumDiterima", "BelumCheckin"];
+const NADA_STATUS: Record<KunjunganRecord["status"], BadgeTone> = {
+  Aktif: "emerald",
+  Selesai: "sky",
+  Dibatalkan: "slate",
+  Booking: "teal",
+};
+
+export function nadaKunjungan({ status, fase }: Pick<KunjunganRecord, "status" | "fase">): BadgeTone {
+  if (fase === "TidakDatang") return "slate";
+  return MENUNGGU.includes(fase) ? "amber" : NADA_STATUS[status];
+}
 
 /** JKN = penjamin BPJS (label adapter "BPJS Non-PBI"/"BPJS PBI"). */
 export const isJkn = (penjamin?: string) => /bpjs|jkn/i.test(penjamin ?? "");

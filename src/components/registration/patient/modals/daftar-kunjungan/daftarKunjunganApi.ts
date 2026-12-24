@@ -33,6 +33,18 @@ export interface BuildRegisterArgs {
   titipanAlasan?: string;
 }
 
+type AsalRujukan = Pick<SepDraft, "asalRujukan" | "ppkRujukan" | "tglRujukan">;
+
+export function asalRujukan(rujukan: RujukanPick, draft: AsalRujukan & Pick<SepDraft, "ppkPelayanan">): AsalRujukan {
+  const tglRujukan = rujukan.tglRujukan || draft.tglRujukan;
+  if (rujukan.source === "kontrol") return { asalRujukan: "2", ppkRujukan: draft.ppkPelayanan, tglRujukan };
+  return {
+    asalRujukan: rujukan.asalRujukan ?? draft.asalRujukan,
+    ppkRujukan: rujukan.ppkRujukan || draft.ppkRujukan,
+    tglRujukan,
+  };
+}
+
 export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganInput {
   const { patientId, kodebooking, form, penjamin, rujukan, sepDraft, issueSep, needsRujukan, noKartu, forceSep, titipan, titipanAlasan } = args;
 
@@ -41,13 +53,14 @@ export function buildRegisterInput(args: BuildRegisterArgs): RegisterKunjunganIn
   const unit = isIgd ? "IGD" : isRi ? "RawatInap" : "RawatJalan";
   const poli = unit === "RawatJalan" ? form.poli : undefined; // poli hanya Rawat Jalan
 
+  const asal = issueSep ? sepDraft : asalRujukan(rujukan, sepDraft);
   const rujukanInput: RujukanInput | undefined = needsRujukan
     ? {
         sumber: SUMBER_MAP[rujukan.source],
-        asalRujukan: sepDraft.asalRujukan === "2" ? "Faskes2" : "Faskes1",
+        asalRujukan: asal.asalRujukan === "2" ? "Faskes2" : "Faskes1",
         noRujukan: rujukan.noRujukan,
-        tglRujukan: orUndef(sepDraft.tglRujukan),
-        ppkRujukan: orUndef(sepDraft.ppkRujukan),
+        tglRujukan: orUndef(asal.tglRujukan),
+        ppkRujukan: orUndef(asal.ppkRujukan),
         diagnosaKode: orUndef(rujukan.diagnosa?.code),
         diagnosaNama: orUndef(rujukan.diagnosa?.name),
         poliTujuan: poli,

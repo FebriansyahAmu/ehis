@@ -10,6 +10,7 @@
 // saja, tanpa mengubah ukuran tab · tab terpilih digulir ke tampilan saat berganti.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import {
   Ban, Car, ClipboardList, CreditCard, Navigation, Package, Printer, Upload,
@@ -67,6 +68,7 @@ const GROUPS: readonly { label: string; tabs: readonly TabDef[] }[] = [
 ];
 
 const ALL_TABS = GROUPS.flatMap((g) => g.tabs);
+const tabDari = (id: string | null): KunjunganTabId => ALL_TABS.find((t) => t.id === id)?.id ?? "overview";
 
 // Warna teks ≥ 4.5:1 di latar putih/tint; garis penanda (-600) ≥ 3:1.
 const TONE: Record<Tone, string> = {
@@ -129,7 +131,8 @@ export default function KunjunganTabs({
   icdCodes: string[];
   patient: PatientMaster;
 }) {
-  const [active, setActive] = useState<KunjunganTabId>("overview");
+  const tabUrl = useSearchParams().get("tab");
+  const [active, setActive] = useState<KunjunganTabId>(() => tabDari(tabUrl));
   // Perubahan penjamin/SEP dari tab Ubah Penjamin ditimpakan di sini → tab lain (Ringkasan, Update SEP,
   // Cetak) langsung memakai data terbaru tanpa memuat ulang halaman.
   const [patch, setPatch] = useState<PenjaminPatch | null>(null);

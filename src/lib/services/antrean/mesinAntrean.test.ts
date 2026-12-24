@@ -68,12 +68,16 @@ describe("mesinAntrean", () => {
     expect(siaranDal.siarkan).toHaveBeenCalledExactlyOnceWith(TX);
   });
 
-  it("tanda dilewati hanya bertahan sampai langkah berikutnya", async () => {
+  it("tanda dilewati bertahan sampai pasien dipanggil lagi", async () => {
     const waktuLewat = () => antreanDal.ubah.mock.lastCall?.[2].farmasiLewatAt;
     await melangkah(antrean({ status: "DipanggilFarmasi" }), "lewatiFarmasi");
     expect(waktuLewat()).toEqual(KINI);
     await melangkah(antrean({ status: "DilayaniFarmasi", farmasiLewatAt: KINI }), "panggilFarmasi");
     expect(waktuLewat()).toBeNull();
+    await melangkah(antrean({ status: "DipanggilFarmasi" }), "lewatiTelaah");
+    expect(waktuLewat()).toEqual(KINI);
+    await melangkah(antrean({ status: "MenungguFarmasi", farmasiLewatAt: KINI }), "layaniFarmasi");
+    expect(waktuLewat()).toBeUndefined();
   });
 
   it("aksi yang tidak cocok dengan status tidak menulis apa pun", async () => {

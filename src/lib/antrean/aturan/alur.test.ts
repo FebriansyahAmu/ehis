@@ -70,7 +70,14 @@ describe("langkahkan", () => {
     expect(dilewati.status).toBe("DilayaniFarmasi");
     expect(taskid(dilewati)).toEqual([3, 4, 5, 6]);
     expect(jalankan("Lama", [...dipanggil, "lewatiFarmasi", "panggilFarmasi"]).panggilanKe).toBe(1);
-    expect(bisaLangkah("MenungguFarmasi", "panggilFarmasi")).toBe(false);
+  });
+
+  it("dipanggil sebelum resepnya ditelaah tidak melaporkan obat disiapkan ke BPJS", () => {
+    const lebihAwal: AksiAntrean[] = ["daftarPoli", "layaniPoli", "keFarmasi", "panggilFarmasi"];
+    expect(jalankan("Lama", lebihAwal)).toMatchObject({ status: "DipanggilFarmasi", panggilanKe: 1 });
+    const dilewati = jalankan("Lama", [...lebihAwal, "lewatiTelaah"]);
+    expect(dilewati.status).toBe("MenungguFarmasi");
+    expect(taskid(dilewati)).toEqual([3, 4, 5]);
   });
 
   it("sisa resep yang belum ditelaah mengembalikan pasien ke menunggu telaah tanpa task baru", () => {

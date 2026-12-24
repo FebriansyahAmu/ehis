@@ -29,7 +29,7 @@ type Tampilan = "kartu" | "daftar";
 const PER_HALAMAN = 12;
 const URUT_LABEL: Record<Urut, string> = { tunggu: "Terlama menunggu", terbaru: "Terbaru", nama: "Nama A–Z" };
 const STATUS_TAB: Record<ModeTab, StatusSaring[]> = {
-  order: ["Semua", "Order_Masuk", "Dipanggil"],
+  order: ["Semua", "Order_Masuk", "Dipanggil", "Belum_Hadir"],
   worklist: ["Dilayani", "Selesai", "Dikembalikan_Admisi", "Semua"],
 };
 
@@ -114,7 +114,7 @@ export function WorklistRJ({
           label="Saring status antrean"
           value={status}
           onChange={onStatus}
-          opsi={STATUS_TAB[mode].map((s) => ({
+          opsi={STATUS_TAB[mode].filter((s) => s !== "Belum_Hadir" || s === status || !!jumlahStatus[s]).map((s) => ({
             value: s,
             label: s === "Semua" ? "Semua" : RJ_STATUS[s].label,
             dot: s === "Semua" ? undefined : RJ_STATUS[s].dot,

@@ -40,6 +40,8 @@ export function HasilDaftar({
   onSelesai: () => void;
 }) {
   const sep = hasil.sep;
+  const booking = hasil.statusAntrean === "Booked";
+  const tanggal = fmtTanggal(localYmd(hasil.waktuKunjungan));
   const lokasi = hasil.poli ?? UNIT[hasil.unit] ?? hasil.unit;
   const penjamin = PENJAMIN_CFG[hasil.penjaminTipe as keyof typeof PENJAMIN_CFG]?.label ?? hasil.penjaminTipe;
 
@@ -50,9 +52,10 @@ export function HasilDaftar({
           <CircleCheck className="size-5" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-emerald-950">Kunjungan terdaftar</p>
+          <p className="text-sm font-semibold text-emerald-950">{booking ? "Booking tersimpan" : "Kunjungan terdaftar"}</p>
           <p className="text-xs text-emerald-900">
             {hasil.pasien.nama} · {lokasi}
+            {booking && ` · ${tanggal}`}
             {sep?.noSep ? " · SEP terbit" : ""}
           </p>
         </div>
@@ -65,7 +68,8 @@ export function HasilDaftar({
           nama={hasil.pasien.nama}
           noRm={hasil.pasien.noRm}
           dokter={dokter || null}
-          tanggal={fmtTanggal(localYmd(hasil.waktuKunjungan))}
+          tanggal={tanggal}
+          booking={booking}
           penjamin={penjamin}
           kodebooking={hasil.kodebooking}
         />

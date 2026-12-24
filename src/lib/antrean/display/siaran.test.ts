@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/api/antrean/display", () => api);
 
 import type { DisplayDTO } from "@/lib/schemas/antrean/display";
-import { sambungkanSiaran, siaranPoli } from "./siaran";
+import { sambungkanSiaran, siaranFarmasi, siaranPoli } from "./siaran";
 
 const isi = (waktu: string): DisplayDTO => ({ waktu, panggilan: [], menunggu: { Admisi: 0, Poli: 0, Farmasi: 0 } });
 
@@ -95,13 +95,16 @@ describe("sambungkanSiaran", () => {
   });
 });
 
-describe("siaranPoli", () => {
-  it("isi awal dan siarannya memakai saringan poli yang sama", async () => {
-    const { ambil, buka } = siaranPoli("poli-1,poli-2");
+describe("siaran per tempat", () => {
+  it.each([
+    ["poli", siaranPoli, api.getDisplayPoli, api.bukaSiaranPoli],
+    ["pos", siaranFarmasi, api.getDisplayFarmasi, api.bukaSiaranFarmasi],
+  ])("isi awal dan siarannya memakai saringan %s yang sama", async (kunci, siaran, ambilIsi, bukaSiaran) => {
+    const { ambil, buka } = siaran("t-1,t-2");
     const { signal } = new AbortController();
     await ambil(signal);
     buka();
-    expect(api.getDisplayPoli).toHaveBeenCalledWith({ poli: "poli-1,poli-2" }, signal);
-    expect(api.bukaSiaranPoli).toHaveBeenCalledWith({ poli: "poli-1,poli-2" });
+    expect(ambilIsi).toHaveBeenCalledWith({ [kunci]: "t-1,t-2" }, signal);
+    expect(bukaSiaran).toHaveBeenCalledWith({ [kunci]: "t-1,t-2" });
   });
 });

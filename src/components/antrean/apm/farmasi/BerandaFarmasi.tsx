@@ -42,10 +42,11 @@ export function BerandaFarmasi({ kode, takDitemukan, onIsi, onAmbil, onCariDenga
           hapusGalat();
           onIsi(k);
         }}
+        onLengkap={onAmbil}
         ket={
           takDitemukan
             ? "Periksa lagi huruf dan angkanya, atau pakai nama atau No. RM dan tanggal lahir."
-            : "Kode ada di struk pendaftaran atau di aplikasi Mobile JKN."
+            : "Kode dan QR ada di struk pendaftaran. Kode juga ada di aplikasi Mobile JKN."
         }
       />
     </Layar>

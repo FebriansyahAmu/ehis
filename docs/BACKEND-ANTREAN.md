@@ -31,17 +31,18 @@ Satu berkas menentukan semua perpindahan status: [alur.ts](../src/lib/antrean/at
 
 | Aksi | Dari | Menjadi | Task | Pemicu |
 |---|---|---|:---:|---|
-| `hadirAdmisi` | Booked | MenungguAdmisi | 1 | anjungan mencetak nomor loket |
+| `hadirAdmisi` | Booked | MenungguAdmisi | 1 | anjungan mencetak nomor loket, atau pasien booking check-in dan masih perlu ke loket |
 | `panggilAdmisi` | MenungguAdmisi, DipanggilAdmisi | DipanggilAdmisi | | panggil berikutnya atau panggil ulang |
 | `layaniAdmisi` | DipanggilAdmisi | DilayaniAdmisi | 2 | petugas membuka data pasien |
-| `daftarPoli` | sebelum poli | MenungguPoli | 3 | kunjungan rawat jalan didaftarkan, nomor poli terbit |
+| `daftarPoli` | sebelum poli | MenungguPoli | 3 | kunjungan rawat jalan didaftarkan untuk hari ini, nomor poli terbit. Untuk hari lain, saat pasiennya check-in |
 | `panggilPoli` | MenungguPoli, DipanggilPoli | DipanggilPoli | 4 | kunjungan `call` / `recall` |
 | `layaniPoli` | MenungguPoli, DipanggilPoli | DilayaniPoli | 4 | kunjungan `receive` |
 | `selesaiPoli` | DilayaniPoli | Selesai | 5 | kunjungan `complete`, tidak ada resep berjalan |
 | `keFarmasi` | DilayaniPoli | MenungguFarmasi | 5 | kunjungan `complete` dengan resep berjalan, atau pasien mengambil nomor farmasi lebih dulu |
 | `bukaLagi` | tahap farmasi, Selesai | DilayaniPoli | | kunjungan `reopen` (batal selesai) di hari yang sama, atau resep tambahan untuk pasien bernomor farmasi yang antreannya sudah selesai |
-| `panggilFarmasi` | DilayaniFarmasi, DipanggilFarmasi | DipanggilFarmasi | | loket farmasi memanggil berikutnya, memanggil pasien tertentu, atau panggil ulang |
+| `panggilFarmasi` | tahap farmasi | DipanggilFarmasi | | loket farmasi memanggil berikutnya, memanggil pasien tertentu, atau panggil ulang |
 | `lewatiFarmasi` | DipanggilFarmasi | DilayaniFarmasi | | petugas melewati pasien yang tidak datang |
+| `lewatiTelaah` | DipanggilFarmasi | MenungguFarmasi | | sama, untuk pasien yang dipanggil sebelum resepnya ditelaah |
 | `layaniFarmasi` | MenungguFarmasi, DipanggilFarmasi | DilayaniFarmasi | 6 | telaah resep, atau obat yang tersisa disiapkan depo lain |
 | `tungguTelaah` | DilayaniFarmasi, DipanggilFarmasi | MenungguFarmasi | | resep yang tersisa belum ditelaah |
 | `selesaiFarmasi` | tahap farmasi | Selesai | 7 | semua resep diserahkan |
@@ -72,13 +73,25 @@ Nomor terbaru dipakai di papan, layar, suara, dan struk. BPJS tetap menerima nom
 
 - Urutan nomor poli dihitung per kode poli per hari dari `antrean.penghitung`, sama dengan nomor yang diberikan anjungan. Pasien yang dari anjungan sudah membawa `INT-03` tetap memakai nomor itu, kecuali polinya diganti di loket.
 - Kode tiga huruf diatur di Pengaturan → Poli.
-- Pendaftaran **tanpa** nomor antrean tetap mendapat nomor poli bila kunjungannya hari ini. Antreannya bersumber `Onsite`. Pasien yang belum pernah berkunjung dicatat sebagai pasien baru, sehingga task 1 dan 2 ikut tercatat dengan jam pendaftarannya.
+- Pendaftaran **tanpa** nomor antrean tetap mendapat nomor poli, untuk hari ini maupun hari lain. Antreannya bersumber `Onsite`. Pasien yang belum pernah berkunjung dicatat sebagai pasien baru, sehingga task 1 dan 2 ikut tercatat dengan jam pendaftarannya.
 - Poliklinik yang belum ada di Pengaturan → Poli didaftarkan sendiri saat kunjungan pertamanya ([poliAntrean](../src/lib/services/antrean/poliAntrean.ts)). Kodenya diambil dari nama ruangan ([kodePoli](../src/lib/antrean/aturan/kodePoli.ts)), dan polinya belum aktif, jadi belum bisa dipilih di anjungan.
 - Satu pasien bisa punya beberapa antrean dalam sehari, satu per kunjungan. Baris pasiennya dikunci saat nomor diterbitkan, jadi dua pendaftaran bersamaan tidak menghasilkan nomor kembar.
 - Pasien yang masih memegang nomor loket memakai antrean itu. Bila nomornya untuk poli lain (misalnya booking Mobile JKN), pendaftaran ditolak dengan menyebut nomor dan polinya, supaya booking tidak berpindah poli tanpa disadari.
 - DPJP wajib bila polinya aktif dan antreannya dilaporkan ke BPJS, yaitu polinya punya kode BPJS atau pasiennya BPJS. Dokter tidak bisa diisi sesudah pendaftaran, jadi task tanpa dokter akan tertahan selamanya. Dialog pendaftaran sudah memintanya di langkah pertama bila ada dokter yang ditugaskan ke poli itu.
 - Pilihan nomor yang ditampilkan ada di satu berkas: [nomorAntrean.ts](../src/lib/antrean/nomorAntrean.ts). `nomorBerlaku` untuk baris database, `nomorTampil` untuk DTO, `nomorDiPoli` untuk layar rawat jalan dan kiriman BPJS yang tidak mengikuti nomor farmasi.
 - Petugas loket mencetak nomor poli dari layar hasil pendaftaran, memakai struk yang sama dengan anjungan ([StrukAntrean](../src/components/cetakan/strukAntrean/StrukAntrean.tsx)). Struk itu memuat QR kode booking dan bisa dicetak ulang dari tab Cetak Dokumen pada detail kunjungan.
+
+### Kunjungan untuk hari lain
+
+Kunjungan rawat jalan bisa didaftarkan paling jauh 90 hari ke depan ([mendatang.ts](../src/lib/kunjungan/mendatang.ts)). IGD dan rawat inap hanya untuk hari ini.
+
+- Antreannya dibuat berstatus **Booked** pada tanggal itu dengan nomor poli, dokter, dan jadwalnya, tanpa task. Struknya memuat tanggal dan arahan check-in.
+- Dokter yang punya jadwal di poli itu tetapi tidak praktik pada hari yang dipilih ditolak, dengan menyebut hari praktiknya. Dokter tanpa jadwal sama sekali diterima. Kuota tidak diperiksa.
+- **Check-in** satu layanan untuk anjungan dan petugas ([checkinService](../src/lib/services/antrean/checkinService.ts)), hanya pada hari pemeriksaan. Jam kunjungan diganti jam check-in, supaya lama menunggu dihitung sejak pasien datang.
+- Pasien Umum, dan pasien BPJS yang SEP-nya sudah terbit, langsung menunggu di poli. Pasien BPJS tanpa SEP mendapat nomor loket, dan antreannya pindah ke poli begitu penjaminnya disimpan di loket.
+- Check-in ditolak bila pasien masih punya kunjungan lain yang belum selesai.
+- Sebelum check-in, kunjungannya tidak bisa dipanggil, diterima, atau diselesaikan, tetapi bisa dibatalkan. Kunjungan itu juga tidak dihitung sebagai pasien yang dilayani, tagihan, maupun kunjungan terakhir. Saringannya satu berkas: [saringBooking.ts](../src/lib/dal/kunjungan/saringBooking.ts).
+- Pasien yang sedang dilayani tetap bisa didaftarkan untuk besok atau sesudahnya. Dua kunjungan rawat jalan di hari yang sama ditolak seperti sebelumnya ([jadwalKunjungan.ts](../src/lib/services/kunjungan/jadwalKunjungan.ts)). Booking hari ini tidak menghalangi pendaftaran IGD dan rawat inap.
 
 ### Antrean farmasi
 
@@ -101,9 +114,10 @@ Antrean farmasi hanya berisi kunjungan **rawat jalan** yang punya antrean. Resep
 
 **Memanggil.** Loket farmasi ada di pos berlayanan `Farmasi`, dibuka dan ditutup petugas, dan punya riwayat, tanpa huruf nomor. Aturannya satu kode untuk kedua layanan ([sesiLoketService](../src/lib/services/antrean/sesiLoketService.ts), [layanan.ts](../src/lib/antrean/aturan/layanan.ts)).
 
-- **Panggil berikutnya** mengambil pasien bernomor yang resepnya sudah ditelaah (`DilayaniFarmasi`): prioritas dulu, lalu nomor terkecil. Pasien yang resepnya belum ditelaah tampil di daftar dengan tombol ke resepnya, supaya tidak dipanggil sebelum obatnya disiapkan.
-- **Lewati** memindahkan pasien yang tidak datang ke urutan paling belakang (`farmasi_lewat_at`). Hanya loket yang memanggilnya yang bisa melewatinya, tidak ada task yang dicatat, dan tandanya hilang saat pasien dipanggil lagi.
-- **Depo.** Pos farmasi bisa dibatasi ke depo tertentu. Loketnya hanya memanggil pasien yang punya resep sudah ditelaah di depo itu, dan menolak pasien depo lain dengan menyebut deponya. Pos tanpa pilihan depo melayani semuanya.
+- **Panggil berikutnya** mengambil pasien bernomor yang resepnya sudah ditelaah (`DilayaniFarmasi`): prioritas dulu, lalu nomor terkecil. Pasien yang resepnya belum ditelaah tidak ikut dipanggil otomatis, supaya tidak menunggu di loket sebelum obatnya disiapkan.
+- **Panggil lebih awal** memanggil satu pasien yang resepnya belum ditelaah, dari kartunya atau dari panel loket bila tidak ada lagi yang siap diserahkan. Resepnya tetap ditelaah seperti biasa, dan pasien tetap di loket itu selama telaahnya.
+- **Lewati** memindahkan pasien yang tidak datang ke urutan paling belakang (`farmasi_lewat_at`). Pasien yang dipanggil sebelum resepnya ditelaah kembali ke tahap menunggu telaah. Hanya loket yang memanggilnya yang bisa melewatinya, tidak ada task yang dicatat, dan tandanya hilang saat pasien dipanggil lagi.
+- **Depo.** Pos farmasi bisa dibatasi ke depo tertentu. Loketnya hanya memanggil pasien yang obatnya disiapkan depo itu, dan menolak pasien depo lain dengan menyebut deponya. Pos tanpa pilihan depo melayani semuanya. Jumlah pasien di depan pada struk memakai pembagian yang sama.
 - Pasien yang belum mengambil nomor tidak masuk daftar panggil, layar, maupun hitungan menunggu.
 - Pasien dengan beberapa resep tetap di loket sampai semua obat yang disiapkan depo loket itu diserahkan. Bila sisanya ada di depo lain, pasien kembali ke daftar panggil untuk loket depo itu.
 - Memanggil tidak mencatat task. Task 6 dan 7 tetap mengikuti telaah dan penyerahan obat.
@@ -117,7 +131,7 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 |---|---|---|
 | `/antrean` (saring tanggal, status, jenis, cara bayar, poli, loket, `diubahSejak`; cursor) | GET | `antrean.antrean:read` |
 | `/antrean/:id` (dengan riwayat) | GET | `antrean.antrean:read` |
-| `/antrean/:id/status` (`panggil`, `layani`, `tidakHadir`, hanya tahap loket pendaftaran) | PATCH | `antrean.antrean:update` dan `antrean.loket:create` |
+| `/antrean/:id/status` (`hadir` = check-in booking hari ini, `panggil`, `layani`, `tidakHadir`, hanya tahap loket pendaftaran) | PATCH | `antrean.antrean:update` dan `antrean.loket:create` |
 | `/antrean/:id/pasien` (`noRm`, mencatat pasien di antreannya) | PUT | `antrean.antrean:update` dan `antrean.loket:create` |
 | `/antrean/:id/batal` (alasan wajib) | POST | `antrean.antrean:delete` |
 | `/antrean/sesi` | GET, POST | `antrean.loket:read`, `:create` |
@@ -149,14 +163,15 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/display/poli` (panggilan poli beserta nama pasien, saring `poli`) | GET | `antrean.displaypoli:read` |
 | `/antrean/display/poli/siaran` (SSE, saring `poli`) | GET | `antrean.displaypoli:read` |
 | `/antrean/display/poli/daftar` (poli yang bisa dipilih untuk satu TV) | GET | `antrean.displaypoli:read` |
-| `/antrean/display/farmasi` (panggilan farmasi beserta nama pasien) | GET | `antrean.displayfarmasi:read` |
-| `/antrean/display/farmasi/siaran` (SSE) | GET | `antrean.displayfarmasi:read` |
+| `/antrean/display/farmasi` (panggilan farmasi beserta nama pasien, saring `pos`) | GET | `antrean.displayfarmasi:read` |
+| `/antrean/display/farmasi/siaran` (SSE, saring `pos`) | GET | `antrean.displayfarmasi:read` |
+| `/antrean/display/farmasi/daftar` (pos farmasi yang bisa dipilih untuk satu TV) | GET | `antrean.displayfarmasi:read` |
 | `/antrean/monitoring` (antrean yang sudah punya task; saring tanggal, `diubahSejak`; cursor) | GET | `antrean.monitoring:read` |
 | `/antrean/monitoring/kirim-ulang`, `/antrean/task/:id/waktu` | POST, PATCH | `antrean.monitoring:update` |
 | `/master/jadwal-dokter`, `/master/jadwal-dokter/:id` | GET, POST, PATCH, DELETE | `master.dokter:*` |
 | `/master/jadwal-dokter/pilihan` (dokter dan poliklinik untuk jadwal baru) | GET | `master.dokter:create` |
 
-Pendaftaran rawat jalan (`POST /kunjungan`) menerima `kodebooking` opsional. Nomor yang milik pasien lain, sudah dipakai, berbeda tanggal, atau menuju ruangan yang bukan poliklinik ditolak bersama seluruh pendaftarannya. Dokter pilihan di anjungan dipertahankan bila DPJP tidak dikirim. Bila antreannya belum punya dokter, DPJP wajib dikirim, karena BPJS menolak antrean tanpa dokter. Bila dokternya diganti, jadwal dan perkiraan jam dihitung ulang.
+Pendaftaran rawat jalan (`POST /kunjungan`) menerima `kodebooking` opsional. Nomor yang milik pasien lain, sudah dipakai, berbeda tanggal, atau menuju ruangan yang bukan poliklinik ditolak bersama seluruh pendaftarannya. Dokter pilihan di anjungan dipertahankan bila DPJP tidak dikirim. Bila antreannya belum punya dokter, DPJP wajib dikirim, karena BPJS menolak antrean tanpa dokter. Bila dokternya diganti, jadwal dan perkiraan jam dihitung ulang. Daftar dan detail kunjungan membawa `statusAntrean`, sehingga layar bisa membedakan booking dari pasien yang sudah datang.
 
 `diubahSejak` mengembalikan antrean yang barisnya **atau task-nya** berubah sejak waktu itu, dan `updatedAt` di jawaban adalah yang terbaru dari keduanya. Status kirim BPJS karena itu ikut terbarui di papan tanpa memuat ulang semuanya.
 
@@ -175,17 +190,25 @@ Ubah dan hapus memakai `expectedVersion`. Dua petugas yang memanggil bersamaan t
    - Bila tidak ada jadwal dokter hari itu, `slotId` dikirim `null` dan pasien mendapat nomor loket yang sudah membawa datanya.
    - Pasien yang sudah punya nomor dan memilih jadwal atau cara bayar lain ditolak dengan menyebut nomornya. Perubahan dilakukan di loket.
    - Pasien yang tinggal menunggu obat melihat nomornya, lalu bisa mendaftar ke poliklinik lain. Poli yang obatnya belum diambil tidak bisa dipilih lagi.
-3. **Check-in** memakai kode booking, hanya untuk hari itu.
+3. **Check-in** memakai kode booking, hanya untuk hari itu. Berlaku juga untuk kunjungan yang didaftarkan loket pada hari sebelumnya.
 
 Kerangka layar (layar penuh, hitung mundur saat ditinggal, papan ketik, struk, menu petugas) dipakai bersama oleh anjungan pendaftaran dan anjungan farmasi ([RangkaApm](../src/components/antrean/apm/RangkaApm.tsx), [LayarNomor](../src/components/antrean/apm/LayarNomor.tsx), [usePermintaan](../src/components/antrean/apm/usePermintaan.ts)).
 
 Anjungan pendaftaran satu reducer murni ([apmState](../src/components/antrean/apm/apmState.ts)) dan satu hook permintaan ([useAnjungan](../src/components/antrean/apm/useAnjungan.ts)): satu permintaan pada satu waktu, batas tunggu 15 detik, sentuhan diabaikan selama menunggu. Kuota atau jadwal yang berubah saat pasien memilih akan memuat ulang jadwal tanpa membuang pilihannya.
 
+**Memindai QR.** Isian kode booking di kedua anjungan punya tombol **Pindai QR** yang membuka kamera mesin ([pindai/](../src/components/antrean/apm/pindai/)).
+
+- Gambar dibaca di mesin itu dengan pustaka `jsqr`, tidak disimpan dan tidak dikirim. Kamera menyala hanya selama dialognya terbuka, paling lama 45 detik.
+- Hanya QR yang berisi kode booking yang diterima. QR lain dijawab dengan pesan, dan kamera tetap membaca.
+- Tombolnya tampil bila mesin punya kamera dan anjungan dibuka lewat `https` atau `localhost`, karena peramban menutup kamera untuk alamat lain. Menu petugas menyebut sebabnya bila tombol tidak tampil.
+- Kamera depan, belakang, atau mati dipilih di Menu petugas dan tersimpan di mesin itu. Izin kamera diberikan sekali per mesin.
+- Pemindai yang bekerja seperti papan ketik tetap bisa dipakai.
+
 ### Anjungan farmasi
 
 `/ehis-antrian/apm/farmasi` ([ApmFarmasiPage](../src/components/antrean/apm/farmasi/ApmFarmasiPage.tsx)), dibuka dari tombol **Anjungan** di halaman Farmasi atau menu Antrean.
 
-1. Layar awal langsung berisi isian kode booking. QR di struk bisa dipindai dengan pemindai yang bekerja seperti papan ketik.
+1. Layar awal langsung berisi isian kode booking. QR di struk dipindai dengan kamera mesin atau pemindai.
 2. **Cari dengan nama** meminta nama dan tanggal lahir, lalu menampilkan kunjungan yang cocok (nama disamarkan, poli, dokter) untuk ditekan pasien. Satu kunjungan pun tetap harus ditekan, karena sebagian nama bisa cocok dengan pasien lain yang lahir di tanggal yang sama. Tombol kedua mencari dengan No. RM, NIK, atau nomor kartu BPJS beserta tanggal lahir.
 3. Nomor `FA` terbit, struk tercetak, dan jumlah pasien di depannya ditampilkan.
 
@@ -272,7 +295,7 @@ Tiap TV memilih panggilan yang ditampilkan (pendaftaran, poliklinik, farmasi, at
 
 `/ehis-antrian/display/farmasi` memakai kerangka yang sama dengan isi nomor farmasi, **nama pasien**, dan loket farmasinya. Suaranya juga hanya membacakan nomor dan loket.
 
-- Layar menampilkan semua loket farmasi, belum ada saringan per loket. Pasien tanpa nomor farmasi tidak ditampilkan.
+- Tiap TV memilih satu atau beberapa pos farmasi di Atur tampilan, dengan komponen yang sama dengan layar poliklinik ([LayarPerTempat](../src/components/antrean/display/LayarPerTempat.tsx)). Panggilan dan jumlah menunggu ikut tersaring di server. Tanpa pilihan, semua pos ditampilkan. Pasien tanpa nomor farmasi tidak ditampilkan.
 - Izinnya sendiri (`antrean.displayfarmasi`). Akun Apoteker tidak bisa membuka layar ini, jadi TV memakai akun berperan `DisplayFarmasi`.
 
 Dua hal pada infrastruktur:
@@ -374,7 +397,7 @@ PIPER_URL=http://127.0.0.1:5000
 
 ## 8. Belum ada
 
-- Celah khusus antrean farmasi yang masih terbuka (tebus resep di hari lain, `antrean/farmasi/add`, Mobile JKN) ada di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
+- Celah khusus antrean farmasi yang masih terbuka (tebus resep di hari lain, `antrean/farmasi/add`, Mobile JKN) beserta celah kunjungan untuk hari lain ada di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
 - Riwayat koreksi waktu sudah tercatat, tetapi belum ditampilkan di Monitoring.
 - Padanan kode poli BPJS di Referensi masih daftar contoh ([refMock](../src/lib/antrean/refMock.ts)), padahal kode yang dipakai server diatur di Pengaturan → Poli.
 - Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.
@@ -384,6 +407,5 @@ PIPER_URL=http://127.0.0.1:5000
 - Penyamaran nama per TV untuk poli yang sensitif, misalnya kesehatan jiwa. Layar poliklinik menampilkan nama lengkap untuk semua poli.
 - DPJP kunjungan yang sudah terdaftar belum bisa diganti, jadi dokter di layar poliklinik mengikuti pilihan saat pendaftaran.
 - Antrean list masih memuat perubahan tiap 10 detik, belum memakai siaran.
-- Penutupan harian antrean yang tertinggal.
-- Kunjungan yang didaftarkan untuk tanggal lain belum mendapat antrean dan kode booking.
+- Penutupan harian antrean yang tertinggal, termasuk booking yang pasiennya tidak datang (GF-27).
 - Kunjungan yang dibatalkan ikut membatalkan antreannya, jadi pasien perlu mengambil nomor baru.

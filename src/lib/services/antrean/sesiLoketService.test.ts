@@ -7,7 +7,7 @@ const palsu = vi.hoisted(() => ({
   findById: vi.fn(),
   listLoketPos: vi.fn(),
   listKodeDepoPos: vi.fn(),
-  listDisiapkan: vi.fn(),
+  listBerjalan: vi.fn(),
   listSiapDipanggil: vi.fn(),
   findAntrean: vi.fn(),
   create: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
   listLoketPos: palsu.listLoketPos,
   listKodeDepoPos: palsu.listKodeDepoPos,
 }));
-vi.mock("@/lib/dal/resep/resepDal", () => ({ listDisiapkan: palsu.listDisiapkan }));
+vi.mock("@/lib/dal/resep/resepDal", () => ({ listBerjalan: palsu.listBerjalan }));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({ create: palsu.catat, listDiLoket: palsu.listDiLoket }));
 vi.mock("@/lib/dal/antrean/sesiLoketDal", () => ({
   findTerbukaLoket: palsu.findTerbukaLoket,
@@ -73,6 +73,7 @@ beforeEach(() => {
   palsu.findTerbukaLoket.mockResolvedValue(null);
   palsu.findTerbukaPetugas.mockResolvedValue(null);
   palsu.listKodeDepoPos.mockResolvedValue([]);
+  palsu.listBerjalan.mockResolvedValue([]);
   palsu.tutup.mockResolvedValue(true);
   palsu.create.mockResolvedValue({ ...sesi(KINI), petugas: "Petugas B", petugasUserId: "u-2" });
 });
@@ -230,25 +231,22 @@ describe("panggil pasien tertentu", () => {
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
-  it("obat yang disiapkan di depo lain dipanggil dari loket depo itu", async () => {
+  it.each(["Ditelaah", "Diterima"])("resep %s milik depo lain dipanggil dari loket depo itu", async (status) => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
     palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, farmasiAngka: 5, kunjungan: { id: "k-1" } });
     palsu.listKodeDepoPos.mockResolvedValue(["RJ"]);
-    palsu.listDisiapkan.mockResolvedValue([{ depoKode: "PUSAT", depoNama: "Farmasi Pusat" }]);
+    palsu.listBerjalan.mockResolvedValue([{ status, depoKode: "PUSAT", depoNama: "Farmasi Pusat" }]);
     await expect(panggil()).rejects.toMatchObject({
       code: "FORBIDDEN_STATE",
       message: expect.stringContaining("Farmasi Pusat"),
     });
-    palsu.listDisiapkan.mockResolvedValue([{ depoKode: "RJ", depoNama: "Depo Rawat Jalan" }]);
+    palsu.listBerjalan.mockResolvedValue([{ status, depoKode: "RJ", depoNama: "Depo Rawat Jalan" }]);
     await expect(panggil()).resolves.toMatchObject({ id: "a-1" });
   });
 
-  it.each([
-    ["belum mengambil nomor", { farmasiAngka: null }],
-    ["resepnya belum ditelaah", { farmasiAngka: 5, status: "MenungguFarmasi" }],
-  ])("ditolak bila pasien %s", async (_, keadaan) => {
+  it("ditolak bila pasien belum mengambil nomor", async () => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, ...keadaan });
+    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, farmasiAngka: null });
     await expect(panggil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
@@ -264,7 +262,7 @@ describe("lewati pasien yang tidak hadir", () => {
   const lewati = () => farmasi.lewati("a-1", { expectedVersion: 3 }, ACTOR);
 
   const dipanggilDari = (id: string) =>
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, riwayat: [{ loket: { id } }] });
+    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, riwayat: [{ loket: { id } }], kunjungan: { id: "k-1" } });
 
   beforeEach(() => {
     dipanggilDari("l-1");
@@ -278,10 +276,14 @@ describe("lewati pasien yang tidak hadir", () => {
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
-  it("dicatat bersama loketnya", async () => {
+  it.each([
+    ["Ditelaah", "siap dipanggil", "lewatiFarmasi"],
+    ["Diterima", "menunggu telaah", "lewatiTelaah"],
+  ])("resep %s → kembali %s, dicatat bersama loketnya", async (status, _, aksi) => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
+    palsu.listBerjalan.mockResolvedValue([{ status, depoKode: null, depoNama: "Farmasi" }]);
     await lewati();
-    expect(mesin.langkahWajib.mock.calls[0][1]).toBe("lewatiFarmasi");
+    expect(mesin.langkahWajib.mock.calls[0][1]).toBe(aksi);
     expect(mesin.langkahWajib.mock.calls[0][4]).toEqual({ loketId: "l-1" });
   });
 

@@ -38,5 +38,5 @@ export async function pastikanUntukPasien(
   const lain = (await listBelumDidaftarkan(dal, pasienId, a.tanggal, tx)).find(
     (x) => x.id !== a.id && (x.status !== "Booked" || x.poliId === poliId),
   );
-  if (lain) throw Errors.conflict(`Pasien masih punya antrean ${nomorBerlaku(lain)} hari ini`);
+  if (lain) throw Errors.conflict(`Pasien masih punya antrean ${nomorBerlaku(lain)} di hari yang sama`);
 }

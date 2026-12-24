@@ -22,7 +22,14 @@ interface StatPoli {
   milik: boolean;
 }
 
-const URUT_BAR: RJOrderStatus[] = ["Selesai", "Dilayani", "Dipanggil", "Order_Masuk"];
+const URUT_BAR: RJOrderStatus[] = ["Selesai", "Dilayani", "Dipanggil", "Order_Masuk", "Belum_Hadir"];
+
+const poliKosong = (poli: RJPoli, milik: boolean): StatPoli => ({
+  poli,
+  total: 0,
+  per: { Belum_Hadir: 0, Order_Masuk: 0, Dipanggil: 0, Dilayani: 0, Selesai: 0, Dikembalikan_Admisi: 0 },
+  milik,
+});
 
 export function cocokPoli(it: RJItem, pilih: PoliPilihan, milik: ReadonlySet<RJPoli> | null): boolean {
   if (pilih === "Semua") return true;
@@ -44,7 +51,7 @@ export function PoliStrip({
     for (const it of items) {
       let s = m.get(it.poli);
       if (!s) {
-        s = { poli: it.poli, total: 0, per: { Order_Masuk: 0, Dipanggil: 0, Dilayani: 0, Selesai: 0, Dikembalikan_Admisi: 0 }, milik: milik?.has(it.poli) ?? false };
+        s = poliKosong(it.poli, milik?.has(it.poli) ?? false);
         m.set(it.poli, s);
       }
       s.total++;
@@ -52,7 +59,7 @@ export function PoliStrip({
     }
     // Poli penugasan selalu tampil walau kosong — dokter tahu poli-nya memang belum ada pasien.
     milik?.forEach((p) => {
-      if (!m.has(p)) m.set(p, { poli: p, total: 0, per: { Order_Masuk: 0, Dipanggil: 0, Dilayani: 0, Selesai: 0, Dikembalikan_Admisi: 0 }, milik: true });
+      if (!m.has(p)) m.set(p, poliKosong(p, true));
     });
     return [...m.values()].sort((a, b) => Number(b.milik) - Number(a.milik) || b.total - a.total || POLI_CFG[a.poli].label.localeCompare(POLI_CFG[b.poli].label, "id"));
   }, [items, milik]);
