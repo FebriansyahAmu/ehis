@@ -58,6 +58,7 @@ export const namaDokter = (a: AntreanDTO): string => a.dokter?.nama ?? "Dokter d
 
 export const SARING_STATUS = [
   { kunci: "semua", label: "Semua", status: [] },
+  { kunci: "booking", label: "Belum check-in", status: ["Booked"] },
   { kunci: "menunggu", label: "Menunggu admisi", status: ["MenungguAdmisi"] },
   { kunci: "loket", label: "Di loket", status: ["DipanggilAdmisi", "DilayaniAdmisi"] },
   { kunci: "poli", label: "Di poli", status: ["MenungguPoli", "DipanggilPoli", "DilayaniPoli"] },
@@ -136,6 +137,7 @@ export const lamaTunggu = (a: AntreanDTO, sekarang: number): number | null =>
 export interface RingkasanPapan {
   total: number;
   online: number;
+  booking: number;
   menunggu: number;
   terlama: number;
   dipanggil: number;
@@ -151,6 +153,7 @@ export function ringkasPapan(daftar: readonly AntreanDTO[], sekarang: number): R
   return {
     total: daftar.length,
     online: hitung((a) => a.sumber !== "Onsite"),
+    booking: hitung((a) => a.status === "Booked"),
     menunggu: hitung((a) => a.status === "MenungguAdmisi"),
     terlama: daftar.reduce((m, a) => Math.max(m, lamaTunggu(a, sekarang) ?? 0), 0),
     dipanggil: dipanggil.length,
@@ -165,16 +168,39 @@ export interface AksiTersedia {
   panggil: boolean;
   ulang: boolean;
   respon: boolean;
-  batal: boolean;
 }
 
-export const aksiTersedia = ({ status, kunjunganId }: Pick<AntreanDTO, "status" | "kunjunganId">): AksiTersedia => ({
+export const aksiTersedia = ({ status }: Pick<AntreanDTO, "status">): AksiTersedia => ({
   hadir: status === "Booked",
   panggil: status === "MenungguAdmisi",
   ulang: status === "DipanggilAdmisi",
   respon: status === "DipanggilAdmisi" || status === "DilayaniAdmisi",
-  batal: SEBELUM_POLI.includes(status) && kunjunganId === null,
 });
+
+export interface IzinLoket {
+  melayani: boolean;
+  membatalkan: boolean;
+  ubahKunjungan: boolean;
+}
+
+export interface Penghentian {
+  batal: boolean;
+  tidakHadir: boolean;
+}
+
+export function penghentian({ status, kunjunganId }: Pick<AntreanDTO, "status" | "kunjunganId">, izin: IzinLoket): Penghentian {
+  const sebelumPoli = SEBELUM_POLI.includes(status);
+  const tanpaKunjungan = kunjunganId === null;
+  return {
+    batal: sebelumPoli && tanpaKunjungan && izin.membatalkan,
+    tidakHadir: sebelumPoli && izin.melayani && (tanpaKunjungan || izin.ubahKunjungan),
+  };
+}
+
+export function sebutanHenti({ batal, tidakHadir }: Penghentian): string | null {
+  if (batal) return tidakHadir ? "Batal atau tidak hadir" : "Batalkan antrean";
+  return tidakHadir ? "Tidak hadir" : null;
+}
 
 export interface LebihAwal {
   antrean: AntreanDTO;

@@ -1,6 +1,7 @@
 import { lamaTanpaNomor } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { perluKirimUlang, terlambatKirim } from "@/lib/antrean/monitoring/monitoring";
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
+import { pilahTindakLanjut, type BelumSelesai } from "@/lib/kunjungan/belumSelesai";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
@@ -23,12 +24,14 @@ export type Perhatian = { nada: "rose" | "amber" } & (
   | { jenis: "belumDatang"; antrean: AntreanDTO[] }
   | { jenis: "tanpaNomorFarmasi"; nomor: string[] }
   | { jenis: "bookingLewat"; nomor: string[] }
+  | { jenis: "belumSelesai"; menungguDokter: number; tidakDilayani: number; lebih: boolean; halaman: string }
 );
 
 export interface SumberPerhatian {
   daftar: readonly AntreanDTO[];
   pos: readonly PosDTO[] | null;
   sesi: readonly SesiLoketDTO[] | null;
+  belumSelesai: (BelumSelesai & { halaman: string }) | null;
   lihatKiriman: boolean;
   sekarang: number;
 }
@@ -105,7 +108,30 @@ function bookingLewat({ daftar, sekarang }: SumberPerhatian): Perhatian | null {
   return lewat.length > 0 ? { jenis: "bookingLewat", nada: "amber", nomor: nomorDari(lewat) } : null;
 }
 
-const PEMERIKSAAN = [tanpaLoket, tungguLama, kirimBpjs, loketKosong, belumDatang, tanpaNomorFarmasi, bookingLewat];
+function kunjunganBelumSelesai({ belumSelesai }: SumberPerhatian): Perhatian | null {
+  if (!belumSelesai || belumSelesai.daftar.length === 0) return null;
+  const { daftar, lebih, halaman } = belumSelesai;
+  const { selesaikan, batalkan } = pilahTindakLanjut(daftar);
+  return {
+    jenis: "belumSelesai",
+    nada: "amber",
+    menungguDokter: selesaikan.length,
+    tidakDilayani: batalkan.length,
+    lebih,
+    halaman,
+  };
+}
+
+const PEMERIKSAAN = [
+  tanpaLoket,
+  tungguLama,
+  kirimBpjs,
+  loketKosong,
+  belumDatang,
+  tanpaNomorFarmasi,
+  bookingLewat,
+  kunjunganBelumSelesai,
+];
 
 export const perluPerhatian = (sumber: SumberPerhatian): Perhatian[] =>
   PEMERIKSAAN.map((periksa) => periksa(sumber))

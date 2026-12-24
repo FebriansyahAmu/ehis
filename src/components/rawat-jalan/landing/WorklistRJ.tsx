@@ -7,7 +7,7 @@
 // Komponen shadcn: Input · Select · Button · Empty.
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Inbox, LayoutGrid, List, Search, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleCheck, Inbox, LayoutGrid, List, Search, Users, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,7 +21,7 @@ import { cocokPoli, PoliStrip, type PoliPilihan } from "./PoliStrip";
 import { KartuPasienRJ, TabelPasienRJ, type AksiProps } from "./KartuPasienRJ";
 import { Segmen, SENTUH } from "./rjUi";
 
-export type ModeTab = "order" | "worklist";
+export type ModeTab = "order" | "worklist" | "belum-selesai";
 export type StatusSaring = RJOrderStatus | "Semua";
 type Urut = "tunggu" | "terbaru" | "nama";
 type Tampilan = "kartu" | "daftar";
@@ -30,7 +30,28 @@ const PER_HALAMAN = 12;
 const URUT_LABEL: Record<Urut, string> = { tunggu: "Terlama menunggu", terbaru: "Terbaru", nama: "Nama A–Z" };
 const STATUS_TAB: Record<ModeTab, StatusSaring[]> = {
   order: ["Semua", "Order_Masuk", "Dipanggil", "Belum_Hadir"],
-  worklist: ["Dilayani", "Selesai", "Dikembalikan_Admisi", "Semua"],
+  worklist: ["Dilayani", "Selesai", "Semua"],
+  "belum-selesai": ["Semua", "Dilayani", "Dipanggil", "Order_Masuk", "Belum_Hadir"],
+};
+const TEKS_TAB: Record<ModeTab, { judul: string; ikon: LucideIcon; kosong: string; ket: string }> = {
+  order: {
+    judul: "Order masuk rawat jalan",
+    ikon: Inbox,
+    kosong: "Tidak ada order menunggu",
+    ket: "Pasien yang didaftarkan loket ke poli akan muncul di sini untuk dipanggil.",
+  },
+  worklist: {
+    judul: "Worklist pasien rawat jalan",
+    ikon: Users,
+    kosong: "Belum ada pasien di worklist",
+    ket: "Pasien yang sudah diterima akan muncul di sini.",
+  },
+  "belum-selesai": {
+    judul: "Kunjungan rawat jalan yang belum selesai",
+    ikon: CircleCheck,
+    kosong: "Tidak ada yang tertinggal",
+    ket: "Semua kunjungan sebelum hari ini sudah selesai atau dibatalkan.",
+  },
 };
 
 // Tampilan dipertahankan selama sesi tab (memori, bukan storage).
@@ -54,7 +75,7 @@ export function WorklistRJ({
   const [q, setQ] = useState("");
   const [dokter, setDokter] = useState("Semua");
   const [penjamin, setPenjamin] = useState<TipePenjamin | "Semua">("Semua");
-  const [urut, setUrut] = useState<Urut>(mode === "order" ? "tunggu" : "terbaru");
+  const [urut, setUrut] = useState<Urut>(mode === "worklist" ? "terbaru" : "tunggu");
   const [tampilan, setTampilan] = useState<Tampilan>(tampilanTerakhir);
   const [halaman, setHalaman] = useState(1);
   useEffect(() => { tampilanTerakhir = tampilan; }, [tampilan]);
@@ -103,7 +124,7 @@ export function WorklistRJ({
   const tampil = hasil.slice((hal - 1) * PER_HALAMAN, hal * PER_HALAMAN);
   const adaSaringan = q !== "" || dokter !== "Semua" || penjamin !== "Semua";
   const hapusSaringan = () => { setQ(""); setDokter("Semua"); setPenjamin("Semua"); };
-  const judul = mode === "order" ? "Order masuk rawat jalan" : "Worklist pasien rawat jalan";
+  const { judul, ikon: IkonKosong, kosong, ket } = TEKS_TAB[mode];
 
   return (
     <div className="@container flex flex-col gap-3">
@@ -190,18 +211,14 @@ export function WorklistRJ({
       {tampil.length === 0 ? (
         <Empty className={cn("rounded-xl bg-white py-12 shadow-xs", memuat && "opacity-60")}>
           <EmptyHeader>
-            <EmptyMedia variant="icon">{mode === "order" ? <Inbox aria-hidden="true" /> : <Users aria-hidden="true" />}</EmptyMedia>
+            <EmptyMedia variant="icon"><IkonKosong aria-hidden="true" /></EmptyMedia>
             <EmptyTitle className="text-sm">
-              {items.length === 0
-                ? mode === "order" ? "Tidak ada order menunggu" : "Belum ada pasien di worklist"
-                : "Tidak ada pasien yang cocok"}
+              {items.length === 0 ? kosong : "Tidak ada pasien yang cocok"}
             </EmptyTitle>
             <EmptyDescription className="text-xs">
-              {items.length === 0
-                ? mode === "order"
-                  ? "Pasien yang didaftarkan loket ke poli akan muncul di sini untuk dipanggil."
-                  : periodeAktif ? "Tidak ada kunjungan pada periode ini." : "Pasien yang sudah diterima akan muncul di sini."
-                : "Ubah poli, status, kata kunci, atau saringan."}
+              {items.length > 0
+                ? "Ubah poli, status, kata kunci, atau saringan."
+                : mode === "worklist" && periodeAktif ? "Tidak ada kunjungan pada periode ini." : ket}
             </EmptyDescription>
           </EmptyHeader>
           {(adaSaringan || poli !== "Semua" || status !== "Semua") && items.length > 0 && (

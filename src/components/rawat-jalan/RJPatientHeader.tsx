@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/client";
 import { getDiagnosa } from "@/lib/api/diagnosa/diagnosa";
 import { transitionKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import { localYmd } from "@/lib/time/localTime";
 import { useRecordVersion } from "@/lib/realtime/recordBus";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { STATUS_CFG, POLI_CFG, PENJAMIN_CFG } from "./rjShared";
@@ -23,8 +24,9 @@ import BatalSelesaiRJDialog, { type ReopenMode } from "./BatalSelesaiRJDialog";
 // id kunjungan DB = UUID; id demo/mock ("rj-1") → diagnosa gate baca prop lokal.
 const HDR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function arahanSelesai({ antreanFarmasi, kodebooking }: KunjunganDTO): string {
-  if (!antreanFarmasi) return "Rekam medis terkunci";
+function arahanSelesai({ antreanFarmasi, kodebooking, waktuKunjungan }: KunjunganDTO): string {
+  const terlewat = localYmd(waktuKunjungan) < localYmd(new Date());
+  if (!antreanFarmasi || terlewat) return "Rekam medis terkunci";
   if (antreanFarmasi.nomor) return `Nomor farmasi ${antreanFarmasi.nomor}. Arahkan pasien ke farmasi`;
   return `Arahkan pasien ke anjungan farmasi dengan kode booking ${kodebooking}`;
 }
@@ -280,6 +282,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
         <SelesaikanDialog
           patientName={patient.name}
           kunjunganId={patient.id}
+          hariLayanan={patient.tanggalKunjungan}
           onSubmit={handleComplete}
           onClose={() => setDialogOpen(false)}
         />

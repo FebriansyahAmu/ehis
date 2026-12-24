@@ -3,7 +3,14 @@ import { useRouter } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
-import { aksiTersedia, urlKunjungan, urlPendaftaran, urutkanPapan } from "@/lib/antrean/papan/papan";
+import {
+  aksiTersedia,
+  penghentian,
+  urlKunjungan,
+  urlPendaftaran,
+  urutkanPapan,
+  type IzinLoket,
+} from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
 import { AntreanSheet } from "./AntreanSheet";
@@ -14,7 +21,7 @@ import { PanelLoket } from "./PanelLoket";
 import { PasienDiLoket } from "./PasienDiLoket";
 import { RiwayatLoketSheet } from "./RiwayatLoketSheet";
 import { TombolAksi } from "./TombolAksi";
-import { useSekarang } from "./boardShared";
+import { useSekarang, type HariPapan } from "./boardShared";
 import { useAksiLoket } from "./useAksiLoket";
 import { useDialogAntrean } from "./useDialogAntrean";
 import type { Papan, PapanAntrean } from "./usePapanAntrean";
@@ -23,11 +30,12 @@ const PRAISI_BPJS: PasienBaruPrefill = { penjamin: { tipe: "BPJS_Non_PBI", nama:
 
 interface Props {
   papan: Papan;
+  hari: HariPapan;
   muat: PapanAntrean["muat"];
   terima: PapanAntrean["terima"];
 }
 
-export function PapanLoket({ papan, muat, terima }: Props) {
+export function PapanLoket({ papan, hari, muat, terima }: Props) {
   const can = useCan();
   const router = useRouter();
   const sekarang = useSekarang();
@@ -41,7 +49,12 @@ export function PapanLoket({ papan, muat, terima }: Props) {
 
   const semua = useMemo(() => urutkanPapan(papan.antrean), [papan.antrean]);
   const sesi = papan.sesi.find((s) => s.milikSaya) ?? null;
-  const bolehMelayani = can("antrean.loket", "create") && can("antrean.antrean", "update");
+  const izin: IzinLoket = {
+    melayani: hari.ini && can("antrean.loket", "create") && can("antrean.antrean", "update"),
+    membatalkan: hari.ini && can("antrean.antrean", "delete"),
+    ubahKunjungan: can("registration.kunjungan", "update"),
+  };
+  const henti = (a: AntreanDTO) => penghentian(a, izin);
 
   function tutupDetail(lanjut: () => void) {
     if (!detail.terbuka) return lanjut();
@@ -80,13 +93,13 @@ export function PapanLoket({ papan, muat, terima }: Props) {
   const aksi: AksiPapan = {
     sesi,
     sibuk: loket.sibuk,
-    bolehMelayani,
-    bolehBatal: can("antrean.antrean", "delete"),
+    bolehMelayani: izin.melayani,
+    henti,
     onDetail: detail.buka,
     onHadir: (a) => void loket.hadir(a),
     onPanggil: (a) => (sesi ? void loket.panggil(a) : mintaBukaLoket()),
     onRespon: (a) => (sesi ? tutupDetail(() => void layani(a)) : mintaBukaLoket()),
-    onBatal: (a) => tutupDetail(() => pembatalan.buka(a)),
+    onHentikan: (a) => tutupDetail(() => pembatalan.buka(a)),
   };
   const dibatalkan = pembatalan.antrean;
   const didaftarkan = pasienBaru.antrean;
@@ -111,7 +124,7 @@ export function PapanLoket({ papan, muat, terima }: Props) {
 
   return (
     <>
-      {bolehMelayani && (
+      {izin.melayani && (
         <PanelLoket
           layanan="Admisi"
           pos={papan.pos}
@@ -124,7 +137,7 @@ export function PapanLoket({ papan, muat, terima }: Props) {
           pasien={pasienDiLoket}
         />
       )}
-      <KartuDaftar semua={semua} sekarang={sekarang} aksi={aksi} />
+      <KartuDaftar semua={semua} sekarang={sekarang} hari={hari} aksi={aksi} />
 
       <AntreanSheet
         antrean={detail.antrean}
@@ -145,6 +158,7 @@ export function PapanLoket({ papan, muat, terima }: Props) {
         <BatalModal
           key={pembatalan.urutan}
           antrean={dibatalkan}
+          henti={henti(dibatalkan)}
           open={pembatalan.terbuka}
           berjalan={loket.sibuk === `batal:${dibatalkan.id}`}
           onOpenChange={(buka) => !buka && pembatalan.tutup()}

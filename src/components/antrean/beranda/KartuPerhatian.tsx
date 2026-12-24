@@ -7,6 +7,7 @@ import {
   CircleCheck,
   DoorClosed,
   Hourglass,
+  NotebookPen,
   Send,
   Ticket,
   type LucideIcon,
@@ -71,6 +72,19 @@ function isiBelumDatang({ antrean }: Khusus<"belumDatang">): Isi {
   };
 }
 
+function isiBelumSelesai({ menungguDokter, tidakDilayani, lebih, halaman }: Khusus<"belumSelesai">): Isi {
+  const rinci = [
+    menungguDokter > 0 && `${menungguDokter} menunggu dokter menekan Selesaikan`,
+    tidakDilayani > 0 && `${tidakDilayani} tidak pernah dilayani`,
+  ];
+  return {
+    ikon: NotebookPen,
+    judul: `${menungguDokter + tidakDilayani}${lebih ? "+" : ""} kunjungan hari sebelumnya belum ditutup`,
+    rinci: rinci.filter(Boolean).join(", "),
+    href: halaman,
+  };
+}
+
 function isiPerhatian(p: Perhatian): Isi {
   switch (p.jenis) {
     case "tanpaLoket":
@@ -107,6 +121,8 @@ function isiPerhatian(p: Perhatian): Isi {
         rinci: `Antrean ${sebutNomor(p.nomor)}`,
         href: ANTREAN_LIST,
       };
+    case "belumSelesai":
+      return isiBelumSelesai(p);
   }
 }
 

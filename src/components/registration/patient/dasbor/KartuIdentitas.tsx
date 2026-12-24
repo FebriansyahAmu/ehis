@@ -19,9 +19,12 @@ import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import type { PatientMaster } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
 import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
+import { CatatanKelengkapan } from "../CatatanKelengkapan";
 import { kunjunganStatusView } from "../config";
 import { ketDaftar } from "../batasDaftar";
 import { PENJAMIN_TAMPIL, inisial, kunjunganAktif, nadaGender, nadaKunjungan, rupiah, type TabDasbor } from "./dasborShared";
+
+const UNIT_BERSYARAT = ["Rawat Jalan", "Rawat Inap"] as const;
 
 export interface RingkasanDasbor {
   jadwalMendatang: number;
@@ -82,7 +85,7 @@ function Ubin({
 }
 
 export function KartuIdentitas({
-  patient, ringkas, tab, onTab, panelId, onDaftar, bolehDaftar,
+  patient, ringkas, tab, onTab, panelId, onDaftar, bolehDaftar, onLengkapi,
 }: {
   patient: PatientMaster;
   ringkas: RingkasanDasbor;
@@ -93,6 +96,7 @@ export function KartuIdentitas({
   onDaftar: () => void;
   /** null = boleh; teks = alasan tidak boleh (izin). */
   bolehDaftar: string | null;
+  onLengkapi?: () => void;
 }) {
   const aktif = kunjunganAktif(patient);
   const status = aktif ? kunjunganStatusView(aktif) : null;
@@ -163,6 +167,8 @@ export function KartuIdentitas({
           </ul>
         </Catatan>
       )}
+
+      <CatatanKelengkapan unit={UNIT_BERSYARAT} kelengkapan={patient.kelengkapan} onLengkapi={onLengkapi} />
 
       {aktif && (
         <Catatan

@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
+import { teksTanggal } from "@/lib/antrean/apm/tiket";
+import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { CaraBayar, JenisPasien, StatusAntrean, SumberAntrean } from "@/lib/schemas/antrean/nilai";
 import type { SaringJenisPasien } from "@/lib/schemas/antrean/sesiLoket";
+import { localYmd } from "@/lib/time/localTime";
 
 export const PEMICU_SELECT =
   "h-8 w-full rounded-lg border-0 bg-slate-100 px-2.5 text-xs shadow-none focus-visible:bg-white focus-visible:ring-ring/40";
@@ -55,6 +58,14 @@ export function BayarBadge({ caraBayar }: { caraBayar: CaraBayar }) {
   return <BadgeNada tone={caraBayar === "BPJS" ? "emerald" : "slate"}>{caraBayar}</BadgeNada>;
 }
 
+export interface HariPapan {
+  ini: boolean;
+  sebutan: string;
+}
+
+export const hariPapan = (tanggal: string, hariIni: string): HariPapan =>
+  tanggal === hariIni ? { ini: true, sebutan: "hari ini" } : { ini: false, sebutan: teksTanggal(tanggal) };
+
 export function useSekarang(intervalMs = 30_000): number {
   const [sekarang, setSekarang] = useState(() => Date.now());
   useEffect(() => {
@@ -81,4 +92,9 @@ export function nadaTunggu(menit: number): keyof typeof NADA_TUNGGU {
 export function fmtJam(waktu: string | number | null | undefined): string {
   if (!waktu) return "—";
   return new Date(waktu).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+
+export function tanggalPesan({ createdAt, tanggal }: Pick<AntreanDTO, "createdAt" | "tanggal">): string | null {
+  if (localYmd(createdAt) === tanggal) return null;
+  return new Date(createdAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 }

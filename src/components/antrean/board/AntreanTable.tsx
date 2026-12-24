@@ -19,14 +19,26 @@ import {
   namaDokter,
   namaPasien,
   namaPoli,
+  sebutanHenti,
   urlKunjungan,
+  type Penghentian,
 } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { STATUS_AKHIR } from "@/lib/schemas/antrean/nilai";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { cn } from "@/lib/ui/utils";
 import { TombolAksi } from "./TombolAksi";
-import { BayarBadge, JenisBadge, NADA_TUNGGU, SUMBER_LABEL, StatusBadge, fmtDurasi, fmtJam, nadaTunggu } from "./boardShared";
+import {
+  BayarBadge,
+  JenisBadge,
+  NADA_TUNGGU,
+  SUMBER_LABEL,
+  StatusBadge,
+  fmtDurasi,
+  fmtJam,
+  nadaTunggu,
+  tanggalPesan,
+} from "./boardShared";
 
 const KOLOM = ["Antrean", "Pasien", "Poli & dokter", "Bayar", "Waktu", "Status", "Aksi"] as const;
 
@@ -39,12 +51,12 @@ export interface AksiPapan {
   sesi: SesiLoketDTO | null;
   sibuk: string | null;
   bolehMelayani: boolean;
-  bolehBatal: boolean;
+  henti: (a: AntreanDTO) => Penghentian;
   onDetail: (a: AntreanDTO) => void;
   onHadir: (a: AntreanDTO) => void;
   onPanggil: (a: AntreanDTO) => void;
   onRespon: (a: AntreanDTO) => void;
-  onBatal: (a: AntreanDTO) => void;
+  onHentikan: (a: AntreanDTO) => void;
 }
 
 export function AntreanTable({ daftar, sekarang, aksi }: { daftar: AntreanDTO[]; sekarang: number; aksi: AksiPapan }) {
@@ -176,6 +188,7 @@ function Baris({ antrean: a, sekarang, aksi }: { antrean: AntreanDTO; sekarang: 
 
 function Waktu({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number }) {
   const tunggu = lamaTunggu(a, sekarang);
+  const dipesan = tanggalPesan(a);
   return (
     <>
       {tunggu !== null ? (
@@ -183,7 +196,7 @@ function Waktu({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number
       ) : a.status === "DipanggilAdmisi" && a.dipanggilAt ? (
         <p>Dipanggil {fmtDurasi(menitSejak(a.dipanggilAt, sekarang))} lalu</p>
       ) : (
-        <p>Ambil {fmtJam(a.createdAt)}</p>
+        <p>{dipesan ? `Dipesan ${dipesan}` : `Ambil ${fmtJam(a.createdAt)}`}</p>
       )}
       {a.estimasiAt && <p className="text-[11px] text-muted-foreground">Est. poli {fmtJam(a.estimasiAt)}</p>}
     </>
@@ -223,9 +236,9 @@ function AksiUtama({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan 
 }
 
 function MenuBaris({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan }) {
-  const { panggil, ulang, respon, batal } = aksiTersedia(a);
+  const { panggil, ulang, respon } = aksiTersedia(a);
   const melayani = aksi.bolehMelayani && (panggil || respon);
-  const membatalkan = aksi.bolehBatal && batal;
+  const henti = sebutanHenti(aksi.henti(a));
   const terkunci = aksi.sibuk !== null;
   const tanpaLoket = aksi.sesi === null;
   const alamatKunjungan = urlKunjungan(a);
@@ -265,12 +278,12 @@ function MenuBaris({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: AksiPapan 
             {ulang ? "Respon kedatangan" : "Lanjutkan pendaftaran"}
           </DropdownMenuItem>
         )}
-        {membatalkan && (
+        {henti && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" className="text-xs" disabled={terkunci} onSelect={() => aksi.onBatal(a)}>
+            <DropdownMenuItem variant="destructive" className="text-xs" disabled={terkunci} onSelect={() => aksi.onHentikan(a)}>
               <XCircle aria-hidden="true" />
-              Batal atau tidak hadir
+              {henti}
             </DropdownMenuItem>
           </>
         )}

@@ -12,10 +12,12 @@ import {
   giliranLoket,
   mulaiMuat,
   nomorDiLoket,
+  penghentian,
   perubahanTerakhir,
   pilihanUnik,
   ringkasPapan,
   saringSelainStatus,
+  sebutanHenti,
   sedangDiLoket,
   urlKunjungan,
   urutkanPapan,
@@ -99,6 +101,7 @@ describe("daftar", () => {
     expect(ringkasPapan(daftar, Date.parse(jam(45)))).toEqual({
       total: 5,
       online: 1,
+      booking: 1,
       menunggu: 1,
       terlama: 45,
       dipanggil: 1,
@@ -185,14 +188,32 @@ describe("loket", () => {
   });
 
   it("aksi mengikuti status", () => {
-    const aksi = (status: AntreanDTO["status"], kunjunganId: string | null = null) =>
-      Object.entries(aksiTersedia({ status, kunjunganId })).flatMap(([nama, boleh]) => (boleh ? [nama] : []));
-    expect(aksi("Booked")).toEqual(["hadir", "batal"]);
-    expect(aksi("MenungguAdmisi")).toEqual(["panggil", "batal"]);
-    expect(aksi("DipanggilAdmisi")).toEqual(["ulang", "respon", "batal"]);
-    expect(aksi("DilayaniAdmisi")).toEqual(["respon", "batal"]);
+    const aksi = (status: AntreanDTO["status"]) =>
+      Object.entries(aksiTersedia({ status })).flatMap(([nama, boleh]) => (boleh ? [nama] : []));
+    expect(aksi("Booked")).toEqual(["hadir"]);
+    expect(aksi("MenungguAdmisi")).toEqual(["panggil"]);
+    expect(aksi("DipanggilAdmisi")).toEqual(["ulang", "respon"]);
+    expect(aksi("DilayaniAdmisi")).toEqual(["respon"]);
     expect(aksi("MenungguPoli")).toEqual([]);
-    expect(aksi("Booked", "kunjungan-1")).toEqual(["hadir"]);
+  });
+
+  describe("menghentikan antrean", () => {
+    const SEMUA_IZIN = { melayani: true, membatalkan: true, ubahKunjungan: true };
+    const henti = (isi: Partial<AntreanDTO>, izin = {}) =>
+      sebutanHenti(penghentian(antrean("a", { status: "DipanggilAdmisi", ...isi }), { ...SEMUA_IZIN, ...izin }));
+
+    it("tanpa kunjungan bisa dibatalkan, dengan kunjungan hanya ditandai tidak hadir", () => {
+      expect(henti({})).toBe("Batal atau tidak hadir");
+      expect(henti({ kunjunganId: "k-1" })).toBe("Tidak hadir");
+      expect(henti({ status: "Booked", kunjunganId: "k-1" })).toBe("Tidak hadir");
+      expect(henti({ status: "MenungguPoli", kunjunganId: "k-1" })).toBeNull();
+    });
+
+    it("mengikuti izin petugas", () => {
+      expect(henti({}, { membatalkan: false })).toBe("Tidak hadir");
+      expect(henti({}, { melayani: false })).toBe("Batalkan antrean");
+      expect(henti({ kunjunganId: "k-1" }, { ubahKunjungan: false })).toBeNull();
+    });
   });
 
   it("antrean yang sudah punya kunjungan dibuka di detail kunjungannya", () => {

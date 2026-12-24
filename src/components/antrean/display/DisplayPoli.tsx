@@ -8,6 +8,7 @@ import type { PanggilanDTO } from "@/lib/schemas/antrean/display";
 import { LayarPerTempat } from "./LayarPerTempat";
 
 const TEKS = {
+  tempat: "poliklinik",
   label: "Poliklinik yang tampil",
   semua: "Semua poliklinik tampil. Centang untuk membatasi.",
   dibatasi: "Hanya pasien poliklinik terpilih yang dipanggil di layar ini.",

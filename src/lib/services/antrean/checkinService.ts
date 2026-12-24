@@ -1,6 +1,5 @@
 import type { TujuanLoket } from "@/lib/antrean/aturan/loket";
-import { hariIni, jamKini, kunciTanggal } from "@/lib/antrean/aturan/tanggal";
-import { teksTanggal } from "@/lib/antrean/apm/tiket";
+import { jamKini, kunciTanggal } from "@/lib/antrean/aturan/tanggal";
 import type { Actor } from "@/lib/auth/actor";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as antreanDal from "@/lib/dal/antrean/antreanDal";
@@ -14,6 +13,8 @@ import { tolakKembar } from "@/lib/errors/unik";
 import type { CaraBayar, JenisPasien } from "@/lib/schemas/antrean/nilai";
 import { akhirHari } from "@/lib/services/kunjungan/jadwalKunjungan";
 import { kunjunganService } from "@/lib/services/kunjunganService";
+import { sepTerbit } from "@/lib/sep/sepTerbit";
+import { pastikanHarinya } from "./hariAntrean";
 import { cariLoket } from "./loketTujuan";
 import { mesinAntrean, type MesinAntrean, type OpsiLangkah } from "./mesinAntrean";
 import { pelakuDari, type Pelaku } from "./pelaku";
@@ -39,22 +40,16 @@ export const bisaLangsungKePoli = (caraBayar: string, p: PasienAnjungan): boolea
 
 type KunjunganAntrean = NonNullable<AntreanEntity["kunjungan"]>;
 
-const sepTerbit = ({ sep }: KunjunganAntrean): boolean =>
-  sep !== null && sep.status === "Terbit" && sep.noSep !== null && sep.deletedAt === null;
-
-const urusanAdmisiSelesai = (a: AntreanEntity, kunjungan: KunjunganAntrean): boolean =>
-  a.caraBayar !== "BPJS" || sepTerbit(kunjungan);
+const urusanAdmisiSelesai = (a: AntreanEntity, { sep }: KunjunganAntrean): boolean =>
+  a.caraBayar !== "BPJS" || sepTerbit(sep);
 
 export function makeCheckinService(deps: DepsCheckin = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
   const daftarkan = deps.daftarkan ?? kunjunganService.registerKunjungan;
 
-  function pastikanHarinya(a: AntreanEntity): void {
-    const tanggal = kunciTanggal(a.tanggal);
-    if (tanggal === hariIni(clock.now())) return;
-    throw Errors.forbiddenState(`Booking ini untuk ${teksTanggal(tanggal)}. Check-in hanya bisa pada hari pemeriksaan`);
-  }
+  const pastikanBisaCheckin = (a: AntreanEntity): void =>
+    pastikanHarinya(a, clock.now(), "Check-in", "Booking ini");
 
   async function loketUntuk(jenisPasien: JenisPasien, tujuan: TujuanLoket, tanggal: string, tx: Tx) {
     const dipilih = await cariLoket({ ...tujuan, jenisPasien, tanggal, kini: clock.now() }, tx);
@@ -131,14 +126,14 @@ export function makeCheckinService(deps: DepsCheckin = {}) {
   }
 
   async function checkin(a: AntreanEntity, actor: Actor, opsi?: OpsiLoket): Promise<AntreanEntity> {
-    pastikanHarinya(a);
+    pastikanBisaCheckin(a);
     if (a.kunjungan) return lanjutkanKunjungan(a, a.kunjungan, actor, opsi);
     const pasien = a.pasien ? await identitasDal.findPasienById(a.pasien.id) : null;
     const langsung = pasien !== null && bisaLangsungKePoli(a.caraBayar, pasien);
     return langsung ? daftarkanKePoli(a, pasien.id, actor, opsi) : keLoket(a, actor, opsi);
   }
 
-  return { pastikanHarinya, loketUntuk, hadirDiLoket, arahkanKeLoket, daftarkanKePoli, checkin };
+  return { pastikanBisaCheckin, loketUntuk, hadirDiLoket, arahkanKeLoket, daftarkanKePoli, checkin };
 }
 
 export const checkinService = makeCheckinService();

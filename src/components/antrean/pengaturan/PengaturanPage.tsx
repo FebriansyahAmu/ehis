@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarClock, MapPin, RotateCcw, ShieldCheck, SlidersHorizontal, Stethoscope } from "lucide-react";
+import { CalendarClock, MapPin, Printer, RotateCcw, ShieldCheck, SlidersHorizontal, Stethoscope } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { useTabUrl } from "@/hooks/useParamUrl";
 import { belumDilayani } from "@/lib/antrean/pengaturan/pengaturan";
 import {
   Catatan,
@@ -14,17 +15,20 @@ import {
   KepalaHalaman,
   KerangkaHalaman,
   SENTUH,
-  useTabUrl,
   type OpsiTab,
 } from "../shared/antreanUi";
 import { JadwalDokterTab } from "./JadwalDokterTab";
 import { PemetaanPoliTab } from "./PemetaanPoliTab";
 import { PosLoketTab } from "./PosLoketTab";
+import { StrukTab } from "./StrukTab";
 import { usePengaturan, type DataPengaturan } from "./usePengaturan";
 
-const TAB = ["pos", "poli", "jadwal"] as const;
+const TAB = ["pos", "poli", "jadwal", "struk"] as const;
+type TabPengaturan = (typeof TAB)[number];
 
-function deretTab({ pos, poli }: DataPengaturan): OpsiTab<(typeof TAB)[number]>[] {
+const TAB_ADMIN: readonly TabPengaturan[] = ["pos", "poli"];
+
+function deretTab({ pos, poli }: DataPengaturan): OpsiTab<TabPengaturan>[] {
   const belum = poli.filter((p) => belumDilayani(pos, p)).length;
   return [
     {
@@ -40,6 +44,7 @@ function deretTab({ pos, poli }: DataPengaturan): OpsiTab<(typeof TAB)[number]>[
       lencana: belum > 0 ? { teks: belum, tone: "amber", ket: "poli belum dilayani pos mana pun" } : undefined,
     },
     { value: "jadwal", label: "Jadwal dokter", ikon: CalendarClock },
+    { value: "struk", label: "Struk", ikon: Printer },
   ];
 }
 
@@ -55,7 +60,7 @@ export function PengaturanPage() {
       <KepalaHalaman
         ikon={SlidersHorizontal}
         judul="Pengaturan"
-        deskripsi="Pos antrean, loket, dan poli yang dilayani"
+        deskripsi="Pos, loket, poli yang dilayani, jadwal dokter, dan struk"
       >
         {can("master.mapping", "read") && (
           <Button asChild variant="ghost" size="xs" className={SENTUH}>
@@ -75,7 +80,7 @@ export function PengaturanPage() {
       {data && (
         <Tabs value={tab} onValueChange={setTab} activationMode="manual" className="gap-4">
           <DeretTab label="Bagian pengaturan" opsi={deretTab(data)} />
-          {!boleh.ubah && tab !== "jadwal" && (
+          {!boleh.ubah && TAB_ADMIN.includes(tab) && (
             <Catatan>Anda bisa melihat pengaturan ini. Perubahan dilakukan oleh admin.</Catatan>
           )}
           <TabsContent value="pos">
@@ -86,6 +91,9 @@ export function PengaturanPage() {
           </TabsContent>
           <TabsContent value="jadwal">
             <JadwalDokterTab />
+          </TabsContent>
+          <TabsContent value="struk">
+            <StrukTab />
           </TabsContent>
         </Tabs>
       )}

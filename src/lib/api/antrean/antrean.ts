@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import { kumpulkanHalaman, type Halaman, type PilihHalaman } from "@/lib/api/halaman";
 import type {
   AntreanDetailDTO,
   AntreanDTO,
@@ -10,11 +11,9 @@ import type { CaraBayar, JenisPasien, StatusAntrean } from "@/lib/schemas/antrea
 
 const MAKS_PER_HALAMAN = 200;
 
-export interface SaringHalaman {
+export interface SaringHalaman extends PilihHalaman {
   tanggal?: string;
   diubahSejak?: string;
-  cursor?: string;
-  limit?: number;
 }
 
 export interface SaringDaftarAntrean extends SaringHalaman {
@@ -26,24 +25,12 @@ export interface SaringDaftarAntrean extends SaringHalaman {
   kunjunganId?: string;
 }
 
-export interface HalamanAntrean {
-  items: AntreanDTO[];
-  cursor: string | null;
-}
+export type HalamanAntrean = Halaman<AntreanDTO>;
 
 const jalur = (id: string) => `/antrean/${encodeURIComponent(id)}`;
 
-export async function semuaHalaman<H extends HalamanAntrean>(
-  ambil: (halaman: Pick<SaringHalaman, "cursor" | "limit">) => Promise<H>,
-): Promise<H> {
-  let halaman = await ambil({ limit: MAKS_PER_HALAMAN });
-  const items = [...halaman.items];
-  while (halaman.cursor) {
-    halaman = await ambil({ limit: MAKS_PER_HALAMAN, cursor: halaman.cursor });
-    items.push(...halaman.items);
-  }
-  return { ...halaman, items };
-}
+export const semuaHalaman = <H extends HalamanAntrean>(ambil: (pilih: PilihHalaman) => Promise<H>): Promise<H> =>
+  kumpulkanHalaman(ambil, { limit: MAKS_PER_HALAMAN });
 
 export async function listAntrean(saring: SaringDaftarAntrean = {}, signal?: AbortSignal): Promise<HalamanAntrean> {
   const { status, ...lain } = saring;

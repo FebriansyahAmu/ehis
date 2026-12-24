@@ -207,10 +207,11 @@ describe("panggil berikutnya", () => {
 });
 
 describe("panggil pasien tertentu", () => {
+  const ANTREAN = { id: "a-1", version: 3, tanggal: new Date("2026-12-23T00:00:00.000Z") };
   const panggil = () => farmasi.panggilPasien("a-1", { expectedVersion: 3 }, ACTOR);
 
   beforeEach(() => {
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3 });
+    palsu.findAntrean.mockResolvedValue(ANTREAN);
     mesin.langkahWajib.mockImplementation(async (a: object) => a);
   });
 
@@ -233,7 +234,7 @@ describe("panggil pasien tertentu", () => {
 
   it.each(["Ditelaah", "Diterima"])("resep %s milik depo lain dipanggil dari loket depo itu", async (status) => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, farmasiAngka: 5, kunjungan: { id: "k-1" } });
+    palsu.findAntrean.mockResolvedValue({ ...ANTREAN, farmasiAngka: 5, kunjungan: { id: "k-1" } });
     palsu.listKodeDepoPos.mockResolvedValue(["RJ"]);
     palsu.listBerjalan.mockResolvedValue([{ status, depoKode: "PUSAT", depoNama: "Farmasi Pusat" }]);
     await expect(panggil()).rejects.toMatchObject({
@@ -246,14 +247,21 @@ describe("panggil pasien tertentu", () => {
 
   it("ditolak bila pasien belum mengambil nomor", async () => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 3, farmasiAngka: null });
+    palsu.findAntrean.mockResolvedValue({ ...ANTREAN, farmasiAngka: null });
+    await expect(panggil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(mesin.langkahWajib).not.toHaveBeenCalled();
+  });
+
+  it("antrean hari lain tidak bisa dipanggil", async () => {
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
+    palsu.findAntrean.mockResolvedValue({ ...ANTREAN, tanggal: new Date("2026-12-24T00:00:00.000Z") });
     await expect(panggil()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
   it("menolak versi yang sudah basi", async () => {
     palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
-    palsu.findAntrean.mockResolvedValue({ id: "a-1", version: 4 });
+    palsu.findAntrean.mockResolvedValue({ ...ANTREAN, version: 4 });
     await expect(panggil()).rejects.toMatchObject({ code: "CONFLICT_VERSION" });
   });
 });

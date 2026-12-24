@@ -21,14 +21,20 @@ import type {
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 import { toAntreanDTO } from "./antreanMapper";
 import { checkinService } from "./checkinService";
+import { pastikanHarinya, pastikanHarinyaTiba } from "./hariAntrean";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pastikanUntukPasien } from "./pasienAntrean";
 import { pelakuDari } from "./pelaku";
+import { tidakHadirService } from "./tidakHadirService";
 
-const AKSI: Record<Exclude<AksiManual, "hadir">, AksiAntrean> = {
-  panggil: "panggilAdmisi",
-  layani: "layaniAdmisi",
-  tidakHadir: "tidakHadir",
+interface LangkahLoket {
+  aksi: AksiAntrean;
+  kegiatan: string;
+}
+
+const LANGKAH_LOKET: Record<Exclude<AksiManual, "hadir" | "tidakHadir">, LangkahLoket> = {
+  panggil: { aksi: "panggilAdmisi", kegiatan: "Pemanggilan" },
+  layani: { aksi: "layaniAdmisi", kegiatan: "Pelayanan loket" },
 };
 
 function pastikanTanpaKunjungan({ kunjungan }: AntreanEntity): void {
@@ -39,12 +45,14 @@ interface Deps {
   clock?: Clock;
   mesin?: MesinAntrean;
   checkin?: typeof checkinService.checkin;
+  tandaiTidakHadir?: typeof tidakHadirService.tandai;
 }
 
 export function makeAntreanService(deps: Deps = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
   const checkin = deps.checkin ?? checkinService.checkin;
+  const tandaiTidakHadir = deps.tandaiTidakHadir ?? tidakHadirService.tandai;
 
   async function wajibAda(id: string, version?: number): Promise<AntreanEntity> {
     const antrean = await antreanDal.findById(id);
@@ -88,14 +96,27 @@ export function makeAntreanService(deps: Deps = {}) {
     return toAntreanDTO(await checkin(antrean, actor, { loketId: await loketDibuka(actor) }));
   }
 
+  async function pelaksana(antrean: AntreanEntity, actor: Actor) {
+    const [pelaku, dibuka] = await Promise.all([pelakuDari(actor), loketDibuka(actor)]);
+    return { pelaku, loketId: dibuka ?? antrean.loketId ?? undefined };
+  }
+
+  async function tidakHadir(antrean: AntreanEntity, actor: Actor): Promise<AntreanDTO> {
+    if (antrean.kunjungan) assertCan(actor, "registration.kunjungan", "update");
+    pastikanHarinyaTiba(antrean, clock.now());
+    const { pelaku, loketId } = await pelaksana(antrean, actor);
+    return toAntreanDTO(await transaction((tx) => tandaiTidakHadir(antrean, pelaku, tx, loketId)));
+  }
+
   async function ubahStatus(id: string, { aksi, expectedVersion }: UbahStatusInput, actor: Actor): Promise<AntreanDTO> {
     assertCan(actor, "antrean.loket", "create");
     const antrean = await wajibAda(id, expectedVersion);
     if (aksi === "hadir") return hadir(antrean, actor);
-    if (aksi === "tidakHadir") pastikanTanpaKunjungan(antrean);
-    const pelaku = await pelakuDari(actor);
-    const loketId = (await loketDibuka(actor)) ?? antrean.loketId ?? undefined;
-    return toAntreanDTO(await transaction((tx) => mesin.langkahWajib(antrean, AKSI[aksi], pelaku, tx, { loketId })));
+    if (aksi === "tidakHadir") return tidakHadir(antrean, actor);
+    const langkah = LANGKAH_LOKET[aksi];
+    pastikanHarinya(antrean, clock.now(), langkah.kegiatan);
+    const { pelaku, loketId } = await pelaksana(antrean, actor);
+    return toAntreanDTO(await transaction((tx) => mesin.langkahWajib(antrean, langkah.aksi, pelaku, tx, { loketId })));
   }
 
   async function tautkanPasien(id: string, input: TautkanPasienInput, actor: Actor): Promise<AntreanDTO> {

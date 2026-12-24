@@ -82,8 +82,10 @@ import type { PatientMaster, TipePenjamin } from "@/lib/data";
 import { registerKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
+import { halanganDaftar } from "@/lib/pasien/kelengkapan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
+import { CatatanKelengkapan } from "../CatatanKelengkapan";
 import { PENJAMIN_CFG } from "../config";
 import type { BatasDaftar } from "../batasDaftar";
 import { SepPrintModal } from "./daftar-kunjungan/SepCetak";
@@ -114,6 +116,7 @@ import {
   HAK_TO_RIKELAS,
   LANGKAH_LABEL,
   SUMBER_RUJUKAN_LABEL,
+  UNIT_API,
   isBpjs,
   type KelasDecision,
   type KunjunganForm,
@@ -192,6 +195,7 @@ export function DaftarKunjunganModal({
   initial,
   spriDpjp: spri,
   batas = { mulaiBesok: false },
+  onLengkapi,
 }: {
   patient: PatientMaster;
   onClose: () => void;
@@ -203,6 +207,7 @@ export function DaftarKunjunganModal({
   /** SPRI admisi RI → prefill SPRI & diagnosa SEP + peringatan DPJP berbeda. */
   spriDpjp?: SpriDpjpHint;
   batas?: BatasDaftar;
+  onLengkapi?: () => void;
 }) {
   const b = useId();
   const sesi = useSessionOptional();
@@ -314,6 +319,7 @@ export function DaftarKunjunganModal({
   // ── Galat (tampil sesudah Lanjut) ──
   const [coba, setCoba] = useState<Partial<Record<LangkahDaftar, boolean>>>({});
   const wajibDpjp = dpjpWajib(form, kodebooking !== undefined);
+  const dataKurang = !!patient.kelengkapan && halanganDaftar(UNIT_API[form.unit], patient.kelengkapan) !== null;
   const galatK: GalatKunjungan = coba.kunjungan
     ? validasiKunjungan(form, wajibDpjp)
     : {};
@@ -517,7 +523,7 @@ export function DaftarKunjunganModal({
     setGalatKirim(null);
     if (kini === "kunjungan") {
       const g = validasiKunjungan(form, wajibDpjp);
-      const pertama = URUTAN_KUNJUNGAN.find((m) => g[m]);
+      const pertama = dataKurang ? "kelengkapan" : URUTAN_KUNJUNGAN.find((m) => g[m]);
       if (pertama) {
         setCoba((c) => ({ ...c, kunjungan: true }));
         fokusNanti(`${b}-${pertama}`);
@@ -893,19 +899,28 @@ export function DaftarKunjunganModal({
                           )}
 
                           {kini === "kunjungan" && (
-                            <LangkahKunjungan
-                              b={b}
-                              form={form}
-                              ubah={ubah}
-                              galat={galatK}
-                              spri={spri}
-                              patientId={isDb ? patient.id : undefined}
-                              patientNama={patient.name}
-                              wajibDpjp={wajibDpjp}
-                              alasanUnitTerkunci={alasanUnitTerkunci}
-                              denganNomor={kodebooking !== undefined}
-                              mulaiBesok={batas.mulaiBesok}
-                            />
+                            <div className="flex flex-col gap-3">
+                              <CatatanKelengkapan
+                                id={`${b}-kelengkapan`}
+                                unit={[form.unit]}
+                                kelengkapan={patient.kelengkapan}
+                                ditolak={coba.kunjungan}
+                                onLengkapi={onLengkapi}
+                              />
+                              <LangkahKunjungan
+                                b={b}
+                                form={form}
+                                ubah={ubah}
+                                galat={galatK}
+                                spri={spri}
+                                patientId={isDb ? patient.id : undefined}
+                                patientNama={patient.name}
+                                wajibDpjp={wajibDpjp}
+                                alasanUnitTerkunci={alasanUnitTerkunci}
+                                denganNomor={kodebooking !== undefined}
+                                mulaiBesok={batas.mulaiBesok}
+                              />
+                            </div>
                           )}
 
                           {kini === "penjamin" && (

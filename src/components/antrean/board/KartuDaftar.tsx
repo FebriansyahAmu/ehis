@@ -18,11 +18,18 @@ import { TOMBOL_UTAMA } from "../shared/antreanUi";
 import { AntreanTable, type AksiPapan } from "./AntreanTable";
 import { RingkasanAntrean } from "./RingkasanAntrean";
 import { SaringanAntrean } from "./SaringanAntrean";
-import { JENIS_SESI } from "./boardShared";
+import { JENIS_SESI, type HariPapan } from "./boardShared";
 
 const PER_TAMPIL = 50;
 
-export function KartuDaftar({ semua, sekarang, aksi }: { semua: AntreanDTO[]; sekarang: number; aksi: AksiPapan }) {
+interface Props {
+  semua: AntreanDTO[];
+  sekarang: number;
+  hari: HariPapan;
+  aksi: AksiPapan;
+}
+
+export function KartuDaftar({ semua, sekarang, hari, aksi }: Props) {
   const id = useId();
   const jenis = aksi.sesi?.jenisPasien ?? "Semua";
   return (
@@ -30,46 +37,48 @@ export function KartuDaftar({ semua, sekarang, aksi }: { semua: AntreanDTO[]; se
       <section aria-labelledby={`${id}-judul`} className="flex flex-col gap-3 py-4">
         <KepalaKartu
           judulId={`${id}-judul`}
-          judul="Daftar antrean"
+          judul={hari.ini ? "Daftar antrean" : `Daftar antrean ${hari.sebutan}`}
           deskripsi={
             jenis === "Semua"
               ? "Yang masih di loket paling atas, urut jam ambil nomor"
               : `${JENIS_SESI[jenis]} saja, sesuai loket yang Anda buka`
           }
         />
-        {semua.length === 0 ? (
+        {semua.length > 0 ? (
+          <DaftarTersaring id={id} semua={sesuaiJenis(semua, jenis)} sekarang={sekarang} hari={hari} aksi={aksi} />
+        ) : hari.ini ? (
+          <KosongHariIni />
+        ) : (
           <KosongData
             ikon={Ticket}
-            judul="Belum ada antrean hari ini"
-            deskripsi="Antrean dari anjungan dan Mobile JKN muncul di sini begitu pasien mengambil nomor."
-          >
-            <Button asChild size="xs" className={TOMBOL_UTAMA}>
-              <Link href="/ehis-antrian/apm" target="_blank" rel="noopener">
-                <MonitorSmartphone aria-hidden="true" />
-                Buka anjungan
-                <span className="sr-only"> (tab baru)</span>
-              </Link>
-            </Button>
-          </KosongData>
-        ) : (
-          <DaftarTersaring id={id} daftar={sesuaiJenis(semua, jenis)} sekarang={sekarang} aksi={aksi} />
+            judul={`Tidak ada antrean ${hari.sebutan}`}
+            deskripsi="Tidak ada nomor yang diambil dan tidak ada pasien yang didaftarkan untuk hari itu."
+          />
         )}
       </section>
     </Card>
   );
 }
 
-function DaftarTersaring({
-  id,
-  daftar,
-  sekarang,
-  aksi,
-}: {
-  id: string;
-  daftar: AntreanDTO[];
-  sekarang: number;
-  aksi: AksiPapan;
-}) {
+function KosongHariIni() {
+  return (
+    <KosongData
+      ikon={Ticket}
+      judul="Belum ada antrean hari ini"
+      deskripsi="Antrean dari anjungan dan Mobile JKN muncul di sini begitu pasien mengambil nomor."
+    >
+      <Button asChild size="xs" className={TOMBOL_UTAMA}>
+        <Link href="/ehis-antrian/apm" target="_blank" rel="noopener">
+          <MonitorSmartphone aria-hidden="true" />
+          Buka anjungan
+          <span className="sr-only"> (tab baru)</span>
+        </Link>
+      </Button>
+    </KosongData>
+  );
+}
+
+function DaftarTersaring({ id, semua: daftar, sekarang, hari, aksi }: Props & { id: string }) {
   const [saring, setSaring] = useState<SaringPapan>(SARING_AWAL);
   const [batas, setBatas] = useState(PER_TAMPIL);
   const praStatus = useMemo(() => saringSelainStatus(daftar, saring), [daftar, saring]);
@@ -83,7 +92,7 @@ function DaftarTersaring({
 
   return (
     <>
-      <RingkasanAntrean daftar={daftar} sekarang={sekarang} />
+      <RingkasanAntrean daftar={daftar} sekarang={sekarang} hari={hari} />
       <SaringanAntrean id={id} daftar={daftar} praStatus={praStatus} saring={saring} onUbah={ubah} />
       <div className="flex flex-col gap-2 px-2">
         {cocok.length === 0 ? (

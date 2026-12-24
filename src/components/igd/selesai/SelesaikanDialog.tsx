@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/PilihTanggal";
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
 import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeWarning";
+import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import { fmtWaktu, JENIS_DISPOSISI_LABEL, type DisposisiDTO } from "./selesaiShared";
 
@@ -46,6 +47,7 @@ export default function SelesaikanDialog({
   kunjunganId,
   sebelumnya,
   excludeJenis,
+  hariLayanan,
   onSubmit,
   onClose,
 }: {
@@ -56,6 +58,7 @@ export default function SelesaikanDialog({
   sebelumnya?: DisposisiDTO | null;
   /** Jenis yang tak berlaku di unit ini (mis. RI menyembunyikan "Rawat_Inap"). */
   excludeJenis?: DisposisiInput["jenis"][];
+  hariLayanan?: string;
   onSubmit: (disposisi: DisposisiInput, waktuSelesai: string) => Promise<void> | void;
   onClose: () => void;
 }) {
@@ -67,8 +70,10 @@ export default function SelesaikanDialog({
   // Tanggal = PilihTanggal (Popover shadcn), jam diketik "HH:mm".
   const [awalWaktu] = useState(nowInputValue); // "YYYY-MM-DDTHH:mm" jam dinding lokal
   const hariIni = awalWaktu.slice(0, 10);
-  const [tgl, setTgl] = useState(hariIni);
-  const [jam, setJam] = useState(awalWaktu.slice(11, 16));
+  const hariKeluar = hariLayanan && hariLayanan < hariIni ? hariLayanan : hariIni;
+  const terlewat = hariKeluar !== hariIni;
+  const [tgl, setTgl] = useState(hariKeluar);
+  const [jam, setJam] = useState(terlewat ? "" : awalWaktu.slice(11, 16));
   const jamValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(jam);
   const waktu = tgl && jamValid ? `${tgl}T${jam}` : "";
   const [kondisi, setKondisi] = useState<string | null>(sebelumnya?.kondisiUmum || null);
@@ -92,7 +97,7 @@ export default function SelesaikanDialog({
     setGalat(g);
     const pertama = (["jenis", "waktu", "kondisi", "ack"] as const).find((k) => g[k]);
     if (pertama) {
-      document.getElementById(`${uid}-${pertama}`)?.focus();
+      document.getElementById(`${uid}-${pertama === "waktu" && tgl ? "jam" : pertama}`)?.focus();
       return;
     }
     try {
@@ -117,6 +122,7 @@ export default function SelesaikanDialog({
     }
   }
 
+  const ketWaktu = galat.waktu ? `${uid}-waktu-galat` : terlewat ? `${uid}-waktu-ket` : undefined;
   const galatTeks = (k: keyof Galat) =>
     galat[k] ? <p id={`${uid}-${k}-galat`} className="text-[11px] text-red-600">{galat[k]}</p> : null;
 
@@ -157,10 +163,11 @@ export default function SelesaikanDialog({
               id={`${uid}-waktu`}
               value={tgl}
               onChange={setTgl}
+              min={hariLayanan}
               max={hariIni}
               hariIni={hariIni}
               invalid={!!galat.waktu && !tgl}
-              describedBy={galat.waktu ? `${uid}-waktu-galat` : undefined}
+              describedBy={ketWaktu}
               className="w-44"
             />
             <label htmlFor={`${uid}-jam`} className="sr-only">Jam selesai</label>
@@ -172,18 +179,25 @@ export default function SelesaikanDialog({
               autoComplete="off"
               placeholder="JJ:MM"
               aria-invalid={(!!galat.waktu && !jamValid) || undefined}
-              aria-describedby={galat.waktu ? `${uid}-waktu-galat` : undefined}
+              aria-describedby={ketWaktu}
               className="h-8 w-20 text-xs tabular-nums"
             />
-            <Button
-              variant="ghost"
-              size="xs"
-              type="button"
-              onClick={() => { const n = nowInputValue(); setTgl(n.slice(0, 10)); setJam(n.slice(11, 16)); }}
-            >
-              Sekarang
-            </Button>
+            {!terlewat && (
+              <Button
+                variant="ghost"
+                size="xs"
+                type="button"
+                onClick={() => { const n = nowInputValue(); setTgl(n.slice(0, 10)); setJam(n.slice(11, 16)); }}
+              >
+                Sekarang
+              </Button>
+            )}
           </div>
+          {terlewat && (
+            <p id={`${uid}-waktu-ket`} className="text-[11px] text-slate-600">
+              Kunjungan ini tanggal {teksTanggal(hariKeluar)}. Tulis jam pasien selesai diperiksa pada hari itu.
+            </p>
+          )}
           {galatTeks("waktu")}
         </fieldset>
 

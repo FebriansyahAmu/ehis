@@ -2,7 +2,6 @@
 
 // Batalkan Kunjungan (grup Manajemen) — pengganti "Hapus Kunjungan".
 // Aturan: kunjungan HANYA bisa dibatalkan bila BELUM ada rekam medis / tindakan / order
-// (semua kategori 0). Ditegakkan server-side (guard di kunjunganService.cancelKunjungan);
 // UI menampilkan kelayakan interaktif (rincian aktivitas per kategori + verdict live).
 
 import { useCallback, useEffect, useState } from "react";

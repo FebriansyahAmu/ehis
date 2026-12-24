@@ -11,6 +11,7 @@ const g = globalThis as unknown as {
   __ehisFhirOutboxTimer?: Timer;
   __ehisEklaimAntreanTimer?: Timer;
   __ehisAntreanTaskTimer?: Timer;
+  __ehisAntreanTutupTimer?: Timer;
 };
 const TASK_ANTREAN_PER_PUTARAN = 50;
 
@@ -24,26 +25,44 @@ export async function mulai() {
   await mulaiRunnerEklaim();
   await mulaiOutboxFhir();
   await mulaiPengirimTaskAntrean();
+  await mulaiPenutupAntrean();
 }
 
-async function mulaiPengirimTaskAntrean() {
-  const { intervalKirimMs } = await import("@/lib/antrean/aturan/kirim");
-  const interval = intervalKirimMs(process.env.ANTREAN_TASK_INTERVAL_MS);
-  if (interval <= 0 || g.__ehisAntreanTaskTimer) return;
-
-  const { prosesJatuhTempo } = await import("@/lib/services/antrean/taskKirimService");
+function jalankanBerkala(nama: string, interval: number, kerja: () => Promise<unknown>): Timer {
   let berjalan = false;
-  g.__ehisAntreanTaskTimer = setInterval(async () => {
+  return setInterval(async () => {
     if (berjalan) return;
     berjalan = true;
     try {
-      await prosesJatuhTempo(TASK_ANTREAN_PER_PUTARAN);
+      await kerja();
     } catch (e) {
-      console.error("[antrean-task] putaran gagal:", (e as Error).message);
+      console.error(`[${nama}] putaran gagal:`, (e as Error).message);
     } finally {
       berjalan = false;
     }
   }, interval);
+}
+
+async function mulaiPengirimTaskAntrean() {
+  const { KIRIM_TASK, intervalMs } = await import("@/lib/antrean/aturan/interval");
+  const interval = intervalMs(process.env.ANTREAN_TASK_INTERVAL_MS, KIRIM_TASK);
+  if (interval <= 0 || g.__ehisAntreanTaskTimer) return;
+
+  const { prosesJatuhTempo } = await import("@/lib/services/antrean/taskKirimService");
+  g.__ehisAntreanTaskTimer = jalankanBerkala("antrean-task", interval, () =>
+    prosesJatuhTempo(TASK_ANTREAN_PER_PUTARAN),
+  );
+}
+
+async function mulaiPenutupAntrean() {
+  const { TUTUP_ANTREAN, intervalMs } = await import("@/lib/antrean/aturan/interval");
+  const interval = intervalMs(process.env.ANTREAN_TUTUP_INTERVAL_MS, TUTUP_ANTREAN);
+  if (interval <= 0 || g.__ehisAntreanTutupTimer) return;
+
+  g.__ehisAntreanTutupTimer = jalankanBerkala("antrean-tutup", interval, async () => {
+    const { penutupanService } = await import("@/lib/services/antrean/penutupanService");
+    await penutupanService.tutupTertinggal();
+  });
 }
 
 async function mulaiRunnerEklaim() {

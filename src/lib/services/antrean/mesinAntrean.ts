@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { langkahkan, type AksiAntrean, type HasilLangkah } from "@/lib/antrean/aturan/alur";
 import { kirimAwal } from "@/lib/antrean/aturan/kirim";
 import { buatKodebooking } from "@/lib/antrean/aturan/kodebooking";
-import { tanggalDb } from "@/lib/antrean/aturan/tanggal";
+import { tanggalDb, waktuLayanan } from "@/lib/antrean/aturan/tanggal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as defaultAntreanDal from "@/lib/dal/antrean/antreanDal";
 import type { AntreanEntity, BuatAntrean, PatchAntrean } from "@/lib/dal/antrean/antreanDal";
@@ -112,7 +112,7 @@ export function makeMesinAntrean(deps: Deps = {}) {
       panggilanKe: a.panggilanKe,
       tasks: a.tasks,
     };
-    const hasil = langkahkan(keadaan, aksi, kini);
+    const hasil = langkahkan(keadaan, aksi, waktuLayanan(a.tanggal, kini));
     if (!hasil) return null;
 
     const patch: PatchAntrean = {

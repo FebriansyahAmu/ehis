@@ -1,13 +1,37 @@
 import { UbinAngka } from "@/components/bpjs/shared/daftarUi";
-import { ringkasPapan } from "@/lib/antrean/papan/papan";
+import { ringkasPapan, type RingkasanPapan } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
-import { fmtDurasi } from "./boardShared";
+import { fmtDurasi, type HariPapan } from "./boardShared";
 
-export function RingkasanAntrean({ daftar, sekarang }: { daftar: AntreanDTO[]; sekarang: number }) {
+interface Props {
+  daftar: AntreanDTO[];
+  sekarang: number;
+  hari: HariPapan;
+}
+
+export function RingkasanAntrean({ daftar, sekarang, hari }: Props) {
   const r = ringkasPapan(daftar, sekarang);
   return (
     <dl className="grid grid-cols-2 gap-2 px-4 lg:grid-cols-4">
-      <UbinAngka label="Antrean hari ini" nilai={r.total} ket={`${r.total - r.online} dari anjungan, ${r.online} online`} />
+      <UbinAngka
+        label={hari.ini ? "Antrean hari ini" : "Jumlah antrean"}
+        nilai={r.total}
+        ket={`${r.total - r.online} dari anjungan, ${r.online} online`}
+      />
+      {hari.ini ? <UbinHariIni r={r} /> : <UbinHariLain r={r} />}
+      <UbinAngka
+        label="Diteruskan ke poli"
+        nilai={r.diteruskan}
+        nada={r.diteruskan > 0 ? "emerald" : undefined}
+        ket={r.gugur > 0 ? `${r.gugur} batal atau tidak hadir` : "tanpa pembatalan"}
+      />
+    </dl>
+  );
+}
+
+function UbinHariIni({ r }: { r: RingkasanPapan }) {
+  return (
+    <>
       <UbinAngka
         label="Menunggu admisi"
         nilai={r.menunggu}
@@ -19,12 +43,19 @@ export function RingkasanAntrean({ daftar, sekarang }: { daftar: AntreanDTO[]; s
         nilai={r.dipanggil}
         ket={r.dipanggilUlang > 0 ? `${r.dipanggilUlang} sudah dipanggil ulang` : "menunggu pasien datang"}
       />
+    </>
+  );
+}
+
+function UbinHariLain({ r }: { r: RingkasanPapan }) {
+  return (
+    <>
+      <UbinAngka label="Belum check-in" nilai={r.booking} ket="sudah didaftarkan, belum datang" />
       <UbinAngka
-        label="Diteruskan ke poli"
-        nilai={r.diteruskan}
-        nada={r.diteruskan > 0 ? "emerald" : undefined}
-        ket={r.gugur > 0 ? `${r.gugur} batal atau tidak hadir` : "tanpa pembatalan"}
+        label="Berhenti di loket"
+        nilai={r.total - r.booking - r.diteruskan - r.gugur}
+        ket="belum didaftarkan ke poli"
       />
-    </dl>
+    </>
   );
 }

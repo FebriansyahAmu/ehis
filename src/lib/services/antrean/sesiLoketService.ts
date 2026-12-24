@@ -26,6 +26,7 @@ import {
   type SesiLoketDTO,
 } from "@/lib/schemas/antrean/sesiLoket";
 import { toAntreanDTO } from "./antreanMapper";
+import { pastikanHarinya } from "./hariAntrean";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { pelakuDari, type Pelaku } from "./pelaku";
 
@@ -253,6 +254,7 @@ export function makeSesiLoketService(
   ): Promise<AntreanDTO> {
     const { loketId, loket } = await sesiBertugas(actor);
     const antrean = await antreanSegar(antreanId, expectedVersion);
+    pastikanHarinya(antrean, clock.now(), "Pemanggilan");
     if (layanan === "Farmasi") await pastikanObatDiSini(antrean, loket.posId);
     const pelaku = await pelakuDari(actor);
     return toAntreanDTO(

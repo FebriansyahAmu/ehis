@@ -25,17 +25,22 @@ import { makeBpjsService } from "@/lib/services/bpjsService";
 import { makeBedAllocationService } from "@/lib/services/bedAllocationService";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import { parseClientDateTime, rsEndOfDay, rsParts, rsStartOfDay } from "@/lib/time/rsTime";
+import { hariIni } from "@/lib/antrean/aturan/tanggal";
+import { parseClientDateTime, rsDayKey, rsParts } from "@/lib/time/rsTime";
 import { decryptPii, encryptPii, hashPii } from "@/lib/crypto/pii";
+import { halanganDaftar, kelengkapanPasien } from "@/lib/pasien/kelengkapan";
 import { Errors } from "@/lib/errors/appError";
 import { pastikanBolehReopen } from "@/lib/services/eklaim/klaimTerkaitService";
 import type { Actor } from "@/lib/auth/actor";
 import { unitScopeBypassed, type CareUnit } from "@/lib/auth/careUnit";
 import { assertUnitInScope } from "@/lib/services/clinicalScope";
-import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName, CancelKunjunganInput, CancelEligibilityDTO } from "@/lib/schemas/kunjungan";
-import { countClinicalActivity, totalActivity } from "@/lib/dal/kunjunganActivityDal";
+import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, KunjunganActionName } from "@/lib/schemas/kunjungan";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
-import { akhirHari, pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
+import { bisaDiterima, hariTerlewat, type KeadaanTerima } from "@/lib/kunjungan/penerimaan";
+import { pastikanBolehTransisi } from "@/lib/services/kunjungan/izinTransisi";
+import { pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
+import { pembatalanService } from "@/lib/services/kunjungan/pembatalanService";
+import { periodeWorklist } from "@/lib/services/kunjungan/periodeWorklist";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
@@ -61,31 +66,12 @@ const STATUS_LABEL: Record<string, string> = {
 
 const isBpjs = (t: string): boolean => t === "BPJS_Non_PBI" || t === "BPJS_PBI";
 
-/** Authz per-aksi transisi (action-dependent → tak bisa di route() statis, FLOWS §6).
- *  · `receive`/`complete`/`reopen` = aksi bedside KLINIS (Dokter/Perawat, marker clinical.rekammedis:update)
- *    ATAU loket (registration.kunjungan:update). "Selesaikan/Batal Selesai" = keputusan disposisi DPJP/perawat.
- *  · transisi administratif lain (checkIn/call/recall/cancel) = wewenang loket.
- *  Superuser bypass. ABAC unit-scope (IGD nurse hanya pasien IGD) ditegakkan terpisah di route
- *  via scopeKunjungan. */
-function assertTransitionAllowed(actor: Actor, action: KunjunganActionName, status: string): void {
-  if (actor.isSuperuser || actor.permissions.has("*")) return;
-  const can = (r: string, a: string): boolean => actor.permissions.has(`${r}:${a}`);
-  const clinicalOrLoket = can("clinical.rekammedis", "update") || can("registration.kunjungan", "update");
-  if (action === "receive" || action === "complete" || action === "reopen") {
-    if (clinicalOrLoket) return;
-    throw Errors.forbidden("Tidak punya izin transisi klinis (perlu clinical.rekammedis:update atau registration.kunjungan:update)");
-  }
-  // Batalkan ORDER yang BELUM dilayani (status Registered — mis. "Tolak Order" di bangsal RI/IGD)
-  // = keputusan unit penerima → boleh klinis. Pembatalan setelah pelayanan dimulai
-  // (Queued/InService) tetap wewenang loket/admisi.
-  if (action === "cancel" && status === "Registered") {
-    if (clinicalOrLoket) return;
-    throw Errors.forbidden("Tidak punya izin membatalkan order (perlu clinical.rekammedis:update atau registration.kunjungan:update)");
-  }
-  if (!can("registration.kunjungan", "update")) {
-    throw Errors.forbidden("Tidak punya izin registration.kunjungan:update");
-  }
-}
+const keadaanTerima = ({ unit, status, callState, waktuKunjungan }: NonNullEntity): KeadaanTerima => ({
+  unit,
+  status,
+  callState,
+  hari: rsDayKey(waktuKunjungan),
+});
 
 /** "YYYY-MM-DDTHH:mm" (DateTimePicker) → Date UTC wall-clock (samakan combineDateTime). */
 function parseWaktuSelesai(s?: string): Date | undefined {
@@ -144,9 +130,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     if (!patient) throw Errors.notFound("Pasien tidak ditemukan");
     // Kontrak Patient↔Kunjungan (BACKEND-ENCOUNTER §10): RJ/RI terjadwal wajib `dataLengkap`;
     // IGD (kegawatdaruratan / Mr.X) boleh atas pasien draft — dilengkapi kemudian saat admisi.
-    if (input.unit !== "IGD" && !patient.dataLengkap) {
-      throw Errors.validation("Pasien belum lengkap datanya — lengkapi sebelum pendaftaran Rawat Jalan");
-    }
+    const halangan = halanganDaftar(input.unit, kelengkapanPasien(patient));
+    if (halangan) throw Errors.validation(halangan);
 
     const bpjsFlow = isBpjs(input.penjaminTipe);
 
@@ -570,13 +555,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       case "recall": // panggil ulang — naikkan counter, status tetap
         if (s !== "Queued" || cs !== "Dipanggil") throw bad();
         return { status: "Queued", recallCount: (k.recallCount ?? 0) + 1 };
-      case "receive": // pasien hadir → mulai pelayanan
-        // RJ: setelah dipanggil. IGD/RI: gawat darurat / admisi langsung → terima dari Registered
-        // (pasien fisik sudah hadir, tak ada alur panggil-antrean).
-        if (s === "Queued" && cs === "Dipanggil") return { status: "InService", callState: "Idle" };
-        if (s === "Registered" && (k.unit === "IGD" || k.unit === "RawatInap"))
-          return { status: "InService", callState: "Idle" };
-        throw bad();
+      case "receive":
+        if (!bisaDiterima(keadaanTerima(k), hariIni(clock.now()))) throw bad();
+        return { status: "InService", callState: "Idle" };
       case "complete": // pelayanan selesai → disposisi + kunci (di-set di transition() dgn opts)
         if (s !== "InService") throw bad();
         return { status: "Completed", callState: "Idle" };
@@ -616,7 +597,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     const updated = await transaction(async (tx) => {
       const k = await dal.findById(id, tx);
       if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-      assertTransitionAllowed(actor, action, k.status); // authz per-aksi (status-aware: cancel order Registered boleh klinis)
+      pastikanBolehTransisi(actor, action, k.status);
       if (expectedVersion !== undefined && k.version !== expectedVersion) throw Errors.conflictVersion();
       const patch = buildTransition(action, k);
 
@@ -624,7 +605,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       //  · receive + bedId → tempati bed (Occupied) + simpan pointer Kunjungan.bedId
       //  · complete/cancel → lepas alokasi aktif kunjungan (bed bebas kembali)
       if (action === "receive") {
-        if (!k.dilayaniAt) patch.dilayaniAt = clock.now();
+        const kini = clock.now();
+        if (!k.dilayaniAt) patch.dilayaniAt = hariTerlewat(keadaanTerima(k), hariIni(kini)) ? k.waktuKunjungan : kini;
         // RI ("Terima Order"): admisi sudah reservasi bed → tempati bed yang SAMA
         // (Reserved→Occupied), hindari create ganda (P2002). IGD: belum ada reservasi →
         // tempati bed yang dipilih petugas saat menerima.
@@ -637,14 +619,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         }
       }
       if (action === "cancel") {
-        await bedAlloc.release(id, tx);
-        // Admisi RI dibatalkan → PULIHKAN SPRI yang dikonsumsi kunjungan ini (order tetap valid):
-        // status balik Terbit (sudah ada No. Ref) / MenungguRef + lepas riKunjunganId →
-        // muncul lagi di worklist admisi & dashboard pasien untuk re-admisi.
-        const spri = await spriDal.findConsumedByRiKunjungan(id, tx);
-        if (spri) {
-          await spriDal.revertConsumed(spri.id, spri.noReferensi ? "Terbit" : "MenungguRef", tx);
-        }
+        await pembatalanService.lepasSumberDaya(id, tx);
       }
 
       // Selesaikan Kunjungan: gate klinis → disposisi atomik → kunci.
@@ -789,96 +764,19 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       units = scoped;
     }
 
-    // Periode by waktuKunjungan (tanggal-saja, inklusif) menurut hari kalender RS:
-    // dari = 00:00 RS, sampai = 23:59:59.999 RS.
-    const langsung = !query.patientId && !query.dari && !query.sampai;
-    const dari = query.dari ? (rsStartOfDay(query.dari) ?? undefined) : undefined;
-    const sampai = query.sampai ? (rsEndOfDay(query.sampai) ?? undefined) : undefined;
-
     const { items, nextCursor } = await dal.listByUnitStatus({
       unit: units ? undefined : query.unit,
       units,
       status,
       patientId: query.patientId,
-      dari,
-      sampai: langsung ? akhirHari(clock.now()) : sampai,
-      sudahDariAdmisi: langsung,
+      ...periodeWorklist(query, clock.now()),
       cursor: query.cursor,
       limit: query.limit,
     });
     return { items: items.map(toListDTO), cursor: nextCursor };
   }
 
-  // ── Batalkan Kunjungan (administratif, guard aktivitas klinis) ────────────────
-  const isCancelableStatus = (s: string): boolean => (ACTIVE_STATUS as readonly string[]).includes(s);
-
-  /** Kelayakan pembatalan: status transisional + belum ada rekam medis/tindakan/order. */
-  async function getCancelEligibility(id: string, actor: Actor): Promise<CancelEligibilityDTO> {
-    const k = await dal.findById(id);
-    if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, k);
-    const activity = await countClinicalActivity(id);
-    const total = totalActivity(activity);
-    const statusCancelable = isCancelableStatus(k.status);
-    return {
-      kunjunganId: k.id,
-      status: k.status,
-      version: k.version,
-      statusCancelable,
-      activity,
-      totalActivity: total,
-      cancelable: statusCancelable && total === 0,
-    };
-  }
-
-  /**
-   * Batalkan kunjungan (loket/admisi). HANYA bila status transisional & belum ada aktivitas
-   * klinis (rekam medis/tindakan/order semua 0) — guard ditegakkan DI DALAM tx (anti-race).
-   * Efek samping identik `transition("cancel")`: lepas bed + pulihkan SPRI dikonsumsi.
-   * Alasan disimpan (medico-legal). Jalur worklist/"Batalkan Order" tetap via transition().
-   */
-  async function cancelKunjungan(id: string, input: CancelKunjunganInput, actor: Actor): Promise<KunjunganDTO> {
-    const updated = await transaction(async (tx) => {
-      const k = await dal.findById(id, tx);
-      if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-      assertUnitInScope(actor, k);
-      assertTransitionAllowed(actor, "cancel", k.status);
-      if (input.expectedVersion !== undefined && k.version !== input.expectedVersion) throw Errors.conflictVersion();
-      if (!isCancelableStatus(k.status)) {
-        throw Errors.forbiddenState(`Kunjungan berstatus ${k.status} tidak dapat dibatalkan`);
-      }
-      // Guard inti: aktivitas klinis harus NOL (hitung ulang dalam tx → tak bisa di-race).
-      const activity = await countClinicalActivity(id, tx);
-      if (totalActivity(activity) > 0) {
-        throw Errors.forbiddenState(
-          "Kunjungan tidak dapat dibatalkan — sudah ada rekam medis, tindakan, atau order. " +
-          "Batalkan tindakan/order terlebih dahulu atau gunakan Selesaikan Kunjungan.",
-        );
-      }
-      // Efek samping (sama dgn transition cancel): lepas alokasi bed + pulihkan SPRI dikonsumsi.
-      await bedAlloc.release(id, tx);
-      const spri = await spriDal.findConsumedByRiKunjungan(id, tx);
-      if (spri) {
-        await spriDal.revertConsumed(spri.id, spri.noReferensi ? "Terbit" : "MenungguRef", tx);
-      }
-      const count = await dal.updateStatus(id, k.version, {
-        status: "Cancelled",
-        callState: "Idle",
-        alasanBatal: input.alasan.trim(),
-      }, tx);
-      if (count === 0) throw Errors.conflictVersion();
-      await fhirOutbox.enqueueEncounterSync(id, "cancel", tx);
-      if (k.antreanKodebooking) {
-        await antreanKunjunganService.ikutiKunjungan(id, "cancel", actor, tx, input.alasan.trim());
-      }
-      const fresh = await dal.findById(id, tx);
-      if (!fresh) throw Errors.internal("Gagal memuat kunjungan setelah pembatalan");
-      return fresh;
-    });
-    return toDTO(updated);
-  }
-
-  return { registerKunjungan, changePenjamin, linkRujukan, setPaket, getKunjungan, getDiagnosaUtama, getWorklist, transition, getCancelEligibility, cancelKunjungan };
+  return { registerKunjungan, changePenjamin, linkRujukan, setPaket, getKunjungan, getDiagnosaUtama, getWorklist, transition };
 }
 
 export const kunjunganService = makeKunjunganService();

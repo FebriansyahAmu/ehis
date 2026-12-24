@@ -145,12 +145,11 @@ export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<bool
   return kunjungan !== null;
 }
 
-/** Worklist lintas unit — cursor by (createdAt,id) desc. */
 export async function listByUnitStatus(
-  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; sudahDariAdmisi?: boolean; cursor?: string; limit: number },
+  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; sudahDariAdmisi?: boolean; terlamaDulu?: boolean; cursor?: string; limit: number },
   tx?: Tx,
 ) {
-  const { unit, units, status, patientId, dari, sampai, sudahDariAdmisi, cursor, limit } = params;
+  const { unit, units, status, patientId, dari, sampai, sudahDariAdmisi, terlamaDulu, cursor, limit } = params;
   const rows = await db(tx).kunjungan.findMany({
     where: {
       deletedAt: null,
@@ -165,7 +164,7 @@ export async function listByUnitStatus(
       ...(sudahDariAdmisi ? SUDAH_DARI_ADMISI : {}),
     },
     include: listInclude,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: terlamaDulu ? [{ waktuKunjungan: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
     take: limit + 1, // +1 → deteksi halaman berikutnya
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });

@@ -6,31 +6,56 @@ import { useCan } from "@/components/auth/Can";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { batasBooking } from "@/lib/kunjungan/mendatang";
 import { cn } from "@/lib/ui/utils";
-import { Halaman, KepalaHalaman } from "../shared/antreanUi";
+import { Catatan, Halaman, KepalaHalaman, SENTUH } from "../shared/antreanUi";
 import { LAYAR_ANTREAN } from "../shared/layarAntrean";
+import { PilihHari } from "../shared/PilihHari";
 import { useHariIni } from "../shared/useHariIni";
+import { useTanggalUrl } from "../shared/useTanggalUrl";
 import { PapanLoket } from "./PapanLoket";
+import { hariPapan } from "./boardShared";
 import { usePapanAntrean } from "./usePapanAntrean";
+
+const JEDA_HARI_LAIN_MS = 60_000;
 
 export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
   const can = useCan();
-  const { papan, galat, memuat, muat, terima } = usePapanAntrean(useHariIni(hariIniServer), {
-    lihatLoket: can("antrean.loket", "read"),
-    lihatPos: can("antrean.pengaturan", "read"),
-  });
+  const hariIni = useHariIni(hariIniServer);
+  const maks = batasBooking(hariIni);
+  const [tanggal, setTanggal] = useTanggalUrl(hariIni, maks);
+  const hari = hariPapan(tanggal, hariIni);
+  const { papan, galat, memuat, muat, terima } = usePapanAntrean(
+    tanggal,
+    {
+      lihatLoket: hari.ini && can("antrean.loket", "read"),
+      lihatPos: hari.ini && can("antrean.pengaturan", "read"),
+    },
+    hari.ini ? undefined : JEDA_HARI_LAIN_MS,
+  );
 
   return (
     <Halaman>
-      <KepalaHalaman ikon={ListChecks} judul="Antrean list" deskripsi="Loket admisi rawat jalan, antrean anjungan dan Mobile JKN hari ini">
+      <KepalaHalaman
+        ikon={ListChecks}
+        judul="Antrean list"
+        deskripsi={`Loket admisi rawat jalan, antrean anjungan dan Mobile JKN ${hari.sebutan}`}
+      >
+        <PilihHari tanggal={tanggal} hariIni={hariIni} maks={maks} onPilih={setTanggal} />
         {LAYAR_ANTREAN.filter(({ izin }) => can(izin, "read")).map(({ izin, ...tautan }) => (
           <TautanLayar key={izin} {...tautan} />
         ))}
-        <Button variant="ghost" size="xs" onClick={() => void muat("penuh")}>
+        <Button variant="ghost" size="xs" className={SENTUH} onClick={() => void muat("penuh")}>
           <RefreshCw aria-hidden="true" className={cn(memuat && "motion-safe:animate-spin")} />
           Muat ulang
         </Button>
       </KepalaHalaman>
+      {!hari.ini && (
+        <Catatan>
+          Antrean {hari.sebutan} hanya untuk dilihat. Pasien yang sudah punya kunjungan diubah atau dibatalkan lewat Buka
+          kunjungan.
+        </Catatan>
+      )}
       {galat && (
         <GalatSederhana
           judul={papan ? "Antrean belum diperbarui, data di bawah mungkin tertinggal" : "Antrean belum bisa dimuat"}
@@ -38,7 +63,7 @@ export function AntreanListPage({ hariIniServer }: { hariIniServer: string }) {
           onUlang={() => void muat("penuh")}
         />
       )}
-      {papan ? <PapanLoket papan={papan} muat={muat} terima={terima} /> : !galat && <Kerangka />}
+      {papan ? <PapanLoket papan={papan} hari={hari} muat={muat} terima={terima} /> : !galat && <Kerangka />}
     </Halaman>
   );
 }

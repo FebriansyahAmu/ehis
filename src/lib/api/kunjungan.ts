@@ -2,6 +2,8 @@
 // FE↔BE selalu selaras, nol kode server ter-bundle. Endpoint: /api/v1/kunjungan.
 
 import { api } from "@/lib/api/client";
+import { kumpulkanHalaman } from "@/lib/api/halaman";
+import type { BelumSelesai } from "@/lib/kunjungan/belumSelesai";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
   RegisterKunjunganInput,
@@ -142,6 +144,7 @@ export interface ListKunjunganParams {
   patientId?: string;
   dari?: string; // "YYYY-MM-DD" — filter periode (inklusif)
   sampai?: string; // "YYYY-MM-DD" — filter periode (inklusif)
+  hari?: "ini" | "sebelumnya";
   cursor?: string;
   limit?: number;
 }
@@ -154,6 +157,16 @@ export async function listKunjungan(
   const { data, meta } = await api.get<KunjunganListItemDTO[]>("/kunjungan", { query: { ...params }, signal });
   const cursor = (meta as { cursor?: string | null } | undefined)?.cursor ?? null;
   return { items: data, cursor };
+}
+
+const BATAS_BELUM_SELESAI = { limit: 50, maks: 10 };
+
+export async function listRjBelumSelesai(signal?: AbortSignal): Promise<BelumSelesai> {
+  const { items, cursor } = await kumpulkanHalaman(
+    (halaman) => listKunjungan({ unit: "RawatJalan", hari: "sebelumnya", ...halaman }, signal),
+    BATAS_BELUM_SELESAI,
+  );
+  return { daftar: items, lebih: cursor !== null };
 }
 
 /** GET /kunjungan/:id/klaim-terkait — klaim E-Klaim yang memuat kunjungan (null = belum diklaim). EG-25. */

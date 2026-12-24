@@ -6,12 +6,30 @@ import { UbinAngka } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { aksiTersedia, lamaTunggu, namaDokter, namaPasien, namaPoli, urlKunjungan } from "@/lib/antrean/papan/papan";
+import { teksTanggal } from "@/lib/antrean/apm/tiket";
+import {
+  aksiTersedia,
+  lamaTunggu,
+  namaDokter,
+  namaPasien,
+  namaPoli,
+  sebutanHenti,
+  urlKunjungan,
+} from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import type { AksiPapan } from "./AntreanTable";
 import { RiwayatTask } from "./RiwayatTask";
 import { TombolAksi } from "./TombolAksi";
-import { BayarBadge, JenisBadge, SUMBER_LABEL, StatusBadge, fmtDurasi, fmtJam, nadaTunggu } from "./boardShared";
+import {
+  BayarBadge,
+  JenisBadge,
+  SUMBER_LABEL,
+  StatusBadge,
+  fmtDurasi,
+  fmtJam,
+  nadaTunggu,
+  tanggalPesan,
+} from "./boardShared";
 
 interface Props {
   antrean: AntreanDTO | null;
@@ -34,7 +52,7 @@ export function AntreanSheet({ antrean: a, open, sekarang, aksi, onTutup, onClos
           <>
             <SheetHeader className="gap-1 p-4 pr-12">
               <SheetDescription className="text-[11px]">
-                {SUMBER_LABEL[a.sumber]}, {a.tanggal}
+                {SUMBER_LABEL[a.sumber]}, {teksTanggal(a.tanggal)}
               </SheetDescription>
               <SheetTitle className="flex min-w-0 items-baseline gap-2 text-sm">
                 <span className="text-base font-semibold tabular-nums">{a.nomor}</span>
@@ -63,11 +81,16 @@ export function AntreanSheet({ antrean: a, open, sekarang, aksi, onTutup, onClos
 function Isi({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number }) {
   const tunggu = lamaTunggu(a, sekarang);
   const nada = tunggu === null ? "slate" : nadaTunggu(tunggu);
+  const dipesan = tanggalPesan(a);
   return (
     <div className="flex flex-col gap-5 px-4 pb-4">
       <dl className="grid grid-cols-3 gap-2">
         {tunggu === null ? (
-          <UbinAngka label="Ambil nomor" nilai={fmtJam(a.createdAt)} ket="jam ambil" />
+          <UbinAngka
+            label={dipesan ? "Dipesan" : "Ambil nomor"}
+            nilai={dipesan ?? fmtJam(a.createdAt)}
+            ket={dipesan ? `jam ${fmtJam(a.createdAt)}` : "jam ambil"}
+          />
         ) : (
           <UbinAngka
             label="Lama tunggu"
@@ -97,7 +120,7 @@ function Isi({ antrean: a, sekarang }: { antrean: AntreanDTO; sekarang: number }
           <Baris label="Antrean loket">{a.loket?.nama ?? "—"}</Baris>
           {a.nomorFarmasi && <Baris label="Nomor farmasi">{a.nomorFarmasi}</Baris>}
           <Baris label="Loket pemanggil">{a.loketPemanggil?.nama ?? "—"}</Baris>
-          {a.alasanBatal && <Baris label="Alasan batal">{a.alasanBatal}</Baris>}
+          {a.alasanBatal && <Baris label="Alasan">{a.alasanBatal}</Baris>}
         </dl>
       </section>
 
@@ -116,25 +139,25 @@ function Baris({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Aksi({ antrean: a, aksi }: { antrean: AntreanDTO; aksi: Props["aksi"] }) {
-  const { hadir, panggil, ulang, respon, batal } = aksiTersedia(a);
-  const membatalkan = aksi.bolehBatal && batal;
+  const { hadir, panggil, ulang, respon } = aksiTersedia(a);
+  const henti = sebutanHenti(aksi.henti(a));
   const melayani = aksi.bolehMelayani && (hadir || panggil || respon);
   const alamatKunjungan = urlKunjungan(a);
-  if (!membatalkan && !melayani && !alamatKunjungan) return null;
+  if (!henti && !melayani && !alamatKunjungan) return null;
   const terkunci = aksi.sibuk !== null;
   const memanggil = aksi.sibuk === `panggil:${a.id}`;
   return (
     <SheetFooter className="mt-auto flex-row flex-wrap items-center justify-end gap-2 p-4 pt-0">
-      {membatalkan && (
+      {henti && (
         <TombolAksi
           size="sm"
           variant="ghost"
           ikon={XCircle}
           terkunci={terkunci}
-          onClick={() => aksi.onBatal(a)}
+          onClick={() => aksi.onHentikan(a)}
           className="mr-auto h-8 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800"
         >
-          Batal atau tidak hadir
+          {henti}
         </TombolAksi>
       )}
       {alamatKunjungan && (

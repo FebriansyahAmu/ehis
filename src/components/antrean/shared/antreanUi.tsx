@@ -4,7 +4,6 @@
 // yang tersimpan di URL (?tab=), catatan, dan dialog konfirmasi. Komponen shadcn: Tabs · Dialog · Button.
 
 import type { ReactNode } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,26 +39,6 @@ export function KepalaHalaman({ ikon: Ikon, judul, deskripsi, children }: { ikon
       {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
     </header>
   );
-}
-
-export function useParamUrl(nama: string): [string | null, (nilai: string | null) => void] {
-  const params = useSearchParams();
-  const pathname = usePathname();
-  const router = useRouter();
-  const ubah = (nilai: string | null) => {
-    const p = new URLSearchParams(params);
-    if (nilai === null) p.delete(nama);
-    else p.set(nama, nilai);
-    const qs = p.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
-  return [params.get(nama), ubah];
-}
-
-export function useTabUrl<T extends string>(kunci: readonly T[]): [T, (v: string) => void] {
-  const [mentah, ubah] = useParamUrl("tab");
-  const tab = kunci.find((k) => k === mentah) ?? kunci[0];
-  return [tab, (v) => ubah(v === kunci[0] ? null : v)];
 }
 
 export interface OpsiTab<T extends string> {
