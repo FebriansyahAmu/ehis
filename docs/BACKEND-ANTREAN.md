@@ -418,7 +418,10 @@ PIPER_URL=http://127.0.0.1:5000
 
 ## 8. Belum ada
 
+Daftar tugasnya, termasuk persiapan pemasangan, ada di [TODO-ANTREAN.md](../TODO-ANTREAN.md#sisa-pekerjaan). Yang berkaitan dengan server:
+
 - Celah yang masih terbuka di antrean farmasi (tebus resep di hari lain, `antrean/farmasi/add`, Mobile JKN), booking, dan pembatalan kunjungan ada di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
+- Sesi login yang bertahan semalaman untuk TV dan anjungan, penanda prioritas selain pasien baru, cuti dokter per tanggal, dan laporan per periode. Rinciannya di [TECH_DEBT.md](../TECH_DEBT.md) "Modul Antrean: temuan 2026-12-25".
 - Riwayat koreksi waktu sudah tercatat, tetapi belum ditampilkan di Monitoring.
 - Padanan kode poli BPJS di Referensi masih daftar contoh ([refMock](../src/lib/antrean/refMock.ts)), padahal kode yang dipakai server diatur di Pengaturan → Poli.
 - Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.
