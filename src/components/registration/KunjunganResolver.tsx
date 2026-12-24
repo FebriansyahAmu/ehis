@@ -1,102 +1,73 @@
-// REG0.3 / G-A — Resolver kunjungan: seperti PatientResolver. Resolve pasien +
-// KunjunganRecord by id. Urutan: (1) seed/SSR (deterministik), (2) store overlay,
-// (3) fallback API — kunjungan hasil pendaftaran DB (id = UUID) di-fetch via
-// GET /kunjungan/:id, konteks pasien via GET /patients/:id (kalau tak ada di store).
-// notFound hanya bila tak ketemu di ketiganya SETELAH store ter-hidrasi & fetch selesai.
-
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { notFound } from "next/navigation";
-import { patientMasterData, type PatientMaster, type KunjunganRecord } from "@/lib/data";
-import { getMergedPatient, useRegistrationStore } from "@/lib/registration/registrationStore";
-import { getKunjungan } from "@/lib/api/kunjungan";
-import { getPatient } from "@/lib/api/patients";
+import { LayarGalat } from "@/components/layout/LayarGalat";
+import { LayarMemuat } from "@/components/layout/LayarMemuat";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
+import { useMuat } from "@/hooks/useMuat";
+import { ApiError } from "@/lib/api/client";
 import { getDokter } from "@/lib/api/dokter";
-import { dtoToPatientMaster } from "./pasien-list/pasienListApi";
-import { dtoDetailToKunjunganRecord } from "./patient/kunjunganRiwayatApi";
+import { getKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
+import { getPatient } from "@/lib/api/patients";
+import { patientMasterData, type KunjunganRecord, type PatientMaster } from "@/lib/data";
+import { getMergedPatient, useRegistrationStore } from "@/lib/registration/registrationStore";
 import KunjunganDetailPage from "./KunjunganDetailPage";
+import { dtoToPatientMaster } from "./pasien-list/pasienListApi";
+import { UUID_RE } from "./patient/dasbor/dasborShared";
+import { dtoDetailToKunjunganRecord } from "./patient/kunjunganRiwayatApi";
 
-// id kunjungan DB = UUID; id demo/mock = "rj-1"/"...". Hanya UUID yang di-fetch ke API.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function ResolverLoading() {
-  return (
-    <div className="flex h-full items-center justify-center bg-slate-50">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-sky-500" />
-    </div>
-  );
+interface IsiKunjungan {
+  pasien: PatientMaster;
+  kunjungan: KunjunganRecord;
 }
 
-export default function KunjunganResolver({
-  noRM,
-  kunjunganId,
-}: {
-  noRM: string;
-  kunjunganId: string;
-}) {
-  useRegistrationStore();
-  const [mounted, setMounted] = useState(false);
-  const [apiPatient, setApiPatient] = useState<PatientMaster | null>(null);
-  const [apiKunjungan, setApiKunjungan] = useState<KunjunganRecord | null>(null);
-  const [apiState, setApiState] = useState<"idle" | "loading" | "done">("idle");
-  useEffect(() => setMounted(true), []);
+interface Hasil {
+  isi: IsiKunjungan | null;
+}
 
-  // Pra-mount (termasuk SSR): hanya seed → markup konsisten server/client.
-  const localPatient = mounted ? getMergedPatient(noRM) : patientMasterData[noRM];
-  const localKunjungan = localPatient?.riwayatKunjungan.find((k) => k.id === kunjunganId);
+function isiContoh(pasien: PatientMaster | undefined, kunjunganId: string): IsiKunjungan | null {
+  const kunjungan = pasien?.riwayatKunjungan.find((k) => k.id === kunjunganId);
+  return pasien && kunjungan ? { pasien, kunjungan } : null;
+}
 
-  // Fallback DB: kunjungan tak ada di mock/store → fetch. Effect jalan SEKALI per
-  // (noRM, kunjunganId) — apiState/local TIDAK boleh jadi dep (memicu re-run yang
-  // meng-abort fetch-nya sendiri). Guard set-state via !ac.signal.aborted (StrictMode-safe).
-  useEffect(() => {
-    const lp = getMergedPatient(noRM) ?? patientMasterData[noRM];
-    if (lp?.riwayatKunjungan.find((k) => k.id === kunjunganId)) return;
-    if (!UUID_RE.test(kunjunganId)) {
-      setApiState("done"); // id non-UUID & tak ada di mock → biarkan notFound.
-      return;
-    }
-    const ac = new AbortController();
-    setApiState("loading");
-    (async () => {
-      try {
-        const dto = await getKunjungan(kunjunganId, ac.signal);
-        if (ac.signal.aborted) return;
-        // G-C: resolve nama DPJP dari master Dokter (dpjpId = Dokter.id). RJ tanpa dpjpId →
-        // skip (tetap "—"). Profil dokter tak ada / gagal → biarkan fallback "—".
-        let dpjpNama: string | undefined;
-        if (dto.dpjpId) {
-          try {
-            const d = await getDokter(dto.dpjpId, ac.signal);
-            dpjpNama = d.namaTampil;
-          } catch { /* abaikan — fallback "—" */ }
-        }
-        if (ac.signal.aborted) return;
-        setApiKunjungan(dtoDetailToKunjunganRecord(dto, { dpjpNama }));
-        // Konteks pasien untuk header/breadcrumb: pakai store kalau ada, else fetch.
-        if (!lp) {
-          const p = await getPatient(dto.pasien.id, ac.signal);
-          if (!ac.signal.aborted) setApiPatient(dtoToPatientMaster(p));
-        }
-      } catch {
-        if (ac.signal.aborted) return;
-        setApiKunjungan(null);
-      } finally {
-        if (!ac.signal.aborted) setApiState("done");
-      }
-    })();
-    return () => ac.abort();
-  }, [noRM, kunjunganId]);
-
-  const patient = localPatient ?? apiPatient;
-  const kunjungan = localKunjungan ?? apiKunjungan;
-
-  if (!patient || !kunjungan) {
-    // Tunggu store ter-hidrasi & fetch API selesai sebelum notFound.
-    if (!mounted) return <ResolverLoading />;
-    if (apiState !== "done") return <ResolverLoading />;
-    notFound();
+async function namaDpjp(dpjpId: string | null, signal: AbortSignal): Promise<string | undefined> {
+  if (!dpjpId) return undefined;
+  try {
+    return (await getDokter(dpjpId, signal)).namaTampil;
+  } catch {
+    return undefined;
   }
+}
 
-  return <KunjunganDetailPage patient={patient} kunjungan={kunjungan} />;
+async function cariKunjungan(id: string, signal: AbortSignal): Promise<KunjunganDTO | null> {
+  if (!UUID_RE.test(id)) return null;
+  try {
+    return await getKunjungan(id, signal);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+async function ambilIsi(noRM: string, kunjunganId: string, signal: AbortSignal): Promise<Hasil> {
+  if (isiContoh(getMergedPatient(noRM), kunjunganId)) return { isi: null };
+  const dto = await cariKunjungan(kunjunganId, signal);
+  if (!dto) return { isi: null };
+  const [dpjpNama, pasien] = await Promise.all([namaDpjp(dto.dpjpId, signal), getPatient(dto.pasien.id, signal)]);
+  return { isi: { pasien: dtoToPatientMaster(pasien), kunjungan: dtoDetailToKunjunganRecord(dto, { dpjpNama }) } };
+}
+
+export default function KunjunganResolver({ noRM, kunjunganId }: { noRM: string; kunjunganId: string }) {
+  useRegistrationStore();
+  const diPeramban = useDiPeramban();
+  const ambil = useCallback((signal: AbortSignal) => ambilIsi(noRM, kunjunganId, signal), [noRM, kunjunganId]);
+  const { data, galat, memuat, muat } = useMuat(ambil);
+
+  const isi = isiContoh(diPeramban ? getMergedPatient(noRM) : patientMasterData[noRM], kunjunganId) ?? data?.isi;
+
+  if (isi) return <KunjunganDetailPage patient={isi.pasien} kunjungan={isi.kunjungan} />;
+  if (!diPeramban || (memuat && !data)) return <LayarMemuat label="Memuat data kunjungan" />;
+  if (galat) return <LayarGalat judul="Data kunjungan belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
+  notFound();
 }

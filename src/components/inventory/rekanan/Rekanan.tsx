@@ -16,7 +16,6 @@ import { Handshake, Plus, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, KolomSaring, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
@@ -66,7 +65,6 @@ function panelAwal(param?: string): PanelBuka | null {
 
 export default function Rekanan({ rekananAwal }: { rekananAwal?: string }) {
   const id = useId();
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const izin = {
     buat: can("inventory.rekanan", "create"),
@@ -120,7 +118,7 @@ export default function Rekanan({ rekananAwal }: { rekananAwal?: string }) {
   const memuat = hasil?.kunci !== muat;
   const data = hasil?.data ?? null;
   const semua = data ?? [];
-  const siap = tunda && data !== null;
+  const siap = data !== null;
 
   const ubahData = (f: (rows: VendorDTO[]) => VendorDTO[]) => setHasil((p) => (p && p.data ? { ...p, data: f(p.data) } : p));
   const tersimpan = (v: VendorDTO, baru: boolean) =>

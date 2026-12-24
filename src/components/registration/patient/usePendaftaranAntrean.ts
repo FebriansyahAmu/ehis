@@ -26,7 +26,8 @@ const isianAwal = ({ poli, dokter }: AntreanDTO): Partial<KunjunganForm> => ({
   ...(poli && dokter && { dpjpId: dokter.id, dpjpNama: dokter.nama }),
 });
 
-export function usePendaftaranAntrean(antreanId: string | null, pasienId: string) {
+export function usePendaftaranAntrean(antreanId: string | null, pasienId: string, langsungBuka: boolean) {
+  const [terbuka] = useState(langsungBuka);
   const [antrean, setAntrean] = useState<PendaftaranAntrean | null>(null);
   const [selesaiDimuat, setSelesaiDimuat] = useState<string | null>(null);
 
@@ -37,7 +38,7 @@ export function usePendaftaranAntrean(antreanId: string | null, pasienId: string
       .then((a) => {
         const alasan = alasanTertutup(a, pasienId);
         if (alasan) toast.info("Antrean tidak bisa didaftarkan", alasan);
-        else setAntrean({ pasienId, kodebooking: a.kodebooking, initial: isianAwal(a), terbuka: true, terpakai: false });
+        else setAntrean({ pasienId, kodebooking: a.kodebooking, initial: isianAwal(a), terbuka, terpakai: false });
       })
       .catch((e) => {
         if (!kontrol.signal.aborted) toast.error("Data antrean belum bisa dimuat", pesanGalat(e));
@@ -46,11 +47,11 @@ export function usePendaftaranAntrean(antreanId: string | null, pasienId: string
         if (!kontrol.signal.aborted) setSelesaiDimuat(antreanId);
       });
     return () => kontrol.abort();
-  }, [antreanId, pasienId]);
+  }, [antreanId, pasienId, terbuka]);
 
   return {
     antrean,
-    memuatAntrean: antreanId !== selesaiDimuat,
+    memuatAntrean: antreanId !== null && antreanId !== selesaiDimuat,
     tutupAntrean: () => setAntrean((a) => (a && !a.terpakai ? { ...a, terbuka: false } : null)),
     pakaiAntrean: () => setAntrean((a) => a && { ...a, terpakai: true }),
   };

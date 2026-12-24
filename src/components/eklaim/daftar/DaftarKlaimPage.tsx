@@ -27,7 +27,6 @@ import { ClipboardCheck, FileClock, FolderOpen, FlaskConical, RotateCcw, RotateC
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { aturUlangDataContoh, getKoneksi, getPeriode, kirimUlangData, listKandidat, listKlaim, tarikDariEklaim } from "@/lib/api/eklaim/klaim";
 import { bulanPengajuan, isBulan } from "@/lib/eklaim/periode";
 import type { KandidatDTO, KlaimDetailDTO, KlaimListItemDTO, KoneksiDTO, PeriodeDTO, StatusBpjs } from "@/lib/schemas/eklaim/klaim";
@@ -93,7 +92,6 @@ export default function DaftarKlaimPage({
   /** Hari ini kalender RS ("YYYY-MM-DD"), dari server — dasar periode bawaan. */
   hariIni: string;
 }) {
-  const tunda = useSkeletonDelay(400);
   const can = useCan();
   const bolehBuat = can("eklaim.koding", "create");
   const izin: IzinAksi = {
@@ -466,7 +464,7 @@ export default function DaftarKlaimPage({
 
         <TabsContent value="kandidat" forceMount className="data-[state=inactive]:hidden">
           <PanelKandidat
-            siap={tunda && kandidat !== null}
+            siap={kandidat !== null}
             items={kandidat ?? []}
             qAwal={qAwal}
             periode={periodePanel}
@@ -476,7 +474,7 @@ export default function DaftarKlaimPage({
         </TabsContent>
         <TabsContent value="klaim" forceMount className="data-[state=inactive]:hidden">
           <PanelKlaim
-            siap={tunda && klaim !== null}
+            siap={klaim !== null}
             items={klaim ?? []}
             qAwal={qAwal}
             periode={periodePanel}

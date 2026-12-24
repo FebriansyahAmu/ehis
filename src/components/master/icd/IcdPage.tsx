@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { BookText } from "lucide-react";
 import {
   MasterPageLayout, StatCard,
-  useMasterCrud, useSkeletonDelay,
+  useMasterCrud,
 } from "@/components/master/shared";
 import {
   emptyIcdItem, defaultIcdVersion,
@@ -22,6 +22,7 @@ import {
 import { listIcd, createIcd, updateIcd, deleteIcd, importIcd } from "@/lib/api/master/icd";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 /** Atribut berkas Kemenkes (CODE2 + flag) dari draft/baris → payload API. Absen = undefined. */
 function atributIm(d: IcdItem) {
@@ -52,7 +53,7 @@ const PAGE_SIZE = 50;
 const IMPORT_BATCH = 2000; // baris per request import (file besar dikirim per-batch)
 
 export default function IcdPage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
 
   // Saringan: kategori × sumber. "Semua" = WHO + IM berdampingan (kode sama tampil dua baris).
   const [kategori, setKategori]           = useState<IcdKategori>("Diagnosis");

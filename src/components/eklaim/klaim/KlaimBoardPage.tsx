@@ -14,14 +14,13 @@
  *   │              │  └─ Results pane (placeholder · EK2.2)│
  *   └──────────────┴───────────────────────────────────────┘
  *
- * Skeleton 500ms via `useSkeletonDelay`, lalu fade-in motion 0.2s.
  * All chips/tabs/density toggle animasi spring smooth.
  */
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import KlaimHero from "./KlaimHero";
 import KlaimKPIStrip from "./KlaimKPIStrip";
 import KlaimFilterPanel from "./KlaimFilterPanel";
@@ -34,7 +33,7 @@ import {
 } from "./klaimBoardShared";
 
 export default function KlaimBoardPage() {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
   const [filters, setFilters] = useState<KlaimFilterState>(() => defaultFilters());
 
   const timestamp = useMemo(() => formatTimestamp(new Date()), []);

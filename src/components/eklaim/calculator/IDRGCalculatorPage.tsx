@@ -21,7 +21,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Calculator, RotateCcw, Sparkles } from "lucide-react";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { resolveGrouping, resolveComparator } from "@/lib/eklaim/groupingResolver";
 import type { ClaimGrouperContext } from "@/lib/eklaim/groupingResolver";
 import type { ClaimError } from "@/lib/eklaim/eklaimShared";
@@ -66,7 +66,7 @@ function claimErrorMsg(e: ClaimError): string {
 // ── Page ───────────────────────────────────────────────
 
 export default function IDRGCalculatorPage() {
-  const ready = useSkeletonDelay(300);
+  const ready = useDiPeramban();
   const [form, setForm] = useState<CalculatorFormState>(INITIAL_FORM);
   const [calcStatus, setCalcStatus] = useState<CalcStatus>("idle");
   const [result, setResult] = useState<CalcResult | null>(null);

@@ -1,18 +1,16 @@
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+
+export function gantiParamUrl(perubahan: Readonly<Record<string, string | null>>): void {
+  const url = new URL(window.location.href);
+  Object.entries(perubahan).forEach(([nama, nilai]) => {
+    if (nilai === null) url.searchParams.delete(nama);
+    else url.searchParams.set(nama, nilai);
+  });
+  window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+}
 
 export function useParamUrl(nama: string): [string | null, (nilai: string | null) => void] {
-  const params = useSearchParams();
-  const pathname = usePathname();
-
-  function ubah(nilai: string | null) {
-    const p = new URLSearchParams(params);
-    if (nilai === null) p.delete(nama);
-    else p.set(nama, nilai);
-    const qs = p.toString();
-    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
-  }
-
-  return [params.get(nama), ubah];
+  return [useSearchParams().get(nama), (nilai) => gantiParamUrl({ [nama]: nilai })];
 }
 
 export function useTabUrl<T extends string>(kunci: readonly T[]): [T, (tab: string) => void] {

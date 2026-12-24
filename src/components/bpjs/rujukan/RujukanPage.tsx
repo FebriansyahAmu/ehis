@@ -16,7 +16,7 @@ import { BookMarked, Inbox, Library, Route, Send, type LucideIcon } from "lucide
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/ui/utils";
 import RujukanMasukTab from "./RujukanMasukTab";
 import RujukanKeluarTab from "./RujukanKeluarTab";
@@ -50,7 +50,7 @@ function PageSkeleton() {
 }
 
 function RujukanPageInner() {
-  const loaded = useSkeletonDelay(400);
+  const loaded = useDiPeramban();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const t = searchParams.get("tab");

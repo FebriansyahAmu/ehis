@@ -4,7 +4,7 @@ import { useState, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageSquare, ClipboardCheck, FileText, Zap } from "lucide-react";
 import {
-  MasterPageLayout, StatCard, useSkeletonDelay,
+  MasterPageLayout, StatCard,
 } from "@/components/master/shared";
 import {
   TEMPLATE_FORM_MOCK,
@@ -15,9 +15,10 @@ import TemplateFormSidebar from "./TemplateFormSidebar";
 import TemplateFormList from "./TemplateFormList";
 import TemplateFormDetail from "./TemplateFormDetail";
 import TemplateFormEmptyState from "./TemplateFormEmptyState";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 export default function TemplateFormPage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
   const [items, setItems] = useState<TemplateFormItem[]>(TEMPLATE_FORM_MOCK);
   const [activeJenis, setActiveJenis] = useState<TemplateFormJenis>("sbar");
   const [selectedId, setSelectedId] = useState<string | null>(null);

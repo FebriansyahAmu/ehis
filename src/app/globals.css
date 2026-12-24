@@ -108,6 +108,16 @@
   /* Font global (variabel dari next/font di app/layout.tsx): utilitas font-sans / font-mono. */
   --font-sans: var(--font-geist-sans, ui-sans-serif), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono, ui-monospace), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --animate-kerangka: kerangka-muncul 0.2s ease-out 0.15s backwards, kerangka-denyut 2s ease-in-out 0.35s infinite;
+  --animate-kerangka-diam: kerangka-muncul 0.01s linear 0.15s backwards;
+
+  @keyframes kerangka-muncul {
+    from { opacity: 0; }
+  }
+
+  @keyframes kerangka-denyut {
+    50% { opacity: 0.5; }
+  }
 }
 
 /* Base shadcn (border/outline default) DI-SCOPE ke elemen ber-`data-slot` (hanya primitif shadcn),

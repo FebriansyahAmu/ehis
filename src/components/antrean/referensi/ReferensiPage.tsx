@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { BookMarked, CalendarSync, Smartphone, Stethoscope } from "lucide-react";
 import { KerangkaDaftar } from "@/components/bpjs/shared/daftarUi";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useMuat } from "@/hooks/useMuat";
@@ -24,7 +24,7 @@ const OPSI = [
 ] as const;
 
 export function ReferensiPage() {
-  const loaded = useSkeletonDelay(500);
+  const loaded = useDiPeramban();
   const [tab, setTab] = useTabUrl(TAB);
   const jadwal = useMuat(listJadwalAntrean);
 

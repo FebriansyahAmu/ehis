@@ -11,13 +11,12 @@
  *   │ sticky left          │  QuickTabs + worklist rows            │
  *   └──────────────────────┴──────────────────────────────────────┘
  *
- * Skeleton 500ms via useSkeletonDelay · fade-in AnimatePresence.
  */
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import BandingHero from "./BandingHero";
 import BandingKPIStrip from "./BandingKPIStrip";
 import BandingFilterPanel from "./BandingFilterPanel";
@@ -42,7 +41,7 @@ function formatTimestamp(d: Date): string {
 // ── Main Page ─────────────────────────────────────────────
 
 export default function BandingBoardPage() {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
   const [filters, setFilters] = useState<BandingFilterState>(() => defaultBandingFilters());
   const [quickTab, setQuickTab] = useState<QuickTab>("all");
   const timestamp = useMemo(() => formatTimestamp(new Date()), []);

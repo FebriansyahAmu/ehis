@@ -10,7 +10,7 @@ import { useCallback, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Loader2, UserCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/ui/utils";
 import { getPesertaByKartu, getPesertaByNik } from "@/lib/bpjs/vClaimKepesertaan";
 import CekPesertaForm from "./CekPesertaForm";
@@ -48,7 +48,7 @@ function ringkas(r: KepesertaanResult): string {
 }
 
 export default function KepesertaanPage({ sumber }: { sumber: SumberData }) {
-  const loaded = useSkeletonDelay(400);
+  const loaded = useDiPeramban();
 
   const [query, setQuery] = useState<Query>(() => ({ mode: "kartu", value: "", tgl: toYmd(hariIni()) }));
   const [result, setResult] = useState<KepesertaanResult>({ status: "idle" });

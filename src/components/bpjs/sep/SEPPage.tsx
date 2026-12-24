@@ -29,7 +29,7 @@ import { Item } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
 import { deleteSEP, getSEP } from "@/lib/bpjs/vClaimSEP";
@@ -155,7 +155,7 @@ function PageSkeleton() {
 // ── Halaman ───────────────────────────────────────────────
 
 function SEPPageInner() {
-  const loaded = useSkeletonDelay(400);
+  const loaded = useDiPeramban();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const sesi = useSessionOptional();

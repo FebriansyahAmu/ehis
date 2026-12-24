@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import RuanganPage from "@/components/master/ruangan/RuanganPage";
 import { ruanganService } from "@/lib/services/ruanganService";
 import { getServerActor } from "@/lib/auth/actor";
@@ -11,6 +13,8 @@ export const metadata: Metadata = { title: "Unit & Ruangan — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/ruangan", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initialTree: AnyNode[] = [];

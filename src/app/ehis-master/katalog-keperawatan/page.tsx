@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import SdkiPage from "@/components/master/sdki/SdkiPage";
 import { sdkiService } from "@/lib/services/master/sdkiService";
 import type { SdkiDTO } from "@/lib/schemas/master/sdki";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Katalog Keperawatan — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/katalog-keperawatan", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: SdkiDTO[] = [];

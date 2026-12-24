@@ -21,18 +21,11 @@ import { dtoToRawatInapPatientDetail } from "./riDetailApi";
 import RIRecordShell from "./RIRecordShell";
 import RecordGateScreen from "@/components/shared/RecordGateScreen";
 import { useRecordVersion } from "@/lib/realtime/recordBus";
+import { LayarMemuat } from "@/components/layout/LayarMemuat";
 
 // id kunjungan DB = UUID; id demo/mock = "ri-1"/… → hanya UUID yang di-fetch ke API.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KELAS_SET = new Set<RIKelas>(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"]);
-
-function ResolverLoading() {
-  return (
-    <div className="flex h-full items-center justify-center bg-slate-50">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-emerald-500" />
-    </div>
-  );
-}
 
 export default function RIRecordResolver({ id }: { id: string }) {
   const [patient, setPatient] = useState<RawatInapPatientDetail | null>(null);
@@ -107,7 +100,7 @@ export default function RIRecordResolver({ id }: { id: string }) {
   }, [id, lokasiVer]);
 
   if (!patient) {
-    if (state !== "done") return <ResolverLoading />;
+    if (state !== "done") return <LayarMemuat label="Memuat rekam medis" />;
     notFound();
   }
 

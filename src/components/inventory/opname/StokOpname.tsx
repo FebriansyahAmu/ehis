@@ -20,7 +20,6 @@ import { useCan } from "@/components/auth/Can";
 import { KepalaKartu, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, KARTU, KolomSaring, Meter, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { listOpname, type OpnameDTO } from "@/lib/api/inventory/opname";
 import { cn } from "@/lib/ui/utils";
 import { angka, fmtJamSaja, fmtTanggal } from "../beranda/berandaShared";
@@ -46,7 +45,6 @@ const IKON_NADA: Record<Nada, string> = {
 export default function StokOpname() {
   const id = useId();
   const router = useRouter();
-  const tunda = useSkeletonDelay(300);
   const can = useCan();
   const bolehMulai = can("inventory.opname", "create");
 
@@ -71,7 +69,7 @@ export default function StokOpname() {
 
   const memuat = hasil?.kunci !== muat;
   const items = hasil?.items ?? [];
-  const siap = tunda && hasil?.items != null;
+  const siap = hasil?.items != null;
   const ulang = () => {
     if (!memuat) setMuat((n) => n + 1);
   };

@@ -13,7 +13,6 @@
  *   │                               │  · Mock Review BPJS (demo)        │
  *   └───────────────────────────────┴───────────────────────────────────┘
  *
- * Skeleton 500ms via `useSkeletonDelay` · AnimatePresence fade.
  * mockStatus/mockHasil/mockReviewedAt = local demo state (tidak persist).
  */
 
@@ -22,7 +21,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { BANDING_MOCK } from "@/lib/eklaim/bandingMock";
 import { CLAIM_BOARD_MOCK } from "@/lib/eklaim/claimsMock";
 import type { BandingStatus } from "@/lib/eklaim/eklaimShared";
@@ -36,7 +35,7 @@ interface Props {
 }
 
 export default function BandingDetailPage({ id }: Props) {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
 
   const banding = useMemo(
     () => BANDING_MOCK.find((b) => b.id === id),

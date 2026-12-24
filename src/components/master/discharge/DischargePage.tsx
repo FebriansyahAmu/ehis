@@ -6,7 +6,7 @@ import {
   HeartPulse, Wrench, ListChecks, Workflow, ShieldAlert,
 } from "lucide-react";
 import {
-  MasterPageLayout, StatCard, useSkeletonDelay,
+  MasterPageLayout, StatCard,
 } from "@/components/master/shared";
 import {
   DISCHARGE_INITIAL_STATE, DISCHARGE_SUBS,
@@ -16,9 +16,10 @@ import DischargeSidebar from "./DischargeSidebar";
 import ListCollectionPane from "./panes/ListCollectionPane";
 import PhasePlanningPane from "./panes/PhasePlanningPane";
 import RisikoReadmisiPane from "./panes/RisikoReadmisiPane";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 
 export default function DischargePage() {
-  const loaded = useSkeletonDelay();
+  const loaded = useDiPeramban();
   const [activeKey, setActiveKey] = useState<DischargeSubKey>("homecare");
   const [state, setState] = useState<DischargeState>(DISCHARGE_INITIAL_STATE);
 

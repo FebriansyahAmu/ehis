@@ -36,7 +36,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/lib/eklaim/money";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { findReconciliation } from "@/lib/eklaim/reconciliationMock";
 import type {
   ReconciliationRecord,
@@ -790,7 +790,7 @@ function SkeletonShell() {
 // ── Main Page ─────────────────────────────────────────────────
 
 export default function ReconciliationDetailPage({ id }: { id: string }) {
-  const ready = useSkeletonDelay(500);
+  const ready = useDiPeramban();
   const record = useMemo(() => findReconciliation(id), [id]);
   const [density, setDensity] = useState<ReconDensity>("comfortable");
 

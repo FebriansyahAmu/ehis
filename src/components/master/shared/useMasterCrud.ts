@@ -15,7 +15,7 @@
  *   // → crud.items, crud.draft, crud.handleSelect(id), ...
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 export interface UseMasterCrudOptions<T extends { id: string }> {
   /** Daftar awal yang akan dimuat ke state. */
@@ -217,21 +217,4 @@ export function useMasterCrud<T extends { id: string }>(
     handleSave, handleCancel, handleDelete,
     reset, commit, removeLocal,
   };
-}
-
-// ── Skeleton timing helper (bonus) ───────────────────────
-
-/**
- * Hook kecil untuk timing skeleton loading. Default 500ms.
- * Dipakai bareng `MasterPageLayout`:
- *   const loaded = useSkeletonDelay();
- *   <MasterPageLayout loaded={loaded} ... />
- */
-export function useSkeletonDelay(ms: number = 500): boolean {
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setLoaded(true), ms);
-    return () => clearTimeout(t);
-  }, [ms]);
-  return loaded;
 }

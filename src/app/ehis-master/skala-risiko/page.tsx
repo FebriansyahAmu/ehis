@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { masterNav } from "@/lib/navigation";
 import SkalaRisikoPage from "@/components/master/skala-risiko/SkalaRisikoPage";
 import { skalaRisikoService } from "@/lib/services/master/skalaRisikoService";
 import type { SkalaRisikoDTO } from "@/lib/schemas/master/skalaRisiko";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Skala Risiko — Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  await requireNavMenu(masterNav, "/ehis-master/skala-risiko", "/ehis-master");
+
   // SSR first paint — panggil SERVICE LANGSUNG (tanpa hop HTTP, type-safe). API-RULES §6.1.
   // Gagal → render kosong + prefetched:false → client refetch saat mount (degradasi anggun).
   let initial: SkalaRisikoDTO[] = [];

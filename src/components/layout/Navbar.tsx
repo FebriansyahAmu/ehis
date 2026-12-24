@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import {
   Bell,
   ChevronDown,
@@ -13,6 +12,8 @@ import {
 
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useSession } from "@/contexts/SessionContext";
+import { pesanGalat } from "@/components/shared/GalatMuat";
+import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/utils";
 import type { ModuleKey } from "@/lib/navigation";
 import ModuleSwitcher from "./ModuleSwitcher";
@@ -39,7 +40,6 @@ const NOTIFS = [
 export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
   const { toggle } = useSidebar();
   const { session, logout } = useSession();
-  const router = useRouter();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen]       = useState(false);
   const [loggingOut, setLoggingOut]     = useState(false);
@@ -52,9 +52,12 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
-    await logout();
-    router.push("/");
-    router.refresh();
+    try {
+      await logout();
+    } catch (e) {
+      toast.error("Belum berhasil keluar", pesanGalat(e));
+      setLoggingOut(false);
+    }
   }
 
   useEffect(() => {

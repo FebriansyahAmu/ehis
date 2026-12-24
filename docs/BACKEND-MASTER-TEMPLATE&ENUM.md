@@ -43,7 +43,7 @@ Tiap tab → **2 set endpoint**:
 2. **Konsumsi klinis** `/api/v1/master/<tab>-tersedia` — gate **`clinical.rekammedis:read`** (Dokter/Perawat baca untuk dropdown/template; **tak butuh hak master**), `scopeKunjungan:false` (katalog murni tanpa konteks kunjungan). Reuse `service.list` dgn `status:"Aktif"` dipaksa + filter konsumen. **Pola identik** [asesmen-tersedia](../src/app/api/v1/master/asesmen-tersedia/route.ts) / [skala-tersedia] / [tindakan-tersedia].
 
 ### 1.4 Page master = SSR-hybrid
-Ketiga page kini **pure client** (`useSkeletonDelay` + mock array). Migrasi ke **SSR-hybrid** (API-RULES §6.1, pola Skala/Asesmen):
+Ketiga page kini **pure client** (mock array). Migrasi ke **SSR-hybrid** (API-RULES §6.1, pola Skala/Asesmen):
 - `page.tsx` (server) panggil `service.list` langsung → first paint `{ initial, prefetched }`.
 - Client component seed `useMasterCrud` dari `initial`; fallback fetch bila `!prefetched`; CUD via browser `/api` (`commit`/`removeLocal`) + toast.
 - **Batal/pindah saat dirty → `DiscardDialog` global** (`confirmDirty: () => true`, pola SkalaRisiko/Asesmen — buang `window.confirm`). TemplateFormPage yang kini pakai state CRUD manual + `window.confirm` di-refactor ke `useMasterCrud`.

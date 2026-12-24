@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan } from "@/components/auth/Can";
-import { useSkeletonDelay } from "@/components/master/shared";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
@@ -90,7 +89,6 @@ const jam = (t: number) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-di
 export default function PasienListPage() {
   const id = useId();
   const router = useRouter();
-  const tunda = useSkeletonDelay(400);
   const bolehBuat = useCan()("registration.pasien", "create");
   const kolomCari = useRef<HTMLInputElement>(null);
 
@@ -165,7 +163,7 @@ export default function PasienListPage() {
 
   const memuat = jenis !== "angka" && hal?.kunci !== kunci;
   const rows = hal?.items ?? [];
-  const siap = tunda && hal !== null;
+  const siap = hal !== null;
   const eksak = jenis === "nik" || jenis === "rm";
   const adaSaring = penjamin !== "semua" || saring !== "semua" || q !== "";
   const tampilJumlah = saring === "semua" && jenis === "kosong";

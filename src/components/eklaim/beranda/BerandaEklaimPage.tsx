@@ -12,14 +12,13 @@
  *   │  QuickNavGridEklaim       │                                 │
  *   └───────────────────────────┴─────────────────────────────────┘
  *
- * Skeleton 500ms via `useSkeletonDelay()` → AnimatePresence fade.
  */
 
 import { useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShieldCheck, Clock } from "lucide-react";
 
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { cn } from "@/lib/utils";
 import { getEklaimStats, getQuickNavCards } from "./berandaEklaimShared";
 import HeroSummaryCard from "./HeroSummaryCard";
@@ -61,7 +60,7 @@ function PageSkeleton() {
 // ── Page ────────────────────────────────────────────────
 
 export default function BerandaEklaimPage() {
-  const loaded = useSkeletonDelay(500);
+  const loaded = useDiPeramban();
   const stats  = useMemo(() => getEklaimStats(), []);
   const navCards = useMemo(() => getQuickNavCards(stats), [stats]);
 

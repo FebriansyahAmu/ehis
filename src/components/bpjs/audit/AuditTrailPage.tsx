@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSkeletonDelay } from "@/components/master/shared";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { DOT, type BadgeTone } from "@/components/bpjs/shared/badge";
 import { unduhCsv } from "@/components/bpjs/shared/csv";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong, TombolUnduh, UbinAngka, useStatusAksi } from "@/components/bpjs/shared/daftarUi";
@@ -100,7 +100,7 @@ function KerangkaHalaman() {
 
 export default function AuditTrailPage({ awal = {} }: { awal?: SaringAwal }) {
   const id = useId();
-  const siap = useSkeletonDelay(400);
+  const siap = useDiPeramban();
   const log = useSyncExternalStore(subscribeAudit, getAuditEntries, () => KOSONG);
   // Saringan awal dari URL (tautan Beranda BPJS); route me-remount halaman bila parameternya berubah.
   const [periode, setPeriode] = useState<Periode>(awal.periode ?? "semua");
