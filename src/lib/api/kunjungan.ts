@@ -72,13 +72,11 @@ export async function linkKunjunganRujukan(
   return { kunjungan: r.data, message: r.message };
 }
 
-/** GET /kunjungan/:id/batalkan — kelayakan pembatalan (status + rincian aktivitas klinis). */
 export async function getCancelEligibility(id: string, signal?: AbortSignal): Promise<CancelEligibilityDTO> {
   const { data } = await api.get<CancelEligibilityDTO>(`/kunjungan/${encodeURIComponent(id)}/batalkan`, { signal });
   return data;
 }
 
-/** POST /kunjungan/:id/batalkan — batalkan kunjungan (guard: belum ada rekam medis/tindakan/order). */
 export async function cancelKunjungan(
   id: string,
   input: CancelKunjunganInput,

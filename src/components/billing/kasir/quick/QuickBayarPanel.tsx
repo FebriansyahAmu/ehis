@@ -15,6 +15,7 @@ import {
   getInvoiceState, recordPayment, listRecentPayments,
   type InvoiceStateDTO, type RecentPaymentDTO,
 } from "@/lib/api/billing/invoice";
+import { kabarkanGagalCatat } from "../gagalCatat";
 import { mapProjectionRow } from "../../tagihan/realRows";
 import { invoiceStateToDetail } from "../../invoice/invoiceStateMap";
 import type { TagihanRow } from "@/lib/billing/tagihanBoardMock";
@@ -135,7 +136,9 @@ export default function QuickBayarPanel({ shift, onAccumulate, onPrintKwitansi, 
         setSelected(outstandingFromState(state));
       }
     } catch (e) {
-      console.error("[QuickBayar] recordPayment gagal:", e);
+      kabarkanGagalCatat(payload.kategori, e);
+      onAccumulate(payload.metode, 0);
+      setRefreshTick((v) => v + 1);
     }
   };
 

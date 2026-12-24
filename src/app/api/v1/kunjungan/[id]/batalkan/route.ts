@@ -1,6 +1,4 @@
 // REST: /api/v1/kunjungan/:id/batalkan — Batalkan Kunjungan (administratif, tab Manajemen).
-//   GET  → kelayakan pembatalan (status transisional + rincian aktivitas klinis).
-//   POST → batalkan (guard: rekam medis/tindakan/order harus NOL) + simpan alasan.
 //   scopeKunjungan: actor klinis dibatasi unit kerjanya (anti-IDOR); loket/global bypass.
 import { route } from "@/lib/http/route";
 import { IdParam, CancelKunjunganInput } from "@/lib/schemas/kunjungan";

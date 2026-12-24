@@ -229,7 +229,6 @@ export const TransitionInput = z
   // baru (disposisi terakhir tetap berlaku), sesuatu yang tak bisa dibedakan di level schema.
 
 // ── Batalkan Kunjungan (POST /kunjungan/:id/batalkan) ─────────────────────────
-// Kunjungan boleh dibatalkan HANYA bila belum ada rekam medis/tindakan/order (guard di Service).
 export const CancelKunjunganInput = z.object({
   /** Alasan pembatalan (medico-legal) — wajib, disimpan di `kunjungan.alasanBatal`. */
   alasan: z.string().trim().min(5, "Alasan minimal 5 karakter").max(2000),
@@ -259,8 +258,8 @@ export interface CancelEligibilityDTO {
   statusCancelable: boolean;
   /** Rincian jumlah aktivitas klinis per kategori (0 semua = kunjungan masih bersih). */
   activity: JumlahCatatan;
-  totalActivity: number;
-  /** true = boleh dibatalkan (statusCancelable && totalActivity === 0). */
+  uangDiterima: number;
+  halangan: string[];
   cancelable: boolean;
 }
 

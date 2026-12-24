@@ -4,6 +4,7 @@ const palsu = vi.hoisted(() => ({
   findById: vi.fn(),
   updateStatus: vi.fn(),
   hitung: vi.fn(),
+  uang: vi.fn(),
   findSpri: vi.fn(),
   pulihkanSpri: vi.fn(),
   lepasBed: vi.fn(),
@@ -12,6 +13,7 @@ const palsu = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.findById, updateStatus: palsu.updateStatus }));
+vi.mock("@/lib/dal/billing/paymentDal", () => ({ jumlahDiterima: palsu.uang }));
 vi.mock("@/lib/dal/kunjungan/catatanKlinisDal", () => ({ hitungCatatan: palsu.hitung }));
 vi.mock("@/lib/dal/spri/spriDal", () => ({
   findConsumedByRiKunjungan: palsu.findSpri,
@@ -42,6 +44,7 @@ beforeEach(() => {
   palsu.findById.mockResolvedValue(KUNJUNGAN);
   palsu.updateStatus.mockResolvedValue(1);
   palsu.hitung.mockResolvedValue(asesmen(0));
+  palsu.uang.mockResolvedValue(0);
   palsu.findSpri.mockResolvedValue(null);
 });
 
@@ -65,14 +68,26 @@ describe("batalkan", () => {
   });
 
   it.each([
-    ["sudah ada catatan klinis", {}, 1],
-    ["sudah selesai", { status: "Completed" }, 0],
-  ])("ditolak bila %s", async (_, ubah, catatan) => {
+    ["rekam medisnya sudah diisi", {}, 1, 0],
+    ["pasien sudah membayar", {}, 0, 2_000_000],
+    ["sudah selesai", { status: "Completed" }, 0, 0],
+  ])("ditolak bila %s", async (_, ubah, catatan, uang) => {
     palsu.findById.mockResolvedValue({ ...KUNJUNGAN, ...ubah });
     palsu.hitung.mockResolvedValue(asesmen(catatan));
+    palsu.uang.mockResolvedValue(uang);
     await expect(batalkan()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
     expect(palsu.updateStatus).not.toHaveBeenCalled();
     expect(palsu.lepasBed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["pembayaran", palsu.uang, 0, 50_000],
+    ["rekam medis", palsu.hitung, asesmen(0), asesmen(1)],
+  ])("ditolak bila %s masuk saat kunjungannya sedang dibatalkan", async (_, sumber, sebelum, sesudah) => {
+    sumber.mockResolvedValueOnce(sebelum).mockResolvedValue(sesudah);
+    await expect(batalkan()).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(palsu.updateStatus).toHaveBeenCalledOnce();
+    expect(palsu.ikutiKunjungan).not.toHaveBeenCalled();
   });
 
   it("menolak data yang sudah diubah pihak lain", async () => {
@@ -91,12 +106,14 @@ describe("batalkan", () => {
 
 describe("kelayakan", () => {
   it.each([
-    ["Registered", 0, true],
-    ["Registered", 2, false],
-    ["Completed", 0, false],
-  ])("%s dengan %s catatan klinis → %s", async (status, catatan, cancelable) => {
+    ["Registered", 0, 0, true],
+    ["Registered", 2, 0, false],
+    ["Registered", 0, 50_000, false],
+    ["Completed", 0, 0, false],
+  ])("%s dengan %s catatan klinis dan uang %s → %s", async (status, catatan, uangDiterima, cancelable) => {
     palsu.findById.mockResolvedValue({ ...KUNJUNGAN, status });
     palsu.hitung.mockResolvedValue(asesmen(catatan));
-    await expect(pembatalanService.kelayakan("k-1", LOKET)).resolves.toMatchObject({ cancelable, totalActivity: catatan });
+    palsu.uang.mockResolvedValue(uangDiterima);
+    await expect(pembatalanService.kelayakan("k-1", LOKET)).resolves.toMatchObject({ cancelable, uangDiterima });
   });
 });

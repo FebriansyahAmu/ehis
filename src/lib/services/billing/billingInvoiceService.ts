@@ -13,6 +13,7 @@ import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { billingProjectionService } from "./billingProjectionService";
 import { deriveBillingStatus } from "./billingStatus";
+import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
@@ -29,6 +30,8 @@ import type {
   InvoiceAdjustmentInput, BillingRingkasDTO, InvoiceFinalizeInput, InvoiceReopenInput,
   ItemAdjustmentInput,
 } from "@/lib/schemas/billing/payment";
+
+const SUDAH_DIBATALKAN = "Pembayaran sudah dibatalkan sebelumnya";
 
 // Audit trail — jejak immutable (billing.AuditLog). Ditulis dalam tx aksi; aktor server-resolved.
 interface AuditMeta { diff?: AuditDiffDTO[]; target?: AuditTargetDTO }
@@ -287,12 +290,13 @@ async function resolveInvoice(kunjunganId: string, kasirNama: string, actor: Act
 
 /** Catat pembayaran (Kasir). Refund → nominal negatif. Resolve-or-create invoice dulu. */
 async function recordPayment(kunjunganId: string, input: PaymentInput, actor: Actor): Promise<InvoiceStateDTO> {
-  await billingProjectionService.projectByKunjungan(kunjunganId); // guard: kunjungan ada (404 bila tidak)
+  const signed = input.kategori === "Refund" ? -Math.abs(input.nominal) : Math.abs(input.nominal);
+  await pastikanUangBolehBerubah(kunjunganId, signed);
   const kasir = await resolveActorNama(actor);
   const invoice = await resolveInvoice(kunjunganId, kasir, actor);
-  const signed = input.kategori === "Refund" ? -Math.abs(input.nominal) : Math.abs(input.nominal);
 
   await transaction(async (tx) => {
+    await pastikanUangBolehBerubah(kunjunganId, signed, tx);
     const { periode, yyyy, mm } = periodeNow();
     const seq = await billingCounterDal.nextSeq("KW", periode, tx);
     const noKwitansi = `KW/${yyyy}/${mm}/${pad5(seq)}`;
@@ -386,17 +390,21 @@ async function voidPayment(
   const payment = await paymentDal.findById(paymentId);
   if (!payment || payment.invoiceId !== invoice.id) throw Errors.notFound("Pembayaran tidak ditemukan");
 
-  const voidedBy = await resolveActorNama(actor);
-  const count = await paymentDal.voidGuarded(paymentId, invoice.id, { voidReason: alasan, voidedBy });
-  if (count === 0) throw Errors.validation("Pembayaran sudah dibatalkan sebelumnya");
+  if (payment.voided) throw Errors.validation(SUDAH_DIBATALKAN);
 
-  await writeAudit(undefined, invoice.id, kunjunganId, actor, voidedBy, {
-    action: "payment.void",
-    summary: `Pembayaran ${payment.noKwitansi} dibatalkan`,
-    amount: Math.abs(payment.nominal),
-    reason: alasan,
-    noKwitansi: payment.noKwitansi,
-    meta: { target: { type: "payment", id: payment.id } },
+  const voidedBy = await resolveActorNama(actor);
+  await transaction(async (tx) => {
+    await pastikanUangBolehBerubah(kunjunganId, -payment.nominal, tx);
+    const count = await paymentDal.voidGuarded(paymentId, invoice.id, { voidReason: alasan, voidedBy }, tx);
+    if (count === 0) throw Errors.validation(SUDAH_DIBATALKAN);
+    await writeAudit(tx, invoice.id, kunjunganId, actor, voidedBy, {
+      action: "payment.void",
+      summary: `Pembayaran ${payment.noKwitansi} dibatalkan`,
+      amount: Math.abs(payment.nominal),
+      reason: alasan,
+      noKwitansi: payment.noKwitansi,
+      meta: { target: { type: "payment", id: payment.id } },
+    });
   });
 
   return getInvoiceState(kunjunganId);

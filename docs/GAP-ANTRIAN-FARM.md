@@ -3,7 +3,7 @@
 Daftar celah di alur antrean farmasi: yang sudah ditutup beserta cara kerjanya sekarang, dan yang masih terbuka beserta usulannya. Untuk pengembang EHIS dan penanggung jawab alur farmasi rawat jalan.
 Cara kerja lengkapnya ada di [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi).
 
-Status 2026-12-24, branch `feat/antrean-celah-lanjutan`: **29 dari 46 celah selesai**. Dari 17 sisanya, sepuluh menunggu keputusan rumah sakit atau akses BPJS, dan tujuh baru ditemukan (GF-45 sampai GF-51). Kode GF-01 sampai GF-04 dan GF-34 adalah pilihan yang perlu disetujui, bukan celah.
+Status 2026-12-25, branch `feat/batal-kunjungan-berbayar`: **30 dari 46 celah selesai**. Dari 16 sisanya, sepuluh menunggu keputusan rumah sakit atau akses BPJS, dan enam baru ditemukan (GF-45 dan GF-47 sampai GF-51). Kode GF-01 sampai GF-04 dan GF-34 adalah pilihan yang perlu disetujui, bukan celah.
 
 ## Daftar periksa
 
@@ -38,6 +38,7 @@ Selesai:
 - [x] GF-42 Pasien tanpa identitas tetap anonim sesudah datanya dilengkapi
 - [x] GF-43 Nomor yang dibuat di loket tertulis dari anjungan
 - [x] GF-44 Waktu selesai yang lebih awal dari jam pasien diterima tidak ditolak
+- [x] GF-46 Kunjungan yang sudah ada pembayarannya bisa dibatalkan
 
 Belum, menunggu keputusan atau pihak luar:
 
@@ -55,7 +56,6 @@ Belum, menunggu keputusan atau pihak luar:
 Belum, temuan baru yang menunggu ditinjau:
 
 - [ ] GF-45 Daftar IGD dan rawat inap berhenti di 50 kunjungan
-- [ ] GF-46 Kunjungan yang sudah ada pembayarannya bisa dibatalkan
 - [ ] GF-47 Task 5 tidak ikut berubah saat waktu keluar dikoreksi
 - [ ] GF-48 Pasien tak dikenal yang ternyata sudah punya No. RM
 - [ ] GF-49 Pasien tak dikenal yang ternyata warga negara asing
@@ -118,7 +118,6 @@ Ditemukan saat mengerjakan GF-35 sampai GF-44. GF-51 muncul karena aturan baru d
 | Kode | Tingkat | Keadaan | Akibat dan jalan keluar sekarang | Usulan |
 |---|:---:|---|---|---|
 | GF-45 | S | Halaman IGD dan rawat inap memuat 50 kunjungan berjalan yang paling baru didaftarkan | Di bangsal dengan lebih dari 50 pasien, yang paling lama dirawat tidak tampil. IGD menyebutkan bahwa daftarnya terpotong, rawat inap tidak | Halaman berikutnya ikut dimuat, seperti Worklist Rawat Jalan ([kumpulkanKunjungan](../src/lib/api/kunjungan.ts)) |
-| GF-46 | S | Pembatalan tidak memeriksa pembayaran | Kunjungan yang uang mukanya sudah diterima bisa dibatalkan, lalu hilang dari papan tagihan. Pembayarannya tetap tersimpan, tetapi petugas tidak melihatnya lagi | Pembatalan ditolak sampai pembayarannya dikembalikan di Kasir |
 | GF-47 | R | Task 5 hanya dicatat sekali | Bila dokter membuka lagi kunjungannya dan memperbaiki waktu keluar, BPJS tetap memegang jam yang lama. Jamnya bisa dikoreksi di Monitoring | Task 5 yang belum terkirim ikut diperbarui, dan yang sudah terkirim ditawarkan untuk dikoreksi |
 | GF-48 | S | Pasien yang didaftarkan tanpa identitas ternyata sudah punya No. RM | NIK-nya ditolak dengan menyebut nama dan No. RM pemiliknya, jadi rekam medisnya tetap terbagi dua | Fitur menggabungkan dua No. RM, dengan persetujuan petugas rekam medis |
 | GF-49 | R | Tanda tak dikenal hanya lepas dengan NIK | Warga negara asing yang didaftarkan tanpa identitas tetap bertanda tak dikenal walaupun paspornya sudah ada | Nomor paspor diterima sebagai pengganti NIK |
@@ -126,6 +125,23 @@ Ditemukan saat mengerjakan GF-35 sampai GF-44. GF-51 muncul karena aturan baru d
 | GF-51 | R | Waktu keluar paling awal adalah jam petugas menekan **Terima** | Bila **Terima** baru ditekan sesudah pasiennya pulang, jam keluar yang sebenarnya ditolak dan dokter memakai jam diterima. Waktu meninggal tidak terkena aturan ini | **Menunggu keputusan** apakah jam diterima boleh dikoreksi, dan oleh siapa |
 
 ## Celah yang sudah ditutup
+
+### Branch `feat/batal-kunjungan-berbayar` (2026-12-25)
+
+| Kode | Keadaan sebelumnya | Cara kerja sekarang |
+|---|---|---|
+| GF-46 | Kunjungan yang uang mukanya sudah diterima bisa dibatalkan, lalu hilang dari papan tagihan bersama uangnya | Kunjungan yang rekam medisnya sudah diisi atau uangnya masih dipegang rumah sakit tidak bisa dibatalkan. Sesudah seluruh uangnya dikembalikan di Kasir dan rekam medisnya memang kosong, kunjungannya bisa dibatalkan |
+
+Aturan yang ikut berlaku ([halanganBatal](../src/lib/kunjungan/halanganBatal.ts), [uangPasien](../src/lib/billing/uangPasien.ts)):
+
+- Dialog pembatalan langsung menyebut alasannya begitu dibuka: catatan apa saja yang sudah ada dan berapa uang yang diterima, dengan tautan **Buka tagihan** bagi yang boleh melihat tagihan. Tempat tidurnya tetap dipesan sampai kunjungannya benar-benar dibatalkan.
+- Kunjungan yang sudah dibatalkan tidak menerima pembayaran baru.
+- Refund dan pembatalan kwitansi tidak boleh melebihi uang yang masih dipegang.
+- Pembayaran dan pembatalan yang terjadi bersamaan saling menunggu, dan yang belakangan memakai keadaan terbaru.
+- **Tidak hadir** dan penutupan otomatis mengikuti aturan yang sama. Pasien yang sudah membayar tetapi tidak datang ditahan, dan kunjungannya tampil di daftar **Belum selesai** di loket dan Rawat Jalan.
+- Kasir yang gagal mencatat pembayaran mendapat pesan. Bila servernya menolak, tertulis tidak tercatat beserta alasannya. Bila sambungannya putus, tertulis belum pasti tercatat supaya riwayatnya diperiksa dahulu.
+
+Daftar "perlu dikembalikan" untuk kunjungan yang telanjur dibatalkan tidak dibuat: di database pengembangan tidak ada satu pun, dan kasus baru tidak bisa terjadi lagi.
 
 ### Branch `feat/antrean-celah-lanjutan` (2026-12-24)
 
@@ -223,15 +239,15 @@ Ditemukan saat mengerjakan GF-35 sampai GF-44. GF-51 muncul karena aturan baru d
 
 ## Urutan yang disarankan
 
-1. **GF-46**, karena menyangkut uang yang sudah diterima.
-2. **GF-45**, **GF-47**, **GF-49**, dan **GF-50**. Kecil dan tidak menunggu siapa pun.
-3. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati. **GF-39** dan **GF-51** bisa diputuskan bersamaan.
-4. **GF-07** bersama **GF-40**, begitu farmasi menetapkan masa tebus resep.
-5. **GF-48** bersama petugas rekam medis, karena menggabungkan dua rekam medis tidak bisa dikembalikan begitu saja.
-6. **GF-18**, **GF-19**, **GF-31**, **GF-32**, dan **GF-36** bersama pengujian di sandbox BPJS.
+1. **GF-45**, **GF-47**, **GF-49**, dan **GF-50**. Kecil dan tidak menunggu siapa pun.
+2. **GF-26** dan **GF-25**, begitu admisi menetapkan batas hari dan apakah kuota boleh dilewati. **GF-39** dan **GF-51** bisa diputuskan bersamaan.
+3. **GF-07** bersama **GF-40**, begitu farmasi menetapkan masa tebus resep.
+4. **GF-48** bersama petugas rekam medis, karena menggabungkan dua rekam medis tidak bisa dikembalikan begitu saja.
+5. **GF-18**, **GF-19**, **GF-31**, **GF-32**, dan **GF-36** bersama pengujian di sandbox BPJS.
 
 ## Belum diuji
 
+- Tampilan branch `feat/batal-kunjungan-berbayar` di peramban: dialog batal yang ditahan, tab Batalkan Kunjungan, dan pesan gagal di Kasir. Aturannya beruji, dan jalur servernya sudah dicoba di database pengembangan.
 - Tampilan branch `feat/antrean-celah-lanjutan` di peramban: dialog batal di IGD dan rawat inap, isian NIK pasien tak dikenal, dan pesan waktu keluar. Aturannya beruji, dan jalur servernya sudah dicoba di database pengembangan.
 - Tampilan branch `feat/antrean-booking-lanjutan` di peramban: tab Belum selesai, dialog pembatalan, pilihan tanggal, tab Struk, dan pesan di TV. Aturannya beruji, dan penutupan, penerimaan pasien hari sebelumnya, serta daftar tertinggalnya sudah dicoba di database pengembangan.
 - Penutupan otomatis dengan aplikasi yang berjalan di beberapa proses sekaligus. Tiap antrean dikunci database saat ditutup, tetapi belum dicoba dengan beban nyata.

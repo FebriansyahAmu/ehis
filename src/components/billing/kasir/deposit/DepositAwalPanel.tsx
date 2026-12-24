@@ -9,6 +9,7 @@ import DepositForm, { type DepositSubmitInput } from "./DepositForm";
 import DraftInvoicePreview from "./DraftInvoicePreview";
 import { searchPasienAdmisi, suggestDeposit, type PasienAdmisi } from "@/lib/billing/depositMock";
 import { recordPayment } from "@/lib/api/billing/invoice";
+import { kabarkanGagalCatat } from "../gagalCatat";
 import { invoiceStateToDetail } from "../../invoice/invoiceStateMap";
 import type { KwitansiContext } from "@/lib/billing/kwitansiContext";
 import type { KasirShift } from "@/lib/billing/kasirShiftMock";
@@ -85,7 +86,8 @@ export default function DepositAwalPanel({ shift, pending, loading, onAccumulate
       setSelectedId(null);
       setQuery("");
     } catch (e) {
-      console.error("[Deposit] recordPayment gagal:", e);
+      kabarkanGagalCatat("Deposit", e);
+      onAccumulate(input.payment.metode, 0);
     }
   };
 
