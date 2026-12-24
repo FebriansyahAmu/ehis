@@ -13,14 +13,57 @@
 > - [TECH_DEBT.md](TECH_DEBT.md) — tech debt registry
 > - [TODOS_BACKEND.md](TODOS_BACKEND.md) — backend roadmap (bridging WS Antrean BPJS real)
 >
-> **Last updated:** 2026-05-31
-> **Status:** 🚧 **In progress.** `REG0` ✅ · `ANT1` ✅ (store+TaskID engine) · `ANT0` ✅ (scaffold modul) · `ANT-ONSITE` ✅ (kiosk APM Lama+Baru → ambil antrean → struk) · `ANT2` ✅ (Antrean List board: Buka Loket + tabel + filter + aksi Panggil/Respon/Batal) · `ANT3` ✅ (Pengaturan 4-tab: Mapping/CRUD Pos-Loket/Hak Akses/Jadwal · posStore reaktif) · Master Jadwal Dokter ✅ (dependency) · `ANT4` ✅ (Respon Kedatangan → bridge registrasi: PasienBaru/DaftarKunjungan persist + deep-link + emit task) · `ANT5` ✅ (Monitoring: timeline TaskID + outbox kirim/gagal/pending + koreksi/re-send + KPI compliance) · `ANT6` ✅ (Referensi 3-tab: Poli HFIS · Mobile JKN · Jadwal HFIS sync) · `ANT7` Display ✅ (layar full-screen + TTS + recall flash; Beranda dari ANT0) · `ANT-RJ` ✅ (Care RJ worklist actionable + emit T4/T5 + finalize/lock) · `ANT-FAR` ✅ (Antrean Farmasi: panggil → siapkan T6 → serah T7). **Sisa:** ANT7 Audit trail · read-only per-tab pasca-lock (follow-up) · MJKN API wrapper. Spec TaskID Antrol BPJS dikunci (2026-05-30).
-> **Backend ✅ (2026-12-23, `feat/antrean-backend`):** schema `antrean` + jadwal dokter, service, API `/api/v1/antrean/*`, izin `antrean.*`, pengirim task. **Antrean list & anjungan ✅ tersambung ke API (2026-12-23, `feat/antrean-list-anjungan-api`).** **Display ✅ siaran langsung + bel + suara Piper (2026-12-23, `feat/antrean-display-api`).** **Pengaturan & jadwal dokter ✅ tersambung ke API (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** **Monitoring & Beranda ✅ tersambung ke API (2026-12-23, `feat/antrean-monitoring-beranda-api`).** **Nomor poli + Display poliklinik ✅ (2026-12-23, `feat/antrean-display-poli`).** **Antrean farmasi + anjungan farmasi ✅ (2026-12-24, `feat/antrean-farmasi-api`, `feat/antrean-farmasi-celah`).** **Kunjungan untuk hari lain, layar farmasi per pos, pindai QR kamera ✅ (2026-12-24, `feat/antrean-farmasi-lanjutan`).** **Berikutnya:** penutupan harian antrean dan booking yang tidak datang (GF-27), lalu web service untuk Mobile JKN.
-> **Target effort:** ~2–2.5 minggu (frontend, mock-first).
+> **Last updated:** 2026-12-25
+> **Status:** semua halaman modul selesai dan memakai data server, kecuali daftar contoh kode poli di Referensi. Pengiriman ke BPJS masih dalam mode tiruan. Yang belum ada di [Sisa pekerjaan](#sisa-pekerjaan) dan [docs/GAP-ANTRIAN-FARM.md](docs/GAP-ANTRIAN-FARM.md).
 
-> ### 🚦 Urutan Build (disepakati 2026-05-30)
+> ### 🚦 Urutan Build (disepakati 2026-05-30, riwayat)
 > **Onsite-first (2026-05-31):** `REG0` ✅ → `ANT1` (store + TaskID engine + types) → **`ANT-ONSITE`** (kiosk APM: Pasien Baru/Lama → ambil antrean → struk) → `ANT2` (Tabel Antrean + check-in admisi) → `REG`/`SEP` (lengkapi data + SEP RJ di admisi) → `ANT-RJ` (Care RJ worklist + emit T4/T5) → sisanya (`ANT3` Pengaturan · `ANT5` Monitoring · `ANT6` Referensi/HFIS · `ANT7` Display+polish). **MJKN** = thin API wrapper, dikerjakan paling akhir.
 > REG0 & ANT1 boleh paralel. Task 6–7 (antrean farmasi) di-cover tapi dikerjakan setelah core flow stabil.
+
+---
+
+## Sisa pekerjaan
+
+Diperiksa ke kode pada 2026-12-25. Celah berkode GF ada di [docs/GAP-ANTRIAN-FARM.md](docs/GAP-ANTRIAN-FARM.md) dan tidak diulang di sini. Fase di bawah bagian ini adalah riwayat pengerjaan.
+
+### Menunggu akses BPJS Antrean RS
+
+- [ ] Uji `antrean/add` dan `antrean/updatewaktu` di sandbox. Kodenya sudah ada, tetapi baru berjalan dalam mode tiruan, dan isi `antrean/add` belum dicocokkan dengan dokumen resmi ([docs/BACKEND-ANTREAN.md](docs/BACKEND-ANTREAN.md) §5).
+- [ ] Sebelas endpoint yang dipanggil Mobile JKN ([docs/API-ANTREAN.md](docs/API-ANTREAN.md) §4). Baru rancangan. Sesudah ada, batas waktu check-in ikut ditegakkan.
+- [ ] Tarik jadwal dokter dan kuota dari HFIS. Tarikan tiruannya sudah dihapus, dan jadwal diisi manual.
+- [ ] Kode poli BPJS di halaman Referensi diambil dari BPJS. Sekarang masih daftar contoh ([refMock](src/lib/antrean/refMock.ts)). Pengiriman tidak terpengaruh karena memakai kode dari Pengaturan.
+- [ ] Laporan waktu tunggu dari BPJS (`antrean/dashboard/*`).
+- [ ] Pasien BPJS mandiri di anjungan: kepesertaan, rujukan, SEP, dan FRISTA atau sidik jari. Sekarang mereka selalu lewat loket.
+
+### Fungsi harian, tidak menunggu pihak luar
+
+Empat yang pertama ditemukan 2026-12-25, rinciannya di [TECH_DEBT.md](TECH_DEBT.md) "Modul Antrean: temuan 2026-12-25".
+
+- [ ] Sesi login TV dan anjungan bertahan sesudah semalaman.
+- [ ] Penanda pasien prioritas untuk pasien lama, booking, dan lewat petugas loket.
+- [ ] Cuti dokter per tanggal, beserta tindak lanjut booking yang sudah terbit.
+- [ ] Laporan per periode dan ekspornya.
+- [ ] DPJP kunjungan yang sudah terdaftar bisa diganti, supaya layar poli dan kiriman BPJS mengikuti dokter yang memeriksa.
+- [ ] Jadwal susulan: antrean yang terbit sebelum jadwal dokternya ada tetap gagal dikirim, walaupun dikirim ulang.
+- [ ] Jejak perubahan: pelaku perubahan pos, loket, poli, dan jadwal dicatat, dan riwayat koreksi waktu tampil di Monitoring.
+
+### Sebelum dipasang di rumah sakit
+
+- [ ] Putuskan suara panggilan. Lisensi suara Piper bahasa Indonesia melarang pemakaian komersial.
+- [ ] Putuskan nama pasien di TV poli, terutama untuk poli sensitif seperti jiwa. Sekarang tampil lengkap.
+- [ ] Lengkapi jadwal dokter, kode poli BPJS, dan kode DPJP. Antrean ke dokter tanpa kode DPJP gagal dikirim, dan task berikutnya ikut tertahan.
+- [ ] Buat akun untuk tiap TV dan anjungan, lalu daftarkan Piper sebagai layanan sistem.
+- [ ] Uji di alat sebenarnya: layar sentuh, pencetak struk 58 dan 80 mm, kamera QR lewat `https`, dan beberapa anjungan sekaligus.
+- [ ] PIN untuk Menu petugas di anjungan.
+
+### Kecil, bisa menyusul
+
+- [ ] Info layanan di TV (jam besuk, vaksinasi) diatur dari layar. Sekarang teks tetap di [InfoBoard](src/components/antrean/display/InfoBoard.tsx).
+- [ ] Daftar putar video TV terpusat. Sekarang tersimpan per perangkat.
+- [ ] Antrean list memakai siaran seperti TV. Sekarang memuat ulang tiap 10 detik.
+- [ ] Urutan pos dan loket bisa diubah dari layar. Servernya sudah menerima.
+- [ ] Tombol nomor loket di anjungan saat semua dokter hari itu penuh.
+- [ ] Nomor antrean di kepala detail kunjungan. Worklist Rawat Jalan sudah menampilkannya.
 
 ---
 
@@ -39,6 +82,9 @@
 | **Jembatan ke pendaftaran** | Tombol **"Respon Kedatangan"** di Antrean List → trigger modal Pasien Baru / Daftar Kunjungan di registrasi (lihat alur di ANT4). |
 
 ### Prinsip arsitektur
+
+> **Diganti 2026-12-23:** prinsip 1, 3, dan 5 berlaku untuk tahap purwarupa. Sekarang status dan task ditulis satu tempat di server ([mesinAntrean](src/lib/services/antrean/mesinAntrean.ts)), dan hak akses memakai izin `antrean.*`. `antreanStore` dan `emitTask` sudah tidak ada.
+
 1. **Mock-first → swap pattern** — kontrak data 1:1 dengan respons WS Antrean BPJS (`kodebooking`, `taskid`, `waktu` ms). Zero-refactor saat backend bridging.
 2. **TaskID = state machine + outbox** — emisi TaskID **otomatis dari event nyata lintas modul**, divalidasi berurutan & monoton, dikirim via outbox dgn retry. (Detail di bawah.)
 3. **Single owner** — `antreanStore` reaktif (`useSyncExternalStore`) satu-satunya sumber; modul lain baca `AntreanOnlineRef` ringan + panggil `emitTask()`.
@@ -91,7 +137,7 @@ Endpoint & payload 1:1 lihat [docs/API-ANTREAN.md](docs/API-ANTREAN.md) §4–5:
 | `antrean/add` | RS daftarkan antrean ke BPJS | **Onsite** (nanti) |
 | `antrean/dashboard/*` | lapor waktu tunggu/layan | semua |
 
-> **Ownership:** WS server (inbound) + client BPJS (outbound, auth cons-id/secret) = **backend** → [TODOS_BACKEND.md](TODOS_BACKEND.md) Phase B-BPJS/Antrean. **Frontend mock-first**: `antreanStore` mensimulasikan *inbound* MJKN (seed antrean masuk, termasuk pasien baru via 202) + *outbox* mensimulasikan *outbound* `updatewaktu`. UI tidak berubah saat WS real disambung.
+> **Keadaan 2026-12-25:** arah keluar sudah ada di server ([antreanRs](src/lib/services/bpjs/antreanRs.ts), [taskKirimService](src/lib/services/antrean/taskKirimService.ts)) dan berjalan dalam mode tiruan sampai kredensialnya siap. Arah masuk dari Mobile JKN dan `antrean/dashboard/*` belum ada.
 
 ---
 
@@ -186,7 +232,7 @@ src/app/ehis-antrian/
 
 ### ANT2.3 Aksi baris
 - [x] **Panggil** → set status `DipanggilAdmisi` + catat panggilan ke loket aktif (siap tampil di Display ANT5). Hanya untuk `MenungguAdmisi`. (2026-05-31)
-- [ ] **Respon Kedatangan** → alur bridge (ANT4). **Stub:** log + toast; wiring modal registrasi di **ANT4**.
+- [x] **Respon Kedatangan** → membuka pendaftaran pasiennya, atau form Pasien Baru bila belum punya No. RM. (ANT4, tersambung ke server 2026-12-23)
 - [x] Batal / No-show → **task 99** + alasan (modal preset). (2026-05-31)
 
 ---
@@ -205,7 +251,7 @@ src/app/ehis-antrian/
 
 - [x] **Mapping Pos Antrian** (pos → loket → poli) — toggle chip poli per pos, live ke board. (2026-05-31)
 - [x] **Tambah Pos Antrian** (CRUD pos & loket) — add/rename/hapus pos + add/hapus loket + reset. (2026-05-31)
-- [x] **Hak Akses Antrian** — UI matriks peran×izin disiapkan, gating nyata `// TODO(RBAC-B0)`. (2026-05-31)
+- [x] **Hak Akses Antrian** — diatur di Master → Mapping → RBAC dengan izin `antrean.*`, dan ditegakkan server. Matriks contohnya dihapus. (2026-12-23)
 - [x] **Jadwal Dokter** — view **read-only consume** dari Master `/ehis-master/jadwal-dokter` (sudah dibangun, lihat dependency) + cross-link "Kelola di Master". Grup per poli → kartu dokter → slot per hari + kuota. (2026-05-31)
 
 ---
@@ -222,7 +268,7 @@ Tombol **Respon Kedatangan** mencabang berdasarkan ada/tidaknya No. RM:
 
 **(a) Baru via ONLINE** — sudah punya `norm` + data minimal dari WS `POST /pasien`:
 - [x] Respon Kedatangan → emit T1+T2 → buka `/pasien/{norm}?daftar=rj&kodebooking=...` (auto-trigger Daftar Kunjungan). (2026-05-31)
-- [~] **Lengkapi data RM** (field non-BPJS) — dashboard terbuka, kelengkapan field manual (REG1.1 detail menyusul). (2026-05-31)
+- [x] **Lengkapi data RM** — pendaftaran ditahan bila data wajibnya kurang, dan **Lengkapi data** membuka isian pertama yang kosong ([kelengkapan](src/lib/pasien/kelengkapan.ts)). (2026-12-24)
 - [x] Lanjut **Modal Daftar Kunjungan RJ** + SEP (BPJS). (2026-05-31)
 
 **(b) Walk-in murni** — belum ada `norm` sama sekali:
@@ -235,8 +281,8 @@ Tombol **Respon Kedatangan** mencabang berdasarkan ada/tidaknya No. RM:
 
 ### ANT4.3 Wiring consume
 - [x] `getAntreanByPasien(noRM)` tersedia di store; link kunjungan↔antrean via `kodebooking` (PendaftaranKunjunganInput). (2026-05-31)
-- [ ] Badge "Antrean #B-xx · est. 10:30 · task N" di detail kunjungan RJ + worklist RJ EHIS Care — **follow-up** (perlu render di KunjunganDetail/RJBoard).
-- [ ] Hook `emitTask` dari EHIS Care RJ (Phase ANT-RJ) & Farmasi (task 6/7) — **follow-up** (Phase ANT-RJ).
+- [x] Nomor antrean tampil di worklist Rawat Jalan, dan struknya bisa dicetak ulang dari tab Cetak Dokumen kunjungan. (2026-12-24)
+- [x] Task 4 sampai 7 dicatat server saat kunjungan dan resep berubah status ([antreanKunjunganService](src/lib/services/antrean/antreanKunjunganService.ts)). (2026-12-23)
 
 ---
 
@@ -274,7 +320,7 @@ Tombol **Selesaikan** di header [RJPatientHeader](src/components/rawat-jalan/RJP
 - [x] **Whitelist pasca-lock** disebut di banner terkunci (rencana kontrol · surat · cetak). (2026-06-01)
 - [x] **Batalkan Selesai** (re-open) → unlock; `selesaiAt` pertama dipertahankan. (2026-06-01)
 - [x] Flag `locked` + `selesaiAt` di store RJ; header tampilkan "Terkunci" + tombol "Batalkan Selesai". (2026-06-01)
-- [~] Read-only enforcement: **banner terkunci** sudah; penonaktifan field per-tab (asesmen/TTV/CPPT/diagnosa/order/resep) = **follow-up**. Farmasi T6/T7 pasca-lock = follow-up.
+- [x] Kunci sesudah Selesai ditegakkan server untuk semua tulisan `clinical.*` ([route](src/lib/http/route.ts)), dan isi tab ikut terkunci di layar. Farmasi tetap bisa menyerahkan obat sesudahnya.
 
 ---
 
@@ -328,7 +374,7 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 
 - [x] **Referensi Poli HFIS** (mock) — mapping poli RS ↔ poli BPJS + search. (2026-05-31)
 - [x] **Referensi Mobile JKN** — kapasitas/kuota JKN & non-JKN per poli + jam praktik (derive dari Master). (2026-05-31)
-- [x] **Jadwal Dokter HFIS** — tarik/sinkron HFIS yang **mengisi Master `/ehis-master/jadwal-dokter`** (sumber tunggal); Antrean & RJ consume dari Master. (2026-05-31)
+- [~] **Jadwal Dokter HFIS** — tabnya ada dan menyatakan belum tersambung. Tarikan tiruannya dihapus 2026-12-23, dan yang nyata ada di [Sisa pekerjaan](#sisa-pekerjaan).
 
 ---
 
@@ -341,13 +387,13 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 > **Tersambung ke API ✅ (2026-12-23, `feat/antrean-jadwal-pengaturan-api`).** [JadwalDokterPage](src/components/master/jadwal-dokter/JadwalDokterPage.tsx) membaca dan menyimpan `master.jadwal_dokter`: jadwal baru, sesi per hari, status, hapus. `jadwalDokterStore`, `WeeklyGrid`, dan `SlotEditModal` dihapus, diganti tabel sepekan bersama di [shared/jadwal-dokter](src/components/shared/jadwal-dokter/).
 
 - [x] Sub-menu baru `/ehis-master/jadwal-dokter` + item di `masterNav` (group "Sumber Daya"). (2026-05-31)
-- [x] **Tarik jadwal via HFIS** (mock WS) → simpan sebagai jadwal RS = single source. Grid mingguan per dokter/poli + kapasitas/kuota. (2026-05-31)
+- [~] Jadwal tersimpan di database sebagai satu sumber untuk anjungan, Display, dan antrean. Tarik dari HFIS belum ada, lihat [Sisa pekerjaan](#sisa-pekerjaan).
 - [x] Expose `getJadwalDokterFor(poli|dokter, tanggal)` + `getSlotFor` untuk di-consume Antrean (estimasi jam) & RJ. (2026-05-31)
-- [~] Sinkronkan dgn CLAUDE.md Master Tier 3 — item diangkat jadi aktif. **Sisa swap:** kiosk APM `onsiteMock.estimasiDilayani` masih pakai katalog sendiri → repoint ke `getSlotFor` (follow-up, kode dokter/poli sudah selaras).
+- [x] Anjungan menghitung perkiraan jam dari jadwal di database ([jadwal](src/lib/antrean/aturan/jadwal.ts)). Katalog contohnya dihapus. (2026-12-23)
 
 ---
 
-## Phase ANT7 — Display Antrean + Beranda + Polish 🚧 (Display ✅ 2026-05-31)
+## Phase ANT7 — Display Antrean + Beranda + Polish ✅
 
 **Effort:** 1.5 hari.
 
@@ -366,16 +412,15 @@ Menunggu_Farmasi ─(Panggil loket)─▶ Dipanggil ─(telaah disetujui ⇒ T6,
 - [x] **GF-35, GF-37, GF-38, GF-41 sampai GF-44 (2026-12-24, `feat/antrean-celah-lanjutan`)** — Worklist Rawat Jalan memuat sampai 500 kunjungan, satu jalur pembatalan untuk semua unit yang memeriksa semua catatan rekam medis, task 5 memakai waktu keluar dari dokter, sumber antrean Loket, waktu keluar sebelum diterima ditolak, dan tanda tak dikenal lepas sesudah identitas terisi. Celah berikutnya GF-45 sampai GF-51.
 - [x] **GF-46 (2026-12-25, `feat/batal-kunjungan-berbayar`)** — kunjungan yang rekam medisnya sudah diisi atau uangnya belum dikembalikan tidak bisa dibatalkan, kunjungan yang sudah dibatalkan tidak menerima pembayaran, dan refund tidak boleh melebihi uang yang dipegang.
 - [x] **Nomor poli + Display poliklinik (2026-12-23, `feat/antrean-display-poli`)** — kunjungan didaftarkan → nomor poli menurut kode polinya (`INT-01`), bisa dicetak dari layar hasil pendaftaran; layar `/ehis-antrian/display/poli` menampilkan nomor, nama pasien, dan dokter, disaring per TV. Rincian [docs/BACKEND-ANTREAN.md](docs/BACKEND-ANTREAN.md#display-poliklinik).
-- [ ] **Audit trail** antrean (filter + export) — konsisten pola audit BPJS. **Sisa.**
-- [~] Skeleton 500ms + density tokens + animasi stagger — diterapkan per-tab (board/monitoring/pengaturan/referensi); audit trail belum.
+- [x] Keadaan memuat, kosong, dan gagal di tiap tab. Jejak perubahan dipindah ke [Sisa pekerjaan](#sisa-pekerjaan).
 
 ---
 
 ## 🔗 Integrasi Lintas Modul
 
 - **→ [TODO-REGISTRASI.md](TODO-REGISTRASI.md)**: Respon Kedatangan men-trigger PasienBaru (REG1) & DaftarKunjungan+SEP RJ (REG2); board loket pindah ke sini (REG3 di-deprecate).
-- **→ EHIS Care (RJ)**: emit **task 4** (Panggil poli) & **task 5** (Selesai Pelayanan) via `emitTask` — worklist actionable (Terima/Panggil/Batal). Lihat **Phase ANT-RJ**.
-- **→ Farmasi** ✅ (2026-06-01): emit **task 6** (mulai siapkan obat) & **task 7** (obat diserahkan) via **Antrean Farmasi** worklist. Lihat **Phase ANT-FAR**.
-- **→ `/ehis-master/jadwal-dokter`** (sub-menu baru): single source jadwal dokter (tarik via HFIS); antrean & RJ consume.
+- **→ EHIS Care (RJ)** ✅: task 4 saat pasien dipanggil atau diterima, dan task 5 saat kunjungan diselesaikan atau pasiennya mengambil nomor farmasi. Dicatat server.
+- **→ Farmasi** ✅: task 6 saat resep ditelaah, dan task 7 saat resep terakhir diserahkan. Dicatat server.
+- **→ `/ehis-master/jadwal-dokter`** ✅: satu sumber jadwal dokter, diisi manual sampai HFIS tersambung.
 - **→ [TODO-BPJS.md](TODO-BPJS.md)**: Antrol WS sejajar V-Claim — share kredensial bridging, endpoint terpisah.
-- **→ Backend**: **ekspos WS provider** (inbound MJKN: `ref/poli`, `jadwaldokter`, `antrean/tambah`, `antrean/batal`, `antrean/status`, `antrean/checkin`) + **client Antrol** (outbound: `antrean/updatewaktu`, `dashboard`). Lihat WS Surface di atas → [TODOS_BACKEND.md](TODOS_BACKEND.md).
+- **→ Backend**: arah keluar ke BPJS sudah ada dalam mode tiruan. Web service untuk Mobile JKN belum ada, lihat [Sisa pekerjaan](#sisa-pekerjaan).
