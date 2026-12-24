@@ -1,5 +1,7 @@
 import {
   STATUS_DI_FARMASI,
+  STATUS_DI_LOKET,
+  STATUS_DI_POLI,
   TASK_GUGUR,
   TASK_ID,
   type JenisPasien,
@@ -15,14 +17,8 @@ interface Langkah {
   memanggil?: true;
 }
 
-export const SEBELUM_POLI: readonly StatusAntrean[] = ["Booked", "MenungguAdmisi", "DipanggilAdmisi", "DilayaniAdmisi"];
-const BELUM_SELESAI: readonly StatusAntrean[] = [
-  ...SEBELUM_POLI,
-  "MenungguPoli",
-  "DipanggilPoli",
-  "DilayaniPoli",
-  ...STATUS_DI_FARMASI,
-];
+export const SEBELUM_POLI: readonly StatusAntrean[] = ["Booked", ...STATUS_DI_LOKET];
+const BELUM_SELESAI: readonly StatusAntrean[] = [...SEBELUM_POLI, ...STATUS_DI_POLI, ...STATUS_DI_FARMASI];
 
 const LANGKAH = {
   hadirAdmisi: { dari: ["Booked"], ke: "MenungguAdmisi", task: 1 },
@@ -34,8 +30,10 @@ const LANGKAH = {
   selesaiPoli: { dari: ["DilayaniPoli"], ke: "Selesai", task: 5 },
   keFarmasi: { dari: ["DilayaniPoli"], ke: "MenungguFarmasi", task: 5 },
   bukaLagi: { dari: [...STATUS_DI_FARMASI, "Selesai"], ke: "DilayaniPoli" },
-  panggilFarmasi: { dari: STATUS_DI_FARMASI, ke: "DipanggilFarmasi", memanggil: true },
+  panggilFarmasi: { dari: ["DilayaniFarmasi", "DipanggilFarmasi"], ke: "DipanggilFarmasi", memanggil: true },
+  lewatiFarmasi: { dari: ["DipanggilFarmasi"], ke: "DilayaniFarmasi" },
   layaniFarmasi: { dari: ["MenungguFarmasi", "DipanggilFarmasi"], ke: "DilayaniFarmasi", task: 6 },
+  tungguTelaah: { dari: ["DipanggilFarmasi", "DilayaniFarmasi"], ke: "MenungguFarmasi" },
   selesaiFarmasi: { dari: STATUS_DI_FARMASI, ke: "Selesai", task: 7 },
   tutupFarmasi: { dari: STATUS_DI_FARMASI, ke: "Selesai" },
   tidakHadir: { dari: SEBELUM_POLI, ke: "TidakHadir", task: 99 },

@@ -339,6 +339,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
           </>
         )}
       </div>
+      {nomorResep.struk}
     </TooltipProvider>
   );
 }

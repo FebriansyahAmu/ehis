@@ -33,6 +33,7 @@ export interface Order {
   items: OrderItem[];
   /** Status asli dari DB (per-jenis) — dipakai untuk Timeline yang faithful. */
   nativeStatus?: string;
+  bisaDibatalkan?: boolean;
   /** ISO createdAt (DB) — dipakai sort & cap waktu pada Timeline. */
   createdAtISO?: string;
 }
@@ -179,6 +180,7 @@ export function mapResepToOrder(d: ResepOrderDTO): Order {
     dokter: d.penulis,
     status: RESEP_STATUS_MAP[d.status] ?? "Menunggu",
     nativeStatus: d.status,
+    bisaDibatalkan: d.bisaDibatalkan,
     catatan: withCito(d.prioritas, d.catatan),
     tujuan: d.depoNama,
     items: d.items.map((it) => ({

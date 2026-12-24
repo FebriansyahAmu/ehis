@@ -1,27 +1,30 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { hanyaAngka, lahirDariKetikan, maskTanggal } from "@/lib/antrean/apm/isian";
 import { identitasDari } from "@/lib/antrean/apm/rencana";
 import type { IdentitasPasienInput } from "@/lib/schemas/antrean/anjungan";
-import type { Isian } from "../apmState";
 import { Layar } from "../Layar";
 import { fokusGalat, IsianKiosk } from "../papan/IsianKiosk";
 
 const ANGKA_TERPANJANG = 16;
 
-interface Props {
-  isian: Isian;
-  takDitemukan: boolean;
-  onIsi: (isian: Partial<Isian>) => void;
-  onCari: (identitas: IdentitasPasienInput) => void;
-  onPasienBaru: () => void;
-  onKembali: () => void;
+export interface IsianIdentitas {
+  kunci: string;
+  lahir: string;
 }
 
-export function CariPasien({ isian, takDitemukan, onIsi, onCari, onPasienBaru, onKembali }: Props) {
-  const [galat, setGalat] = useState<{ kunci?: string; lahir?: string }>({});
+interface Props {
+  isian: IsianIdentitas;
+  utama: string;
+  onIsi: (isian: Partial<IsianIdentitas>) => void;
+  onCari: (identitas: IdentitasPasienInput) => void;
+  onKembali: () => void;
+  children?: ReactNode;
+}
+
+export function CariPasien({ isian, utama, onIsi, onCari, onKembali, children }: Props) {
+  const [galat, setGalat] = useState<Partial<IsianIdentitas>>({});
 
   const cari = () => {
     const lahir = lahirDariKetikan(isian.lahir, new Date());
@@ -35,7 +38,7 @@ export function CariPasien({ isian, takDitemukan, onIsi, onCari, onPasienBaru, o
     fokusGalat(g, ["kunci", "lahir"]);
   };
 
-  const isi = (medan: "kunci" | "lahir", nilai: string) => {
+  const isi = (medan: keyof IsianIdentitas, nilai: string) => {
     onIsi({ [medan]: nilai });
     setGalat((g) => ({ ...g, [medan]: undefined }));
   };
@@ -47,7 +50,7 @@ export function CariPasien({ isian, takDitemukan, onIsi, onCari, onPasienBaru, o
       papan="samping"
       onKembali={onKembali}
       onKirim={cari}
-      utama={{ label: "Lanjut", ikon: <ArrowRight aria-hidden /> }}
+      utama={{ label: utama, ikon: <ArrowRight aria-hidden /> }}
     >
       <FieldGroup className="gap-5">
         <IsianKiosk
@@ -70,11 +73,7 @@ export function CariPasien({ isian, takDitemukan, onIsi, onCari, onPasienBaru, o
           ket="Hari, bulan, lalu tahun. Garis miring muncul sendiri."
           galat={galat.lahir}
         />
-        {takDitemukan && (
-          <Button type="button" variant="outline" className="h-14 rounded-xl px-5 text-lg" onClick={onPasienBaru}>
-            Saya belum pernah berobat di sini
-          </Button>
-        )}
+        {children}
       </FieldGroup>
     </Layar>
   );

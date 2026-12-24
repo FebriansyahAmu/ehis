@@ -1,4 +1,5 @@
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { depoLain } from "@/lib/antrean/aturan/farmasi";
 import { awalHari, hariIni, samaHari, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { nomorBerlaku, nomorDatang } from "@/lib/antrean/nomorAntrean";
 import type { Actor } from "@/lib/auth/actor";
@@ -9,6 +10,7 @@ import * as pengaturanDal from "@/lib/dal/antrean/pengaturanDal";
 import * as riwayatDal from "@/lib/dal/antrean/riwayatDal";
 import * as sesiLoketDal from "@/lib/dal/antrean/sesiLoketDal";
 import type { SesiLoketEntity } from "@/lib/dal/antrean/sesiLoketDal";
+import * as resepDal from "@/lib/dal/resep/resepDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors, isAppError } from "@/lib/errors/appError";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
@@ -194,6 +196,7 @@ export function makeSesiLoketService(
     const tanggal = tanggalDb(hariIni(clock.now()));
     const jenisPasien = sesi.jenisPasien === "Baru" || sesi.jenisPasien === "Lama" ? sesi.jenisPasien : undefined;
 
+    const depoKode = satuUrutan ? await pengaturanDal.listKodeDepoPos(sesi.loket.posId) : undefined;
     const giliran = satuUrutan ? [undefined] : [[sesi.loketId], teman.map((l) => l.id)];
 
     for (const loketIds of giliran) {
@@ -201,6 +204,7 @@ export function makeSesiLoketService(
         layanan,
         tanggal,
         loketIds,
+        depoKode,
         jenisPasien,
         limit: CALON_PER_LOKET,
       });
@@ -214,28 +218,56 @@ export function makeSesiLoketService(
     throw Errors.notFound(BELUM_ADA[layanan]);
   }
 
+  async function sesiBertugas(actor: Actor): Promise<SesiLoketEntity> {
+    const sesi = await sesiLoketDal.findTerbukaPetugas(actor.userId);
+    if (sesi?.loket.pos.layanan !== layanan) throw Errors.forbiddenState("Buka loket dahulu sebelum memanggil pasien");
+    pastikanHariIni(sesi);
+    return sesi;
+  }
+
+  async function antreanSegar(id: string, version: number): Promise<AntreanEntity> {
+    const antrean = await antreanDal.findById(id);
+    if (!antrean) throw Errors.notFound("Antrean tidak ditemukan");
+    if (antrean.version !== version) throw Errors.conflictVersion();
+    return antrean;
+  }
+
+  async function pastikanObatDiSini(a: AntreanEntity, posId: string): Promise<void> {
+    if (a.farmasiAngka === null) throw Errors.forbiddenState("Pasien belum mengambil nomor farmasi. Beri nomor dahulu");
+    if (a.status === "MenungguFarmasi") throw Errors.forbiddenState("Resep pasien ini belum selesai ditelaah");
+    const dilayani = await pengaturanDal.listKodeDepoPos(posId);
+    if (dilayani.length === 0 || !a.kunjungan) return;
+    const tempatLain = depoLain(await resepDal.listDisiapkan(a.kunjungan.id), dilayani);
+    if (tempatLain) throw Errors.forbiddenState(`Obat pasien ini disiapkan di ${tempatLain}. Panggil dari loket di sana`);
+  }
+
   async function panggilPasien(
     antreanId: string,
     { expectedVersion }: PanggilPasienInput,
     actor: Actor,
   ): Promise<AntreanDTO> {
-    const sesi = await sesiLoketDal.findTerbukaPetugas(actor.userId);
-    if (sesi?.loket.pos.layanan !== layanan) throw Errors.forbiddenState("Buka loket dahulu sebelum memanggil pasien");
-    pastikanHariIni(sesi);
-    const antrean = await antreanDal.findById(antreanId);
-    if (!antrean) throw Errors.notFound("Antrean tidak ditemukan");
-    if (antrean.version !== expectedVersion) throw Errors.conflictVersion();
-    if (layanan === "Farmasi" && antrean.farmasiAngka === null) {
-      throw Errors.forbiddenState("Pasien belum mengambil nomor farmasi. Beri nomor dahulu");
-    }
+    const { loketId, loket } = await sesiBertugas(actor);
+    const antrean = await antreanSegar(antreanId, expectedVersion);
+    if (layanan === "Farmasi") await pastikanObatDiSini(antrean, loket.posId);
     const pelaku = await pelakuDari(actor);
-    const { loketId } = sesi;
     return toAntreanDTO(
       await transaction((tx) => mesin.langkahWajib(antrean, AKSI_PANGGIL[layanan], pelaku, tx, { loketId })),
     );
   }
 
-  return { list, riwayat, buka, tutup, panggilBerikutnya, panggilPasien };
+  async function lewati(antreanId: string, { expectedVersion }: PanggilPasienInput, actor: Actor): Promise<AntreanDTO> {
+    const { loketId } = await sesiBertugas(actor);
+    const antrean = await antreanSegar(antreanId, expectedVersion);
+    if (antrean.riwayat[0]?.loket?.id !== loketId) {
+      throw Errors.forbiddenState("Pasien ini dipanggil dari loket lain. Panggil dahulu dari loket ini");
+    }
+    const pelaku = await pelakuDari(actor);
+    return toAntreanDTO(
+      await transaction((tx) => mesin.langkahWajib(antrean, "lewatiFarmasi", pelaku, tx, { loketId })),
+    );
+  }
+
+  return { list, riwayat, buka, tutup, panggilBerikutnya, panggilPasien, lewati };
 }
 
 export const sesiLoketService = makeSesiLoketService("Admisi");

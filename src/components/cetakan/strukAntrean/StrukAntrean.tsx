@@ -2,18 +2,21 @@
 
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
+import { QRCodeSVG } from "qrcode.react";
 import type { LebarKertas } from "@/lib/antrean/apm/aturApmStore";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
+import type { IsiStruk } from "./isiStruk";
 
-interface Props {
-  label: string;
-  nomor: string;
-  rincian: readonly (readonly [label: string, nilai: string])[];
-  tujuan: string;
-  lebar: LebarKertas;
-}
+const SISI_QR = "24mm";
 
-export function StrukAntrean({ label, nomor, rincian, tujuan, lebar }: Props) {
+export function StrukAntrean({
+  label,
+  nomor,
+  rincian,
+  tujuan,
+  kodebooking,
+  lebar,
+}: IsiStruk & { lebar: LebarKertas }) {
   const rs = useRsProfil();
   const kecil = lebar === 58;
 
@@ -38,6 +41,16 @@ export function StrukAntrean({ label, nomor, rincian, tujuan, lebar }: Props) {
             </Fragment>
           ))}
         </dl>
+        {kodebooking && (
+          <div style={{ marginTop: "3mm", textAlign: "center" }}>
+            <QRCodeSVG
+              value={kodebooking}
+              level="M"
+              style={{ display: "block", width: SISI_QR, height: SISI_QR, margin: "0 auto 1.5mm" }}
+            />
+            <p>Pindai di anjungan farmasi untuk mengambil nomor obat</p>
+          </div>
+        )}
         <div style={{ marginTop: "2.5mm", paddingTop: "2mm", borderTop: "1px dashed #000", textAlign: "center" }}>
           <p style={{ fontWeight: 700, fontSize: "1.1em" }}>{tujuan}</p>
           <p style={{ marginTop: "1.5mm" }}>

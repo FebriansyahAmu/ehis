@@ -85,4 +85,5 @@ export interface PasienAnjunganDTO {
   caraBayar: CaraBayar;
   slotKontrolId: string | null;
   tiket: TiketDTO | null;
+  menungguObat: TiketDTO | null;
 }

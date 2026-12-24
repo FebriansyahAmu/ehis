@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { LoketDTO, PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
-import { belumDilayani, namaLoketBaru, pemilikHuruf, peringatanLoket, posLayanan } from "./pengaturan";
+import { belumDilayani, namaLoketBaru, pemilikHuruf, peringatanLoket, posLayanan, teksDepoPos } from "./pengaturan";
 
 const loket = (huruf: string | null, lain: Partial<LoketDTO> = {}): LoketDTO => ({
   id: `l-${huruf}`, posId: "p-1", nama: `Loket ${huruf}`, huruf, terimaNomor: true, urutan: 0, version: 0, ...lain,
 });
 const pos = (id: string, lain: Partial<PosDTO> = {}): PosDTO => ({
-  id, nama: id, layanan: "Admisi", urutan: 0, kelompokPasienBaru: ["BPJS", "Umum"], poliIds: [], loket: [], version: 0, ...lain,
+  id, nama: id, layanan: "Admisi", urutan: 0, kelompokPasienBaru: ["BPJS", "Umum"], poliIds: [], depo: [], loket: [], version: 0, ...lain,
 });
 const poli = (id: string, aktif = true): PoliAntreanDTO => ({
   id, locationId: id, kode: "INT", kodeBpjs: null, nama: id, aktif, version: 0,
@@ -29,7 +29,7 @@ describe("pengaturan antrean", () => {
   });
 
   it("memperingatkan kelompok pasien yang tidak punya loket", () => {
-    const peringatan = (isi: Partial<PosDTO>) => peringatanLoket([pos("p-1", isi), FARMASI]);
+    const peringatan = (isi: Partial<PosDTO>) => peringatanLoket([pos("p-1", isi), FARMASI], []);
     expect(peringatan({ loket: [loket("A")] })).toEqual([]);
     expect(peringatan({ loket: [loket("A", { terimaNomor: false })] })).toEqual([
       expect.stringContaining("Tidak ada loket"),
@@ -41,9 +41,27 @@ describe("pengaturan antrean", () => {
 
   it("loket farmasi diperiksa sendiri, tidak dihitung sebagai loket pendaftaran", () => {
     const admisi = pos("p-1", { loket: [loket("A")] });
-    expect(peringatanLoket([admisi])).toEqual([expect.stringContaining("loket farmasi")]);
-    expect(peringatanLoket([FARMASI])).toEqual([expect.stringContaining("anjungan")]);
+    expect(peringatanLoket([admisi], [])).toEqual([expect.stringContaining("loket farmasi")]);
+    expect(peringatanLoket([FARMASI], [])).toEqual([expect.stringContaining("anjungan")]);
     expect(posLayanan([admisi, FARMASI], "Farmasi")).toEqual([FARMASI]);
+  });
+
+  it("depo yang tidak dilayani loket farmasi mana pun disebutkan", () => {
+    const [RJ, RI] = [{ id: "d-1", kode: "RJ", nama: "Apotek RJ" }, { id: "d-2", kode: "RI", nama: "Apotek RI" }];
+    const admisi = pos("p-1", { loket: [loket("A")] });
+    const peringatan = (...farmasi: PosDTO[]) => peringatanLoket([admisi, ...farmasi], [RJ, RI]);
+    const hanyaRj = { ...FARMASI, depo: [RJ] };
+    expect(peringatan(FARMASI)).toEqual([]);
+    expect(peringatan(hanyaRj)).toEqual([expect.stringContaining("obat dari Apotek RI,")]);
+    expect(peringatan(hanyaRj, FARMASI)).toEqual([]);
+    expect(peringatan(hanyaRj, { ...FARMASI, depo: [RI] })).toEqual([]);
+    expect(peringatan(hanyaRj, { ...FARMASI, depo: [RI], loket: [] })).toHaveLength(1);
+  });
+
+  it("menyebut depo yang dilayani pos farmasi", () => {
+    const depo = [{ id: "d-1", kode: "RJ", nama: "Apotek RJ" }, { id: "d-2", kode: "RI", nama: "Apotek RI" }];
+    expect(teksDepoPos({ depo: [] })).toContain("semua nomor FA");
+    expect(teksDepoPos({ depo })).toContain("Apotek RJ dan Apotek RI");
   });
 
   it("hanya poli aktif tanpa pos yang disebut belum dilayani", () => {

@@ -7,6 +7,7 @@ import * as defaultDal from "@/lib/dal/antrean/pengaturanDal";
 import type { LoketEntity, PoliEntity, PosEntity } from "@/lib/dal/antrean/pengaturanDal";
 import * as riwayatDal from "@/lib/dal/antrean/riwayatDal";
 import * as sesiLoketDal from "@/lib/dal/antrean/sesiLoketDal";
+import * as taskDal from "@/lib/dal/antrean/taskDal";
 import { listLocationsByType } from "@/lib/dal/ruanganDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -17,6 +18,7 @@ import type {
   BuatPoliInput,
   BuatPosInput,
   CalonPoliDTO,
+  DepoDTO,
   LoketDTO,
   PoliAntreanDTO,
   PosDTO,
@@ -50,6 +52,7 @@ const toPosDTO = (p: PosEntity): PosDTO => ({
   urutan: p.urutan,
   kelompokPasienBaru: p.kelompokPasienBaru as KelompokPasien[],
   poliIds: p.poli.map((x) => x.poliId),
+  depo: p.depo.map((x) => x.location),
   loket: p.loket.map(toLoketDTO),
   version: p.version,
 });
@@ -84,6 +87,12 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     return loket;
   }
 
+  async function poliWajib(id: string, tx: Tx): Promise<PoliEntity> {
+    const poli = await dal.findPoli(id, tx);
+    if (!poli) throw Errors.notFound("Poli antrean tidak ditemukan");
+    return poli;
+  }
+
   async function listPos(layanan?: LayananLoket): Promise<PosDTO[]> {
     return (await dal.listPos({ layanan })).map(toPosDTO);
   }
@@ -114,12 +123,25 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     });
   }
 
-  async function ubahPos(id: string, { expectedVersion, poliIds, ...data }: UbahPosInput): Promise<PosDTO> {
+  async function listDepo(): Promise<DepoDTO[]> {
+    return (await listLocationsByType("Farmasi")).map(({ id, kode, nama }) => ({ id, kode, nama }));
+  }
+
+  async function pastikanDepo(depoIds: readonly string[]): Promise<void> {
+    if (depoIds.length === 0) return;
+    const ada = new Set((await listDepo()).map((d) => d.id));
+    if (!depoIds.every((id) => ada.has(id))) throw Errors.validation("Depo farmasi tidak ditemukan di data ruangan");
+  }
+
+  async function ubahPos(id: string, input: UbahPosInput): Promise<PosDTO> {
+    const { expectedVersion, poliIds, depoIds, ...data } = input;
+    await pastikanDepo(depoIds ?? []);
     return transaction(async (tx) => {
       const { layanan } = await posWajib(id, tx);
       const berhasil = await tolakKembar(dal.ubahPos(id, expectedVersion, data, tx), POS_KEMBAR);
       if (!berhasil) throw Errors.conflictVersion();
       if (poliIds && layanan === "Admisi") await dal.gantiPoliPos(id, poliIds, tx);
+      if (depoIds && layanan === "Farmasi") await dal.gantiDepoPos(id, depoIds, tx);
       return toPosDTO(await posWajib(id, tx));
     });
   }
@@ -195,12 +217,13 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
   }
 
   async function ubahPoli(id: string, { expectedVersion, ...data }: UbahPoliInput): Promise<PoliAntreanDTO> {
-    if (!(await dal.findPoli(id))) throw Errors.notFound("Poli antrean tidak ditemukan");
-    const berhasil = await tolakKembar(dal.ubahPoli(id, expectedVersion, data), POLI_KEMBAR);
-    if (!berhasil) throw Errors.conflictVersion();
-    const segar = await dal.findPoli(id);
-    if (!segar) throw Errors.notFound("Poli antrean tidak ditemukan");
-    return toPoliDTO(segar);
+    return transaction(async (tx) => {
+      const { kodeBpjs } = await poliWajib(id, tx);
+      const berhasil = await tolakKembar(dal.ubahPoli(id, expectedVersion, data, tx), POLI_KEMBAR);
+      if (!berhasil) throw Errors.conflictVersion();
+      if (kodeBpjs === null && data.kodeBpjs) await taskDal.lepasTertahanPoli(id, clock.now(), tx);
+      return toPoliDTO(await poliWajib(id, tx));
+    });
   }
 
   return {
@@ -208,6 +231,7 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     buatPos,
     ubahPos,
     hapusPos,
+    listDepo,
     buatLoket,
     ubahLoket,
     hapusLoket,

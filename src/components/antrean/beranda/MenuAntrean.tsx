@@ -12,7 +12,7 @@ import { BARIS_TAUTAN } from "./berandaUi";
 const KETERANGAN = {
   "/ehis-antrian/antrean": "Buka loket, panggil, dan terima pasien",
   "/ehis-antrian/monitoring": "Waktu pelayanan yang dikirim ke BPJS",
-  "/ehis-antrian/pengaturan": "Pos, loket, dan poli yang menerima antrean",
+  "/ehis-antrian/pengaturan": "Pos, loket, dan poli yang dilayani",
   "/ehis-antrian/referensi": "Poli HFIS dan kapasitas Mobile JKN",
 } as const;
 

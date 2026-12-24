@@ -41,8 +41,7 @@ export function OrderRow({ order, onRequestCancel }: OrderRowProps) {
   const Icon        = cfg.icon;
   const isActive    = ["Menunggu", "Diterima", "Diproses"].includes(order.status);
   const isCancelled = order.status === "Dibatalkan";
-  // Order DB hanya bisa dibatalkan saat masih "Menunggu" (belum diterima unit). Mock → semua aktif.
-  const cancellable = order.nativeStatus ? order.nativeStatus === "Menunggu" : isActive;
+  const cancellable = order.bisaDibatalkan ?? (order.nativeStatus ? order.nativeStatus === "Menunggu" : isActive);
 
   return (
     <div

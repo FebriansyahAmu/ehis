@@ -9,6 +9,7 @@ const KUNJUNGAN: KunjunganFarmasiDTO[] = [
 ];
 const TIKET = { ...KUNJUNGAN[0], nomor: "FA-001" } as TiketFarmasiDTO;
 const ISI_NAMA: AksiFarmasi = { type: "isi", isian: { nama: "SITI", lahir: "12/03/1968" } };
+const PAKAI_NAMA: AksiFarmasi = { type: "cariDengan", cara: "nama" };
 const PILIH: AksiFarmasi = { type: "pilih", kunjungan: KUNJUNGAN };
 
 describe("anjungan farmasi", () => {
@@ -23,21 +24,28 @@ describe("anjungan farmasi", () => {
   });
 
   it("kembali dari pilihan kunjungan masih memegang nama yang diketik, lalu menghapusnya di beranda", () => {
-    const memilih = jalan({ type: "pakaiNama" }, ISI_NAMA, PILIH);
+    const memilih = jalan(PAKAI_NAMA, ISI_NAMA, PILIH);
     const kembali = reducer(memilih, { type: "mundur" });
     expect(kembali).toMatchObject({ layar: "nama", arah: "mundur", kunjungan: [], isian: { nama: "SITI" } });
     expect(reducer(kembali, { type: "mundur" })).toEqual(AWAL);
   });
 
+  it("yang mencari dengan nomor kembali ke isian nomornya", () => {
+    const isi: AksiFarmasi = { type: "isi", isian: { kunci: "26120007", lahir: "12/03/1968" } };
+    const kembali = jalan({ type: "cariDengan", cara: "nomor" }, isi, PILIH, { type: "mundur" });
+    expect(kembali).toMatchObject({ layar: "nomor", isian: { kunci: "26120007" } });
+    expect(adaDataPasien(kembali)).toBe(true);
+  });
+
   it("data pasien di layar dikenali agar bisa dihapus saat ditinggal", () => {
     expect(adaDataPasien(AWAL)).toBe(false);
     expect(adaDataPasien(jalan({ type: "isi", isian: { kode: "2" } }))).toBe(true);
-    expect(adaDataPasien(jalan({ type: "pakaiNama" }))).toBe(true);
+    expect(adaDataPasien(jalan(PAKAI_NAMA))).toBe(true);
     expect(adaDataPasien(jalan({ type: "terbit", tiket: TIKET }))).toBe(false);
   });
 
   it("selesai dengan tiket, lalu kembali bersih untuk pasien berikutnya", () => {
-    const s = jalan({ type: "pakaiNama" }, ISI_NAMA, { type: "mulai" }, { type: "terbit", tiket: TIKET });
+    const s = jalan(PAKAI_NAMA, ISI_NAMA, { type: "mulai" }, { type: "terbit", tiket: TIKET });
     expect(s).toMatchObject({ layar: "tiket", sibuk: false, tiket: { nomor: "FA-001" } });
     expect(reducer(s, { type: "ulang" })).toEqual(AWAL);
   });

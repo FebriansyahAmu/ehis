@@ -155,9 +155,9 @@ export function PoliDialog({
       </div>
       <Label htmlFor={`${id}-aktif`} className="justify-between gap-3 text-xs font-normal">
         <span>
-          <span className="block font-medium">Menerima antrean</span>
+          <span className="block font-medium">Tampil di anjungan</span>
           <span className="mt-0.5 block text-[11px] text-muted-foreground">
-            Bila dimatikan, poli ini tidak ditawarkan di anjungan.
+            Bila dimatikan, pasiennya mendaftar lewat loket admisi. Nomor polinya tetap terbit.
           </span>
         </span>
         <Switch id={`${id}-aktif`} checked={aktif} onCheckedChange={setAktif} />

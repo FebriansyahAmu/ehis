@@ -19,7 +19,7 @@ export interface Arahan {
 
 export type BarisRincian = readonly [label: string, nilai: string];
 
-const barisBerisi = (baris: readonly (readonly [string, string | null])[]): BarisRincian[] =>
+export const barisBerisi = (baris: readonly (readonly [string, string | null])[]): BarisRincian[] =>
   baris.filter((b): b is BarisRincian => b[1] !== null);
 
 export const sebutPoli = (nama: string) => (/^(poli|klinik)/i.test(nama) ? nama : `Poli ${nama}`);

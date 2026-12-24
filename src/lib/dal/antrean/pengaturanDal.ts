@@ -7,6 +7,10 @@ const LOKET_ADMISI = { deletedAt: null, huruf: { not: null } } as const;
 const sertakanPos = {
   loket: { where: { deletedAt: null }, orderBy: [{ urutan: "asc" }, { huruf: "asc" }] },
   poli: { select: { poliId: true } },
+  depo: {
+    select: { location: { select: { id: true, kode: true, nama: true } } },
+    orderBy: { location: { nama: "asc" } },
+  },
 } satisfies Prisma.AntreanPosInclude;
 
 const sertakanPoli = {
@@ -65,6 +69,16 @@ export async function ubahPos(id: string, version: number, data: DataPos, tx: Tx
 export async function gantiPoliPos(posId: string, poliIds: string[], tx: Tx): Promise<void> {
   await tx.antreanPosPoli.deleteMany({ where: { posId } });
   await tx.antreanPosPoli.createMany({ data: [...new Set(poliIds)].map((poliId) => ({ posId, poliId })) });
+}
+
+export async function gantiDepoPos(posId: string, locationIds: string[], tx: Tx): Promise<void> {
+  await tx.antreanPosDepo.deleteMany({ where: { posId } });
+  await tx.antreanPosDepo.createMany({ data: [...new Set(locationIds)].map((locationId) => ({ posId, locationId })) });
+}
+
+export async function listKodeDepoPos(posId: string, tx?: Tx): Promise<string[]> {
+  const baris = await db(tx).antreanPosDepo.findMany({ where: { posId }, select: { location: { select: { kode: true } } } });
+  return baris.map((b) => b.location.kode);
 }
 
 export async function hapusPos(id: string, version: number, kini: Date, tx: Tx): Promise<boolean> {
@@ -140,33 +154,60 @@ export function listPoli(tx?: Tx): Promise<PoliEntity[]> {
   return db(tx).antreanPoli.findMany({ include: sertakanPoli, orderBy: { kode: "asc" } });
 }
 
-export function listPoliAktif(): Promise<PoliEntity[]> {
+export function listPoliDipakai(saring: { aktif?: true } = {}): Promise<PoliEntity[]> {
   return db().antreanPoli.findMany({
-    where: { aktif: true, location: { active: true, deletedAt: null } },
+    where: { ...saring, location: { active: true, deletedAt: null } },
     include: sertakanPoli,
     orderBy: { kode: "asc" },
   });
 }
 
+export const listPoliAktif = (): Promise<PoliEntity[]> => listPoliDipakai({ aktif: true });
+
 export function findPoli(id: string, tx?: Tx): Promise<PoliEntity | null> {
   return db(tx).antreanPoli.findUnique({ where: { id }, include: sertakanPoli });
 }
 
-export function findPoliByLokasi(
-  lokasi: { locationId?: string | null; nama?: string | null },
-  tx?: Tx,
-): Promise<PoliEntity | null> {
+interface Lokasi {
+  locationId?: string | null;
+  nama?: string | null;
+}
+
+export function findPoliByLokasi(lokasi: Lokasi, tx?: Tx): Promise<PoliEntity | null> {
   const where = lokasi.locationId
     ? { locationId: lokasi.locationId }
     : { location: { nama: lokasi.nama ?? "", deletedAt: null } };
   return db(tx).antreanPoli.findFirst({ where, include: sertakanPoli });
 }
 
+export function findPoliklinik({ locationId, nama }: Lokasi, tx: Tx): Promise<{ id: string; nama: string } | null> {
+  return tx.location.findFirst({
+    where: {
+      locationType: "Rawat_Jalan",
+      active: true,
+      deletedAt: null,
+      ...(locationId ? { id: locationId } : { nama: nama ?? "" }),
+    },
+    select: { id: true, nama: true },
+  });
+}
+
+export async function listKodePoli(tx: Tx): Promise<string[]> {
+  return (await tx.antreanPoli.findMany({ select: { kode: true } })).map((p) => p.kode);
+}
+
+export async function createPoliBilaBelum(
+  data: { locationId: string; kode: string; aktif: boolean },
+  tx: Tx,
+): Promise<void> {
+  await tx.antreanPoli.createMany({ data: [data], skipDuplicates: true });
+}
+
 export function createPoli(data: DataPoli & { locationId: string; kode: string }): Promise<PoliEntity> {
   return db().antreanPoli.create({ data, include: sertakanPoli });
 }
 
-export async function ubahPoli(id: string, version: number, data: DataPoli): Promise<boolean> {
-  const { count } = await db().antreanPoli.updateMany({ where: { id, version }, data: { ...data, ...naikVersi } });
+export async function ubahPoli(id: string, version: number, data: DataPoli, tx: Tx): Promise<boolean> {
+  const { count } = await tx.antreanPoli.updateMany({ where: { id, version }, data: { ...data, ...naikVersi } });
   return count === 1;
 }

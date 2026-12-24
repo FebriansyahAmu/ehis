@@ -94,7 +94,7 @@ export function makeAntreanService(deps: { clock?: Clock; mesin?: MesinAntrean }
     }
     const [pelaku, loketId] = await Promise.all([pelakuDari(actor), loketDibuka(actor)]);
     await transaction(async (tx) => {
-      await pastikanUntukPasien(antreanDal, antrean, pasien.id, tx);
+      await pastikanUntukPasien(antreanDal, antrean, { pasienId: pasien.id, poliId: antrean.poliId }, tx);
       await mesin.perbarui(antrean, "tautkanPasien", { pasienId: pasien.id }, pelaku, tx, { loketId });
     });
     return toAntreanDTO(await wajibAda(id));

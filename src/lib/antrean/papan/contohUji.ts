@@ -17,6 +17,7 @@ export const antreanUji = (isi: Partial<AntreanDTO> & Pick<AntreanDTO, "id" | "c
   statusAt: isi.createdAt,
   panggilanKe: 0,
   dipanggilAt: null,
+  dilewatiAt: null,
   estimasiAt: null,
   alasanBatal: null,
   pasien: null,
@@ -69,6 +70,7 @@ export const posUji = (loket: LoketUji[], isi: Partial<LoketDTO> = {}): PosDTO =
   urutan: 0,
   kelompokPasienBaru: ["Umum"],
   poliIds: [],
+  depo: [],
   loket: loket.map((l, urutan) => ({ ...l, posId: "pos-1", terimaNomor: true, urutan, version: 0, ...isi })),
   version: 0,
 });

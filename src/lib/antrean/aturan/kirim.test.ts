@@ -31,8 +31,11 @@ describe("kirimAwal", () => {
     const poli = { kodeBpjs: null };
     expect(kirimAwal(lapor({ poli }), false)).toBe("dilewati");
     expect(kirimAwal(lapor({ poli, dokterId: null }), false)).toBe("dilewati");
-    expect(kirimAwal(lapor({ poli, caraBayar: "BPJS" }), false)).toBe("menunggu");
     expect(kirimAwal(lapor({ poli, sumber: "MJKN" }), false)).toBe("menunggu");
+  });
+
+  it("pasien BPJS di poli yang kode BPJS-nya belum diisi ditahan sampai kodenya ada", () => {
+    expect(kirimAwal(lapor({ poli: { kodeBpjs: null }, caraBayar: "BPJS" }), false)).toBe("tertahan");
   });
 
   it("pembatalan hanya dikirim bila antrean sudah dikenal BPJS", () => {

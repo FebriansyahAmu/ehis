@@ -95,7 +95,7 @@ Res: `{ response:{ norm }, metadata:{ code:200, message:"Harap datang ke admisi 
 - ⚠️ Kode wilayah BPJS ≠ Kemendagri (map saat FHIR). `rw`=RT, `rt`=RW (label terbalik).
 
 ### 5.7 `POST /antrean-farmasi`
-Req: `{ kodebooking }` → Res: `{ jenisresep, nomorantrean, keterangan }`. `nomorantrean` = nomor farmasi `FA-001`, diterbitkan layanan yang sama dengan anjungan farmasi ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi)). Mengambil nomor tidak mencatat task 6. Task itu mengikuti telaah resep. Pembungkusnya belum dibuat.
+Req: `{ kodebooking }` → Res: `{ jenisresep, nomorantrean, keterangan }`. `nomorantrean` = nomor farmasi `FA-001`, diterbitkan layanan yang sama dengan anjungan farmasi ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md#antrean-farmasi)). Mengambil nomor tidak mencatat task 6. Task itu mengikuti telaah resep. Pembungkusnya belum dibuat ([GF-19](GAP-ANTRIAN-FARM.md#celah-yang-masih-terbuka)).
 
 ### 5.8 `POST /antrean-farmasi/status`
 Req: `{ kodebooking }` → Res: `{ jenisresep, totalantrean, sisaantrean, antreanpanggil, keterangan }`.

@@ -15,6 +15,7 @@ const AKSI: Record<AksiDiLoket, { label: string; tone: BadgeTone; grup: Grup }> 
   tutupLoket: { label: "Tutup loket", tone: "slate", grup: "loket" },
   panggilAdmisi: { label: "Panggil", tone: "blue", grup: "panggil" },
   panggilFarmasi: { label: "Panggil", tone: "blue", grup: "panggil" },
+  lewatiFarmasi: { label: "Lewati", tone: "amber", grup: "panggil" },
   layaniAdmisi: { label: "Respon", tone: "teal", grup: "respon" },
   tidakHadir: { label: "Tidak hadir", tone: "rose", grup: "gugur" },
   batal: { label: "Batal", tone: "rose", grup: "gugur" },

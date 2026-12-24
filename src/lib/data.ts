@@ -585,6 +585,7 @@ export interface KunjunganRecord {
   poli?: string;
   /** Paket Layanan terpilih (master.PaketLayanan id) — tab Ubah Paket; billing proyeksikan charge. */
   paketLayananId?: string | null;
+  antrean?: { nomor: string; kodebooking: string | null };
   keluhan: string;
   diagnosa: string;
   penjamin?: string;

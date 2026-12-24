@@ -25,7 +25,7 @@ export interface PasienTerbuka {
 
 export interface Tiket {
   data: TiketDTO;
-  asal: "ambil" | "checkin" | "ulang";
+  asal: "ambil" | "checkin" | "ulang" | "menungguObat";
 }
 
 interface Data {
@@ -113,28 +113,32 @@ export const bukaTiket = (data: TiketDTO): Aksi =>
     ? { type: "ke", layar: "periksa", ubah: { booking: data, pasien: null, rencana: null } }
     : terbit(data, "ulang");
 
+export const keRencana = (data: Partial<Data> & Pick<Data, "rencana">): Aksi => ({
+  type: "ke",
+  layar: data.rencana?.slotId ? "periksa" : "tujuan",
+  ubah: data,
+});
+
 const samaOrang = (a: IdentitasPasienInput | undefined, b: IdentitasPasienInput) =>
   a?.jenis === b.jenis && a.nomor === b.nomor;
 
 export function bukaPasien(
   sebelumnya: Pick<ApmState, "pasien" | "rencana">,
   identitas: IdentitasPasienInput,
-  { nama, caraBayar, slotKontrolId, tiket }: PasienAnjunganDTO,
+  { nama, caraBayar, slotKontrolId, tiket, menungguObat }: PasienAnjunganDTO,
   jadwal: JadwalAnjunganDTO[],
 ): Aksi {
   if (tiket) return bukaTiket(tiket);
   const lama = samaOrang(sebelumnya.pasien?.identitas, identitas) ? sebelumnya.rencana : null;
   const rencana = lama ?? { caraBayar, slotId: slotKontrolId };
   const masihAda = cariPilihan(jadwal, rencana.slotId) !== null;
-  return {
-    type: "ke",
-    layar: masihAda ? "periksa" : "tujuan",
-    ubah: {
-      pasien: { identitas, nama, slotKontrolId, jadwal },
-      rencana: masihAda ? rencana : { ...rencana, slotId: null },
-      booking: null,
-    },
+  const data = {
+    pasien: { identitas, nama, slotKontrolId, jadwal },
+    rencana: masihAda ? rencana : { ...rencana, slotId: null },
+    booking: null,
   };
+  if (!menungguObat) return keRencana(data);
+  return { type: "ke", layar: "tiket", ubah: { ...data, tiket: { data: menungguObat, asal: "menungguObat" } } };
 }
 
 export interface Langkah {

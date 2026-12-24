@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { IdentitasPasienInput } from "./anjungan";
 import type { StatusAntrean } from "./nilai";
 
 export const HURUF_NAMA_MIN = 3;
 
-export const CariPasienFarmasiInput = z.object({
+const CariNamaInput = z.object({
+  jenis: z.literal("nama"),
   nama: z
     .string()
     .trim()
@@ -12,6 +14,9 @@ export const CariPasienFarmasiInput = z.object({
     .regex(/^[\p{L} .'-]+$/u, "Nama hanya berisi huruf"),
   tanggalLahir: z.iso.date("Tanggal lahir harus berformat YYYY-MM-DD"),
 });
+export type CariNamaInput = z.infer<typeof CariNamaInput>;
+
+export const CariPasienFarmasiInput = z.discriminatedUnion("jenis", [CariNamaInput, ...IdentitasPasienInput.options]);
 export type CariPasienFarmasiInput = z.infer<typeof CariPasienFarmasiInput>;
 
 export interface KunjunganFarmasiDTO {

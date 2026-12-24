@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
   findById: vi.fn(),
-  findAktifPasien: vi.fn(),
+  listMilikPasien: vi.fn(),
   findPasien: vi.fn(),
   findTerbukaPetugas: vi.fn(),
 }));
@@ -14,7 +14,7 @@ vi.mock("@/lib/auth/actor", () => ({
 }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({
   findById: palsu.findById,
-  findAktifPasien: palsu.findAktifPasien,
+  listMilikPasien: palsu.listMilikPasien,
 }));
 vi.mock("@/lib/dal/antrean/identitasDal", () => ({ findPasien: palsu.findPasien }));
 vi.mock("@/lib/dal/antrean/riwayatDal", () => ({}));
@@ -72,7 +72,7 @@ describe("tautkanPasien", () => {
   beforeEach(() => {
     palsu.findById.mockResolvedValue(ANTREAN);
     palsu.findPasien.mockResolvedValue({ id: "p-1" });
-    palsu.findAktifPasien.mockResolvedValue(null);
+    palsu.listMilikPasien.mockResolvedValue([]);
   });
 
   it("mencatat pasien di antreannya", async () => {
@@ -96,7 +96,7 @@ describe("tautkanPasien", () => {
   });
 
   it("ditolak bila pasien masih memegang nomor lain", async () => {
-    palsu.findAktifPasien.mockResolvedValue({ id: "a-2", awalan: "JAN", angka: 3 });
+    palsu.listMilikPasien.mockResolvedValue([{ id: "a-2", awalan: "JAN", angka: 3, status: "MenungguAdmisi" }]);
     await expect(tautkan()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("JAN-03") });
   });
 

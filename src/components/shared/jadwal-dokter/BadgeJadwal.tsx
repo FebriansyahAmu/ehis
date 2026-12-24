@@ -8,7 +8,7 @@ function penanda({ status, dokter, poli, slots }: JadwalDokterDTO): { teks: stri
   if (!dokter.aktif) daftar.push({ teks: "Dokter tidak aktif di Master", tone: "slate" });
   if (slots.length === 0) daftar.push({ teks: "Belum ada jam", tone: "amber" });
   if (poli.kode === null) daftar.push({ teks: "Poli belum terdaftar di antrean", tone: "amber" });
-  else if (!poli.terimaAntrean) daftar.push({ teks: "Poli tidak menerima antrean", tone: "slate" });
+  else if (!poli.terimaAntrean) daftar.push({ teks: "Poli tidak tampil di anjungan", tone: "slate" });
   return daftar;
 }
 

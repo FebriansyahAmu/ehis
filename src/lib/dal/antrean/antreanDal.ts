@@ -1,9 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { DISIAPKAN } from "@/lib/antrean/aturan/farmasi";
 import { MENUNGGU_FARMASI, SIAP_DIPANGGIL } from "@/lib/antrean/aturan/layanan";
 import { db, type Tx } from "@/lib/db/prisma";
 import {
-  STATUS_AKHIR,
   STATUS_DI_FARMASI,
   STATUS_DI_LOKET,
   STATUS_GUGUR,
@@ -13,6 +13,7 @@ import {
   type StatusAntrean,
   type SumberAntrean,
 } from "@/lib/schemas/antrean/nilai";
+import { cocokPenanda, type PenandaPasien } from "./identitasDal";
 
 const NAMA_DOKTER = { gelarDepan: true, namaLengkap: true, gelarBelakang: true } as const;
 
@@ -28,7 +29,7 @@ const sertakan = {
     where: { aksi: { in: [AKSI_PANGGIL.Admisi, AKSI_PANGGIL.Farmasi] } },
     orderBy: { waktu: "desc" },
     take: 1,
-    select: { loket: { select: { id: true, nama: true } } },
+    select: { loket: { select: { id: true, nama: true, posId: true } } },
   },
 } satisfies Prisma.AntreanInclude;
 
@@ -83,6 +84,7 @@ export interface PatchAntrean {
   poliAwalan?: string;
   poliAngka?: number;
   farmasiAngka?: number;
+  farmasiLewatAt?: Date | null;
   dokterId?: string | null;
   slotId?: string | null;
   estimasiAt?: Date | null;
@@ -131,10 +133,20 @@ export async function kunciByKunjungan(kunjunganId: string, tx: Tx): Promise<Ant
   return baris ? findById(baris.id, tx) : null;
 }
 
-export function findAktifPasien(pasienId: string, tanggal: Date, tx?: Tx): Promise<AntreanEntity | null> {
-  return db(tx).antrean.findFirst({
-    where: { pasienId, tanggal, status: { notIn: [...STATUS_AKHIR] } },
+export async function kunciPasien(pasienId: string, tx: Tx): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM pendaftaran.pasien WHERE id = ${pasienId}::uuid FOR NO KEY UPDATE`;
+}
+
+export function listMilikPasien(
+  pasienId: string,
+  tanggal: Date,
+  status: readonly StatusAntrean[],
+  tx?: Tx,
+): Promise<AntreanEntity[]> {
+  return db(tx).antrean.findMany({
+    where: { pasienId, tanggal, status: { in: [...status] } },
     include: sertakan,
+    orderBy: { createdAt: "desc" },
   });
 }
 
@@ -189,23 +201,27 @@ export async function list(saring: SaringAntrean): Promise<{ items: AntreanEntit
   return { items, nextCursor: baris.length > limit ? items[items.length - 1].id : null };
 }
 
+export type PasienDicari = { kataNama: string[] } | PenandaPasien;
+
+const cocokPasien = (dicari: PasienDicari): Prisma.PasienWhereInput =>
+  "kataNama" in dicari
+    ? { AND: dicari.kataNama.map((kata) => ({ nama: { contains: kata, mode: "insensitive" as const } })) }
+    : cocokPenanda(dicari);
+
 export interface SaringPasienPoli {
   tanggal: Date;
-  kataNama: string[];
+  pasien: PasienDicari;
   tanggalLahir: Date;
   limit: number;
 }
 
-export function cariPasienPoli({ tanggal, kataNama, tanggalLahir, limit }: SaringPasienPoli): Promise<AntreanEntity[]> {
+export function cariPasienPoli({ tanggal, pasien, tanggalLahir, limit }: SaringPasienPoli): Promise<AntreanEntity[]> {
   return db().antrean.findMany({
     where: {
       tanggal,
       status: { notIn: [...STATUS_GUGUR] },
       kunjungan: { isNot: null },
-      pasien: {
-        tanggalLahir,
-        AND: kataNama.map((kata) => ({ nama: { contains: kata, mode: "insensitive" as const } })),
-      },
+      pasien: { ...cocokPasien(pasien), tanggalLahir },
     },
     include: sertakan,
     orderBy: { createdAt: "desc" },
@@ -217,22 +233,43 @@ export interface SaringSiapDipanggil {
   layanan: LayananLoket;
   tanggal: Date;
   loketIds?: string[];
+  depoKode?: string[];
   jenisPasien?: JenisPasien;
   limit: number;
 }
 
+const obatDisiapkanDi = (depoKode: string[]): Prisma.AntreanWhereInput => ({
+  kunjungan: {
+    resepOrder: {
+      some: {
+        deletedAt: null,
+        status: { in: [...DISIAPKAN] },
+        OR: [{ depoKode: null }, { depoKode: { in: depoKode } }],
+      },
+    },
+  },
+});
+
+const URUT_FARMASI: Prisma.AntreanOrderByWithRelationInput[] = [
+  { farmasiLewatAt: { sort: "asc", nulls: "first" } },
+  { prioritas: "desc" },
+  { farmasiAngka: "asc" },
+];
+const URUT_LOKET: Prisma.AntreanOrderByWithRelationInput[] = [{ prioritas: "desc" }, { statusAt: "asc" }];
+
 export function listSiapDipanggil(saring: SaringSiapDipanggil): Promise<AntreanEntity[]> {
-  const { layanan, tanggal, loketIds, jenisPasien, limit } = saring;
+  const { layanan, tanggal, loketIds, depoKode = [], jenisPasien, limit } = saring;
   const farmasi = layanan === "Farmasi";
   return db().antrean.findMany({
     where: {
       tanggal,
       status: SIAP_DIPANGGIL[layanan],
       ...(farmasi ? { farmasiAngka: { not: null } } : { loketId: { in: loketIds } }),
+      ...(depoKode.length > 0 ? obatDisiapkanDi(depoKode) : {}),
       ...(jenisPasien ? { jenisPasien } : {}),
     },
     include: sertakan,
-    orderBy: [{ prioritas: "desc" }, farmasi ? { farmasiAngka: "asc" } : { statusAt: "asc" }, { id: "asc" }],
+    orderBy: [...(farmasi ? URUT_FARMASI : URUT_LOKET), { id: "asc" }],
     take: limit,
   });
 }
@@ -252,17 +289,21 @@ export function hitungDiDepan(
   });
 }
 
-export function hitungDiDepanFarmasi(
-  a: Pick<AntreanEntity, "tanggal" | "prioritas"> & { farmasiAngka: number },
-): Promise<number> {
-  const lebihDulu = { farmasiAngka: { lt: a.farmasiAngka } };
+type NomorFarmasi = Pick<AntreanEntity, "tanggal" | "prioritas" | "farmasiLewatAt"> & { farmasiAngka: number };
+
+function mendahuluiDiFarmasi({ prioritas, farmasiAngka, farmasiLewatAt }: NomorFarmasi): Prisma.AntreanWhereInput {
+  if (farmasiLewatAt) return { OR: [{ farmasiLewatAt: null }, { farmasiLewatAt: { lt: farmasiLewatAt } }] };
+  const lebihDulu = { farmasiAngka: { lt: farmasiAngka } };
+  return { farmasiLewatAt: null, ...(prioritas ? { prioritas, ...lebihDulu } : { OR: [{ prioritas: true }, lebihDulu] }) };
+}
+
+export function hitungDiDepanFarmasi(a: NomorFarmasi): Promise<number> {
   return db().antrean.count({
     where: {
       tanggal: a.tanggal,
       status: { in: [...MENUNGGU_FARMASI] },
-      ...(a.prioritas
-        ? { prioritas: true, ...lebihDulu }
-        : { farmasiAngka: { not: null }, OR: [{ prioritas: true }, lebihDulu] }),
+      farmasiAngka: { not: null },
+      AND: mendahuluiDiFarmasi(a),
     },
   });
 }

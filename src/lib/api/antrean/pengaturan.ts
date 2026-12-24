@@ -5,6 +5,7 @@ import type {
   BuatPoliInput,
   BuatPosInput,
   CalonPoliDTO,
+  DepoDTO,
   LoketDTO,
   PoliAntreanDTO,
   PosDTO,
@@ -43,6 +44,10 @@ export async function ubahLoket(id: string, input: Isian<typeof UbahLoketInput>)
 
 export async function hapusLoket(id: string, expectedVersion: number): Promise<void> {
   await api.del(jalur("loket", id), { query: { expectedVersion } });
+}
+
+export async function listDepo(signal?: AbortSignal): Promise<DepoDTO[]> {
+  return (await api.get<DepoDTO[]>("/antrean/depo", { signal })).data;
 }
 
 export async function listPoliAntrean(signal?: AbortSignal): Promise<PoliAntreanDTO[]> {

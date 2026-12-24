@@ -1,3 +1,4 @@
+import { lamaTanpaNomor } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { perluKirimUlang, terlambatKirim } from "@/lib/antrean/monitoring/monitoring";
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
@@ -20,6 +21,7 @@ export type Perhatian = { nada: "rose" | "amber" } & (
   | { jenis: "kirimBpjs"; gagal: number; terlambat: number; nomor: string[] }
   | { jenis: "loketKosong"; loket: LoketTanpaPetugas[] }
   | { jenis: "belumDatang"; antrean: AntreanDTO[] }
+  | { jenis: "tanpaNomorFarmasi"; nomor: string[] }
   | { jenis: "bookingLewat"; nomor: string[] }
 );
 
@@ -91,6 +93,11 @@ function belumDatang({ daftar }: SumberPerhatian): Perhatian | null {
   return antrean.length > 0 ? { jenis: "belumDatang", nada: "amber", antrean } : null;
 }
 
+function tanpaNomorFarmasi({ daftar, sekarang }: SumberPerhatian): Perhatian | null {
+  const tertahan = lamaTanpaNomor(daftar, sekarang);
+  return tertahan.length > 0 ? { jenis: "tanpaNomorFarmasi", nada: "amber", nomor: nomorDari(tertahan) } : null;
+}
+
 function bookingLewat({ daftar, sekarang }: SumberPerhatian): Perhatian | null {
   const lewat = daftar.filter(
     (a) => a.status === "Booked" && a.estimasiAt !== null && Date.parse(a.estimasiAt) < sekarang,
@@ -98,7 +105,7 @@ function bookingLewat({ daftar, sekarang }: SumberPerhatian): Perhatian | null {
   return lewat.length > 0 ? { jenis: "bookingLewat", nada: "amber", nomor: nomorDari(lewat) } : null;
 }
 
-const PEMERIKSAAN = [tanpaLoket, tungguLama, kirimBpjs, loketKosong, belumDatang, bookingLewat];
+const PEMERIKSAAN = [tanpaLoket, tungguLama, kirimBpjs, loketKosong, belumDatang, tanpaNomorFarmasi, bookingLewat];
 
 export const perluPerhatian = (sumber: SumberPerhatian): Perhatian[] =>
   PEMERIKSAAN.map((periksa) => periksa(sumber))

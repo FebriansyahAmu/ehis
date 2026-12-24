@@ -64,6 +64,21 @@ describe("langkahkan", () => {
     expect(taskid(akhir)).toEqual([3, 4]);
   });
 
+  it("pasien yang dilewati kembali siap dipanggil tanpa task baru, dan panggilannya dihitung dari satu", () => {
+    const dipanggil: AksiAntrean[] = ["daftarPoli", "layaniPoli", "keFarmasi", "layaniFarmasi", "panggilFarmasi", "panggilFarmasi"];
+    const dilewati = jalankan("Lama", [...dipanggil, "lewatiFarmasi"]);
+    expect(dilewati.status).toBe("DilayaniFarmasi");
+    expect(taskid(dilewati)).toEqual([3, 4, 5, 6]);
+    expect(jalankan("Lama", [...dipanggil, "lewatiFarmasi", "panggilFarmasi"]).panggilanKe).toBe(1);
+    expect(bisaLangkah("MenungguFarmasi", "panggilFarmasi")).toBe(false);
+  });
+
+  it("sisa resep yang belum ditelaah mengembalikan pasien ke menunggu telaah tanpa task baru", () => {
+    const sisa = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "layaniFarmasi", "panggilFarmasi", "tungguTelaah"]);
+    expect(sisa.status).toBe("MenungguFarmasi");
+    expect(taskid(sisa)).toEqual([3, 4, 5, 6]);
+  });
+
   it("dipanggil di tahap berikutnya memulai hitungan dari satu", () => {
     const akhir = jalankan("Lama", ["hadirAdmisi", "panggilAdmisi", "panggilAdmisi", "daftarPoli", "panggilPoli"]);
     expect(akhir.panggilanKe).toBe(1);
@@ -79,10 +94,17 @@ describe("langkahkan", () => {
     expect(taskid(akhir)).toEqual([3, 4, 5]);
   });
 
-  it("memanggil di farmasi tidak mengubah task, hanya sesudah poli selesai", () => {
-    const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "panggilFarmasi", "panggilFarmasi"]);
+  it("memanggil di farmasi tidak menambah task, dan farmasi baru dibuka sesudah pemeriksaan", () => {
+    const akhir = jalankan("Lama", [
+      "daftarPoli",
+      "layaniPoli",
+      "keFarmasi",
+      "layaniFarmasi",
+      "panggilFarmasi",
+      "panggilFarmasi",
+    ]);
     expect(akhir).toMatchObject({ status: "DipanggilFarmasi", panggilanKe: 2 });
-    expect(taskid(akhir)).toEqual([3, 4, 5]);
+    expect(taskid(akhir)).toEqual([3, 4, 5, 6]);
     expect(bisaLangkah("DilayaniPoli", "keFarmasi")).toBe(true);
     expect(bisaLangkah("MenungguPoli", "keFarmasi")).toBe(false);
   });

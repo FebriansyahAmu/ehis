@@ -52,7 +52,7 @@ export function useAksiKirim(muat: Muat) {
     }
     toast.success(
       `Waktu task ${task.taskid} dikoreksi`,
-      task.kirim === "tertahan" ? "Dikirim sesudah poli dan dokter dipilih di loket." : "Waktu baru dikirim ke BPJS dalam beberapa saat.",
+      task.kirim === "tertahan" ? "Dikirim sesudah poli, dokter, dan kode poli BPJS terisi." : "Waktu baru dikirim ke BPJS dalam beberapa saat.",
     );
     return null;
   }

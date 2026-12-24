@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
 
 const pilih = {
@@ -10,10 +11,14 @@ const pilih = {
 
 export type PenandaPasien = { noRm: string } | { nikHash: string } | { kartuHash: string };
 
+export const cocokPenanda = (penanda: PenandaPasien): Prisma.PasienWhereInput => ({
+  ...("kartuHash" in penanda ? { penjamin: { some: { nomorHash: penanda.kartuHash, deletedAt: null } } } : penanda),
+  deletedAt: null,
+  mergedIntoId: null,
+});
+
 export function findPasien(penanda: PenandaPasien) {
-  const cocok =
-    "kartuHash" in penanda ? { penjamin: { some: { nomorHash: penanda.kartuHash, deletedAt: null } } } : penanda;
-  return db().pasien.findFirst({ where: { ...cocok, deletedAt: null, mergedIntoId: null }, select: pilih });
+  return db().pasien.findFirst({ where: cocokPenanda(penanda), select: pilih });
 }
 
 export type PasienAnjungan = NonNullable<Awaited<ReturnType<typeof findPasien>>>;

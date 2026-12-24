@@ -184,6 +184,7 @@ export interface ResepOrderDTO {
   kondisiKehamilan: string | null;
   prioritas: string;
   status: string;
+  bisaDibatalkan: boolean;
   /** Obat pulang (discharge medication) — badge khusus di worklist Farmasi. */
   isObatPulang: boolean;
   penulis: string;

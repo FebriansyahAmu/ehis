@@ -40,11 +40,11 @@ function teksHapus({ pos, loket }: Hapus) {
 
 export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAturPoli: () => void }) {
   const { data, kirim, boleh } = bersama;
-  const { pos } = data;
+  const { pos, depo } = data;
   const baru = useDialog<true>();
   const hapus = useDialog<Hapus>();
   const jumlahLoket = pos.reduce((n, p) => n + p.loket.length, 0);
-  const peringatan = pos.length > 0 ? peringatanLoket(pos) : [];
+  const peringatan = pos.length > 0 ? peringatanLoket(pos, depo) : [];
   const konfirmasi = hapus.isi && teksHapus(hapus.isi);
 
   function mintaHapusPos(p: PosDTO) {

@@ -21,6 +21,7 @@ export type StatusAntrean = z.infer<typeof StatusAntrean>;
 export const STATUS_AKHIR: readonly StatusAntrean[] = ["Selesai", "TidakHadir", "Batal"];
 export const STATUS_GUGUR: readonly StatusAntrean[] = ["TidakHadir", "Batal"];
 export const STATUS_DI_LOKET: readonly StatusAntrean[] = ["MenungguAdmisi", "DipanggilAdmisi", "DilayaniAdmisi"];
+export const STATUS_DI_POLI: readonly StatusAntrean[] = ["MenungguPoli", "DipanggilPoli", "DilayaniPoli"];
 export const STATUS_DI_FARMASI: readonly StatusAntrean[] = ["MenungguFarmasi", "DipanggilFarmasi", "DilayaniFarmasi"];
 
 export const TASK_ID = [1, 2, 3, 4, 5, 6, 7, 99] as const;

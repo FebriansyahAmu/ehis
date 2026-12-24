@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
   findById: vi.fn(),
-  findAktifPasien: vi.fn(),
+  listMilikPasien: vi.fn(),
+  kunciPasien: vi.fn(),
   nomorBerikut: vi.fn(),
   hitungDiLoket: vi.fn(),
   hitungDiDepan: vi.fn(),
@@ -21,7 +22,8 @@ vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) =
 vi.mock("@/lib/crypto/pii", () => ({ hashPii: (s: string) => s }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({
   findById: palsu.findById,
-  findAktifPasien: palsu.findAktifPasien,
+  listMilikPasien: palsu.listMilikPasien,
+  kunciPasien: palsu.kunciPasien,
   nomorBerikut: palsu.nomorBerikut,
   hitungDiLoket: palsu.hitungDiLoket,
   hitungDiDepan: palsu.hitungDiDepan,
@@ -98,7 +100,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   palsu.findPasien.mockResolvedValue(PASIEN);
   palsu.findPasienById.mockResolvedValue(PASIEN);
-  palsu.findAktifPasien.mockResolvedValue(null);
+  palsu.listMilikPasien.mockResolvedValue([]);
   palsu.nomorBerikut.mockResolvedValue(3);
   palsu.hitungDiLoket.mockResolvedValue(new Map());
   palsu.listSuratKontrol.mockResolvedValue([]);
@@ -180,6 +182,16 @@ describe("periksaPasien", () => {
     expect(palsu.slotHariIni).toHaveBeenCalledWith(KINI, { locationIds: ["ruang-interna"] });
   });
 
+  it("pasien yang menunggu obat melihat nomornya, dan poli itu tidak disarankan lagi", async () => {
+    palsu.listMilikPasien.mockResolvedValue([{ id: "a-9", status: "MenungguFarmasi", poliId: "interna" }]);
+    palsu.listSuratKontrol.mockResolvedValue([surat("INT", "SK-1")]);
+    await expect(service.periksaPasien(IDENTITAS, ACTOR)).resolves.toMatchObject({
+      tiket: null,
+      menungguObat: { id: "a-9" },
+    });
+    expect(palsu.slotHariIni).toHaveBeenCalledWith(KINI, { locationIds: ["ruang-jantung"] });
+  });
+
   it("tanggal lahir yang salah dijawab sama dengan nomor yang tidak ada", async () => {
     const salah = service.periksaPasien({ ...IDENTITAS, tanggalLahir: "1960-05-02" }, ACTOR);
     const pesan = "Nomor dan tanggal lahir tidak cocok dengan data pasien";
@@ -206,23 +218,56 @@ describe("pasienLama", () => {
     ["jadwal", { slotId: "slot-9", caraBayar: "BPJS" }],
     ["cara bayar", { slotId: "slot-1", caraBayar: "Umum" }],
   ])("sudah punya nomor dengan %s berbeda → ditolak dengan menyebut nomornya", async (_, beda) => {
-    palsu.findAktifPasien.mockResolvedValue({ id: "a-9", awalan: "JAN", angka: 3, status: "Booked", ...beda });
+    palsu.listMilikPasien.mockResolvedValue([{ id: "a-9", awalan: "JAN", angka: 3, status: "Booked", ...beda }]);
     await expect(ambil()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("JAN-03") });
     expect(mesin.ambilNomor).not.toHaveBeenCalled();
     expect(mesin.langkahWajib).not.toHaveBeenCalled();
   });
 
   it("mengulang pilihan yang sama melanjutkan nomor yang sudah ada", async () => {
-    palsu.findAktifPasien.mockResolvedValue({
-      id: "a-9",
-      tanggal: TANGGAL,
-      status: "Booked",
-      slotId: "slot-1",
-      caraBayar: "BPJS",
-      pasien: { id: "p-1" },
-    });
+    palsu.listMilikPasien.mockResolvedValue([
+      {
+        id: "a-9",
+        tanggal: TANGGAL,
+        status: "Booked",
+        slotId: "slot-1",
+        caraBayar: "BPJS",
+        pasien: { id: "p-1" },
+      },
+    ]);
     await expect(ambil()).resolves.toMatchObject({ id: "a-9", aksi: "hadirAdmisi" });
     expect(mesin.ambilNomor).not.toHaveBeenCalled();
+  });
+
+  it("nomor yang terbit di tempat lain sesaat sebelumnya tidak dibuat dua kali", async () => {
+    palsu.listMilikPasien
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: "a-9", awalan: "INT", angka: 2, status: "MenungguPoli" }]);
+    await expect(ambil()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("INT-02") });
+    expect(palsu.kunciPasien).toHaveBeenCalledWith("p-1", expect.anything());
+    expect(mesin.ambilNomor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["poli yang sama ditolak", "interna", false],
+    ["poli lain boleh", "jantung", true],
+  ])("masih menunggu obat, %s", async (_, poliId, boleh) => {
+    palsu.listMilikPasien.mockResolvedValue([{ id: "a-9", status: "DilayaniFarmasi", poliId }]);
+    if (boleh) await expect(ambil()).resolves.toMatchObject({ id: "a-1" });
+    else await expect(ambil()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("Obat") });
+  });
+
+  it("nomor yang sedang berjalan didahulukan dari booking lain hari itu", async () => {
+    palsu.listMilikPasien.mockResolvedValue([
+      { id: "a-10", status: "Booked" },
+      { id: "a-9", status: "MenungguPoli", slotId: "slot-1", caraBayar: "BPJS" },
+    ]);
+    await expect(ambil()).resolves.toMatchObject({ id: "a-9" });
+  });
+
+  it("nomor lain di loket yang terbit bersamaan ditolak dengan pesan yang bisa dimengerti", async () => {
+    mesin.langkahWajib.mockRejectedValue(Object.assign(new Error("unik"), { code: "P2002" }));
+    await expect(ambil()).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("nomor lain") });
   });
 
   it("loket yang sesinya melayani jenis pasien lain tidak dianggap terbuka", async () => {

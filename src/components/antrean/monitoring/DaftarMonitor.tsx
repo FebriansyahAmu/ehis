@@ -1,7 +1,13 @@
 import { ChevronRight } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { urutanTask } from "@/lib/antrean/aturan/task";
-import { KEADAAN_TASK, jumlahKirim, keadaanKirim, keadaanTask } from "@/lib/antrean/monitoring/monitoring";
+import {
+  KEADAAN_TASK,
+  jumlahKirim,
+  keadaanKirim,
+  keadaanTask,
+  sebabTertahan,
+} from "@/lib/antrean/monitoring/monitoring";
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import { namaPasien, tujuanAntrean } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO, TaskDTO } from "@/lib/schemas/antrean/antrean";
@@ -55,7 +61,8 @@ export function BulatTask({ id, task, className }: { id: TaskId; task: TaskDTO |
   );
 }
 
-function PenandaKirim({ tasks }: Pick<AntreanDTO, "tasks">) {
+function PenandaKirim({ antrean }: { antrean: AntreanDTO }) {
+  const { tasks } = antrean;
   const n = jumlahKirim(tasks);
   switch (keadaanKirim(tasks)) {
     case "gagal":
@@ -63,7 +70,11 @@ function PenandaKirim({ tasks }: Pick<AntreanDTO, "tasks">) {
     case "antre":
       return <BadgeNada tone="amber">{n.menunggu + n.diproses} antre kirim</BadgeNada>;
     case "tertahan":
-      return <BadgeNada tone="slate">{n.tertahan} menunggu poli</BadgeNada>;
+      return sebabTertahan(antrean) === "kodePoli" ? (
+        <BadgeNada tone="amber">Kode poli BPJS kosong</BadgeNada>
+      ) : (
+        <BadgeNada tone="slate">{n.tertahan} menunggu poli</BadgeNada>
+      );
     default:
       return null;
   }
@@ -105,7 +116,7 @@ export function DaftarMonitor({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5 @3xl:w-60 @3xl:justify-end">
-                <PenandaKirim tasks={a.tasks} />
+                <PenandaKirim antrean={a} />
                 <StatusBadge status={a.status} />
               </span>
               <span className="flex shrink-0 items-center gap-3 @3xl:w-72 @3xl:justify-between">

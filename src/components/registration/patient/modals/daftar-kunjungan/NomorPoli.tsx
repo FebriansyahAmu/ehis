@@ -1,16 +1,12 @@
 "use client";
 
+import { strukPoli, type DataStrukPoli } from "@/components/cetakan/strukAntrean/isiStruk";
 import { TombolCetakStruk } from "@/components/cetakan/strukAntrean/TombolCetakStruk";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { cn } from "@/lib/ui/utils";
 
-interface Props {
-  nomor: string;
-  poli: string;
-  rincian: readonly (readonly [label: string, nilai: string])[];
-}
-
-export function NomorPoli({ nomor, poli, rincian }: Props) {
+export function NomorPoli(data: DataStrukPoli) {
+  const { nomor, poli } = data;
   return (
     <section
       aria-label="Nomor antrean poliklinik"
@@ -21,10 +17,7 @@ export function NomorPoli({ nomor, poli, rincian }: Props) {
         <p className="text-sm font-medium text-slate-900">Nomor antrean {poli}</p>
         <p className="text-xs text-muted-foreground">Sampaikan ke pasien. Nomor ini yang dipanggil di layar poliklinik.</p>
       </div>
-      <TombolCetakStruk
-        className={cn(SENTUH, "bg-white")}
-        struk={{ label: "Nomor antrean poliklinik", nomor, rincian, tujuan: `Silakan menuju ${poli}` }}
-      >
+      <TombolCetakStruk className={cn(SENTUH, "bg-white")} struk={strukPoli(data)}>
         Cetak nomor
       </TombolCetakStruk>
     </section>

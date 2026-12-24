@@ -1,4 +1,4 @@
-import { BellRing, Clock, PhoneCall, Stethoscope } from "lucide-react";
+import { BellRing, Clock, MapPin, PhoneCall, Stethoscope, UserX } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
 import { TombolAksi } from "@/components/antrean/board/TombolAksi";
@@ -23,14 +23,26 @@ export const TAHAP_ANTREAN: Record<TahapFarmasi, { label: string; tone: BadgeTon
 interface Props {
   item: AntreanFarmasi;
   resep: readonly ResepItem[];
+  obatDi: string | null;
   aksiResep: AksiResep;
   sekarang: number;
   sibuk: string | null;
   bolehMemanggil: boolean;
   onPanggil: (a: AntreanDTO) => void;
+  onLewati?: (a: AntreanDTO) => void;
 }
 
-export function KartuAntrean({ item, resep, aksiResep, sekarang, sibuk, bolehMemanggil, onPanggil }: Props) {
+export function KartuAntrean({
+  item,
+  resep,
+  obatDi,
+  aksiResep,
+  sekarang,
+  sibuk,
+  bolehMemanggil,
+  onPanggil,
+  onLewati,
+}: Props) {
   const { antrean: a, tahap } = item;
   const nomor = nomorTampil(a);
   const lama = lamaDiFarmasi(item, sekarang);
@@ -91,6 +103,7 @@ export function KartuAntrean({ item, resep, aksiResep, sekarang, sibuk, bolehMem
         )}
         {tahap === "dipanggil" && a.loketPemanggil && <span>{a.loketPemanggil.nama}</span>}
         {tahap === "dipanggil" && a.panggilanKe > 1 && <span>{a.panggilanKe}× dipanggil</span>}
+        {tahap === "siap" && a.dilewatiAt && <span className="text-amber-800">Dilewati {fmtJam(a.dilewatiAt)}</span>}
       </div>
 
       {tahap !== "selesai" && (
@@ -100,14 +113,32 @@ export function KartuAntrean({ item, resep, aksiResep, sekarang, sibuk, bolehMem
               variant="ghost"
               className={cn(SENTUH, "mr-auto -ml-2 text-muted-foreground")}
               nomor={a.nomorFarmasi}
-              pasien={a.pasien.nama}
+              nama={a.pasien.nama}
               noRm={a.pasien.noRm}
               poli={namaPoli(a)}
             >
               Cetak nomor<span className="sr-only"> {nomor}</span>
             </CetakNomorFarmasi>
           )}
-          {bolehMemanggil && tahap !== "telaah" && (
+          {onLewati && tahap === "dipanggil" && (
+            <TombolAksi
+              variant="ghost"
+              ikon={UserX}
+              berjalan={sibuk === `lewati:${a.id}`}
+              terkunci={sibuk !== null}
+              onClick={() => onLewati(a)}
+              className={SENTUH}
+            >
+              Lewati<span className="sr-only"> {nomor}, pasien belum datang</span>
+            </TombolAksi>
+          )}
+          {obatDi && tahap !== "telaah" && (
+            <p className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+              <MapPin aria-hidden="true" className="size-3 shrink-0 text-slate-400" />
+              Dipanggil dari {obatDi}
+            </p>
+          )}
+          {bolehMemanggil && tahap !== "telaah" && !obatDi && (
             <TombolAksi
               gaya={tahap === "siap" ? "utama" : "biasa"}
               variant={tahap === "siap" ? "default" : "outline"}

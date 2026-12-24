@@ -15,6 +15,7 @@ import { listDpjpTersedia } from "@/lib/api/master/dpjpTersedia";
 import { dtoToRJPatientDetail } from "./rjDetailApi";
 import RJPatientHeader from "./RJPatientHeader";
 import RJRecordTabs from "./RJRecordTabs";
+import { useTungguNomorFarmasi, type AntreanFarmasiKunjungan } from "./useTungguNomorFarmasi";
 import RecordGateScreen from "@/components/shared/RecordGateScreen";
 
 // id kunjungan DB = UUID; id demo/mock = "rj-1"/… → hanya UUID yang di-fetch ke API.
@@ -65,6 +66,16 @@ export default function RJRecordResolver({ id }: { id: string }) {
   const refetch = useCallback(() => {
     void fetchDetail().then((res) => { if (res) setData(res); }).catch(() => { /* pertahankan tampilan */ });
   }, [fetchDetail]);
+
+  const perbaruiAntrean = useCallback((antreanFarmasi: AntreanFarmasiKunjungan) => {
+    setData((lama) =>
+      lama && {
+        patient: { ...lama.patient, antreanFarmasi },
+        kunjungan: { ...lama.kunjungan, antreanFarmasi },
+      },
+    );
+  }, []);
+  useTungguNomorFarmasi(data?.kunjungan, perbaruiAntrean);
 
   if (!data) {
     if (isUuid && state !== "done") return <ResolverLoading />;

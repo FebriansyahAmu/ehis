@@ -4,7 +4,7 @@ import { awalHari, hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { nomorBerlaku, nomorDatang, nomorDiPoli } from "@/lib/antrean/nomorAntrean";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hitungMengantre, hitungPerPoli } from "@/lib/dal/antrean/antreanDal";
-import { listPoliAktif } from "@/lib/dal/antrean/pengaturanDal";
+import { listPoliDipakai } from "@/lib/dal/antrean/pengaturanDal";
 import {
   findPanggilan,
   listPanggilan,
@@ -161,7 +161,7 @@ export function makeDisplayService(deps: { clock?: Clock } = {}) {
   }
 
   async function daftarPoli(): Promise<PoliDisplayDTO[]> {
-    return (await listPoliAktif()).map(({ id, kode, location }) => ({ id, kode, nama: location.nama }));
+    return (await listPoliDipakai()).map(({ id, kode, location }) => ({ id, kode, nama: location.nama }));
   }
 
   async function panggilan(id: string): Promise<PanggilanDTO> {

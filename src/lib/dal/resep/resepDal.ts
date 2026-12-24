@@ -1,6 +1,7 @@
 // resepDal — Prisma murni medicalrecord.ResepOrder (+ ResepItem nested). Read filter
 // deletedAt: null. Tanpa aturan bisnis. Terima `tx?`. Selaras tindakanMedisDal.
 
+import { DISIAPKAN, type AsalObat } from "@/lib/antrean/aturan/farmasi";
 import { db, type Tx } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -49,7 +50,10 @@ export interface CreateResepOrderData {
   items: CreateResepItemData[];
 }
 
-const withItems = { items: { orderBy: { createdAt: "asc" as const } } };
+const withItems = {
+  items: { orderBy: { createdAt: "asc" as const } },
+  kunjungan: { select: { unit: true } },
+};
 
 export function create(data: CreateResepOrderData, tx?: Tx) {
   const { items, ...header } = data;
@@ -73,6 +77,14 @@ export async function listStatusByKunjungan(kunjunganId: string, tx?: Tx): Promi
     select: { status: true },
   });
   return baris.map((b) => b.status);
+}
+
+export function listDisiapkan(kunjunganId: string, tx?: Tx): Promise<AsalObat[]> {
+  return db(tx).resepOrder.findMany({
+    where: { kunjunganId, deletedAt: null, status: { in: [...DISIAPKAN] } },
+    select: { depoKode: true, depoNama: true },
+    orderBy: { createdAt: "asc" },
+  });
 }
 
 export function findById(id: string, tx?: Tx) {
@@ -146,11 +158,9 @@ export async function receive(id: string, tx?: Tx) {
   return r.count;
 }
 
-/** Batalkan order — hanya saat masih "Menunggu" (belum disentuh Farmasi). Atomic guard via where.
- *  Return count: 1 = berhasil, 0 = tak ada / status sudah lanjut (race). */
-export async function cancel(id: string, kunjunganId: string, tx?: Tx) {
+export async function cancel(id: string, kunjunganId: string, dari: string[], tx?: Tx) {
   const r = await db(tx).resepOrder.updateMany({
-    where: { id, kunjunganId, deletedAt: null, status: "Menunggu" },
+    where: { id, kunjunganId, deletedAt: null, status: { in: dari } },
     data: { status: "Dibatalkan" },
   });
   return r.count;

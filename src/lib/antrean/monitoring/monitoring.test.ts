@@ -10,6 +10,7 @@ import {
   penahanKirim,
   perluKirimUlang,
   ringkasMonitor,
+  sebabTertahan,
   terlambatKirim,
   tungguSampaiPoli,
   urutkanMonitor,
@@ -24,6 +25,20 @@ const antrean = (id: string, tasks: [TaskId, number, KirimTask?][], isi: Partial
     tasks: tasks.map(([taskid, menit, kirim]) => taskUji(taskid, jam(menit), kirim)),
     ...isi,
   });
+
+describe("sebab task tertahan", () => {
+  const dokter = { id: "d-1", nama: "dr. A" };
+  const poli = (kodeBpjs: string | null) => ({ id: "p-1", kode: "INT", kodeBpjs, nama: "Interna", locationId: "r-1" });
+
+  it.each([
+    ["poli belum dipilih", "tertahan", null, null, "pendaftaran"],
+    ["dokter belum dipilih", "tertahan", poli("INT"), null, "pendaftaran"],
+    ["kode poli BPJS kosong", "tertahan", poli(null), dokter, "kodePoli"],
+    ["tidak ada yang tertahan", "terkirim", poli(null), dokter, null],
+  ] as const)("%s", (_, kirim, tujuan, dpjp, sebab) => {
+    expect(sebabTertahan(antrean("a", [[3, 0, kirim]], { poli: tujuan, dokter: dpjp }))).toBe(sebab);
+  });
+});
 
 describe("keadaan kiriman", () => {
   const keadaan = (...kirim: KirimTask[]) => keadaanKirim(kirim.map((k) => taskUji(3, jam(0), k)));

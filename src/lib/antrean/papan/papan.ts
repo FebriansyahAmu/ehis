@@ -187,6 +187,7 @@ export const nomorDiLoket = (a: AntreanDTO, layanan: LayananLoket): string =>
   layanan === "Farmasi" ? nomorTampil(a) : a.nomor;
 
 export const urutNomorFarmasi = (a: AntreanDTO, b: AntreanDTO): number =>
+  (a.dilewatiAt ?? "").localeCompare(b.dilewatiAt ?? "") ||
   Number(b.prioritas) - Number(a.prioritas) ||
   (a.nomorFarmasi ?? "").localeCompare(b.nomorFarmasi ?? "", "id", { numeric: true });
 

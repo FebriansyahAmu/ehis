@@ -158,6 +158,9 @@ describe("loket", () => {
     });
     expect(berikutnya(siap("ribuan", "FA-1000"), siap("ratusan", "FA-999"))).toBe("ratusan");
     expect(berikutnya(siap("biasa", "FA-002"), siap("lansia", "FA-008", { prioritas: true }))).toBe("lansia");
+    const dilewati = (kunci: string, menit: number) => siap(kunci, "FA-001", { prioritas: true, dilewatiAt: jam(menit) });
+    expect(berikutnya(dilewati("a", 1), siap("b", "FA-020"))).toBe("b");
+    expect(berikutnya(dilewati("terakhir", 9), dilewati("pertama", 3))).toBe("pertama");
   });
 
   it("pasien di loket farmasi = yang dipanggil dari loket itu", () => {

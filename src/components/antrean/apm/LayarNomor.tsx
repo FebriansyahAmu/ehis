@@ -27,7 +27,9 @@ interface Props {
   catatan: ReactNode;
   rincian: readonly BarisRincian[];
   tambahanStruk?: readonly BarisRincian[];
+  kodebooking?: string;
   arahan: Arahan;
+  pilihanLain?: ReactNode;
   onSelesai: () => void;
 }
 
@@ -39,7 +41,9 @@ export function LayarNomor({
   catatan,
   rincian,
   tambahanStruk = [],
+  kodebooking,
   arahan,
+  pilihanLain,
   onSelesai,
 }: Props) {
   const { cetakOtomatis, lebar } = useAturanApm();
@@ -98,6 +102,7 @@ export function LayarNomor({
           <Printer aria-hidden />
           {pernahCetak ? "Cetak ulang struk" : "Cetak struk"}
         </Button>
+        {pilihanLain}
         <Selesai key={putaran} onSelesai={onSelesai} />
       </footer>
       <StrukAntrean
@@ -105,6 +110,7 @@ export function LayarNomor({
         nomor={nomor}
         rincian={[...rincian, ...tambahanStruk]}
         tujuan={arahan.judul}
+        kodebooking={kodebooking}
         lebar={lebar}
       />
     </div>

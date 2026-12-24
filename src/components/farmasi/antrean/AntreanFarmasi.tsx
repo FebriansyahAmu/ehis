@@ -1,25 +1,32 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { MonitorPlay, Users } from "lucide-react";
+import { MonitorPlay, UserX, Users } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { PanelLoket } from "@/components/antrean/board/PanelLoket";
 import { PasienDiLoket } from "@/components/antrean/board/PasienDiLoket";
 import { RiwayatLoketSheet } from "@/components/antrean/board/RiwayatLoketSheet";
+import { TombolAksi } from "@/components/antrean/board/TombolAksi";
+import { sebutNomor } from "@/components/antrean/beranda/berandaUi";
+import { Catatan } from "@/components/antrean/shared/antreanUi";
 import { KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KolomSaring } from "@/components/bpjs/shared/vclaimUi";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { SENTUH, Segmen } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import {
+  BATAS_TANPA_NOMOR,
   TAHAP_FARMASI,
   belumAmbilNomor,
   cariAntrean,
   cocokTahap,
   jumlahTahap,
+  lamaTanpaNomor,
+  obatDiDepoLain,
   type AntreanFarmasi as ItemAntrean,
   type SaringFarmasi,
 } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
+import { diLoketIni, namaPasien } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
@@ -51,9 +58,12 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
     [perKunjungan, resepKunjungan],
   );
 
+  const tertahan = lamaTanpaNomor(perKunjungan.values(), sekarang);
   const bolehMemanggil = can("antrean.farmasi", "create") && can("antrean.farmasi", "update");
   const sesi = loket?.sesi.find((s) => s.milikSaya) ?? null;
+  const posSaya = sesi && loket?.pos.find((p) => p.id === sesi.loket.posId);
   const resepDari = ({ kunjunganId }: AntreanDTO) => (kunjunganId && resepKunjungan.get(kunjunganId)) || TANPA_RESEP;
+  const obatDi = (a: AntreanDTO) => obatDiDepoLain(resepDari(a), posSaya ?? undefined);
 
   function panggil(a: AntreanDTO) {
     if (sesi) return void aksi.panggil(a);
@@ -79,6 +89,7 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
               pos={loket.pos}
               terbuka={loket.sesi}
               semua={daftar.map((d) => d.antrean)}
+              calon={daftar.map((d) => d.antrean).filter((a) => obatDi(a) === null)}
               sesi={sesi}
               aksi={aksi}
               pilihPosRef={pilihPosRef}
@@ -88,9 +99,27 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
                   {resepDari(a).map((r) => (
                     <AksiTombol key={r.id} it={r} aksi={aksiResep} />
                   ))}
+                  <TombolAksi
+                    variant="ghost"
+                    ikon={UserX}
+                    berjalan={aksi.sibuk === `lewati:${a.id}`}
+                    terkunci={aksi.sibuk !== null}
+                    onClick={() => void aksi.lewati(a)}
+                  >
+                    Lewati<span className="sr-only"> {nomorTampil(a)}, pasien belum datang</span>
+                  </TombolAksi>
                 </PasienDiLoket>
               )}
             />
+          )}
+          {tertahan.length > 0 && (
+            <Catatan nada="amber">
+              {sebutNomor(tertahan.map(namaPasien))} sudah selesai di poli {BATAS_TANPA_NOMOR} menit lebih, tetapi belum
+              mengambil nomor farmasi.{" "}
+              <Button variant="link" size="xs" onClick={onTanpaNomor} className={cn(SENTUH, "h-auto p-0 text-amber-900 underline")}>
+                Lihat resepnya
+              </Button>
+            </Catatan>
           )}
           <DaftarAntrean
             daftar={daftar}
@@ -102,11 +131,13 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor 
               <KartuAntrean
                 item={item}
                 resep={resepDari(item.antrean)}
+                obatDi={obatDi(item.antrean)}
                 aksiResep={aksiResep}
                 sekarang={sekarang}
                 sibuk={aksi.sibuk}
                 bolehMemanggil={bolehMemanggil}
                 onPanggil={panggil}
+                onLewati={diLoketIni(item.antrean, sesi) ? (a) => void aksi.lewati(a) : undefined}
               />
             )}
           </DaftarAntrean>

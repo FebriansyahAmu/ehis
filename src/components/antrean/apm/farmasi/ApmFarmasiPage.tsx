@@ -1,5 +1,6 @@
 "use client";
 
+import { CariPasien } from "../layar/CariPasien";
 import { RangkaApm } from "../RangkaApm";
 import { useFullscreen } from "../useFullscreen";
 import { BerandaFarmasi } from "./BerandaFarmasi";
@@ -49,9 +50,9 @@ function LayarFarmasi({ anjungan: { s, kirim, ambil, cari }, onMulai, onUlang }:
             onMulai();
             void ambil(kode);
           }}
-          onPakaiNama={() => {
+          onCariDengan={(cara) => {
             onMulai();
-            kirim({ type: "pakaiNama" });
+            kirim({ type: "cariDengan", cara });
           }}
         />
       );
@@ -59,6 +60,16 @@ function LayarFarmasi({ anjungan: { s, kirim, ambil, cari }, onMulai, onUlang }:
       return (
         <CariNama
           isian={s.isian}
+          onIsi={(isian) => kirim({ type: "isi", isian })}
+          onCari={(input) => void cari(input)}
+          onKembali={onKembali}
+        />
+      );
+    case "nomor":
+      return (
+        <CariPasien
+          isian={s.isian}
+          utama="Ambil nomor"
           onIsi={(isian) => kirim({ type: "isi", isian })}
           onCari={(input) => void cari(input)}
           onKembali={onKembali}
