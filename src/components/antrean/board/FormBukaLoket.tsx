@@ -7,20 +7,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSession } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
 import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
-import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
+import type { LoketDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SaringJenisPasien, SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { TombolAksi } from "./TombolAksi";
 import { ITEM_SELECT, JENIS_SESI, PEMICU_SELECT } from "./boardShared";
 
-const TEKS: Record<LayananLoket, { tanpaPos: string; tanpaNomor: string; grid: string }> = {
+const TEKS: Record<LayananLoket, { tanpaPos: string; grid: string }> = {
   Admisi: {
     tanpaPos: "Belum ada pos antrean. Minta admin menambahkannya di pengaturan antrean.",
-    tanpaNomor: "tidak menerima nomor baru dari anjungan.",
     grid: "sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]",
   },
   Farmasi: {
     tanpaPos: "Belum ada pos farmasi. Minta admin menambahkannya di pengaturan antrean.",
-    tanpaNomor: "tidak menerima nomor baru dari poli.",
     grid: "sm:grid-cols-[repeat(2,minmax(0,1fr))_auto]",
   },
 };
@@ -47,7 +45,7 @@ export function FormBukaLoket({ layanan, pos: daftarPos, sesi, berjalan, judulRe
   const kosong = pos?.loket.filter((l) => !pemakai.has(l.id)) ?? [];
   const loket = kosong.find((l) => l.id === loketId) ?? kosong[0];
   const teks = TEKS[layanan];
-  const catatan = catatanLoket(teks, pos, loket);
+  const catatan = catatanLoket(teks.tanpaPos, pos, loket);
 
   function kirim(e: FormEvent) {
     e.preventDefault();
@@ -104,7 +102,7 @@ export function FormBukaLoket({ layanan, pos: daftarPos, sesi, berjalan, judulRe
                     <span>
                       {l.nama}{" "}
                       <span className="text-muted-foreground">
-                        {pemakai.has(l.id) ? `dipakai ${pemakai.get(l.id)}` : `nomor ${l.huruf}`}
+                        {ketLoket(l, pemakai.get(l.id))}
                       </span>
                     </span>
                   </SelectItem>
@@ -144,15 +142,16 @@ export function FormBukaLoket({ layanan, pos: daftarPos, sesi, berjalan, judulRe
   );
 }
 
-function catatanLoket(
-  teks: (typeof TEKS)[LayananLoket],
-  pos: PosDTO | undefined,
-  loket: PosDTO["loket"][number] | undefined,
-): string | null {
-  if (!pos) return teks.tanpaPos;
+function ketLoket({ huruf }: LoketDTO, pemakai: string | undefined): string {
+  if (pemakai) return `dipakai ${pemakai}`;
+  return huruf ? `nomor ${huruf}` : "tersedia";
+}
+
+function catatanLoket(tanpaPos: string, pos: PosDTO | undefined, loket: LoketDTO | undefined): string | null {
+  if (!pos) return tanpaPos;
   if (pos.loket.length === 0) return "Pos ini belum punya loket.";
   if (!loket) return "Semua loket di pos ini sedang dipakai.";
-  return loket.terimaNomor ? null : `${loket.nama} ${teks.tanpaNomor}`;
+  return loket.huruf && !loket.terimaNomor ? `${loket.nama} tidak menerima nomor baru dari anjungan.` : null;
 }
 
 function Kolom({ id, label, children }: { id: string; label: string; children: ReactNode }) {

@@ -2,6 +2,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
 import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 
+const LOKET_ADMISI = { deletedAt: null, huruf: { not: null } } as const;
+
 const sertakanPos = {
   loket: { where: { deletedAt: null }, orderBy: [{ urutan: "asc" }, { huruf: "asc" }] },
   poli: { select: { poliId: true } },
@@ -85,12 +87,12 @@ export function listLoketPos(posId: string, tx?: Tx): Promise<{ id: string; nama
 }
 
 export async function listHuruf(tx: Tx): Promise<string[]> {
-  const baris = await tx.antreanLoket.findMany({ where: { deletedAt: null }, select: { huruf: true } });
-  return baris.map((b) => b.huruf);
+  const baris = await tx.antreanLoket.findMany({ where: LOKET_ADMISI, select: { huruf: true } });
+  return baris.flatMap((b) => b.huruf ?? []);
 }
 
 export function createLoket(
-  data: { posId: string; nama: string; huruf: string; terimaNomor: boolean; urutan: number },
+  data: { posId: string; nama: string; huruf: string | null; terimaNomor: boolean; urutan: number },
   tx: Tx,
 ): Promise<LoketEntity> {
   return tx.antreanLoket.create({ data });
@@ -100,7 +102,7 @@ export function findPemilikHuruf(huruf: string, tx: Tx): Promise<LoketEntity | n
   return tx.antreanLoket.findFirst({ where: { huruf, deletedAt: null } });
 }
 
-export async function gantiHuruf(id: string, huruf: string, tx: Tx): Promise<void> {
+export async function gantiHuruf(id: string, huruf: string | null, tx: Tx): Promise<void> {
   await tx.antreanLoket.update({ where: { id }, data: { huruf, ...naikVersi } });
 }
 
@@ -120,9 +122,9 @@ export async function hapusLoket(id: string, version: number, kini: Date, tx: Tx
   return count === 1;
 }
 
-export function listCalonLoket(layanan: LayananLoket, tx?: Tx) {
-  return db(tx).antreanLoket.findMany({
-    where: { deletedAt: null, terimaNomor: true, pos: { deletedAt: null, layanan } },
+export async function listCalonLoket(tx?: Tx) {
+  const baris = await db(tx).antreanLoket.findMany({
+    where: { ...LOKET_ADMISI, terimaNomor: true, pos: { deletedAt: null, layanan: "Admisi" } },
     select: {
       id: true,
       nama: true,
@@ -131,6 +133,7 @@ export function listCalonLoket(layanan: LayananLoket, tx?: Tx) {
     },
     orderBy: [{ pos: { urutan: "asc" } }, { urutan: "asc" }, { huruf: "asc" }],
   });
+  return baris.flatMap(({ huruf, ...loket }) => (huruf === null ? [] : [{ ...loket, huruf }]));
 }
 
 export function listPoli(tx?: Tx): Promise<PoliEntity[]> {

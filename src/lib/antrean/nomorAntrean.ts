@@ -1,5 +1,6 @@
-import { STATUS_DI_FARMASI, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
-import { formatNomor } from "./loketAntrean";
+import { AWALAN_FARMASI, formatNomor } from "./loketAntrean";
+
+const DIGIT_FARMASI = 3;
 
 interface NomorDatang {
   awalan: string;
@@ -12,22 +13,16 @@ interface NomorPoli {
 }
 
 interface NomorFarmasi {
-  farmasiAwalan: string | null;
   farmasiAngka: number | null;
 }
 
-const nomorAtauKosong = (awalan: string | null, angka: number | null): string | null =>
-  awalan && angka ? formatNomor(awalan, angka) : null;
-
 export const nomorDatang = ({ awalan, angka }: NomorDatang): string => formatNomor(awalan, angka);
 
-export const nomorPoli = ({ poliAwalan, poliAngka }: NomorPoli): string | null => nomorAtauKosong(poliAwalan, poliAngka);
+export const nomorPoli = ({ poliAwalan, poliAngka }: NomorPoli): string | null =>
+  poliAwalan && poliAngka ? formatNomor(poliAwalan, poliAngka) : null;
 
-export const nomorFarmasi = ({ farmasiAwalan, farmasiAngka }: NomorFarmasi): string | null =>
-  nomorAtauKosong(farmasiAwalan, farmasiAngka);
-
-export const nomorFarmasiDitunggu = (a: NomorFarmasi & { status: string }): string | null =>
-  STATUS_DI_FARMASI.includes(a.status as StatusAntrean) ? nomorFarmasi(a) : null;
+export const nomorFarmasi = ({ farmasiAngka }: NomorFarmasi): string | null =>
+  farmasiAngka ? formatNomor(AWALAN_FARMASI, farmasiAngka, DIGIT_FARMASI) : null;
 
 export const nomorDiPoli = (a: NomorDatang & NomorPoli): string => nomorPoli(a) ?? nomorDatang(a);
 

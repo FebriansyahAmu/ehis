@@ -52,6 +52,7 @@ import {
   SlidersHorizontal,
   BookMarked,
   MonitorPlay,
+  MonitorSmartphone,
   Warehouse,
   Truck,
   Boxes,
@@ -425,6 +426,7 @@ export const antrianNav: readonly NavGroup[] = [
       { label: "Display", href: "/ehis-antrian/display", icon: MonitorPlay, perm: "antrean.display" },
       { label: "Display Poliklinik", href: "/ehis-antrian/display/poli", icon: MonitorPlay, perm: "antrean.displaypoli" },
       { label: "Display Farmasi", href: "/ehis-antrian/display/farmasi", icon: MonitorPlay, perm: "antrean.displayfarmasi" },
+      { label: "Anjungan Farmasi", href: "/ehis-antrian/apm/farmasi", icon: MonitorSmartphone, perm: "antrean.anjunganfarmasi" },
     ],
   },
   {

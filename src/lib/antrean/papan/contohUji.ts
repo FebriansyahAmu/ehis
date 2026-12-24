@@ -23,7 +23,6 @@ export const antreanUji = (isi: Partial<AntreanDTO> & Pick<AntreanDTO, "id" | "c
   poli: null,
   dokter: null,
   loket: null,
-  loketFarmasi: null,
   loketPemanggil: null,
   kunjunganId: null,
   tasks: [],

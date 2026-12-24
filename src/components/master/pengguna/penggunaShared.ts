@@ -12,6 +12,7 @@ export type UserRole =
   | "Kasir"
   | "Registrasi"
   | "Anjungan"
+  | "AnjunganFarmasi"
   | "Display"
   | "DisplayPoli"
   | "DisplayFarmasi";
@@ -154,6 +155,7 @@ export const ROLE_CFG: Record<
   Kasir:       { label: "Kasir",        desc: "Billing & pembayaran",       bg: "bg-yellow-50",   text: "text-yellow-700" },
   Registrasi:  { label: "Registrasi",   desc: "Pendaftaran pasien",         bg: "bg-cyan-50",     text: "text-cyan-700" },
   Anjungan:    { label: "Anjungan",     desc: "Akun mesin anjungan (APM)",  bg: "bg-lime-50",     text: "text-lime-700" },
+  AnjunganFarmasi: { label: "Anjungan Farmasi", desc: "Akun mesin anjungan farmasi", bg: "bg-lime-50", text: "text-lime-700" },
   Display:     { label: "Display",      desc: "Akun layar TV antrean",      bg: "bg-slate-100",   text: "text-slate-700" },
   DisplayPoli: { label: "Display Poli", desc: "Akun layar TV poliklinik",   bg: "bg-slate-100",   text: "text-slate-700" },
   DisplayFarmasi: { label: "Display Farmasi", desc: "Akun layar TV farmasi", bg: "bg-slate-100",  text: "text-slate-700" },

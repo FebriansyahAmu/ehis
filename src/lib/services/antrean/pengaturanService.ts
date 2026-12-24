@@ -64,6 +64,10 @@ const toPoliDTO = (p: PoliEntity): PoliAntreanDTO => ({
   version: p.version,
 });
 
+function pastikanBolehBerhuruf(layanan: string, huruf: string | undefined): void {
+  if (huruf && layanan === "Farmasi") throw Errors.validation("Loket farmasi tidak memakai huruf nomor");
+}
+
 export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof defaultDal } = {}) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
@@ -84,12 +88,19 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
     return (await dal.listPos({ layanan })).map(toPosDTO);
   }
 
+  async function hurufBaru(layanan: string, jumlah: number, tx: Tx): Promise<(string | null)[]> {
+    if (layanan === "Farmasi") return Array.from({ length: jumlah }, () => null);
+    const terpakai = await dal.listHuruf(tx);
+    return Array.from({ length: jumlah }, () => {
+      const huruf = hurufKosong(terpakai);
+      terpakai.push(huruf);
+      return huruf;
+    });
+  }
+
   async function isiLoket({ id: posId, layanan }: { id: string; layanan: LayananLoket }, jumlah: number, tx: Tx) {
-    const huruf = await dal.listHuruf(tx);
-    for (let urutan = 0; urutan < jumlah; urutan += 1) {
-      const berikut = hurufKosong(huruf);
-      huruf.push(berikut);
-      await dal.createLoket({ posId, nama: namaLoket(layanan, urutan + 1), huruf: berikut, terimaNomor: true, urutan }, tx);
+    for (const [urutan, huruf] of (await hurufBaru(layanan, jumlah, tx)).entries()) {
+      await dal.createLoket({ posId, nama: namaLoket(layanan, urutan + 1), huruf, terimaNomor: true, urutan }, tx);
     }
   }
 
@@ -123,8 +134,9 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
 
   async function buatLoket(posId: string, input: BuatLoketInput): Promise<LoketDTO> {
     return transaction(async (tx) => {
-      const { loket } = await posWajib(posId, tx);
-      const huruf = input.huruf ?? hurufKosong(await dal.listHuruf(tx));
+      const { loket, layanan } = await posWajib(posId, tx);
+      pastikanBolehBerhuruf(layanan, input.huruf);
+      const huruf = input.huruf ?? (await hurufBaru(layanan, 1, tx))[0];
       const data = { ...input, posId, huruf, urutan: urutanBerikut(loket) };
       return toLoketDTO(await tolakKembar(dal.createLoket(data, tx), LOKET_KEMBAR));
     });
@@ -132,7 +144,8 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
 
   async function ubahLoket(id: string, { expectedVersion, ...data }: UbahLoketInput): Promise<LoketDTO> {
     return transaction(async (tx) => {
-      const { huruf } = await loketWajib(id, tx);
+      const { huruf, pos } = await loketWajib(id, tx);
+      pastikanBolehBerhuruf(pos.layanan, data.huruf);
       const pemilik = data.huruf && data.huruf !== huruf ? await dal.findPemilikHuruf(data.huruf, tx) : null;
       if (pemilik) await dal.gantiHuruf(pemilik.id, hurufKosong(await dal.listHuruf(tx)), tx);
       const berhasil = await tolakKembar(dal.ubahLoket(id, expectedVersion, data, tx), LOKET_KEMBAR);
@@ -156,7 +169,7 @@ export function makePengaturanAntreanService(deps: { clock?: Clock; dal?: typeof
         {
           loketId: id,
           aksi: "hapusLoket",
-          keterangan: `${loket.nama} (${loket.huruf})`,
+          keterangan: loket.huruf ? `${loket.nama} (${loket.huruf})` : loket.nama,
           oleh: pelaku.nama,
           olehUserId: pelaku.userId,
           waktu: kini,

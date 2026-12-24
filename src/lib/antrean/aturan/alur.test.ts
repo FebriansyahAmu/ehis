@@ -115,8 +115,11 @@ describe("langkahkan", () => {
     expect(taskid(akhir)).toEqual([3, 4, 5, 6]);
   });
 
-  it("antrean farmasi yang dibuka lagi bisa dibatalkan", () => {
-    const akhir = jalankan("Lama", ["daftarPoli", "layaniPoli", "keFarmasi", "bukaLagi", "batal"]);
+  it.each<AksiAntrean[][]>([
+    [["daftarPoli", "layaniPoli", "keFarmasi", "bukaLagi", "batal"]],
+    [["daftarPoli", "layaniPoli", "keFarmasi", "batal"]],
+  ])("kunjungan yang batal di tahap farmasi ikut membatalkan antreannya: %j", (aksi) => {
+    const akhir = jalankan("Lama", aksi);
     expect(akhir.status).toBe("Batal");
     expect(taskid(akhir)).toEqual([3, 4, 5, 99]);
   });
@@ -127,7 +130,6 @@ describe("langkahkan", () => {
     ["MenungguPoli", "tidakHadir"],
     ["MenungguPoli", "daftarPoli"],
     ["Booked", "panggilAdmisi"],
-    ["MenungguFarmasi", "batal"],
   ])("menolak aksi %s → %s", (status, aksi) => {
     expect(langkahkan(DI(status), aksi, MULAI)).toBeNull();
   });

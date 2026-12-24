@@ -18,13 +18,13 @@ import type { DataPengaturan } from "./usePengaturan";
 const LAYANAN: Record<LayananLoket, { label: string; ket: string; contoh: string; dibuka: string }> = {
   Admisi: {
     label: "Pendaftaran",
-    ket: "Memanggil pasien dari anjungan dan Mobile JKN",
+    ket: "Tiap loket punya huruf nomor sendiri, misalnya A-01",
     contoh: "Pendaftaran Eksekutif",
     dibuka: "Antrean list",
   },
   Farmasi: {
     label: "Farmasi",
-    ket: "Memanggil pasien rawat jalan untuk mengambil obat",
+    ket: "Semua loket memanggil dari satu urutan nomor FA-001",
     contoh: "Farmasi Rawat Jalan",
     dibuka: "tab Antrean di Farmasi",
   },
@@ -50,6 +50,7 @@ export function PosBaruDialog({
   const [kelompok, setKelompok] = useState<KelompokPasien[]>(["BPJS", "Umum"]);
   const [dikirim, setDikirim] = useState(false);
 
+  const admisi = layanan === "Admisi";
   const jumlahLoket = Number(loket);
   const galatNama = nama.trim() === "" ? "Isi nama pos" : null;
   const galatLoket =
@@ -66,8 +67,8 @@ export function PosBaruDialog({
         nama,
         layanan,
         jumlahLoket,
-        kelompokPasienBaru: kelompok,
-        poliIds: layanan === "Admisi" && semuaPoli ? poli.map((p) => p.id) : [],
+        kelompokPasienBaru: admisi ? kelompok : [],
+        poliIds: admisi && semuaPoli ? poli.map((p) => p.id) : [],
       });
       toast.success(`${pos.nama} ditambahkan`, `${pos.loket.length} loket siap dibuka dari ${LAYANAN[layanan].dibuka}.`);
     });
@@ -78,7 +79,7 @@ export function PosBaruDialog({
       buka={buka}
       onBuka={onBuka}
       judul="Tambah pos antrean"
-      deskripsi="Pos berisi satu atau beberapa loket. Tiap loket otomatis mendapat huruf nomor struk sendiri."
+      deskripsi="Pos berisi satu atau beberapa loket tempat petugas memanggil pasien."
       simpan="Tambah pos"
       onSimpan={simpan}
     >
@@ -127,12 +128,10 @@ export function PosBaruDialog({
           />
         )}
       </Medan>
-      <PilihKelompok
-        layanan={layanan}
-        nilai={kelompok}
-        onGanti={(k, pakai) => setKelompok((lama) => setAnggota(lama, k, pakai))}
-      />
-      {layanan === "Admisi" && poli.length > 0 && (
+      {admisi && (
+        <PilihKelompok nilai={kelompok} onGanti={(k, pakai) => setKelompok((lama) => setAnggota(lama, k, pakai))} />
+      )}
+      {admisi && poli.length > 0 && (
         <Label htmlFor={`${id}-poli`} className="items-start gap-2 text-xs font-normal">
           <Checkbox id={`${id}-poli`} checked={semuaPoli} onCheckedChange={(v) => setSemuaPoli(v === true)} />
           <span className="leading-4">Layani semua poli ({poli.length}). Bisa diubah di tab Poli.</span>

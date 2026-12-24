@@ -10,7 +10,7 @@ import { JENIS_SESI, fmtJam } from "./boardShared";
 
 const TEKS: Record<LayananLoket, { menunggu: string; kosong: string }> = {
   Admisi: { menunggu: "menunggu di loket ini", kosong: "Antrean loket ini kosong" },
-  Farmasi: { menunggu: "siap dipanggil di loket ini", kosong: "Belum ada obat yang siap di loket ini" },
+  Farmasi: { menunggu: "nomor siap dipanggil", kosong: "Belum ada nomor yang obatnya siap" },
 };
 
 interface Props {

@@ -75,7 +75,7 @@ export function makeAnjunganService(deps: Deps = {}) {
   }
 
   async function loketUntuk(jenisPasien: JenisPasien, tujuan: TujuanLoket, tanggal: string, tx: Tx) {
-    const dipilih = await cariLoket({ ...tujuan, layanan: "Admisi", jenisPasien, tanggal, kini: clock.now() }, tx);
+    const dipilih = await cariLoket({ ...tujuan, jenisPasien, tanggal, kini: clock.now() }, tx);
     if (!dipilih) throw Errors.forbiddenState("Belum ada loket admisi yang menerima nomor. Hubungi petugas");
     return dipilih;
   }
@@ -177,7 +177,7 @@ export function makeAnjunganService(deps: Deps = {}) {
   }
 
   async function kesiapan(): Promise<KesiapanAnjunganDTO> {
-    const calon = await pengaturanDal.listCalonLoket("Admisi");
+    const calon = await pengaturanDal.listCalonLoket();
     return {
       permintaanId: randomUUID(),
       menerimaNomor: calon.length > 0,

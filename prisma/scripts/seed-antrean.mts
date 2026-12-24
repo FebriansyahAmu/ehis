@@ -22,7 +22,7 @@ const POS_AWAL: readonly PosAwal[] = [
   {
     layanan: "Farmasi",
     nama: "Farmasi Rawat Jalan",
-    kelompok: ["BPJS", "Umum"],
+    kelompok: [],
     loket: ["Loket farmasi 1", "Loket farmasi 2"],
   },
 ];
@@ -50,7 +50,9 @@ async function adaBaris(sql: string, nilai: string[] = []): Promise<boolean> {
 }
 
 async function ambilHuruf(jumlah: number): Promise<string[]> {
-  const { rows } = await client.query<{ huruf: string }>(`SELECT huruf FROM antrean.loket`);
+  const { rows } = await client.query<{ huruf: string }>(
+    `SELECT huruf FROM antrean.loket WHERE huruf IS NOT NULL`,
+  );
   const terpakai = new Set(rows.map((r) => r.huruf));
   const bebas = ALFABET.filter((h) => !terpakai.has(h)).slice(0, jumlah);
   if (bebas.length < jumlah) throw new Error("Huruf loket tidak cukup, tambahkan lewat Pengaturan antrean");
@@ -88,7 +90,7 @@ async function isiPos(layanan: Layanan): Promise<void> {
   for (const [urutan, pos] of POS_AWAL.entries()) {
     if (pos.layanan !== layanan) continue;
     const posId = randomUUID();
-    const huruf = await ambilHuruf(pos.loket.length);
+    const huruf = layanan === "Admisi" ? await ambilHuruf(pos.loket.length) : [];
     await client.query(
       `INSERT INTO antrean.pos (id, nama, layanan, urutan, kelompok_pasien_baru, updated_at) VALUES ($1, $2, $3, $4, $5, now())`,
       [posId, pos.nama, layanan, urutan, pos.kelompok],
@@ -96,13 +98,13 @@ async function isiPos(layanan: Layanan): Promise<void> {
     for (const [i, nama] of pos.loket.entries()) {
       await client.query(
         `INSERT INTO antrean.loket (id, pos_id, nama, huruf, urutan, updated_at) VALUES ($1, $2, $3, $4, $5, now())`,
-        [randomUUID(), posId, nama, huruf[i], i],
+        [randomUUID(), posId, nama, huruf[i] ?? null, i],
       );
     }
     if (layanan === "Admisi") {
       await client.query(`INSERT INTO antrean.pos_poli (pos_id, poli_id) SELECT $1, id FROM antrean.poli`, [posId]);
     }
-    console.log(`${pos.nama}: ${pos.loket.map((nama, i) => `${nama} (${huruf[i]})`).join(", ")}`);
+    console.log(`${pos.nama}: ${pos.loket.map((nama, i) => (huruf[i] ? `${nama} (${huruf[i]})` : nama)).join(", ")}`);
   }
 }
 

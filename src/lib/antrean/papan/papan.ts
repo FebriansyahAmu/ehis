@@ -186,23 +186,23 @@ const urutGiliran = (a: AntreanDTO, b: AntreanDTO): number =>
 export const nomorDiLoket = (a: AntreanDTO, layanan: LayananLoket): string =>
   layanan === "Farmasi" ? nomorTampil(a) : a.nomor;
 
-export const loketTujuan = (a: AntreanDTO, layanan: LayananLoket): AntreanDTO["loket"] =>
-  layanan === "Farmasi" ? a.loketFarmasi : a.loket;
+export const urutNomorFarmasi = (a: AntreanDTO, b: AntreanDTO): number =>
+  Number(b.prioritas) - Number(a.prioritas) ||
+  (a.nomorFarmasi ?? "").localeCompare(b.nomorFarmasi ?? "", "id", { numeric: true });
+
+function giliranFarmasi(siap: readonly AntreanDTO[]): Giliran {
+  const bernomor = siap.filter((a) => a.nomorFarmasi !== null).sort(urutNomorFarmasi);
+  return { berikutnya: bernomor[0] ?? null, membantu: null, menunggu: bernomor.length };
+}
 
 export function giliranLoket(daftar: AntreanDTO[], sesi: SesiLoketDTO, loketSepos: readonly string[]): Giliran {
-  const { layanan, loket } = sesi;
-  const siap = sesuaiJenis(daftar, sesi.jenisPasien)
-    .filter((a) => a.status === SIAP_DIPANGGIL[layanan])
-    .sort(urutGiliran);
-  const milik = siap.filter((a) => loketTujuan(a, layanan)?.id === loket.id);
+  const siap = daftar.filter((a) => a.status === SIAP_DIPANGGIL[sesi.layanan]);
+  if (sesi.layanan === "Farmasi") return giliranFarmasi(siap);
+  const antre = sesuaiJenis(siap, sesi.jenisPasien).sort(urutGiliran);
+  const milik = antre.filter((a) => a.loket?.id === sesi.loket.id);
   if (milik.length > 0) return { berikutnya: milik[0], membantu: null, menunggu: milik.length };
-  const teman = siap.find((a) => loketSepos.includes(loketTujuan(a, layanan)?.id ?? ""));
-  const tanpaLoket = layanan === "Farmasi" ? siap.find((a) => a.loketFarmasi === null) : undefined;
-  return {
-    berikutnya: teman ?? tanpaLoket ?? null,
-    membantu: (teman && loketTujuan(teman, layanan)?.nama) ?? null,
-    menunggu: 0,
-  };
+  const teman = antre.find((a) => a.loket !== null && loketSepos.includes(a.loket.id));
+  return { berikutnya: teman ?? null, membantu: teman?.loket?.nama ?? null, menunggu: 0 };
 }
 
 export const diLoketIni = (a: AntreanDTO, sesi: SesiLoketDTO | null): boolean =>

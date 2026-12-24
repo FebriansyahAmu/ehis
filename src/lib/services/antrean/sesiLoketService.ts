@@ -37,7 +37,6 @@ const toDTO = (s: SesiLoketEntity, actor: Actor): SesiLoketDTO => ({
   loket: {
     id: s.loket.id,
     nama: s.loket.nama,
-    huruf: s.loket.huruf,
     posId: s.loket.posId,
     pos: s.loket.pos.nama,
   },
@@ -50,7 +49,7 @@ const toDTO = (s: SesiLoketEntity, actor: Actor): SesiLoketDTO => ({
 
 const BELUM_ADA: Record<LayananLoket, string> = {
   Admisi: "Belum ada pasien yang menunggu di loket ini",
-  Farmasi: "Belum ada obat yang siap diserahkan. Telaah resepnya dahulu",
+  Farmasi: "Belum ada nomor farmasi yang obatnya siap diserahkan",
 };
 
 const bolehMengaturLoket = (actor: Actor): boolean =>
@@ -189,11 +188,13 @@ export function makeSesiLoketService(
     if (sesi.petugasUserId !== actor.userId) throw Errors.forbidden("Sesi loket ini dibuka petugas lain");
     pastikanHariIni(sesi);
     const pelaku = await pelakuDari(actor);
-    const teman = (await pengaturanDal.listLoketPos(sesi.loket.posId)).filter((l) => l.id !== sesi.loketId);
+    const satuUrutan = layanan === "Farmasi";
+    const sepos = satuUrutan ? [] : await pengaturanDal.listLoketPos(sesi.loket.posId);
+    const teman = sepos.filter((l) => l.id !== sesi.loketId);
     const tanggal = tanggalDb(hariIni(clock.now()));
     const jenisPasien = sesi.jenisPasien === "Baru" || sesi.jenisPasien === "Lama" ? sesi.jenisPasien : undefined;
 
-    const giliran = [[sesi.loketId], teman.map((l) => l.id), ...(layanan === "Farmasi" ? [null] : [])];
+    const giliran = satuUrutan ? [undefined] : [[sesi.loketId], teman.map((l) => l.id)];
 
     for (const loketIds of giliran) {
       const calon = await antreanDal.listSiapDipanggil({
@@ -206,8 +207,7 @@ export function makeSesiLoketService(
       for (const a of calon) {
         const terpanggil = await cobaPanggil(a, sesi.loketId, pelaku);
         if (!terpanggil) continue;
-        const pemilik = layanan === "Farmasi" ? terpanggil.farmasiLoketId : terpanggil.loketId;
-        const dibantu = teman.find((l) => l.id === pemilik);
+        const dibantu = teman.find((l) => l.id === terpanggil.loketId);
         return { antrean: toAntreanDTO(terpanggil), membantuLoket: dibantu?.nama ?? null };
       }
     }
@@ -225,6 +225,9 @@ export function makeSesiLoketService(
     const antrean = await antreanDal.findById(antreanId);
     if (!antrean) throw Errors.notFound("Antrean tidak ditemukan");
     if (antrean.version !== expectedVersion) throw Errors.conflictVersion();
+    if (layanan === "Farmasi" && antrean.farmasiAngka === null) {
+      throw Errors.forbiddenState("Pasien belum mengambil nomor farmasi. Beri nomor dahulu");
+    }
     const pelaku = await pelakuDari(actor);
     const { loketId } = sesi;
     return toAntreanDTO(

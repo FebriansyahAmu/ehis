@@ -2,7 +2,7 @@
 
 > Algoritma acuan implementasi alur pendaftaran RJ onsite (kiosk APM) → admisi → poli → farmasi → selesai, dengan emisi TaskID Antrol BPJS (1–7/99).
 > Pendamping: [TODO-ANTREAN.md](../TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) · [docs/API-ANTREAN.md](API-ANTREAN.md) · [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md)
-> **Last updated:** 2026-12-22 (Fase 1 dipersingkat: pasien lama 2–3 layar, pasien baru 1 layar, check-in Mobile JKN 2 layar). **Scope:** channel **Onsite/APM**; booking Mobile JKN masih data contoh.
+> **Last updated:** 2026-12-24 (Fase 4: pasien mengambil nomor `FA-001` di anjungan farmasi dengan kode booking). **Scope:** channel **Onsite/APM**; booking Mobile JKN masih data contoh.
 
 ---
 
@@ -119,6 +119,13 @@ PROSEDUR PoliLayani(kunjungan):                       # worklist RJ, status awal
 ══════════════════════════════════════════════════════════════
  FASE 4 — FARMASI (hanya jika ada resep)   [/ehis-care/farmasi]
 ══════════════════════════════════════════════════════════════
+PROSEDUR AmbilNomorFarmasi(kodebooking | nama + tanggal lahir):   [/ehis-antrian/apm/farmasi]
+  GUARD: kunjungan hari ini, sudah diperiksa, ada resep berjalan
+  JIKA nomor farmasi sudah ada → tampilkan nomor yang sama
+  JIKA status == DilayaniPoli  → emitTask(kodebooking, 5); status ← MenungguFarmasi
+  nomorFarmasi ← "FA-" + urutan hari ini            # satu urutan untuk semua loket
+  cetak struk
+
 PROSEDUR Farmasi(kunjungan):
   AKSI Siapkan/Racik:
     emitTask(kodebooking, 6)                          # mulai layan farmasi

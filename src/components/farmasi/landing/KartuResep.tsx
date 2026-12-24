@@ -18,6 +18,8 @@ import {
   fmtMenit, fmtWaktuSingkat, langkahSelesai, menitLayanan, statusTat,
   type ResepItem,
 } from "./farmasiLanding";
+import { NomorFarmasi } from "../antrean/NomorFarmasi";
+import type { NomorResep } from "../antrean/useNomorResep";
 
 export interface AksiResep {
   bolehTerima: boolean;
@@ -161,7 +163,7 @@ export function AksiTombol({ it, aksi, biasa = false, className }: { it: ResepIt
 
 // ── Kartu ─────────────────────────────────────────────────────────────────
 
-export function KartuResep({ it, now, aksi }: { it: ResepItem; now: number; aksi: AksiResep }) {
+export function KartuResep({ it, now, aksi, nomor }: { it: ResepItem; now: number; aksi: AksiResep; nomor: NomorResep | null }) {
   const tautan = it.tahap !== "belum";
   const lebih = it.items.length - 3;
   return (
@@ -193,6 +195,7 @@ export function KartuResep({ it, now, aksi }: { it: ResepItem; now: number; aksi
         <StatusBadge it={it} />
       </div>
 
+      {nomor && <NomorFarmasi it={it} nomor={nomor} />}
       <PenandaResep it={it} />
 
       <ul className="flex flex-col gap-1 rounded-lg bg-slate-50 px-2.5 py-2" aria-label={`${it.items.length} obat`}>
@@ -233,13 +236,14 @@ export function KartuResep({ it, now, aksi }: { it: ResepItem; now: number; aksi
 
 // ── Baris tabel ───────────────────────────────────────────────────────────
 
-export function TabelResep({ items, now, aksi, judulId }: { items: readonly ResepItem[]; now: number; aksi: AksiResep; judulId: string }) {
+export function TabelResep({ items, now, aksi, nomor, judulId }: { items: readonly ResepItem[]; now: number; aksi: AksiResep; nomor: NomorResep | null; judulId: string }) {
+  const kolom = ["Pasien", ...(nomor ? ["Nomor antrean"] : []), "Penanda", "Obat", "Tahap", "Masuk", "Waktu layanan", ""];
   return (
     <div role="region" aria-labelledby={judulId} tabIndex={0} className="max-h-[70vh] overflow-auto rounded-xl bg-white shadow-xs ring-1 ring-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <table className="w-full min-w-[56rem] border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-20 bg-slate-50 text-left text-[11px] text-slate-600">
           <tr>
-            {["Pasien", "Penanda", "Obat", "Tahap", "Masuk", "Waktu layanan", ""].map((h, i) => (
+            {kolom.map((h, i) => (
               <th key={i} scope="col" className={cn("border-b border-slate-200 px-3 py-2 font-medium", i === 0 && "sticky left-0 z-10 bg-slate-50")}>
                 {h || <span className="sr-only">Aksi</span>}
               </th>
@@ -257,6 +261,7 @@ export function TabelResep({ items, now, aksi, judulId }: { items: readonly Rese
                   <UnitChip it={it} /> · {it.noRM}
                 </span>
               </th>
+              {nomor && <td className="border-b border-slate-100 px-3 py-2"><NomorFarmasi it={it} nomor={nomor} /></td>}
               <td className="border-b border-slate-100 px-3 py-2">{adaPenanda(it) ? <PenandaResep it={it} /> : <span className="text-muted-foreground">—</span>}</td>
               <td className="border-b border-slate-100 px-3 py-2">
                 <span className="block max-w-64 truncate text-slate-700">{it.items[0]?.namaObat ?? "—"}</span>

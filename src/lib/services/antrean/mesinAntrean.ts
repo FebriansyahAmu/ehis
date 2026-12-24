@@ -86,7 +86,7 @@ export function makeMesinAntrean(deps: Deps = {}) {
 
   async function perbarui(
     a: AntreanEntity,
-    aksi: AksiAntrean | "ubahPenjamin" | "tautkanPasien",
+    aksi: AksiAntrean | "ubahPenjamin" | "tautkanPasien" | "ambilNomorFarmasi",
     patch: PatchAntrean,
     pelaku: Pelaku,
     tx: Tx,

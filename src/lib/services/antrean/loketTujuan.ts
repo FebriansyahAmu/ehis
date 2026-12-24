@@ -4,10 +4,9 @@ import { hitungDiLoket } from "@/lib/dal/antrean/antreanDal";
 import { listCalonLoket } from "@/lib/dal/antrean/pengaturanDal";
 import { listLoketDibuka } from "@/lib/dal/antrean/sesiLoketDal";
 import type { Tx } from "@/lib/db/prisma";
-import type { JenisPasien, LayananLoket } from "@/lib/schemas/antrean/nilai";
+import type { JenisPasien } from "@/lib/schemas/antrean/nilai";
 
 export interface PermintaanLoket extends TujuanLoket {
-  layanan: LayananLoket;
   jenisPasien: JenisPasien;
   tanggal: string;
   kini: Date;
@@ -19,10 +18,10 @@ export interface LoketTerpilih {
 }
 
 export async function cariLoket(
-  { layanan, jenisPasien, tanggal, kini, ...tujuan }: PermintaanLoket,
+  { jenisPasien, tanggal, kini, ...tujuan }: PermintaanLoket,
   tx: Tx,
 ): Promise<LoketTerpilih | null> {
-  const calon = await listCalonLoket(layanan, tx);
+  const calon = await listCalonLoket(tx);
   if (calon.length === 0) return null;
   const menunggu = await hitungDiLoket(tanggalDb(tanggal), tx);
   const dibuka = await listLoketDibuka(jenisPasien, awalHari(kini), tx);

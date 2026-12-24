@@ -57,7 +57,6 @@ export function toAntreanDTO(a: AntreanEntity): AntreanDTO {
       : null,
     dokter: a.dokter ? { id: a.dokter.id, nama: namaTampilPegawai(a.dokter.pegawai) } : null,
     loket: a.loket ? { id: a.loket.id, nama: a.loket.nama, huruf: a.loket.huruf } : null,
-    loketFarmasi: a.farmasiLoket,
     loketPemanggil: a.riwayat[0]?.loket ?? null,
     kunjunganId: a.kunjungan?.id ?? null,
     tasks: a.tasks.map(toTaskDTO),

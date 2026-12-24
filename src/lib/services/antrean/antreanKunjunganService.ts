@@ -1,5 +1,5 @@
 import { bisaLangkah, SEBELUM_POLI, type AksiAntrean } from "@/lib/antrean/aturan/alur";
-import { keadaanResep, type KeadaanResep } from "@/lib/antrean/aturan/farmasi";
+import { keadaanResep, resepBerjalan, type KeadaanResep } from "@/lib/antrean/aturan/farmasi";
 import { estimasiDilayani, slotTerdekat } from "@/lib/antrean/aturan/jadwal";
 import { wajibDilaporkan } from "@/lib/antrean/aturan/kirim";
 import { hariIni, jamKini, kunciTanggal, tanggalDb } from "@/lib/antrean/aturan/tanggal";
@@ -14,13 +14,13 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
-import type { CaraBayar, JenisPasien, StatusAntrean, TaskId } from "@/lib/schemas/antrean/nilai";
+import { STATUS_DI_FARMASI, type CaraBayar, type StatusAntrean, type TaskId } from "@/lib/schemas/antrean/nilai";
 import type { KunjunganActionName, RegisterKunjunganInput } from "@/lib/schemas/kunjungan";
 import { rsDayKey } from "@/lib/time/rsTime";
-import { cariLoket as cariLoketBawaan } from "./loketTujuan";
+import { masukFarmasi } from "./masukFarmasi";
 import { mesinAntrean, type MesinAntrean } from "./mesinAntrean";
 import { antreanAktifLain, pastikanUntukPasien } from "./pasienAntrean";
-import { pelakuDari } from "./pelaku";
+import { pelakuDari, type Pelaku } from "./pelaku";
 import { slotTanggal } from "./slotHariIni";
 
 type DataPenjamin = Pick<RegisterKunjunganInput, "penjaminTipe" | "rujukan" | "sep">;
@@ -50,16 +50,13 @@ interface TujuanPoli {
 }
 
 type PatchPenjamin = Pick<PatchAntrean, "caraBayar" | "jenisKunjungan" | "nomorReferensi">;
-type PatchFarmasi = Pick<PatchAntrean, "farmasiAwalan" | "farmasiAngka" | "farmasiLoketId">;
 
 const TASK_OBAT_DISIAPKAN: TaskId = 6;
-const TANPA_NOMOR_FARMASI: PatchFarmasi = { farmasiAwalan: null, farmasiAngka: null, farmasiLoketId: null };
 
 interface Deps {
   clock?: Clock;
   mesin?: MesinAntrean;
   antreanDal?: typeof defaultAntreanDal;
-  cariLoket?: typeof cariLoketBawaan;
 }
 
 const caraBayarDari = (penjaminTipe: string): CaraBayar => (penjaminTipe.startsWith("BPJS_") ? "BPJS" : "Umum");
@@ -86,6 +83,9 @@ const dokterTujuan = (a: AntreanEntity | null, poli: PoliEntity, { dpjpId }: Dat
 const sedangMengambilObat = (a: AntreanEntity): boolean =>
   a.status === "DipanggilFarmasi" && a.tasks.some((t) => t.taskid === TASK_OBAT_DISIAPKAN);
 
+const diFarmasi = (a: AntreanEntity): boolean => STATUS_DI_FARMASI.includes(a.status as StatusAntrean);
+const bernomorFarmasi = (a: AntreanEntity): boolean => a.farmasiAngka !== null;
+
 function pastikanUntukPoli(a: AntreanEntity, poli: PoliEntity): void {
   if (!a.poli || a.poli.id === poli.id) return;
   throw Errors.conflict(
@@ -102,7 +102,6 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
   const clock = deps.clock ?? systemClock;
   const mesin = deps.mesin ?? mesinAntrean;
   const antreanDal = deps.antreanDal ?? defaultAntreanDal;
-  const cariLoket = deps.cariLoket ?? cariLoketBawaan;
 
   const poliTujuan = ({ ruanganId, poli }: DataPendaftaran, tx: Tx): Promise<PoliEntity | null> =>
     pengaturanDal.findPoliByLokasi({ locationId: ruanganId, nama: poli }, tx);
@@ -219,42 +218,16 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     });
   }
 
-  const loketFarmasiMasihAda = async ({ farmasiLoketId }: AntreanEntity, tx: Tx): Promise<boolean> =>
-    farmasiLoketId !== null && (await pengaturanDal.findLoket(farmasiLoketId, tx)) !== null;
-
-  async function nomorDiFarmasi(a: AntreanEntity, tx: Tx): Promise<PatchFarmasi> {
-    const kini = clock.now();
-    const tanggal = kunciTanggal(a.tanggal);
-    if (tanggal !== hariIni(kini) || (await loketFarmasiMasihAda(a, tx))) return {};
-    const loket = await cariLoket(
-      {
-        layanan: "Farmasi",
-        jenisPasien: a.jenisPasien as JenisPasien,
-        kelompok: a.prioritas ? "Prioritas" : (a.caraBayar as CaraBayar),
-        poliId: null,
-        tanggal,
-        kini,
-      },
-      tx,
-    );
-    if (!loket) return TANPA_NOMOR_FARMASI;
-    const farmasiAngka = await antreanDal.nomorBerikut(a.tanggal, loket.huruf, tx);
-    return { farmasiAwalan: loket.huruf, farmasiAngka, farmasiLoketId: loket.id };
-  }
-
   async function selesaiDiPoli(a: AntreanEntity, kunjunganId: string, actor: Actor, tx: Tx): Promise<void> {
     if (!bisaLangkah(a.status as StatusAntrean, "keFarmasi")) return;
     const resep = keadaanResep(await resepDal.listStatusByKunjungan(kunjunganId, tx));
     const pelaku = await pelakuDari(actor);
-    if (resep === "tanpa" || resep === "selesai") {
-      await mesin.langkah(a, "selesaiPoli", pelaku, tx);
-      return;
-    }
-    const diFarmasi = await mesin.langkah(a, "keFarmasi", pelaku, tx, { patch: await nomorDiFarmasi(a, tx) });
-    if (diFarmasi && resep === "disiapkan") await mesin.langkah(diFarmasi, "layaniFarmasi", pelaku, tx);
+    if (resepBerjalan(resep)) await masukFarmasi(mesin, a, resep, pelaku, tx);
+    else await mesin.langkah(a, "selesaiPoli", pelaku, tx);
   }
 
   async function bisaDibukaLagi(a: AntreanEntity, tx: Tx): Promise<boolean> {
+    if (diFarmasi(a) && bernomorFarmasi(a)) return false;
     if (kunciTanggal(a.tanggal) !== hariIni(clock.now())) return false;
     return !a.pasien || (await antreanAktifLain(antreanDal, a, a.pasien.id, tx)) === null;
   }
@@ -276,10 +249,22 @@ export function makeAntreanKunjunganService(deps: Deps = {}) {
     await mesin.langkah(antrean, aksiAntrean, await pelakuDari(actor), tx, opsi);
   }
 
+  async function kembaliKeFarmasi(a: AntreanEntity, resep: KeadaanResep, pelaku: Pelaku, tx: Tx): Promise<void> {
+    if (a.status === "DilayaniPoli") {
+      await masukFarmasi(mesin, a, resep, pelaku, tx);
+    } else if (a.status === "Selesai" && (await bisaDibukaLagi(a, tx))) {
+      await masukFarmasi(mesin, await mesin.langkahWajib(a, "bukaLagi", pelaku, tx), resep, pelaku, tx);
+    }
+  }
+
   async function ikutiResep(kunjunganId: string, actor: Actor, tx: Tx): Promise<void> {
     const antrean = await antreanDal.kunciByKunjungan(kunjunganId, tx);
     if (!antrean) return;
     const resep = keadaanResep(await resepDal.listStatusByKunjungan(kunjunganId, tx));
+    if (!diFarmasi(antrean)) {
+      if (!bernomorFarmasi(antrean) || !resepBerjalan(resep)) return;
+      return kembaliKeFarmasi(antrean, resep, await pelakuDari(actor), tx);
+    }
     if (resep === "disiapkan" && sedangMengambilObat(antrean)) return;
     const aksi = AKSI_RESEP[resep];
     if (aksi) await mesin.langkah(antrean, aksi, await pelakuDari(actor), tx);

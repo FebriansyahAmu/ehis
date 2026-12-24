@@ -35,7 +35,6 @@ export function KartuAntrean({ item, resep, aksiResep, sekarang, sibuk, bolehMem
   const nomor = nomorTampil(a);
   const lama = lamaDiFarmasi(item, sekarang);
   const tampil = TAHAP_ANTREAN[tahap];
-  const loket = tahap === "dipanggil" ? a.loketPemanggil : a.loketFarmasi;
 
   return (
     <article
@@ -90,7 +89,7 @@ export function KartuAntrean({ item, resep, aksiResep, sekarang, sibuk, bolehMem
             {fmtDurasi(lama)} sejak selesai poli
           </span>
         )}
-        {loket && tahap !== "selesai" && <span>{loket.nama}</span>}
+        {tahap === "dipanggil" && a.loketPemanggil && <span>{a.loketPemanggil.nama}</span>}
         {tahap === "dipanggil" && a.panggilanKe > 1 && <span>{a.panggilanKe}× dipanggil</span>}
       </div>
 

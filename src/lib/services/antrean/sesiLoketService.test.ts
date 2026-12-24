@@ -171,7 +171,7 @@ describe("panggil berikutnya", () => {
     await expect(panggil()).resolves.toMatchObject({ antrean: { id: "a-2" }, membantuLoket: null });
   });
 
-  it("pendaftaran berhenti di loket sepos, farmasi masih mencari pasien tanpa nomor farmasi", async () => {
+  it("pendaftaran mencari per loket di posnya, farmasi memakai satu urutan untuk semua loket", async () => {
     const dicari = () => palsu.listSiapDipanggil.mock.calls.map(([s]) => [s.layanan, s.loketIds]);
     palsu.findById.mockResolvedValue(milikSendiri(KINI));
     await expect(panggil()).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining("menunggu") });
@@ -183,13 +183,13 @@ describe("panggil berikutnya", () => {
       code: "NOT_FOUND",
       message: expect.stringContaining("obat"),
     });
-    expect(dicari()).toEqual([["Farmasi", ["l-1"]], ["Farmasi", ["l-2"]], ["Farmasi", null]]);
+    expect(dicari()).toEqual([["Farmasi", undefined]]);
   });
 
-  it("farmasi memanggil ke loketnya sendiri dan menyebut loket pemilik nomornya", async () => {
+  it("farmasi memanggil ke loketnya sendiri tanpa menyebut loket pendaftaran pasiennya", async () => {
     palsu.findById.mockResolvedValue(milikSendiri(KINI, "Farmasi"));
-    palsu.listSiapDipanggil.mockResolvedValueOnce([{ id: "a-1", loketId: "l-1", farmasiLoketId: "l-2" }]);
-    await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).resolves.toMatchObject({ membantuLoket: "Loket 2" });
+    palsu.listSiapDipanggil.mockResolvedValueOnce([{ id: "a-1", loketId: "l-2" }]);
+    await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).resolves.toMatchObject({ membantuLoket: null });
     expect(mesin.langkah.mock.calls[0].slice(1)).toEqual([
       "panggilFarmasi",
       expect.anything(),

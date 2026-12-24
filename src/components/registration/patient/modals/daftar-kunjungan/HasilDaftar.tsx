@@ -32,11 +32,10 @@ function Baris({ label, nilai, salin }: { label: string; nilai: string; salin?: 
 }
 
 export function HasilDaftar({
-  hasil, dokter, kodebooking, onCetak, onSelesai,
+  hasil, dokter, onCetak, onSelesai,
 }: {
   hasil: KunjunganDTO;
   dokter: string;
-  kodebooking?: string;
   onCetak: () => void;
   onSelesai: () => void;
 }) {
@@ -69,6 +68,7 @@ export function HasilDaftar({
             ["Dokter", dokter || "Belum dipilih"],
             ["Tanggal", fmtTanggal(localYmd(hasil.waktuKunjungan))],
             ["Penjamin", penjamin],
+            ...(hasil.kodebooking ? [["Kode booking", hasil.kodebooking] as const] : []),
           ]}
         />
       )}
@@ -78,7 +78,7 @@ export function HasilDaftar({
         <Baris label="No. RM" nilai={hasil.pasien.noRm} />
         <Baris label="Penjamin" nilai={penjamin} />
         {sep?.noSep ? <Baris label="No. SEP" nilai={sep.noSep} salin="No. SEP" /> : <Baris label="Unit" nilai={lokasi} />}
-        {kodebooking && <Baris label="Kode booking" nilai={kodebooking} />}
+        {hasil.kodebooking && <Baris label="Kode booking" nilai={hasil.kodebooking} salin="Kode booking" />}
       </dl>
 
       {hasil.sepError && (

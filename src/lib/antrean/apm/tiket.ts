@@ -1,4 +1,5 @@
 import type { TiketDTO } from "@/lib/schemas/antrean/anjungan";
+import type { TiketFarmasiDTO } from "@/lib/schemas/antrean/anjunganFarmasi";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 const SUDAH_DIPANGGIL: readonly StatusAntrean[] = [
@@ -15,6 +16,11 @@ export interface Arahan {
   judul: string;
   isi: string;
 }
+
+export type BarisRincian = readonly [label: string, nilai: string];
+
+const barisBerisi = (baris: readonly (readonly [string, string | null])[]): BarisRincian[] =>
+  baris.filter((b): b is BarisRincian => b[1] !== null);
 
 export const sebutPoli = (nama: string) => (/^(poli|klinik)/i.test(nama) ? nama : `Poli ${nama}`);
 
@@ -40,19 +46,28 @@ export function labelNomor(t: TiketDTO): string {
   return loket && !t.poli ? `Nomor antrean ${loket.nama}` : "Nomor antrean";
 }
 
-export function rincianTiket(t: TiketDTO): [label: string, nilai: string][] {
+export function rincianTiket(t: TiketDTO): BarisRincian[] {
   const tanggal = teksTanggal(t.tanggal);
   const jam = t.jamPraktik && teksJam(`${t.jamPraktik.mulai}–${t.jamPraktik.selesai}`);
-  const baris: [string, string | null][] = [
+  return barisBerisi([
     ["Loket", namaTempat(t)],
     ["Nama", t.nama ?? "Pasien baru"],
     ["Poliklinik", t.poli],
     ["Dokter", t.dokter],
     jam ? ["Jadwal", `${tanggal}, ${jam}`] : ["Tanggal", tanggal],
     ["Penjamin", teksPenjamin(t)],
-  ];
-  return baris.filter((b): b is [string, string] => b[1] !== null);
+    ["Kode booking", t.kodebooking],
+  ]);
 }
+
+export const rincianFarmasi = ({ nama, poli, dokter, tanggal, kodebooking }: TiketFarmasiDTO): BarisRincian[] =>
+  barisBerisi([
+    ["Nama", nama],
+    ["Poliklinik", poli],
+    ["Dokter", dokter],
+    ["Tanggal", teksTanggal(tanggal)],
+    ["Kode booking", kodebooking],
+  ]);
 
 function tugasLoket({ nama, poli, caraBayar }: TiketDTO): string {
   if (!nama) return `Petugas akan mengisi data Anda${poli ? "" : " dan membantu memilih poliklinik"}.`;
@@ -79,18 +94,29 @@ function arahanPoli(t: TiketDTO, nama: string): Arahan {
       };
 }
 
+export const arahanFarmasi = (status: StatusAntrean): Arahan =>
+  status === "DipanggilFarmasi"
+    ? { tujuan: "farmasi", judul: "Segera ke loket farmasi", isi: "Nomor Anda sudah dipanggil petugas." }
+    : {
+        tujuan: "farmasi",
+        judul: "Tunggu di ruang tunggu farmasi",
+        isi: "Nomor Anda dipanggil saat obatnya siap, jadi urutannya bisa berbeda dengan urutan nomor.",
+      };
+
 export function arahanTiket(t: TiketDTO): Arahan {
   switch (t.tujuan?.jenis) {
     case "Loket":
       return arahanLoket(t, t.tujuan.nama);
     case "Poli":
       return arahanPoli(t, t.tujuan.nama);
-    case "Farmasi":
+    case "AnjunganFarmasi":
       return {
         tujuan: "farmasi",
-        judul: "Ke loket farmasi",
-        isi: "Pemeriksaan sudah selesai. Tunggu obat Anda disiapkan.",
+        judul: "Ambil nomor di anjungan farmasi",
+        isi: "Pemeriksaan sudah selesai. Masukkan kode booking Anda di sana.",
       };
+    case "Farmasi":
+      return arahanFarmasi(t.status);
     default:
       return {
         tujuan: "selesai",

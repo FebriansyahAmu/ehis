@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useAntreanBerkala, type AmbilAntrean } from "@/components/antrean/shared/useAntreanBerkala";
-import { susunAntreanFarmasi, type AntreanFarmasi } from "@/lib/antrean/farmasi/antreanFarmasi";
+import { antreanPerKunjungan, susunAntreanFarmasi, type AntreanFarmasi } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { listAntrean, semuaHalaman } from "@/lib/api/antrean/antrean";
 import { listPosFarmasi, sesiLoket } from "@/lib/api/antrean/sesiLoket";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
@@ -30,7 +30,8 @@ export function useAntreanFarmasi(tanggal: string, boleh: boolean) {
   const { isi, ...lain } = useAntreanBerkala(ambil, JEDA_MS);
   const antrean = isi?.antrean;
   const daftar = useMemo(() => (antrean ? susunAntreanFarmasi(antrean) : KOSONG), [antrean]);
-  return { ...lain, loket: isi, daftar };
+  const perKunjungan = useMemo(() => antreanPerKunjungan(antrean?.values() ?? []), [antrean]);
+  return { ...lain, loket: isi, daftar, perKunjungan };
 }
 
 export type DataAntreanFarmasi = ReturnType<typeof useAntreanFarmasi>;

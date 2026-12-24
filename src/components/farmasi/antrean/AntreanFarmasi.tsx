@@ -12,6 +12,7 @@ import { SENTUH, Segmen } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import {
   TAHAP_FARMASI,
+  belumAmbilNomor,
   cariAntrean,
   cocokTahap,
   jumlahTahap,
@@ -21,8 +22,9 @@ import {
 import { nomorTampil } from "@/lib/antrean/nomorAntrean";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import { AksiTombol, type AksiResep } from "../landing/KartuResep";
-import type { ResepItem } from "../landing/farmasiLanding";
+import { berjalan, type ResepItem } from "../landing/farmasiLanding";
 import { KartuAntrean, TAHAP_ANTREAN } from "./KartuAntrean";
 import { useAksiFarmasi } from "./useAksiFarmasi";
 import type { DataAntreanFarmasi } from "./useAntreanFarmasi";
@@ -32,21 +34,26 @@ interface Props {
   resep: readonly ResepItem[];
   aksiResep: AksiResep;
   sekarang: number;
+  onTanpaNomor: () => void;
 }
 
 const TANPA_RESEP: ResepItem[] = [];
 
-export function AntreanFarmasi({ data, resep, aksiResep, sekarang }: Props) {
-  const { loket, daftar, galat, muat, terima } = data;
+export function AntreanFarmasi({ data, resep, aksiResep, sekarang, onTanpaNomor }: Props) {
+  const { loket, daftar, perKunjungan, galat, muat, terima } = data;
   const can = useCan();
   const aksi = useAksiFarmasi({ terima, muat });
   const [riwayat, setRiwayat] = useState(false);
   const pilihPosRef = useRef<HTMLButtonElement>(null);
-  const perKunjungan = useMemo(() => Map.groupBy(resep, (r) => r.kunjunganId), [resep]);
+  const resepKunjungan = useMemo(() => Map.groupBy(resep, (r) => r.kunjunganId), [resep]);
+  const tanpaNomor = useMemo(
+    () => [...perKunjungan].filter(([id, a]) => belumAmbilNomor(a) && resepKunjungan.get(id)?.some(berjalan)).length,
+    [perKunjungan, resepKunjungan],
+  );
 
   const bolehMemanggil = can("antrean.farmasi", "create") && can("antrean.farmasi", "update");
   const sesi = loket?.sesi.find((s) => s.milikSaya) ?? null;
-  const resepDari = ({ kunjunganId }: AntreanDTO) => (kunjunganId && perKunjungan.get(kunjunganId)) || TANPA_RESEP;
+  const resepDari = ({ kunjunganId }: AntreanDTO) => (kunjunganId && resepKunjungan.get(kunjunganId)) || TANPA_RESEP;
 
   function panggil(a: AntreanDTO) {
     if (sesi) return void aksi.panggil(a);
@@ -85,7 +92,12 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang }: Props) {
               )}
             />
           )}
-          <DaftarAntrean daftar={daftar} lihatLayar={can("antrean.displayfarmasi", "read")}>
+          <DaftarAntrean
+            daftar={daftar}
+            tanpaNomor={tanpaNomor}
+            onTanpaNomor={onTanpaNomor}
+            lihatLayar={can("antrean.displayfarmasi", "read")}
+          >
             {(item) => (
               <KartuAntrean
                 item={item}
@@ -107,10 +119,14 @@ export function AntreanFarmasi({ data, resep, aksiResep, sekarang }: Props) {
 
 function DaftarAntrean({
   daftar,
+  tanpaNomor,
+  onTanpaNomor,
   lihatLayar,
   children,
 }: {
   daftar: ItemAntrean[];
+  tanpaNomor: number;
+  onTanpaNomor: () => void;
   lihatLayar: boolean;
   children: (item: ItemAntrean) => ReactNode;
 }) {
@@ -154,9 +170,14 @@ function DaftarAntrean({
         )}
       </div>
 
-      <p role="status" className="text-[11px] text-muted-foreground tabular-nums">
-        {tampil.length} pasien rawat jalan
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+        <p role="status">{tampil.length} pasien rawat jalan</p>
+        {tanpaNomor > 0 && (
+          <Button variant="link" size="xs" onClick={onTanpaNomor} className={cn(SENTUH, "h-auto p-0 text-[11px] text-amber-800")}>
+            {tanpaNomor} pasien dengan resep belum ambil nomor
+          </Button>
+        )}
+      </div>
 
       {tampil.length > 0 ? (
         <ul className="grid grid-cols-1 gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-3">
@@ -170,7 +191,7 @@ function DaftarAntrean({
             <KosongData
               ikon={Users}
               judul="Belum ada antrean farmasi hari ini"
-              deskripsi="Pasien rawat jalan yang punya resep masuk ke sini setelah kunjungannya diselesaikan di poli."
+              deskripsi="Pasien rawat jalan masuk ke sini setelah mengambil nomor di anjungan farmasi."
             />
           ) : (
             <SaringKosong

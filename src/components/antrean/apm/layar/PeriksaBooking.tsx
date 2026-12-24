@@ -1,8 +1,9 @@
 import { CircleCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { rincianTiket } from "@/lib/antrean/apm/tiket";
 import type { TiketDTO } from "@/lib/schemas/antrean/anjungan";
 import { Layar } from "../Layar";
-import { RincianTiket } from "../RincianTiket";
+import { RincianNomor } from "../RincianNomor";
 
 const TEKS = {
   kode: {
@@ -36,7 +37,7 @@ export function PeriksaBooking({ tiket, dariKode, onCheckin, onKembali }: Props)
             <p className="text-6xl leading-tight font-semibold tracking-tight tabular-nums">{tiket.nomor}</p>
           </div>
           <div className="border-border @2xl:border-l @2xl:pl-10">
-            <RincianTiket tiket={tiket} />
+            <RincianNomor baris={rincianTiket(tiket)} />
           </div>
         </CardContent>
       </Card>

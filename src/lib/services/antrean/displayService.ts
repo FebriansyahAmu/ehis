@@ -1,8 +1,9 @@
 import { AKSI_PANGGIL } from "@/lib/antrean/aturan/alur";
+import { MENUNGGU_FARMASI } from "@/lib/antrean/aturan/layanan";
 import { awalHari, hariIni, tanggalDb } from "@/lib/antrean/aturan/tanggal";
 import { nomorBerlaku, nomorDatang, nomorDiPoli } from "@/lib/antrean/nomorAntrean";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import { hitungPerPoli, hitungStatus } from "@/lib/dal/antrean/antreanDal";
+import { hitungMengantre, hitungPerPoli } from "@/lib/dal/antrean/antreanDal";
 import { listPoliAktif } from "@/lib/dal/antrean/pengaturanDal";
 import {
   findPanggilan,
@@ -27,7 +28,7 @@ import { namaTampilPegawai } from "@/lib/services/actorName";
 const MENUNGGU: Record<TahapPanggil, readonly StatusAntrean[]> = {
   Admisi: ["MenungguAdmisi"],
   Poli: ["MenungguPoli"],
-  Farmasi: ["MenungguFarmasi", "DilayaniFarmasi"],
+  Farmasi: MENUNGGU_FARMASI,
 };
 const DIPANGGIL: Record<TahapPanggil, StatusAntrean> = {
   Admisi: "DipanggilAdmisi",
@@ -109,7 +110,7 @@ export function makeDisplayService(deps: { clock?: Clock } = {}) {
 
   async function hitungMenunggu(tahap: readonly TahapPanggil[]): Promise<IsiDisplay["menunggu"]> {
     const status = tahap.flatMap((t) => MENUNGGU[t]);
-    const jumlah = await hitungStatus(tanggalDb(hariIni(clock.now())), status);
+    const jumlah = await hitungMengantre(tanggalDb(hariIni(clock.now())), status);
     const di = (t: TahapPanggil) => MENUNGGU[t].reduce((n, s) => n + (jumlah.get(s) ?? 0), 0);
     return { Admisi: di("Admisi"), Poli: di("Poli"), Farmasi: di("Farmasi") };
   }

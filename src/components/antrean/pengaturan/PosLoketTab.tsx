@@ -28,13 +28,13 @@ function teksHapus({ pos, loket }: Hapus) {
   if (!loket) {
     const isi =
       pos.layanan === "Farmasi"
-        ? "Pasien dengan resep diarahkan ke pos farmasi lain bila ada."
+        ? "Nomor farmasi tetap terbit dan bisa dipanggil dari pos farmasi lain bila ada."
         : "Poli yang dilayani pos ini perlu dipindahkan ke pos lain.";
     return { judul: `Hapus ${pos.nama}?`, isi };
   }
   return {
     judul: `Hapus ${loket.nama}?`,
-    isi: `Petugas tidak bisa lagi membuka loket ini di ${pos.nama}, dan huruf ${loket.huruf} bisa dipakai loket lain.`,
+    isi: `Petugas tidak bisa lagi membuka loket ini di ${pos.nama}${loket.huruf ? `, dan huruf ${loket.huruf} bisa dipakai loket lain` : ""}.`,
   };
 }
 
@@ -89,7 +89,7 @@ export function PosLoketTab({ onAturPoli, ...bersama }: PropsPengaturan & { onAt
         <>
           <div className="flex flex-wrap items-center gap-2">
             <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground tabular-nums">
-              {pos.length} pos dengan {jumlahLoket} loket. Tiap loket punya huruf nomor struk sendiri.
+              {pos.length} pos dengan {jumlahLoket} loket. Tiap loket pendaftaran punya huruf nomor struk sendiri.
             </p>
             {tombolTambah}
           </div>

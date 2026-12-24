@@ -1,6 +1,6 @@
-import { memuatKata, menitSejak, type DaftarAntrean } from "@/lib/antrean/papan/papan";
+import { memuatKata, menitSejak, urutNomorFarmasi, type DaftarAntrean } from "@/lib/antrean/papan/papan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
-import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import { STATUS_DI_FARMASI, type StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 export const TAHAP_FARMASI = ["dipanggil", "siap", "telaah", "selesai"] as const;
 export type TahapFarmasi = (typeof TAHAP_FARMASI)[number];
@@ -15,25 +15,23 @@ const TAHAP: Partial<Record<StatusAntrean, TahapFarmasi>> = {
   DipanggilFarmasi: "dipanggil",
   DilayaniFarmasi: "siap",
   MenungguFarmasi: "telaah",
+  Selesai: "selesai",
 };
 
-const lewatFarmasi = (a: AntreanDTO): boolean => a.tasks.some((t) => t.taskid === 6 || t.taskid === 7);
+const tahapFarmasi = (a: AntreanDTO): TahapFarmasi | null =>
+  a.nomorFarmasi === null ? null : (TAHAP[a.status] ?? null);
 
-function tahapFarmasi(a: AntreanDTO): TahapFarmasi | null {
-  if (a.status === "Selesai") return lewatFarmasi(a) ? "selesai" : null;
-  return TAHAP[a.status] ?? null;
-}
+export const belumAmbilNomor = (a: AntreanDTO): boolean =>
+  a.nomorFarmasi === null && (a.status === "DilayaniPoli" || STATUS_DI_FARMASI.includes(a.status));
 
 const selesaiPoli = (a: AntreanDTO): string => a.tasks.find((t) => t.taskid === 5)?.waktu ?? a.statusAt;
 
 function bandingkan(x: AntreanFarmasi, y: AntreanFarmasi): number {
   const antartahap = TAHAP_FARMASI.indexOf(x.tahap) - TAHAP_FARMASI.indexOf(y.tahap);
   if (antartahap !== 0) return antartahap;
-  const [a, b] = [x.antrean, y.antrean];
-  if (x.tahap === "selesai") return b.statusAt.localeCompare(a.statusAt);
-  return (
-    Number(b.prioritas) - Number(a.prioritas) || a.statusAt.localeCompare(b.statusAt) || a.id.localeCompare(b.id)
-  );
+  return x.tahap === "selesai"
+    ? y.antrean.statusAt.localeCompare(x.antrean.statusAt)
+    : urutNomorFarmasi(x.antrean, y.antrean);
 }
 
 export const susunAntreanFarmasi = (daftar: DaftarAntrean): AntreanFarmasi[] =>
@@ -43,6 +41,9 @@ export const susunAntreanFarmasi = (daftar: DaftarAntrean): AntreanFarmasi[] =>
       return tahap ? [{ antrean, tahap }] : [];
     })
     .sort(bandingkan);
+
+export const antreanPerKunjungan = (daftar: Iterable<AntreanDTO>): ReadonlyMap<string, AntreanDTO> =>
+  new Map(Array.from(daftar).flatMap((a) => (a.kunjunganId ? [[a.kunjunganId, a] as const] : [])));
 
 export const cocokTahap = ({ tahap }: AntreanFarmasi, saring: SaringFarmasi): boolean =>
   saring === "berjalan" ? tahap !== "selesai" : tahap === saring;

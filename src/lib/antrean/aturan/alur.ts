@@ -21,6 +21,7 @@ const BELUM_SELESAI: readonly StatusAntrean[] = [
   "MenungguPoli",
   "DipanggilPoli",
   "DilayaniPoli",
+  ...STATUS_DI_FARMASI,
 ];
 
 const LANGKAH = {

@@ -12,6 +12,8 @@ describe("nomor struk", () => {
     const abjad = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
     expect(hurufKosong(abjad)).toBe("AA");
     expect(hurufKosong([...abjad, "AA"])).toBe("AB");
+    const sampaiEZ = ["A", "B", "C", "D", "E"].flatMap((depan) => abjad.map((h) => depan + h));
+    expect(hurufKosong([...abjad, ...sampaiEZ])).toBe("FB");
   });
 
   it("nama loket mengikuti layanannya", () => {

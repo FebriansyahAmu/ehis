@@ -3,7 +3,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 import type { JenisPasien, LayananLoket } from "@/lib/schemas/antrean/nilai";
 
 const sertakan = {
-  loket: { select: { id: true, nama: true, huruf: true, posId: true, pos: { select: { nama: true, layanan: true } } } },
+  loket: { select: { id: true, nama: true, posId: true, pos: { select: { nama: true, layanan: true } } } },
 } satisfies Prisma.AntreanSesiLoketInclude;
 
 export type SesiLoketEntity = Prisma.AntreanSesiLoketGetPayload<{ include: typeof sertakan }>;

@@ -51,7 +51,7 @@ function isiLoketKosong({ loket }: Khusus<"loketKosong">): Isi {
       loket.length === 1
         ? `${pertama.nama} belum dibuka, ada ${pertama.menunggu} yang menunggu`
         : `${loket.length} loket belum dibuka, padahal ada antreannya`,
-    rinci: `Nomor berawalan ${sebutNomor(loket.map((l) => l.huruf))} perlu dipanggil dari loket lain`,
+    rinci: `Nomor berawalan ${sebutNomor(loket.flatMap((l) => l.huruf ?? []))} perlu dipanggil dari loket lain`,
     href: ANTREAN_LIST,
   };
 }

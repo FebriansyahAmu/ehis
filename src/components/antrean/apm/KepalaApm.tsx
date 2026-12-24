@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
 import { useWaktu } from "../display/displayShared";
 
-/** Identitas rumah sakit dan jam. `children` = tombol di ujung kanan. */
-export function KepalaApm({ children }: { children?: ReactNode }) {
+export function KepalaApm({ judul, children }: { judul: string; children?: ReactNode }) {
   const rs = useRsProfil();
   const kini = useWaktu(60_000);
 
@@ -17,7 +16,7 @@ export function KepalaApm({ children }: { children?: ReactNode }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-lg leading-tight font-semibold">{rs.nama}</p>
-        <p className="truncate text-base leading-tight text-muted-foreground">Anjungan pendaftaran mandiri</p>
+        <p className="truncate text-base leading-tight text-muted-foreground">{judul}</p>
       </div>
       {kini && (
         <time dateTime={kini.toISOString()} className="shrink-0 text-right leading-tight tabular-nums">

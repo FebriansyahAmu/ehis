@@ -66,9 +66,10 @@ describe("perlu ditindaklanjuti", () => {
 
   it("tunggu lama: amber sejak 30 menit, rose sejak 60 menit", () => {
     expect(cari([antrean("MenungguPoli", 30)])).toMatchObject([{ nada: "amber", batas: 30, jumlah: 1 }]);
-    expect(cari([antrean("MenungguPoli", 45), antrean("MenungguFarmasi", 75)])).toMatchObject([
+    expect(cari([antrean("MenungguPoli", 45), antrean("MenungguFarmasi", 75, { nomorFarmasi: "FA-001" })])).toMatchObject([
       { nada: "rose", batas: 60, jumlah: 1, terlama: { menit: 75 } },
     ]);
+    expect(cari([antrean("MenungguFarmasi", 75)])).toEqual([]);
   });
 
   it("kiriman BPJS: gagal rose, terlambat amber, yang baru antre diabaikan", () => {

@@ -3,19 +3,19 @@
 Kontrak backend modul `/ehis-antrian`: tabel, aturan status, endpoint, dan pengiriman task ke BPJS Antrean RS.
 Pendamping: [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) (alur pelayanan) · [API-ANTREAN.md](API-ANTREAN.md) (web service BPJS dua arah) · [BACKEND-FLOWS.md](BACKEND-FLOWS.md) (layering, galat, DoD).
 
-Status 2026-12-23: skema, service, API, klien API, dan pengirim task selesai. **Semua halaman modul antrean dan tab Antrean di modul Farmasi memakai API ini**, kecuali data contoh di Referensi. Yang belum ada tercatat di §8.
+Status 2026-12-24: skema, service, API, klien API, dan pengirim task selesai. **Semua halaman modul antrean dan tab Antrean di modul Farmasi memakai API ini**, kecuali data contoh di Referensi. Yang belum ada tercatat di §8, dan khusus farmasi di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
 
 ## 1. Tabel
 
-Schema Postgres `antrean` (migrasi `20261223120000_antrean`, `20261223140000_antrean_task_antre_at`, `20261223150000_antrean_nomor_poli`, `20261223170000_antrean_farmasi`), jadwal dokter di schema `master`.
+Schema Postgres `antrean` (migrasi `20261223120000_antrean`, `20261223140000_antrean_task_antre_at`, `20261223150000_antrean_nomor_poli`, `20261223170000_antrean_farmasi`, `20261224120000_antrean_farmasi_anjungan`), jadwal dokter di schema `master`.
 
 | Tabel | Isi | Aturan yang dijaga database |
 |---|---|---|
 | `antrean.poli` | Poliklinik yang memakai antrean: ruangan, kode 3 huruf untuk nomor, kode poli BPJS | satu baris per ruangan, kode unik |
 | `antrean.pos`, `pos_poli` | Pos pelayanan, layanannya (`Admisi` atau `Farmasi`), kelompok pasien baru yang diterima, poli yang dilayani | nama unik selama belum dihapus, layanan hanya dua pilihan itu |
-| `antrean.loket` | Loket dan huruf nomornya (`A` → `A-01`) | huruf unik di semua pos selama belum dihapus |
+| `antrean.loket` | Loket dan huruf nomornya (`A` → `A-01`). Loket farmasi tidak berhuruf | huruf unik di semua pos selama belum dihapus |
 | `antrean.sesi_loket` | Siapa membuka loket mana, sejak kapan | satu sesi terbuka per loket dan per petugas |
-| `antrean.antrean` | Satu kedatangan beserta statusnya, nomor loket (`awalan`, `angka`), nomor poli (`poli_awalan`, `poli_angka`), dan nomor farmasi (`farmasi_awalan`, `farmasi_angka`, `farmasi_loket_id`) | ketiga nomor unik per tanggal, nomor poli terisi lengkap beserta polinya atau kosong semua, begitu juga nomor farmasi beserta loketnya, satu antrean aktif per pasien per hari, pasien lama wajib punya data pasien |
+| `antrean.antrean` | Satu kedatangan beserta statusnya, nomor loket (`awalan`, `angka`), nomor poli (`poli_awalan`, `poli_angka`), dan nomor farmasi (`farmasi_angka`) | ketiga nomor unik per tanggal, nomor poli terisi lengkap beserta polinya atau kosong semua, satu antrean aktif per pasien per hari, pasien lama wajib punya data pasien |
 | `antrean.penghitung` | Angka terakhir per tanggal dan awalan | dinaikkan atomik, mulai dari 01 tiap hari |
 | `antrean.task` | Task 1–7 dan 99, sekaligus antrean kirim ke BPJS | satu baris per task per antrean |
 | `antrean.riwayat` | Siapa melakukan apa dan kapan | hanya bisa ditambah (trigger menolak ubah dan hapus) |
@@ -36,14 +36,14 @@ Satu berkas menentukan semua perpindahan status: [alur.ts](../src/lib/antrean/at
 | `panggilPoli` | MenungguPoli, DipanggilPoli | DipanggilPoli | 4 | kunjungan `call` / `recall` |
 | `layaniPoli` | MenungguPoli, DipanggilPoli | DilayaniPoli | 4 | kunjungan `receive` |
 | `selesaiPoli` | DilayaniPoli | Selesai | 5 | kunjungan `complete`, tidak ada resep berjalan |
-| `keFarmasi` | DilayaniPoli | MenungguFarmasi | 5 | kunjungan `complete`, ada resep berjalan, nomor farmasi terbit |
-| `bukaLagi` | tahap farmasi, Selesai | DilayaniPoli | | kunjungan `reopen` (batal selesai) di hari yang sama |
+| `keFarmasi` | DilayaniPoli | MenungguFarmasi | 5 | kunjungan `complete` dengan resep berjalan, atau pasien mengambil nomor farmasi lebih dulu |
+| `bukaLagi` | tahap farmasi, Selesai | DilayaniPoli | | kunjungan `reopen` (batal selesai) di hari yang sama, atau resep tambahan untuk pasien bernomor farmasi yang antreannya sudah selesai |
 | `panggilFarmasi` | tahap farmasi | DipanggilFarmasi | | loket farmasi memanggil berikutnya, memanggil pasien tertentu, atau panggil ulang |
 | `layaniFarmasi` | MenungguFarmasi, DipanggilFarmasi | DilayaniFarmasi | 6 | telaah resep |
 | `selesaiFarmasi` | tahap farmasi | Selesai | 7 | semua resep diserahkan |
 | `tutupFarmasi` | tahap farmasi | Selesai | | semua resep dibatalkan |
 | `tidakHadir` | sebelum poli | TidakHadir | 99 | petugas loket |
-| `batal` | sebelum poli selesai | Batal | 99 | petugas, atau kunjungan dibatalkan |
+| `batal` | sebelum Selesai | Batal | 99 | petugas, atau kunjungan dibatalkan |
 
 - Pasien lama tidak mencatat task 1 dan 2.
 - Waktu task selalu sesudah task sebelumnya, dan tiap task dicatat sekali. Panggil ulang hanya menaikkan `panggilan_ke`.
@@ -61,7 +61,7 @@ Satu antrean membawa sampai tiga nomor, satu per tahap:
 |---|---|---|
 | Loket pendaftaran | `A-01` | diambil di anjungan |
 | Poliklinik | `INT-01`, `BED-02` | kunjungannya didaftarkan |
-| Farmasi | `G-01` | kunjungannya diselesaikan dan masih ada resep berjalan |
+| Farmasi | `FA-001` | diambil di anjungan farmasi, atau diberikan petugas farmasi |
 
 Nomor terbaru dipakai di papan, layar, suara, dan struk. BPJS tetap menerima nomor poli.
 
@@ -77,15 +77,28 @@ Nomor terbaru dipakai di papan, layar, suara, dan struk. BPJS tetap menerima nom
 
 Antrean farmasi hanya berisi kunjungan **rawat jalan** yang punya antrean. Resep IGD, rawat inap, dan resep pulang tidak masuk.
 
-- Loket farmasi bekerja seperti loket pendaftaran: ada di pos berlayanan `Farmasi`, punya huruf sendiri dari daftar huruf yang sama, dibuka dan ditutup petugas, dan punya riwayat. Aturannya satu kode untuk kedua layanan ([sesiLoketService](../src/lib/services/antrean/sesiLoketService.ts), [layanan.ts](../src/lib/antrean/aturan/layanan.ts)).
-- Nomor terbit di transaksi yang sama dengan `complete`. Loketnya dipilih seperti di anjungan: yang sedang dibuka didahulukan, lalu yang antreannya paling pendek ([loketTujuan](../src/lib/services/antrean/loketTujuan.ts)). Jawaban `complete` membawa `nomorFarmasi`, dan perawat poli bisa mencetaknya dari kepala rekam medis. Nomor itu hanya dikirim selama pasien masih di farmasi, supaya nomor yang tidak akan dipanggil lagi tidak ikut dicetak.
-- Kunjungan yang selesainya dibatalkan lalu diselesaikan lagi di hari yang sama tetap memakai nomor farmasi yang sudah terbit. Bila loketnya sudah dihapus dari Pengaturan, pasien mendapat nomor baru di loket yang masih ada.
-- Bila tidak ada loket farmasi yang menerima nomor, atau kunjungannya dari hari sebelumnya, pasien tetap masuk antrean farmasi dengan nomor polinya. Pasien seperti ini bisa dipanggil dari loket farmasi mana pun.
-- **Panggil berikutnya** hanya mengambil pasien yang resepnya sudah ditelaah (`DilayaniFarmasi`). Pasien yang resepnya belum ditelaah tampil di daftar dengan tombol ke resepnya, supaya tidak dipanggil sebelum obatnya disiapkan.
+**Mengambil nomor.** Pasien memakai kode booking dari struk pendaftarannya di anjungan farmasi, atau nama beserta tanggal lahirnya. Satu layanan menerbitkan nomor untuk anjungan dan petugas ([nomorFarmasiService](../src/lib/services/antrean/nomorFarmasiService.ts)), dan syaratnya satu fungsi murni ([halanganNomorFarmasi](../src/lib/antrean/aturan/farmasi.ts)):
+
+| Keadaan | Hasil |
+|---|---|
+| Kunjungan hari ini, sudah diperiksa, ada resep berjalan | nomor terbit |
+| Sudah punya nomor | nomor yang sama, tanpa struk otomatis kedua |
+| Tanggal lain · dibatalkan · belum diperiksa · belum ada resep · obat sudah diserahkan · antrean sudah selesai | ditolak dengan sebab dan arahan masing-masing |
+
+- Nomornya satu urutan per hari, `FA-001` dan seterusnya, untuk semua loket farmasi. Barisnya dikunci lebih dulu, jadi kode booking yang dimasukkan dua kali tidak menghasilkan dua nomor.
+- Kunjungan tidak harus sudah diselesaikan. Bila masih berjalan, pasien masuk tahap farmasi saat itu juga dan task 5 dicatat. Kunjungan yang diselesaikan kemudian tidak mengubah antreannya lagi.
+- Kunjungan yang selesai **tidak** menerbitkan nomor. Layar rawat jalan menampilkan kode booking dan mengarahkan pasien ke anjungan farmasi.
+- Antrean terhubung ke kunjungan, dan kunjungan ke semua resepnya. Resep yang dibuat, ditelaah, diserahkan, atau dibatalkan memperbarui antrean di transaksi yang sama, jadi antrean selesai sendiri begitu resep terakhirnya diserahkan.
+- **Pasien bernomor farmasi tetap di antrean farmasi selama resepnya berjalan.** Membatalkan selesai kunjungan tidak mengeluarkannya, dan resep tambahan di hari yang sama mengembalikannya dengan nomor yang sama. Task BPJS yang sudah tercatat tidak diulang.
+
+**Memanggil.** Loket farmasi ada di pos berlayanan `Farmasi`, dibuka dan ditutup petugas, dan punya riwayat, tanpa huruf nomor. Aturannya satu kode untuk kedua layanan ([sesiLoketService](../src/lib/services/antrean/sesiLoketService.ts), [layanan.ts](../src/lib/antrean/aturan/layanan.ts)).
+
+- **Panggil berikutnya** mengambil pasien bernomor yang resepnya sudah ditelaah (`DilayaniFarmasi`): prioritas dulu, lalu nomor terkecil. Pasien yang resepnya belum ditelaah tampil di daftar dengan tombol ke resepnya, supaya tidak dipanggil sebelum obatnya disiapkan.
+- Pasien yang belum mengambil nomor tidak masuk daftar panggil, layar, maupun hitungan menunggu.
 - Pasien dengan beberapa resep tetap di loket sampai resep terakhirnya selesai. Menyerahkan salah satu resep tidak mengembalikannya ke daftar panggil.
 - Memanggil tidak mencatat task. Task 6 dan 7 tetap mengikuti telaah dan penyerahan obat.
 - Satu petugas hanya bisa membuka satu loket pada satu waktu, termasuk antara loket pendaftaran dan loket farmasi.
-- Loket tidak dibagi per depo. Rumah sakit dengan lebih dari satu depo rawat jalan perlu menambahkan pemetaan depo ke pos lebih dulu.
+- Loket tidak dibagi per depo ([GF-15](GAP-ANTRIAN-FARM.md#pelayanan-di-farmasi)).
 
 ## 3. Endpoint
 
@@ -107,6 +120,9 @@ Semua di `/api/v1`, memakai `route()` (sesi, asal permintaan, izin, validasi Zod
 | `/antrean/farmasi/sesi/:id/riwayat` | GET | `antrean.farmasi:read` |
 | `/antrean/farmasi/sesi/:id/tutup`, `/panggil-berikutnya` | POST | `antrean.farmasi:update` |
 | `/antrean/farmasi/panggil/:id` (memanggil pasien tertentu ke loket yang sedang dibuka petugas) | POST | `antrean.farmasi:update` |
+| `/antrean/farmasi/nomor` (petugas memberi nomor, `kodebooking`) | POST | `antrean.farmasi:update` |
+| `/antrean/farmasi/anjungan/cari` (`nama`, `tanggalLahir` → kunjungan poli hari ini yang bisa mengambil nomor) | POST | `antrean.anjunganfarmasi:read` |
+| `/antrean/farmasi/anjungan/nomor` (`kodebooking` → nomor farmasi) | POST | `antrean.anjunganfarmasi:create` |
 | `/antrean/pos`, `/antrean/pos/:id`, `/antrean/pos/:id/loket` | GET, POST, PATCH, DELETE | `antrean.pengaturan:*` |
 | `/antrean/loket/:id` | PATCH, DELETE | `antrean.pengaturan:*` |
 | `/antrean/poli`, `/antrean/poli/:id` | GET, POST, PATCH | `antrean.pengaturan:*` |
@@ -133,7 +149,7 @@ Pendaftaran rawat jalan (`POST /kunjungan`) menerima `kodebooking` opsional. Nom
 
 `diubahSejak` mengembalikan antrean yang barisnya **atau task-nya** berubah sejak waktu itu, dan `updatedAt` di jawaban adalah yang terbaru dari keduanya. Status kirim BPJS karena itu ikut terbarui di papan tanpa memuat ulang semuanya.
 
-Urutan panggil di loket: prioritas dulu, lalu siapa yang lebih dulu menunggu (`status_at`), bukan angka nomornya.
+Urutan panggil di loket pendaftaran: prioritas dulu, lalu siapa yang lebih dulu menunggu (`status_at`), bukan angka nomornya.
 
 Ubah dan hapus memakai `expectedVersion`. Dua petugas yang memanggil bersamaan tidak akan mendapat pasien yang sama. Sesi loket yang tertinggal dari hari sebelumnya tidak bisa dipakai memanggil, dan ditutup otomatis saat loket itu dibuka lagi.
 
@@ -149,7 +165,17 @@ Ubah dan hapus memakai `expectedVersion`. Dua petugas yang memanggil bersamaan t
    - Pasien yang sudah punya nomor dan memilih jadwal atau cara bayar lain ditolak dengan menyebut nomornya. Perubahan dilakukan di loket.
 3. **Check-in** memakai kode booking, hanya untuk hari itu.
 
-Layarnya satu reducer murni ([apmState](../src/components/antrean/apm/apmState.ts)) dan satu hook permintaan ([useAnjungan](../src/components/antrean/apm/useAnjungan.ts)): satu permintaan pada satu waktu, batas tunggu 15 detik, sentuhan diabaikan selama menunggu. Kuota atau jadwal yang berubah saat pasien memilih akan memuat ulang jadwal tanpa membuang pilihannya.
+Kerangka layar (layar penuh, hitung mundur saat ditinggal, papan ketik, struk, menu petugas) dipakai bersama oleh anjungan pendaftaran dan anjungan farmasi ([RangkaApm](../src/components/antrean/apm/RangkaApm.tsx), [LayarNomor](../src/components/antrean/apm/LayarNomor.tsx), [usePermintaan](../src/components/antrean/apm/usePermintaan.ts)).
+
+Anjungan pendaftaran satu reducer murni ([apmState](../src/components/antrean/apm/apmState.ts)) dan satu hook permintaan ([useAnjungan](../src/components/antrean/apm/useAnjungan.ts)): satu permintaan pada satu waktu, batas tunggu 15 detik, sentuhan diabaikan selama menunggu. Kuota atau jadwal yang berubah saat pasien memilih akan memuat ulang jadwal tanpa membuang pilihannya.
+
+### Anjungan farmasi
+
+`/ehis-antrian/apm/farmasi` ([ApmFarmasiPage](../src/components/antrean/apm/farmasi/ApmFarmasiPage.tsx)), dibuka dari tombol **Anjungan** di halaman Farmasi atau menu Antrean.
+
+1. Layar awal langsung berisi isian kode booking. Pemindai yang bekerja seperti papan ketik bisa dipakai.
+2. **Cari dengan nama** meminta nama dan tanggal lahir, lalu menampilkan kunjungan yang cocok (nama disamarkan, poli, dokter) untuk ditekan pasien. Satu kunjungan pun tetap harus ditekan, karena sebagian nama bisa cocok dengan pasien lain yang lahir di tanggal yang sama.
+3. Nomor `FA` terbit, struk tercetak, dan jumlah pasien di depannya ditampilkan.
 
 ### Antrean list
 
@@ -163,6 +189,7 @@ Tab Antrean di `/ehis-care/farmasi` ([AntreanFarmasi](../src/components/farmasi/
 
 - Daftarnya dibagi empat tahap: dipanggil, siap diserahkan, menunggu telaah, dan selesai. Pembagian, urutan, dan pencariannya murni dan beruji ([antreanFarmasi.ts](../src/lib/antrean/farmasi/antreanFarmasi.ts)).
 - Lama menunggu dihitung sejak pasien selesai di poli (task 5).
+- Kartu di Worklist resep menampilkan nomor farmasinya, atau penanda **Belum ambil nomor** dengan tombol **Beri nomor** untuk pasien yang tidak bisa memakai anjungan. Saringan penanda yang sama menampilkan semuanya sekaligus. Resep IGD, rawat inap, dan kunjungan tanpa antrean tidak diberi penanda.
 - Tab ini hanya tampil bagi pemegang `antrean.farmasi:read` dan `antrean.antrean:read`.
 
 ### Monitoring
@@ -184,9 +211,9 @@ Tab Antrean di `/ehis-care/farmasi` ([AntreanFarmasi](../src/components/farmasi/
 
 ### Pengaturan dan jadwal dokter
 
-Pengaturan (`/ehis-antrian/pengaturan`) mengatur pos pendaftaran, pos farmasi, loket, dan poli. Pos farmasi tidak memilih poli, dan layanan pos tidak bisa diganti sesudah dibuat. Jadwal dokter diisi di Master → Jadwal Dokter, dan halaman antrean hanya membacanya.
+Pengaturan (`/ehis-antrian/pengaturan`) mengatur pos pendaftaran, pos farmasi, loket, dan poli. Pos farmasi tidak memilih poli, kelompok pasien, maupun huruf loket, dan layanan pos tidak bisa diganti sesudah dibuat. Jadwal dokter diisi di Master → Jadwal Dokter, dan halaman antrean hanya membacanya.
 
-- **Huruf loket** yang sudah dipakai loket lain ditukar dalam satu transaksi. Nomor yang sudah tercetak tidak berubah, dan hitungan tiap huruf berlanjut di loket barunya.
+- **Huruf loket** pendaftaran yang sudah dipakai loket lain ditukar dalam satu transaksi. `FA` tidak bisa dipakai karena milik nomor farmasi. Nomor yang sudah tercetak tidak berubah, dan hitungan tiap huruf berlanjut di loket barunya.
 - **Pos baru** bisa langsung dibuat dengan 0 sampai 20 loket, hurufnya dipilih otomatis. Pos yang masih punya loket tidak bisa dihapus.
 - **Loket** yang sedang dibuka atau masih punya pasien menunggu tidak bisa dihapus.
 - **Jadwal** yang sesinya sudah dipakai antrean tidak bisa dihapus, jadi statusnya diubah menjadi Nonaktif. Sesi yang dihapus dari jadwal disimpan sebagai terhapus karena antrean lama masih menunjuknya.
@@ -231,7 +258,7 @@ Tiap TV memilih panggilan yang ditampilkan (pendaftaran, poliklinik, farmasi, at
 
 `/ehis-antrian/display/farmasi` memakai kerangka yang sama dengan isi nomor farmasi, **nama pasien**, dan loket farmasinya. Suaranya juga hanya membacakan nomor dan loket.
 
-- Layar menampilkan semua loket farmasi. Belum ada saringan per loket.
+- Layar menampilkan semua loket farmasi, belum ada saringan per loket. Pasien tanpa nomor farmasi tidak ditampilkan.
 - Izinnya sendiri (`antrean.displayfarmasi`). Akun Apoteker tidak bisa membuka layar ini, jadi TV memakai akun berperan `DisplayFarmasi`.
 
 Dua hal pada infrastruktur:
@@ -270,7 +297,8 @@ Dua hal pada infrastruktur:
 | Risiko | Penjaga |
 |---|---|
 | Menebak data pasien lewat anjungan | nomor dan tanggal lahir harus cocok, jawaban galat sama untuk semua sebab, nama disamarkan, 8 percobaan per nomor per 15 menit, 120 permintaan per akun per 10 menit |
-| Mesin anjungan atau TV dibuka orang lain | peran `Anjungan`, `Display`, `DisplayPoli`, dan `DisplayFarmasi` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Keempatnya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
+| Melihat siapa yang berobat lewat anjungan farmasi | nama harus disertai tanggal lahir, hanya kunjungan poli hari itu, nama yang kembali disamarkan, tanpa isi resep dan No. RM, 20 pencarian per nama per 15 menit dan 120 permintaan per akun per 10 menit |
+| Mesin anjungan atau TV dibuka orang lain | peran `Anjungan`, `AnjunganFarmasi`, `Display`, `DisplayPoli`, dan `DisplayFarmasi` hanya punya izin untuk layarnya sendiri, halaman dan API sama-sama memeriksa. Kelimanya `unit_scoped`, jadi tidak membuka rekam medis lintas unit bila ditambahkan ke akun klinis |
 | Kode booking ditebak | 6 karakter acak dari `crypto.randomInt`, hanya berlaku hari itu, dibatasi per akun |
 | Nama pasien tampil di layar umum | `/antrean/display` dan siarannya hanya mengembalikan nomor dan tujuan. Nama hanya ada di `/antrean/display/poli` dan `/antrean/display/farmasi`, masing-masing dengan izin tersendiri, tanpa No. RM, nama obat, NIK, penjamin, atau keluhan |
 | Petugas farmasi memanggil atau menutup loket pendaftaran, dan sebaliknya | izin terpisah (`antrean.farmasi`, `antrean.loket`), dan server memeriksa layanan sesi loketnya. Sesi milik layanan lain dijawab tidak ditemukan |
@@ -281,7 +309,7 @@ Dua hal pada infrastruktur:
 
 ## 7. Pemasangan
 
-Ketujuh migrasi dan seed sudah terpasang di database pengembangan (2026-12-23). Untuk lingkungan lain:
+Kesembilan migrasi dan seed sudah terpasang di database pengembangan (2026-12-24). Untuk lingkungan lain:
 
 ```bash
 npx prisma db execute --file prisma/migrations/20261223120000_antrean/migration.sql
@@ -298,13 +326,18 @@ npx prisma db execute --file prisma/migrations/20261223170000_antrean_farmasi/mi
 npx prisma migrate resolve --applied 20261223170000_antrean_farmasi
 npx prisma db execute --file prisma/migrations/20261223180000_rbac_antrean_farmasi/migration.sql
 npx prisma migrate resolve --applied 20261223180000_rbac_antrean_farmasi
+npx prisma db execute --file prisma/migrations/20261224120000_antrean_farmasi_anjungan/migration.sql
+npx prisma migrate resolve --applied 20261224120000_antrean_farmasi_anjungan
+npx prisma db execute --file prisma/migrations/20261224130000_rbac_anjungan_farmasi/migration.sql
+npx prisma migrate resolve --applied 20261224130000_rbac_anjungan_farmasi
 npx prisma generate
 node --env-file=.env prisma/scripts/seed-antrean.mts
 ```
 
 - Terapkan migrasi izin bersama kodenya. Menu Antrean sekarang memakai `antrean.view`, dan tanpa migrasi itu petugas loket kehilangan menunya.
-- Seed mengisi pos pendaftaran, pos farmasi (2 loket), dan kode poli, masing-masing hanya bila belum ada. Pemasangan yang sudah berjalan cukup menjalankannya sekali lagi untuk mendapat pos farmasi, dengan huruf berikutnya yang belum terpakai. Jadwal dokter diisi di Master → Jadwal Dokter. Tanpa jadwal, anjungan hanya memberi nomor loket.
-- Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan`, `Display` (layar umum), `DisplayPoli` (layar poliklinik), dan `DisplayFarmasi` (layar farmasi).
+- Seed mengisi pos pendaftaran, pos farmasi (2 loket), dan kode poli, masing-masing hanya bila belum ada. Pemasangan yang sudah berjalan cukup menjalankannya sekali lagi untuk mendapat pos farmasi. Jadwal dokter diisi di Master → Jadwal Dokter. Tanpa jadwal, anjungan hanya memberi nomor loket.
+- `20261224120000` mengosongkan nomor farmasi lama (`G-01` dan sejenisnya) dan huruf loket farmasi. Jalankan di luar jam pelayanan.
+- Akun anjungan dan layar TV dibuat di Master → Pengguna dengan peran `Anjungan`, `AnjunganFarmasi`, `Display` (layar umum), `DisplayPoli` (layar poliklinik), dan `DisplayFarmasi` (layar farmasi).
 
 Suara panggilan membutuhkan Python 3.9 atau lebih baru di mesin server:
 
@@ -325,9 +358,7 @@ PIPER_URL=http://127.0.0.1:5000
 
 ## 8. Belum ada
 
-- Pendaftaran nomor farmasi ke BPJS (`antrean/farmasi/add`) dan `jenisresep`.
-- Pemetaan depo ke pos farmasi, dan saringan per loket di layar farmasi.
-- Tanda tidak hadir di farmasi. Pasien yang tidak datang mengambil obat tetap di daftar sampai obatnya diserahkan atau resepnya dibatalkan.
+- Celah khusus antrean farmasi (BPJS, depo, kunjungan tanpa antrean, tanda tidak hadir) ada di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
 - Riwayat koreksi waktu sudah tercatat, tetapi belum ditampilkan di Monitoring.
 - Padanan kode poli BPJS di Referensi masih daftar contoh ([refMock](../src/lib/antrean/refMock.ts)), padahal kode yang dipakai server diatur di Pengaturan → Poli.
 - Web service yang dipanggil Mobile JKN (`x-token`), sehingga booking bersumber `MJKN` belum bisa masuk.

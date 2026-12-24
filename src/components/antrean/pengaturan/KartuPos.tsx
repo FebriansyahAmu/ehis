@@ -58,7 +58,10 @@ export function KartuPos({
   async function tambahLoket() {
     const galat = await kirim(async (kini) => {
       const loket = await buatLoket(pos.id, { nama: namaLoketBaru(terbaru(kini.pos, pos)) });
-      toast.success(`${loket.nama} ditambahkan`, `Nomor struknya mulai ${formatNomor(loket.huruf, 1)}`);
+      toast.success(
+        `${loket.nama} ditambahkan`,
+        loket.huruf ? `Nomor struknya mulai ${formatNomor(loket.huruf, 1)}` : "Siap dibuka dari tab Antrean di Farmasi",
+      );
     });
     if (galat) toast.error("Loket belum ditambahkan", galat);
   }
@@ -90,7 +93,7 @@ export function KartuPos({
 
         <div className="-mt-2 flex flex-wrap items-center gap-1.5">
           {farmasi ? (
-            <p className="text-[11px] text-muted-foreground">Farmasi, menerima resep dari semua poli</p>
+            <p className="text-[11px] text-muted-foreground">Farmasi, memanggil nomor FA dari semua poli</p>
           ) : (
             <Button
               variant="ghost"
@@ -112,12 +115,13 @@ export function KartuPos({
           )}
         </div>
 
-        <PilihKelompok
-          layanan={pos.layanan}
-          nilai={pos.kelompokPasienBaru}
-          terkunci={!boleh.ubah}
-          onGanti={(kelompok, pakai) => void gantiKelompok(kelompok, pakai)}
-        />
+        {!farmasi && (
+          <PilihKelompok
+            nilai={pos.kelompokPasienBaru}
+            terkunci={!boleh.ubah}
+            onGanti={(kelompok, pakai) => void gantiKelompok(kelompok, pakai)}
+          />
+        )}
 
         {pos.loket.length === 0 ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -125,10 +129,12 @@ export function KartuPos({
           </p>
         ) : (
           <div className="flex flex-col gap-1">
-            <p aria-hidden="true" className="flex justify-between px-2.5 text-[11px] text-muted-foreground">
-              <span>Loket dan nomor struk</span>
-              <span>Terima nomor</span>
-            </p>
+            {!farmasi && (
+              <p aria-hidden="true" className="flex justify-between px-2.5 text-[11px] text-muted-foreground">
+                <span>Loket dan nomor struk</span>
+                <span>Terima nomor</span>
+              </p>
+            )}
             <ul aria-label={`Loket di ${pos.nama}`} className="flex flex-col gap-1">
               {pos.loket.map((l) => (
                 <BarisLoket key={l.id} loket={l} {...bersama} onHapus={() => onHapusLoket(l)} />

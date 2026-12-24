@@ -38,7 +38,7 @@ export function listDiLoket(
       keterangan: true,
       oleh: true,
       waktu: true,
-      antrean: { select: { awalan: true, angka: true, farmasiAwalan: true, farmasiAngka: true, poliAwalan: true, poliAngka: true } },
+      antrean: { select: { awalan: true, angka: true, poliAwalan: true, poliAngka: true, farmasiAngka: true } },
     },
   });
 }
@@ -50,7 +50,6 @@ const ANTREAN_DIPANGGIL = {
   angka: true,
   poliAwalan: true,
   poliAngka: true,
-  farmasiAwalan: true,
   farmasiAngka: true,
   poli: { select: { location: { select: { nama: true } } } },
 } satisfies Prisma.AntreanSelect;

@@ -58,12 +58,12 @@ export interface UpdateStatusPatch {
 
 const NOMOR_ANTREAN = {
   select: {
+    kodebooking: true,
     status: true,
     awalan: true,
     angka: true,
     poliAwalan: true,
     poliAngka: true,
-    farmasiAwalan: true,
     farmasiAngka: true,
   },
 } as const;

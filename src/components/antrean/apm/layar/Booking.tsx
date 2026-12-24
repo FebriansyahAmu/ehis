@@ -1,10 +1,6 @@
-import { useState } from "react";
 import { Search } from "lucide-react";
-import { normalKode } from "@/lib/antrean/apm/isian";
 import { Layar } from "../Layar";
-import { fokusGalat, IsianKiosk } from "../papan/IsianKiosk";
-
-const PANJANG_KODE = { min: 8, maks: 32 };
+import { IsianKode, useKodeLengkap } from "../papan/IsianKode";
 
 interface Props {
   kode: string;
@@ -15,14 +11,7 @@ interface Props {
 }
 
 export function LayarBooking({ kode, takDitemukan, onIsi, onPeriksa, onKembali }: Props) {
-  const [galat, setGalat] = useState<string>();
-
-  const kirim = () => {
-    if (kode.length >= PANJANG_KODE.min) return onPeriksa(kode);
-    const g = "Masukkan kode booking lengkap, paling sedikit 8 huruf atau angka.";
-    setGalat(g);
-    fokusGalat({ kode: g }, ["kode"]);
-  };
+  const { galat, hapusGalat, kirim } = useKodeLengkap(kode, onPeriksa);
 
   return (
     <Layar
@@ -33,26 +22,19 @@ export function LayarBooking({ kode, takDitemukan, onIsi, onPeriksa, onKembali }
       onKirim={kirim}
       utama={{ label: "Periksa kode", ikon: <Search aria-hidden /> }}
     >
-      <div className="max-w-2xl">
-        <IsianKiosk
-          id="kode"
-          label="Kode booking"
-          tata="kode"
-          pertama
-          nilai={kode}
-          galat={galat}
-          onUbah={(v) => {
-            setGalat(undefined);
-            onIsi(normalKode(v).slice(0, PANJANG_KODE.maks));
-          }}
-          ket={
-            takDitemukan
-              ? "Periksa lagi huruf dan angkanya. Bila tetap tidak ditemukan, tunjukkan kode Anda ke petugas loket admisi."
-              : "Kode ada di rincian antrean pada aplikasi. Tidak perlu mengetik spasi atau tanda hubung."
-          }
-          className="h-18 text-3xl font-medium tracking-wider md:text-3xl"
-        />
-      </div>
+      <IsianKode
+        kode={kode}
+        galat={galat}
+        onIsi={(k) => {
+          hapusGalat();
+          onIsi(k);
+        }}
+        ket={
+          takDitemukan
+            ? "Periksa lagi huruf dan angkanya. Bila tetap tidak ditemukan, tunjukkan kode Anda ke petugas loket admisi."
+            : "Kode ada di rincian antrean pada aplikasi. Tidak perlu mengetik spasi atau tanda hubung."
+        }
+      />
     </Layar>
   );
 }

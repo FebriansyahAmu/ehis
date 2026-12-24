@@ -59,7 +59,7 @@ export interface KesiapanAnjunganDTO {
 }
 
 export interface TujuanPasien {
-  jenis: "Loket" | "Poli" | "Farmasi";
+  jenis: "Loket" | "Poli" | "AnjunganFarmasi" | "Farmasi";
   nama: string;
   pos: string | null;
 }

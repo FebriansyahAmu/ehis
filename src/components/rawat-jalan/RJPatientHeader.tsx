@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  X, CreditCard, Phone, Stethoscope, FileText,
+  X, CreditCard, Phone, Pill, Stethoscope, FileText,
   ChevronRight, Hash, CheckCircle2, Lock, Undo2, AlertTriangle, LogIn, LogOut,
 } from "lucide-react";
 import type { RJPatientDetail, RJStatus } from "@/lib/data";
@@ -12,17 +12,22 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { getDiagnosa } from "@/lib/api/diagnosa/diagnosa";
-import { transitionKunjungan } from "@/lib/api/kunjungan";
+import { transitionKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import { useRecordVersion } from "@/lib/realtime/recordBus";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { STATUS_CFG, POLI_CFG, PENJAMIN_CFG } from "./rjShared";
-import { CetakNomorFarmasi } from "@/components/cetakan/strukAntrean/CetakNomorFarmasi";
 import SelesaikanDialog from "@/components/igd/selesai/SelesaikanDialog";
 import BatalSelesaiRJDialog, { type ReopenMode } from "./BatalSelesaiRJDialog";
 
 // id kunjungan DB = UUID; id demo/mock ("rj-1") → diagnosa gate baca prop lokal.
 const HDR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function arahanSelesai({ antreanFarmasi, kodebooking }: KunjunganDTO): string {
+  if (!antreanFarmasi) return "Rekam medis terkunci";
+  if (antreanFarmasi.nomor) return `Nomor farmasi ${antreanFarmasi.nomor}. Arahkan pasien ke farmasi`;
+  return `Arahkan pasien ke anjungan farmasi dengan kode booking ${kodebooking}`;
+}
 
 // ── Header status config ───────────────────────────────────
 
@@ -159,11 +164,8 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
 
   async function handleComplete(disposisi: DisposisiInput, waktuSelesai: string) {
     try {
-      const { nomorFarmasi } = await transitionKunjungan(patient.id, "complete", patient.version, { waktuSelesai, disposisi });
-      toast.success(
-        "Kunjungan diselesaikan",
-        nomorFarmasi ? `Nomor farmasi ${nomorFarmasi}. Cetak dan berikan ke pasien` : "Rekam medis terkunci",
-      );
+      const kunjungan = await transitionKunjungan(patient.id, "complete", patient.version, { waktuSelesai, disposisi });
+      toast.success("Kunjungan diselesaikan", arahanSelesai(kunjungan));
       onCompleted?.();
     } catch (e) {
       toast.error("Gagal menyelesaikan kunjungan", e instanceof ApiError ? e.message : undefined);
@@ -215,14 +217,12 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
           <Lock size={10} /> Terkunci{selesaiJam ? ` · ${selesaiJam}` : ""}
         </span>
         {patient.antreanFarmasi && (
-          <CetakNomorFarmasi
-            {...patient.antreanFarmasi}
-            pasien={patient.name}
-            noRm={patient.noRM}
-            className="bg-white"
-          >
-            Cetak nomor farmasi {patient.antreanFarmasi.nomor}
-          </CetakNomorFarmasi>
+          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 tabular-nums ring-1 ring-sky-200">
+            <Pill aria-hidden="true" size={10} />
+            {patient.antreanFarmasi.nomor
+              ? `Nomor farmasi ${patient.antreanFarmasi.nomor}`
+              : `Kode booking farmasi ${patient.kodebooking}`}
+          </span>
         )}
         <button
           type="button"

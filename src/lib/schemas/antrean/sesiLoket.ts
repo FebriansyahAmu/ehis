@@ -17,7 +17,7 @@ export type PanggilPasienInput = z.infer<typeof PanggilPasienInput>;
 export interface SesiLoketDTO {
   id: string;
   layanan: LayananLoket;
-  loket: { id: string; nama: string; huruf: string; posId: string; pos: string };
+  loket: { id: string; nama: string; posId: string; pos: string };
   petugas: string;
   milikSaya: boolean;
   jenisPasien: SaringJenisPasien;

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { MEDAN_INPUT } from "@/components/inventory/barang/InputAngka";
-import { formatNomor, rapikanHuruf } from "@/lib/antrean/loketAntrean";
+import { AWALAN_FARMASI, formatNomor, rapikanHuruf } from "@/lib/antrean/loketAntrean";
 import { hanyaUbahan } from "@/lib/core/ubahan";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "../shared/antreanUi";
@@ -33,6 +33,7 @@ type Galat = { di: keyof Isian; pesan: string };
 
 function periksa({ nama, huruf }: Isian, denganHuruf: boolean): Galat | null {
   if (denganHuruf && huruf === "") return { di: "huruf", pesan: "Isi 1 atau 2 huruf untuk nomor struk" };
+  if (huruf === AWALAN_FARMASI) return { di: "huruf", pesan: `${AWALAN_FARMASI} dipakai nomor farmasi, pilih huruf lain` };
   if (nama === "") return { di: "nama", pesan: "Nama tidak boleh kosong" };
   return null;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LoketDTO, PoliAntreanDTO, PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import { belumDilayani, namaLoketBaru, pemilikHuruf, peringatanLoket, posLayanan } from "./pengaturan";
 
-const loket = (huruf: string, lain: Partial<LoketDTO> = {}): LoketDTO => ({
+const loket = (huruf: string | null, lain: Partial<LoketDTO> = {}): LoketDTO => ({
   id: `l-${huruf}`, posId: "p-1", nama: `Loket ${huruf}`, huruf, terimaNomor: true, urutan: 0, version: 0, ...lain,
 });
 const pos = (id: string, lain: Partial<PosDTO> = {}): PosDTO => ({
@@ -12,7 +12,7 @@ const poli = (id: string, aktif = true): PoliAntreanDTO => ({
   id, locationId: id, kode: "INT", kodeBpjs: null, nama: id, aktif, version: 0,
 });
 
-const FARMASI = pos("farmasi", { layanan: "Farmasi", kelompokPasienBaru: [], loket: [loket("G")] });
+const FARMASI = pos("farmasi", { layanan: "Farmasi", kelompokPasienBaru: [], loket: [loket(null, { nama: "Loket farmasi 1", terimaNomor: false })] });
 
 describe("pengaturan antrean", () => {
   it("nama loket baru melompati nama yang sudah dipakai", () => {

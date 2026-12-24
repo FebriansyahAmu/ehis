@@ -27,7 +27,7 @@ function peringatanAdmisi(pos: readonly PosDTO[]): string | null {
 }
 
 const peringatanFarmasi = (pos: readonly PosDTO[]): string | null =>
-  menerima(pos) ? null : "Belum ada loket farmasi yang menerima nomor. Pasien dengan resep dipanggil memakai nomor polinya.";
+  pos.some((p) => p.loket.length > 0) ? null : "Belum ada loket farmasi, jadi nomor farmasi belum bisa dipanggil.";
 
 export const peringatanLoket = (pos: readonly PosDTO[]): string[] =>
   [peringatanAdmisi(posLayanan(pos, "Admisi")), peringatanFarmasi(posLayanan(pos, "Farmasi"))].filter((p) => p !== null);

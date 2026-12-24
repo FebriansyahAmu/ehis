@@ -9,8 +9,9 @@
 // Komponen shadcn: Tabs · Button · Tooltip.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, ClipboardList, Pill, RotateCw, ShieldAlert, Syringe, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, ClipboardList, MonitorSmartphone, Pill, RotateCw, ShieldAlert, Syringe, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -30,6 +31,7 @@ import { WorklistResep, type PenandaResepSaring, type SaringTahap } from "./land
 import { WorklistBmhp } from "./landing/WorklistBmhp";
 import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
 import { useAntreanFarmasi } from "./antrean/useAntreanFarmasi";
+import { useNomorResep } from "./antrean/useNomorResep";
 import RegisterNarPsiPane from "./narPsi/RegisterNarPsiPane";
 import PIOPane from "./pio/PIOPane";
 
@@ -88,6 +90,8 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
   const belumLalu = useRef<Set<string> | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const antrean = useAntreanFarmasi(useHariIni(hariIniServer), lihatAntrean);
+  const nomorResep = useNomorResep(antrean);
+  const nomor = lihatAntrean && antrean.loket ? nomorResep : null;
 
   const setView = useCallback((v: View) => {
     const sp = new URLSearchParams(params.toString());
@@ -184,11 +188,16 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
     }
   }
 
-  function pilihRingkasan(t: TujuanRingkasan) {
+  function bukaWorklist(tahapDipilih: SaringTahap, penandaDipilih: PenandaResepSaring[] = []) {
     setView("resep");
-    if (t === "lewat") { setTahap("aktif"); setPenanda(new Set<PenandaResepSaring>(["lewat"])); }
-    else { setTahap(t); setPenanda(new Set<PenandaResepSaring>()); }
+    setTahap(tahapDipilih);
+    setPenanda(new Set(penandaDipilih));
     tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function pilihRingkasan(t: TujuanRingkasan) {
+    if (t === "lewat") bukaWorklist("aktif", ["lewat"]);
+    else bukaWorklist(t);
   }
 
   const tabs: { key: View; label: string; ikon: LucideIcon; n: number | null; sorot: "amber" | "rose" | null }[] = [
@@ -228,6 +237,14 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
                 <>Diperbarui <time dateTime={new Date(waktu).toISOString()}>{new Date(waktu).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time></>
               )}
             </span>
+            {can("antrean.anjunganfarmasi", "read") && (
+              <Button asChild variant="secondary" size="xs" className="bg-white shadow-xs">
+                <Link href="/ehis-antrian/apm/farmasi" target="_blank" rel="noopener">
+                  <MonitorSmartphone aria-hidden="true" />
+                  Anjungan<span className="sr-only"> farmasi (tab baru)</span>
+                </Link>
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="xs"
@@ -296,6 +313,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
                   now={now}
                   memuat={memuat}
                   aksi={aksi}
+                  nomor={nomor}
                 />
               </TabsContent>
               <TabsContent value="bmhp" className="flex flex-col gap-3">
@@ -303,7 +321,13 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
                 <WorklistBmhp items={bmhp} memuat={memuat} now={now} bolehKeluarkan={bolehKeluarkan} busyId={busyId} onKeluarkan={keluarkanBmhp} />
               </TabsContent>
               <TabsContent value="antrean">
-                <AntreanFarmasi data={antrean} resep={resep} aksiResep={aksi} sekarang={now} />
+                <AntreanFarmasi
+                  data={antrean}
+                  resep={resep}
+                  aksiResep={aksi}
+                  sekarang={now}
+                  onTanpaNomor={() => bukaWorklist("aktif", ["tanpaNomor"])}
+                />
               </TabsContent>
               <TabsContent value="narpsi">
                 <RegisterNarPsiPane />
