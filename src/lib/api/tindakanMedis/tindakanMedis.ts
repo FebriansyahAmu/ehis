@@ -19,9 +19,9 @@ export async function getTindakanMedis(kunjunganId: string, signal?: AbortSignal
 export async function addTindakanMedis(
   kunjunganId: string,
   input: TindakanMedisInput,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<TindakanMedisDTO> {
-  const { data } = await api.post<TindakanMedisDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<TindakanMedisDTO>(base(kunjunganId), input, { idempotencyKey });
   emitRecordChange(kunjunganId, "order"); // header Total Tagihan re-akumulasi
   return data;
 }

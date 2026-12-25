@@ -3,6 +3,7 @@
 //   POST /api/v1/kunjungan/:id/tindakan → tambah 1 tindakan
 // RBAC: clinical.tindakan (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { route, reply } from "@/lib/http/route";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { TindakanMedisInput } from "@/lib/schemas/tindakanMedis/tindakanMedis";
@@ -20,8 +21,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: TindakanMedisInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await tindakanMedisService.add(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await tindakanMedisService.add(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: `Tindakan ${body.nama} ditambahkan`,
     }),

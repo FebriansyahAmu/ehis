@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, saranPencegahan, syaratKeputusan, tingkatTertinggi, usiaTahun,
+  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, saranPencegahan, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type ReaksiRingkas,
 } from "./aturanKontras";
 import { nilaiGejala, zatPengganti } from "./katalogKontras";
@@ -87,7 +87,6 @@ describe("keputusan, zat, dan ginjal", () => {
     expect(hitungEgfr(1, 50, "L")).toBe(92);
     expect(hitungEgfr(1, 50, "P")).toBe(69);
     expect(hitungEgfr(1, 10, "L")).toBe(null);
-    expect(usiaTahun("2000-12-23T00:00:00.000Z", new Date(2026, 11, 22))).toBe(25);
   });
   it("alergen rekam medis", () => {
     expect(bacaAlergen("Omnipaque 350")).toEqual({ kontras: true, golongan: "Iodium", zat: "iohexol" });

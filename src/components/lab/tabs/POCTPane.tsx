@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Activity, CheckCircle2, AlertTriangle, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BelumTersambung } from "../BelumTersambung";
-import { type LabOrder, FLAG_CFG, autoFlag } from "../labShared";
+import { flagHasil } from "@/lib/lab/aturanHasil";
+import { type LabOrder, FLAG_CFG } from "../labShared";
 import {
   type POCTTestType, type POCTDevice, type POCTEntry,
   POCT_CATALOG, POCT_KATEGORI_BADGE, getPOCTEntries, addPOCTEntry,
@@ -92,10 +93,7 @@ export default function POCTPane({ order }: Props) {
   const [saved,     setSaved]     = useState(false);
 
   const cfg      = POCT_CATALOG[testType];
-  const liveFlag = useMemo(
-    () => nilai ? autoFlag(nilai, cfg.nilaiMin, cfg.nilaiMax, cfg.criticalLow, cfg.criticalHigh) : undefined,
-    [nilai, cfg],
-  );
+  const liveFlag = flagHasil(nilai, cfg);
   const canSubmit = nilai.trim() && petugas.trim() && lokasi.trim() && device;
 
   function handleAdd() {

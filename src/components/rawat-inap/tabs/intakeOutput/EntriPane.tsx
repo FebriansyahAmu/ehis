@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, Droplets, ArrowDownToLine, ArrowUpFromLine, GlassWater, Heart, MoreHorizontal, Minus, AlertCircle } from "lucide-react";
 import type { IOEntry, IntakeKategori, OutputKategori } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { tanggalUntukJam } from "@/lib/time/localTime";
 import { INTAKE_CATS, OUTPUT_CATS, INTAKE_CHIP, OUTPUT_CHIP, detectShift, fmtVol } from "./ioShared";
 
 // ── Types ───────────────────────────────────────────────────
@@ -25,7 +26,6 @@ const ICONS: Record<string, IconComponent> = {
 // ── Helpers ─────────────────────────────────────────────────
 
 function nowTime(): string { return new Date().toTimeString().slice(0, 5); }
-function genId():   string { return `io-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
 
 const SHIFTS_ORDER = ["Pagi", "Siang", "Malam"] as const;
 
@@ -152,7 +152,7 @@ export default function EntriPane({ todayEntries, onAdd, onRemove }: Props) {
     const vol = parseInt(volume, 10);
     if (!kategori || isNaN(vol) || vol <= 0) return;
     const shift = detectShift(waktu);
-    const tanggal = new Date().toISOString().slice(0, 10);
+    const tanggal = tanggalUntukJam(waktu);
     onAdd({
       waktu, tanggal, shift, tipe,
       kategori: kategori as IntakeKategori | OutputKategori,

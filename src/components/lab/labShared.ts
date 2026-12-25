@@ -3,8 +3,9 @@
 
 import { namaPengirim } from "@/lib/order/namaPengirim";
 import type { LabOrderWorklistDTO } from "@/lib/schemas/lab/labOrder";
-import type { LabResultDTO } from "@/lib/schemas/lab/labResult";
-import type { LabTestDTO, LabRujukanDTO } from "@/lib/schemas/master/labTest";
+import type { CriticalNotifDTO, LabResultDTO } from "@/lib/schemas/lab/labResult";
+import type { BarisHasil, FlagHasil } from "@/lib/lab/aturanHasil";
+import { usiaTahun } from "@/lib/pasien/usia";
 import { localYmd } from "@/lib/time/localTime";
 
 // ── Types ─────────────────────────────────────────────────
@@ -26,7 +27,6 @@ export type KategoriLab =
 
 export type PrioritasLab    = "CITO" | "Segera" | "Rutin";
 export type UnitAsalLab     = "IGD" | "Rawat Inap" | "Rawat Jalan";
-export type FlagHasil       = "N" | "H" | "L" | "C";
 export type AlasanPenolakan =
   | "Hemolisis" | "Lipemia" | "Bekuan"
   | "Volume Kurang" | "Salah Tabung" | "Label Rusak/Salah" | "Lainnya";
@@ -44,23 +44,9 @@ export interface LabOrderItem {
   isSpecial?:  boolean;
 }
 
-export interface HasilItem {
-  /** Kunci unik baris (param-level bila dari katalog). Fallback ke `kode`. */
-  rowKey?:       string;
-  /** Relasi katalog (master.LabTest / LabParameter) — disimpan di lab_result_value (FHIR LOINC). */
-  labTestId?:      string;
-  labParameterId?: string;
-  kode:          string;
-  nama:          string;
-  kategori:      KategoriLab;
-  nilai?:        string;
-  satuan:        string;
-  rujukanStr:    string;
-  nilaiMin?:     number;
-  nilaiMax?:     number;
-  criticalLow?:  number;
-  criticalHigh?: number;
-  flag?:         FlagHasil;
+export interface HasilItem extends BarisHasil<KategoriLab> {
+  nilai?: string;
+  flag?:  FlagHasil;
 }
 
 export interface SpecimenInfo {
@@ -81,15 +67,7 @@ export interface PenolakanInfo {
   instruksi?: string;
 }
 
-export interface CriticalNotif {
-  testNama:         string;
-  nilai:            string;
-  threshold:        string;
-  konfirmasiOleh?:  string;
-  metode?:          "Telepon" | "SMS" | "WhatsApp" | "Langsung";
-  waktu?:           string;
-  confirmed:        boolean;
-}
+export type CriticalNotif = CriticalNotifDTO;
 
 export interface LabTimestamps {
   order?:       string;
@@ -204,17 +182,6 @@ export const TAT_TARGET: Record<PrioritasLab | UnitAsalLab, number> = {
 
 // ── DB mapping (DTO → LabOrder) ───────────────────────────
 
-function calcUsia(tglLahir: string | null): number {
-  if (!tglLahir) return 0;
-  const d = new Date(tglLahir);
-  if (isNaN(d.getTime())) return 0;
-  const now = new Date();
-  let a = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a--;
-  return a < 0 ? 0 : a;
-}
-
 function toLabStatus(s: string): LabStatus {
   return (s in LAB_STATUS_CFG ? s : "Menunggu") as LabStatus;
 }
@@ -240,7 +207,7 @@ export function mapDbLabOrder(dto: LabOrderWorklistDTO): LabOrder {
     noRM:         dto.noRM,
     namaPasien:   dto.namaPasien,
     tanggalLahir: dto.tanggalLahir ?? "",
-    usia:         calcUsia(dto.tanggalLahir),
+    usia:         usiaTahun(dto.tanggalLahir, localYmd(new Date())) ?? 0,
     gender:       dto.gender,
     tanggal:      localYmd(dto.createdAt),
     jam:          isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
@@ -270,65 +237,6 @@ export function mapDbLabOrder(dto: LabOrderWorklistDTO): LabOrder {
     validator: dto.hasil?.validator ?? undefined,
   };
 }
-
-// ── Entry Hasil dari katalog (parameter master.LabTest → baris HasilItem) ──
-// Pengambilan sampel di luar aplikasi → baris hasil disusun langsung dari parameter
-// katalog tes yang diorder, rujukan disesuaikan gender+usia pasien.
-
-/** Baris rujukan paling cocok utk gender+usia (fallback LP / baris pertama). */
-function pickRujukan(rujukan: LabRujukanDTO[], gender: "L" | "P", usia: number): LabRujukanDTO | undefined {
-  if (rujukan.length === 0) return undefined;
-  const inAge = (r: LabRujukanDTO) =>
-    (r.usiaMin === undefined || usia >= r.usiaMin) && (r.usiaMax === undefined || usia <= r.usiaMax);
-  return (
-    rujukan.find((r) => r.gender === gender && inAge(r)) ??
-    rujukan.find((r) => r.gender === "LP" && inAge(r)) ??
-    rujukan.find((r) => r.gender === gender) ??
-    rujukan.find((r) => r.gender === "LP") ??
-    rujukan[0]
-  );
-}
-
-/** Susun baris Entry Hasil (1 baris per parameter katalog). Tes tanpa katalog → 1 baris tes. */
-export function buildHasilFromCatalog(order: LabOrder, tests: LabTestDTO[]): HasilItem[] {
-  const byId = new Map(tests.map((t) => [t.id, t]));
-  const rows: HasilItem[] = [];
-  for (const item of order.items) {
-    const test = item.labTestId ? byId.get(item.labTestId) : undefined;
-    if (test && test.parameters.length > 0) {
-      for (const p of test.parameters) {
-        const r = pickRujukan(p.rujukan, order.gender, order.usia);
-        rows.push({
-          rowKey:       `${test.id}:${p.id}`,
-          labTestId:      test.id,
-          labParameterId: p.id,
-          kode:         test.kode || item.kode,
-          nama:         p.nama,
-          kategori:     item.kategori,
-          satuan:       p.satuan ?? "",
-          rujukanStr:   r ? `${r.low} – ${r.high}` : (p.nilaiNormalText || "—"),
-          nilaiMin:     r?.low,
-          nilaiMax:     r?.high,
-          criticalLow:  p.criticalLow ?? undefined,
-          criticalHigh: p.criticalHigh ?? undefined,
-        });
-      }
-    } else {
-      rows.push({
-        rowKey:     item.id,
-        kode:       item.kode,
-        nama:       item.nama,
-        kategori:   item.kategori,
-        satuan:     "",
-        rujukanStr: "—",
-      });
-    }
-  }
-  return rows;
-}
-
-/** Kunci unik baris hasil (param-level bila dari katalog, else kode tes). */
-export const hasilKey = (h: HasilItem): string => h.rowKey ?? h.kode;
 
 /** Nilai hasil tersimpan (DTO DB) → baris HasilItem (kategori di-coerce agar KATEGORI_CFG aman). */
 export function dtoValueToHasil(v: LabResultDTO["values"][number]): HasilItem {
@@ -383,23 +291,6 @@ export function getTATStatus(
   if (menit <= target * 0.8) return "ok";
   if (menit <= target) return "warning";
   return "over";
-}
-
-export function autoFlag(
-  nilai: string | undefined,
-  nilaiMin?: number,
-  nilaiMax?: number,
-  criticalLow?: number,
-  criticalHigh?: number,
-): FlagHasil | undefined {
-  if (!nilai) return undefined;
-  const v = parseFloat(nilai);
-  if (isNaN(v)) return undefined;
-  if (criticalLow  !== undefined && v < criticalLow)  return "C";
-  if (criticalHigh !== undefined && v > criticalHigh) return "C";
-  if (nilaiMin !== undefined && v < nilaiMin) return "L";
-  if (nilaiMax !== undefined && v > nilaiMax) return "H";
-  return "N";
 }
 
 export function hasCriticalResult(hasil: HasilItem[]): boolean {

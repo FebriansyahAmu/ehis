@@ -8,6 +8,7 @@ import { useState } from "react";
 import { History, Plus, ShieldAlert, Syringe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { useKirimanTersimpan } from "@/hooks/useKirimanTersimpan";
 import { golonganDari, zatDari, type Rute } from "@/lib/radiologi/kontras/katalogKontras";
 import type { KontrasDTO } from "@/lib/schemas/rad/kontras";
 import { cn } from "@/lib/ui/utils";
@@ -58,6 +59,14 @@ function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData
   const [isiPemberian, setIsiPemberian] = useState(() => DRAF_PEMBERIAN.baca(order.id) !== null);
   const [reaksi, setReaksi] = useState<AwalReaksi | null>(null);
   const [hapus, setHapus] = useState<SasaranHapus | null>(null);
+  useKirimanTersimpan(
+    { draf: DRAF_SKRINING, subjek: order.id, nama: "Skrining kontras", sesudah: () => setIsiSkrining(false) },
+    (id) => id === skrining?.id,
+  );
+  useKirimanTersimpan(
+    { draf: DRAF_PEMBERIAN, subjek: order.id, nama: "Pemberian kontras", sesudah: () => setIsiPemberian(false) },
+    (id) => data.pemberian.some((p) => p.id === id),
+  );
 
   const golonganRencana = rencana ? golonganDari(rencana.jenis) : null;
   const catatRiwayat = () => setReaksi({ pemberian: null, golongan: skrining?.isian.golongan ?? golonganRencana, zat: null });
@@ -146,7 +155,7 @@ function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData
         </aside>
       </div>
 
-      <ReaksiDialog awal={reaksi} orderId={order.id} onData={onData} onTutup={() => setReaksi(null)} />
+      <ReaksiDialog awal={reaksi} orderId={order.id} tercatat={data.reaksi} onData={onData} onTutup={() => setReaksi(null)} />
       <HapusDialog sasaran={hapus} orderId={order.id} onData={onData} onTutup={() => setHapus(null)} />
     </div>
   );

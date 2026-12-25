@@ -10,9 +10,10 @@ import { useMemo, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Siren, TrendingDown, TrendingUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/ui/utils";
-import { KATEGORI_CFG, type FlagHasil, type HasilItem, type KategoriLab } from "../../labShared";
+import { flagHasil, type FlagHasil } from "@/lib/lab/aturanHasil";
+import { KATEGORI_CFG, type HasilItem, type KategoriLab } from "../../labShared";
 import { kunciParameter, type NilaiSebelumnya } from "@/lib/lab/trenHasil";
-import { deltaDari, flagDari, hasilKey, terisi } from "./prosesShared";
+import { deltaDari, terisi } from "./prosesShared";
 
 const FLAG_UI: Record<FlagHasil, { label: string; cls: string; ikon?: typeof ArrowUp }> = {
   N: { label: "Normal", cls: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
@@ -76,10 +77,10 @@ export function TabelHasil({
                 <tbody className="divide-y divide-slate-100">
                   {baris.map((h) => (
                     <BarisHasil
-                      key={hasilKey(h)}
+                      key={h.rowKey}
                       h={h}
                       editable={editable}
-                      invalid={invalidKey === hasilKey(h)}
+                      invalid={invalidKey === h.rowKey}
                       sebelum={sebelumnya.get(kunciParameter(h.kode, h.nama))}
                       tampilSebelum={adaSebelumnya}
                       onUbah={onUbah}
@@ -100,8 +101,8 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
   h: HasilItem; editable: boolean; invalid: boolean; sebelum?: NilaiSebelumnya; tampilSebelum: boolean;
   onUbah?: (key: string, nilai: string) => void; onKey: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
-  const key = hasilKey(h);
-  const flag = terisi(h) ? flagDari(h) : undefined;
+  const key = h.rowKey;
+  const flag = flagHasil(h.nilai, h);
   const f = flag ? FLAG_UI[flag] : null;
   const delta = deltaDari(h, sebelum);
   const deltaTerpicu = !!delta?.terpicu;

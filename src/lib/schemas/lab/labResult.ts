@@ -4,52 +4,26 @@
 // Selaras schemas/lab/labOrder.ts.
 
 import { z } from "zod";
+import type { FlagHasil } from "@/lib/lab/aturanHasil";
 
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
 
-export const FlagEnum = z.enum(["N", "H", "L", "C"]);
-
-// ── Notifikasi nilai kritis (snapshot konfirmasi ke dokter pengirim) ──
-export const CriticalNotifInput = z.object({
-  testNama: z.string().trim().min(1).max(300),
-  nilai: z.string().trim().max(120),
-  threshold: z.string().trim().max(120),
-  konfirmasiOleh: optStr,
-  metode: z.enum(["Telepon", "SMS", "WhatsApp", "Langsung"]).optional(),
-  waktu: optStr,
-  confirmed: z.boolean().default(false),
-});
-export type CriticalNotifInput = z.infer<typeof CriticalNotifInput>;
-
-// ── Nilai per parameter ──
-export const LabValueInput = z.object({
+export const LaporanKritisInput = z.object({
   rowKey: z.string().trim().min(1).max(120),
-  labTestId: z.string().uuid().nullish(),
-  labParameterId: z.string().uuid().nullish(),
-  kodeTes: z.string().trim().max(60).default(""),
-  nama: z.string().trim().min(1, "Nama parameter wajib").max(300),
-  kategori: z.string().trim().max(60).default(""),
-  nilai: optStr,
-  satuan: z.string().trim().max(40).default(""),
-  rujukanStr: z.string().trim().max(120).default("—"),
-  nilaiMin: z.number().nullish(),
-  nilaiMax: z.number().nullish(),
-  criticalLow: z.number().nullish(),
-  criticalHigh: z.number().nullish(),
-  flag: FlagEnum.nullish(),
-  urutan: z.number().int().min(0).optional(),
+  metode: z.enum(["Telepon", "SMS", "WhatsApp", "Langsung"]),
+  konfirmasiOleh: z.string().trim().min(1, "Isi nama penerima laporan").max(200),
 });
-export type LabValueInput = z.infer<typeof LabValueInput>;
+export type LaporanKritisInput = z.infer<typeof LaporanKritisInput>;
 
-// ── Save entry hasil (POST /lab/orders/:id/hasil) ──
 export const SaveLabResultInput = z.object({
-  analis: optStr, // kosong → default nama actor (user login)
-  catatan: optStr,
-  criticalNotifs: z.array(CriticalNotifInput).optional(),
-  values: z.array(LabValueInput).min(1, "Minimal 1 parameter hasil"),
+  catatan: z.string().trim().max(1000).optional().transform((v) => v || undefined),
+  laporanKritis: z.array(LaporanKritisInput).max(500).default([]),
+  values: z.array(z.object({
+    rowKey: z.string().trim().min(1).max(120),
+    nilai: z.string().trim().max(500).optional().transform((v) => v || undefined),
+  })).min(1, "Minimal 1 parameter hasil").max(500),
 });
 export type SaveLabResultInput = z.infer<typeof SaveLabResultInput>;
-/** Bentuk pra-parse (field ber-default opsional) — dipakai pemanggil API/FE. */
 export type SaveLabResultBody = z.input<typeof SaveLabResultInput>;
 
 // ── Validasi hasil (POST /lab/orders/:id/validasi) — SpPK stamp + Divalidasi → Selesai ──
@@ -63,7 +37,16 @@ export const ValidateLabResultInput = z.object({
 export type ValidateLabResultInput = z.infer<typeof ValidateLabResultInput>;
 export type ValidateLabResultBody = z.input<typeof ValidateLabResultInput>;
 
-// ── DTO (response) ──
+export interface CriticalNotifDTO {
+  testNama: string;
+  nilai: string;
+  threshold: string;
+  konfirmasiOleh?: string;
+  metode?: LaporanKritisInput["metode"];
+  waktu?: string;
+  confirmed: boolean;
+}
+
 export interface LabValueDTO {
   id: string;
   rowKey: string;
@@ -79,7 +62,7 @@ export interface LabValueDTO {
   nilaiMax: number | null;
   criticalLow: number | null;
   criticalHigh: number | null;
-  flag: "N" | "H" | "L" | "C" | null;
+  flag: FlagHasil | null;
   urutan: number;
 }
 
@@ -89,7 +72,7 @@ export interface LabResultDTO {
   kunjunganId: string;
   analis: string;
   catatan: string | null;
-  criticalNotifs: CriticalNotifInput[];
+  criticalNotifs: CriticalNotifDTO[];
   values: LabValueDTO[];
   /** Validasi (SpPK) — null bila belum divalidasi. */
   validator: string | null;

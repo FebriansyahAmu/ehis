@@ -8,7 +8,8 @@ import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { AlertTriangle, Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SENTUH } from "@/components/shared/landing/Segmen";
-import { ApiError } from "@/lib/api/client";
+import { getKontras } from "@/lib/api/rad/kontras";
+import { perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import { LABEL_DERAJAT, LABEL_JENIS, type Derajat, type JenisReaksi } from "@/lib/radiologi/kontras/katalogKontras";
 import type { KontrasDTO } from "@/lib/schemas/rad/kontras";
 import { toast } from "@/lib/ui/toastStore";
@@ -25,7 +26,7 @@ export function fokus(id: string) {
 }
 
 /** Kirim ke server: hasil sukses = data kontras terbaru, galat ditampilkan pemanggil. */
-export function useKirim(onData: (d: KontrasDTO) => void) {
+export function useKirim(orderId: string, onData: (d: KontrasDTO) => void) {
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   async function kirim(tugas: () => Promise<KontrasDTO>, judul: string, ket?: string): Promise<boolean> {
@@ -37,7 +38,8 @@ export function useKirim(onData: (d: KontrasDTO) => void) {
       toast.success(judul, ket);
       return true;
     } catch (e) {
-      setGalat(e instanceof ApiError ? e.message : "Gagal menyimpan. Periksa koneksi lalu coba lagi.");
+      setGalat(pesanKirim(e));
+      if (perluMuatUlang(e)) await getKontras(orderId).then(onData, () => undefined);
       return false;
     } finally {
       setSibuk(false);

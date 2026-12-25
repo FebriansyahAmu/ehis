@@ -4,6 +4,7 @@
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreateTindakanMedisData {
+  id?: string;
   kunjunganId: string;
   tindakanId?: string | null;
   kode: string;

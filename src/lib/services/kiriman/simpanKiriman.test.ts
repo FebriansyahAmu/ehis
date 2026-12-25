@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { kirimanMilik, simpanKiriman } from "./simpanKiriman";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "./simpanKiriman";
 
 const actor = { userId: "u1" } as Actor;
 
@@ -33,5 +33,13 @@ describe("kirimanMilik", () => {
     expect(await kirimanMilik("k1", actor, cari)).toEqual({ id: "k1", authorUserId: "u1" });
     expect(await kirimanMilik("k1", { userId: "u2" } as Actor, cari)).toBeNull();
     expect(await kirimanMilik(undefined, actor, cari)).toBeNull();
+  });
+});
+
+describe("tolakTerhapus", () => {
+  it("menolak kiriman ulang untuk catatan yang sudah dihapus", () => {
+    expect(() => tolakTerhapus({ deletedAt: new Date() }, "Tindakan")).toThrow("Tindakan ini sudah dihapus");
+    expect(tolakTerhapus({ deletedAt: null }, "Tindakan")).toEqual({ deletedAt: null });
+    expect(tolakTerhapus(null, "Tindakan")).toBeNull();
   });
 });

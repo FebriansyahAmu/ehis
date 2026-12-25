@@ -6,6 +6,7 @@
 import * as defaultDal from "@/lib/dal/tindakanMedis/tindakanMedisDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
@@ -54,16 +55,18 @@ export function makeTindakanMedisService(deps: { dal?: Dal } = {}) {
     return rows.map(toDTO);
   }
 
-  async function add(
+  async function catat(
     kunjunganId: string,
     input: TindakanMedisInput,
     actor: Actor,
-  ): Promise<TindakanMedisDTO> {
+    permintaanId?: string,
+  ): Promise<TindakanMedisEntity> {
     const k = await assertKunjungan(kunjunganId);
     const tindakan = await katalogOrderService.tindakan(k, [input.tindakanId]);
     const asli = tindakan(input.tindakanId, input.nama);
     const pelaksana = input.pelaksana?.trim() || (await resolveActorNama(actor));
-    const row = await dal.create({
+    return dal.create({
+      id: permintaanId,
       kunjunganId,
       tindakanId: input.tindakanId ?? null,
       kode: asli?.kode ?? input.kode ?? "",
@@ -77,7 +80,19 @@ export function makeTindakanMedisService(deps: { dal?: Dal } = {}) {
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });
-    return toDTO(row);
+  }
+
+  async function add(
+    kunjunganId: string,
+    input: TindakanMedisInput,
+    actor: Actor,
+    permintaanId?: string,
+  ): Promise<TindakanMedisDTO> {
+    const tersimpan = async () => {
+      const baris = await kirimanMilik(permintaanId, actor, dal.findById);
+      return baris?.kunjunganId === kunjunganId ? tolakTerhapus(baris, "Tindakan") : null;
+    };
+    return toDTO(await simpanKiriman(() => catat(kunjunganId, input, actor, permintaanId), tersimpan));
   }
 
   async function update(

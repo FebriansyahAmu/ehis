@@ -13,9 +13,12 @@ export const createSkrining = (data: CreateSkriningData, tx?: Tx) => db(tx).radK
 export const skriningTerakhir = (radOrderId: string, tx?: Tx) =>
   db(tx).radKontrasSkrining.findFirst({ where: { radOrderId }, orderBy: { createdAt: "desc" } });
 
+export const findSkrining = (id: string, tx?: Tx) => db(tx).radKontrasSkrining.findUnique({ where: { id } });
+
 export const createPemberian = (data: CreatePemberianData, tx?: Tx) => db(tx).radKontrasPemberian.create({ data });
 export const listPemberian = (radOrderId: string, tx?: Tx) =>
   db(tx).radKontrasPemberian.findMany({ where: { radOrderId, deletedAt: null }, orderBy: { diberikanAt: "asc" } });
+export const kirimanPemberian = (id: string, tx?: Tx) => db(tx).radKontrasPemberian.findUnique({ where: { id } });
 export const findPemberian = (id: string, tx?: Tx) => db(tx).radKontrasPemberian.findFirst({ where: { id, deletedAt: null } });
 
 /** Stempel hasil observasi. "TidakAdaReaksi" hanya bila belum diisi; "AdaReaksi" menimpa (reaksi lambat). */
@@ -36,6 +39,7 @@ export async function hapusPemberian(id: string, p: Penghapus, tx?: Tx) {
 }
 
 export const createReaksi = (data: CreateReaksiData, tx?: Tx) => db(tx).reaksiKontras.create({ data });
+export const kirimanReaksi = (id: string, tx?: Tx) => db(tx).reaksiKontras.findUnique({ where: { id } });
 export const findReaksi = (id: string, tx?: Tx) => db(tx).reaksiKontras.findFirst({ where: { id, deletedAt: null } });
 export const listReaksiPasien = (pasienId: string, tx?: Tx) =>
   db(tx).reaksiKontras.findMany({ where: { pasienId, deletedAt: null }, orderBy: { createdAt: "desc" } });

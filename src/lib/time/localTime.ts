@@ -3,6 +3,7 @@
 // itu tanggal UTC dan mundur sehari untuk jam 00:00–06:59 WIB (07:59 WITA, 08:59 WIT).
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+const SETENGAH_HARI_MS = 12 * 3_600_000;
 
 /** ISO instan → nilai DateTimePicker "YYYY-MM-DDTHH:mm" lokal (bukan `iso.slice(0, 16)` = jam UTC). */
 export function toLocalInputValue(iso: string | null | undefined): string {
@@ -32,4 +33,11 @@ export function localYmd(input: string | Date): string {
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+export function tanggalUntukJam(jam: string, kini: Date = new Date()): string {
+  const hariIni = localYmd(kini);
+  const selisih = new Date(`${hariIni}T${jam}`).getTime() - kini.getTime();
+  if (!(selisih > SETENGAH_HARI_MS)) return hariIni;
+  return localYmd(new Date(kini.getFullYear(), kini.getMonth(), kini.getDate() - 1));
 }

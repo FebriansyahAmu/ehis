@@ -1,7 +1,7 @@
 // POCT (Point of Care Testing) — Types, Config, Store
 // Standard: PMK 43/2013 · ISO 15189:2022
 
-import { autoFlag, type FlagHasil } from "../labShared";
+import { flagHasil, type FlagHasil } from "@/lib/lab/aturanHasil";
 
 export type POCTTestType =
   | "GDS"
@@ -129,9 +129,7 @@ export function getPOCTEntries(orderId: string): POCTEntry[] {
 }
 
 export function addPOCTEntry(orderId: string, entry: Omit<POCTEntry, "id" | "flag">): POCTEntry {
-  const cfg   = POCT_CATALOG[entry.testType];
-  const v     = parseFloat(entry.nilai);
-  const flag  = !isNaN(v) ? autoFlag(entry.nilai, cfg.nilaiMin, cfg.nilaiMax, cfg.criticalLow, cfg.criticalHigh) : undefined;
+  const flag  = flagHasil(entry.nilai, POCT_CATALOG[entry.testType]);
   const full: POCTEntry = { ...entry, id: `poct-${Date.now()}`, flag };
   const prev  = _poctStore.get(orderId) ?? [];
   _poctStore.set(orderId, [full, ...prev]);

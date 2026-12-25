@@ -1,13 +1,12 @@
-// labResultService — Entry Hasil Lab (nilai per parameter utk 1 LabOrder). Save = insert hasil
-// (header + values, append-only "latest wins") + transisi status LabOrder Diterima/Dianalisa →
-// Divalidasi (atomik, satu transaksi). Analis = input.analis (override) atau nama actor (user login).
-// RBAC di Route: ancillary.lab.worklist (read/update). Lintas-kunjungan (scopeKunjungan:false).
-// Selaras labOrderService.
-
 import { transaction } from "@/lib/db/prisma";
+import { susunBaris, type FlagHasil } from "@/lib/lab/aturanHasil";
+import { usiaTahun } from "@/lib/pasien/usia";
+import { rsDayKey, rsTimeZone } from "@/lib/time/rsTime";
 import * as defaultDal from "@/lib/dal/lab/labResultDal";
 import * as labOrderDal from "@/lib/dal/lab/labOrderDal";
 import { assertActorAssignedToLab, resolveValidatorNama } from "@/lib/services/lab/labAssignment";
+import { susunHasil } from "@/lib/services/lab/susunHasil";
+import { labTestService } from "@/lib/services/master/labTestService";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
@@ -15,22 +14,13 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  SaveLabResultInput, ValidateLabResultInput, LabResultDTO, LabValueDTO, CriticalNotifInput,
+  SaveLabResultInput, ValidateLabResultInput, LabResultDTO, LabValueDTO, CriticalNotifDTO,
 } from "@/lib/schemas/lab/labResult";
+import type { LabOrderWorklistEntity } from "@/lib/dal/lab/labOrderDal";
 import type { LabResultEntity } from "@/lib/dal/lab/labResultDal";
 
 type Dal = typeof defaultDal;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** rowKey baris katalog = "<labTestId>:<labParameterId>"; baris non-katalog = id item → null. */
-function idsFromRowKey(rowKey: string): { labTestId: string | null; labParameterId: string | null } {
-  const [t, p] = rowKey.split(":");
-  return {
-    labTestId: t && UUID_RE.test(t) && p ? t : null,
-    labParameterId: p && UUID_RE.test(p) ? p : null,
-  };
-}
 type ValueEntity = LabResultEntity["values"][number];
 
 // Status order yang boleh entry hasil → transisi ke Divalidasi.
@@ -52,7 +42,7 @@ function toValueDTO(v: ValueEntity): LabValueDTO {
     nilaiMax: v.nilaiMax ?? null,
     criticalLow: v.criticalLow ?? null,
     criticalHigh: v.criticalHigh ?? null,
-    flag: (v.flag as "N" | "H" | "L" | "C" | null) ?? null,
+    flag: v.flag as FlagHasil | null,
     urutan: v.urutan,
   };
 }
@@ -64,7 +54,7 @@ function toDTO(e: LabResultEntity): LabResultDTO {
     kunjunganId: e.kunjunganId,
     analis: e.analis,
     catatan: e.catatan ?? null,
-    criticalNotifs: (e.criticalNotifs as CriticalNotifInput[] | null) ?? [],
+    criticalNotifs: (e.criticalNotifs as CriticalNotifDTO[] | null) ?? [],
     values: e.values.map(toValueDTO),
     validator: e.validator ?? null,
     catatanValidator: e.catatanValidator ?? null,
@@ -100,18 +90,29 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return row ? toDTO(row) : null;
   }
 
+  async function barisOrder({ items, kunjungan: { pasien } }: LabOrderWorklistEntity) {
+    const katalog = await labTestService.getByIds([...new Set(items.flatMap(({ labTestId }) => labTestId ?? []))]);
+    return susunBaris(
+      items.map((it) => ({ id: it.id, labTestId: it.labTestId, kode: it.kodeTes, nama: it.namaTes, kategori: it.kategori })),
+      katalog,
+      { gender: pasien.gender as "L" | "P", usia: usiaTahun(pasien.tanggalLahir?.toISOString(), rsDayKey(clock.now())) },
+    );
+  }
+
   /** Simpan entry hasil + transisi order → Divalidasi (atomik). */
   async function catatHasil(
     labId: string, input: SaveLabResultInput, actor: Actor, permintaanId: string | undefined,
   ): Promise<LabResultEntity> {
-    const order = await labOrderDal.findById(labId);
-    if (!order || order.deletedAt) throw Errors.notFound("Order lab tidak ditemukan");
+    const order = await labOrderDal.findByIdWithKunjungan(labId);
+    if (!order) throw Errors.notFound("Order lab tidak ditemukan");
     if (!ENTRY_STATES.includes(order.status as (typeof ENTRY_STATES)[number])) {
       throw Errors.conflict("Order belum siap entry hasil atau sudah divalidasi");
     }
     // ABAC SDM Assignment — analis HARUS ter-assign ke Lab (superuser/global bypass).
     await assertActorAssignedToLab(actor, order.labKode);
-    const analis = input.analis?.trim() || (await resolveActorNama(actor));
+    const jam = clock.now().toLocaleTimeString("id-ID", { timeZone: rsTimeZone(), hour: "2-digit", minute: "2-digit" });
+    const [analis, baris] = await Promise.all([resolveActorNama(actor), barisOrder(order)]);
+    const hasil = susunHasil(baris, input, jam);
 
     return transaction(async (tx) => {
       const row = await dal.create(
@@ -123,26 +124,7 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
           authorUserId: actor.userId,
           authorPegawaiId: actor.pegawaiId,
           catatan: input.catatan ?? null,
-          criticalNotifs: input.criticalNotifs ?? null,
-          values: input.values.map((v, i) => ({
-            rowKey: v.rowKey,
-            // Server-otoritatif: bila klien tak mengirim relasi katalog, turunkan dari rowKey
-            // "<labTestId>:<labParameterId>" (dipakai FHIR LOINC & trend).
-            labTestId: v.labTestId ?? idsFromRowKey(v.rowKey).labTestId,
-            labParameterId: v.labParameterId ?? idsFromRowKey(v.rowKey).labParameterId,
-            kodeTes: v.kodeTes,
-            nama: v.nama,
-            kategori: v.kategori,
-            nilai: v.nilai ?? null,
-            satuan: v.satuan,
-            rujukanStr: v.rujukanStr,
-            nilaiMin: v.nilaiMin ?? null,
-            nilaiMax: v.nilaiMax ?? null,
-            criticalLow: v.criticalLow ?? null,
-            criticalHigh: v.criticalHigh ?? null,
-            flag: v.flag ?? null,
-            urutan: v.urutan ?? i,
-          })),
+          ...hasil,
         },
         tx,
       );

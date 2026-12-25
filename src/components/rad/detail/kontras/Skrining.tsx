@@ -18,15 +18,18 @@ import { SENTUH } from "@/components/shared/landing/Segmen";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { simpanSkriningKontras } from "@/lib/api/rad/kontras";
+import { kirimPasti } from "@/lib/draf/kirimPasti";
 import {
-  daftarTanya, hitungEgfr, KEPUTUSAN, LABEL_KEPUTUSAN, nilaiSkrining, saranPencegahan, syaratKeputusan, tingkatTertinggi, usiaTahun,
+  daftarTanya, hitungEgfr, KEPUTUSAN, LABEL_KEPUTUSAN, nilaiSkrining, saranPencegahan, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type Keputusan, type KunciTanya, type Rekomendasi, type Tingkat,
 } from "@/lib/radiologi/kontras/aturanKontras";
 import {
   DETAIL_REGIMEN, GOLONGAN, LABEL_GOLONGAN, LABEL_PENCEGAHAN, PENCEGAHAN, REGIMEN,
   type Golongan, type Regimen,
 } from "@/lib/radiologi/kontras/katalogKontras";
-import type { KontrasDTO, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
+import type { KontrasDTO, SkriningKontrasBody, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
+import { usiaTahun } from "@/lib/pasien/usia";
+import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import type { useRadRoster } from "../../useRadRoster";
 import { PilihPetugas } from "../PilihPetugas";
@@ -65,9 +68,9 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
   const { golongan, jawab, pakaiLab, kreatinin: kr, kreatininTanggal: krTgl, keputusan, pencegahan, regimen, dokter, alasan } = isi;
   const [dicoba, setDicoba] = useState(false);
   const [hariIni] = useState(() => new Date());
-  const { sibuk, galat, kirim } = useKirim(onData);
+  const { sibuk, galat, kirim } = useKirim(order.id, onData);
 
-  const usia = usiaTahun(order.tanggalLahir, hariIni);
+  const usia = usiaTahun(order.tanggalLahir, localYmd(hariIni));
   const tanya = golongan ? daftarTanya(golongan, { gender: order.gender, usia }) : [];
   // Reaksi yang sudah tercatat = jawaban "ya"; petugas tetap bisa mengubahnya.
   const nilaiJawab = (k: KunciTanya) => jawab[k] ?? (k === "riwayatReaksi" && data.reaksi.length ? "ya" : "");
@@ -111,13 +114,16 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
     if (sibuk || !ditugaskan) return;
     setDicoba(true);
     if (salah[0] || !isian || !keputusan) { if (salah[0]) fokus(salah[0].id); return; }
-    const ok = await kirim(() => simpanSkriningKontras(order.id, {
+    const isiKirim: SkriningKontrasBody = {
       isian, keputusan,
       pencegahan: lanjut ? cegah : [],
       regimen: lanjut && cegah.includes("premedikasi") && regimen ? regimen : undefined,
       alasan: syarat.alasan || alasan.trim() ? alasan : undefined,
       dokterPegawaiId: syarat.dokter && dokterId ? dokterId : undefined,
-    }).then(catatTersimpan), "Skrining kontras tersimpan", LABEL_KEPUTUSAN[keputusan]);
+    };
+    const ok = await kirim(() => kirimPasti(
+      DRAF_SKRINING.kunci(order.id), isiKirim, (x, id) => simpanSkriningKontras(order.id, x, id),
+    ).then(catatTersimpan), "Skrining kontras tersimpan", LABEL_KEPUTUSAN[keputusan]);
     if (ok) onTutup?.();
   }
 
@@ -286,7 +292,7 @@ const NADA_KEPUTUSAN: Record<Keputusan, string> = {
 
 export function SkriningTersimpan({ detail, s, basi, onUlang }: { detail: DetailRad; s: SkriningKontrasDTO; basi: boolean; onUlang?: () => void }) {
   const { order } = detail;
-  const tanya = daftarTanya(s.isian.golongan, { gender: order.gender, usia: usiaTahun(order.tanggalLahir, new Date(s.createdAt)) });
+  const tanya = daftarTanya(s.isian.golongan, { gender: order.gender, usia: usiaTahun(order.tanggalLahir, localYmd(s.createdAt)) });
   const { kreatinin, kreatininTanggal, kreatininSumber } = s.isian;
   return (
     <div className="@container flex flex-col gap-3">

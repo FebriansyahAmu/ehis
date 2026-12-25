@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import { Pencil, Check, Info, AlertTriangle } from "lucide-react";
-import type { IOEntry, IOTargetDPJP, RawatInapPatientDetail } from "@/lib/data";
+import type { IOEntry, IOTargetDPJP } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { calcIWL, fmtVol, balanceBadge, INTAKE_CHIP, OUTPUT_CHIP } from "./ioShared";
+import { localYmd } from "@/lib/time/localTime";
+import {
+  balanceBadge, dasarIwl, fmtVol, INTAKE_CHIP, iwlHarian, OUTPUT_CHIP, perShift, tulisIwl,
+  type DasarIwl, type Pengukuran,
+} from "./ioShared";
 
 // ── Types ───────────────────────────────────────────────────
 
 interface Props {
   entries:        IOEntry[];
-  patient:        RawatInapPatientDetail;
+  pengukuran:     readonly Pengukuran[];
   targetDPJP?:    IOTargetDPJP;
   onTargetChange: (t: IOTargetDPJP) => void;
 }
@@ -46,8 +50,8 @@ function CatCard({ label, volume, chip }: { label: string; volume: number; chip:
 
 // ── Balance card ─────────────────────────────────────────────
 
-function BalanceCard({ intake, output, iwl }: { intake: number; output: number; iwl: number }) {
-  const balance = intake - output - iwl;
+function BalanceCard({ intake, output, iwl }: { intake: number; output: number; iwl: number | null }) {
+  const balance = intake - output - (iwl ?? 0);
   const { label, cls } = balanceBadge(balance);
   const isPositive = balance > 0;
 
@@ -58,18 +62,18 @@ function BalanceCard({ intake, output, iwl }: { intake: number; output: number; 
       </div>
       <div className="px-4 py-4 space-y-2">
         {[
-          { label: "Total Intake",  value: intake,  cls: "text-sky-600"   },
-          { label: "Total Output",  value: output,  cls: "text-amber-600" },
-          { label: "IWL",          value: iwl,     cls: "text-slate-500" },
+          { label: "Total Intake",  value: fmtVol(intake),  cls: "text-sky-600"   },
+          { label: "Total Output",  value: fmtVol(output),  cls: "text-amber-600" },
+          { label: "IWL",           value: tulisIwl(iwl),   cls: "text-slate-500" },
         ].map(({ label, value, cls: c }) => (
           <div key={label} className="flex justify-between text-xs">
             <span className={cn("font-medium", c)}>{label}</span>
-            <span className="font-bold text-slate-700">{fmtVol(value)}</span>
+            <span className="font-bold text-slate-700">{value}</span>
           </div>
         ))}
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Balance</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{iwl === null ? "Balance tanpa IWL" : "Balance"}</p>
             <p className={cn("text-2xl font-black", isPositive ? "text-amber-600" : balance < -200 ? "text-sky-600" : "text-emerald-600")}>
               {isPositive ? "+" : ""}{fmtVol(balance)}
             </p>
@@ -84,17 +88,18 @@ function BalanceCard({ intake, output, iwl }: { intake: number; output: number; 
 // ── IWL widget ───────────────────────────────────────────────
 
 function IWLWidget({
-  bb, suhu, iwlOverride, onOverride,
+  dasar, iwlOverride, onOverride,
 }: {
-  bb?: number; suhu: number; iwlOverride: number | null; onOverride: (v: number | null) => void;
+  dasar: DasarIwl; iwlOverride: number | null; onOverride: (v: number | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft,   setDraft]   = useState("");
 
-  const iwlAuto = bb != null ? calcIWL(bb, suhu) : null;
-  const iwl     = iwlOverride ?? iwlAuto ?? 0;
+  const { beratBadan, suhu } = dasar;
+  const iwlAuto = iwlHarian(dasar);
+  const iwl     = iwlOverride ?? iwlAuto;
 
-  function startEdit() { setDraft(String(iwl)); setEditing(true); }
+  function startEdit() { setDraft(String(iwl ?? "")); setEditing(true); }
   function saveEdit() {
     const v = parseInt(draft, 10);
     onOverride(isNaN(v) || v < 0 ? null : v);
@@ -106,16 +111,16 @@ function IWLWidget({
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
       <div className="flex-1 min-w-0">
         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">IWL (Insensible Water Loss)</p>
-        {bb != null ? (
+        {iwlAuto !== null ? (
           <p className="mt-0.5 text-[11px] text-slate-500">
-            BB {bb}kg · Suhu {suhu}°C → {fmtVol(iwlAuto!)} / 24 jam
+            BB {beratBadan} kg · {suhu === null ? "suhu belum diukur" : `Suhu ${suhu}°C`} → {fmtVol(iwlAuto)} / 24 jam
             {iwlOverride !== null && (
               <span className="ml-2 text-amber-600">(dioverride manual)</span>
             )}
           </p>
         ) : (
           <p className="mt-0.5 text-[11px] text-amber-600 flex items-center gap-1">
-            <AlertTriangle size={11} /> BB belum tersedia — isi manual
+            <AlertTriangle size={11} /> Berat badan belum diukur. Catat di tab TTV atau isi IWL manual
           </p>
         )}
       </div>
@@ -136,7 +141,7 @@ function IWLWidget({
       ) : (
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700">
-            {fmtVol(iwl)}
+            {tulisIwl(iwl)}
           </span>
           <button type="button" onClick={startEdit} className="cursor-pointer text-slate-400 hover:text-slate-700 transition" title="Edit IWL">
             <Pencil size={12} />
@@ -269,21 +274,20 @@ function TargetForm({
 
 // ── Main ────────────────────────────────────────────────────
 
-export default function RingkasanPane({ entries, patient, targetDPJP, onTargetChange }: Props) {
+export default function RingkasanPane({ entries, pengukuran, targetDPJP, onTargetChange }: Props) {
   const [shiftView,    setShiftView]    = useState<ShiftView>("Total");
   const [iwlOverride,  setIwlOverride]  = useState<number | null>(null);
   const [editingTarget,setEditingTarget]= useState(false);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localYmd(new Date());
 
   // Filter by today, then by shift if not Total
   const todayAll = entries.filter((e) => e.tanggal === today);
   const filtered = shiftView === "Total" ? todayAll : todayAll.filter((e) => e.shift === shiftView);
 
-  const bb   = patient.vitalSigns?.beratBadan;
-  const suhu = patient.vitalSigns?.suhu ?? 0;
-  const iwlDay = bb != null ? calcIWL(bb, suhu) : 0;
-  const iwlForView = shiftView === "Total" ? (iwlOverride ?? iwlDay) : Math.round((iwlOverride ?? iwlDay) / 3);
+  const dasar = dasarIwl(pengukuran, today);
+  const iwlDay = iwlOverride ?? iwlHarian(dasar);
+  const iwlForView = shiftView === "Total" ? iwlDay : perShift(iwlDay);
 
   const totalIntake = sumVol(filtered, "intake");
   const totalOutput = sumVol(filtered, "output");
@@ -350,7 +354,7 @@ export default function RingkasanPane({ entries, patient, targetDPJP, onTargetCh
       </div>
 
       {/* IWL */}
-      <IWLWidget bb={bb} suhu={suhu} iwlOverride={iwlOverride} onOverride={setIwlOverride} />
+      <IWLWidget dasar={dasar} iwlOverride={iwlOverride} onOverride={setIwlOverride} />
 
       {/* Balance */}
       <BalanceCard intake={totalIntake} output={totalOutput} iwl={iwlForView} />

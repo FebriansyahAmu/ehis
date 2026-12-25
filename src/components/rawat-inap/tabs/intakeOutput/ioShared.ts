@@ -6,11 +6,40 @@
 
 import { detectShiftFromJam, type ShiftKey } from "@/lib/master/rsProfilStore";
 
-export function calcIWL(bb: number, suhu: number): number {
+const SUHU_NORMAL = 37;
+
+function calcIWL(bb: number, suhu: number): number {
   const basal   = bb * 10;
-  const koreksi = suhu > 37 ? (suhu - 37) * 0.1 * basal : 0;
+  const koreksi = suhu > SUHU_NORMAL ? (suhu - SUHU_NORMAL) * 0.1 * basal : 0;
   return Math.round(basal + koreksi);
 }
+
+export interface Pengukuran {
+  tanggal: string;
+  vitalSigns: { beratBadan?: number; suhu: number };
+}
+
+export interface DasarIwl {
+  beratBadan: number | null;
+  suhu: number | null;
+}
+
+export function dasarIwl(terbaruDulu: readonly Pengukuran[], tanggal: string): DasarIwl {
+  const sampaiHariItu = terbaruDulu.filter((p) => p.tanggal <= tanggal);
+  const berberat = (p: Pengukuran) => !!p.vitalSigns.beratBadan;
+  const penimbangan = sampaiHariItu.find(berberat) ?? terbaruDulu.findLast(berberat);
+  return {
+    beratBadan: penimbangan?.vitalSigns.beratBadan ?? null,
+    suhu: sampaiHariItu[0]?.vitalSigns.suhu ?? null,
+  };
+}
+
+export const iwlHarian = ({ beratBadan, suhu }: DasarIwl): number | null =>
+  beratBadan === null ? null : calcIWL(beratBadan, suhu ?? SUHU_NORMAL);
+
+export const perShift = (iwl: number | null): number | null => (iwl === null ? null : Math.round(iwl / 3));
+
+export const tulisIwl = (iwl: number | null): string => (iwl === null ? "belum diketahui" : fmtVol(iwl));
 
 export function detectShift(jam: string): ShiftKey {
   return detectShiftFromJam(jam);

@@ -1,10 +1,6 @@
-// labTestDal — akses Prisma MURNI master.LabTest (+ LabParameter anak). Tanpa aturan
-// bisnis. Terima `tx?`. Read filter deletedAt: null. Katalog leaf → tanpa optimistic-
-// version. Parameter = anak Tes (cascade) → di-replace utuh saat update (deleteMany+create).
-// Rentang rujukan numerik per-parameter = JSONB (array baris).
-
 import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+import type { PerubahanParameter } from "@/lib/lab/cocokkanParameter";
 
 export interface RujukanData {
   gender: "L" | "P" | "LP";
@@ -58,8 +54,7 @@ export interface UpdateLabTestData {
   active?: boolean;
   loincCode?: string | null;
   loincDisplay?: string | null;
-  /** Bila ada → ganti SELURUH parameter (replace-all). */
-  parameters?: ParameterData[];
+  parameters?: PerubahanParameter<ParameterData>;
 }
 
 export type LabTestEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
@@ -67,8 +62,7 @@ export type LabTestEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
 const ALIVE = { deletedAt: null } as const;
 const INCLUDE = { parameters: { orderBy: { urutan: "asc" as const } } };
 
-/** ParameterData → input nested create Prisma (rujukan → JSON). */
-function toParamCreate(p: ParameterData) {
+function isiParameter(p: ParameterData) {
   return {
     nama: p.nama,
     satuan: p.satuan ?? "",
@@ -90,7 +84,7 @@ function toParamCreate(p: ParameterData) {
 export function create(data: CreateLabTestData, tx?: Tx) {
   const { parameters, ...rest } = data;
   return db(tx).labTest.create({
-    data: { ...rest, parameters: { create: parameters.map(toParamCreate) } },
+    data: { ...rest, parameters: { create: parameters.map(isiParameter) } },
     include: INCLUDE,
   });
 }
@@ -104,17 +98,19 @@ export function findByIds(ids: string[], tx?: Tx) {
   return db(tx).labTest.findMany({ where: { id: { in: ids }, ...ALIVE }, include: INCLUDE });
 }
 
-/**
- * Patch parsial. Bila `parameters` diberikan → replace-all (deleteMany + create) dalam
- * satu update atomik. Pakai update unique (id) → guard eksistensi/alive di Service.
- */
 export function update(id: string, data: UpdateLabTestData, tx?: Tx) {
   const { parameters, ...rest } = data;
   return db(tx).labTest.update({
     where: { id },
     data: {
       ...rest,
-      ...(parameters ? { parameters: { deleteMany: {}, create: parameters.map(toParamCreate) } } : {}),
+      ...(parameters && {
+        parameters: {
+          deleteMany: { id: { in: parameters.hapus } },
+          update: parameters.ubah.map((p) => ({ where: { id: p.id }, data: isiParameter(p.data) })),
+          create: parameters.tambah.map(isiParameter),
+        },
+      }),
     },
     include: INCLUDE,
   });
