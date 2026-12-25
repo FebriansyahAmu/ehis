@@ -47,10 +47,3 @@ export const SHIFT_STATUS_CFG: Record<ShiftStatus, {
     bg: "bg-slate-100", text: "text-slate-600", ring: "ring-slate-300", dot: "bg-slate-400",
   },
 };
-
-// ── Format helpers ──────────────────────────────────────
-
-export {
-  totalShiftAll, totalShiftNonTunai, expectedCashOnHand, computeSelisih,
-  formatDuration, formatJam, formatTanggalShort,
-} from "@/lib/billing/kasirShiftMock";

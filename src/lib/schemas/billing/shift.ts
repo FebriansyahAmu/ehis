@@ -55,6 +55,7 @@ export interface ShiftDTO {
   totalByMetode: ShiftMetodeBreakdownDTO;
   totalTransaksi: number;
   totalRefund: number;
+  totalRefundTunai: number;
   tutupAt: string | null; // ISO
   tutupSaldoAkhir: number | null;
   selisih: number | null;

@@ -13,7 +13,7 @@ import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { billingProjectionService } from "./billingProjectionService";
 import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
-import { pastikanShiftBerjalan } from "./jagaShift";
+import { pastikanKwitansiBisaBatal, pastikanShiftBerjalan } from "./jagaShift";
 import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
@@ -161,7 +161,7 @@ async function pastikanMasihDraft(invoiceId: string, tx: Tx) {
   return draft;
 }
 
-function toPaymentDTO(p: PaymentEntity): PaymentDTO {
+function toPaymentDTO(p: PaymentEntity, shiftTertutup: boolean): PaymentDTO {
   return {
     id: p.id,
     noKwitansi: p.noKwitansi,
@@ -175,17 +175,24 @@ function toPaymentDTO(p: PaymentEntity): PaymentDTO {
     catatan: p.catatan,
     voided: p.voided,
     voidReason: p.voidReason,
+    shiftTertutup,
     createdAt: p.createdAt.toISOString(),
   };
+}
+
+async function susunPembayaran(payments: PaymentEntity[]): Promise<PaymentDTO[]> {
+  const tertutup = await paymentDal.idShiftTertutup(payments.map(({ id }) => id));
+  return payments.map((p) => toPaymentDTO(p, tertutup.has(p.id)));
 }
 
 /** Komposisi state = proyeksi charge + invoice header + payment → total/sisa/status. */
 async function buildState(
   kunjunganId: string, invoice: InvoiceEntity | null, payments: PaymentEntity[],
 ): Promise<InvoiceStateDTO> {
-  const [proj, headers] = await Promise.all([
+  const [proj, headers, pembayaran] = await Promise.all([
     billingProjectionService.projectByKunjungan(kunjunganId),
     billingReadDal.findKunjunganHeaders([kunjunganId]),
+    susunPembayaran(payments),
   ]);
   const hdr = headers[0];
 
@@ -232,7 +239,7 @@ async function buildState(
     untariffedCount,
     diskonInvoice, materai, ppnPct,
     grandTotal, dibayar, sisa: sisaTagihan(grandTotal, dibayar),
-    payments: payments.map(toPaymentDTO),
+    payments: pembayaran,
     version: invoice?.version ?? 0,
   };
 }
@@ -418,6 +425,7 @@ async function voidPayment(
   const voidedBy = await resolveActorNama(actor);
   await transaction(async (tx) => {
     await pastikanUangBolehBerubah(kunjunganId, { perubahan: -payment.nominal }, tx);
+    await pastikanKwitansiBisaBatal(payment, tx);
     const count = await paymentDal.voidGuarded(paymentId, invoice.id, { voidReason: alasan, voidedBy }, tx);
     if (count === 0) throw Errors.validation(SUDAH_DIBATALKAN);
     await writeAudit(tx, invoice.id, kunjunganId, actor, voidedBy, {
@@ -582,7 +590,7 @@ async function listPayments(kunjunganId: string): Promise<PaymentDTO[]> {
   const invoice = await invoiceDal.findByKunjungan(kunjunganId);
   if (!invoice) return [];
   const payments = await paymentDal.listByInvoice(invoice.id);
-  return payments.map(toPaymentDTO);
+  return susunPembayaran(payments);
 }
 
 /** Pembayaran terbaru (feed Kasir) — non-void, opsional per shift; pasien di-resolve dari header. */

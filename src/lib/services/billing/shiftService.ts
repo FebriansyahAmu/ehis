@@ -4,6 +4,7 @@
 // Owner sesi = actor.userId → "shift saya" persist lintas navigasi. Layered: dipanggil route (gate
 // billing.kasir).
 
+import { pastikanShiftBerjalan } from "./jagaShift";
 import * as shiftDal from "@/lib/dal/billing/shiftDal";
 import * as setoranDal from "@/lib/dal/billing/setoranDal";
 import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
@@ -11,8 +12,10 @@ import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { namaTampilPegawai, resolveActorNama } from "@/lib/services/actorName";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { melanggarUnik, tolakKembar } from "@/lib/errors/unik";
+import { galatSelisih, kasSeharusnya } from "@/lib/billing/kasShift";
 import type { Actor } from "@/lib/auth/actor";
-import type { ShiftEntity } from "@/lib/dal/billing/shiftDal";
+import type { CreateShiftData, ShiftEntity } from "@/lib/dal/billing/shiftDal";
 import type { SetoranEntity } from "@/lib/dal/billing/setoranDal";
 import type {
   OpenShiftInput, CloseShiftInput, SetoranInput, ShiftDTO, ShiftBoardDTO,
@@ -52,15 +55,21 @@ function setoranToDTO(s: SetoranEntity | null | undefined): SetoranDTO | null {
   };
 }
 
-function toDTO(
-  s: ShiftEntity,
-  liveTotals?: { byMetode: ShiftMetodeBreakdownDTO; trx: number; refund: number },
-  setoran?: SetoranEntity | null,
-): ShiftDTO {
+interface TotalShift {
+  byMetode: ShiftMetodeBreakdownDTO;
+  trx: number;
+  refund: number;
+  refundTunai: number;
+}
+
+const totalKosong = (): TotalShift => ({ byMetode: emptyBreakdown(), trx: 0, refund: 0, refundTunai: 0 });
+
+function toDTO(s: ShiftEntity, liveTotals?: TotalShift, setoran?: SetoranEntity | null): ShiftDTO {
   const totals = liveTotals ?? {
     byMetode: breakdownFromSnapshot(s.totalByMetode),
     trx: s.totalTransaksi,
     refund: s.totalRefund,
+    refundTunai: s.totalRefundTunai,
   };
   return {
     id: s.id,
@@ -75,6 +84,7 @@ function toDTO(
     totalByMetode: totals.byMetode,
     totalTransaksi: totals.trx,
     totalRefund: totals.refund,
+    totalRefundTunai: totals.refundTunai,
     tutupAt: iso(s.tutupAt),
     tutupSaldoAkhir: s.tutupSaldoAkhir,
     selisih: s.selisih,
@@ -86,17 +96,18 @@ function toDTO(
 
 /** Totals live per shift (Open) dari billing.payment non-void. */
 async function liveTotalsByShift(shiftIds: string[], tx?: Tx) {
-  const map = new Map<string, { byMetode: ShiftMetodeBreakdownDTO; trx: number; refund: number }>();
+  const map = new Map<string, TotalShift>();
   if (shiftIds.length === 0) return map;
   const rows = await billingReadDal.aggregatePaymentByShifts(shiftIds, tx);
   for (const r of rows) {
     let e = map.get(r.shiftId);
-    if (!e) { e = { byMetode: emptyBreakdown(), trx: 0, refund: 0 }; map.set(r.shiftId, e); }
+    if (!e) { e = totalKosong(); map.set(r.shiftId, e); }
     if ((METODE_KEYS as readonly string[]).includes(r.metode)) {
       e.byMetode[r.metode as MetodeKey] = Number(r.masuk);
     }
     e.trx += Number(r.trx);
     e.refund += Number(r.refund);
+    if (r.metode === "Tunai") e.refundTunai = Number(r.refund);
   }
   return map;
 }
@@ -125,19 +136,31 @@ async function board(actor: Actor): Promise<ShiftBoardDTO> {
   return { active, open, recentClosed };
 }
 
-/** Buka shift. Kasir operator di-resolve dari user role "Kasir" (anti-spoof). Owner = actor. */
-async function openShift(input: OpenShiftInput, actor: Actor): Promise<ShiftBoardDTO> {
+async function pastikanBolehDibuka(counter: string, actor: Actor): Promise<void> {
   const milikSaya = await shiftDal.findActiveByAuthor(actor.userId);
   if (milikSaya) throw Errors.forbiddenState(`Shift Anda di ${milikSaya.counter} masih terbuka. Tutup dulu sebelum membuka shift baru`);
-  const occupied = await shiftDal.findOpenByCounter(input.counter);
-  if (occupied) throw Errors.validation("Counter ini sedang dipakai shift lain — pilih counter lain");
+  const terpakai = await shiftDal.findOpenByCounter(counter);
+  if (terpakai) throw Errors.validation(`Counter ini sedang dipakai ${terpakai.kasirNama}. Pilih counter lain`);
+}
+
+async function simpanShiftBaru(data: CreateShiftData, actor: Actor): Promise<void> {
+  try {
+    await shiftDal.create(data);
+  } catch (e) {
+    if (melanggarUnik(e)) await pastikanBolehDibuka(data.counter, actor);
+    throw e;
+  }
+}
+
+async function openShift(input: OpenShiftInput, actor: Actor): Promise<ShiftBoardDTO> {
+  await pastikanBolehDibuka(input.counter, actor);
 
   // Resolve operator dari kandidat kasir (nama dari DB, bukan client).
   const kasirs = await listKasirUsers();
   const operator = kasirs.find((k) => k.pegawaiId === input.kasirPegawaiId);
   if (!operator) throw Errors.validation("Kasir tidak valid — pilih pengguna dengan peran Kasir");
 
-  await shiftDal.create({
+  await simpanShiftBaru({
     counter: input.counter,
     kasirNama: operator.nama,
     kasirPegawaiId: operator.pegawaiId,
@@ -145,7 +168,7 @@ async function openShift(input: OpenShiftInput, actor: Actor): Promise<ShiftBoar
     bukaAt: new Date(),
     bukaSaldoAwal: input.bukaSaldoAwal,
     bukaCatatan: input.bukaCatatan ?? null,
-  });
+  }, actor);
   return board(actor);
 }
 
@@ -156,18 +179,22 @@ async function closeShift(shiftId: string, input: CloseShiftInput, actor: Actor)
   const supervisor = await resolveActorNama(actor);
 
   await transaction(async (tx) => {
-    const terkini = await shiftDal.kunci(shiftId, tx);
-    if (terkini?.status !== "Open") throw Errors.forbiddenState("Shift sudah ditutup");
-    const total = (await liveTotalsByShift([shiftId], tx)).get(shiftId) ?? { byMetode: emptyBreakdown(), trx: 0, refund: 0 };
-    const kasSeharusnya = shift.bukaSaldoAwal + total.byMetode.Tunai - total.refund;
+    await pastikanShiftBerjalan(shiftId, actor, tx);
+    const total = (await liveTotalsByShift([shiftId], tx)).get(shiftId) ?? totalKosong();
+    const selisih = input.tutupSaldoAkhir - kasSeharusnya({
+      bukaSaldoAwal: shift.bukaSaldoAwal, totalByMetode: total.byMetode, totalRefundTunai: total.refundTunai,
+    });
+    const galat = galatSelisih(selisih, input.tutupCatatan);
+    if (galat) throw Errors.validation(galat);
     await shiftDal.closeGuarded(shiftId, {
       tutupSaldoAkhir: input.tutupSaldoAkhir,
-      selisih: input.tutupSaldoAkhir - kasSeharusnya,
+      selisih,
       tutupCatatan: input.tutupCatatan ?? null,
       supervisor,
       totalByMetode: total.byMetode,
       totalTransaksi: total.trx,
       totalRefund: total.refund,
+      totalRefundTunai: total.refundTunai,
     }, tx);
   });
 
@@ -194,7 +221,7 @@ async function recordSetoran(shiftId: string, input: SetoranInput, actor: Actor)
   const seq = await billingCounterDal.nextSeq("STR", periode);
   const noSetor = `STR/${periode.slice(0, 4)}/${periode.slice(4)}/${String(seq).padStart(5, "0")}`;
 
-  await setoranDal.create(shiftId, {
+  await tolakKembar(setoranDal.create(shiftId, {
     noSetor,
     tanggalSerah: input.tanggalSerah ? new Date(input.tanggalSerah) : now,
     nominal: input.nominal,
@@ -202,7 +229,7 @@ async function recordSetoran(shiftId: string, input: SetoranInput, actor: Actor)
     catatan: input.catatan ?? null,
     penyetor,
     authorUserId: actor.userId,
-  });
+  }), "Shift ini baru saja disetorkan. Muat ulang untuk melihat slipnya");
   return board(actor);
 }
 

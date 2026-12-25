@@ -2,8 +2,6 @@
 
 // Pembayaran (mode proyeksi/kunjungan). Ringkasan (grand/dibayar/sisa) + riwayat pembayaran nyata
 // (DB) + CTA "Terima Pembayaran"/"Proses Refund" yang deep-link ke Kasir Counter (shift-bound).
-// PENGECUALIAN: pembatalan (VOID) kwitansi bisa langsung dari sini (koreksi kwitansi spesifik) —
-// gate billing.kasir:create; alasan wajib; voidedBy di-resolve server.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -44,8 +42,8 @@ export default function KunjunganPembayaranReadonly({
   const kasirHref = `/ehis-billing/pembayaran?tab=quick&invoice=${encodeURIComponent(kunjunganId)}`;
   const refundHref = `${kasirHref}&mode=refund`;
 
-  // Void dialog (koreksi kwitansi spesifik).
-  const [voidTarget, setVoidTarget] = useState<PaymentRecord | null>(null);
+  const [voidId, setVoidId] = useState<string | null>(null);
+  const voidTarget = payments.find((p) => p.id === voidId && bisaDibatalkan(p));
   const [voidAlasan, setVoidAlasan] = useState("");
   const [voidBusy, setVoidBusy] = useState(false);
 
@@ -54,13 +52,13 @@ export default function KunjunganPembayaranReadonly({
     setVoidBusy(true);
     try {
       await voidPayment(kunjunganId, voidTarget.id, voidAlasan.trim());
-      setVoidTarget(null);
+      setVoidId(null);
       setVoidAlasan("");
-      onChanged?.();
     } catch (e) {
       toast.error("Kwitansi tidak dibatalkan", pesanGalat(e));
     } finally {
       setVoidBusy(false);
+      onChanged?.();
     }
   };
 
@@ -80,7 +78,9 @@ export default function KunjunganPembayaranReadonly({
                 </p>
                 <p className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
                   Penerimaan uang &amp; <strong>refund</strong> lewat <strong>Kasir</strong> (terikat shift).
-                  Pembatalan (<strong>void</strong>) kwitansi bisa langsung dari sini.
+                  Kwitansi bisa dibatalkan dari sini selama shift yang mencatatnya masih berjalan.
+                  Sesudah shift itu ditutup, koreksinya dicatat sebagai transaksi baru: Refund untuk
+                  mengembalikan uang, Terima Pembayaran untuk refund yang keliru.
                 </p>
               </div>
             </div>
@@ -138,7 +138,7 @@ export default function KunjunganPembayaranReadonly({
                     key={p.id}
                     payment={p}
                     index={i}
-                    onVoid={canVoid && !p.voided ? () => { setVoidTarget(p); setVoidAlasan(""); } : undefined}
+                    onVoid={canVoid && bisaDibatalkan(p) ? () => { setVoidId(p.id); setVoidAlasan(""); } : undefined}
                   />
                 ))}
               </ul>
@@ -150,7 +150,7 @@ export default function KunjunganPembayaranReadonly({
       {/* Dialog void kwitansi */}
       <AnimatePresence>
         {voidTarget && (
-          <ModalShell title="Batalkan Pembayaran" onClose={() => setVoidTarget(null)} maxWidth="max-w-sm">
+          <ModalShell title="Batalkan Pembayaran" onClose={() => setVoidId(null)} maxWidth="max-w-sm">
             <div className="space-y-3">
               <div className="rounded-md border border-rose-200 bg-rose-50/50 px-3 py-2 text-[11.5px] text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
                 <p className="font-semibold">
@@ -173,7 +173,7 @@ export default function KunjunganPembayaranReadonly({
               </Field>
             </div>
             <ModalFooter
-              onClose={() => setVoidTarget(null)}
+              onClose={() => setVoidId(null)}
               onConfirm={submitVoid}
               confirmLabel={voidBusy ? "Membatalkan…" : "Batalkan Pembayaran"}
               confirmIcon={Ban}
@@ -185,6 +185,8 @@ export default function KunjunganPembayaranReadonly({
     </div>
   );
 }
+
+const bisaDibatalkan = ({ voided, shiftTertutup }: PaymentRecord): boolean => !voided && !shiftTertutup;
 
 // ── Row (read-only) ─────────────────────────────────────
 
@@ -256,6 +258,7 @@ function PaymentRowReadonly({
             <Ban size={10} /> Batalkan
           </button>
         )}
+        {payment.shiftTertutup && !voided && <span className="text-[10px] text-slate-500">Shift sudah ditutup</span>}
       </div>
     </motion.li>
   );

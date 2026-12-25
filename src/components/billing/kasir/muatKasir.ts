@@ -33,6 +33,7 @@ const keShift = (d: ShiftDTO): KasirShift => ({
   totalByMetode: d.totalByMetode,
   totalTransaksi: d.totalTransaksi,
   totalRefund: d.totalRefund,
+  totalRefundTunai: d.totalRefundTunai,
   tutupAt: d.tutupAt ?? undefined,
   tutupSaldoAkhir: d.tutupSaldoAkhir ?? undefined,
   selisih: d.selisih ?? undefined,

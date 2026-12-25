@@ -31,6 +31,15 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).payment.findUnique({ where: { id } });
 }
 
+export async function idShiftTertutup(ids: string[], tx?: Tx): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const baris = await db(tx).$queryRaw<{ id: string }[]>`
+    SELECT p.id::text AS id FROM billing.payment p
+    JOIN billing.shift s ON s.id::text = p.shift_id
+    WHERE p.id = ANY(${ids}::uuid[]) AND s.status = 'Closed'`;
+  return new Set(baris.map(({ id }) => id));
+}
+
 export async function jumlahDiterima(kunjunganId: string, tx?: Tx): Promise<number> {
   const { _sum } = await db(tx).payment.aggregate({
     where: { voided: false, invoice: { kunjunganId } },

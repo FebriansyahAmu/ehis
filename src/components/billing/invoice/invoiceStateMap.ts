@@ -44,6 +44,7 @@ export function invoiceStateToDetail(s: InvoiceStateDTO): InvoiceDetail {
     noRef: p.noRef ?? undefined,
     voided: p.voided,
     voidReason: p.voidReason ?? undefined,
+    shiftTertutup: p.shiftTertutup,
   }));
 
   const isUmum = s.penjaminTipe === "Umum";
