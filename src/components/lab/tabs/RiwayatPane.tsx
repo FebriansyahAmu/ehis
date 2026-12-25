@@ -6,7 +6,7 @@ import { Printer, FileText, FlaskConical, CheckCircle2, XCircle, Clock, X, Shiel
 import { cn } from "@/lib/utils";
 import {
   type LabOrder, type HasilItem, FLAG_CFG, PRIORITAS_CFG, LAB_STATUS_CFG,
-  mapDbLabOrder, fmtTimestamp, hasilKey,
+  mapDbLabOrder, fmtTimestamp,
 } from "../labShared";
 import { CetakLabDialog, type LembarCetakLab } from "@/components/cetakan/laboratorium/CetakLabDialog";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
@@ -151,7 +151,7 @@ function PrintPreviewModal({ order, onClose }: { order: LabOrder; onClose: () =>
                       {items.map((h) => {
                         const flagCfg = h.flag ? FLAG_CFG[h.flag] : null;
                         return (
-                          <tr key={hasilKey(h)} className="border-b border-slate-50">
+                          <tr key={h.rowKey} className="border-b border-slate-50">
                             <td className="py-1 text-[11px]">{h.nama}</td>
                             <td className={cn("py-1 text-center text-sm font-bold", flagCfg?.cls ?? "text-slate-500")}>
                               {h.nilai ?? "—"}

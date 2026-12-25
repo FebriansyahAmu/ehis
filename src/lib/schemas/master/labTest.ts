@@ -93,7 +93,6 @@ export const CreateLabTestInput = z.object({
 });
 export type CreateLabTestInput = z.infer<typeof CreateLabTestInput>;
 
-// ── Update (PATCH /master/lab-test/:id) — parsial; parameters = replace-all ─────
 export const UpdateLabTestInput = z.object({
   nama: z.string().trim().min(1).max(300).optional(),
   kode: z.string().trim().max(30).optional(),
@@ -107,7 +106,7 @@ export const UpdateLabTestInput = z.object({
   /** null/"" = kosongkan; undefined = tak diubah. */
   loincCode: LoincCodeInput,
   loincDisplay: LoincDisplayInput,
-  parameters: z.array(ParameterInput).optional(), // bila ada → ganti seluruh parameter
+  parameters: z.array(ParameterInput).optional(),
 });
 export type UpdateLabTestInput = z.infer<typeof UpdateLabTestInput>;
 

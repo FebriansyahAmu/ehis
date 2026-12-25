@@ -12,6 +12,10 @@ import type { IOEntry, IOTargetDPJP, RawatInapPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { useVitalTerakhir } from "@/components/shared/medical-records/ttv/useVitalTerakhir";
+import { Skeleton } from "@/components/ui/skeleton";
+import { localYmd } from "@/lib/time/localTime";
 import {
   getIntakeOutput, addIOEntry, deleteIOEntry, setIOTarget,
 } from "@/lib/api/intakeOutput/intakeOutput";
@@ -61,7 +65,12 @@ export default function IntakeOutputTab({ patient }: { patient: RawatInapPatient
     return () => ac.abort();
   }, [kunjunganId, isPersisted]);
 
-  const today        = new Date().toISOString().slice(0, 10);
+  const { riwayat, dimuat, galat: galatVital, muat: muatVital } = useVitalTerakhir(kunjunganId);
+  const contoh       = patient.vitalSigns ? [{ tanggal: "", vitalSigns: patient.vitalSigns }] : [];
+  const pengukuran   = isPersisted ? riwayat : contoh;
+  const menungguVital = !dimuat && !galatVital;
+
+  const today        = localYmd(new Date());
   const todayEntries = entries.filter((e) => e.tanggal === today);
   const totalEntries = entries.length;
 
@@ -82,6 +91,7 @@ export default function IntakeOutputTab({ patient }: { patient: RawatInapPatient
         pencatat: undefined, // server otoritatif dari actor (user login)
       });
       setEntries((prev) => [...prev, dto]);
+      if (dto.tanggal !== today) toast.success("Entri tersimpan untuk kemarin", `Pukul ${dto.waktu}. Lihat di Riwayat.`);
     } catch (e) {
       toast.error("Gagal menyimpan entri", e instanceof ApiError ? e.message : undefined);
     }
@@ -176,6 +186,7 @@ export default function IntakeOutputTab({ patient }: { patient: RawatInapPatient
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.14 }}
+          className="flex flex-col gap-3"
         >
           {active === "entri" && (
             <EntriPane
@@ -185,19 +196,30 @@ export default function IntakeOutputTab({ patient }: { patient: RawatInapPatient
             />
           )}
 
-          {active === "ringkasan" && (
+          {active !== "entri" && (
+            <GalatMuatan
+              sebutan="Berat badan dan suhu untuk IWL"
+              adaData={dimuat}
+              galat={galatVital}
+              onUlang={() => void muatVital()}
+            />
+          )}
+          {active !== "entri" && menungguVital && <Skeleton className="h-64 rounded-xl" />}
+
+          {active === "ringkasan" && !menungguVital && (
             <RingkasanPane
               entries={entries}
-              patient={patient}
+              pengukuran={pengukuran}
               targetDPJP={targetDPJP}
               onTargetChange={handleTargetChange}
             />
           )}
 
-          {active === "riwayat" && (
+          {active === "riwayat" && !menungguVital && (
             <RiwayatPane
               entries={entries}
-              patient={patient}
+              pengukuran={pengukuran}
+              admitDate={patient.admitDate}
             />
           )}
         </motion.div>

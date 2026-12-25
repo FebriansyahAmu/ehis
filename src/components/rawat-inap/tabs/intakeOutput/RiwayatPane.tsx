@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronRight, History } from "lucide-react";
-import type { IOEntry, RawatInapPatientDetail } from "@/lib/data";
+import type { IOEntry } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { calcIWL, fmtVol, balanceBadge, daysBetween } from "./ioShared";
+import { balanceBadge, dasarIwl, daysBetween, fmtVol, iwlHarian, perShift, tulisIwl, type Pengukuran } from "./ioShared";
 
 // ── Types ───────────────────────────────────────────────────
 
 interface Props {
-  entries:  IOEntry[];
-  patient:  RawatInapPatientDetail;
+  entries:    IOEntry[];
+  pengukuran: readonly Pengukuran[];
+  admitDate:  string;
 }
 
 interface DayData {
@@ -19,7 +20,7 @@ interface DayData {
   hariKe:      number;
   intake:      number;
   output:      number;
-  iwl:         number;
+  iwl:         number | null;
   balance:     number;
   byShift:     ShiftSummary[];
 }
@@ -38,15 +39,15 @@ function fmtTanggal(iso: string): string {
   });
 }
 
-function groupByDate(entries: IOEntry[], bb: number | undefined, suhu: number): DayData[] {
+function groupByDate(entries: IOEntry[], pengukuran: readonly Pengukuran[]): DayData[] {
   const dates = [...new Set(entries.map((e) => e.tanggal))].sort().reverse();
 
   return dates.map((tanggal) => {
     const dayEntries = entries.filter((e) => e.tanggal === tanggal);
     const intake = dayEntries.filter((e) => e.tipe === "intake").reduce((s, e) => s + e.volume, 0);
     const output = dayEntries.filter((e) => e.tipe === "output").reduce((s, e) => s + e.volume, 0);
-    const iwl    = bb != null ? calcIWL(bb, suhu) : 0;
-    const balance = intake - output - iwl;
+    const iwl    = iwlHarian(dasarIwl(pengukuran, tanggal));
+    const balance = intake - output - (iwl ?? 0);
 
     const shifts = ["Pagi", "Siang", "Malam"];
     const byShift = shifts.map((shift) => {
@@ -62,31 +63,13 @@ function groupByDate(entries: IOEntry[], bb: number | undefined, suhu: number): 
   });
 }
 
-// ── Shift bar ────────────────────────────────────────────────
-
-function ShiftBar({ intake, output, iwlShift }: { intake: number; output: number; iwlShift: number }) {
-  const balance = intake - output - iwlShift;
-  const { cls } = balanceBadge(balance);
-  return (
-    <div className="flex items-center gap-3 text-[11px]">
-      <span className="w-12 shrink-0 text-slate-500">{}</span>
-      <span className="text-sky-600">↓ {fmtVol(intake)}</span>
-      <span className="text-slate-400">·</span>
-      <span className="text-amber-600">↑ {fmtVol(output)}</span>
-      <span className="ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 {cls}">
-        {balance >= 0 ? "+" : ""}{fmtVol(balance)}
-      </span>
-    </div>
-  );
-}
-
 // ── Day card ────────────────────────────────────────────────
 
 function DayCard({ day, index, admitDate }: { day: DayData; index: number; admitDate: string }) {
   const [expanded, setExpanded] = useState(index === 0);
   const hariKe = daysBetween(admitDate, day.tanggal) + 1;
   const { label, cls } = balanceBadge(day.balance);
-  const iwlPerShift = Math.round(day.iwl / 3);
+  const iwlPerShift = perShift(day.iwl);
 
   return (
     <motion.div
@@ -113,7 +96,7 @@ function DayCard({ day, index, admitDate }: { day: DayData; index: number; admit
             <span>·</span>
             <span className="text-amber-600">↑ {fmtVol(day.output)}</span>
             <span>·</span>
-            <span>IWL {fmtVol(day.iwl)}</span>
+            <span>IWL {tulisIwl(day.iwl)}</span>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -145,7 +128,7 @@ function DayCard({ day, index, admitDate }: { day: DayData; index: number; admit
             <div className="border-t border-slate-100 px-4 py-3 space-y-2">
               {day.byShift.length > 0 ? (
                 day.byShift.map(({ shift, intake, output }) => {
-                  const shiftBalance = intake - output - iwlPerShift;
+                  const shiftBalance = intake - output - (iwlPerShift ?? 0);
                   const { cls: sc } = balanceBadge(shiftBalance);
                   return (
                     <div key={shift} className="flex items-center gap-2 text-[11px]">
@@ -169,7 +152,9 @@ function DayCard({ day, index, admitDate }: { day: DayData; index: number; admit
 
               {/* IWL info */}
               <p className="pt-1 text-[10px] text-slate-400">
-                IWL: {fmtVol(day.iwl)}/hari · {fmtVol(iwlPerShift)}/shift (dibagi 3)
+                {day.iwl === null
+                  ? "IWL belum diketahui karena berat badan belum diukur. Balance dihitung tanpa IWL."
+                  : `IWL: ${fmtVol(day.iwl)}/hari · ${tulisIwl(iwlPerShift)}/shift (dibagi 3)`}
               </p>
             </div>
           </motion.div>
@@ -193,7 +178,9 @@ function TrendSummary({ days }: { days: DayData[] }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Kumulatif Seluruh Perawatan</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          Kumulatif Seluruh Perawatan{days.some((d) => d.iwl === null) && ", tanpa IWL"}
+        </p>
         <p className={cn("text-lg font-black", total >= 0 ? "text-amber-600" : total < -500 ? "text-sky-700" : "text-emerald-600")}>
           {total >= 0 ? "+" : ""}{fmtVol(total)}
         </p>
@@ -205,10 +192,8 @@ function TrendSummary({ days }: { days: DayData[] }) {
 
 // ── Main ────────────────────────────────────────────────────
 
-export default function RiwayatPane({ entries, patient }: Props) {
-  const bb   = patient.vitalSigns?.beratBadan;
-  const suhu = patient.vitalSigns?.suhu ?? 0;
-  const days = groupByDate(entries, bb, suhu);
+export default function RiwayatPane({ entries, pengukuran, admitDate }: Props) {
+  const days = groupByDate(entries, pengukuran);
 
   if (entries.length === 0) {
     return (
@@ -233,7 +218,7 @@ export default function RiwayatPane({ entries, patient }: Props) {
     <div className="flex flex-col gap-3">
       <TrendSummary days={days} />
       {days.map((day, idx) => (
-        <DayCard key={day.tanggal} day={day} index={idx} admitDate={patient.admitDate} />
+        <DayCard key={day.tanggal} day={day} index={idx} admitDate={admitDate} />
       ))}
     </div>
   );

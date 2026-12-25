@@ -62,15 +62,6 @@ export function hitungEgfr(kreatinin: number | null, usia: number | null, gender
   return Math.round(142 * Math.min(r, 1) ** (p ? -0.241 : -0.302) * Math.max(r, 1) ** -1.2 * 0.9938 ** usia * (p ? 1.012 : 1));
 }
 
-/** Usia tahun penuh; tanggal lahir disimpan UTC tengah malam. */
-export function usiaTahun(tanggalLahir: string | null, kini: Date): number | null {
-  if (!tanggalLahir) return null;
-  const l = new Date(tanggalLahir);
-  if (Number.isNaN(l.getTime())) return null;
-  const belum = kini.getMonth() < l.getUTCMonth() || (kini.getMonth() === l.getUTCMonth() && kini.getDate() < l.getUTCDate());
-  return kini.getFullYear() - l.getUTCFullYear() - (belum ? 1 : 0);
-}
-
 // ── Catatan alergi umum ─────────────────────────────────────────────────────
 
 /** Nama alergen di rekam medis → menyangkut kontras? `golongan` null = tidak jelas golongannya. */

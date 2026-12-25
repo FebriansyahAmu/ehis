@@ -7,9 +7,10 @@ import type { IGDVitalSigns, StatusKesadaran, RITTVRecord, RIShift, TriageLevel 
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { localYmd } from "@/lib/time/localTime";
 import { TimePicker } from "@/components/shared/inputs";
 import { totalGcs } from "./ttv/bacaanVital";
-import { belumDiisi, isianDariVital, vitalDariIsian } from "./ttv/isianVital";
+import { belumDiisi, isianBaru, pengukuranDariIsian, type Pengukuran } from "./ttv/isianVital";
 import { gcsStatus, KartuVital, nadiStatus, nyeriStatus, spo2Status, tdStatus, VCARD_CLS, type VStatus } from "./ttv/KartuVital";
 import { calcNEWS2, NEWS2_META } from "./ttv/news2";
 
@@ -177,6 +178,11 @@ function getNextDue(lastJam: string, minutes: number): { time: string; overdue: 
   return { time: dueTime, overdue: nowMin >= dueMin };
 }
 
+const vitalTercatat = (terakhir: IGDVitalSigns | null, riwayat: readonly RITTVRecord[]): IGDVitalSigns[] => [
+  ...(terakhir ? [terakhir] : []),
+  ...riwayat.map((r) => r.vitalSigns),
+];
+
 function nowTime(): string {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -342,30 +348,35 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
     : null;
   const currentNEWS2 = vs && calcNEWS2(vs, currentKes);
 
-  const [form, setForm] = useState({
-    ...isianDariVital(vs),
-    shift: "Pagi" as RIShift,
+  const [form, setForm] = useState(() => ({
+    ...isianBaru(vitalTercatat(vs, localHistory)),
+    shift: timeToShift(nowTime()),
     perawat: "",
-    kesadaran: currentKes,
     jam: nowTime(),
-  });
+  }));
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
   const [dicoba, setDicoba] = useState(false);
   const kurang = dicoba ? belumDiisi(form) : [];
-  const vitalForm = vitalDariIsian(form);
-  const preview = vitalForm && calcNEWS2(vitalForm, form.kesadaran);
+  const pengukuran = pengukuranDariIsian(form);
+  const adaUkuranBadan = vitalTercatat(vs, localHistory).some((v) => v.beratBadan || v.tinggiBadan);
+  const preview = pengukuran && calcNEWS2(pengukuran.vitalSigns, pengukuran.statusKesadaran);
 
   // IGD observation mode derived state
   const obsConfig   = triage ? TRIAGE_OBS[triage] : null;
   const latestEntry = isIGDMode ? localHistory[0] : undefined;
   const nextDue     = obsConfig && latestEntry ? getNextDue(latestEntry.jam, obsConfig.minutes) : null;
 
+  function mulaiBaru({ vitalSigns: terukur, statusKesadaran: kesadaran }: Pengukuran) {
+    setForm((f) => ({ ...f, ...isianBaru([terukur, ...vitalTercatat(vs, localHistory)]), jam: nowTime() }));
+    setCurrentVS(terukur);
+    setCurrentKes(kesadaran);
+  }
+
   const handleSave = async () => {
     if (saving) return;
-    setDicoba(!vitalForm);
-    if (!vitalForm) return;
-    const newVS = vitalForm;
-    const newKes = form.kesadaran;
+    setDicoba(!pengukuran);
+    if (!pengukuran) return;
+    const { vitalSigns: newVS, statusKesadaran: newKes } = pengukuran;
 
     // ── Mode DB: persist via onSave; pakai record terpersist (id/waktu otoritatif).
     //  Pencatat = user login (server otoritatif); `recordedBy` cuma fallback display. ──
@@ -375,8 +386,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
         const jam = isIGDMode ? form.jam : nowTime();
         const rec = await onSave({ vitalSigns: newVS, statusKesadaran: newKes, jam, shift: form.shift, perawat: recordedBy ?? form.perawat, isIGDMode });
         setLocalHistory((prev) => [rec, ...prev]);
-        setCurrentVS(newVS);
-        setCurrentKes(newKes);
+        mulaiBaru(pengukuran);
         toast.success("Observasi TTV tersimpan", `${rec.jam} · ${rec.perawat} · tercatat ke rekam medis.`);
       } catch (e) {
         toast.error("Gagal menyimpan observasi", e instanceof ApiError ? e.message : undefined);
@@ -390,7 +400,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
     if (isRIMode || isIGDMode) {
       const now     = new Date();
       const jam     = isIGDMode ? form.jam : now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-      const tanggal = now.toISOString().split("T")[0];
+      const tanggal = localYmd(now);
       const newRec: RITTVRecord = {
         id: `ttv-${Date.now()}`, tanggal, jam,
         shift: isIGDMode ? timeToShift(jam) : form.shift as RIShift,
@@ -399,8 +409,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
       };
       setLocalHistory((prev) => [newRec, ...prev]);
     }
-    setCurrentVS(newVS);
-    setCurrentKes(newKes);
+    mulaiBaru(pengukuran);
   };
 
   const histGroups: Record<string, RITTVRecord[]> = localHistory.reduce((acc, r) => {
@@ -641,6 +650,9 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
           <NumInput label="Berat Badan" unit="kg" value={form.bb} onChange={(v) => set("bb", v)} />
           <NumInput label="Tinggi Badan" unit="cm" value={form.tb} onChange={(v) => set("tb", v)} />
         </div>
+        {adaUkuranBadan && (
+          <p className="mt-1.5 text-[11px] text-slate-500">Berat dan tinggi badan terisi dari pengukuran terakhir. Ubah bila diukur ulang.</p>
+        )}
 
         {/* Kesadaran selector — shown in both RI and IGD obs modes */}
         {showHistory && (
@@ -672,7 +684,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
             </span>
           )}
           <span className="text-[11px] text-slate-500">
-            {preview ? "Dihitung otomatis dari nilai di atas" : "Muncul sesudah semua tanda vital diisi"}
+            {preview ? "Dihitung otomatis dari nilai di atas" : "Muncul sesudah tanda vital dan tingkat kesadaran diisi"}
           </span>
         </div>
 

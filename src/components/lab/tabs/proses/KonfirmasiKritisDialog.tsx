@@ -16,9 +16,10 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { cn } from "@/lib/ui/utils";
-import type { CriticalNotif } from "../../labShared";
+import type { NilaiKritis } from "@/lib/lab/aturanHasil";
+import type { LaporanKritisInput } from "@/lib/schemas/lab/labResult";
 
-type Metode = NonNullable<CriticalNotif["metode"]>;
+type Metode = LaporanKritisInput["metode"];
 
 const METODE: { v: Metode; ikon: typeof PhoneCall }[] = [
   { v: "Telepon", ikon: PhoneCall },
@@ -32,12 +33,12 @@ export function KonfirmasiKritisDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  items: CriticalNotif[];
+  items: NilaiKritis[];
   pelapor: string;
   /** Unit & dokter pengirim — petunjuk kepada siapa melapor. */
   tujuan: string;
   sibuk: boolean;
-  onKonfirmasi: (terkonfirmasi: CriticalNotif[]) => void;
+  onKonfirmasi: (laporan: LaporanKritisInput[]) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!sibuk) onOpenChange(v); }}>
@@ -49,11 +50,11 @@ export function KonfirmasiKritisDialog({
 }
 
 function IsiDialog({ items, pelapor, tujuan, sibuk, onBatal, onKonfirmasi }: {
-  items: CriticalNotif[]; pelapor: string; tujuan: string; sibuk: boolean;
-  onBatal: () => void; onKonfirmasi: (t: CriticalNotif[]) => void;
+  items: NilaiKritis[]; pelapor: string; tujuan: string; sibuk: boolean;
+  onBatal: () => void; onKonfirmasi: (laporan: LaporanKritisInput[]) => void;
 }) {
   const uid = useId();
-  const [isi, setIsi] = useState(() => items.map((i) => ({ metode: undefined as Metode | undefined, kepada: "" })));
+  const [isi, setIsi] = useState(() => items.map(() => ({ metode: undefined as Metode | undefined, kepada: "" })));
   const [dicoba, setDicoba] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -63,15 +64,16 @@ function IsiDialog({ items, pelapor, tujuan, sibuk, onBatal, onKonfirmasi }: {
   function kirim(e: FormEvent) {
     e.preventDefault();
     setDicoba(true);
-    const kurang = isi.findIndex((x) => !x.metode || !x.kepada.trim());
-    if (kurang >= 0) {
-      const x = isi[kurang];
-      const sel = !x.metode ? `#${CSS.escape(`${uid}-m-${kurang}`)} [role=radio]` : `#${CSS.escape(`${uid}-k-${kurang}`)}`;
+    const laporan = isi.flatMap(({ metode, kepada }, i) =>
+      metode && kepada.trim() ? [{ rowKey: items[i].rowKey, metode, konfirmasiOleh: kepada.trim() }] : [],
+    );
+    if (laporan.length < items.length) {
+      const kurang = isi.findIndex((x) => !x.metode || !x.kepada.trim());
+      const sel = !isi[kurang].metode ? `#${CSS.escape(`${uid}-m-${kurang}`)} [role=radio]` : `#${CSS.escape(`${uid}-k-${kurang}`)}`;
       formRef.current?.querySelector<HTMLElement>(sel)?.focus();
       return;
     }
-    const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    onKonfirmasi(items.map((it, i) => ({ ...it, metode: isi[i].metode, konfirmasiOleh: isi[i].kepada.trim(), waktu: jam, confirmed: true })));
+    onKonfirmasi(laporan);
   }
 
   return (
@@ -91,7 +93,7 @@ function IsiDialog({ items, pelapor, tujuan, sibuk, onBatal, onKonfirmasi }: {
           const salahMetode = dicoba && !isi[idx].metode;
           const salahKepada = dicoba && !isi[idx].kepada.trim();
           return (
-            <li key={`${it.testNama}-${idx}`} className="rounded-xl bg-white p-3 ring-1 ring-rose-200 ring-inset">
+            <li key={it.rowKey} className="rounded-xl bg-white p-3 ring-1 ring-rose-200 ring-inset">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                 <p className="text-[13px] font-semibold text-slate-900">{it.testNama}</p>
                 <p className="text-xs tabular-nums">

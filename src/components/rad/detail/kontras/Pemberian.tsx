@@ -17,9 +17,10 @@ import { SENTUH } from "@/components/shared/landing/Segmen";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { catatPemberianKontras, tandaiTanpaReaksi } from "@/lib/api/rad/kontras";
 import { pertahankanIsian } from "@/lib/draf/gabungIsian";
+import { kirimPasti } from "@/lib/draf/kirimPasti";
 import { peringatanZat } from "@/lib/radiologi/kontras/aturanKontras";
 import { RUTE, zatDari, zatGolongan, zatPengganti, type Rute } from "@/lib/radiologi/kontras/katalogKontras";
-import type { KontrasDTO, PemberianKontrasDTO, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
+import type { KontrasDTO, PemberianKontrasBody, PemberianKontrasDTO, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { DRAF_PEMBERIAN, isianPemberian } from "../isianRad";
@@ -39,7 +40,7 @@ export function DaftarPemberian({ orderId, daftar, tulis, onData, onReaksi, onHa
   onHapus: (p: PemberianKontrasDTO) => void;
 }) {
   const kini = useKini();
-  const { sibuk, galat, kirim } = useKirim(onData);
+  const { sibuk, galat, kirim } = useKirim(orderId, onData);
   return (
     <div className="flex flex-col gap-2">
       <ul className="divide-y divide-slate-100">
@@ -97,7 +98,7 @@ export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan
   const kini = useKini();
   const waktu = isian.waktu ?? toLocalInputValue(new Date(kini).toISOString());
   const [dicoba, setDicoba] = useState(false);
-  const { sibuk, galat, kirim } = useKirim(onData);
+  const { sibuk, galat, kirim } = useKirim(orderId, onData);
 
   const { golongan, ginjal } = skrining.isian;
   const pilihan = [...zatGolongan(golongan), ...(golongan === "Oral" ? [] : zatGolongan("Oral"))];
@@ -122,10 +123,13 @@ export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan
     if (sibuk) return;
     setDicoba(true);
     if (salah[0]) { fokus(`${uid}-${salah[0].k}`); return; }
-    const ok = await kirim(() => catatPemberianKontras(orderId, {
+    const isi: PemberianKontrasBody = {
       zat, dosisMl: nDosis!, rute: rute as Rute, konsentrasi, noBatch: batch, alasanZat: awas ? alasan : undefined,
       diberikanAt: isian.waktu === null ? new Date().toISOString() : localInputToIso(waktu) ?? waktu,
-    }), "Pemberian kontras tercatat", `${zatDari(zat)?.nama}. Amati pasien minimal 30 menit.`);
+    };
+    const ok = await kirim(() => kirimPasti(
+      DRAF_PEMBERIAN.kunci(orderId), isi, (x, id) => catatPemberianKontras(orderId, x, id), { ...isi, diberikanAt: isian.waktu },
+    ), "Pemberian kontras tercatat", `${zatDari(zat)?.nama}. Amati pasien minimal 30 menit.`);
     if (ok) { tandaiTersimpan(isian); onTutup(); }
   }
 

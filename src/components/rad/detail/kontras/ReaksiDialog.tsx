@@ -14,13 +14,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/PilihTanggal";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { useKirimanMasuk } from "@/hooks/useKirimanMasuk";
+import { kabariBelumIkut, kabariTersimpan } from "@/hooks/useKirimanTersimpan";
 import { catatReaksiKontras, hapusPemberianKontras, hapusReaksiKontras } from "@/lib/api/rad/kontras";
+import { kirimPasti } from "@/lib/draf/kirimPasti";
 import {
   AWITAN, DERAJAT, GEJALA, GOLONGAN, JENIS_REAKSI, LABEL_AWITAN, LABEL_DERAJAT, LABEL_GOLONGAN, LABEL_JENIS, LABEL_LUARAN, LUARAN,
   nilaiGejala, PENANGANAN, zatDari, zatGolongan,
   type Awitan, type Derajat, type Golongan, type JenisReaksi, type Luaran,
 } from "@/lib/radiologi/kontras/katalogKontras";
-import type { KontrasDTO, PemberianKontrasDTO } from "@/lib/schemas/rad/kontras";
+import type { KontrasDTO, PemberianKontrasDTO, ReaksiKontrasBody, ReaksiKontrasDTO } from "@/lib/schemas/rad/kontras";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { bacaAngka, fmtWaktu } from "../radDetail";
@@ -31,17 +34,28 @@ const TAK_TAHU = "tidakTahu";
 /** Isi awal: pemberian = kejadian; null = riwayat (golongan/zat bisa dari label rekam medis). */
 export interface AwalReaksi { pemberian: PemberianKontrasDTO | null; golongan: Golongan | null; zat: string | null }
 
-export function ReaksiDialog({ awal, orderId, onData, onTutup }: {
-  awal: AwalReaksi | null; orderId: string; onData: (d: KontrasDTO) => void; onTutup: () => void;
+const kunciReaksi = (orderId: string, { pemberian }: AwalReaksi) => `reaksi-kontras:${orderId}:${pemberian?.id ?? "riwayat"}`;
+
+export function ReaksiDialog({ awal, orderId, tercatat, onData, onTutup }: {
+  awal: AwalReaksi | null; orderId: string; tercatat: readonly ReaksiKontrasDTO[]; onData: (d: KontrasDTO) => void; onTutup: () => void;
 }) {
-  const [kotor, setKotor] = useState(false);
+  const [diubahPada, setDiubahPada] = useState(0);
   const [tanya, setTanya] = useState(false);
-  function tutup() { setKotor(false); setTanya(false); onTutup(); }
+  const kotor = diubahPada > 0;
+  function tutup() { setDiubahPada(0); setTanya(false); onTutup(); }
   const mintaTutup = () => (kotor ? setTanya(true) : tutup());
+  useKirimanMasuk(awal && kunciReaksi(orderId, awal), (id) => tercatat.some((r) => r.id === id), (dikirimPada) => {
+    if (diubahPada > dikirimPada) {
+      kabariBelumIkut("Reaksi kontras");
+      return;
+    }
+    kabariTersimpan("Reaksi kontras");
+    tutup();
+  });
   return (
     <Dialog open={!!awal} onOpenChange={(v) => { if (!v) mintaTutup(); }}>
       <DialogContent data-accent="teal" className="max-h-[92dvh] gap-0 overflow-hidden p-0 sm:max-w-3xl" onInteractOutside={(e) => { if (kotor) e.preventDefault(); }}>
-        {awal && <Isi awal={awal} orderId={orderId} onData={onData} tanya={tanya} onKotor={() => setKotor(true)} onLanjut={() => setTanya(false)} onMintaTutup={mintaTutup} onSelesai={tutup} />}
+        {awal && <Isi awal={awal} orderId={orderId} onData={onData} tanya={tanya} onKotor={() => setDiubahPada(Date.now())} onLanjut={() => setTanya(false)} onMintaTutup={mintaTutup} onSelesai={tutup} />}
       </DialogContent>
     </Dialog>
   );
@@ -72,7 +86,7 @@ function Isi({ awal, orderId, onData, tanya, onKotor, onLanjut, onMintaTutup, on
   const [rujuk, setRujuk] = useState<boolean | null>(null);
   const [catatan, setCatatan] = useState("");
   const [dicoba, setDicoba] = useState(false);
-  const { sibuk, galat, kirim } = useKirim(onData);
+  const { sibuk, galat, kirim } = useKirim(orderId, onData);
   const ubah = <T,>(set: (v: T) => void) => (v: T) => { set(v); onKotor(); };
 
   const nilai = nilaiGejala(gejala);
@@ -100,7 +114,7 @@ function Isi({ awal, orderId, onData, tanya, onKotor, onLanjut, onMintaTutup, on
     if (sibuk) return;
     setDicoba(true);
     if (salah[0] || !golongan || !luaran) { if (salah[0]) fokus(`${uid}-${salah[0].k}`); return; }
-    const ok = await kirim(() => catatReaksiKontras(orderId, {
+    const isi: ReaksiKontrasBody = {
       pemberianId: p?.id, golongan, zat: zat === TAK_TAHU ? null : zat,
       waktuRiwayat: p ? undefined : waktuRiwayat,
       mulaiAt: p ? (localInputToIso(mulai) ?? mulai) : undefined,
@@ -109,7 +123,8 @@ function Isi({ awal, orderId, onData, tanya, onKotor, onLanjut, onMintaTutup, on
       penanganan,
       vital: p && Object.values(vital).some((v) => v.trim()) ? { td: vital.td, nadi: angka.nadi ?? null, napas: angka.napas ?? null, spo2: angka.spo2 ?? null } : undefined,
       luaran, triptase: !!p && triptase, rujukAlergi, catatan,
-    }), "Reaksi kontras tercatat", hasil?.jenis === "Hipersensitivitas" ? "Masuk juga ke daftar alergi pasien." : undefined);
+    };
+    const ok = await kirim(() => kirimPasti(kunciReaksi(orderId, awal), isi, (x, id) => catatReaksiKontras(orderId, x, id)), "Reaksi kontras tercatat", hasil?.jenis === "Hipersensitivitas" ? "Masuk juga ke daftar alergi pasien." : undefined);
     if (ok) onSelesai();
   }
 
@@ -250,7 +265,7 @@ function IsiHapus({ sasaran: s, orderId, onData, onTutup }: { sasaran: SasaranHa
   const uid = useId();
   const [alasan, setAlasan] = useState("");
   const [dicoba, setDicoba] = useState(false);
-  const { sibuk, galat, kirim } = useKirim(onData);
+  const { sibuk, galat, kirim } = useKirim(orderId, onData);
   const salah = dicoba && alasan.trim().length < 5;
   async function hapus(e: FormEvent) {
     e.preventDefault();

@@ -2,10 +2,10 @@
 // map entity→DTO. Vocab FE⇄DB hanya status "Aktif"/"NonAktif" ⇄ active; kategori/tipe
 // pass-through (TEXT). Katalog leaf (tanpa optimistic-version). RBAC `master.katalog` di
 // Route. `list` ACTOR-LESS → Server Component boleh panggil (SSR hybrid, API-RULES §6.1).
-// Update mengganti parameters secara REPLACE-ALL bila field `parameters` dikirim.
 
 import * as defaultDal from "@/lib/dal/master/labTestDal";
 import { Errors } from "@/lib/errors/appError";
+import { cocokkanParameter } from "@/lib/lab/cocokkanParameter";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   LabTestEntity, ParameterData, CreateLabTestData, UpdateLabTestData,
@@ -155,7 +155,6 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
     return toDTO(row);
   }
 
-  /** Ubah 1 tes (parsial). `parameters` bila ada → replace-all. */
   async function update(id: string, input: UpdateLabTestInput, _actor: Actor): Promise<LabTestDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Tes laboratorium tidak ditemukan");
@@ -174,7 +173,9 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
       patch.loincCode = input.loincCode;
       patch.loincDisplay = input.loincCode ? (input.loincDisplay ?? null) : null;
     } else if (input.loincDisplay !== undefined) patch.loincDisplay = input.loincDisplay;
-    if (input.parameters !== undefined) patch.parameters = input.parameters.map(paramInputToData);
+    if (input.parameters !== undefined) {
+      patch.parameters = cocokkanParameter(existing.parameters, input.parameters.map(paramInputToData));
+    }
 
     const row = await dal.update(id, patch);
     return toDTO(row);

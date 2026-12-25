@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IGDVitalSigns } from "@/lib/data";
 import { bacaanVital } from "./bacaanVital";
-import { belumDiisi, isianDariVital, vitalDariIsian } from "./isianVital";
+import { belumDiisi, isianBaru, pengukuranDariIsian, type IsianVital } from "./isianVital";
 
 const NORMAL: IGDVitalSigns = {
   tdSistolik: 120, tdDiastolik: 80, nadi: 80, respirasi: 16, suhu: 36.6, spo2: 98, gcsEye: 4, gcsVerbal: 5, gcsMotor: 6, skalaNyeri: 0,
@@ -24,20 +24,34 @@ describe("bacaan tanda vital", () => {
   });
 });
 
+const TERISI: IsianVital = {
+  tdS: "120", tdD: "80", nadi: "80", rr: "16", suhu: "36.6", spo2: "98", gcsE: "4", gcsV: "5", gcsM: "6", nyeri: "0",
+  kesadaran: "Compos_Mentis", bb: "", tb: "",
+};
+
 describe("isian tanda vital", () => {
   it("mulai kosong bila belum pernah diukur dan tidak bisa disimpan", () => {
-    const isian = isianDariVital(null);
+    const isian = isianBaru([]);
     expect(new Set(Object.values(isian))).toEqual(new Set([""]));
-    expect(vitalDariIsian(isian)).toBeNull();
+    expect(pengukuranDariIsian(isian)).toBeNull();
   });
 
-  it("menyebut isian wajib yang kosong, termasuk skala nyeri", () => {
-    const isian = isianDariVital(NORMAL);
-    expect(belumDiisi(isian)).toEqual([]);
-    expect(belumDiisi({ ...isian, nadi: " ", nyeri: "" })).toEqual(["Nadi", "Skala nyeri"]);
+  it("tidak menyalin hasil lama kecuali berat dan tinggi badan terakhir yang pernah diukur", () => {
+    const isian = isianBaru([NORMAL, { ...NORMAL, beratBadan: 61.5 }, { ...NORMAL, beratBadan: 60, tinggiBadan: 165 }]);
+    const { bb, tb, ...lainnya } = isian;
+    expect([bb, tb]).toEqual(["61.5", "165"]);
+    expect(new Set(Object.values(lainnya))).toEqual(new Set([""]));
+  });
+
+  it("menyebut isian wajib yang kosong, termasuk skala nyeri dan kesadaran", () => {
+    expect(belumDiisi(TERISI)).toEqual([]);
+    expect(belumDiisi({ ...TERISI, nadi: " ", nyeri: "", kesadaran: "" })).toEqual(["Nadi", "Skala nyeri", "Tingkat kesadaran"]);
   });
 
   it("nyeri 0 tetap nilai yang sah", () => {
-    expect(vitalDariIsian(isianDariVital(NORMAL))).toEqual({ ...NORMAL, beratBadan: undefined, tinggiBadan: undefined });
+    expect(pengukuranDariIsian(TERISI)).toEqual({
+      statusKesadaran: "Compos_Mentis",
+      vitalSigns: { ...NORMAL, beratBadan: undefined, tinggiBadan: undefined },
+    });
   });
 });

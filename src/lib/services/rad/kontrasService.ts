@@ -14,7 +14,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import {
-  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, syaratKeputusan, tingkatTertinggi, usiaTahun,
+  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type Keputusan, type ReaksiRingkas, type Rekomendasi, type Tingkat,
 } from "@/lib/radiologi/kontras/aturanKontras";
 import {
@@ -22,7 +22,9 @@ import {
   type Awitan, type Derajat, type Golongan, type JenisReaksi, type Luaran, type Pencegahan, type Regimen, type Rute,
 } from "@/lib/radiologi/kontras/katalogKontras";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { assertActorAssignedToRad, radAssignmentBypassed, resolveValidatorNama } from "@/lib/services/rad/radAssignment";
+import { usiaTahun } from "@/lib/pasien/usia";
 import { parseClientDateTime, rsDayKey } from "@/lib/time/rsTime";
 import type {
   AlergiPasienDTO, HapusKontrasInput, KontrasDTO, KreatininDTO, PemberianKontrasDTO, PemberianKontrasInput,
@@ -31,6 +33,7 @@ import type {
 
 type Dal = typeof defaultDal;
 type Baris = { authorUserId: string | null };
+type Kiriman = Baris & { radOrderId: string; deletedAt?: Date | null };
 
 const UNIT: Record<string, string> = { IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap" };
 const SELISIH_MENIT = 5; // toleransi jam perangkat
@@ -160,12 +163,24 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     };
   }
 
-  async function simpanSkrining(radId: string, input: SkriningKontrasInput, actor: Actor): Promise<KontrasDTO> {
+  async function kirim<T extends Kiriman>(
+    { radId, actor, permintaanId, nama }: { radId: string; actor: Actor; permintaanId?: string; nama: string },
+    simpan: () => Promise<T>,
+    cari: (id: string) => Promise<T | null>,
+  ): Promise<KontrasDTO> {
+    await simpanKiriman(simpan, async () => {
+      const baris = await kirimanMilik(permintaanId, actor, cari);
+      return baris?.radOrderId === radId ? tolakTerhapus(baris, nama) : null;
+    });
+    return get(radId, actor);
+  }
+
+  async function buatSkrining(radId: string, input: SkriningKontrasInput, actor: Actor, id?: string) {
     const { order, pasien } = await muatUntukTulis(radId, actor);
     const { isian: s } = input;
     const kini = clock.now();
     const gender = pasien.gender as "L" | "P";
-    const usia = usiaTahun(pasien.tanggalLahir?.toISOString() ?? null, kini);
+    const usia = usiaTahun(pasien.tanggalLahir?.toISOString(), rsDayKey(kini));
 
     const tanya = daftarTanya(s.golongan, { gender, usia });
     if (tanya.some((t) => s[t.k] === null)) throw Errors.validation("Jawab semua pertanyaan skrining. Pilih \"Tidak tahu\" bila memang tidak diketahui.");
@@ -206,7 +221,8 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       ? await resolveValidatorNama(actor, order.radKode, { pegawaiId: input.dokterPegawaiId }, () => resolveActorNama(actor))
       : null;
 
-    await dal.createSkrining({
+    return dal.createSkrining({
+      id,
       radOrderId: radId,
       kunjunganId: order.kunjunganId,
       golongan: isian.golongan,
@@ -224,8 +240,10 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });
-    return get(radId, actor);
   }
+
+  const simpanSkrining = (radId: string, input: SkriningKontrasInput, actor: Actor, permintaanId?: string) =>
+    kirim({ radId, actor, permintaanId, nama: "Skrining" }, () => buatSkrining(radId, input, actor, permintaanId), dal.findSkrining);
 
   /** Jam form → instan; menolak waktu di masa depan. */
   function bacaWaktu(raw: string, nama: string): Date {
@@ -235,7 +253,7 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return d;
   }
 
-  async function catatPemberian(radId: string, input: PemberianKontrasInput, actor: Actor): Promise<KontrasDTO> {
+  async function buatPemberian(radId: string, input: PemberianKontrasInput, actor: Actor, id?: string) {
     const { order, pasien } = await muatUntukTulis(radId, actor);
     if (!order.verifikasiAt) throw Errors.conflict("Verifikasi identitas pasien sebelum memberi kontras.");
     const skrining = await dal.skriningTerakhir(radId);
@@ -254,7 +272,8 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (reaksi.some((r) => r.golongan === zat.golongan && r.jenis === "Hipersensitivitas" && r.createdAt > skrining.createdAt)) {
       throw Errors.conflict("Ada reaksi yang dicatat setelah skrining. Perbarui skrining dulu.");
     }
-    await dal.createPemberian({
+    return dal.createPemberian({
+      id,
       radOrderId: radId,
       kunjunganId: order.kunjunganId,
       golongan: zat.golongan,
@@ -269,8 +288,10 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });
-    return get(radId, actor);
   }
+
+  const catatPemberian = (radId: string, input: PemberianKontrasInput, actor: Actor, permintaanId?: string) =>
+    kirim({ radId, actor, permintaanId, nama: "Catatan pemberian" }, () => buatPemberian(radId, input, actor, permintaanId), dal.kirimanPemberian);
 
   async function pemberianOrder(radId: string, itemId: string) {
     const p = await dal.findPemberian(itemId);
@@ -320,7 +341,7 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return baris.id;
   }
 
-  async function catatReaksi(radId: string, input: ReaksiKontrasInput, actor: Actor): Promise<KontrasDTO> {
+  async function buatReaksi(radId: string, input: ReaksiKontrasInput, actor: Actor, id?: string) {
     const { order, pasien } = await muatUntukTulis(radId, actor);
     const pemberian = input.pemberianId ? await pemberianOrder(radId, input.pemberianId) : null;
     const zat = pemberian ? pemberian.zat : input.zat;
@@ -343,11 +364,12 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       awitan = menit <= 60 ? "segera" : "lambat";
     }
     const petugas = await resolveActorNama(actor);
-    await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const asesmenAlergiId = jenis === "Hipersensitivitas"
         ? await catatAlergi(order.kunjunganId, { golongan, zat, gejala: input.gejala, derajat, waktu: pemberian ? null : (input.waktuRiwayat ?? null) }, petugas, actor, tx)
         : null;
-      await dal.createReaksi({
+      const baris = await dal.createReaksi({
+        id,
         pasienId: pasien.id,
         kunjunganId: order.kunjunganId,
         radOrderId: radId,
@@ -375,9 +397,12 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       if (pemberian && (await dal.stampObservasi(pemberian.id, "AdaReaksi", clock.now(), petugas, tx)) === 0) {
         throw Errors.conflict("Catatan pemberian sudah dihapus. Muat ulang halaman.");
       }
+      return baris;
     });
-    return get(radId, actor);
   }
+
+  const catatReaksi = (radId: string, input: ReaksiKontrasInput, actor: Actor, permintaanId?: string) =>
+    kirim({ radId, actor, permintaanId, nama: "Catatan reaksi" }, () => buatReaksi(radId, input, actor, permintaanId), dal.kirimanReaksi);
 
   /** Salah catat: hapus lunak beserta baris alergi yang dibuatnya. */
   async function hapusReaksi(radId: string, itemId: string, input: HapusKontrasInput, actor: Actor): Promise<KontrasDTO> {

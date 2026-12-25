@@ -5,87 +5,24 @@
 // Hub → Layanan Unit (GET /master/tindakan-tersedia, gate clinical.tindakan). Lab & Radiologi
 // TIDAK termuat — keduanya punya menu Order tersendiri. Pelaksana default = petugas sesi login.
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Search, X, Plus, Minus, Trash2, Stethoscope, Activity, Syringe, Wrench, Zap,
-  Loader2, CheckCircle2, ClipboardList, Info, Sparkles, ServerCog, Wallet, AlertTriangle,
+  Search, X, Plus, Minus, Trash2, Zap,
+  Loader2, ClipboardList, Info, Sparkles, ServerCog, Wallet, AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
-import { listTindakanTersedia, type TindakanTersediaDTO } from "@/lib/api/master/tindakanTersedia";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { Skeleton } from "@/components/ui/skeleton";
+import { listTindakanTersedia } from "@/lib/api/master/tindakanTersedia";
+import { uuidAtauKosong } from "@/lib/core/uuid";
+import { KartuTindakan } from "./tindakan/KartuTindakan";
 import {
-  getTindakanMedis, addTindakanMedis, updateTindakanMedis, deleteTindakanMedis,
-  type TindakanMedisDTO,
-} from "@/lib/api/tindakanMedis/tindakanMedis";
-import type { TindakanKategoriDTO } from "@/lib/schemas/master/tindakan";
-import { ApiError } from "@/lib/api/client";
-import { adalahUuid, uuidAtauKosong } from "@/lib/core/uuid";
-import { toast } from "@/lib/ui/toastStore";
-
-const RP = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
-const fmtRp = (n: number) => RP.format(n);
-
-// ── Prop pasien (narrow, unit-agnostic — adapter per unit yang memetakan) ──────
-export interface TindakanTabPatient {
-  /** Kunjungan UUID (persist) atau id demo/mock (lokal). */
-  kunjunganId: string;
-  /** Seed tindakan demo (pasien mock non-UUID). UUID → dimuat dari DB, seed diabaikan. */
-  seed?: { id: string; kode: string; nama: string; jumlah: number; waktu: string; dilakukanOleh: string }[];
-}
-
-// ── Kategori tampilan (16 enum master → 3 grup operasional) ────────────────────
-type DisplayKat = "Diagnostik" | "Terapi" | "Prosedur";
-
-const KAT_MAP: Record<TindakanKategoriDTO, DisplayKat> = {
-  Konsultasi: "Diagnostik", Diagnostik: "Diagnostik", Pediatrik: "Diagnostik", Spesialistik: "Diagnostik",
-  Resusitasi: "Terapi", Anestesi: "Terapi", Keperawatan: "Terapi",
-  Tindakan_Medis: "Prosedur", Bedah_Minor: "Prosedur", Bedah_Mayor: "Prosedur", Bedah_Khusus: "Prosedur",
-  Obstetri: "Prosedur", Prosedur_Bedah: "Prosedur", Prosedur_Non_Bedah: "Prosedur",
-  Tindakan_Invasif: "Prosedur", Non_Kategori: "Prosedur",
-};
-
-const KAT_ORDER: DisplayKat[] = ["Diagnostik", "Terapi", "Prosedur"];
-
-interface KatCfg {
-  icon: React.ReactNode; dot: string; text: string; bg: string; ring: string; border: string;
-}
-const KAT_CFG: Record<DisplayKat, KatCfg> = {
-  Diagnostik: { icon: <Activity size={11} />, dot: "bg-sky-500",     text: "text-sky-700",     bg: "bg-sky-50",     ring: "ring-sky-200",     border: "border-l-sky-400" },
-  Terapi:     { icon: <Syringe size={11} />,  dot: "bg-emerald-500", text: "text-emerald-700", bg: "bg-emerald-50", ring: "ring-emerald-200", border: "border-l-emerald-400" },
-  Prosedur:   { icon: <Wrench size={11} />,   dot: "bg-amber-500",   text: "text-amber-700",   bg: "bg-amber-50",   ring: "ring-amber-200",   border: "border-l-amber-400" },
-};
-const KAT_DEFAULT: KatCfg = { icon: <Zap size={11} />, dot: "bg-slate-400", text: "text-slate-600", bg: "bg-slate-100", ring: "ring-slate-200", border: "border-l-slate-300" };
-const katCfg = (k?: DisplayKat): KatCfg => (k ? KAT_CFG[k] : KAT_DEFAULT);
-
-// ── Types lokal ───────────────────────────────────────────
-interface CatalogEntry {
-  id: string;
-  kode: string;
-  nama: string;
-  kategori: DisplayKat;
-  /** Kategori master asli (utk snapshot saat persist). */
-  masterKategori: TindakanKategoriDTO;
-  kompleksitas: string | null;
-  harga: number | null;
-  searchText: string;
-}
-interface LocalTindakan {
-  id: string;
-  tindakanId?: string;
-  kode: string;
-  nama: string;
-  kategori?: DisplayKat;
-  harga: number | null;
-  jumlah: number;
-  waktu: string;
-  dilakukanOleh: string;
-}
-
-function nowHHMM() {
-  const n = new Date();
-  return `${n.getHours().toString().padStart(2, "0")}:${n.getMinutes().toString().padStart(2, "0")}`;
-}
+  fmtRp, KAT_CFG, KAT_ORDER, katCfg, toCatalogEntry,
+  type CatalogEntry, type DisplayKat, type LocalTindakan, type TindakanTabPatient,
+} from "./tindakan/tindakanShared";
+import { useTindakan } from "./tindakan/useTindakan";
 
 // ── Search (search-first, dropdown tergrup) ───────────────
 
@@ -201,123 +138,6 @@ function TindakanSearch({
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-// ── Kartu konfigurasi (jumlah + pelaksana) ────────────────
-
-function ConfigCard({
-  entry, defaultPelaksana, onAdd, onCancel,
-}: {
-  entry: CatalogEntry;
-  defaultPelaksana: string;
-  onAdd: (jumlah: number, pelaksana: string) => void;
-  onCancel: () => void;
-}) {
-  const [jumlah, setJumlah] = useState(1);
-  const [pelaksana, setPelaksana] = useState(defaultPelaksana);
-  const cfg = katCfg(entry.kategori);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -6, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -4, scale: 0.99 }}
-      transition={{ duration: 0.16, ease: "easeOut" }}
-      className="overflow-hidden rounded-xl border border-indigo-200 bg-white shadow-md"
-    >
-      {/* head */}
-      <div className="flex items-start gap-2.5 border-b border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5">
-        <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1", cfg.bg, cfg.text, cfg.ring)}>
-          {cfg.icon}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ring-1", cfg.bg, cfg.text, cfg.ring)}>
-              {entry.kategori}
-            </span>
-            {entry.kode && <span className="font-mono text-[10px] font-bold text-slate-400">{entry.kode}</span>}
-            {entry.kompleksitas && (
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">{entry.kompleksitas}</span>
-            )}
-            {entry.harga != null ? (
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">{fmtRp(entry.harga)}</span>
-            ) : (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 ring-1 ring-amber-200">Belum bertarif</span>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs font-semibold leading-snug text-slate-800">{entry.nama}</p>
-        </div>
-        <button
-          onClick={onCancel}
-          aria-label="Batal"
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-indigo-300 transition hover:bg-indigo-100 hover:text-indigo-600"
-        >
-          <X size={12} />
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-3 p-3.5">
-        <div className="flex items-end gap-4">
-          {/* jumlah */}
-          <div>
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Jumlah</p>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setJumlah((j) => Math.max(1, j - 1))}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600"
-              >
-                <Minus size={12} />
-              </button>
-              <span className="w-8 text-center text-sm font-bold text-slate-800">{jumlah}</span>
-              <button
-                onClick={() => setJumlah((j) => j + 1)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600"
-              >
-                <Plus size={12} />
-              </button>
-              <span className="ml-1 text-xs text-slate-400">kali</span>
-            </div>
-          </div>
-          {/* pelaksana */}
-          <div className="min-w-0 flex-1">
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Dilakukan Oleh</p>
-            <div className="relative">
-              <Stethoscope size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={pelaksana}
-                onChange={(e) => setPelaksana(e.target.value)}
-                placeholder="Nama pelaksana…"
-                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-2.5 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-          </div>
-        </div>
-
-        {entry.harga != null && (
-          <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 ring-1 ring-emerald-100">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">Subtotal</span>
-            <span className="text-sm font-bold tabular-nums text-emerald-700">{fmtRp(entry.harga * jumlah)}</span>
-          </div>
-        )}
-
-        <div className="flex gap-1.5">
-          <button
-            onClick={() => onAdd(jumlah, pelaksana.trim())}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 active:scale-[0.98]"
-          >
-            <CheckCircle2 size={12} /> Tambah Tindakan
-          </button>
-          <button
-            onClick={onCancel}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
-          >
-            Batal
-          </button>
-        </div>
-      </div>
-    </motion.div>
   );
 }
 
@@ -512,15 +332,12 @@ export default function TindakanTab({
   const { session } = useSession();
   const defaultPelaksana = session?.namaTampil ?? "";
 
-  // kunjunganId UUID → persist ke DB (medicalrecord.TindakanMedis); selain itu lokal (demo mock).
-  const isPersisted = adalahUuid(patient.kunjunganId);
   const kunjunganId = patient.kunjunganId;
+  const { items, galat, muat, pilihan, pilih, menambah, galatTambah, belumPasti, tambah, hapus, ubahJumlah } = useTindakan(kunjunganId, patient.seed);
 
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<CatalogEntry | null>(null);
 
   // Katalog by kode → enrich kategori baris seed (mock).
   const catalogByKode = useMemo(() => {
@@ -529,18 +346,9 @@ export default function TindakanTab({
     return m;
   }, [catalog]);
 
-  const [items, setItems] = useState<LocalTindakan[]>(() =>
-    isPersisted
-      ? [] // mode DB → dimuat dari getTindakanMedis saat mount
-      : (patient.seed ?? []).map((t) => ({
-          id: t.id, kode: t.kode, nama: t.nama, jumlah: t.jumlah,
-          waktu: t.waktu, dilakukanOleh: t.dilakukanOleh, harga: null,
-        })),
-  );
-
   // Resolve kategori + harga baris seed dari katalog (by kode) bila belum ter-set.
   const resolvedItems = useMemo(
-    () => items.map((it) => {
+    () => (items ?? []).map((it) => {
       const ref = catalogByKode.get(it.kode);
       return {
         ...it,
@@ -552,7 +360,7 @@ export default function TindakanTab({
   );
 
   const existingIds = useMemo(
-    () => new Set(items.map((i) => i.tindakanId).filter((x): x is string => !!x)),
+    () => new Set((items ?? []).map((i) => i.tindakanId).filter((x): x is string => !!x)),
     [items],
   );
 
@@ -573,80 +381,6 @@ export default function TindakanTab({
     })();
     return () => ac.abort();
   }, [kunjunganId]);
-
-  // Mode DB → muat tindakan tersimpan saat mount.
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    getTindakanMedis(kunjunganId, ac.signal)
-      .then((dtos) => setItems(dtos.map(dtoToLocal)))
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat tindakan tersimpan");
-      });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
-
-  const reload = useCallback(async () => {
-    if (!isPersisted) return;
-    try {
-      setItems((await getTindakanMedis(kunjunganId)).map(dtoToLocal));
-    } catch {
-      /* pertahankan state terakhir */
-    }
-  }, [isPersisted, kunjunganId]);
-
-  const addTindakan = useCallback((entry: CatalogEntry, jumlah: number, pelaksana: string) => {
-    setSelected(null);
-
-    if (isPersisted) {
-      setBusy(true);
-      addTindakanMedis(kunjunganId, {
-        tindakanId: entry.id,
-        kode: entry.kode || undefined,
-        nama: entry.nama,
-        kategori: entry.masterKategori,
-        jumlah,
-        pelaksana: pelaksana || undefined,
-      })
-        .then((dto) => setItems((prev) => [...prev, dtoToLocal(dto)]))
-        .catch((e) => toast.error("Gagal menyimpan tindakan", e instanceof ApiError ? e.message : undefined))
-        .finally(() => setBusy(false));
-      return;
-    }
-
-    setItems((prev) => {
-      if (prev.some((i) => i.tindakanId === entry.id)) return prev;
-      return [
-        ...prev,
-        {
-          id: `t-${Date.now()}`,
-          tindakanId: entry.id,
-          kode: entry.kode,
-          nama: entry.nama,
-          kategori: entry.kategori,
-          harga: entry.harga,
-          jumlah,
-          waktu: nowHHMM(),
-          dilakukanOleh: pelaksana || "—",
-        },
-      ];
-    });
-  }, [isPersisted, kunjunganId]);
-
-  const removeTindakan = useCallback((id: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== id)); // optimistik
-    if (isPersisted) {
-      deleteTindakanMedis(kunjunganId, id).catch(() => { toast.error("Gagal menghapus tindakan"); void reload(); });
-    }
-  }, [isPersisted, kunjunganId, reload]);
-
-  const changeJumlah = useCallback((id: string, n: number) => {
-    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, jumlah: n } : i))); // optimistik
-    if (isPersisted) {
-      updateTindakanMedis(kunjunganId, id, { jumlah: n }).catch(() => { toast.error("Gagal mengubah jumlah"); void reload(); });
-    }
-  }, [isPersisted, kunjunganId, reload]);
 
   const grouped = useMemo(() => {
     const m = new Map<DisplayKat | "_", LocalTindakan[]>();
@@ -673,12 +407,12 @@ export default function TindakanTab({
           </p>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          {busy && (
+          {menambah && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-medium text-emerald-600 ring-1 ring-emerald-200">
               <Loader2 size={10} className="animate-spin" /> Menyimpan…
             </span>
           )}
-          {loading && !busy && (
+          {loading && !menambah && (
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-500">
               <Loader2 size={10} className="animate-spin" /> Memuat katalog…
             </span>
@@ -695,8 +429,9 @@ export default function TindakanTab({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
         {/* Kiri: add + list */}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <GalatMuatan sebutan="Tindakan tercatat" adaData={items !== null} galat={galat} onUlang={() => void muat()} />
           {/* Add flow (search-first / config card) */}
-          {catalogError ? (
+          {items === null ? null : catalogError ? (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5">
               <ServerCog size={13} className="mt-0.5 shrink-0 text-rose-500" />
               <p className="text-[11px] leading-snug text-rose-700">
@@ -713,17 +448,20 @@ export default function TindakanTab({
             </div>
           ) : (
             <AnimatePresence mode="wait" initial={false}>
-              {selected ? (
-                <ConfigCard
+              {pilihan ? (
+                <KartuTindakan
                   key="cfg"
-                  entry={selected}
-                  defaultPelaksana={defaultPelaksana}
-                  onAdd={(j, p) => addTindakan(selected, j, p)}
-                  onCancel={() => setSelected(null)}
+                  entry={pilihan}
+                  pelaksanaBawaan={defaultPelaksana}
+                  sibuk={menambah}
+                  terkunci={belumPasti}
+                  galat={galatTambah}
+                  onTambah={tambah}
+                  onBatal={() => pilih(null)}
                 />
               ) : (
                 <motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
-                  <TindakanSearch catalog={catalog} existingIds={existingIds} onSelect={setSelected} />
+                  <TindakanSearch catalog={catalog} existingIds={existingIds} onSelect={pilih} />
                   <p className="mt-1.5 px-1 text-[10px] text-slate-400">
                     {loading ? "Memuat katalog tindakan ter-assign…" : `${catalog.length} tindakan tersedia di katalog unit`}
                   </p>
@@ -733,7 +471,9 @@ export default function TindakanTab({
           )}
 
           {/* Daftar tindakan tercatat */}
-          {resolvedItems.length === 0 ? (
+          {items === null ? (
+            galat ? null : <Skeleton className="h-40 rounded-xl" />
+          ) : resolvedItems.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-xs ring-1 ring-slate-200">
                 <Zap size={20} className="text-indigo-300" />
@@ -764,8 +504,8 @@ export default function TindakanTab({
                           <TindakanRow
                             key={item.id}
                             item={item}
-                            onRemove={() => removeTindakan(item.id)}
-                            onChangeJumlah={(n) => changeJumlah(item.id, n)}
+                            onRemove={() => void hapus(item)}
+                            onChangeJumlah={(n) => void ubahJumlah(item, n)}
                           />
                         ))}
                       </AnimatePresence>
@@ -787,8 +527,8 @@ export default function TindakanTab({
                         <TindakanRow
                           key={item.id}
                           item={item}
-                          onRemove={() => removeTindakan(item.id)}
-                          onChangeJumlah={(n) => changeJumlah(item.id, n)}
+                          onRemove={() => void hapus(item)}
+                          onChangeJumlah={(n) => void ubahJumlah(item, n)}
                         />
                       ))}
                     </AnimatePresence>
@@ -801,42 +541,9 @@ export default function TindakanTab({
 
         {/* Kanan: ringkasan */}
         <div className="w-full shrink-0 lg:w-80">
-          <RingkasanPanel items={resolvedItems} unitLabel={unitLabel} />
+          {items !== null && <RingkasanPanel items={resolvedItems} unitLabel={unitLabel} />}
         </div>
       </div>
     </div>
   );
-}
-
-// ── Helpers ───────────────────────────────────────────────
-
-function toCatalogEntry(d: TindakanTersediaDTO): CatalogEntry {
-  const kategori = KAT_MAP[d.kategori] ?? "Prosedur";
-  return {
-    id: d.id,
-    kode: d.kode,
-    nama: d.nama,
-    kategori,
-    masterKategori: d.kategori,
-    kompleksitas: d.kompleksitas,
-    harga: d.harga,
-    searchText: `${d.nama} ${d.kode} ${kategori}`.toLowerCase(),
-  };
-}
-
-function pad2(n: number) { return n.toString().padStart(2, "0"); }
-
-function dtoToLocal(d: TindakanMedisDTO): LocalTindakan {
-  const t = new Date(d.dilakukanPada);
-  return {
-    id: d.id,
-    tindakanId: d.tindakanId ?? undefined,
-    kode: d.kode,
-    nama: d.nama,
-    kategori: KAT_MAP[d.kategori as TindakanKategoriDTO],
-    harga: d.harga,
-    jumlah: d.jumlah,
-    waktu: `${pad2(t.getHours())}:${pad2(t.getMinutes())}`,
-    dilakukanOleh: d.pelaksana,
-  };
 }

@@ -11,7 +11,7 @@ import { adalahUuid } from "@/lib/core/uuid";
 import type { IGDVitalSigns, RIShift, RITTVRecord, StatusKesadaran, TriageLevel } from "@/lib/data";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type { ObservationDTO } from "@/lib/schemas/observation";
-import { localYmd } from "@/lib/time/localTime";
+import { tanggalUntukJam } from "@/lib/time/localTime";
 
 interface Props {
   kunjunganId: string;
@@ -57,7 +57,7 @@ export function TTVKunjungan({ kunjunganId, contoh, triage, hideShift }: Props) 
       statusKesadaran,
       shift: isIGDMode || hideShift ? undefined : shift,
       perawat,
-      waktuObservasi: isIGDMode && jam ? `${localYmd(new Date())}T${jam}` : undefined,
+      waktuObservasi: isIGDMode && jam ? `${tanggalUntukJam(jam)}T${jam}` : undefined,
     });
     emitRecordChange(kunjunganId, "observation");
     return catatan(dto);

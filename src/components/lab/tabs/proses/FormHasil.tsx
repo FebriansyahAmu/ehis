@@ -17,12 +17,14 @@ import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { saveLabResult } from "@/lib/api/lab/labResult";
 import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import { toast } from "@/lib/ui/toastStore";
-import { hasilKey, type CriticalNotif, type HasilItem, type LabOrder } from "../../labShared";
+import { nilaiKritis } from "@/lib/lab/aturanHasil";
+import type { LaporanKritisInput } from "@/lib/schemas/lab/labResult";
+import type { HasilItem, LabOrder } from "../../labShared";
 import { useHasilSebelumnya } from "../tren/useTrenLab";
 import { KonfirmasiKritisDialog } from "./KonfirmasiKritisDialog";
 import { LencanaHasil } from "./LencanaHasil";
 import { TabelHasil } from "./TabelHasil";
-import { DRAF_HASIL, HASIL_KOSONG, nilaiKritis, pasangNilai, susunNilai, ubahNilai } from "./isianHasil";
+import { DRAF_HASIL, HASIL_KOSONG, pasangNilai, susunNilai, ubahNilai } from "./isianHasil";
 import { ringkasHasil, terisi } from "./prosesShared";
 import { useBarisHasil } from "./useBarisHasil";
 
@@ -57,10 +59,9 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
 
   function tandaiSalah(h: HasilItem | undefined) {
     if (!h) return;
-    const kunci = hasilKey(h);
-    setSalah(kunci);
+    setSalah(h.rowKey);
     requestAnimationFrame(() =>
-      wadah.current?.querySelector<HTMLInputElement>(`input[data-hasil-key="${CSS.escape(kunci)}"]`)?.focus(),
+      wadah.current?.querySelector<HTMLInputElement>(`input[data-hasil-key="${CSS.escape(h.rowKey)}"]`)?.focus(),
     );
   }
 
@@ -82,17 +83,14 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
     }
   }
 
-  async function kirim(criticalNotifs: CriticalNotif[]) {
+  async function kirim(laporanKritis: LaporanKritisInput[]) {
     setSibuk(true);
     setGalat(null);
     try {
-      const catatan = isian.catatan.trim() || undefined;
-      const values = susunNilai(hasil);
       await kirimPasti(
         DRAF_HASIL.kunci(order.id),
-        { analis, catatan, criticalNotifs, values },
+        { catatan: isian.catatan.trim() || undefined, laporanKritis, values: susunNilai(hasil) },
         (isi, idPermintaan) => saveLabResult(order.id, isi, idPermintaan),
-        { catatan, values, laporan: criticalNotifs.map((n) => [n.testNama, n.metode, n.konfirmasiOleh]) },
       );
       tandaiTersimpan(isian);
       toast.success("Hasil tersimpan", "Menunggu validasi dokter penanggung jawab Lab");
@@ -101,7 +99,7 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
       const pesan = pesanKirim(e);
       setGalat(pesan);
       toast.error("Hasil belum tersimpan", pesan);
-      if (perluMuatUlang(e)) await onDisimpan();
+      await Promise.all([muatBaris(), perluMuatUlang(e) && onDisimpan()]);
     } finally {
       setTanya(null);
       setSibuk(false);

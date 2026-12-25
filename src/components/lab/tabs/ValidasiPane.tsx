@@ -21,7 +21,6 @@ import {
   FLAG_CFG,
   KATEGORI_CFG,
   hasCriticalResult,
-  hasilKey,
 } from "../labShared";
 import { validateLabResult } from "@/lib/api/lab/labResult";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
@@ -45,7 +44,7 @@ function HasilSummaryRow({
   nama: string;
   nilai?: string;
   satuan: string;
-  flag?: import("../labShared").FlagHasil;
+  flag?: HasilItem["flag"];
   rujukanStr: string;
 }) {
   const flagCfg = flag ? FLAG_CFG[flag] : null;
@@ -254,7 +253,7 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
                   </thead>
                   <tbody>
                     {items.map((h) => (
-                      <HasilSummaryRow key={hasilKey(h)} {...h} />
+                      <HasilSummaryRow key={h.rowKey} {...h} />
                     ))}
                   </tbody>
                 </table>
