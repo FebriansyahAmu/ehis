@@ -9,12 +9,9 @@ import type { RadModalitasDTO, RadRegionDTO, RadKategoriDTO } from "./radCatalog
 
 // ── Query (GET /master/rad-catalog-tersedia) ──────────────────────────────────────
 // `ruanganKode` opsional → batasi ke pemeriksaan yang boleh di ruangan tsb (per-ruangan scoping).
-// `penjaminKode`+`jenisRuangan` opsional → sertakan HARGA dari Tarif Matrix utk konteks tsb
-// (mis. IGD: penjaminKode=UMUM, jenisRuangan=IGD). Keduanya wajib bareng agar harga ter-resolve.
 export const RadCatalogTersediaQuery = z.object({
   ruanganKode: z.string().trim().min(1).optional(),
-  penjaminKode: z.string().trim().min(1).max(20).optional(),
-  jenisRuangan: z.string().trim().min(1).max(40).optional(),
+  kunjunganId: z.string().uuid().optional(),
 });
 export type RadCatalogTersediaQuery = z.infer<typeof RadCatalogTersediaQuery>;
 
@@ -36,6 +33,5 @@ export interface RadCatalogTersediaDTO {
   persiapan: string | null;
   /** Kode ruangan radiologi tempat pemeriksaan ini boleh dikerjakan (≥1). */
   ruanganKodes: string[];
-  /** Harga (rupiah) dari Tarif Matrix utk (penjaminKode, jenisRuangan) di query; null bila belum bertarif / param tak lengkap. */
   harga: number | null;
 }

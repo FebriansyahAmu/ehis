@@ -1,6 +1,5 @@
 /**
  * Source-of-truth Katalog Pemeriksaan Laboratorium.
- * Digunakan oleh: KatalogLabPage, HasilPane (autoFlag), TrendPane (DELTA_THRESHOLDS).
  * Standard: ISO 15189:2022 · SNARS AP 5 · PMK 43/2013
  */
 

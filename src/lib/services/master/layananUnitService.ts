@@ -4,6 +4,8 @@
 // (id + pasangan + kode ruangan dari join). `list` ACTOR-LESS → dipanggil langsung oleh Server
 // Component (SSR hybrid, API-RULES §6.1). Selaras penugasanRuanganService.
 
+import { urutanTarifKunjungan } from "@/lib/services/tarif/konteksTarif";
+import { tarifTerpakai } from "@/lib/services/tarif/kunciTarif";
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/master/layananUnitDal";
 import { Errors } from "@/lib/errors/appError";
@@ -39,17 +41,9 @@ export function makeLayananUnitService(deps: { dal?: Dal } = {}) {
     return { items: items.map(toDTO), cursor: nextCursor };
   }
 
-  /**
-   * Katalog tindakan ter-assign untuk konsumsi KLINIS (rekam medis tab Tindakan). Agregasi
-   * baris edge → 1 DTO per tindakan dgn daftar ruanganKodes. ACTOR-LESS (read murni). Lab/Rad
-   * tidak termuat (bukan entri LayananUnit). Opsional difilter ruangan.
-   */
-  async function listTindakanTersedia(query: TindakanTersediaQuery): Promise<TindakanTersediaDTO[]> {
-    const rows = await dal.listAssignedTindakan({
-      ruanganKode: query.ruanganKode,
-      penjaminKode: query.penjaminKode,
-      jenisRuangan: query.jenisRuangan,
-    });
+  async function listTindakanTersedia({ ruanganKode, kunjunganId }: TindakanTersediaQuery, actor: Actor): Promise<TindakanTersediaDTO[]> {
+    const tarif = await urutanTarifKunjungan(kunjunganId, "tindakan", actor);
+    const rows = await dal.listAssignedTindakan({ ruanganKode, tarif });
     const byId = new Map<string, TindakanTersediaDTO>();
     for (const r of rows) {
       const t = r.tindakan;
@@ -65,7 +59,7 @@ export function makeLayananUnitService(deps: { dal?: Dal } = {}) {
         kategori: t.kategori,
         kompleksitas: t.kompleksitas ?? null,
         ruanganKodes: [r.location.kode],
-        harga: t.tarif[0]?.harga ?? null,
+        harga: tarifTerpakai(t.tarif, tarif)?.harga ?? null,
       });
     }
     return [...byId.values()];

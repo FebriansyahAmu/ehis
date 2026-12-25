@@ -8,61 +8,10 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { TimePicker } from "@/components/shared/inputs";
-
-// ── Vital status helpers ──────────────────────────────────
-
-type VStatus = "normal" | "warning" | "critical";
-
-const tdStatus   = (s: number, d: number): VStatus =>
-  (s < 90 || d < 60) ? "critical" : (s > 140 || d > 90) ? "warning" : "normal";
-const nadiStatus = (v: number): VStatus =>
-  (v > 120 || v < 50) ? "critical" : (v > 100 || v < 60) ? "warning" : "normal";
-const rrStatus   = (v: number): VStatus =>
-  (v > 30 || v < 10) ? "critical" : v > 20 ? "warning" : "normal";
-const suhuStatus = (v: number): VStatus =>
-  (v >= 39 || v < 35) ? "critical" : v >= 37.5 ? "warning" : "normal";
-const spo2Status = (v: number): VStatus =>
-  v < 90 ? "critical" : v < 95 ? "warning" : "normal";
-const gcsStatus  = (v: number): VStatus =>
-  v <= 8 ? "critical" : v <= 12 ? "warning" : "normal";
-const nyeriStatus = (v: number): VStatus =>
-  v >= 7 ? "critical" : v >= 4 ? "warning" : "normal";
-
-const VCARD_CLS: Record<VStatus, { card: string; value: string; label: string }> = {
-  normal:   { card: "border-emerald-200 bg-emerald-50", value: "text-emerald-800", label: "text-emerald-600" },
-  warning:  { card: "border-amber-200  bg-amber-50",   value: "text-amber-800",   label: "text-amber-600"   },
-  critical: { card: "border-rose-200   bg-rose-50",    value: "text-rose-800",    label: "text-rose-600"    },
-};
-
-const STATUS_DOT: Record<VStatus, string> = {
-  normal: "bg-emerald-400", warning: "bg-amber-400", critical: "bg-rose-500 animate-pulse",
-};
-
-// ── NEWS2 calculation ─────────────────────────────────────
-
-type NEWS2Level = "low" | "medium" | "high";
-
-function calcNEWS2(vs: IGDVitalSigns, kes: StatusKesadaran): { score: number; level: NEWS2Level } {
-  let score = 0;
-  let redFlag = false;
-  const add = (pts: number) => { score += pts; if (pts === 3) redFlag = true; };
-
-  add(vs.respirasi <= 8 ? 3 : vs.respirasi <= 11 ? 1 : vs.respirasi <= 20 ? 0 : vs.respirasi <= 24 ? 2 : 3);
-  add(vs.spo2     <= 91 ? 3 : vs.spo2     <= 93 ? 2 : vs.spo2     <= 95 ? 1 : 0);
-  add(vs.tdSistolik <= 90 ? 3 : vs.tdSistolik <= 100 ? 2 : vs.tdSistolik <= 110 ? 1 : vs.tdSistolik <= 219 ? 0 : 3);
-  add(vs.nadi <= 40 ? 3 : vs.nadi <= 50 ? 1 : vs.nadi <= 90 ? 0 : vs.nadi <= 110 ? 1 : vs.nadi <= 130 ? 2 : 3);
-  add(vs.suhu <= 35.0 ? 3 : vs.suhu <= 36.0 ? 1 : vs.suhu <= 38.0 ? 0 : vs.suhu <= 39.0 ? 1 : 2);
-  add(kes === "Compos_Mentis" ? 0 : 3);
-
-  const level: NEWS2Level = score >= 7 ? "high" : (score >= 5 || redFlag) ? "medium" : "low";
-  return { score, level };
-}
-
-const NEWS2_META: Record<NEWS2Level, { badge: string; dot: string; label: string }> = {
-  low:    { badge: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200", dot: "bg-emerald-400",               label: "Rendah"   },
-  medium: { badge: "bg-amber-50  text-amber-800  ring-1 ring-amber-300",    dot: "bg-amber-400",                 label: "Sedang"   },
-  high:   { badge: "bg-rose-50   text-rose-800   ring-1 ring-rose-300",     dot: "bg-rose-500 animate-pulse",    label: "Kritis"   },
-};
+import { totalGcs } from "./ttv/bacaanVital";
+import { belumDiisi, isianDariVital, vitalDariIsian } from "./ttv/isianVital";
+import { gcsStatus, KartuVital, nadiStatus, nyeriStatus, spo2Status, tdStatus, VCARD_CLS, type VStatus } from "./ttv/KartuVital";
+import { calcNEWS2, NEWS2_META } from "./ttv/news2";
 
 // ── Pain scale helpers ────────────────────────────────────
 
@@ -82,33 +31,13 @@ const PAIN_META: Record<PainLevel, { text: string; badge: string; btn: string; h
   severe:   { text: "Nyeri Berat",  badge: "bg-rose-100 text-rose-700",      btn: "bg-rose-500 text-white ring-2 ring-rose-300",      hover: "hover:bg-rose-50 hover:text-rose-700"      },
 };
 
-// ── VitalCard ─────────────────────────────────────────────
-
-function VitalCard({ label, value, unit, status, sub }: {
-  label: string; value: string; unit: string; status: VStatus; sub: string;
-}) {
-  const cls = VCARD_CLS[status];
-  return (
-    <div className={cn("rounded-xl border p-4", cls.card)}>
-      <div className="flex items-center justify-between gap-2">
-        <p className={cn("text-[11px] font-semibold uppercase tracking-wide", cls.label)}>{label}</p>
-        <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
-      </div>
-      <p className={cn("mt-2 text-2xl font-bold tabular-nums leading-none", cls.value)}>
-        {value}<span className="ml-1 text-xs font-normal opacity-60">{unit}</span>
-      </p>
-      <p className={cn("mt-1 text-xs opacity-80", cls.label)}>{sub}</p>
-    </div>
-  );
-}
-
 // ── PainScale — interactive or read-only ─────────────────
 
-function PainScale({ value, onSelect }: { value: number; onSelect?: (v: number) => void }) {
+function PainScale({ value, onSelect }: { value: number | null; onSelect?: (v: number) => void }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const interactive = !!onSelect;
   const display = hovered ?? value;
-  const meta    = PAIN_META[painLevel(display)];
+  const meta    = PAIN_META[painLevel(display ?? 0)];
 
   return (
     <div>
@@ -123,7 +52,7 @@ function PainScale({ value, onSelect }: { value: number; onSelect?: (v: number) 
           transition={{ duration: 0.15 }}
           className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-bold", meta.badge)}
         >
-          {display}/10 · {meta.text}
+          {display === null ? "Belum dinilai" : `${display}/10 · ${meta.text}`}
         </motion.span>
       </div>
 
@@ -260,7 +189,7 @@ function HistoryRow({ rec, delay, hideShift = false }: {
 }) {
   const [open, setOpen] = useState(false);
   const vs       = rec.vitalSigns;
-  const gcs      = vs.gcsEye + vs.gcsVerbal + vs.gcsMotor;
+  const gcs      = totalGcs(vs);
   const kes      = KESADARAN_LABEL[rec.statusKesadaran];
   const nrsMeta  = PAIN_META[painLevel(vs.skalaNyeri)];
   const news2    = calcNEWS2(vs, rec.statusKesadaran);
@@ -343,26 +272,7 @@ function HistoryRow({ rec, delay, hideShift = false }: {
             transition={{ duration: 0.2, ease: "easeInOut" }}
           >
             <div className="border-t border-slate-100 px-4 pb-4 pt-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <VitalCard label="Tekanan Darah" unit="mmHg"
-                  value={`${vs.tdSistolik}/${vs.tdDiastolik}`}
-                  status={tdStatus(vs.tdSistolik, vs.tdDiastolik)}
-                  sub={vs.tdSistolik < 90 ? "Hipotensi" : vs.tdSistolik > 140 ? "Hipertensi" : "Normal"} />
-                <VitalCard label="Nadi" unit="×/mnt" value={String(vs.nadi)}
-                  status={nadiStatus(vs.nadi)}
-                  sub={vs.nadi > 100 ? "Takikardia" : vs.nadi < 60 ? "Bradikardia" : "Normal"} />
-                <VitalCard label="Respirasi" unit="×/mnt" value={String(vs.respirasi)}
-                  status={rrStatus(vs.respirasi)}
-                  sub={vs.respirasi > 20 ? "Takipnea" : "Normal"} />
-                <VitalCard label="Suhu" unit="°C" value={String(vs.suhu)}
-                  status={suhuStatus(vs.suhu)}
-                  sub={vs.suhu >= 37.5 ? "Febris" : "Afebris"} />
-                <VitalCard label="SpO₂" unit="%" value={String(vs.spo2)}
-                  status={spo2Status(vs.spo2)}
-                  sub={vs.spo2 < 90 ? "Hipoksemia berat" : vs.spo2 < 95 ? "Hipoksemia" : "Normal"} />
-                <VitalCard label="GCS" unit="/ 15" value={String(gcs)}
-                  status={gcsStatus(gcs)} sub={`E${vs.gcsEye} V${vs.gcsVerbal} M${vs.gcsMotor}`} />
-              </div>
+              <KartuVital vital={vs} jarak="gap-2" />
 
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2">
@@ -397,7 +307,7 @@ export interface TTVSavePayload {
 }
 
 export interface TTVTabProps {
-  vitalSigns:      IGDVitalSigns;
+  vitalSigns:      IGDVitalSigns | null;
   statusKesadaran: StatusKesadaran;
   history?:        RITTVRecord[];  // multi-entry mode: RI (with shift) or IGD obs (with triage)
   triage?:         TriageLevel;    // when set + history present: IGD timed observation mode
@@ -426,26 +336,24 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
   const [saving, setSaving] = useState(false);
 
   const vs  = currentVS;
-  const gcs = vs.gcsEye + vs.gcsVerbal + vs.gcsMotor;
   const kes = KESADARAN_LABEL[currentKes];
-  const bmi = vs.beratBadan && vs.tinggiBadan
+  const bmi = vs?.beratBadan && vs.tinggiBadan
     ? (vs.beratBadan / Math.pow(vs.tinggiBadan / 100, 2)).toFixed(1)
     : null;
-  const currentNEWS2 = calcNEWS2(vs, currentKes);
+  const currentNEWS2 = vs && calcNEWS2(vs, currentKes);
 
   const [form, setForm] = useState({
-    tdS: String(vs.tdSistolik), tdD: String(vs.tdDiastolik),
-    nadi: String(vs.nadi), rr: String(vs.respirasi),
-    suhu: String(vs.suhu), spo2: String(vs.spo2),
-    gcsE: String(vs.gcsEye), gcsV: String(vs.gcsVerbal), gcsM: String(vs.gcsMotor),
-    nyeri: String(vs.skalaNyeri),
-    bb: String(vs.beratBadan ?? ""), tb: String(vs.tinggiBadan ?? ""),
+    ...isianDariVital(vs),
     shift: "Pagi" as RIShift,
     perawat: "",
     kesadaran: currentKes,
     jam: nowTime(),
   });
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
+  const [dicoba, setDicoba] = useState(false);
+  const kurang = dicoba ? belumDiisi(form) : [];
+  const vitalForm = vitalDariIsian(form);
+  const preview = vitalForm && calcNEWS2(vitalForm, form.kesadaran);
 
   // IGD observation mode derived state
   const obsConfig   = triage ? TRIAGE_OBS[triage] : null;
@@ -454,16 +362,10 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
 
   const handleSave = async () => {
     if (saving) return;
-    const newVS: IGDVitalSigns = {
-      tdSistolik: Number(form.tdS),  tdDiastolik: Number(form.tdD),
-      nadi:       Number(form.nadi), respirasi:   Number(form.rr),
-      suhu:       Number(form.suhu), spo2:        Number(form.spo2),
-      gcsEye:     Number(form.gcsE), gcsVerbal:   Number(form.gcsV), gcsMotor: Number(form.gcsM),
-      skalaNyeri: Number(form.nyeri),
-      beratBadan:  form.bb ? Number(form.bb) : undefined,
-      tinggiBadan: form.tb ? Number(form.tb) : undefined,
-    };
-    const newKes = form.kesadaran as StatusKesadaran;
+    setDicoba(!vitalForm);
+    if (!vitalForm) return;
+    const newVS = vitalForm;
+    const newKes = form.kesadaran;
 
     // ── Mode DB: persist via onSave; pakai record terpersist (id/waktu otoritatif).
     //  Pencatat = user login (server otoritatif); `recordedBy` cuma fallback display. ──
@@ -590,52 +492,38 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
         transition={{ duration: 0.2 }}
       >
         <h2 className="mb-4 text-sm font-semibold text-slate-700">Tanda-tanda Vital Terakhir</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            { label: "Tekanan Darah", unit: "mmHg", value: `${vs.tdSistolik}/${vs.tdDiastolik}`, status: tdStatus(vs.tdSistolik, vs.tdDiastolik), sub: vs.tdSistolik < 90 ? "Hipotensi" : vs.tdSistolik > 140 ? "Hipertensi" : "Normal" },
-            { label: "Nadi",          unit: "×/mnt", value: String(vs.nadi),      status: nadiStatus(vs.nadi),      sub: vs.nadi > 100 ? "Takikardia" : vs.nadi < 60 ? "Bradikardia" : "Normal" },
-            { label: "Respirasi",     unit: "×/mnt", value: String(vs.respirasi), status: rrStatus(vs.respirasi),   sub: vs.respirasi > 20 ? "Takipnea" : "Normal" },
-            { label: "Suhu",          unit: "°C",    value: String(vs.suhu),      status: suhuStatus(vs.suhu),      sub: vs.suhu >= 37.5 ? "Febris" : "Afebris" },
-            { label: "SpO₂",          unit: "%",     value: String(vs.spo2),      status: spo2Status(vs.spo2),      sub: vs.spo2 < 90 ? "Hipoksemia berat" : vs.spo2 < 95 ? "Hipoksemia" : "Normal" },
-            { label: "GCS",           unit: "/ 15",  value: String(gcs),          status: gcsStatus(gcs),           sub: `E${vs.gcsEye} V${vs.gcsVerbal} M${vs.gcsMotor}` },
-          ].map((card, i) => (
-            <motion.div key={card.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, delay: i * 0.04, ease: "easeOut" }}>
-              <VitalCard {...card} />
-            </motion.div>
-          ))}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
-          <div className="flex items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Kesadaran</p>
-            <span className={cn("rounded-md px-2.5 py-1 text-xs font-semibold", kes.cls)}>{kes.label}</span>
-          </div>
-          {bmi && (
-            <div className="flex items-center gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">BMI</p>
-              <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{bmi} kg/m²</span>
+        {!vs && (
+          <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-600">
+            Belum diukur. Catat pengukuran pertama di formulir di bawah.
+          </p>
+        )}
+        {vs && currentNEWS2 && (
+          <>
+            <KartuVital vital={vs} jarak="gap-3" />
+            <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
+              <div className="flex items-center gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Kesadaran</p>
+                <span className={cn("rounded-md px-2.5 py-1 text-xs font-semibold", kes.cls)}>{kes.label}</span>
+              </div>
+              {bmi && (
+                <div className="flex items-center gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">BMI</p>
+                  <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{bmi} kg/m²</span>
+                </div>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">NEWS2</p>
+                <span className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1 text-sm font-bold", NEWS2_META[currentNEWS2.level].badge)}>
+                  <span className={cn("h-2 w-2 rounded-full", NEWS2_META[currentNEWS2.level].dot)} />
+                  {currentNEWS2.score} · {NEWS2_META[currentNEWS2.level].label}
+                </span>
+              </div>
             </div>
-          )}
-          <motion.div
-            key={currentNEWS2.score}
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.18 }}
-            className="ml-auto flex items-center gap-2"
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">NEWS2</p>
-            <span className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1 text-sm font-bold", NEWS2_META[currentNEWS2.level].badge)}>
-              <span className={cn("h-2 w-2 rounded-full", NEWS2_META[currentNEWS2.level].dot)} />
-              {currentNEWS2.score} · {NEWS2_META[currentNEWS2.level].label}
-            </span>
-          </motion.div>
-        </div>
-
-        {/* Pain scale read-only — current value */}
-        <div className="mt-4 border-t border-slate-100 pt-4">
-          <PainScale value={vs.skalaNyeri} />
-        </div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <PainScale value={vs.skalaNyeri} />
+            </div>
+          </>
+        )}
       </motion.section>
 
       {/* ── Update/Add form ── */}
@@ -712,6 +600,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
 
         <div className="mt-4">
           {(() => {
+            const gcsLengkap = !!(form.gcsE && form.gcsV && form.gcsM);
             const formGcsTotal = (Number(form.gcsE) || 0) + (Number(form.gcsV) || 0) + (Number(form.gcsM) || 0);
             return (
               <>
@@ -723,11 +612,11 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ duration: 0.14 }}
                     className={cn("rounded-md px-2 py-0.5 text-xs font-bold",
-                      VCARD_CLS[gcsStatus(formGcsTotal)].card,
-                      VCARD_CLS[gcsStatus(formGcsTotal)].value,
+                      gcsLengkap ? VCARD_CLS[gcsStatus(formGcsTotal)].card : "border-slate-200 bg-slate-100",
+                      gcsLengkap ? VCARD_CLS[gcsStatus(formGcsTotal)].value : "text-slate-600",
                     )}
                   >
-                    Total {formGcsTotal}/15
+                    {gcsLengkap ? `Total ${formGcsTotal}/15` : "Belum lengkap"}
                   </motion.span>
                 </div>
                 <div className="grid grid-cols-3 gap-3 sm:max-w-sm">
@@ -743,7 +632,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
         {/* Skala Nyeri — interactive visual selector */}
         <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <PainScale
-            value={Number(form.nyeri)}
+            value={form.nyeri === "" ? null : Number(form.nyeri)}
             onSelect={(v) => set("nyeri", String(v))}
           />
         </div>
@@ -774,38 +663,24 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
           </div>
         )}
 
-        {/* Live NEWS2 preview */}
-        {(() => {
-          const previewVS: IGDVitalSigns = {
-            tdSistolik:  Number(form.tdS)  || vs.tdSistolik,
-            tdDiastolik: Number(form.tdD)  || vs.tdDiastolik,
-            nadi:        Number(form.nadi) || vs.nadi,
-            respirasi:   Number(form.rr)   || vs.respirasi,
-            suhu:        Number(form.suhu) || vs.suhu,
-            spo2:        Number(form.spo2) || vs.spo2,
-            gcsEye:      Number(form.gcsE) || vs.gcsEye,
-            gcsVerbal:   Number(form.gcsV) || vs.gcsVerbal,
-            gcsMotor:    Number(form.gcsM) || vs.gcsMotor,
-            skalaNyeri:  Number(form.nyeri),
-          };
-          const preview = calcNEWS2(previewVS, form.kesadaran as StatusKesadaran);
-          return (
-            <motion.div
-              key={preview.score}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.15 }}
-              className="mt-4 flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Prediksi NEWS2</p>
-              <span className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-bold", NEWS2_META[preview.level].badge)}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", NEWS2_META[preview.level].dot)} />
-                {preview.score} · {NEWS2_META[preview.level].label}
-              </span>
-              <span className="ml-auto text-[11px] text-slate-400">Score dihitung otomatis dari nilai TTV di atas</span>
-            </motion.div>
-          );
-        })()}
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Prediksi NEWS2</p>
+          {preview && (
+            <span className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-bold", NEWS2_META[preview.level].badge)}>
+              <span className={cn("h-1.5 w-1.5 rounded-full", NEWS2_META[preview.level].dot)} />
+              {preview.score} · {NEWS2_META[preview.level].label}
+            </span>
+          )}
+          <span className="text-[11px] text-slate-500">
+            {preview ? "Dihitung otomatis dari nilai di atas" : "Muncul sesudah semua tanda vital diisi"}
+          </span>
+        </div>
+
+        {kurang.length > 0 && (
+          <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            Belum diisi: {kurang.join(", ")}.
+          </p>
+        )}
 
         <div className="mt-4 flex justify-end">
           <button type="button" onClick={handleSave} disabled={saving}

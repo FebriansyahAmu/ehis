@@ -4,6 +4,7 @@
 // Guard: hanya order berstatus "Ditelaah". Fondasi: lot/ED/serah-terima belum dipersist.
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { FarmasiResepIdParam, FarmasiDispensingInput } from "@/lib/schemas/resep/resep";
 import { resepService } from "@/lib/services/resep/resepService";
 
@@ -13,6 +14,6 @@ export const POST = route({
   scopeKunjungan: false,
   params: FarmasiResepIdParam,
   body: FarmasiDispensingInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await resepService.dispensing(params.id, body, actor), { message: "Obat diserahkan — order selesai" }),
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await resepService.dispensing(params.id, body, actor, idPermintaan(idempotencyKey)), { message: "Obat diserahkan — order selesai" }),
 });

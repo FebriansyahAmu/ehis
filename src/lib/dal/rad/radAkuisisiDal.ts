@@ -5,6 +5,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 
 export interface CreateRadAkuisisiData {
+  id?: string;
   radOrderId: string;
   kunjunganId: string;
   radiografer?: unknown;  // RadiograferRef[]
@@ -38,6 +39,10 @@ export function findLatestByOrder(radOrderId: string, tx?: Tx) {
     where: { radOrderId },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export function findKiriman(id: string, radOrderId: string) {
+  return db().radAkuisisi.findFirst({ where: { id, radOrderId } });
 }
 
 export type RadAkuisisiEntity = NonNullable<Awaited<ReturnType<typeof findLatestByOrder>>>;

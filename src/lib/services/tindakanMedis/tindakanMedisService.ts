@@ -6,6 +6,7 @@
 import * as defaultDal from "@/lib/dal/tindakanMedis/tindakanMedisDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -58,18 +59,20 @@ export function makeTindakanMedisService(deps: { dal?: Dal } = {}) {
     input: TindakanMedisInput,
     actor: Actor,
   ): Promise<TindakanMedisDTO> {
-    await assertKunjungan(kunjunganId);
+    const k = await assertKunjungan(kunjunganId);
+    const tindakan = await katalogOrderService.tindakan(k, [input.tindakanId]);
+    const asli = tindakan(input.tindakanId, input.nama);
     const pelaksana = input.pelaksana?.trim() || (await resolveActorNama(actor));
     const row = await dal.create({
       kunjunganId,
       tindakanId: input.tindakanId ?? null,
-      kode: input.kode ?? "",
-      nama: input.nama,
-      kategori: input.kategori,
+      kode: asli?.kode ?? input.kode ?? "",
+      nama: asli?.nama ?? input.nama,
+      kategori: asli?.kategori ?? input.kategori,
       jumlah: input.jumlah,
-      harga: input.harga ?? null,
-      penjaminKode: input.penjaminKode ?? null,
-      jenisRuangan: input.jenisRuangan ?? null,
+      harga: asli?.tarif?.harga ?? null,
+      penjaminKode: asli?.tarif?.penjaminKode ?? null,
+      jenisRuangan: asli?.tarif?.jenisRuangan ?? null,
       pelaksana,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,

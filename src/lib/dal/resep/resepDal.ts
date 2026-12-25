@@ -177,6 +177,7 @@ export async function softDelete(id: string, tx?: Tx) {
 
 // ── Telaah resep (append-only) ────────────────────────────────────────────────
 export interface CreateResepTelaahData {
+  id?: string;
   resepOrderId: string;
   kunjunganId: string;
   hasil: string;
@@ -208,6 +209,7 @@ export function createTelaah(data: CreateResepTelaahData, tx?: Tx) {
 
 // ── Dispensing & serah (append-only) ──────────────────────────────────────────
 export interface CreateResepDispensingData {
+  id?: string;
   resepOrderId: string;
   kunjunganId: string;
   edukasi: string[];
@@ -222,6 +224,16 @@ export interface CreateResepDispensingData {
 
 export function createDispensing(data: CreateResepDispensingData, tx?: Tx) {
   return db(tx).resepDispensing.create({ data });
+}
+
+const PEMILIK = { authorUserId: true } as const;
+
+export function findKirimanTelaah(id: string, resepOrderId: string) {
+  return db().resepTelaah.findFirst({ where: { id, resepOrderId }, select: PEMILIK });
+}
+
+export function findKirimanDispensing(id: string, resepOrderId: string) {
+  return db().resepDispensing.findFirst({ where: { id, resepOrderId }, select: PEMILIK });
 }
 
 export type ResepOrderEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;

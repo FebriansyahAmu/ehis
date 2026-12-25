@@ -30,8 +30,8 @@ export async function getRadResultForKunjungan(
 }
 
 /** POST — simpan entry hasil (header + items) → order status Divalidasi. */
-export async function saveRadResult(radId: string, input: SaveRadResultBody, signal?: AbortSignal): Promise<RadResultDTO> {
-  const { data } = await api.post<RadResultDTO>(base(radId), input, { signal });
+export async function saveRadResult(radId: string, input: SaveRadResultBody, idempotencyKey?: string): Promise<RadResultDTO> {
+  const { data } = await api.post<RadResultDTO>(base(radId), input, { idempotencyKey });
   return data;
 }
 

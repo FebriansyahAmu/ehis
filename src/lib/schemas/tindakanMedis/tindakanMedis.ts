@@ -12,9 +12,6 @@ export const TindakanMedisInput = z.object({
   nama: z.string().trim().min(1, "Nama tindakan wajib").max(500),
   kategori: z.string().trim().min(1, "Kategori wajib").max(120), // master kategori (snapshot)
   jumlah: z.coerce.number().int().min(1).max(999).default(1),
-  harga: z.coerce.number().int().min(0).max(2_000_000_000).nullish(), // snapshot tarif; null = belum bertarif
-  penjaminKode: z.string().trim().max(20).optional(),
-  jenisRuangan: z.string().trim().max(40).optional(),
   pelaksana: optStr,                                // kosong → default nama actor (server)
 });
 export type TindakanMedisInput = z.infer<typeof TindakanMedisInput>;

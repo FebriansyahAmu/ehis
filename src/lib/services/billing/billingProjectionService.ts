@@ -6,7 +6,8 @@
 
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as mutasiDal from "@/lib/dal/mutasiDal";
-import { hariRawatKunjungan, kelompokkanMutasi, KELAS_KHUSUS, type HariRawat } from "@/lib/services/segmenRawat";
+import { hariRawatKunjungan, kelompokkanMutasi, type HariRawat } from "@/lib/services/segmenRawat";
+import { kelasTagihan, kodePenjaminTarif } from "@/lib/services/tarif/kunciTarif";
 import * as tindakanDal from "@/lib/dal/tindakanMedis/tindakanMedisDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import * as labDal from "@/lib/dal/lab/labOrderDal";
@@ -44,11 +45,6 @@ const KELAS_LABEL: Record<string, string> = {
 // Map key `${rowKey}:${penjaminKode}` → harga. penjaminTipe kunjungan → penjaminKode tarif.
 type TarifRateMap = Map<string, number>;
 
-/** penjaminTipe (kunjungan) → penjaminKode (tarif). BPJS → BPJS; sisanya Tarif PERDA = UMUM. */
-function tarifPenjaminKode(penjaminTipe: string): string {
-  return penjaminTipe === "BPJS_Non_PBI" || penjaminTipe === "BPJS_PBI" ? "BPJS" : "UMUM";
-}
-
 function buildKamarMap(rows: { kelas: string; penjaminKode: string; harga: number }[]): TarifRateMap {
   const m: TarifRateMap = new Map();
   for (const r of rows) m.set(`${r.kelas}:${r.penjaminKode}`, r.harga);
@@ -64,13 +60,13 @@ function buildAdminMap(rows: { unit: string; penjaminKode: string; harga: number
 /** Tarif kamar/hari: (kelas, penjamin) → (kelas, UMUM) → konstanta fallback → 0. */
 function resolveKamarRate(map: TarifRateMap, kelas: string | null, penjaminTipe: string): number {
   if (!kelas) return 0;
-  const pk = tarifPenjaminKode(penjaminTipe);
+  const pk = kodePenjaminTarif(penjaminTipe);
   return map.get(`${kelas}:${pk}`) ?? map.get(`${kelas}:UMUM`) ?? AKOMODASI_RATE[kelas] ?? 0;
 }
 
 /** Biaya administrasi/kunjungan: (unit, penjamin) → (unit, UMUM) → 0 (tanpa fallback konstanta). */
 function resolveAdminFee(map: TarifRateMap, unit: string, penjaminTipe: string): number {
-  const pk = tarifPenjaminKode(penjaminTipe);
+  const pk = kodePenjaminTarif(penjaminTipe);
   return map.get(`${unit}:${pk}`) ?? map.get(`${unit}:UMUM`) ?? 0;
 }
 
@@ -80,7 +76,7 @@ function resolvePaketPrice(
   penjaminTipe: string,
 ): number {
   if (!paket) return 0;
-  return tarifPenjaminKode(penjaminTipe) === "BPJS" ? (paket.hargaBpjs ?? paket.hargaUmum) : paket.hargaUmum;
+  return kodePenjaminTarif(penjaminTipe) === "BPJS" ? (paket.hargaBpjs ?? paket.hargaUmum) : paket.hargaUmum;
 }
 
 const iso = (d: Date | string | null | undefined): string =>
@@ -93,17 +89,9 @@ function ageFrom(tglLahir: Date | null): number {
   return ms > 0 ? Math.floor(ms / (365.25 * 24 * 3600 * 1000)) : 0;
 }
 
-/**
- * Tier tarif kamar satu hari: ruangan bertarif sendiri (ICU/HCU/Isolasi) → kelas ruangannya; bangsal → kelasHak ??
- * kelas (pasien titipan ditagih sesuai hak kelas).
- */
-function tierHari(kelas: string | null, kelasHak: string | null): string | null {
-  return kelas && KELAS_KHUSUS.has(kelas) ? kelas : (kelasHak ?? kelas);
-}
-
 /** Total akomodasi (Σ rate kelas tiap hari rawat) — untuk baris worklist. */
 function akomodasiSum(hari: readonly HariRawat[], kelasHak: string | null, kamarMap: TarifRateMap, penjaminTipe: string): number {
-  return hari.reduce((s, h) => s + resolveKamarRate(kamarMap, tierHari(h.kelas, kelasHak), penjaminTipe), 0);
+  return hari.reduce((s, h) => s + resolveKamarRate(kamarMap, kelasTagihan(h.kelas, kelasHak), penjaminTipe), 0);
 }
 
 /**
@@ -116,7 +104,7 @@ function projectAkomodasi(
 ): BillingChargeDTO[] {
   const out: BillingChargeDTO[] = [];
   for (const h of hari) {
-    const tier = tierHari(h.kelas, kelasHak);
+    const tier = kelasTagihan(h.kelas, kelasHak);
     if (!tier) continue;
     const rate = resolveKamarRate(kamarMap, tier, penjaminTipe);
     out.push({

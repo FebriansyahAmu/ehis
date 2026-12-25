@@ -25,7 +25,6 @@ export const ResepItemInput = z.object({
   durasiHari: z.coerce.number().int().min(0).max(365).default(1),
   keterangan: optStr,
   isHAM: z.boolean().default(false),
-  harga: z.coerce.number().int().min(0).max(2_000_000_000).nullish(), // snapshot harga satuan saat order
 });
 export type ResepItemInput = z.infer<typeof ResepItemInput>;
 
@@ -40,7 +39,6 @@ export const ResepOrderInput = z.object({
   prioritas: PrioritasEnum.default("Rutin"),
   /** Obat pulang (discharge medication) — order dari tab Pasien Pulang; Farmasi tampilkan badge khusus. */
   isObatPulang: z.boolean().default(false),
-  penulis: optStr,                          // kosong → default nama actor (server)
   penulisKontak: optStr,
   items: z.array(ResepItemInput).min(1, "Resep minimal berisi 1 obat"),
 });
@@ -88,7 +86,6 @@ export const FarmasiTelaahInput = z.object({
   result: z.enum(["Disetujui", "Dikembalikan"]),
   alasanKembali: optStr,
   catatan: optStr,
-  apoteker: optStr,                          // kosong → nama actor (server)
   answers: TelaahAnswers.default({ administrasi: {}, farmasetik: {}, klinis: {} }),
   lulusAdministrasi: z.boolean().default(false),
   lulusFarmasetik: z.boolean().default(false),
@@ -101,15 +98,12 @@ export type FarmasiTelaahInput = z.infer<typeof FarmasiTelaahInput>;
 export type FarmasiTelaahBody = z.input<typeof FarmasiTelaahInput>;
 
 // ── Body dispensing & serah (POST /farmasi/resep/:id/dispensing) ───────────────
-//  SNARS PKPO 5/6 · MedicationDispense-ready. Item yang diserahkan = ResepItem order (tanpa
-//  LOT/ED). edukasi = item edukasi pasien diberikan. apoteker kosong → nama actor (server).
 export const FarmasiDispensingInput = z.object({
   edukasi: z.array(z.string()).default([]),
   semuaLabelDicetak: z.boolean().default(false),
   lasaKonfirmasi: z.boolean().optional(),
   petugas2Nar: optStr,
   narDoubleCheck: z.boolean().optional(),
-  apoteker: optStr,
 });
 export type FarmasiDispensingInput = z.infer<typeof FarmasiDispensingInput>;
 export type FarmasiDispensingBody = z.input<typeof FarmasiDispensingInput>;

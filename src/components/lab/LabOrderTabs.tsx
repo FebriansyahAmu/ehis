@@ -9,17 +9,18 @@ import {
 import { cn } from "@/lib/utils";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import { useKirimanTersimpan } from "@/hooks/useKirimanTersimpan";
 import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 import { makeIngatan } from "@/lib/ingatan/ingatan";
 import { type LabOrder, type LabStatus, LAB_STATUS_CFG } from "./labShared";
 import { DRAF_HASIL, bisaDiisi } from "./tabs/proses/isianHasil";
-import { DRAF_VALIDASI, bisaDivalidasi } from "./tabs/validasi/isianValidasi";
+import { DRAF_VALIDASI, bisaDivalidasi, catatanTersimpan } from "./tabs/validasi/isianValidasi";
 
 import ProsesSampelPane from "./tabs/proses/ProsesSampelPane";
 import ValidasiPane   from "./tabs/ValidasiPane";
 import RiwayatPane    from "./tabs/RiwayatPane";
-import TrendPane      from "./tabs/TrendPane";
+import { TrenPane } from "./tabs/tren/TrenPane";
 import POCTPane       from "./tabs/POCTPane";
 import AddOnPane      from "./tabs/AddOnPane";
 
@@ -43,7 +44,7 @@ const TABS: TabDef[] = [
   // Validasi tetap terpisah: peran & kewenangan berbeda (dokter penanggung jawab Lab).
   { id: "proses",     label: "Penerimaan & hasil", icon: FlaskConical, step: 1, group: "workflow", draf: [DRAF_HASIL] },
   { id: "validasi",   label: "Validasi",    icon: Award,        step: 2, group: "workflow", draf: [DRAF_VALIDASI] },
-  { id: "trend",      label: "Trend & Delta",         icon: TrendingUp,            group: "klinis"   },
+  { id: "trend",      label: "Tren hasil",            icon: TrendingUp,            group: "klinis"   },
   { id: "poct",       label: "POCT Bedside",          icon: Activity,              group: "klinis"   },
   { id: "addon",      label: "Add-on Test",           icon: PlusCircle,            group: "klinis"   },
   { id: "riwayat",    label: "Riwayat & Cetak",       icon: History,               group: "dokumen"  },
@@ -124,6 +125,9 @@ function NavDivider({ label }: { label: string }) {
 export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; onRefresh: () => Promise<void> }) {
   const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, `${order.id}:${order.status}`, tabAwal(order.status));
   const tidakBisaDisimpan = [...(bisaDiisi(order) ? [] : [DRAF_HASIL]), ...(bisaDivalidasi(order) ? [] : [DRAF_VALIDASI])];
+
+  useKirimanTersimpan({ draf: DRAF_HASIL, subjek: order.id, nama: "Hasil" }, (id) => id === order.hasilId);
+  useKirimanTersimpan({ draf: DRAF_VALIDASI, subjek: order.id, nama: "Validasi" }, () => catatanTersimpan(order));
 
   const currentStep = langkahKini(order.status);
 
@@ -249,7 +253,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
           >
             {active === "proses"     && <ProsesSampelPane order={order} onStatusChange={onRefresh} onBukaValidasi={() => setActive("validasi")} />}
             {active === "validasi"   && <ValidasiPane    order={order} onStatusChange={onRefresh} />}
-            {active === "trend"      && <TrendPane       order={order} />}
+            {active === "trend"      && <TrenPane labOrderId={order.id} />}
             {active === "poct"       && <POCTPane        order={order} />}
             {active === "addon"      && <AddOnPane       order={order} />}
             {active === "riwayat"    && <RiwayatPane     order={order} />}

@@ -33,7 +33,7 @@ function TATTimeline({ order }: { order: LabOrder }) {
   ];
 
   const elapsed = ts.order
-    ? calcTATMenit(ts.order, ts.rilis ?? new Date().toISOString().slice(0, 16))
+    ? calcTATMenit(ts.order, ts.rilis ?? new Date().toISOString())
     : null;
   const tatStatus = elapsed !== null
     ? getTATStatus(elapsed, order.prioritas, order.unitAsal)

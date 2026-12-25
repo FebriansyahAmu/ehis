@@ -1,15 +1,14 @@
 // resepService — tab Resep Pasien (order obat per kunjungan → depo Farmasi). Create order
 // (header + items, append-only) + list per kunjungan + worklist Farmasi (lintas-kunjungan).
-// Penulis = input.penulis (override) atau nama actor (user login). RBAC di Route:
-// clinical.resep (create/read) untuk klinis · ancillary.farmasi.telaah (read) untuk worklist.
-// ABAC careUnit di route() choke-point (clinical.* per kunjungan). Selaras tindakanMedisService.
 
 import { randomUUID } from "node:crypto";
 import * as defaultDal from "@/lib/dal/resep/resepDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import * as obatDal from "@/lib/dal/master/obatDal";
+import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
+import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
@@ -158,11 +157,14 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (input.items.length === 0) throw Errors.validation("Resep minimal berisi 1 obat");
     // RJ/Poli → langsung worklist (resepsi = antrean fisik). IGD/RI → "Menunggu" (perlu diterima Farmasi dulu).
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
-    const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
-    // TTE (mock always-success): resep ditanda-tangani elektronik oleh dokter saat dibuat. Hanya
-    // role ber-izin clinical.resep:create (Dokter) yang sampai sini → penanda tangan = penulis/DPJP.
+    const [penulis, obat] = await Promise.all([
+      resolveActorNama(actor),
+      katalogOrderService.obat(input.items.map((it) => it.kodeObat)),
+    ]);
     const signedAt = clock.now();
-    const risikoTinggi = await obatDal.kodeRisikoTinggi(input.items.map((it) => it.kodeObat));
+    const tandaTangan = bisaMenandatangani(actor)
+      ? { tteToken: makeTteToken(signedAt), tteSignedBy: penulis, tteSignedAt: signedAt }
+      : { tteToken: null, tteSignedBy: null, tteSignedAt: null };
     const data: CreateResepOrderData = {
       id: permintaanId,
       kunjunganId,
@@ -177,27 +179,28 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
       isObatPulang: input.isObatPulang,
       penulis,
       penulisKontak: input.penulisKontak ?? null,
-      tteToken: makeTteToken(signedAt),
-      tteSignedBy: penulis,
-      tteSignedAt: signedAt,
+      ...tandaTangan,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
-      items: input.items.map((it) => ({
-        kodeObat: it.kodeObat,
-        namaObat: it.namaObat,
-        bzaKode: it.bzaKode ?? null,
-        dosis: it.dosis ?? null,
-        dosisSekali: it.dosisSekali ?? null,
-        signa: it.signa ?? null,
-        jumlah: it.jumlah,
-        rute: it.rute ?? null,
-        aturanPakai: it.aturanPakai ?? null,
-        kategori: it.kategori,
-        durasiHari: it.durasiHari,
-        keterangan: it.keterangan ?? null,
-        isHAM: it.isHAM || risikoTinggi.has(it.kodeObat),
-        harga: it.harga ?? null,
-      })),
+      items: input.items.map((it) => {
+        const asli = obat(it.kodeObat, it.namaObat);
+        return {
+          kodeObat: it.kodeObat,
+          namaObat: asli?.nama ?? it.namaObat,
+          bzaKode: it.bzaKode ?? null,
+          dosis: it.dosis ?? null,
+          dosisSekali: it.dosisSekali ?? null,
+          signa: it.signa ?? null,
+          jumlah: it.jumlah,
+          rute: it.rute ?? null,
+          aturanPakai: it.aturanPakai ?? null,
+          kategori: it.kategori,
+          durasiHari: it.durasiHari,
+          keterangan: it.keterangan ?? null,
+          isHAM: it.isHAM || !!asli?.isHAM,
+          harga: asli?.harga ?? null,
+        };
+      }),
     };
     const simpan = () => transaction(async (tx) => {
       const order = await dal.create(data, tx);
@@ -232,10 +235,8 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
   /** Telaah / pengkajian resep (Apoteker, PMK 72/2016 · QuestionnaireResponse-ready):
    *  "Diterima" → "Ditelaah" (Disetujui) | "Dikembalikan" (ditolak). Persist snapshot telaah
    *  (answers + lulus per-aspek + keputusan) + transisi status ATOMIK (1 transaksi). Guard status. */
-  async function telaah(
-    resepId: string,
-    input: FarmasiTelaahInput,
-    actor: Actor,
+  async function catatTelaah(
+    resepId: string, input: FarmasiTelaahInput, actor: Actor, permintaanId: string | undefined,
   ): Promise<ResepOrderFarmasiDTO> {
     const order = await dal.findById(resepId);
     if (!order || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
@@ -243,12 +244,13 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (input.result === "Dikembalikan" && !input.alasanKembali) {
       throw Errors.validation("Alasan pengembalian wajib diisi");
     }
-    const apoteker = input.apoteker?.trim() || (await resolveActorNama(actor));
+    const apoteker = await resolveActorNama(actor);
     const to = input.result === "Disetujui" ? "Ditelaah" : "Dikembalikan";
     await transaction(async (tx) => {
       const n = await dal.transition(resepId, ["Diterima"], to, tx);
       if (n === 0) throw Errors.conflict("Status order berubah — muat ulang");
       await dal.createTelaah({
+        id: permintaanId,
         resepOrderId: resepId,
         kunjunganId: order.kunjunganId,
         hasil: input.result,
@@ -270,22 +272,30 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return freshFarmasi(resepId);
   }
 
+  async function telaah(
+    resepId: string, input: FarmasiTelaahInput, actor: Actor, permintaanId?: string,
+  ): Promise<ResepOrderFarmasiDTO> {
+    return simpanKiriman(
+      () => catatTelaah(resepId, input, actor, permintaanId),
+      async () => (await kirimanMilik(permintaanId, actor, (id) => dal.findKirimanTelaah(id, resepId))) && freshFarmasi(resepId),
+    );
+  }
+
   /** Dispensing & serah (Apoteker, SNARS PKPO 5/6 · MedicationDispense-ready):
    *  "Ditelaah" → "Selesai" (obat disiapkan + diserahkan). Persist snapshot dispensing
    *  (edukasi + label + double-check NAR/PSI + apoteker) + transisi status ATOMIK. Guard status. */
-  async function dispensing(
-    resepId: string,
-    input: FarmasiDispensingInput,
-    actor: Actor,
+  async function catatDispensing(
+    resepId: string, input: FarmasiDispensingInput, actor: Actor, permintaanId: string | undefined,
   ): Promise<ResepOrderFarmasiDTO> {
     const order = await dal.findById(resepId);
     if (!order || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
     if (order.status !== "Ditelaah") throw Errors.conflict("Dispensing hanya untuk order yang sudah ditelaah & disetujui");
-    const apoteker = input.apoteker?.trim() || (await resolveActorNama(actor));
+    const apoteker = await resolveActorNama(actor);
     await transaction(async (tx) => {
       const n = await dal.transition(resepId, ["Ditelaah"], "Selesai", tx);
       if (n === 0) throw Errors.conflict("Status order berubah — muat ulang");
       await dal.createDispensing({
+        id: permintaanId,
         resepOrderId: resepId,
         kunjunganId: order.kunjunganId,
         edukasi: input.edukasi,
@@ -313,6 +323,15 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
       actorId: actor.userId,
     });
     return freshFarmasi(resepId);
+  }
+
+  async function dispensing(
+    resepId: string, input: FarmasiDispensingInput, actor: Actor, permintaanId?: string,
+  ): Promise<ResepOrderFarmasiDTO> {
+    return simpanKiriman(
+      () => catatDispensing(resepId, input, actor, permintaanId),
+      async () => (await kirimanMilik(permintaanId, actor, (id) => dal.findKirimanDispensing(id, resepId))) && freshFarmasi(resepId),
+    );
   }
 
   /** Terima order (Farmasi) — non-Poli "Menunggu" → "Diterima" → masuk worklist. Lintas-kunjungan

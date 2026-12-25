@@ -28,7 +28,6 @@ export function tambahBmhp(lama: readonly BmhpDraftItem[], b: BmhpCatalog): Bmhp
     kategori: b.kategori,
     jumlah: 1,
     keterangan: "",
-    harga: b.harga,
   }];
 }
 
@@ -43,18 +42,17 @@ export const salinOrderBmhp = (lama: readonly BmhpDraftItem[], order: BmhpOrderD
     kategori: it.kategori,
     jumlah: it.jumlah,
     keterangan: it.keterangan ?? "",
-    harga: it.harga ?? undefined,
   })),
 ];
 
 export const bodyOrderBmhp = (
   { items, catatan, prioritas }: IsianOrderBmhp,
-  tujuan: Pick<BmhpOrderBody, "depoKode" | "depoNama" | "penulis" | "penulisKontak">,
+  tujuan: Pick<BmhpOrderBody, "depoKode" | "depoNama" | "penulisKontak">,
 ): BmhpOrderBody => ({
   ...tujuan,
   catatan: catatan || undefined,
   prioritas,
-  items: items.map(({ bmhpId, kode, nama, satuan, kategori, jumlah, keterangan, harga }) => ({
-    bmhpId, kode, nama, satuan, kategori, jumlah, keterangan: keterangan || undefined, harga,
+  items: items.map(({ bmhpId, kode, nama, satuan, kategori, jumlah, keterangan }) => ({
+    bmhpId, kode, nama, satuan, kategori, jumlah, keterangan: keterangan || undefined,
   })),
 });

@@ -10,14 +10,15 @@ import { toast } from "@/lib/ui/toastStore";
 import { useSession } from "@/contexts/SessionContext";
 import { listRadCatalogTersedia } from "@/lib/api/master/radCatalogTersedia";
 import { createRadOrder, type RadOrderDTO } from "@/lib/api/rad/radOrder";
-import { adalahUuid } from "@/lib/core/uuid";
+import { uuidAtauKosong } from "@/lib/core/uuid";
 import { KeadaanOrder } from "./order/KeadaanOrder";
+import { taksirOrder } from "./order/taksiranOrder";
 import { useFormOrder } from "./order/useFormOrder";
 import { bodyOrderRad, DRAF_ORDER_RAD, ORDER_RAD_KOSONG, salinOrderRad, tambahPemeriksaan } from "./orderRad/isianOrderRad";
 import { ACTIVE_ORDERS_MOCK, RIWAYAT_RAD_MOCK } from "./orderRad/orderRadMock";
 import {
   dtoToRadTest, fmtRp, MODALITAS_COLOR, MODALITAS_ICON, ModalitasChip, PAKET_DEFS, STATUS_ORDER_BADGE,
-  TARIF_PENJAMIN_KODE, tarifTierForUnit, type ActiveOrder, type RadTest, type StatusOrder,
+  type ActiveOrder, type RadTest, type StatusOrder,
 } from "./orderRad/orderRadShared";
 import RiwayatRadSection from "./orderRad/OrderRadHistory";
 import RiwayatOrderRad from "./orderRad/RiwayatOrderRad";
@@ -206,33 +207,29 @@ function ActiveOrderCard({
 // ── Main component ────────────────────────────────────────
 
 export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
-  const kunjunganId = patient.kunjunganId;
-  const isPersisted = !!kunjunganId && adalahUuid(kunjunganId);
+  const kunjunganId = uuidAtauKosong(patient.kunjunganId);
 
-  const order = useFormOrder(DRAF_ORDER_RAD, kunjunganId ?? patient.noRM, ORDER_RAD_KOSONG);
+  const order = useFormOrder(DRAF_ORDER_RAD, patient.kunjunganId ?? patient.noRM, ORDER_RAD_KOSONG);
   const { items: orderItems, catatan, prioritas: priority } = order.isian;
   // Order Aktif (mock) hanya utk pasien demo (non-UUID). Persisted → Riwayat Order Rad (DB) yang menampilkan.
   const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>(
-    isPersisted ? [] : ACTIVE_ORDERS_MOCK[patient.noRM] ?? [],
+    kunjunganId ? [] : ACTIVE_ORDERS_MOCK[patient.noRM] ?? [],
   );
   const [catalog, setCatalog]           = useState<RadTest[]>([]);
   const [loading, setLoading]           = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Hanya dokter pengirim (clinical.tindakan:update) boleh membatalkan order (server tetap penjaga).
-  const canCancel = useSession().can("clinical.tindakan", "update");
+  const { session, can } = useSession();
+  const canCancel = can("clinical.tindakan", "update");
 
-  // Muat katalog pemeriksaan ter-assign (Radiologi) sekali saat mount. Harga via tier unit pengirim.
   // setState dijalankan pasca-await → hindari set-state-in-effect sinkron.
   useEffect(() => {
     const ac = new AbortController();
     let alive = true;
     (async () => {
       try {
-        const dtos = await listRadCatalogTersedia(
-          { penjaminKode: TARIF_PENJAMIN_KODE, jenisRuangan: tarifTierForUnit(patient.unitPengirim) },
-          ac.signal,
-        );
+        const dtos = await listRadCatalogTersedia({ kunjunganId }, ac.signal);
         if (alive) { setCatalog(dtos.map(dtoToRadTest)); setCatalogError(null); }
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return;
@@ -242,7 +239,7 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
       }
     })();
     return () => { alive = false; ac.abort(); };
-  }, [patient.unitPengirim]);
+  }, [kunjunganId]);
 
   const riwayat = RIWAYAT_RAD_MOCK[patient.noRM] ?? [];
 
@@ -295,8 +292,8 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
 
   const handleSubmit = () => {
     if (orderItems.length === 0) return;
-    if (isPersisted) {
-      void order.kirim(bodyOrderRad(order.isian, patient.doctor), (isi, id) => createRadOrder(kunjunganId, isi, id), terkirim);
+    if (kunjunganId) {
+      void order.kirim(bodyOrderRad(order.isian), (isi, id) => createRadOrder(kunjunganId, isi, id), terkirim);
       return;
     }
     tambahOrderLokal();
@@ -308,7 +305,7 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
   const cancelledOrders          = activeOrders.filter((o) => o.status === "Dibatalkan");
 
   const itemsWithPersiapan = orderItems.filter((i) => i.persiapan);
-  const orderTotal = orderItems.reduce((s, i) => s + (i.harga ?? 0), 0);
+  const { harga: hargaBaris, total: orderTotal } = taksirOrder(orderItems, catalog, (i) => i.radCatalogId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -322,8 +319,9 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
               <User size={14} />
             </span>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Dokter Pengirim</p>
-              <p className="text-xs font-semibold text-slate-800">{patient.doctor}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Pengirim order</p>
+              <p className="text-xs font-semibold text-slate-800">{session?.namaTampil ?? patient.doctor}</p>
+              <p className="text-[11px] text-slate-500">DPJP {patient.doctor}</p>
             </div>
           </div>
 
@@ -528,6 +526,7 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
                   {orderItems.map((item) => {
                     const color = MODALITAS_COLOR[item.modalitas];
                     const Icon  = MODALITAS_ICON[item.modalitas];
+                    const harga = hargaBaris(item);
                     return (
                       <div
                         key={item.id}
@@ -551,9 +550,9 @@ export default function OrderRadTab({ patient }: { patient: OrderRadPatient }) {
                             </p>
                           )}
                         </div>
-                        {item.harga != null && (
-                          <span className="shrink-0 self-center font-mono text-[11px] font-semibold tabular-nums text-emerald-600">
-                            {fmtRp(item.harga)}
+                        {harga !== null && (
+                          <span className="shrink-0 self-center text-[11px] font-semibold tabular-nums text-emerald-700">
+                            {fmtRp(harga)}
                           </span>
                         )}
                         <button

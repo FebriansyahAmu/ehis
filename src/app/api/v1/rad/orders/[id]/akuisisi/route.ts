@@ -5,6 +5,7 @@
 // ABAC SDM Assignment ditegakkan di Service (aktor harus ter-assign Radiologi).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { RadOrderIdParam } from "@/lib/schemas/rad/radOrder";
 import { SaveRadAkuisisiInput } from "@/lib/schemas/rad/radAkuisisi";
 import { radAkuisisiService } from "@/lib/services/rad/radAkuisisiService";
@@ -23,8 +24,8 @@ export const POST = route({
   scopeKunjungan: false,
   params: RadOrderIdParam,
   body: SaveRadAkuisisiInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await radAkuisisiService.saveAkuisisi(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await radAkuisisiService.saveAkuisisi(params.id, body, actor, idPermintaan(idempotencyKey)), {
       message: "Akuisisi tersimpan",
     }),
 });

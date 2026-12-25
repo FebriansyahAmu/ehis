@@ -2,6 +2,8 @@
 // Link RadCatalog ⇄ Ruangan (Mapping Hub → Layanan Unit, grup Rad). Grant idempoten (pasangan unik).
 // Revoke = hard delete. `list` ACTOR-LESS → Server Component boleh panggil (SSR). Selaras layananUnitLabService.
 
+import { urutanTarifKunjungan } from "@/lib/services/tarif/konteksTarif";
+import { tarifTerpakai } from "@/lib/services/tarif/kunciTarif";
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/master/layananUnitRadDal";
 import { Errors } from "@/lib/errors/appError";
@@ -60,18 +62,9 @@ export function makeLayananUnitRadService(deps: { dal?: Dal } = {}) {
     return { items: items.map(toDTO), cursor: nextCursor };
   }
 
-  /**
-   * Katalog pemeriksaan radiologi ter-assign untuk konsumsi KLINIS (tab Order Radiologi). Agregasi
-   * baris edge → 1 DTO per pemeriksaan dgn daftar ruanganKodes (ruangan radiologi). ACTOR-LESS (read
-   * murni). Opsional difilter ruangan; harga ter-resolve bila (penjaminKode, jenisRuangan) lengkap.
-   * Blok JSONB (TAT/persiapan) di-format ke string ramah-tampil di sini.
-   */
-  async function listRadCatalogTersedia(query: RadCatalogTersediaQuery): Promise<RadCatalogTersediaDTO[]> {
-    const rows = await dal.listAssignedRadCatalog({
-      ruanganKode: query.ruanganKode,
-      penjaminKode: query.penjaminKode,
-      jenisRuangan: query.jenisRuangan,
-    });
+  async function listRadCatalogTersedia({ ruanganKode, kunjunganId }: RadCatalogTersediaQuery, actor: Actor): Promise<RadCatalogTersediaDTO[]> {
+    const tarif = await urutanTarifKunjungan(kunjunganId, "penunjang", actor);
+    const rows = await dal.listAssignedRadCatalog({ ruanganKode, tarif });
     const byId = new Map<string, RadCatalogTersediaDTO>();
     for (const r of rows) {
       const c = r.radCatalog;
@@ -93,7 +86,7 @@ export function makeLayananUnitRadService(deps: { dal?: Dal } = {}) {
         waktuTunggu: formatTAT(tat?.rutin),
         persiapan: summarizePersiapan(persiapan),
         ruanganKodes: [r.location.kode],
-        harga: c.tarif[0]?.harga ?? null,
+        harga: tarifTerpakai(c.tarif, tarif)?.harga ?? null,
       });
     }
     return [...byId.values()];

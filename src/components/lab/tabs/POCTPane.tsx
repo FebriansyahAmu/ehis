@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Activity, CheckCircle2, AlertTriangle, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BelumTersambung } from "../BelumTersambung";
 import { type LabOrder, FLAG_CFG, autoFlag } from "../labShared";
 import {
   type POCTTestType, type POCTDevice, type POCTEntry,
@@ -64,7 +65,7 @@ function EntryCard({ entry }: { entry: POCTEntry }) {
       </div>
       <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
         <span>Pukul {entry.waktu} · {entry.petugas}</span>
-        {entry.catatan && <span className="text-slate-500 italic">"{entry.catatan}"</span>}
+        {entry.catatan && <span className="text-slate-500 italic">&ldquo;{entry.catatan}&rdquo;</span>}
       </div>
       {entry.flag === "C" && (
         <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-100 px-2.5 py-1.5">
@@ -120,6 +121,7 @@ export default function POCTPane({ order }: Props) {
 
       {/* Left — Entry form */}
       <div className="space-y-4">
+        <BelumTersambung isi="Hasil yang dicatat di sini tidak masuk rekam medis dan hilang saat halaman dimuat ulang." />
 
         <div className="flex items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5">
           <Activity size={15} className="text-sky-600 shrink-0" />

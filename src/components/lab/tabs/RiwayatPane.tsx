@@ -8,6 +8,7 @@ import {
   type LabOrder, type HasilItem, FLAG_CFG, PRIORITAS_CFG, LAB_STATUS_CFG,
   mapDbLabOrder, fmtTimestamp, hasilKey,
 } from "../labShared";
+import { CetakLabDialog, type LembarCetakLab } from "@/components/cetakan/laboratorium/CetakLabDialog";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import TteQr, { tteSerial } from "@/components/shared/TteQr";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -283,28 +284,23 @@ function HistoryCard({ o, kritis, isCurrent }: { o: LabOrder; kritis: number; is
   );
 }
 
-// ── Doc Card ──────────────────────────────────────────────
-
 function DocCard({ title, desc, available, onClick }: {
   title: string; desc: string; available: boolean; onClick: () => void;
 }) {
   return (
-    <div
-      className={cn(
-        "flex items-start gap-3 rounded-xl border p-3.5 transition-colors",
-        available ? "border-sky-200 bg-sky-50 hover:bg-sky-100 cursor-pointer" : "border-slate-200 bg-slate-50 opacity-50",
-      )}
-      onClick={available ? onClick : undefined}
+    <button
+      type="button"
+      disabled={!available}
+      onClick={onClick}
+      className="flex w-full items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-left transition-colors hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:border-slate-200 disabled:bg-slate-50 disabled:hover:bg-slate-50"
     >
-      <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", available ? "bg-sky-100" : "bg-slate-100")}>
-        <FileText size={16} className={available ? "text-sky-600" : "text-slate-400"} />
-      </div>
-      <div className="flex-1">
-        <p className={cn("text-[12px] font-bold", available ? "text-sky-800" : "text-slate-500")}>{title}</p>
-        <p className="text-[10px] text-slate-400">{desc}</p>
-      </div>
-      {available && <Printer size={14} className="mt-1 shrink-0 text-sky-400" />}
-    </div>
+      <FileText aria-hidden size={16} className={cn("mt-0.5 shrink-0", available ? "text-sky-700" : "text-slate-500")} />
+      <span className="flex-1">
+        <span className={cn("block text-xs font-semibold", available ? "text-sky-900" : "text-slate-600")}>{title}</span>
+        <span className="block text-[11px] text-slate-600">{desc}</span>
+      </span>
+      {available && <Printer aria-hidden size={14} className="mt-0.5 shrink-0 text-sky-700" />}
+    </button>
   );
 }
 
@@ -316,15 +312,9 @@ export default function RiwayatPane({ order }: Props) {
     useCallback((signal: AbortSignal) => listLabWorklist({ noRM }, signal), [noRM]),
   );
   const isDone      = order.status === "Selesai";
+  const adaKritis   = (order.criticalNotifs?.length ?? 0) > 0;
   const [showPreview, setShowPreview] = useState(false);
-
-  function handlePrint(type: string) {
-    if (type === "Hasil Pemeriksaan") {
-      setShowPreview(true);
-      return;
-    }
-    window.alert(`Cetak ${type} — fitur PDF akan tersedia di versi berikutnya`);
-  }
+  const [lembar, setLembar] = useState<LembarCetakLab | null>(null);
 
   return (
     <>
@@ -333,6 +323,7 @@ export default function RiwayatPane({ order }: Props) {
           <PrintPreviewModal order={order} onClose={() => setShowPreview(false)} />
         )}
       </AnimatePresence>
+      <CetakLabDialog order={order} lembar={lembar} onTutup={() => setLembar(null)} />
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_280px]">
 
@@ -377,34 +368,24 @@ export default function RiwayatPane({ order }: Props) {
           <h4 className="text-sm font-bold text-slate-800">Cetak Dokumen</h4>
 
           <DocCard
-            title="Hasil Pemeriksaan Lab"
-            desc="Format KOP RS · hanya parameter terisi · QR TTE validator (SpPK)"
+            title="Hasil pemeriksaan"
+            desc={isDone ? "Hanya parameter yang terisi, dengan tanda tangan elektronik validator" : "Bisa dicetak sesudah hasil divalidasi"}
             available={isDone}
-            onClick={() => handlePrint("Hasil Pemeriksaan")}
+            onClick={() => setShowPreview(true)}
           />
           <DocCard
-            title="Lembar Permintaan Lab"
-            desc="Formulir permintaan awal dengan kop dokter & diagnosa"
-            available={true}
-            onClick={() => handlePrint("Lembar Permintaan")}
+            title="Lembar permintaan"
+            desc="Daftar pemeriksaan, pengirim, dan catatan klinis"
+            available
+            onClick={() => setLembar("permintaan")}
           />
           <DocCard
-            title="Label Tabung"
-            desc="Label identitas pasien untuk setiap tabung sampel"
-            available={!!order.specimen?.noRegistrasi}
-            onClick={() => handlePrint("Label Tabung")}
-          />
-          <DocCard
-            title="Log Nilai Kritis"
-            desc="Bukti pelaporan nilai kritis beserta konfirmasi dokter"
-            available={(order.criticalNotifs?.length ?? 0) > 0}
-            onClick={() => handlePrint("Log Nilai Kritis")}
+            title="Catatan nilai kritis"
+            desc={adaKritis ? "Bukti pelaporan nilai kritis kepada pengirim" : "Tidak ada nilai kritis di order ini"}
+            available={adaKritis}
+            onClick={() => setLembar("kritis")}
           />
 
-          <p className="text-[10px] text-slate-400">
-            Semua dokumen harus ditandatangani digital oleh validator.<br />
-            PMK 269/2008 · PMK 43/2013 · ISO 15189
-          </p>
         </div>
       </div>
     </>

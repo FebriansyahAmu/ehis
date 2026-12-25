@@ -10,3 +10,5 @@ export function uuidBaru(): string {
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const adalahUuid = (nilai: string): boolean => UUID.test(nilai);
+
+export const uuidAtauKosong = (nilai: string | undefined): string | undefined => (nilai && adalahUuid(nilai) ? nilai : undefined);

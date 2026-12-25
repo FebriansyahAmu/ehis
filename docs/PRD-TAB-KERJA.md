@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–6a, pencarian tagihan, dan kas shift di `main`. Tahap 6b di `feat/tab-kerja-rekam-medis` |
+| Status | Berjalan. Tahap 1–6b, pencarian tagihan, dan kas shift di `main`. Harga order dari server dan kiriman ulang di `fix/harga-order-server` |
 | Dibuat | 2026-12-25 |
 | Pengguna | Petugas loket (Registrasi dan Antrean), kasir, apoteker, dokter, perawat, serta petugas laboratorium dan radiologi |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -189,6 +189,8 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Form order | `src/components/shared/medical-records/order/`, `src/components/shared/resep/useFormResep.ts` | Satu hook untuk isian, pengiriman, dan keadaan belum pasti di empat jenis order |
 | Pengiriman yang berjalan | `src/lib/draf/pengiriman.ts`, `src/hooks/usePengiriman.ts` | Form yang dibuka lagi saat ordernya masih dikirim ikut menunggu, lalu ikut kosong |
 | Order satu kali | `src/lib/services/order/simpanOrder.ts` | Nomor permintaan menjadi nomor order. Kiriman ulang mengembalikan order yang sudah ada |
+| Simpan satu kali | `src/lib/draf/kirimPasti.ts`, `src/hooks/useKirimanTersimpan.ts`, `src/lib/services/kiriman/simpanKiriman.ts` | Telaah, penyiapan obat, hasil lab, laporan, dan akuisisi radiologi yang dikirim ulang mengembalikan baris yang sudah ada |
+| Harga order | `src/lib/services/tarif/` | Satu aturan kelas dan penjamin untuk layar order dan server |
 | Akhir sesi | `src/lib/sesi/` | Pemuatan ulang, pemberitahuan antar tab browser, pembersihan `sessionStorage` |
 | Bilah | `src/components/layout/tab-kerja/` | Komponen shadcn dengan `Link` di dalamnya |
 
@@ -207,6 +209,21 @@ Cara pengiriman order bekerja:
 - Isi yang sama dengan nomor yang sama mengembalikan order yang sudah ada. Isi yang diubah mendapat nomor baru.
 - Bila order itu sudah dibatalkan, server menolak dan meminta petugas mengirim sekali lagi. Kiriman berikutnya menjadi order baru.
 - Bila server tidak menjawab, isian tetap ada bersama dua pilihan: kirim lagi, atau **Sudah tersimpan, kosongkan** sesudah petugas melihat ordernya di riwayat.
+
+Cara harga order ditentukan:
+
+- Server mencari harga saat order dibuat. Harga di layar hanya perkiraan dan tidak ikut dikirim.
+- Lab, radiologi, dan tindakan memakai Tarif Matrix. Obat dan BMHP memakai harga di master.
+- Kelasnya mengikuti aturan tarif kamar: pasien titipan memakai hak kelasnya, pasien ICU memakai tarif ICU. Pasien rawat inap tanpa kelas memakai Kelas 3.
+- Pasien BPJS memakai tarif BPJS. Bila tarif itu belum diisi, dipakai tarif Umum.
+- Rawat jalan memakai tarif Rawat Jalan. Bila belum diisi, lab dan radiologi memakai tarif IGD, sedangkan tindakan tertulis **Belum bertarif**.
+- Nama dan kategori yang tercatat juga berasal dari katalog. Layanan atau obat yang sudah dihapus dari katalog ditolak dengan menyebut namanya.
+
+Cara penyimpanan telaah dan hasil penunjang bekerja:
+
+- Setiap penyimpanan membawa nomor permintaan, dan server memakainya sebagai nomor baris. Kiriman ulang dari akun yang sama mengembalikan baris itu, walaupun status ordernya sudah berubah.
+- Bila server tidak menjawab, layar mengirim sekali lagi dengan sendirinya. Penolakan dari server tidak dikirim ulang.
+- Bila datanya ternyata sudah masuk saat order dimuat ulang, isiannya dibersihkan. Perubahan yang dibuat sesudah pengiriman tetap ada, dan petugas diberi tahu bahwa bagian itu belum tersimpan.
 
 Cara data terakhir bekerja:
 
@@ -255,6 +272,7 @@ Pengenal tab:
 | 5 | Data terakhir untuk Antrean list dan daftar pasien, jumlah menunggu | E1, F |
 | 6a | Kasir dan farmasi | H |
 | 6b | Tab untuk rekam medis IGD, rawat inap, dan rawat jalan. Draf untuk order, laboratorium, dan radiologi | I, TK-G34, TK-G41 |
+| Sesudah 6b | Harga dan nama penanda tangan dari server, kiriman ulang telaah dan hasil penunjang, tanda vital, dan tren lab | TK-G82, G83, G85–G89 |
 | 6c | Draf untuk form pengkajian rekam medis yang lain | TK-G84, Penunjang dari TK-G40 |
 | 6d | Draf untuk E-Klaim (koding, konfigurasi) dan Inventory (stok opname, penerimaan) | TK-G40 |
 
@@ -345,12 +363,24 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G79 | Resep dan BMHP yang gagal dikirim tidak memberi pesan. Form resep rawat inap dan rawat jalan terlihat bisa dikirim oleh akun tanpa izin | Petugas mengira ordernya terkirim | Selesai, tahap 6b |
 | TK-G80 | Status order lab di layar petugas menimpa status dari server | Order terlihat berbeda di dua komputer | Selesai, tahap 6b |
 | TK-G81 | Tombol **Simpan Draft** di order lab, radiologi, dan resep IGD tidak menyimpan apa pun | Petugas mengira isiannya aman | Selesai, tahap 6b. Tombolnya dihapus, isian bertahan sendiri |
-| TK-G82 | Harga di order lab, radiologi, resep, dan BMHP diterima dari browser ([SG-28](SECURITY-GAP.md)) | Tagihan bisa berisi harga yang bukan tarif rumah sakit | Belum |
-| TK-G83 | Nama pembuat order dan penanda tangan resep dikirim browser, dan yang dikirim adalah nama DPJP ([SG-29](SECURITY-GAP.md)) | Resep yang ditulis dokter jaga tercatat ditandatangani DPJP | Belum. Perlu keputusan: yang tercatat dokter yang masuk, atau DPJP dengan nama penginput |
+| TK-G82 | Harga di order lab, radiologi, resep, dan BMHP diterima dari browser ([SG-28](SECURITY-GAP.md)) | Tagihan bisa berisi harga yang bukan tarif rumah sakit | Selesai, `fix/harga-order-server`. Termasuk harga Tindakan, dan kelas serta penjamin yang salah. Order lama tidak diubah |
+| TK-G83 | Nama pembuat order dan penanda tangan resep dikirim browser, dan yang dikirim adalah nama DPJP ([SG-29](SECURITY-GAP.md)) | Resep yang ditulis dokter jaga tercatat ditandatangani DPJP | Selesai, `fix/harga-order-server`. Yang tercatat akun yang masuk. DPJP ditampilkan terpisah di order lab dan radiologi |
 | TK-G84 | Sekitar 40 form rekam medis lain belum memakai penyimpan draf, antara lain Triase, TTV, Asesmen Awal, Diagnosa, Gizi, dan Serah Terima | Isian hilang saat pindah menu atau pindah pasien | Belum, tahap 6c |
-| TK-G85 | Kepala rekam medis menampilkan tanda vital 0 berwarna merah untuk pasien yang belum diukur | Terlihat seperti pasien kritis | Belum. Seharusnya tertulis belum diukur |
-| TK-G86 | Tab Riwayat lab: cetak selain hasil pemeriksaan hanya memunculkan pesan "tersedia di versi berikutnya", dan grafik trennya memakai data contoh | Tren yang tampil bukan milik pasien | Belum |
-| TK-G87 | Telaah resep, hasil lab, dan laporan radiologi yang jawabannya hilang ditolak saat dikirim lagi karena statusnya sudah berubah. Isiannya lalu tampil sebagai belum disimpan | Petugas ragu apakah datanya sudah masuk | Belum. Datanya sendiri aman dan tidak ganda |
+| TK-G85 | Kepala rekam medis menampilkan tanda vital 0 berwarna merah untuk pasien yang belum diukur | Terlihat seperti pasien kritis | Selesai, `fix/harga-order-server`. Tertulis **Belum diukur**, dan form menyebut isian yang masih kosong |
+| TK-G86 | Tab Riwayat lab: cetak selain hasil pemeriksaan hanya memunculkan pesan "tersedia di versi berikutnya", dan grafik trennya memakai data contoh | Tren yang tampil bukan milik pasien | Selesai, `fix/harga-order-server`. Tren, pembanding hasil sebelumnya, lembar permintaan, dan catatan nilai kritis memakai data server |
+| TK-G87 | Telaah resep, hasil lab, dan laporan radiologi yang jawabannya hilang ditolak saat dikirim lagi karena statusnya sudah berubah. Isiannya lalu tampil sebagai belum disimpan | Petugas ragu apakah datanya sudah masuk | Selesai, `fix/harga-order-server`. Kiriman ulang dikenali server dan dianggap berhasil |
+| TK-G88 | Layar Validasi lab gagal dibuka sejak tahap 6b, karena baris Analis memakai nama yang sudah dihapus | Hasil lab tidak bisa divalidasi | Selesai, `fix/harga-order-server` |
+| TK-G89 | Order lab dan resep sebelum pukul 07.00 WIB tampil bertanggal sehari sebelumnya. Lama layanan lab di kepala order selisih 7 jam, sampai bernilai negatif | Petugas salah membaca waktu order | Selesai, `fix/harga-order-server` |
+| TK-G90 | Tambah Tindakan dan form kontras radiologi (skrining, pemberian, reaksi) tidak membawa nomor permintaan | Kiriman ulang sesudah sambungan putus menagih tindakan dua kali, atau mencatat reaksi alergi dua kali | Belum |
+| TK-G91 | Form tanda vital terisi sendiri dengan hasil pengukuran sebelumnya | Angka lama tersimpan sebagai pengukuran baru bila petugas lupa mengubahnya | Belum. Usulan: kosongkan semua kecuali berat dan tinggi badan |
+| TK-G92 | Batas waspada dan kritis tanda vital di kepala rekam medis berbeda dengan batas di tab TTV | Angka yang sama bisa berwarna lain di dua tempat | Belum. Perlu satu tabel batas yang disetujui dokter |
+| TK-G93 | Perhitungan IWL di tab Intake Output tidak membaca berat badan dan suhu dari pengukuran pasien | IWL pasien nyata selalu 0, jadi keseimbangan cairannya terlalu tinggi | Belum |
+| TK-G94 | POCT dan Add-on lab hanya hidup di layar | Hasil dan pemeriksaan tambahannya tidak masuk rekam medis maupun tagihan | Belum. Sekarang diberi catatan **belum tersambung** |
+| TK-G95 | Harga order tidak ikut berubah saat penjamin diganti sesudah order dibuat | Pasien yang pindah ke Umum bisa ditagih dengan tarif BPJS, atau sebaliknya | Belum. Perlu keputusan: hitung ulang, atau tetap seperti saat order |
+| TK-G96 | Pencarian obat menampilkan daftar contoh bila formularium kosong atau gagal dimuat | Dokter memilih obat yang tidak ada di rumah sakit | Belum. Server menolaknya saat resep dikirim |
+| TK-G97 | Nomor kontak dokter di resep dan BMHP tidak pernah terisi untuk pasien nyata | Farmasi tidak bisa menghubungi dokter dari resepnya | Belum |
+| TK-G98 | Mengubah pemeriksaan di Katalog Lab membuat ulang nomor semua parameternya | Hasil lama kehilangan tautan ke parameternya, termasuk kode LOINC untuk SATUSEHAT | Belum. Tren hasil sudah memakai nama parameter, jadi tidak terpengaruh |
+| TK-G99 | Penanda hasil lab (normal, tinggi, rendah, kritis) dan nilai rujukannya diterima dari browser, dan server tidak memeriksa apakah nilai kritis sudah dilaporkan ([SG-30](SECURITY-GAP.md)) | Hasil kritis bisa tersimpan sebagai normal | Belum |
 
 Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 

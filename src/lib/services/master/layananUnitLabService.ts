@@ -4,6 +4,8 @@
 // ramping (id + pasangan + kode ruangan dari join). `list` ACTOR-LESS → dipanggil langsung oleh
 // Server Component (SSR hybrid, API-RULES §6.1). Selaras layananUnitService.
 
+import { urutanTarifKunjungan } from "@/lib/services/tarif/konteksTarif";
+import { tarifTerpakai } from "@/lib/services/tarif/kunciTarif";
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/master/layananUnitLabDal";
 import { Errors } from "@/lib/errors/appError";
@@ -40,17 +42,9 @@ export function makeLayananUnitLabService(deps: { dal?: Dal } = {}) {
     return { items: items.map(toDTO), cursor: nextCursor };
   }
 
-  /**
-   * Katalog tes lab ter-assign untuk konsumsi KLINIS (tab Order Lab). Agregasi baris edge → 1 DTO
-   * per tes dgn daftar ruanganKodes (ruangan laboratorium). ACTOR-LESS (read murni). Opsional
-   * difilter ruangan; harga ter-resolve bila (penjaminKode, jenisRuangan) lengkap.
-   */
-  async function listLabTestTersedia(query: LabTestTersediaQuery): Promise<LabTestTersediaDTO[]> {
-    const rows = await dal.listAssignedLabTest({
-      ruanganKode: query.ruanganKode,
-      penjaminKode: query.penjaminKode,
-      jenisRuangan: query.jenisRuangan,
-    });
+  async function listLabTestTersedia({ ruanganKode, kunjunganId }: LabTestTersediaQuery, actor: Actor): Promise<LabTestTersediaDTO[]> {
+    const tarif = await urutanTarifKunjungan(kunjunganId, "penunjang", actor);
+    const rows = await dal.listAssignedLabTest({ ruanganKode, tarif });
     const byId = new Map<string, LabTestTersediaDTO>();
     for (const r of rows) {
       const t = r.labTest;
@@ -66,7 +60,7 @@ export function makeLayananUnitLabService(deps: { dal?: Dal } = {}) {
         kategori: t.kategori as LabKategoriDTO,
         waktuTunggu: t.waktuTunggu ?? null,
         ruanganKodes: [r.location.kode],
-        harga: t.tarif[0]?.harga ?? null,
+        harga: tarifTerpakai(t.tarif, tarif)?.harga ?? null,
       });
     }
     return [...byId.values()];

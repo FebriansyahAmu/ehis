@@ -30,6 +30,7 @@ export interface RingkasanTerbit {
   radiolog: string;
   kritis: string[];
   dokterPengirim: string;
+  calonPenerima: string[];
   kontakPengirim: string | null;
   unit: string;
   pelapor: string;
@@ -156,11 +157,13 @@ function Isi({ data, sibuk, galat, onBatal, onTerbit }: {
                   className="h-7 bg-white text-xs md:text-xs"
                 />
                 {salahPenerima && <p id={`${uid}-gp`} className="mt-1 text-[11px] font-medium text-rose-700">Isi nama penerima laporan.</p>}
-                {penerima !== data.dokterPengirim && (
-                  <Button type="button" variant="link" size="xs" className="mt-0.5 h-auto max-w-full p-0 text-[11px]" onClick={() => setPenerima(data.dokterPengirim)}>
-                    <span className="truncate">Isi {data.dokterPengirim}</span>
-                  </Button>
-                )}
+                <div className="mt-0.5 flex flex-wrap gap-x-3">
+                  {data.calonPenerima.filter((nama) => nama !== penerima).map((nama) => (
+                    <Button key={nama} type="button" variant="link" size="xs" className="h-auto max-w-full p-0 text-[11px]" onClick={() => setPenerima(nama)}>
+                      <span className="truncate">Isi {nama}</span>
+                    </Button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>

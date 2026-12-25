@@ -16,7 +16,7 @@ export async function getRadAkuisisi(radId: string, signal?: AbortSignal): Promi
 }
 
 /** POST — simpan sesi akuisisi → order status Diperiksa (opsional). */
-export async function saveRadAkuisisi(radId: string, input: SaveRadAkuisisiBody, signal?: AbortSignal): Promise<RadAkuisisiDTO> {
-  const { data } = await api.post<RadAkuisisiDTO>(base(radId), input, { signal });
+export async function saveRadAkuisisi(radId: string, input: SaveRadAkuisisiBody, idempotencyKey?: string): Promise<RadAkuisisiDTO> {
+  const { data } = await api.post<RadAkuisisiDTO>(base(radId), input, { idempotencyKey });
   return data;
 }

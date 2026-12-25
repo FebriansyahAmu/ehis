@@ -280,8 +280,8 @@ export default function RingkasanPane({ entries, patient, targetDPJP, onTargetCh
   const todayAll = entries.filter((e) => e.tanggal === today);
   const filtered = shiftView === "Total" ? todayAll : todayAll.filter((e) => e.shift === shiftView);
 
-  const bb   = patient.vitalSigns.beratBadan;
-  const suhu = patient.vitalSigns.suhu;
+  const bb   = patient.vitalSigns?.beratBadan;
+  const suhu = patient.vitalSigns?.suhu ?? 0;
   const iwlDay = bb != null ? calcIWL(bb, suhu) : 0;
   const iwlForView = shiftView === "Total" ? (iwlOverride ?? iwlDay) : Math.round((iwlOverride ?? iwlDay) / 3);
 

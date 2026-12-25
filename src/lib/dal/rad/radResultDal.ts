@@ -5,6 +5,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 
 export interface CreateRadResultData {
+  id?: string;
   radOrderId: string;
   kunjunganId: string;
   indikasiKlinis?: string | null;
@@ -41,6 +42,10 @@ export function findLatestByOrder(radOrderId: string, tx?: Tx) {
     where: { radOrderId },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export function findKiriman(id: string, radOrderId: string) {
+  return db().radResult.findFirst({ where: { id, radOrderId } });
 }
 
 export interface ValidationData {

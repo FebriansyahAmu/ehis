@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, BookOpen, Stethoscope, Navigation2, Check } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { totalGcs } from "@/components/shared/medical-records/ttv/bacaanVital";
+import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { Field, inputCls, textareaCls } from "./pasienPulangShared";
 
 // ── Config ─────────────────────────────────────────────────────
@@ -146,8 +148,8 @@ export default function SBARTransferPanel({ patient, onConfirmedChange }: Props)
   const [alergi, setAlergi]           = useState("Tidak ada");
 
   // A — Assessment
-  const [gcs, setGcs]       = useState(String(vs.gcsEye + vs.gcsVerbal + vs.gcsMotor));
-  const [nyeri, setNyeri]   = useState(String(vs.skalaNyeri));
+  const [gcs, setGcs]       = useState(vs ? String(totalGcs(vs)) : "");
+  const [nyeri, setNyeri]   = useState(String(vs?.skalaNyeri ?? ""));
   const [penilaian, setPenilaian] = useState("");
 
   // R — Recommendation
@@ -169,19 +171,13 @@ export default function SBARTransferPanel({ patient, onConfirmedChange }: Props)
   const allComplete = sComplete && bComplete && aComplete && rComplete;
   const completedCount = [sComplete, bComplete, aComplete, rComplete].filter(Boolean).length;
 
-  // Auto-uncheck readback if any required section becomes incomplete
-  useEffect(() => {
-    if (!allComplete && readback) {
-      setReadback(false);
-      onConfirmedChange(false);
-    }
-  }, [allComplete]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleReadback = () => {
-    const next = !readback;
-    setReadback(next);
-    onConfirmedChange(next);
+  const ubahReadback = (nilai: boolean) => {
+    setReadback(nilai);
+    onConfirmedChange(nilai);
   };
+  useSaatBerubah(allComplete, () => { if (!allComplete && readback) ubahReadback(false); });
+
+  const toggleReadback = () => ubahReadback(!readback);
 
   const kondisiCls = (k: KondisiTransfer) =>
     k === "Stabil"
@@ -337,11 +333,11 @@ export default function SBARTransferPanel({ patient, onConfirmedChange }: Props)
             Tanda Vital Terakhir (auto dari TTV)
           </p>
           <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-            <VitalChip label="TD" value={`${vs.tdSistolik}/${vs.tdDiastolik}`} unit="mmHg" />
-            <VitalChip label="Nadi" value={vs.nadi} unit="×/mnt" />
-            <VitalChip label="RR" value={vs.respirasi} unit="×/mnt" />
-            <VitalChip label="Suhu" value={vs.suhu} unit="°C" />
-            <VitalChip label="SpO₂" value={vs.spo2} unit="%" />
+            <VitalChip label="TD" value={vs ? `${vs.tdSistolik}/${vs.tdDiastolik}` : "—"} unit="mmHg" />
+            <VitalChip label="Nadi" value={vs?.nadi ?? "—"} unit="×/mnt" />
+            <VitalChip label="RR" value={vs?.respirasi ?? "—"} unit="×/mnt" />
+            <VitalChip label="Suhu" value={vs?.suhu ?? "—"} unit="°C" />
+            <VitalChip label="SpO₂" value={vs?.spo2 ?? "—"} unit="%" />
             <div className="flex flex-col items-center rounded-lg bg-slate-50 px-2 py-1.5 ring-1 ring-slate-200">
               <span className="text-[9px] font-medium uppercase tracking-wide text-slate-400">GCS</span>
               <input

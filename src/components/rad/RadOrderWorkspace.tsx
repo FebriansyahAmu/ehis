@@ -6,6 +6,7 @@ import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
 import { LayarMuatan } from "@/components/shared/rekam-medis/LayarMuatan";
 import { useSession } from "@/contexts/SessionContext";
+import { useKirimanTersimpan } from "@/hooks/useKirimanTersimpan";
 import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import { makeIngatan } from "@/lib/ingatan/ingatan";
 import RadOrderHeader from "./RadOrderHeader";
@@ -15,7 +16,7 @@ import { RiwayatPane } from "./detail/RiwayatPane";
 import { CitraPane } from "./detail/citra/CitraPane";
 import { EkspertisePane } from "./detail/ekspertise/EkspertisePane";
 import { ID_PENANDA_NAMA } from "./detail/ekspertise/LangkahIdentitas";
-import { drafTertutup } from "./detail/isianRad";
+import { DRAF_AKUISISI, DRAF_EKSPERTISE, drafTertutup } from "./detail/isianRad";
 import { KontrasPane } from "./detail/kontras/KontrasPane";
 import type { DetailRad, TabRad } from "./detail/radDetail";
 import { useOrderRad } from "./useOrderRad";
@@ -52,6 +53,8 @@ function IsiOrder({ detail, onSegar, onUbahan }: {
   const [bukaRiwayat, setBukaRiwayat] = useState<string | null>(null);
   const [cetak, setCetak] = useState<DataCetakRad | null>(null);
   const gulir = useRef<HTMLElement>(null);
+  useKirimanTersimpan({ draf: DRAF_EKSPERTISE, subjek: order.id, nama: "Laporan" }, (id) => id === detail.hasil?.id);
+  useKirimanTersimpan({ draf: DRAF_AKUISISI, subjek: order.id, nama: "Akuisisi" }, (id) => id === detail.akuisisi?.id);
 
   const lewatiPenugasan = Boolean(session && (session.isSuperuser || session.isGlobal));
   const ditugaskan = roster.loading || memuatSesi || !session || lewatiPenugasan || roster.isAssigned(session.pegawaiId);

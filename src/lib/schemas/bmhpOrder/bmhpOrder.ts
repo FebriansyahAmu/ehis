@@ -17,7 +17,6 @@ export const BmhpItemInput = z.object({
   kategori: z.string().trim().max(80).default(""),
   jumlah: z.coerce.number().int().min(1).max(9999).default(1),
   keterangan: optStr,
-  harga: z.coerce.number().int().min(0).max(2_000_000_000).nullish(), // snapshot harga satuan saat order
 });
 export type BmhpItemInput = z.infer<typeof BmhpItemInput>;
 
@@ -27,7 +26,6 @@ export const BmhpOrderInput = z.object({
   depoNama: z.string().trim().min(1, "Depo Farmasi wajib").max(120),
   catatan: optStr,
   prioritas: PrioritasBmhpEnum.default("Rutin"),
-  penulis: optStr,                          // kosong → default nama actor (server)
   penulisKontak: optStr,
   items: z.array(BmhpItemInput).min(1, "Order minimal berisi 1 BMHP"),
 });

@@ -1,14 +1,13 @@
 // labOrderService — tab Order Lab (order pemeriksaan lab per kunjungan → Laboratorium). Create order
 // (header + items, append-only) + list per kunjungan + worklist Lab (lintas-kunjungan) + receive/cancel.
-// Penulis = input.penulis (override) atau nama actor (user login). RBAC di Route: clinical.tindakan
-// (create/read) untuk klinis · ancillary.lab.worklist (read/update) untuk worklist. ABAC careUnit di
-// route() choke-point (clinical.* per kunjungan). Selaras resepService.
 
 import * as defaultDal from "@/lib/dal/lab/labOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { labRoster, assertActorAssignedToLab } from "@/lib/services/lab/labAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { muatNamaDpjp } from "@/lib/services/dokterKunjungan/namaDpjp";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
+import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { Errors } from "@/lib/errors/appError";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
@@ -77,9 +76,10 @@ function toHasilRingkas(o: LabOrderWorklistEntity): LabHasilRingkasDTO | null {
   };
 }
 
-function toWorklistDTO(o: LabOrderWorklistEntity): LabOrderWorklistDTO {
+function toWorklistDTO(o: LabOrderWorklistEntity, dpjp: string | null): LabOrderWorklistDTO {
   return {
     ...toDTO(o),
+    dpjp,
     hasil: toHasilRingkas(o),
     noOrder: o.kunjungan.noKunjungan,
     noRM: o.kunjungan.pasien.noRm,
@@ -116,7 +116,21 @@ export function makeLabOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 pemeriksaan");
     // RJ/Poli → langsung worklist (resepsi = antrean fisik). IGD/RI → "Menunggu" (perlu diterima Lab dulu).
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
-    const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
+    const [penulis, tes] = await Promise.all([
+      resolveActorNama(actor),
+      katalogOrderService.lab(k, input.items.map((it) => it.labTestId)),
+    ]);
+    const items = input.items.map((it) => {
+      const asli = tes(it.labTestId, it.namaTes);
+      return {
+        labTestId: it.labTestId ?? null,
+        kodeTes: asli?.kode ?? it.kodeTes,
+        namaTes: asli?.nama ?? it.namaTes,
+        kategori: asli?.kategori ?? it.kategori,
+        waktuTunggu: it.waktuTunggu ?? null,
+        harga: asli?.tarif?.harga ?? null,
+      };
+    });
     const simpan = () => dal.create({
       id: permintaanId,
       kunjunganId,
@@ -129,30 +143,28 @@ export function makeLabOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
       penulisKontak: input.penulisKontak ?? null,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
-      items: input.items.map((it) => ({
-        labTestId: it.labTestId ?? null,
-        kodeTes: it.kodeTes,
-        namaTes: it.namaTes,
-        kategori: it.kategori,
-        waktuTunggu: it.waktuTunggu ?? null,
-        harga: it.harga ?? null,
-      })),
+      items,
     });
     return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
+  }
+
+  async function denganDpjp(rows: LabOrderWorklistEntity[]): Promise<LabOrderWorklistDTO[]> {
+    const dpjp = await muatNamaDpjp(rows.map((o) => o.kunjungan.dpjpId));
+    return rows.map((o) => toWorklistDTO(o, dpjp(o.kunjungan.dpjpId)));
   }
 
   async function listForLab(query: LabWorklistQuery, _actor: Actor): Promise<LabOrderWorklistDTO[]> {
     // aktif=1 → order berjalan + yang berakhir sejak awal hari ini (zona RS).
     const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
     const rows = await dal.listForLab({ labKode: query.labKode, status: query.status, noRM: query.noRM, selesaiSejak });
-    return rows.map(toWorklistDTO);
+    return denganDpjp(rows);
   }
 
   /** Detail satu order utk halaman Lab. Lintas-kunjungan. */
   async function getLabOne(labId: string, _actor: Actor): Promise<LabOrderWorklistDTO> {
     const row = await dal.findByIdWithKunjungan(labId);
     if (!row) throw Errors.notFound("Order lab tidak ditemukan");
-    return toWorklistDTO(row);
+    return (await denganDpjp([row]))[0];
   }
 
   /** Terima order (Lab) — non-Poli "Menunggu" → "Diterima" → masuk worklist. Lintas-kunjungan

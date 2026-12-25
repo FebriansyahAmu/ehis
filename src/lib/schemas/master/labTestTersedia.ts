@@ -9,12 +9,9 @@ import type { LabKategoriDTO } from "./labTest";
 
 // ── Query (GET /master/lab-test-tersedia) ───────────────────────────────────────
 // `ruanganKode` opsional → batasi ke tes yang boleh di ruangan tsb (per-ruangan scoping).
-// `penjaminKode`+`jenisRuangan` opsional → sertakan HARGA dari Tarif Matrix utk konteks tsb
-// (mis. IGD: penjaminKode=UMUM, jenisRuangan=IGD). Keduanya wajib bareng agar harga ter-resolve.
 export const LabTestTersediaQuery = z.object({
   ruanganKode: z.string().trim().min(1).optional(),
-  penjaminKode: z.string().trim().min(1).max(20).optional(),
-  jenisRuangan: z.string().trim().min(1).max(40).optional(),
+  kunjunganId: z.string().uuid().optional(),
 });
 export type LabTestTersediaQuery = z.infer<typeof LabTestTersediaQuery>;
 
@@ -29,6 +26,5 @@ export interface LabTestTersediaDTO {
   waktuTunggu: string | null;
   /** Kode ruangan laboratorium tempat tes ini boleh dikerjakan (≥1). */
   ruanganKodes: string[];
-  /** Harga (rupiah) dari Tarif Matrix utk (penjaminKode, jenisRuangan) di query; null bila belum bertarif / param tak lengkap. */
   harga: number | null;
 }

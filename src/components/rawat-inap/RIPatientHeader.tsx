@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X, CreditCard, Pencil, Check,
   Stethoscope, BedDouble, Clock, FileCheck2,
-  Activity, Heart, Wind, Gauge, Thermometer, Zap, Layers,
   ChevronRight, AlertTriangle, Eye, LogIn, LogOut, MessageSquare,
   CheckCircle2, ShieldAlert, Shield, ChevronDown,
 } from "lucide-react";
@@ -20,11 +19,7 @@ import {
 } from "@/components/rawat-inap/ppiIsolasi/ppiIsolasiShared";
 import BillingMiniWidget from "@/components/shared/medical-records/BillingMiniWidget";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
-import { listObservasi, type ObservationVitalSigns } from "@/lib/api/observation";
-import { useRecordVersion } from "@/lib/realtime/recordBus";
-
-// id kunjungan DB = UUID; id demo/mock ("ri-1") tak punya time-series TTV di DB.
-const HEADER_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { BilahVital } from "@/components/shared/medical-records/ttv/BilahVital";
 
 const KELAS_LABEL: Record<RIKelas, string> = {
   VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
@@ -49,52 +44,6 @@ const STATUS_CFG: Record<RIStatus, {
   "Konsultasi":      { stripe: "bg-violet-500", topBarBg: "bg-violet-50/40",  identityWash: "from-violet-50/25",  avatarRing: "ring-violet-200", badge: "bg-violet-100 text-violet-700 ring-1 ring-violet-200",   icon: MessageSquare },
   "Selesai":         { stripe: "bg-slate-400",  topBarBg: "bg-slate-50/60",   identityWash: "from-slate-100/40",  avatarRing: "ring-slate-300",  badge: "bg-slate-200 text-slate-600 ring-1 ring-slate-300",      icon: CheckCircle2  },
 };
-
-// ── Vital helpers ─────────────────────────────────────────
-
-type VLvl = "normal" | "warning" | "critical";
-
-const VITAL_CLS: Record<VLvl, { card: string; value: string; meta: string }> = {
-  normal:   { card: "bg-emerald-50 ring-1 ring-emerald-200", value: "text-emerald-700", meta: "text-emerald-500" },
-  warning:  { card: "bg-amber-50  ring-1 ring-amber-200",    value: "text-amber-700",   meta: "text-amber-500"   },
-  critical: { card: "bg-rose-50   ring-1 ring-rose-200",     value: "text-rose-700",    meta: "text-rose-400"    },
-};
-
-const lvlTD    = (s: number, d: number): VLvl => (s > 180 || s < 80 || d > 120 || d < 50) ? "critical" : (s > 140 || s < 90 || d > 90 || d < 60) ? "warning" : "normal";
-const lvlNadi  = (v: number): VLvl => (v > 130 || v < 40) ? "critical" : (v > 100 || v < 60) ? "warning" : "normal";
-const lvlSpo2  = (v: number): VLvl => v < 90 ? "critical" : v < 95 ? "warning" : "normal";
-const lvlSuhu  = (v: number): VLvl => (v > 39.5 || v < 35) ? "critical" : (v > 37.5 || v < 36) ? "warning" : "normal";
-const lvlResp  = (v: number): VLvl => (v > 30 || v < 8) ? "critical" : (v > 20 || v < 12) ? "warning" : "normal";
-const lvlGCS   = (v: number): VLvl => v <= 8 ? "critical" : v <= 12 ? "warning" : "normal";
-const lvlNyeri = (v: number): VLvl => v >= 7 ? "critical" : v >= 4 ? "warning" : "normal";
-
-// ── VitalChip ─────────────────────────────────────────────
-
-function VitalChip({ icon: Icon, label, value, unit, lvl, title }: {
-  icon: IconComponent; label: string; value: string; unit: string; lvl: VLvl; title?: string;
-}) {
-  const cls = VITAL_CLS[lvl];
-  return (
-    <div title={title} className={cn(
-      "relative flex shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition hover:shadow-sm",
-      cls.card,
-    )}>
-      {lvl === "critical" && (
-        <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-70" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
-        </span>
-      )}
-      <Icon size={11} className={cn("shrink-0", cls.meta)} aria-hidden />
-      <div className="leading-none">
-        <p className={cn("text-[9px] font-bold uppercase tracking-wider", cls.meta)}>{label}</p>
-        <p className={cn("mt-0.5 text-xs font-bold", cls.value)}>
-          {value}<span className={cn("ml-0.5 text-[9px] font-normal", cls.meta)}>{unit}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
 
 // ── InfoChip ──────────────────────────────────────────────
 
@@ -358,30 +307,6 @@ export default function RIPatientHeader({
   const cfg        = STATUS_CFG[patient.status];
   const StatusIcon = cfg.icon;
 
-  // TTV terakhir yang diinput di tab TTV (Observation, keyed by kunjungan UUID — unit-agnostic).
-  // Pasien DB → ganti vital statis dengan pengukuran terbaru; demo/kosong → fallback vitalSigns.
-  const isPersisted = HEADER_UUID_RE.test(patient.id);
-  const [liveVs, setLiveVs] = useState<{ vs: ObservationVitalSigns; jam: string; perawat: string } | null>(null);
-  const obsVersion = useRecordVersion(patient.id, "observation", isPersisted);
-
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    (async () => {
-      try {
-        const list = await listObservasi(patient.id, ac.signal);
-        if (ac.signal.aborted || list.length === 0) return;
-        const latest = list[0]; // service mengembalikan terbaru dulu
-        setLiveVs({ vs: latest.vitalSigns, jam: latest.jam, perawat: latest.perawat });
-      } catch {
-        /* diam — fallback ke vital statis bila gagal/kosong */
-      }
-    })();
-    return () => ac.abort();
-  }, [patient.id, isPersisted, obsVersion]);
-
-  const vs       = liveVs?.vs ?? patient.vitalSigns;
-  const gcsTotal = vs.gcsEye + vs.gcsVerbal + vs.gcsMotor;
   const masukJam = jamFromIso(patient.admitDate);
 
   const [isolasiTipe,     setIsolasiTipe]     = useState<IsolasiTipe | null>(null);
@@ -601,34 +526,7 @@ export default function RIPatientHeader({
             </AnimatePresence>
           </div>
 
-          {/* Vitals bar */}
-          <div className="border-t border-slate-200 bg-linear-to-r from-slate-100 to-slate-50 px-3 py-2 md:px-4">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <span className="mr-1 flex shrink-0 flex-col leading-none">
-                <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Vital</span>
-                {liveVs && (
-                  <motion.span
-                    key={`${liveVs.jam}-${liveVs.perawat}`}
-                    initial={{ opacity: 0.2 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.4, ease: "easeOut" }}
-                    className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-[8px] font-medium text-slate-400"
-                    title={`TTV terakhir ${liveVs.jam} oleh ${liveVs.perawat}`}
-                  >
-                    <span className="inline-flex h-1 w-1 rounded-full bg-emerald-400" aria-hidden />
-                    {liveVs.jam} · {liveVs.perawat}
-                  </motion.span>
-                )}
-              </span>
-              <VitalChip icon={Activity}    label="TD"    value={`${vs.tdSistolik}/${vs.tdDiastolik}`} unit="mmHg" lvl={lvlTD(vs.tdSistolik, vs.tdDiastolik)} title={`Tekanan Darah: ${vs.tdSistolik}/${vs.tdDiastolik} mmHg`} />
-              <VitalChip icon={Heart}       label="Nadi"  value={`${vs.nadi}`}       unit="bpm"  lvl={lvlNadi(vs.nadi)}        title={`Denyut Nadi: ${vs.nadi} bpm`} />
-              <VitalChip icon={Wind}        label="RR"    value={`${vs.respirasi}`}  unit="/mnt" lvl={lvlResp(vs.respirasi)}    title={`Laju Napas: ${vs.respirasi}×/mnt`} />
-              <VitalChip icon={Gauge}       label="SpO₂"  value={`${vs.spo2}`}       unit="%"    lvl={lvlSpo2(vs.spo2)}        title={`Saturasi: ${vs.spo2}%`} />
-              <VitalChip icon={Thermometer} label="Suhu"  value={`${vs.suhu}`}       unit="°C"   lvl={lvlSuhu(vs.suhu)}        title={`Suhu: ${vs.suhu}°C`} />
-              <VitalChip icon={Layers}      label="GCS"   value={`${gcsTotal}`}      unit="/15"  lvl={lvlGCS(gcsTotal)}        title={`GCS: E${vs.gcsEye} V${vs.gcsVerbal} M${vs.gcsMotor} = ${gcsTotal}`} />
-              <VitalChip icon={Zap}         label="Nyeri" value={`${vs.skalaNyeri}`} unit="/10"  lvl={lvlNyeri(vs.skalaNyeri)}  title={`Nyeri: ${vs.skalaNyeri}/10`} />
-            </div>
-          </div>
+          <BilahVital kunjunganId={patient.id} contoh={patient.vitalSigns} />
 
         </div>
       </div>

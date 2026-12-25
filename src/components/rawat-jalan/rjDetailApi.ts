@@ -6,18 +6,13 @@
 // Field klinis (TTV/CPPT/diagnosa/riwayat) BELUM ada domain backend → dikosongkan
 // (array kosong + TTV nol). Demografi & header diisi dari Pasien + Kunjungan.
 
-import type { RJPatientDetail, RJStatus, IGDVitalSigns, TipePenjamin } from "@/lib/data";
+import type { RJPatientDetail, RJStatus, TipePenjamin } from "@/lib/data";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import type { PatientDTO } from "@/lib/api/patients";
 import { toRJPoli, ageFrom, fmtJam } from "./rjLiveApi";
 import { localYmd } from "@/lib/time/localTime";
 
 type PatientAddressDTO = PatientDTO["alamat"][number];
-
-const EMPTY_VITALS: IGDVitalSigns = {
-  tdSistolik: 0, tdDiastolik: 0, nadi: 0, respirasi: 0, suhu: 0, spo2: 0,
-  gcsEye: 0, gcsVerbal: 0, gcsMotor: 0, skalaNyeri: 0,
-};
 
 const BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -109,7 +104,7 @@ export function dtoToRJPatientDetail(
 
     // ── Klinis (domain backend belum ada → kosong) ──
     riwayatKunjungan: [],
-    vitalSigns: { ...EMPTY_VITALS },
+    vitalSigns: null,
     statusKesadaran: "Compos_Mentis",
     cppt: [],
     diagnosa: [],

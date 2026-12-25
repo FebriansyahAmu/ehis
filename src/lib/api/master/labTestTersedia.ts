@@ -7,17 +7,12 @@ import type { LabTestTersediaQuery, LabTestTersediaDTO } from "@/lib/schemas/mas
 
 export type { LabTestTersediaQuery, LabTestTersediaDTO };
 
-/** GET /master/lab-test-tersedia — tes lab ter-assign (opsional difilter ruangan; harga via penjamin+jenisRuangan). */
 export async function listLabTestTersedia(
   params: LabTestTersediaQuery = {},
   signal?: AbortSignal,
 ): Promise<LabTestTersediaDTO[]> {
   const { data } = await api.get<LabTestTersediaDTO[]>("/master/lab-test-tersedia", {
-    query: {
-      ruanganKode: params.ruanganKode,
-      penjaminKode: params.penjaminKode,
-      jenisRuangan: params.jenisRuangan,
-    },
+    query: { ruanganKode: params.ruanganKode, kunjunganId: params.kunjunganId },
     signal,
   });
   return data;

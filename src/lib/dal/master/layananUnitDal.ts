@@ -2,6 +2,7 @@
 // Join table Tindakan ⇄ Location → HARD delete (tak ada soft-delete/version). Reads meng-INCLUDE
 // location (kode dibaca dari sana, BUKAN diduplikasi). Terima `tx?`. Selaras penugasanRuanganDal.
 
+import { tarifPilihan, type PilihanTarif } from "@/lib/dal/tarif/hargaLayananDal";
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreateLayananData {
@@ -65,10 +66,8 @@ export function deleteById(id: string, tx?: Tx) {
 // Untuk endpoint /master/tindakan-tersedia (gate clinical.tindakan). Hanya tindakan AKTIF &
 // non-deleted; opsional difilter ruangan (kode). Include tindakan (field ramping) + kode
 // ruangan → Service agregasi distinct per tindakan dgn daftar ruanganKodes.
-// HARGA: include relasi tarif yang match (penjaminKode, jenisRuangan) — keduanya wajib bareng;
-// bila absen, where pakai "" → tak match → harga null. take:1 (unik per triple).
 export function listAssignedTindakan(
-  params: { ruanganKode?: string; penjaminKode?: string; jenisRuangan?: string },
+  params: { ruanganKode?: string; tarif: PilihanTarif },
   tx?: Tx,
 ) {
   return db(tx).layananUnit.findMany({
@@ -80,11 +79,7 @@ export function listAssignedTindakan(
       tindakan: {
         select: {
           id: true, kode: true, nama: true, kategori: true, kompleksitas: true,
-          tarif: {
-            where: { penjaminKode: params.penjaminKode ?? "", jenisRuangan: params.jenisRuangan ?? "" },
-            select: { harga: true },
-            take: 1,
-          },
+          tarif: tarifPilihan(params.tarif),
         },
       },
       location: { select: { kode: true } },

@@ -21,6 +21,7 @@ import { listStokKlinis, type StokKlinisRow } from "@/lib/api/inventory/stock";
 import { adalahUuid } from "@/lib/core/uuid";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
 import { KeadaanOrder } from "../order/KeadaanOrder";
+import { taksirOrder } from "../order/taksiranOrder";
 import { useFormOrder } from "../order/useFormOrder";
 import { bodyOrderBmhp, DRAF_ORDER_BMHP, ORDER_BMHP_KOSONG, salinOrderBmhp, sesudahKirimBmhp, tambahBmhp } from "./isianOrderBmhp";
 import {
@@ -123,16 +124,17 @@ function BmhpSearch({
 // ── Draft item row ────────────────────────────────────────
 
 function ItemRow({
-  item, index, onChange, onRemove, stok,
+  item, harga, index, onChange, onRemove, stok,
 }: {
   item: BmhpDraftItem;
+  harga: number | null;
   index: number;
   onChange: (it: BmhpDraftItem) => void;
   onRemove: () => void;
   /** Saldo depo terpilih (advisory) — badge stok + peringatan bila jumlah melebihi tersedia. */
   stok?: StokKlinisRow;
 }) {
-  const subtotal = (item.harga ?? 0) * item.jumlah;
+  const subtotal = (harga ?? 0) * item.jumlah;
   const melebihi = stok && stok.status !== "Habis" && item.jumlah > stok.available;
   return (
     <div
@@ -215,7 +217,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
     return () => ac.abort();
   }, []);
 
-  const total = useMemo(() => items.reduce((s, it) => s + (it.harga ?? 0) * it.jumlah, 0), [items]);
+  const { harga: hargaBaris, total } = taksirOrder(items, katalog, (it) => it.bmhpId);
 
   // Overlay stok ADVISORY: saldo BMHP di depo terpilih (tidak memfilter/menggagalkan order).
   // Penjaga stok sesungguhnya ada di dispensing Farmasi (movement OUT anti-negatif).
@@ -252,7 +254,6 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
       const isi = bodyOrderBmhp(order.isian, {
         depoKode: depo.kode,
         depoNama: depo.nama,
-        penulis: pemohon,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim(isi, (body, id) => createBmhpOrder(patient.id, body, id), selesai);
@@ -425,6 +426,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
                     <ItemRow
                       key={it.id}
                       item={it}
+                      harga={hargaBaris(it)}
                       index={i}
                       onChange={updateItem}
                       onRemove={() => removeItem(it.id)}

@@ -9,18 +9,13 @@
 // kelas diresolusi dari master oleh resolver lalu diteruskan via `opts`.
 
 import type {
-  RawatInapPatientDetail, RIKelas, RIStatus, IGDVitalSigns,
+  RawatInapPatientDetail, RIKelas, RIStatus,
 } from "@/lib/data";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import type { PatientDTO } from "@/lib/api/patients";
 import { toRIPenjamin, ageFrom, hariKeFrom, isToday } from "./riLandingShared";
 
 type PatientAddressDTO = PatientDTO["alamat"][number];
-
-const EMPTY_VITALS: IGDVitalSigns = {
-  tdSistolik: 0, tdDiastolik: 0, nadi: 0, respirasi: 0, suhu: 0, spo2: 0,
-  gcsEye: 0, gcsVerbal: 0, gcsMotor: 0, skalaNyeri: 0,
-};
 
 const BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -112,7 +107,7 @@ export function dtoToRawatInapPatientDetail(
     tanggalLahir: fmtTanggalLahir(p.tanggalLahir),
     noHp: p.noHp ?? "—",
     alamat: composeAlamat(alamatKtp),
-    vitalSigns: { ...EMPTY_VITALS },
+    vitalSigns: null,
     statusKesadaran: "Compos_Mentis",
     ttvHistory: [],
     cppt: [],

@@ -23,6 +23,7 @@ export interface CreateLabValueData {
 }
 
 export interface CreateLabResultData {
+  id?: string;
   labOrderId: string;
   kunjunganId: string;
   analis: string;
@@ -54,6 +55,10 @@ export function findLatestByOrder(labOrderId: string, tx?: Tx) {
     include: withValues,
     orderBy: { createdAt: "desc" },
   });
+}
+
+export function findKiriman(id: string, labOrderId: string) {
+  return db().labResult.findFirst({ where: { id, labOrderId }, include: withValues });
 }
 
 export interface ValidationData {

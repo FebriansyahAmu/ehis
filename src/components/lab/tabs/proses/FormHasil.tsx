@@ -14,17 +14,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
-import { ApiError } from "@/lib/api/client";
 import { saveLabResult } from "@/lib/api/lab/labResult";
+import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import { toast } from "@/lib/ui/toastStore";
 import { hasilKey, type CriticalNotif, type HasilItem, type LabOrder } from "../../labShared";
+import { useHasilSebelumnya } from "../tren/useTrenLab";
 import { KonfirmasiKritisDialog } from "./KonfirmasiKritisDialog";
 import { LencanaHasil } from "./LencanaHasil";
 import { TabelHasil } from "./TabelHasil";
 import { DRAF_HASIL, HASIL_KOSONG, nilaiKritis, pasangNilai, susunNilai, ubahNilai } from "./isianHasil";
 import { ringkasHasil, terisi } from "./prosesShared";
 import { useBarisHasil } from "./useBarisHasil";
-import { useHasilSebelumnya } from "./useHasilSebelumnya";
 
 type Tanya = "kosong" | "kritis";
 
@@ -36,7 +36,7 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
   bolehSimpan: boolean;
   onDisimpan: () => Promise<void>;
 }) {
-  const sebelumnya = useHasilSebelumnya(order);
+  const { sebelumnya, galat: galatSebelumnya, muat: muatSebelumnya } = useHasilSebelumnya(order.id);
   const { data: baris, galat: galatBaris, muat: muatBaris } = useBarisHasil(order);
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_HASIL, order.id, HASIL_KOSONG);
   const [salah, setSalah] = useState<string | null>(null);
@@ -86,20 +86,22 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
     setSibuk(true);
     setGalat(null);
     try {
-      await saveLabResult(order.id, {
-        analis,
-        catatan: isian.catatan.trim() || undefined,
-        criticalNotifs,
-        values: susunNilai(hasil),
-      });
+      const catatan = isian.catatan.trim() || undefined;
+      const values = susunNilai(hasil);
+      await kirimPasti(
+        DRAF_HASIL.kunci(order.id),
+        { analis, catatan, criticalNotifs, values },
+        (isi, idPermintaan) => saveLabResult(order.id, isi, idPermintaan),
+        { catatan, values, laporan: criticalNotifs.map((n) => [n.testNama, n.metode, n.konfirmasiOleh]) },
+      );
       tandaiTersimpan(isian);
       toast.success("Hasil tersimpan", "Menunggu validasi dokter penanggung jawab Lab");
       await onDisimpan();
     } catch (e) {
-      const pesan = e instanceof ApiError ? e.message : "Periksa koneksi, lalu coba lagi";
+      const pesan = pesanKirim(e);
       setGalat(pesan);
-      toast.error("Gagal menyimpan hasil", pesan);
-      if (e instanceof ApiError && e.status === 409) await onDisimpan();
+      toast.error("Hasil belum tersimpan", pesan);
+      if (perluMuatUlang(e)) await onDisimpan();
     } finally {
       setTanya(null);
       setSibuk(false);
@@ -130,6 +132,13 @@ export function FormHasil({ order, analis, bolehSimpan, onDisimpan }: {
             judul={baris ? "Nilai rujukan gagal diperbarui" : "Daftar parameter gagal dimuat"}
             pesan={galatBaris}
             onUlang={() => void muatBaris()}
+          />
+        )}
+        {galatSebelumnya && (
+          <GalatSederhana
+            judul="Hasil sebelumnya belum bisa dibandingkan"
+            pesan={galatSebelumnya}
+            onUlang={() => void muatSebelumnya()}
           />
         )}
         {!baris && !galatBaris && (

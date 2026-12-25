@@ -29,8 +29,8 @@ export async function getLabResultForKunjungan(
 }
 
 /** POST — simpan entry hasil (header + values) → order status Divalidasi. */
-export async function saveLabResult(labId: string, input: SaveLabResultBody, signal?: AbortSignal): Promise<LabResultDTO> {
-  const { data } = await api.post<LabResultDTO>(base(labId), input, { signal });
+export async function saveLabResult(labId: string, input: SaveLabResultBody, idempotencyKey?: string): Promise<LabResultDTO> {
+  const { data } = await api.post<LabResultDTO>(base(labId), input, { idempotencyKey });
   return data;
 }
 

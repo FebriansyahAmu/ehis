@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { getPatientInfo, type FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import ResepCetakModal from "@/components/shared/resep/ResepCetakModal";
 import type { ResepCetakData } from "@/components/shared/resep/ResepCetakTemplate";
+import { tteResep } from "@/components/shared/resep/resepShared";
 import { EtiketCetakModal, LabelCetakModal } from "./labelEtiketCetak";
 import { Info } from "./layananShared";
 
@@ -50,11 +51,7 @@ function buildResepCetakData(order: FarmasiOrder): ResepCetakData {
       aturanPakai: it.aturanPakai,
       kategori: it.kategori,
     })),
-    tte: {
-      token: order.tteToken ?? "",
-      signedBy: order.tteSignedBy ?? order.dokterPeminta,
-      signedAt: order.tteSignedAt ?? tanggalIso,
-    },
+    tte: tteResep(order),
   };
 }
 

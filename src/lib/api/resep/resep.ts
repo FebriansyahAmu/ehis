@@ -59,9 +59,9 @@ export async function getFarmasiResep(resepId: string, signal?: AbortSignal): Pr
 export async function telaahFarmasiResep(
   resepId: string,
   body: FarmasiTelaahBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<ResepOrderFarmasiDTO> {
-  const { data } = await api.post<ResepOrderFarmasiDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/telaah`, body, { signal });
+  const { data } = await api.post<ResepOrderFarmasiDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/telaah`, body, { idempotencyKey });
   return data;
 }
 
@@ -69,9 +69,9 @@ export async function telaahFarmasiResep(
 export async function dispensingFarmasiResep(
   resepId: string,
   body: FarmasiDispensingBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<ResepOrderFarmasiDTO> {
-  const { data } = await api.post<ResepOrderFarmasiDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/dispensing`, body, { signal });
+  const { data } = await api.post<ResepOrderFarmasiDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/dispensing`, body, { idempotencyKey });
   return data;
 }
 

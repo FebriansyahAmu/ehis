@@ -1,7 +1,5 @@
 // bmhpOrderService — tab Order BMHP (permintaan BMHP per kunjungan → depo Farmasi) + worklist
 // Farmasi. Create order (header + items, append-only, status awal "Menunggu") + list per kunjungan
-// + worklist lintas-kunjungan + TERIMA (Farmasi keluarkan stok) + cancel. Pemohon = input.penulis
-// (override) atau nama actor (user login).
 //
 // RBAC: order di Route = clinical.tindakan (create/read) — Dokter & Perawat boleh order BMHP
 // (≠ clinical.resep dokter-only); worklist/terima = ancillary.farmasi.serah (Apoteker, penunjang
@@ -14,6 +12,7 @@ import { transaction } from "@/lib/db/prisma";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
+import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
@@ -95,7 +94,23 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 BMHP");
     // Semua unit → "Menunggu" (masuk worklist Farmasi). Stok TIDAK keluar di sini — keluar saat
     // Depo menekan Terima (lihat receive). Konsisten: worklist = gerbang pengeluaran.
-    const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
+    const [penulis, barang] = await Promise.all([
+      resolveActorNama(actor),
+      katalogOrderService.bmhp(input.items.map((it) => it.bmhpId)),
+    ]);
+    const items = input.items.map((it) => {
+      const asli = barang(it.bmhpId, it.nama);
+      return {
+        bmhpId: it.bmhpId ?? null,
+        kode: asli?.kode ?? it.kode,
+        nama: asli?.nama ?? it.nama,
+        satuan: asli?.satuan ?? it.satuan,
+        kategori: asli?.kategori ?? it.kategori,
+        jumlah: it.jumlah,
+        keterangan: it.keterangan ?? null,
+        harga: asli?.harga ?? null,
+      };
+    });
     const simpan = () => dal.create({
       id: permintaanId,
       kunjunganId,
@@ -108,16 +123,7 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
       penulisKontak: input.penulisKontak ?? null,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
-      items: input.items.map((it) => ({
-        bmhpId: it.bmhpId ?? null,
-        kode: it.kode,
-        nama: it.nama,
-        satuan: it.satuan,
-        kategori: it.kategori,
-        jumlah: it.jumlah,
-        keterangan: it.keterangan ?? null,
-        harga: it.harga ?? null,
-      })),
+      items,
     });
     return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }

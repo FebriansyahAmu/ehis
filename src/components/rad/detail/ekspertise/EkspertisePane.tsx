@@ -13,8 +13,9 @@ import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { useSession } from "@/contexts/SessionContext";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
-import { ApiError } from "@/lib/api/client";
 import { saveRadResult } from "@/lib/api/rad/radResult";
+import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
+import { namaPengirim, pengirimDanDpjp } from "@/lib/order/namaPengirim";
 import type { RadResultDTO } from "@/lib/schemas/rad/radResult";
 import { toast } from "@/lib/ui/toastStore";
 import { Langkah } from "@/components/shared/langkah/Langkah";
@@ -62,6 +63,7 @@ export function EkspertisePane({
   const [dialog, setDialog] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  useSaatBerubah(hasil?.id, () => setGalat(null));
 
   // Penanda tangan bawaan: dokter pada draf tersimpan, lalu akun login bila ia dokter Radiologi.
   const bawaan = roster.doctors.find((d) => d.namaTampil === hasil?.radiolog)
@@ -85,20 +87,28 @@ export function EkspertisePane({
     onHasil(baru);
   }
 
-  async function simpanDraf() {
+  async function kirim(tujuan: { terbit: false } | { terbit: true; lapor: LaporKritis | null }, selesai: () => unknown) {
     if (sibuk) return;
     setSibuk(true);
     setGalat(null);
     try {
-      catatTersimpan(await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: false })));
-      toast.success("Draf tersimpan", order.namaPasien);
+      const isiLaporan = payloadEkspertise(draf, { radiolog, ...tujuan });
+      catatTersimpan(await kirimPasti(
+        DRAF_EKSPERTISE.kunci(order.id),
+        isiLaporan,
+        (laporan, idPermintaan) => saveRadResult(order.id, laporan, idPermintaan),
+        { ...isiLaporan, criticalFindings: isiLaporan.criticalFindings?.map((f) => [f.kategori, f.metode, f.namaDokter]) },
+      ));
+      await selesai();
     } catch (e) {
-      setGalat(e instanceof ApiError ? e.message : "Draf gagal disimpan. Periksa koneksi lalu coba lagi.");
-      if (e instanceof ApiError && e.status === 409) await onSegar();
+      setGalat(pesanKirim(e));
+      if (perluMuatUlang(e)) await onSegar();
     } finally {
       setSibuk(false);
     }
   }
+
+  const simpanDraf = () => kirim({ terbit: false }, () => toast.success("Draf tersimpan", order.namaPasien));
 
   function mintaTerbit() {
     setDicoba(true);
@@ -109,21 +119,11 @@ export function EkspertisePane({
     fokusSyarat(kurang);
   }
 
-  async function terbitkan(lapor: LaporKritis | null) {
-    setSibuk(true);
-    setGalat(null);
-    try {
-      catatTersimpan(await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: true, lapor })));
-      setDialog(false);
-      toast.success("Laporan dirilis", `${order.namaPasien} · ${radiolog}`);
-      await onSegar();
-    } catch (e) {
-      setGalat(e instanceof ApiError ? e.message : "Laporan gagal dirilis. Periksa koneksi lalu coba lagi.");
-      if (e instanceof ApiError && e.status === 409) await onSegar();
-    } finally {
-      setSibuk(false);
-    }
-  }
+  const terbitkan = (lapor: LaporKritis | null) => kirim({ terbit: true, lapor }, () => {
+    setDialog(false);
+    toast.success("Laporan dirilis", `${order.namaPasien} · ${radiolog}`);
+    return onSegar();
+  });
 
   return (
     <div className="@container">
@@ -173,7 +173,7 @@ export function EkspertisePane({
       </div>
 
       <TerbitkanDialog
-        open={dialog}
+        open={dialog && bisaTulis}
         onOpenChange={(v) => { setDialog(v); if (!v) setGalat(null); }}
         sibuk={sibuk}
         galat={galat}
@@ -184,7 +184,8 @@ export function EkspertisePane({
           kesan: draf.kesan.trim(),
           radiolog,
           kritis: daftarKritis(draf),
-          dokterPengirim: order.penulis,
+          dokterPengirim: namaPengirim(order),
+          calonPenerima: pengirimDanDpjp(order),
           kontakPengirim: order.penulisKontak,
           unit: order.unit,
           pelapor: nama || radiolog,
@@ -199,7 +200,7 @@ function LangkahBaca({ detail, onCetak }: { detail: DetailRad; onCetak: () => vo
   const { order, hasil, hasilTertutup } = detail;
   const judul = "Ekspertise & rilis";
   if (dibatalkan(order.status)) {
-    return <Langkah no={1} nada="teal" terakhir judul="Order dibatalkan" status="kosong" ket="Dokter pengirim membatalkan permintaan ini. Tidak ada yang perlu dikerjakan." />;
+    return <Langkah no={1} nada="teal" terakhir judul="Order dibatalkan" status="kosong" ket="Pengirim membatalkan permintaan ini. Tidak ada yang perlu dikerjakan." />;
   }
   if (sudahTerbit(order.status)) {
     const r = order.hasil;

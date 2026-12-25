@@ -2,6 +2,7 @@
 // Join table LabTest ⇄ Location → HARD delete (tak ada soft-delete/version). Reads meng-INCLUDE
 // location (kode dibaca dari sana, BUKAN diduplikasi). Terima `tx?`. Selaras layananUnitDal.
 
+import { tarifPilihan, type PilihanTarif } from "@/lib/dal/tarif/hargaLayananDal";
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreateLayananLabData {
@@ -59,11 +60,8 @@ export async function list(
 // ── Read klinis: tes lab ter-assign (join LayananUnitLab → LabTest) ────────────
 // Untuk endpoint /master/lab-test-tersedia (gate clinical.tindakan). Hanya tes AKTIF & non-deleted
 // yang ter-assign ke ruangan LABORATORIUM (location_type=Laboratorium) — "unit tujuan order lab".
-// Opsional difilter ruangan (kode). Include lab test (field ramping) + kode ruangan → Service
-// agregasi distinct per tes dgn daftar ruanganKodes. HARGA: include relasi tarif yang match
-// (penjaminKode, jenisRuangan) — keduanya wajib bareng; bila absen, where pakai "" → harga null.
 export function listAssignedLabTest(
-  params: { ruanganKode?: string; penjaminKode?: string; jenisRuangan?: string },
+  params: { ruanganKode?: string; tarif: PilihanTarif },
   tx?: Tx,
 ) {
   return db(tx).layananUnitLab.findMany({
@@ -79,11 +77,7 @@ export function listAssignedLabTest(
       labTest: {
         select: {
           id: true, kode: true, nama: true, kategori: true, waktuTunggu: true,
-          tarif: {
-            where: { penjaminKode: params.penjaminKode ?? "", jenisRuangan: params.jenisRuangan ?? "" },
-            select: { harga: true },
-            take: 1,
-          },
+          tarif: tarifPilihan(params.tarif),
         },
       },
       location: { select: { kode: true } },

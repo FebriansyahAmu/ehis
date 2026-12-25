@@ -4,16 +4,16 @@ import { ArrowRight, Siren } from "lucide-react";
 import { Langkah } from "@/components/shared/langkah/Langkah";
 import { Button } from "@/components/ui/button";
 import type { LabOrder } from "../../labShared";
+import { useHasilSebelumnya } from "../tren/useTrenLab";
 import { LencanaHasil } from "./LencanaHasil";
 import { TabelHasil } from "./TabelHasil";
 import { ringkasHasil } from "./prosesShared";
-import { useHasilSebelumnya } from "./useHasilSebelumnya";
 
 export function HasilTersimpan({ order, onBukaValidasi }: {
   order: LabOrder;
   onBukaValidasi: () => void;
 }) {
-  const sebelumnya = useHasilSebelumnya(order);
+  const { sebelumnya } = useHasilSebelumnya(order.id);
   const hasil = order.hasil ?? [];
   const dilaporkan = order.criticalNotifs?.filter((n) => n.confirmed) ?? [];
   const menungguValidasi = order.status === "Divalidasi";

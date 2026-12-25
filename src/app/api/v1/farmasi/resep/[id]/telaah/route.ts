@@ -4,6 +4,7 @@
 // Guard: hanya order berstatus "Diterima". Fondasi: snapshot telaah belum dipersist.
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { FarmasiResepIdParam, FarmasiTelaahInput } from "@/lib/schemas/resep/resep";
 import { resepService } from "@/lib/services/resep/resepService";
 
@@ -13,8 +14,8 @@ export const POST = route({
   scopeKunjungan: false,
   params: FarmasiResepIdParam,
   body: FarmasiTelaahInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await resepService.telaah(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await resepService.telaah(params.id, body, actor, idPermintaan(idempotencyKey)), {
       message: body.result === "Disetujui" ? "Resep ditelaah — siap dispensasi" : "Resep dikembalikan ke DPJP",
     }),
 });

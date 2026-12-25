@@ -36,7 +36,7 @@ export interface RadTest {
   harga?: number;
 }
 
-export interface OrderItem extends RadTest {
+export interface OrderItem extends Omit<RadTest, "harga"> {
   id: string;
   radCatalogId?: string;
 }
@@ -72,16 +72,6 @@ export interface ActiveOrder {
   status: StatusOrder;
   catatan?: string;
   items: OrderItem[];
-}
-
-export const TARIF_PENJAMIN_KODE = "UMUM";
-
-export function tarifTierForUnit(unit: string): string {
-  const u = unit.toLowerCase();
-  if (u.includes("igd") || u.includes("gawat")) return "IGD";
-  if (u.includes("icu")) return "ICU";
-  if (u.includes("inap")) return "RAWAT_INAP:Kelas_3";
-  return "IGD";
 }
 
 const RP = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });

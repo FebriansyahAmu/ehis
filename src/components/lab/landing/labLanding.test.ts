@@ -14,6 +14,7 @@ function dto(p: Partial<LabOrderWorklistDTO> & { id: string }, hasil: Partial<La
     prioritas: "Rutin",
     status: "Diterima",
     penulis: "dr. Ani",
+    dpjp: null,
     penulisKontak: null,
     items: [{ id: `${p.id}-i`, labTestId: null, kodeTes: "DL", namaTes: "Darah lengkap", kategori: "Hematologi", waktuTunggu: null, harga: null }],
     createdAt: menitLalu(30),

@@ -1,9 +1,11 @@
 // Standard: ISO 15189:2022 · SNARS AP 5.9/5.11 · PMK 43/2013
 //
 
+import { namaPengirim } from "@/lib/order/namaPengirim";
 import type { LabOrderWorklistDTO } from "@/lib/schemas/lab/labOrder";
 import type { LabResultDTO } from "@/lib/schemas/lab/labResult";
 import type { LabTestDTO, LabRujukanDTO } from "@/lib/schemas/master/labTest";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -109,12 +111,14 @@ export interface LabOrder {
   gender:            "L" | "P";
   tanggal:           string;
   jam:               string;
+  pengirim:          string;
   dokter:            string;
   unitAsal:          UnitAsalLab;
   ruangan?:          string;
   prioritas:         PrioritasLab;
   status:            LabStatus;
   items:             LabOrderItem[];
+  hasilId?:          string;
   hasil?:            HasilItem[];
   specimen?:         SpecimenInfo;
   catatan?:          string;
@@ -238,9 +242,10 @@ export function mapDbLabOrder(dto: LabOrderWorklistDTO): LabOrder {
     tanggalLahir: dto.tanggalLahir ?? "",
     usia:         calcUsia(dto.tanggalLahir),
     gender:       dto.gender,
-    tanggal:      dto.createdAt.slice(0, 10),
+    tanggal:      localYmd(dto.createdAt),
     jam:          isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-    dokter:       dto.penulis,
+    pengirim:     dto.penulis,
+    dokter:       namaPengirim(dto),
     unitAsal:     toUnitAsal(dto.unit),
     prioritas:    toPrioritas(dto.prioritas),
     status:       toLabStatus(dto.status),
@@ -349,6 +354,7 @@ export function pasangHasil(order: LabOrder, hasil: LabResultDTO | null): LabOrd
   if (!hasil) return order;
   return {
     ...order,
+    hasilId: hasil.id,
     hasil: hasil.values.map(dtoValueToHasil),
     catatanAnalis: hasil.catatan ?? undefined,
     catatanValidator: hasil.catatanValidator ?? undefined,
@@ -377,12 +383,6 @@ export function getTATStatus(
   if (menit <= target * 0.8) return "ok";
   if (menit <= target) return "warning";
   return "over";
-}
-
-export function getTATElapsed(timestamps: LabTimestamps): number | null {
-  if (!timestamps.order) return null;
-  const end = timestamps.rilis ?? new Date().toISOString().slice(0, 16);
-  return calcTATMenit(timestamps.order, end);
 }
 
 export function autoFlag(
