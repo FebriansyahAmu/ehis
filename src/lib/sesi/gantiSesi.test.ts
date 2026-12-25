@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { akhiriSesi, dengarkanSesi, HALAMAN_AWAL, HALAMAN_MASUK, mulaiSesi, tujuanSesudahKabar } from "./gantiSesi";
+import {
+  akhiriSesi, dengarkanSesi, HALAMAN_AWAL, HALAMAN_MASUK, lanjutkanSesi, mulaiSesi, tujuanSesudahKabar,
+} from "./gantiSesi";
+import { mintaMasukLagi, siapMenjawab } from "./masukLagi";
 
 class SaluranTiruan {
   static semua: SaluranTiruan[] = [];
@@ -82,6 +85,18 @@ describe("pergantian sesi", () => {
     expect(simpanan.get("draf")).toBe("isi");
     mulaiSesi("b");
     expect(simpanan.has("draf")).toBe(false);
+  });
+
+  it("masuk lagi di satu tab melanjutkan permintaan yang menunggu di tab lain tanpa memuat ulang", async () => {
+    const berhenti = siapMenjawab();
+    const menunggu = mintaMasukLagi();
+    dengarkanSesi("a");
+    new SaluranTiruan("ehis.sesi").postMessage({ jenis: "masuk", userId: "a" });
+    await expect(menunggu).resolves.toBe(true);
+    lanjutkanSesi("a");
+    expect(replace).not.toHaveBeenCalled();
+    expect(simpanan.get("draf")).toBe("isi");
+    berhenti();
   });
 
   it("tab yang terlewat kabar ganti akun mengosongkan simpanan lama lalu memuat ulang sekali", () => {

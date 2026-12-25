@@ -21,11 +21,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/auth/Can";
 import { KosongData } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import type { RujukanRecord } from "@/lib/bpjs/bpjsShared";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
+import { daftarDraf, useDaftarDraf } from "@/lib/draf/simpananDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import type { KunjunganTabId } from "../KunjunganTabs";
+import { DRAF_INTERNAL, DRAF_KONTROL } from "./rujukan/isianRujukan";
 import { KonfirmasiRujukan, type PermintaanKonfirmasi } from "./rujukan/KonfirmasiRujukan";
 import { KontrolPascaRanapPanel } from "./rujukan/KontrolPascaRanapPanel";
 import { RujukanInternalPanel } from "./rujukan/RujukanInternalPanel";
@@ -40,11 +43,18 @@ const isBpjs = (penjamin?: string) => (penjamin ?? "").toLowerCase().includes("b
 
 type Sub = "masuk" | "kontrol" | "internal";
 
-const SUB: readonly { v: Sub; label: string; ikon: LucideIcon; ket: string; sumber?: string }[] = [
+const SUB: readonly {
+  v: Sub; label: string; ikon: LucideIcon; ket: string; sumber?: string; kunciDraf?: (kunjunganId: string) => string;
+}[] = [
   { v: "masuk", label: "Rujukan masuk", ikon: ArrowDownToLine, ket: "Rujukan dari FKTP (puskesmas/klinik) atau rumah sakit lain ke RS ini.", sumber: "RujukanMasuk" },
-  { v: "kontrol", label: "Kontrol pasca ranap", ikon: BedDouble, ket: "Kontrol sesudah pulang rawat inap — No. SEP rawat inap jadi No. rujukan.", sumber: "KontrolPascaRanap" },
-  { v: "internal", label: "Rujukan internal", ikon: Waypoints, ket: "Rujuk ke poli lain di rumah sakit ini, tertaut pada SEP aktif." },
+  { v: "kontrol", label: "Kontrol pasca ranap", ikon: BedDouble, ket: "Kontrol sesudah pulang rawat inap — No. SEP rawat inap jadi No. rujukan.", sumber: "KontrolPascaRanap", kunciDraf: DRAF_KONTROL.kunci },
+  { v: "internal", label: "Rujukan internal", ikon: Waypoints, ket: "Rujuk ke poli lain di rumah sakit ini, tertaut pada SEP aktif.", kunciDraf: DRAF_INTERNAL.kunci },
 ];
+
+function subAwal(kunjunganId: string): Sub {
+  const kunci = daftarDraf().map((d) => d.kunci);
+  return SUB.find((t) => t.kunciDraf && kunci.includes(t.kunciDraf(kunjunganId)))?.v ?? "masuk";
+}
 
 // Garis bawah tab = border pseudo-elemen (tetap tampil di forced-colors), bukan warna saja.
 const TRIGGER = cn(
@@ -69,8 +79,9 @@ export function RujukanForm({
   const persist = bpjs && db;
   const state = useRujukanLink(kunjungan.id, persist);
   const bolehIzin = useCan()("registration.kunjungan", "update");
-  const [sub, setSub] = useState<Sub>("masuk");
-  const [dibuka, setDibuka] = useState<ReadonlySet<Sub>>(() => new Set<Sub>(["masuk"]));
+  const [sub, setSub] = useState<Sub>(() => subAwal(kunjungan.id));
+  const [dibuka, setDibuka] = useState<ReadonlySet<Sub>>(() => new Set([sub]));
+  const kunciDraf = useDaftarDraf().map((d) => d.kunci);
   const [minta, setMinta] = useState<PermintaanKonfirmasi | null>(null);
   const [demoTautan, setDemoTautan] = useState<Tautan>(null); // pasien demo: tautan lokal saja
 
@@ -84,7 +95,7 @@ export function RujukanForm({
         ? "Anda tidak punya izin mengubah kunjungan ini."
         : null;
 
-  function ajukanTautan(payload: RujukanLinkPayload, baris: [string, string][]) {
+  function ajukanTautan(payload: RujukanLinkPayload, baris: [string, string][], sesudah?: () => void) {
     const sep = persist ? state.sep : null;
     const ganti = tautan && tautan.noRujukan !== payload.noRujukan ? tautan : null;
     const gantiDx = !!sep && (sep.diagAwal ?? "") !== (payload.diagnosaKode ?? "");
@@ -119,7 +130,10 @@ export function RujukanForm({
       jalankan: persist
         ? () => state.link(payload)
         : async () => setDemoTautan({ sumber: payload.sumber, noRujukan: payload.noRujukan }),
-      sesudah: () => toast.success(persist ? "Rujukan tertaut ke SEP" : "Rujukan dipilih (data demo)", payload.noRujukan),
+      sesudah: () => {
+        sesudah?.();
+        toast.success(persist ? "Rujukan tertaut ke SEP" : "Rujukan dipilih (data demo)", payload.noRujukan);
+      },
     });
   }
 
@@ -264,6 +278,7 @@ export function RujukanForm({
                             <span className="sr-only"> (tertaut)</span>
                           </>
                         )}
+                        {t.kunciDraf && kunciDraf.includes(t.kunciDraf(kunjungan.id)) && <TandaDraf />}
                       </TabsTrigger>
                     );
                   })}

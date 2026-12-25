@@ -7,9 +7,14 @@
 // (belum login) → komponen menampilkan fallback netral.
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { fetchMe, logout as apiLogout, type SessionDTO } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { akhiriSesi, dengarkanSesi } from "@/lib/sesi/gantiSesi";
+import { usePerluMasukLagi } from "@/lib/sesi/masukLagi";
+import { jagaSesi } from "@/lib/sesi/segarSesi";
+
+const DialogMasukLagi = dynamic(() => import("@/components/layout/sesi/DialogMasukLagi").then((m) => m.DialogMasukLagi));
 
 interface SessionContextValue {
   session: SessionDTO | null;
@@ -32,6 +37,7 @@ export function SessionProvider({
 }) {
   const [session, setSession] = useState<SessionDTO | null>(initialSession);
   const [loading, setLoading] = useState(initialSession == null);
+  const perluMasukLagi = usePerluMasukLagi();
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -56,6 +62,7 @@ export function SessionProvider({
 
   const userId = session?.userId;
   useEffect(() => dengarkanSesi(userId), [userId]);
+  useEffect(() => (userId ? jagaSesi() : undefined), [userId]);
 
   const refetch = useCallback(async () => {
     setLoading(true);
@@ -76,6 +83,9 @@ export function SessionProvider({
   return (
     <SessionContext value={{ session, loading, can, refetch, logout }}>
       {children}
+      {session && perluMasukLagi && (
+        <DialogMasukLagi username={session.username} namaTampil={session.namaTampil} onMasuk={setSession} />
+      )}
     </SessionContext>
   );
 }

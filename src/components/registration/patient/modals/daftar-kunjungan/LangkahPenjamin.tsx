@@ -20,7 +20,7 @@ import type { GalatPenjamin } from "./validasiDaftar";
 
 export function LangkahPenjamin({
   b, patient, unit, penjamin, jenisAwal, onJenis, ubah, peserta, onPeserta, prefilledNoKartu,
-  kartuRef, namaRef, galat, pesanPeserta, onPesanPesertaClear, terbitSep, onTerbitSep, booking,
+  kartuRef, namaRef, galat, terbitSep, onTerbitSep, booking,
 }: {
   b: string;
   patient: PatientMaster;
@@ -36,8 +36,6 @@ export function LangkahPenjamin({
   kartuRef: RefObject<HTMLInputElement | null>;
   namaRef: RefObject<HTMLInputElement | null>;
   galat: GalatPenjamin;
-  pesanPeserta: string | null;
-  onPesanPesertaClear: () => void;
   terbitSep: boolean;
   onTerbitSep: (v: boolean) => void;
   booking: boolean;
@@ -61,8 +59,7 @@ export function LangkahPenjamin({
             result={peserta}
             onResult={onPeserta}
             inputRef={kartuRef}
-            pesanLuar={pesanPeserta ?? galat.peserta ?? null}
-            onPesanLuarClear={onPesanPesertaClear}
+            pesanLuar={galat.peserta ?? null}
           />
           {peserta && booking && (
             <Catatan nada="slate" ikon={Clock} judul="SEP diterbitkan pada hari kunjungan">

@@ -11,9 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import CopyValueButton from "@/components/shared/CopyValueButton";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import type { PatientMaster } from "@/lib/data";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import { cn } from "@/lib/ui/utils";
+import { DRAF_UBAH } from "./ubahDataApi";
 
 const TAUTAN = "rounded-sm text-slate-900 underline-offset-2 outline-none hover:text-emerald-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
 
@@ -43,6 +46,7 @@ export function KartuProfil({
   /** null = boleh mengubah. */
   alasanTakBisaUbah: string | null;
 }) {
+  const adaIsian = useAdaDraf(DRAF_UBAH, patient.id);
   const kd = patient.kontakDarurat;
   const lahir = [patient.tempatLahir, patient.tanggalLahir].filter(Boolean).join(", ");
   const wilayah = [
@@ -70,7 +74,8 @@ export function KartuProfil({
           className={cn(SENTUH, "shrink-0")}
         >
           <Pencil aria-hidden="true" />
-          Ubah data
+          {adaIsian ? "Lanjutkan ubah data" : "Ubah data"}
+          {adaIsian && <TandaDraf />}
         </Button>
       </div>
       {alasanTakBisaUbah && <p id={idAlasan} className="-mt-1 text-[11px] text-muted-foreground">{alasanTakBisaUbah}</p>}

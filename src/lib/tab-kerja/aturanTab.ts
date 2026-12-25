@@ -30,17 +30,28 @@ export function kunciAlamat(url: string): string | null {
 
 const terakhirDibuka = (tabs: readonly TabKerja[]): TabKerja => tabs.reduce((a, b) => (b.dibuka > a.dibuka ? b : a));
 
-function batasi(tabs: readonly TabKerja[]): readonly TabKerja[] {
+function batasi(tabs: readonly TabKerja[], berdraf: ReadonlySet<string>): readonly TabKerja[] {
   if (tabs.length <= MAKS_TAB) return tabs;
-  const terlama = tabs.slice(0, -1).reduce((a, b) => (b.dibuka < a.dibuka ? b : a));
-  return tabs.filter((t) => t !== terlama);
+  const ditutup = tabs
+    .slice(0, -1)
+    .filter((t) => !t.kunci.some((k) => berdraf.has(k)))
+    .sort((a, b) => a.dibuka - b.dibuka)
+    .slice(0, tabs.length - MAKS_TAB);
+  return tabs.filter((t) => !ditutup.includes(t));
 }
 
-export function catatAlamat(tabs: readonly TabKerja[], url: string, waktu: number): readonly TabKerja[] {
+const TANPA_DRAF: ReadonlySet<string> = new Set();
+
+export function catatAlamat(
+  tabs: readonly TabKerja[],
+  url: string,
+  waktu: number,
+  berdraf: ReadonlySet<string> = TANPA_DRAF,
+): readonly TabKerja[] {
   const kunci = kunciAlamat(url);
   if (!kunci) return tabs;
   const lama = tabs.find((t) => t.kunci.includes(kunci));
-  if (!lama) return batasi([...tabs, { id: kunci, kunci: [kunci], url, dibuka: waktu }]);
+  if (!lama) return batasi([...tabs, { id: kunci, kunci: [kunci], url, dibuka: waktu }], berdraf);
   return tabs.map((t) => (t === lama ? { ...t, url, dibuka: waktu } : t));
 }
 

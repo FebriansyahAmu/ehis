@@ -15,8 +15,12 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, FileCheck, Lock, Printer, ShieldCheck, TriangleAlert, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { SepPrintModal } from "@/components/registration/patient/modals/daftar-kunjungan/SepCetak";
 import { useSession } from "@/contexts/SessionContext";
+import { useCatatDraf } from "@/hooks/useCatatDraf";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
 import { changePenjamin, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatientNoKartu } from "@/lib/api/patients";
@@ -25,7 +29,6 @@ import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { dtoDetailToKunjunganRecord } from "../../patient/kunjunganRiwayatApi";
 import type { KunjunganTabId } from "../KunjunganTabs";
-import type { BpjsData } from "./sep/sepTypes";
 import { Bagian, Catatan } from "./kecelakaan/kecelakaanShared";
 import { KonfirmasiRujukan, type PermintaanKonfirmasi } from "./rujukan/KonfirmasiRujukan";
 import {
@@ -35,12 +38,16 @@ import { PilihJenisPenjamin } from "./penjamin/PilihJenisPenjamin";
 import { CekKepesertaan } from "./penjamin/CekKepesertaan";
 import { IsianAsuransi, IsianNaker, IsianUmum } from "./penjamin/IsianNonBpjs";
 import { Rincian, RingkasanPenjamin, type SisiPenjamin } from "./penjamin/RingkasanPenjamin";
+import { bukaPenjamin, dataBerubah, dataTersimpan, DRAF_PENJAMIN, type IsianPenjamin } from "./penjamin/isianPenjamin";
+import { DRAF_SEP } from "./penjamin/terbitSep/isianTerbitSep";
 import { TerbitSepDialog } from "./penjamin/terbitSep/TerbitSepDialog";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Field kunjungan yang berubah sesudah penjamin disimpan / SEP terbit. */
 export type PenjaminPatch = Pick<KunjunganRecord, "penjamin" | "noPenjamin" | "noSEP">;
+
+const JUDUL_BUANG = "Buang isian penjamin?";
 
 const RINCIAN: Record<PenjaminType, { judul: string; ket: string }> = {
   "bpjs-jkn": { judul: "Kepesertaan JKN", ket: "Verifikasi status peserta sebelum SEP diterbitkan." },
@@ -57,8 +64,7 @@ export function PenjaminForm({
 }: {
   kunjungan: KunjunganRecord;
   patient: PatientMaster;
-  /** Perbarui data kunjungan di induk sesudah simpan. Tanpa ini → muat ulang halaman. */
-  onSaved?: (patch: PenjaminPatch) => void;
+  onSaved: (patch: PenjaminPatch) => void;
   /** Pindah tab (Update SEP / Data Kecelakaan). */
   onNavigate?: (tab: KunjunganTabId) => void;
 }) {
@@ -84,24 +90,15 @@ export function PenjaminForm({
   }, [patient.id]);
   const savedNoKartu = kunjungan.noPenjamin || noKartuDb || patient.penjamin.nomor || "";
 
-  // Isian non-BPJS: isi awal dari jaminan tersimpan pasien (bila tipenya Asuransi).
-  const [awal, setAwal] = useState(() => {
-    const a = patient.penjamin.tipe === "Asuransi" ? patient.penjamin : null;
-    const naker = !!a && /ketenagakerjaan|naker/i.test(a.nama);
-    return {
-      nama: a && !naker ? a.nama : "",
-      polis: a && !naker ? (a.noPolis ?? "") : "",
-      kpj: naker ? (a?.noPolis ?? "") : "",
-    };
-  });
-
-  const [selected, setSelected] = useState<PenjaminType>(currentType);
-  const [peserta, setPeserta] = useState<BpjsData | null>(null);
+  const [awal, setAwal] = useState(() => dataTersimpan(patient));
+  const isianAwal: IsianPenjamin = { ...awal, jenis: currentType, peserta: null };
+  const [lanjutan, setLanjutan] = useState(() => bukaPenjamin(kunjungan.id, isianAwal));
+  const [isian, setIsian] = useState(lanjutan.isian);
+  const { jenis: selected, nama: asuransiNama, polis, kpj, peserta } = isian;
+  const ubah = (patch: Partial<IsianPenjamin>) => setIsian((lama) => ({ ...lama, ...patch }));
   const [pesanCek, setPesanCek] = useState<string | null>(null);
   const [sepOpen, setSepOpen] = useState(false);
-  const [asuransiNama, setAsuransiNama] = useState(awal.nama);
-  const [polis, setPolis] = useState(awal.polis);
-  const [kpj, setKpj] = useState(awal.kpj);
+  const [tanyaBuang, setTanyaBuang] = useState(false);
   const [coba, setCoba] = useState(false);
   const [minta, setMinta] = useState<PermintaanKonfirmasi | null>(null);
   const [hasil, setHasil] = useState<KunjunganDTO | null>(null);
@@ -113,27 +110,30 @@ export function PenjaminForm({
   const isBpjs = selected === "bpjs-jkn";
   const changed = selected !== currentType;
   const galatNama = coba && selected === "asuransi" && !asuransiNama.trim() ? "Isi nama asuransi sebelum menyimpan." : undefined;
-  const dataBerubah =
-    (selected === "asuransi" && (asuransiNama.trim() !== awal.nama || polis.trim() !== awal.polis)) ||
-    (selected === "bpjs-naker" && kpj.trim() !== awal.kpj);
-  const berubah = changed || dataBerubah;
+  const berubah = changed || dataBerubah(isian, awal);
+  const adaIsianSep = useAdaDraf(DRAF_SEP, kunjungan.id);
+  const isianTertahan = [...(berubah ? [DRAF_PENJAMIN.nama] : []), ...(adaIsianSep ? [DRAF_SEP.nama] : [])];
+  useCatatDraf(DRAF_PENJAMIN, kunjungan.id, isian, terkunci ? "belum-siap" : berubah ? "berubah" : "tetap");
 
-  const pilih = (t: PenjaminType) => {
-    setSelected(t);
+  const pilih = (jenis: PenjaminType) => {
+    ubah({ jenis });
     setPesanCek(null);
     setCoba(false);
   };
 
   const kembalikan = () => {
-    pilih(currentType);
-    setAsuransiNama(awal.nama);
-    setPolis(awal.polis);
-    setKpj(awal.kpj);
+    DRAF_SEP.buang(kunjungan.id);
+    setIsian(isianAwal);
+    setLanjutan({ isian: isianAwal, pada: null });
+    setPesanCek(null);
+    setCoba(false);
+    setTanyaBuang(false);
   };
 
   const terapkan = (patch: PenjaminPatch) => {
-    if (onSaved) onSaved(patch);
-    else window.location.reload();
+    DRAF_PENJAMIN.buang(kunjungan.id);
+    setLanjutan((lama) => ({ ...lama, pada: null }));
+    onSaved(patch);
   };
 
   // ── Simpan non-BPJS (lewat konfirmasi) ──
@@ -187,6 +187,7 @@ export function PenjaminForm({
         toast.success("Penjamin diperbarui", isDb ? label : `${label} (demo — tidak disimpan)`);
         setAwal({ nama: asuransiNama.trim(), polis: polis.trim(), kpj: kpj.trim() });
         setCoba(false);
+        DRAF_SEP.buang(kunjungan.id);
         terapkan(patch);
       },
     });
@@ -232,7 +233,7 @@ export function PenjaminForm({
 
   const sepTerbit = (dto: KunjunganDTO) => {
     setHasil(dto);
-    setPeserta(null);
+    ubah({ peserta: null });
     const r = dtoDetailToKunjunganRecord(dto);
     terapkan({ penjamin: r.penjamin, noPenjamin: r.noPenjamin, noSEP: r.noSEP });
   };
@@ -317,6 +318,11 @@ export function PenjaminForm({
       </header>
 
       {terkunci && <Catatan nada="amber" ikon={Lock}>{terkunci}</Catatan>}
+      {!terkunci && lanjutan.pada !== null && isianTertahan.length > 0 && (
+        <LanjutanDraf pada={lanjutan.pada} judulBuang={JUDUL_BUANG} isian={isianTertahan} onUlang={kembalikan}>
+          {adaIsianSep && !peserta && " Cek kepesertaan lagi untuk melanjutkan data SEP."}
+        </LanjutanDraf>
+      )}
 
       {hasil && (
         hasil.sepError ? (
@@ -397,7 +403,7 @@ export function PenjaminForm({
                   patientName={patient.name}
                   savedNoKartu={savedNoKartu}
                   result={peserta}
-                  onResult={setPeserta}
+                  onResult={(hasilCek) => ubah({ peserta: hasilCek })}
                   inputRef={cariRef}
                   pesanLuar={pesanCek}
                   onPesanLuarClear={() => setPesanCek(null)}
@@ -410,15 +416,15 @@ export function PenjaminForm({
                   <IsianUmum />
                 </div>
                 <div hidden={selected !== "bpjs-naker"}>
-                  <IsianNaker id={`${id}-naker`} kpj={kpj} onKpj={setKpj} onBukaKecelakaan={onNavigate && (() => onNavigate("kecelakaan"))} />
+                  <IsianNaker id={`${id}-naker`} kpj={kpj} onKpj={(nilai) => ubah({ kpj: nilai })} onBukaKecelakaan={onNavigate && (() => onNavigate("kecelakaan"))} />
                 </div>
                 <div hidden={selected !== "asuransi"}>
                   <IsianAsuransi
                     id={`${id}-asuransi`}
                     nama={asuransiNama}
-                    onNama={setAsuransiNama}
+                    onNama={(nilai) => ubah({ nama: nilai })}
                     polis={polis}
-                    onPolis={setPolis}
+                    onPolis={(nilai) => ubah({ polis: nilai })}
                     galat={galatNama}
                     namaRef={namaRef}
                   />
@@ -436,8 +442,8 @@ export function PenjaminForm({
                 </span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
-                {berubah && (
-                  <Button type="button" variant="ghost" size="xs" onClick={kembalikan} className={SENTUH}>
+                {isianTertahan.length > 0 && (
+                  <Button type="button" variant="ghost" size="xs" onClick={adaIsianSep ? () => setTanyaBuang(true) : kembalikan} className={SENTUH}>
                     <Undo2 aria-hidden="true" />
                     Kembalikan
                   </Button>
@@ -471,6 +477,14 @@ export function PenjaminForm({
       </div>
 
       <KonfirmasiRujukan permintaan={minta} onTutup={() => setMinta(null)} />
+      {tanyaBuang && (
+        <KonfirmasiBuang
+          judul={JUDUL_BUANG}
+          isian={isianTertahan}
+          onBuang={kembalikan}
+          onBatal={() => setTanyaBuang(false)}
+        />
+      )}
 
       {peserta && isDb && (
         <TerbitSepDialog

@@ -1,8 +1,5 @@
 "use client";
 
-// Langkah 1 "Kunjungan": unit layanan (kartu radio) · waktu & cara masuk · isian khusus unit · keluhan utama. Ganti unit mengosongkan pilihan
-// yang hanya berlaku untuk unit lama (ruangan, bed, DPJP, triase, poli, paket).
-
 import { CalendarClock, LayoutGrid, MessageSquareText } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Medan, PilihanRadio } from "@/components/registration/pasien-baru/pasienBaruShared";
@@ -12,7 +9,7 @@ import { GrupKartu, KartuOpsi, TandaPilih } from "./daftarShared";
 import { DetailIgd, DetailRawatInap, DetailRawatJalan, type PropsDetail } from "./DetailUnit";
 import { WaktuKunjungan } from "./WaktuKunjungan";
 import { CARA_MASUK, UNIT_OPTS, type UnitDaftar } from "./config";
-import { pindahTanggal, tanggalPertama } from "./tanggalBooking";
+import { gantiUnit } from "./isianDaftar";
 
 const MAKS_KELUHAN = 1000;
 
@@ -25,25 +22,8 @@ interface Props extends PropsDetail {
 export function LangkahKunjungan(props: Props) {
   const { b, form, ubah, galat, alasanUnitTerkunci, denganNomor, mulaiBesok } = props;
 
-  const gantiUnit = (u: UnitDaftar) => {
-    if (u === form.unit) return;
-    ubah({
-      ...pindahTanggal(form, tanggalPertama(u, mulaiBesok)),
-      unit: u,
-      caraMasuk: CARA_MASUK[u][0],
-      triase: null,
-      poli: "",
-      poliRuanganId: "",
-      paketId: undefined,
-      paketNama: undefined,
-      ruanganId: "",
-      ruanganNama: "",
-      kelasKamar: "",
-      bedId: "",
-      bedNama: "",
-      dpjpId: "",
-      dpjpNama: "",
-    });
+  const pilihUnit = (unit: UnitDaftar) => {
+    if (unit !== form.unit) ubah(gantiUnit(form, unit, mulaiBesok));
   };
 
   return (
@@ -53,7 +33,7 @@ export function LangkahKunjungan(props: Props) {
           id={`${b}-unit`}
           label="Daftarkan ke"
           value={form.unit}
-          onChange={(v) => gantiUnit(v as UnitDaftar)}
+          onChange={(v) => pilihUnit(v as UnitDaftar)}
           className="@md:grid-cols-3"
         >
           {UNIT_OPTS.map((u) => {

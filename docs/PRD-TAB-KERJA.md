@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan, branch `feat/tab-kerja` |
+| Status | Berjalan. Tahap 1–3 di `main`, bagian pertama tahap 4 di `feat/draf-loket` |
 | Dibuat | 2026-12-25 |
 | Pengguna pertama | Petugas loket (modul Registrasi dan Antrean) |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -96,20 +96,22 @@ Tanda: `[x]` selesai, `[ ]` belum.
 
 - [x] **TK-C1** Satu tab per modul dan satu tab per pasien. Halaman kunjungan pasien berada di tab pasiennya.
 - [x] **TK-C2** Tab mengingat halaman terakhirnya, termasuk saringan yang ada di alamat.
-- [ ] **TK-C3** Paling banyak 8 tab. Tab ke-9 menggantikan tab yang paling lama tidak dibuka dan tidak punya draf. Tab yang punya draf tidak pernah ditutup otomatis. (Batas 8 selesai di tahap 3, pengecualian draf menyusul di tahap 4.)
-- [ ] **TK-C4** Menutup tab yang punya draf meminta konfirmasi.
+- [x] **TK-C3** Paling banyak 8 tab. Tab ke-9 menggantikan tab yang paling lama tidak dibuka dan tidak punya draf. Tab yang punya draf tidak pernah ditutup otomatis.
+- [x] **TK-C4** Menutup tab yang punya draf meminta konfirmasi.
 - [x] **TK-C5** Bilah tampil di halaman modul dan di halaman pasien.
 - [x] **TK-C6** Bisa dipakai dengan keyboard dan pembaca layar. Tab adalah tautan, jadi Ctrl+klik tetap membuka tab browser baru.
 - [x] **TK-C7** Sesudah halaman dimuat ulang, daftar tab kembali dari `sessionStorage` tanpa nama pasien.
 
 ### D. Draf
 
-- [ ] **TK-D1** Satu tempat simpan draf untuk semua form, hanya di memori.
-- [ ] **TK-D2** Tab yang punya draf diberi tanda dengan teks untuk pembaca layar.
-- [ ] **TK-D3** Browser memperingatkan sebelum halaman ditutup atau dimuat ulang selama ada draf.
-- [ ] **TK-D4** Form loket memakai draf: Pasien Baru, Daftarkan Kunjungan, Ubah Data, Ubah Penjamin, Surat Rujukan.
-- [ ] **TK-D5** Form yang drafnya dipulihkan memberi tahu petugas dan menyediakan tombol mulai dari awal.
-- [ ] **TK-D6** Tujuh penyimpan draf lama dipindahkan ke tempat yang sama.
+- [x] **TK-D1** Satu tempat simpan draf untuk semua form, hanya di memori.
+- [x] **TK-D2** Tab yang punya draf diberi tanda dengan teks untuk pembaca layar.
+- [x] **TK-D3** Browser memperingatkan sebelum halaman ditutup atau dimuat ulang selama ada draf.
+- [x] **TK-D4** Form loket memakai draf: Pasien Baru, Daftarkan Kunjungan, Ubah Data, Ubah Penjamin (termasuk Terbitkan SEP), Surat Rujukan.
+- [x] **TK-D5** Form yang drafnya dipulihkan memberi tahu petugas dan menyediakan tombol mulai dari awal.
+- [ ] **TK-D6** Tujuh penyimpan draf lama dipindahkan ke tempat yang sama. Sampai selesai, Data Kecelakaan dan Update SEP belum menandai tabnya, jadi menutup tab pasien membuang isiannya tanpa bertanya.
+- [x] **TK-D7** Sesi yang habis saat halaman terbuka meminta password di tempat. Sesudah masuk, permintaan yang tertunda dilanjutkan dan isian tetap ada.
+- [x] **TK-D8** Draf milik kunjungan yang dibatalkan dibuang.
 
 ### E. Data terakhir
 
@@ -128,9 +130,19 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Aturan tab | `src/lib/tab-kerja/` | Fungsi murni: buka, tutup, pindah, batas jumlah, pengenal tab dari alamat. Diuji tanpa React |
 | Penyimpan tab | `src/lib/tab-kerja/` | `useSyncExternalStore`, menulis pengenal dan alamat ke `sessionStorage` |
 | Data terakhir | `src/lib/ingatan/`, `src/hooks/useMuatIngat.ts` | Ingatan di memori dengan batas jumlah dan umur. Umur dihitung dari jawaban server, bukan dari kunjungan terakhir |
-| Penyimpan draf | `src/lib/draf/` | `Map` di memori, bertipe per form, terhubung ke tab pemiliknya |
+| Penyimpan draf | `src/lib/draf/` | `Map` di memori, bertipe per form, terhubung ke tab pemilik dan pasien atau kunjungannya |
+| Draf di form | `src/hooks/useIsianDraf.ts`, `src/hooks/useCatatDraf.ts` | Form sederhana memakai yang pertama. Form berlangkah memakai yang kedua bersama fungsi murni `isian*.ts` |
+| Tampilan draf | `src/components/shared/draf/` | Pemberitahuan lanjutan, tanda di tab, dan konfirmasi buang |
+| Penyegaran sesi | `src/lib/sesi/segarSesi.ts`, `masukLagi.ts` | Sesi disegarkan saat petugas aktif, satu permintaan untuk semua tab browser. Sesi yang habis membuka `DialogMasukLagi` |
 | Akhir sesi | `src/lib/sesi/` | Pemuatan ulang, pemberitahuan antar tab browser, pembersihan `sessionStorage` |
 | Bilah | `src/components/layout/tab-kerja/` | Komponen shadcn dengan `Link` di dalamnya |
+
+Cara draf bekerja di setiap form:
+
+- Menutup form dengan X atau Esc, atau pindah halaman, menyimpan isian. Tombol **Batal** membuangnya sesudah bertanya.
+- Form yang dibuka lalu ditutup tanpa perubahan tidak membuat draf.
+- Tanggal dan jam yang terisi otomatis, serta hasil cek kepesertaan BPJS, tidak dipakai lagi pada hari berikutnya.
+- Draf Ubah Data dipasang di atas data pasien terbaru. Hanya isian yang memang diubah petugas yang terbawa.
 
 Bilah dipasang di `ModuleLayout` dan di `src/app/ehis-registration/(fullpage)/layout.tsx`. Isinya berasal dari penyimpan di luar React, jadi pindah modul tidak menghapusnya dan perubahan tab tidak merender ulang isi halaman.
 
@@ -146,6 +158,7 @@ Pengenal tab:
 - Draf berisi data pasien, jadi tidak ditulis ke `localStorage`, `sessionStorage`, maupun IndexedDB (ASVS 5.0 butir 14.3.3).
 - `sessionStorage` hanya memuat pengenal tab dan alamat. Nama pasien tidak ikut.
 - Alamat yang dibaca kembali dari `sessionStorage` diperiksa: harus alamat dalam aplikasi dan milik modul yang dikenal.
+- Dialog masuk di tempat hanya menerima akun yang sama, dan menutupi halaman di belakangnya. Akun lain harus keluar dulu, dan itu membuang seluruh draf.
 - Hak akses tetap dijaga server. Tab ke modul yang izinnya dicabut tidak ditampilkan, dan halamannya tetap ditolak server.
 - Draf yang dipulihkan tetap melewati pemeriksaan versi di server, jadi tidak menimpa perubahan petugas lain.
 
@@ -156,7 +169,8 @@ Pengenal tab:
 | 1 | Sesi bersih saat ganti petugas | A |
 | 2 | Kecepatan dasar | B |
 | 3 | Aturan tab, penyimpan, dan bilah. Data terakhir untuk dasbor pasien | C1, C2, C5–C7, E2, E3 |
-| 4 | Draf untuk form loket | D, C3, C4 |
+| 4a | Draf untuk form loket, masuk lagi di tempat | C3, C4, D1–D5, D7, D8 |
+| 4b | Tujuh penyimpan draf lama dipindahkan | D6 |
 | 5 | Data terakhir untuk Antrean list dan daftar pasien, jumlah menunggu | E1, F |
 | 6 | Kasir, farmasi, lalu rekam medis | Sesudah loket dinilai nyaman dan hasil ukur memenuhi batas |
 
@@ -171,7 +185,7 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G3 | Tab browser lain tetap menyimpan data petugas sebelumnya | Layar menampilkan nama petugas lama, tetapi permintaannya memakai akun baru | Selesai, tahap 1 |
 | TK-G4 | 37 halaman menahan tampilan 300–500 ms | Setiap pindah halaman terasa lambat | Selesai, tahap 2 |
 | TK-G5 | Tidak ada `loading.tsx` | Klik tidak langsung ditanggapi, dan halaman tidak bisa dimuat lebih dulu | Selesai, tahap 2 |
-| TK-G6 | Sesi habis saat form masih terbuka | Petugas harus login ulang dari halaman depan dan isiannya hilang. Usulan: dialog masuk ulang di tempat untuk akun yang sama | Belum |
+| TK-G6 | Sesi habis saat form masih terbuka | Petugas harus login ulang dari halaman depan dan isiannya hilang. | Selesai, tahap 4 |
 | TK-G7 | Notifikasi di bilah atas berisi data contoh dengan nama pasien, titik merahnya selalu menyala | Petugas melihat pemberitahuan yang tidak nyata | Belum |
 | TK-G8 | Menu "Profil Saya" dan "Pengaturan" di bilah atas tidak melakukan apa pun | Tombol mati | Belum |
 | TK-G9 | Logout yang gagal di server tidak diberitahukan | Petugas mengira sudah keluar, padahal sesinya masih hidup | Selesai, tahap 1 |
@@ -185,11 +199,19 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G17 | Mapping Hub dan Pengguna mengirim data pegawai, dokter, dan tarif tanpa memeriksa izin masing-masing data. Menu Skala memakai izin triase, sedangkan API-nya memakai izin skala | Akun dengan izin sebagian bisa membaca data yang ditolak API | Selesai, tahap 3 |
 | TK-G18 | Riwayat kunjungan dari server tidak membawa nama dokter dan ruangan. Dasbor pasien mencarinya sendiri: satu permintaan per dokter, seluruh pohon ruangan, dan daftar SPRI rumah sakit | Permintaan tambahan setiap kali dasbor dibuka | Belum, diusulkan bersama tahap 5 |
 | TK-G19 | Sesudah halaman lain dimuat ulang, tab pasien tidak lagi membawa nomor antrean, karena parameter alamat tidak disimpan | Petugas perlu menekan Respon lagi di Antrean list | Belum |
+| TK-G20 | Petugas yang diam lebih dari 30 menit dilempar ke halaman login saat membuka halaman, padahal sesinya masih berlaku | Isian hilang dan petugas login ulang tanpa perlu | Selesai, tahap 4 |
+| TK-G21 | Dua tab browser yang menyegarkan sesi bersamaan dianggap pencurian token | Petugas keluar dari semua tab | Selesai, tahap 4 |
+| TK-G22 | Tautan "Lihat Antrian" di Beranda Registrasi menuju halaman yang tidak ada | Tombol mati | Selesai, tahap 4 |
+| TK-G23 | Logout membuang isian tanpa bertanya | Isian hilang karena salah klik | Selesai, tahap 4 |
+| TK-G24 | Surat Rujukan, kontrol pasca ranap: pindah dari satu episode rawat inap ke yang lain lalu kembali meninggalkan diagnosa episode yang salah | SEP kontrol terkirim dengan diagnosa yang bukan miliknya | Selesai, tahap 4 |
+| TK-G25 | Menutup dialog atau pindah halaman saat pendaftaran sedang dikirim memutus permintaannya | Kunjungan rawat inap bisa tersimpan sementara SPRI-nya masih terbuka dan bisa dipakai lagi | Selesai, tahap 4 |
+| TK-G26 | Mengganti unit lalu kembali ke IGD mengosongkan isian lain, tetapi triase yang ditautkan tetap terpasang | Kunjungan tertaut ke triase yang tidak dipilih ulang petugas | Selesai, tahap 4 |
+| TK-G27 | Membatalkan kunjungan memuat ulang seluruh halaman | Isian di semua tab lain ikut hilang | Selesai, tahap 4 |
+| TK-G28 | Cek kepesertaan BPJS di Ubah Penjamin dan pendaftaran masih memakai jawaban tiruan di browser, padahal server sudah punya layanannya | Kelas dan status peserta di layar bukan data sebenarnya | Belum |
 
 ## 10. Pertanyaan terbuka
 
 1. Apakah 8 tab cukup untuk loket yang ramai?
-2. Apakah TK-G6 dikerjakan bersama tahap 4? Manfaat draf berkurang kalau sesi habis tetap menghapusnya.
 
 ## 11. Sumber
 

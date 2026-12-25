@@ -5,7 +5,11 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Users, UserPlus, CalendarDays, BedDouble, Stethoscope } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/components/auth/Can";
+import { DRAF_PASIEN_BARU, SUBJEK_UMUM } from "@/components/registration/pasien-baru/isianPasienBaru";
 import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import AdmisiRanapBoard from "@/components/registration/admisi/AdmisiRanapBoard";
 import AdmisiRjBoard from "@/components/registration/admisi/AdmisiRjBoard";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
@@ -24,6 +28,8 @@ const TABS: { id: AdmisiTab; label: string; icon: typeof BedDouble }[] = [
 // ── Aksi Cepat ─────────────────────────────────────────────
 
 function QuickActions({ onDaftarBaru }: { onDaftarBaru: () => void }) {
+  const can = useCan();
+  const adaIsian = useAdaDraf(DRAF_PASIEN_BARU, SUBJEK_UMUM);
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <p className="mb-3 text-xs font-bold text-slate-800">Aksi Cepat</p>
@@ -34,14 +40,17 @@ function QuickActions({ onDaftarBaru }: { onDaftarBaru: () => void }) {
         >
           <UserPlus size={13} className="shrink-0" />
           Daftar Pasien Baru
+          {adaIsian && <TandaDraf />}
         </button>
-        <Link
-          href="/ehis-registration/antrian"
-          className="flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <CalendarDays size={13} className="shrink-0" />
-          Lihat Antrian
-        </Link>
+        {can("antrean.antrean", "read") && (
+          <Link
+            href="/ehis-antrian/antrean"
+            className="flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
+          >
+            <CalendarDays size={13} className="shrink-0" />
+            Lihat antrean
+          </Link>
+        )}
         <Link
           href="/ehis-registration/pasien"
           className="flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"

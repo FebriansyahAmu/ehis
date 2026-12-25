@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/contexts/SessionContext";
-import { catatAlamat, kunciAlamat, tabPengganti } from "@/lib/tab-kerja/aturanTab";
+import { useDaftarDraf } from "@/lib/draf/simpananDraf";
+import { catatAlamat, kunciAlamat, tabPengganti, type TabKerja } from "@/lib/tab-kerja/aturanTab";
 import { labelTab, perluBilahTab } from "@/lib/tab-kerja/labelTab";
 import { bukaTab, tutupTab, useTabKerja } from "@/lib/tab-kerja/simpananTab";
 import { ItemTab } from "./ItemTab";
+
+const KonfirmasiBuang = dynamic(() => import("@/components/shared/draf/KonfirmasiBuang").then((m) => m.KonfirmasiBuang));
 
 function useAlamat(): string {
   const pathname = usePathname();
@@ -19,15 +23,20 @@ export function BilahTabKerja() {
   const router = useRouter();
   const alamat = useAlamat();
   const tersimpan = useTabKerja();
+  const draf = useDaftarDraf();
+  const [ditanya, setDitanya] = useState<string | null>(null);
   const tautan = useRef(new Map<string, HTMLAnchorElement>());
+  const pengganti = useRef("");
+  const fokusPengganti = () => tautan.current.get(pengganti.current)?.focus();
 
   const tabs = tersimpan.length > 0 ? tersimpan : catatAlamat([], alamat, 0);
   const kunciAktif = kunciAlamat(alamat);
   const idAktif = tabs.find((t) => kunciAktif !== null && t.kunci.includes(kunciAktif))?.id;
   const tampil = tabs.flatMap((tab) => {
     const label = labelTab(tab, can);
-    return label ? [{ tab, label }] : [];
+    return label ? [{ tab, label, draf: draf.filter((d) => tab.kunci.includes(d.tab)) }] : [];
   });
+  const konfirmasi = tampil.find((t) => t.tab.id === ditanya);
 
   useEffect(() => bukaTab(alamat), [alamat]);
 
@@ -39,18 +48,20 @@ export function BilahTabKerja() {
 
   if (!perluBilahTab(can)) return null;
 
-  function tutup(id: string) {
-    const ganti = tabPengganti(tampil.map((t) => t.tab), id);
+  function tutup(tab: TabKerja) {
+    setDitanya(null);
+    const ganti = tabPengganti(tampil.map((t) => t.tab), tab.id);
     if (!ganti) return;
-    tutupTab(id);
-    tautan.current.get(ganti.id)?.focus();
-    if (id === idAktif) router.push(ganti.url);
+    tutupTab(tab);
+    pengganti.current = ganti.id;
+    fokusPengganti();
+    if (tab.id === idAktif) router.push(ganti.url);
   }
 
   return (
     <nav aria-label="Tab kerja" className="no-print shrink-0 border-b border-slate-200 bg-white">
       <ul className="relative flex h-12 items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none]">
-        {tampil.map(({ tab, label }) => (
+        {tampil.map(({ tab, label, draf: belumDisimpan }) => (
           <ItemTab
             key={tab.id}
             ref={(el) => {
@@ -60,10 +71,21 @@ export function BilahTabKerja() {
             label={label}
             url={tab.url}
             aktif={tab.id === idAktif}
-            onTutup={tampil.length > 1 ? () => tutup(tab.id) : null}
+            berdraf={belumDisimpan.length > 0}
+            onTutup={tampil.length > 1 ? () => (belumDisimpan.length > 0 ? setDitanya(tab.id) : tutup(tab)) : null}
           />
         ))}
       </ul>
+      {konfirmasi && konfirmasi.draf.length > 0 && (
+        <KonfirmasiBuang
+          judul={`Tutup tab ${konfirmasi.label.utama}?`}
+          isian={konfirmasi.draf.map((d) => d.nama)}
+          labelBuang="Buang isian dan tutup"
+          onBuang={() => tutup(konfirmasi.tab)}
+          onBatal={() => setDitanya(null)}
+          onSesudahBuang={fokusPengganti}
+        />
+      )}
     </nav>
   );
 }

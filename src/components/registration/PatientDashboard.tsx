@@ -15,10 +15,12 @@ import { localYmd } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { gantiParamUrl } from "@/hooks/useParamUrl";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import { hrefPasien } from "./pasien-list/pasienListShared";
 import { parseIndoDate } from "./patient/config";
 import { usePendaftaranAntrean } from "./patient/usePendaftaranAntrean";
 import { useTabPasien } from "./patient/useTabPasien";
+import { DRAF_DAFTAR, subjekDaftar } from "./patient/modals/daftar-kunjungan/isianDaftar";
 import { DaftarKunjunganModal } from "./patient/modals/DaftarKunjunganModal";
 import { batasDaftar } from "./patient/batasDaftar";
 import { BilahPasien } from "./patient/dasbor/BilahPasien";
@@ -79,18 +81,23 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
 
   const searchParams = useSearchParams();
   const daftar = searchParams.get("daftar");
-  const [ranap, setRanap] = useState(() => (daftar === "ranap" ? { spriId: searchParams.get("spri") } : null));
-  const [daftarBuka, setDaftarBuka] = useState(ranap !== null);
+  const [spriId, setSpriId] = useState(() => {
+    const spri = searchParams.get("spri");
+    return daftar === "ranap" || DRAF_DAFTAR.baca(subjekDaftar(pasien.id, spri)) ? spri : null;
+  });
+  const [daftarBuka, setDaftarBuka] = useState(daftar === "ranap");
   const { antrean, memuatAntrean, tutupAntrean, pakaiAntrean } = usePendaftaranAntrean(searchParams.get("antrean"), pasien.id, daftar !== "nanti");
   const mintaDaftar = daftarBuka || antrean?.terbuka === true;
+  const subjek = subjekDaftar(pasien.id, spriId);
+  const adaIsian = useAdaDraf(DRAF_DAFTAR, subjek);
 
   const segarkan = () => Promise.all([identitas.muat(), data.muatAktivitas()]);
 
   async function ranapTerdaftar(kunjungan: KunjunganDTO) {
     await segarkan();
-    if (!ranap?.spriId) return;
+    if (!spriId) return;
     try {
-      await consumeSpri(ranap.spriId, kunjungan.id);
+      await consumeSpri(spriId, kunjungan.id);
       void muatSpri();
       toast.success("Admisi rawat inap dibuat", "SPRI ditandai dikonsumsi — keluar dari worklist admisi.");
     } catch (e) {
@@ -105,15 +112,22 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
   }
 
   function tutupDaftar() {
+    const spriDitahan = DRAF_DAFTAR.baca(subjek) ? spriId : null;
+    const antreanMenunggu = antrean !== null && !antrean.terpakai;
     setDaftarBuka(false);
     tutupAntrean();
-    setRanap(null);
-    gantiParamUrl({ daftar: antrean && !antrean.terpakai ? "nanti" : null, spri: null });
+    setSpriId(spriDitahan);
+    gantiParamUrl({ daftar: spriDitahan || antreanMenunggu ? "nanti" : null, spri: spriDitahan });
+  }
+
+  function buangIsianDaftar() {
+    DRAF_DAFTAR.buang(subjek);
+    tutupDaftar();
   }
 
   const ranapSpri = useMemo(
-    () => (ranap?.spriId ? Object.values(spriKunjungan).find((s) => s.id === ranap.spriId) : undefined),
-    [ranap, spriKunjungan],
+    () => (spriId ? Object.values(spriKunjungan).find((s) => s.id === spriId) : undefined),
+    [spriId, spriKunjungan],
   );
 
   const [ubah, setUbah] = useState<"ubah" | "lengkapi" | null>(null);
@@ -201,6 +215,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
             onTab={pilihTab}
             panelId={panelId}
             onDaftar={() => setDaftarBuka(true)}
+            onBuangIsian={adaIsian ? buangIsianDaftar : undefined}
             bolehDaftar={bolehDaftar}
             menyiapkan={mintaDaftar && !terbaru && !galat}
             onLengkapi={lengkapi}
@@ -269,11 +284,12 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
 
       {mintaDaftar && terbaru && (
         <DaftarKunjunganModal
+          subjek={subjek}
           patient={pasien}
           onLengkapi={lengkapi}
-          kodebooking={ranap ? undefined : antrean?.kodebooking}
-          batas={ranap || antrean ? undefined : batasDaftar(kunjunganAktif(pasien))}
-          initial={ranap ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antrean?.initial}
+          kodebooking={spriId ? undefined : antrean?.kodebooking}
+          batas={spriId || antrean ? undefined : batasDaftar(kunjunganAktif(pasien))}
+          initial={spriId ? { unit: "Rawat Inap", caraMasuk: "Dari IGD" } : antrean?.initial}
           spriDpjp={
             ranapSpri
               ? {
@@ -286,7 +302,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
               : undefined
           }
           onClose={tutupDaftar}
-          onRegistered={ranap ? ranapTerdaftar : antreanTerdaftar}
+          onRegistered={spriId ? ranapTerdaftar : antreanTerdaftar}
         />
       )}
     </div>

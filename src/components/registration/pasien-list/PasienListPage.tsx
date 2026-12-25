@@ -26,8 +26,10 @@ import { useCan } from "@/components/auth/Can";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
-import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
+import { DRAF_PASIEN_BARU, SUBJEK_UMUM, type PasienBaruPrefill } from "@/components/registration/pasien-baru/isianPasienBaru";
+import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
 import { SENTUH, SENTUH_IKON } from "@/components/registration/pasien-baru/pasienBaruShared";
 import {
   getPatientRingkasan,
@@ -36,6 +38,7 @@ import {
   type PatientRingkasanDTO,
   type SearchPatientsParams,
 } from "@/lib/api/patients";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import PratinjauPasien from "./PratinjauPasien";
@@ -103,6 +106,7 @@ export default function PasienListPage() {
   const [lebihSibuk, setLebihSibuk] = useState(false);
   const [pratinjau, setPratinjau] = useState<PatientListItemDTO | null>(null);
   const [modal, setModal] = useState<{ prefill?: PasienBaruPrefill } | null>(null);
+  const adaIsian = useAdaDraf(DRAF_PASIEN_BARU, SUBJEK_UMUM);
   const waktuRef = useRef(0);
 
   // Debounce kata cari; mengosongkan = seketika.
@@ -259,6 +263,7 @@ export default function PasienListPage() {
             <Button size="xs" onClick={() => bukaBaru()} aria-haspopup="dialog" className={SENTUH}>
               <UserPlus aria-hidden="true" />
               Pasien baru
+              {adaIsian && <TandaDraf />}
             </Button>
           )}
         </div>

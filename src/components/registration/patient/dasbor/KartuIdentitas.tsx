@@ -1,12 +1,6 @@
 "use client";
 
-// Kartu identitas pasien (atas dasbor): avatar inisial · nama + status layanan · umur/jenis
-// kelamin/golongan darah/penjamin · nomor penting (No. RM bisa disalin, NIK, IHS SatuSehat,
-// terdaftar) · ALERGI disorot rose (keselamatan pasien — tampil sebelum apa pun) · tombol Daftar
-// kunjungan (dikunci bila masih ada kunjungan aktif, alasannya ditautkan) · catatan kunjungan aktif
-// + ubin ringkasan yang membuka tab terkait (Riwayat · Jadwal · Tagihan · Jaminan).
-
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowRight, CalendarClock, CalendarPlus, ClipboardList, Receipt, ShieldCheck, TriangleAlert, type LucideIcon,
@@ -16,6 +10,8 @@ import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
 import CopyValueButton from "@/components/shared/CopyValueButton";
+import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import type { PatientMaster } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
@@ -23,6 +19,7 @@ import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { CatatanKelengkapan } from "../CatatanKelengkapan";
 import { kunjunganStatusView } from "../config";
 import { ketDaftar } from "../batasDaftar";
+import { DRAF_DAFTAR, JUDUL_BUANG_DAFTAR } from "../modals/daftar-kunjungan/isianDaftar";
 import { PENJAMIN_TAMPIL, inisial, kunjunganAktif, nadaGender, nadaKunjungan, rupiah, type TabDasbor } from "./dasborShared";
 
 const UNIT_BERSYARAT = ["Rawat Jalan", "Rawat Inap"] as const;
@@ -85,17 +82,67 @@ function Ubin({
   );
 }
 
+function AksiDaftar({
+  idKeterangan, keterangan, terkunci, menyiapkan, onDaftar, onBuangIsian,
+}: {
+  idKeterangan: string;
+  keterangan: string;
+  terkunci: boolean;
+  menyiapkan: boolean;
+  onDaftar: () => void;
+  onBuangIsian?: () => void;
+}) {
+  const [tanyaBuang, setTanyaBuang] = useState(false);
+
+  return (
+    <div className="flex shrink-0 flex-col items-start gap-1 @2xl:items-end">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {onBuangIsian && (
+          <Button type="button" variant="ghost" size="xs" onClick={() => setTanyaBuang(true)} disabled={menyiapkan} className={SENTUH}>
+            Buang isian
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="xs"
+          onClick={onDaftar}
+          disabled={terkunci || menyiapkan}
+          aria-describedby={idKeterangan}
+          className={SENTUH}
+        >
+          {menyiapkan ? <Spinner aria-label="Memuat data terbaru pasien" /> : <CalendarPlus aria-hidden="true" />}
+          {onBuangIsian ? "Lanjutkan pendaftaran" : "Daftar kunjungan"}
+          {onBuangIsian && <TandaDraf />}
+        </Button>
+      </div>
+      <p id={idKeterangan} className="max-w-56 text-[11px] text-muted-foreground @2xl:text-right">
+        {keterangan}
+      </p>
+      {tanyaBuang && onBuangIsian && (
+        <KonfirmasiBuang
+          judul={JUDUL_BUANG_DAFTAR}
+          isian={[DRAF_DAFTAR.nama]}
+          onBatal={() => setTanyaBuang(false)}
+          onBuang={() => {
+            setTanyaBuang(false);
+            onBuangIsian();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function KartuIdentitas({
-  patient, ringkas, tab, onTab, panelId, onDaftar, bolehDaftar, menyiapkan, onLengkapi,
+  patient, ringkas, tab, onTab, panelId, onDaftar, onBuangIsian, bolehDaftar, menyiapkan, onLengkapi,
 }: {
   patient: PatientMaster;
   ringkas: RingkasanDasbor;
   tab: TabDasbor;
   onTab: (t: TabDasbor) => void;
-  /** Awalan id (catatan alasan tombol Daftar kunjungan). */
   panelId: string;
   onDaftar: () => void;
-  /** null = boleh; teks = alasan tidak boleh (izin). */
+  onBuangIsian?: () => void;
   bolehDaftar: string | null;
   menyiapkan: boolean;
   onLengkapi?: () => void;
@@ -104,7 +151,6 @@ export function KartuIdentitas({
   const status = aktif ? kunjunganStatusView(aktif) : null;
   const pj = PENJAMIN_TAMPIL[patient.penjamin.tipe] ?? { label: patient.penjamin.tipe, tone: "slate" as const };
   const alergi = (patient.alergi ?? []).filter(Boolean);
-  const idKunci = `${panelId}-kunci`;
   const gol = patient.golonganDarah && patient.golonganDarah !== "-" ? patient.golonganDarah : null;
   const jumlahAktif = patient.riwayatKunjungan.filter((k) => k.status === "Aktif").length;
   const terjadwal = patient.riwayatKunjungan.filter((k) => k.fase === "Terjadwal").at(-1);
@@ -133,22 +179,14 @@ export function KartuIdentitas({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-start gap-1 @2xl:items-end">
-          <Button
-            type="button"
-            size="xs"
-            onClick={onDaftar}
-            disabled={bolehDaftar !== null || menyiapkan}
-            aria-describedby={idKunci}
-            className={SENTUH}
-          >
-            {menyiapkan ? <Spinner aria-label="Memuat data terbaru pasien" /> : <CalendarPlus aria-hidden="true" />}
-            Daftar kunjungan
-          </Button>
-          <p id={idKunci} className="max-w-56 text-[11px] text-muted-foreground @2xl:text-right">
-            {bolehDaftar ?? ketDaftar(aktif)}
-          </p>
-        </div>
+        <AksiDaftar
+          idKeterangan={`${panelId}-kunci`}
+          keterangan={bolehDaftar ?? ketDaftar(aktif)}
+          terkunci={bolehDaftar !== null}
+          menyiapkan={menyiapkan}
+          onDaftar={onDaftar}
+          onBuangIsian={onBuangIsian}
+        />
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-slate-50 p-3 @lg:grid-cols-4">

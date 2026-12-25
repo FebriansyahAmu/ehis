@@ -8,6 +8,8 @@
 //  • Tak ada secret di klien. Pesan error = pesan aman dari server (sudah disanitasi backend).
 //  • Mendukung AbortSignal → batalkan in-flight saat unmount (anti memory leak / set-state-after-unmount).
 
+import { pulihkanSesi } from "@/lib/sesi/segarSesi";
+
 const BASE = "/api/v1";
 
 export interface ApiErrorDetail {
@@ -48,23 +50,6 @@ const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // Endpoint auth yang TIDAK boleh memicu auto-refresh (mencegah loop: login/refresh/logout).
 // `/auth/me` & endpoint data lain TETAP dapat refresh-retry saat access JWT kedaluwarsa.
 const NO_REFRESH = new Set(["/auth/login", "/auth/refresh", "/auth/logout"]);
-
-// Single-flight refresh — banyak request 401 berbarengan hanya memicu SATU panggilan refresh.
-let refreshInFlight: Promise<boolean> | null = null;
-function ensureRefresh(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = fetch(`${BASE}/auth/refresh`, {
-      method: "POST",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-    })
-      .then((r) => r.ok)
-      .catch(() => false)
-      .finally(() => { refreshInFlight = null; });
-  }
-  return refreshInFlight;
-}
 
 export function buildUrl(path: string, query?: Query): string {
   if (!query) return BASE + path;
@@ -108,6 +93,7 @@ async function request<T>(
     headers["Idempotency-Key"] = opts.idempotencyKey ?? newIdempotencyKey();
   }
 
+  const dikirim = Date.now();
   let res: Response;
   try {
     res = await fetch(buildUrl(path, opts.query), {
@@ -125,7 +111,7 @@ async function request<T>(
 
   // Access JWT kedaluwarsa → coba rotasi refresh sekali, lalu ulangi request asli.
   if (res.status === 401 && !isRetry && !NO_REFRESH.has(path)) {
-    if (await ensureRefresh()) return request<T>(method, path, opts, true);
+    if (await pulihkanSesi(dikirim, opts.signal)) return request<T>(method, path, opts, true);
   }
 
   let json: unknown;
@@ -158,6 +144,7 @@ function namaDariDisposition(h: string | null): string | null {
 
 /** GET berkas biner: sukses → Blob; galat tetap envelope JSON → ApiError (sama dengan `request`). */
 async function requestBerkas(path: string, opts: Omit<RequestOptions, "body" | "idempotencyKey"> = {}, isRetry = false): Promise<BerkasUnduhan> {
+  const dikirim = Date.now();
   let res: Response;
   try {
     res = await fetch(buildUrl(path, opts.query), {
@@ -173,7 +160,7 @@ async function requestBerkas(path: string, opts: Omit<RequestOptions, "body" | "
   }
 
   if (res.status === 401 && !isRetry && !NO_REFRESH.has(path)) {
-    if (await ensureRefresh()) return requestBerkas(path, opts, true);
+    if (await pulihkanSesi(dikirim, opts.signal)) return requestBerkas(path, opts, true);
   }
 
   const jenis = res.headers.get("Content-Type") ?? "";

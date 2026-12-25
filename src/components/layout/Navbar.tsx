@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import dynamic from "next/dynamic";
 import {
   Bell,
   ChevronDown,
@@ -13,11 +14,14 @@ import {
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useSession } from "@/contexts/SessionContext";
 import { pesanGalat } from "@/components/shared/GalatMuat";
+import { useDaftarDraf } from "@/lib/draf/simpananDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/utils";
 import type { ModuleKey } from "@/lib/navigation";
 import ModuleSwitcher from "./ModuleSwitcher";
 import GlobalSearch from "./GlobalSearch";
+
+const KonfirmasiBuang = dynamic(() => import("@/components/shared/draf/KonfirmasiBuang").then((m) => m.KonfirmasiBuang));
 
 /** Inisial dari namaTampil (abaikan gelar bertanda titik, mis. "dr.", "Sp.JP"). */
 function initialsOf(name?: string): string {
@@ -43,6 +47,8 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen]       = useState(false);
   const [loggingOut, setLoggingOut]     = useState(false);
+  const [tanyaBuang, setTanyaBuang]     = useState(false);
+  const draf = useDaftarDraf();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef    = useRef<HTMLDivElement>(null);
 
@@ -51,6 +57,7 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
 
   async function handleLogout() {
     if (loggingOut) return;
+    setTanyaBuang(false);
     setLoggingOut(true);
     try {
       await logout();
@@ -183,7 +190,7 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
               <hr className="border-slate-100" />
               <button
                 role="menuitem"
-                onClick={handleLogout}
+                onClick={() => (draf.length > 0 ? setTanyaBuang(true) : void handleLogout())}
                 disabled={loggingOut}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
               >
@@ -194,6 +201,15 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
           )}
         </div>
       </div>
+      {tanyaBuang && draf.length > 0 && (
+        <KonfirmasiBuang
+          judul="Keluar dari EHIS?"
+          isian={draf.map((d) => d.nama)}
+          labelBuang="Buang isian dan keluar"
+          onBuang={() => void handleLogout()}
+          onBatal={() => setTanyaBuang(false)}
+        />
+      )}
     </header>
   );
 }

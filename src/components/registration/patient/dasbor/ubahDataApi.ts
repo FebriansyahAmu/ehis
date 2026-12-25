@@ -7,6 +7,7 @@
 // • Email & No. HP tak bisa dikosongkan lewat API (validasi server min. panjang) → ditolak di form.
 
 import type { CompletePatientInput, PatientDTO } from "@/lib/api/patients";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 import { masihPerkiraan, namaSementara } from "@/lib/pasien/identitas";
 import {
   INITIAL_FORM, validateStep, type Errors, type FormState, type Medan,
@@ -108,6 +109,26 @@ export const tabDariMedan = (m: Medan): TabUbah | null => URUTAN_TAB.find((t) =>
 /** Isian yang berubah dibanding data awal. */
 export function medanBerubah(awal: FormState, kini: FormState): Medan[] {
   return URUTAN_TAB.flatMap((t) => MEDAN_TAB[t]).filter((m) => awal[m] !== kini[m]);
+}
+
+export interface DrafUbah {
+  awal: FormState;
+  form: FormState;
+  tab: TabUbah;
+  versi: number;
+}
+
+export const DRAF_UBAH = jenisDraf<DrafUbah>("ubah-data", "Ubah data pasien");
+
+const KELOMPOK_WILAYAH: readonly (readonly Medan[])[] = [
+  ["provinsi", "kota", "kecamatan", "kelurahan", "kodeWilayah"],
+  ["provinsiDomisili", "kotaDomisili", "kecamatanDomisili", "kelurahanDomisili", "kodeWilayahDomisili"],
+];
+
+export function pasangPerubahan({ awal, form }: Pick<DrafUbah, "awal" | "form">, terbaru: FormState): FormState {
+  const berubah = medanBerubah(awal, form);
+  const wilayah = KELOMPOK_WILAYAH.filter((kelompok) => kelompok.some((m) => berubah.includes(m))).flat();
+  return { ...terbaru, ...Object.fromEntries([...berubah, ...wilayah].map((m) => [m, form[m]])) };
 }
 
 const RE_TELP = /^[0-9+\-()\s]{6,20}$/;

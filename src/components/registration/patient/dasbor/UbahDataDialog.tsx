@@ -7,11 +7,9 @@
 // wilayah master Kemendagri, tanggal lahir diketik).
 // • Galat tampil sesudah menekan Simpan; tab berisi galat ditandai, fokus pindah ke isian pertama.
 // • Hanya isian berubah yang dikirim. Tanpa perubahan → Simpan nonaktif (alasan di status).
-// • Esc / Batal / tombol tutup saat ada perubahan → bilah "Buang perubahan?" (bukan dialog kedua);
-//   klik di luar tidak menutup.
 // Kontak darurat & alergi tampil hanya-baca (API PATCH belum menerimanya).
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Lock, Mars, RotateCcw, TriangleAlert, Venus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { LangkahSosial } from "@/components/registration/pasien-baru/LangkahIdentitas";
 import { LangkahAlamat } from "@/components/registration/pasien-baru/LangkahAlamatKontak";
@@ -30,12 +30,15 @@ import {
 import type { FormState, Medan as NamaMedan } from "@/components/registration/pasien-baru/pasienBaruTypes";
 import { completePatient, getPatient, type PatientDTO } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
+import { useCatatDraf } from "@/hooks/useCatatDraf";
+import { kabarkanIsianDitahan } from "@/lib/draf/kabarkanDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { IsianIdentitasAnonim } from "./IsianIdentitasAnonim";
 import {
-  MEDAN_TAB, dtoKeForm, galatPertama, keInput, medanBerubah, tabDariMedan, validasiUbah, type TabUbah,
+  DRAF_UBAH, MEDAN_TAB, dtoKeForm, galatPertama, keInput, medanBerubah, pasangPerubahan, tabDariMedan, validasiUbah,
+  type DrafUbah, type TabUbah,
 } from "./ubahDataApi";
 
 const TAB: readonly { v: TabUbah; label: string }[] = [
@@ -56,6 +59,10 @@ const TRIGGER = cn(
   "focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1",
 );
 
+const JUDUL_BUANG = "Buang perubahan data pasien?";
+
+type Lanjutan = { pada: number; dataBaru: boolean };
+
 type Muat = { status: "memuat" } | { status: "galat"; pesan: string } | { status: "siap"; dto: PatientDTO; awal: FormState };
 
 /** Fokus ke isian; pembungkus (fieldset/grup wilayah) → kontrol pertama di dalamnya. */
@@ -67,13 +74,13 @@ function fokus(id: string) {
 }
 
 function Isi({
-  patientId, lengkapi, tanyaBuang, setTanyaBuang, onKotor, onTutup, onTersimpan,
+  patientId, lengkapi, sibuk, onSibuk, onTahan, onTutup, onTersimpan,
 }: {
   patientId: string;
   lengkapi: boolean;
-  tanyaBuang: boolean;
-  setTanyaBuang: (v: boolean) => void;
-  onKotor: (v: boolean) => void;
+  sibuk: boolean;
+  onSibuk: (sibuk: boolean) => void;
+  onTahan: () => void;
   onTutup: () => void;
   onTersimpan: (dto: PatientDTO) => void;
 }) {
@@ -83,7 +90,8 @@ function Isi({
   const [form, setForm] = useState<FormState | null>(null);
   const [tab, setTab] = useState<TabUbah>("identitas");
   const [coba, setCoba] = useState(false);
-  const [sibuk, setSibuk] = useState(false);
+  const [lanjutan, setLanjutan] = useState<Lanjutan | null>(null);
+  const [tanyaBuang, setTanyaBuang] = useState(false);
   const [galatKirim, setGalatKirim] = useState<string | null>(null);
   const [konflik, setKonflik] = useState(false);
   const fokusSetelah = useRef<string | null>(null);
@@ -94,10 +102,14 @@ function Isi({
     getPatient(patientId, ac.signal)
       .then((dto) => {
         const awal = dtoKeForm(dto);
+        const draf = DRAF_UBAH.baca(patientId);
+        const terisi = draf ? pasangPerubahan(draf.isi, awal) : awal;
         setMuat({ status: "siap", dto, awal });
-        setForm(awal);
+        setForm(terisi);
+        setLanjutan(draf && { pada: draf.pada, dataBaru: draf.isi.versi !== dto.version });
         setCoba(lengkapi);
-        const kosong = lengkapi ? galatPertama(validasiUbah(awal, awal)) : null;
+        if (draf) setTab(draf.isi.tab);
+        const kosong = lengkapi ? galatPertama(validasiUbah(awal, terisi)) : null;
         if (kosong) {
           setTab(tabDariMedan(kosong) ?? "identitas");
           fokusSetelah.current = `${b}-${kosong}`;
@@ -114,9 +126,11 @@ function Isi({
 
   const berubah = muat.status === "siap" && form ? medanBerubah(muat.awal, form) : [];
   const kotor = berubah.length > 0;
-  useEffect(() => {
-    onKotor(kotor);
-  }, [kotor, onKotor]);
+  const draf = useMemo<DrafUbah | null>(
+    () => (muat.status === "siap" && form ? { awal: muat.awal, form, tab, versi: muat.dto.version } : null),
+    [muat, form, tab],
+  );
+  useCatatDraf(DRAF_UBAH, patientId, draf, kotor ? "berubah" : "tetap");
 
   useEffect(() => {
     const t = fokusSetelah.current;
@@ -145,10 +159,7 @@ function Isi({
   const galatSemua = coba ? validasiUbah(awal, form) : {};
   const galat = (m: NamaMedan) => galatSemua[m];
   const idm = (m: NamaMedan) => `${b}-${m}`;
-  const ch: Ch = (m, v) => {
-    setForm((f) => f && { ...f, [m]: v });
-    if (tanyaBuang) setTanyaBuang(false);
-  };
+  const ch: Ch = (m, v) => setForm((f) => f && { ...f, [m]: v });
   const jumlahGalat = (t: TabUbah) => MEDAN_TAB[t].filter((m) => galatSemua[m]).length;
   const anon = form.identitas === "Anonim";
 
@@ -164,12 +175,12 @@ function Isi({
       fokusSetelah.current = idm(pertama);
       return;
     }
-    setSibuk(true);
+    onSibuk(true);
     try {
       const hasil = await completePatient(patientId, keInput(awal, form, dto.version));
       const dikenali = dto.isAnonim && !hasil.isAnonim;
       toast.success("Data pasien diperbarui", dikenali ? `${hasil.nama} tidak lagi ditandai tak dikenal` : hasil.nama);
-      onKotor(false);
+      DRAF_UBAH.buang(patientId);
       onTersimpan(hasil);
       onTutup();
     } catch (err) {
@@ -179,15 +190,20 @@ function Isi({
         setGalatKirim(fe.length ? `${err.message}: ${fe.map((f) => f.message).join(", ")}` : err.message);
       } else setGalatKirim("Gagal menyimpan — periksa koneksi lalu coba lagi.");
     } finally {
-      setSibuk(false);
+      onSibuk(false);
     }
   }
 
-  const mintaTutup = () => {
-    if (sibuk) return;
-    if (berubah.length > 0) setTanyaBuang(true);
-    else onTutup();
-  };
+  function mulaiUlang() {
+    DRAF_UBAH.buang(patientId);
+    setForm(awal);
+    setLanjutan(null);
+  }
+
+  function buang() {
+    DRAF_UBAH.buang(patientId);
+    onTutup();
+  }
 
   return (
     <>
@@ -198,7 +214,7 @@ function Isi({
             {dto.nama} · <span className="tabular-nums">{dto.noRm}</span>
           </DialogDescription>
         </DialogHeader>
-        <Button type="button" variant="ghost" size="icon-xs" onClick={mintaTutup} disabled={sibuk} aria-label="Tutup" className="shrink-0">
+        <Button type="button" variant="ghost" size="icon-xs" onClick={onTahan} disabled={sibuk} aria-label="Tutup" className="shrink-0">
           <X aria-hidden="true" />
         </Button>
       </div>
@@ -235,6 +251,11 @@ function Isi({
           </div>
 
           <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/70 px-5 py-4">
+            {lanjutan && kotor && (
+              <LanjutanDraf pada={lanjutan.pada} judulBuang={JUDUL_BUANG} isian={[DRAF_UBAH.nama]} onUlang={mulaiUlang} className="mb-3">
+                {lanjutan.dataBaru && " Data pasien sudah berubah sejak itu. Perubahan Anda dipasang di atas data terbaru, periksa lagi sebelum menyimpan."}
+              </LanjutanDraf>
+            )}
             {konflik && (
               <Catatan
                 nada="rose"
@@ -249,7 +270,7 @@ function Isi({
                   </Button>
                 }
               >
-                Muat ulang untuk melihat data terbaru, lalu ulangi perubahan Anda.
+                Muat ulang untuk mengambil data terbaru. Perubahan Anda tetap dipertahankan.
               </Catatan>
             )}
             {galatKirim && (
@@ -332,41 +353,26 @@ function Isi({
         </Tabs>
 
         <DialogFooter className="flex-row flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3 sm:justify-between">
-          {tanyaBuang ? (
-            <>
-              <p role="alert" className="min-w-0 flex-1 text-xs font-medium text-amber-900">
-                Buang {berubah.length} perubahan yang belum disimpan?
-              </p>
-              <div className="flex items-center gap-1.5">
-                <Button type="button" variant="ghost" size="xs" onClick={() => setTanyaBuang(false)} className={SENTUH} autoFocus>
-                  Lanjut mengubah
-                </Button>
-                <Button type="button" variant="outline" size="xs" onClick={() => { onKotor(false); onTutup(); }} className={cn(SENTUH, "text-rose-700")}>
-                  Buang perubahan
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p role="status" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", berubah.length ? "bg-amber-500" : "bg-slate-300")} />
-                <span className={berubah.length ? "font-medium text-amber-900" : "text-muted-foreground"}>
-                  {berubah.length ? `${berubah.length} isian diubah` : "Belum ada perubahan"}
-                </span>
-              </p>
-              <div className="flex items-center gap-1.5">
-                <Button type="button" variant="ghost" size="xs" onClick={mintaTutup} disabled={sibuk} className={SENTUH}>
-                  Batal
-                </Button>
-                <Button type="submit" size="xs" disabled={sibuk || berubah.length === 0} className={SENTUH}>
-                  {sibuk ? <Spinner /> : <Check aria-hidden="true" />}
-                  {sibuk ? "Menyimpan…" : "Simpan perubahan"}
-                </Button>
-              </div>
-            </>
-          )}
+          <p role="status" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", kotor ? "bg-amber-500" : "bg-slate-300")} />
+            <span className={kotor ? "font-medium text-amber-900" : "text-muted-foreground"}>
+              {kotor ? `${berubah.length} isian diubah` : "Belum ada perubahan"}
+            </span>
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Button type="button" variant="ghost" size="xs" onClick={kotor ? () => setTanyaBuang(true) : onTutup} disabled={sibuk} className={SENTUH}>
+              Batal
+            </Button>
+            <Button type="submit" size="xs" disabled={sibuk || !kotor} className={SENTUH}>
+              {sibuk ? <Spinner /> : <Check aria-hidden="true" />}
+              {sibuk ? "Menyimpan…" : "Simpan perubahan"}
+            </Button>
+          </div>
         </DialogFooter>
       </form>
+      {tanyaBuang && (
+        <KonfirmasiBuang judul={JUDUL_BUANG} isian={[DRAF_UBAH.nama]} onBuang={buang} onBatal={() => setTanyaBuang(false)} />
+      )}
     </>
   );
 }
@@ -380,22 +386,17 @@ export function UbahDataDialog({
   lengkapi?: boolean;
   onTersimpan: (dto: PatientDTO) => void;
 }) {
-  const [tanyaBuang, setTanyaBuang] = useState(false);
-  const kotor = useRef(false);
-  const tutup = () => {
-    setTanyaBuang(false);
-    onOpenChange(false);
-  };
+  const [sibuk, setSibuk] = useState(false);
+  const tutup = () => onOpenChange(false);
+
+  function tahan() {
+    if (sibuk) return;
+    if (DRAF_UBAH.baca(patientId)) kabarkanIsianDitahan();
+    tutup();
+  }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) onOpenChange(true);
-        else if (kotor.current) setTanyaBuang(true);
-        else tutup();
-      }}
-    >
+    <Dialog open={open} onOpenChange={(buka) => !buka && tahan()}>
       <DialogContent
         data-accent="emerald"
         showCloseButton={false}
@@ -405,9 +406,9 @@ export function UbahDataDialog({
         <Isi
           patientId={patientId}
           lengkapi={lengkapi}
-          tanyaBuang={tanyaBuang}
-          setTanyaBuang={setTanyaBuang}
-          onKotor={(v) => { kotor.current = v; }}
+          sibuk={sibuk}
+          onSibuk={setSibuk}
+          onTahan={tahan}
           onTutup={tutup}
           onTersimpan={onTersimpan}
         />

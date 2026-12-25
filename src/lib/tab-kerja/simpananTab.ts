@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { buangDrafTab, daftarDraf } from "@/lib/draf/simpananDraf";
 import {
   bacaSimpanan, buangTab, catatAlamat, kenaliPasien, tulisSimpanan, type PasienTab, type TabKerja,
 } from "./aturanTab";
@@ -43,8 +44,16 @@ function langganan(kabari: () => void): () => void {
   return () => pendengar.delete(kabari);
 }
 
-export const bukaTab = (url: string): void => ubah((t) => catatAlamat(t, url, Date.now()));
-export const tutupTab = (id: string): void => ubah((t) => buangTab(t, id));
+export function bukaTab(url: string): void {
+  const berdraf = new Set(daftarDraf().map((d) => d.tab));
+  ubah((t) => catatAlamat(t, url, Date.now(), berdraf));
+}
+
+export function tutupTab(tab: TabKerja): void {
+  buangDrafTab(tab.kunci);
+  ubah((t) => buangTab(t, tab.id));
+}
+
 export const kenalkanPasien = (pasienId: string, pasien: PasienTab): void => ubah((t) => kenaliPasien(t, pasienId, pasien));
 
 export const useTabKerja = (): readonly TabKerja[] => useSyncExternalStore(langganan, ambil, () => KOSONG);
