@@ -9,6 +9,7 @@ const palsu = vi.hoisted(() => ({
   listKodeDepoPos: vi.fn(),
   listBerjalan: vi.fn(),
   listSiapDipanggil: vi.fn(),
+  hitungSiapDipanggil: vi.fn(),
   findAntrean: vi.fn(),
   create: vi.fn(),
   tutup: vi.fn(),
@@ -19,6 +20,7 @@ const palsu = vi.hoisted(() => ({
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/antrean/antreanDal", () => ({
   listSiapDipanggil: palsu.listSiapDipanggil,
+  hitungSiapDipanggil: palsu.hitungSiapDipanggil,
   findById: palsu.findAntrean,
 }));
 vi.mock("@/lib/dal/antrean/pengaturanDal", () => ({
@@ -139,6 +141,41 @@ describe("daftar dan riwayat", () => {
     await expect(farmasi.tutup("s-1", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(farmasi.panggilBerikutnya("s-1", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(palsu.tutup).not.toHaveBeenCalled();
+  });
+});
+
+describe("jumlah menunggu", () => {
+  const TANPA_LOKET = { loket: null, jumlah: 0 };
+  beforeEach(() => palsu.hitungSiapDipanggil.mockResolvedValue(4));
+
+  it("menghitung pasien di loket yang dibuka petugas ini, sesuai jenis pasiennya", async () => {
+    palsu.findTerbukaPetugas.mockResolvedValue({ ...sesi(KINI), jenisPasien: "Baru" });
+    await expect(service.menunggu(ACTOR)).resolves.toEqual({ loket: "Loket 1", jumlah: 4 });
+    expect(palsu.findTerbukaPetugas).toHaveBeenCalledWith("u-2");
+    expect(palsu.hitungSiapDipanggil).toHaveBeenCalledWith({
+      layanan: "Admisi",
+      tanggal: new Date("2026-12-23T00:00:00.000Z"),
+      loketIds: ["l-1"],
+      depoKode: undefined,
+      jenisPasien: "Baru",
+    });
+  });
+
+  it("loket farmasi menghitung obat di depo yang dilayani posnya", async () => {
+    palsu.listKodeDepoPos.mockResolvedValue(["RJ"]);
+    palsu.findTerbukaPetugas.mockResolvedValue(sesi(KINI, "Farmasi"));
+    await expect(farmasi.menunggu(ACTOR)).resolves.toMatchObject({ jumlah: 4 });
+    expect(palsu.hitungSiapDipanggil.mock.calls[0][0]).toMatchObject({ layanan: "Farmasi", depoKode: ["RJ"] });
+  });
+
+  it.each([
+    ["belum membuka loket", null],
+    ["sesi kemarin belum ditutup", sesi(KEMARIN)],
+    ["yang dibuka loket farmasi", sesi(KINI, "Farmasi")],
+  ])("tidak menghitung bila %s", async (_, terbuka) => {
+    palsu.findTerbukaPetugas.mockResolvedValue(terbuka);
+    await expect(service.menunggu(ACTOR)).resolves.toEqual(TANPA_LOKET);
+    expect(palsu.hitungSiapDipanggil).not.toHaveBeenCalled();
   });
 });
 

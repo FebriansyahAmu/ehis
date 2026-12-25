@@ -14,18 +14,23 @@ import type {
   CancelEligibilityDTO,
   KunjunganDTO,
   KunjunganListItemDTO,
+  KunjunganRiwayatDTO,
   AksiStatus,
 } from "@/lib/schemas/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KlaimTerkaitDTO } from "@/lib/schemas/eklaim/klaimTerkait";
 
 export type { KlaimTerkaitDTO };
-export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO };
+export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO, KunjunganRiwayatDTO };
 
 export interface RegisterKunjunganResult {
   kunjungan: KunjunganDTO;
   /** Pesan sukses dari server (untuk toast). */
   message?: string;
+}
+
+export async function listRiwayatPasien(patientId: string, signal?: AbortSignal): Promise<KunjunganRiwayatDTO[]> {
+  return (await api.get<KunjunganRiwayatDTO[]>(`/patients/${encodeURIComponent(patientId)}/kunjungan`, { signal })).data;
 }
 
 /** POST /kunjungan — Pendaftaran Kunjungan Baru (RJ) + SEP (BPJS, mock terbit). */

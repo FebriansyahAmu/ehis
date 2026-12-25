@@ -12,6 +12,10 @@ export async function listSpri(query: SpriQuery = {}, signal?: AbortSignal): Pro
   return data;
 }
 
+export async function listSpriPasien(patientId: string, signal?: AbortSignal): Promise<SpriDTO[]> {
+  return (await api.get<SpriDTO[]>(`/patients/${encodeURIComponent(patientId)}/spri`, { signal })).data;
+}
+
 /** POST — buat SPRI mandiri dari worklist admisi (rawat inap terencana). No. Referensi terbit server. */
 export async function createSpri(input: CreateSpriInput, signal?: AbortSignal): Promise<SpriDTO> {
   const { data } = await api.post<SpriDTO>("/spri", input, { signal });

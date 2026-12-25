@@ -20,7 +20,7 @@ export function useMonitoring(tanggal: string) {
     },
     [tanggal],
   );
-  return useAntreanBerkala(ambil, JEDA_MS);
+  return useAntreanBerkala(ambil, { jedaMs: JEDA_MS });
 }
 
 type Muat = ReturnType<typeof useMonitoring>["muat"];

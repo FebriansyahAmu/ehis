@@ -15,6 +15,15 @@ describe("makeIngatan", () => {
     expect(ingatan.ambil("a")).toBeNull();
   });
 
+  it("tanpa umur yang ditentukan, nilai diingat 10 menit", () => {
+    const ingatan = makeIngatan<number>({ maks: 1 });
+    ingatan.simpan("a", 1);
+    vi.setSystemTime(10 * 60_000);
+    expect(ingatan.ambil("a")).toBe(1);
+    vi.setSystemTime(10 * 60_000 + 1);
+    expect(ingatan.ambil("a")).toBeNull();
+  });
+
   it("membuang yang paling lama tidak disimpan saat penuh", () => {
     const ingatan = makeIngatan<number>({ maks: 2, umurMs: 1_000 });
     ingatan.simpan("a", 1);

@@ -5,6 +5,7 @@ import type { LayananLoket } from "@/lib/schemas/antrean/nilai";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type {
   BukaSesiInput,
+  MenungguLoketDTO,
   PanggilanLoketDTO,
   PanggilPasienInput,
   RiwayatLoketDTO,
@@ -28,6 +29,10 @@ export const sesiLoket: Record<LayananLoket, ReturnType<typeof klienSesi>> = {
   Admisi: klienSesi("/antrean/sesi"),
   Farmasi: klienSesi("/antrean/farmasi/sesi"),
 };
+
+export async function hitungMenungguLoket(signal?: AbortSignal): Promise<MenungguLoketDTO> {
+  return (await api.get<MenungguLoketDTO>("/antrean/sesi/menunggu", { signal, tanpaPulihSesi: true })).data;
+}
 
 export async function listPosFarmasi(signal?: AbortSignal): Promise<PosDTO[]> {
   return (await api.get<PosDTO[]>("/antrean/farmasi/pos", { signal })).data;

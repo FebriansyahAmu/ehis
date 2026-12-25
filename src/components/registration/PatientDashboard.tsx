@@ -16,6 +16,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { gantiParamUrl } from "@/hooks/useParamUrl";
 import { useAdaDraf } from "@/lib/draf/simpananDraf";
+import { belumDipakai, spriPerKunjungan } from "@/lib/spri/spriPasien";
 import { hrefPasien } from "./pasien-list/pasienListShared";
 import { parseIndoDate } from "./patient/config";
 import { usePendaftaranAntrean } from "./patient/usePendaftaranAntrean";
@@ -73,9 +74,8 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
   const router = useRouter();
   const { can, loading: sesiMemuat } = useSession();
   const data = useDataDasbor(identitas.pasien);
-  const { isDb, pasien, jadwal: jadwalDb, spriKunjungan, muatSpri } = data;
+  const { isDb, pasien, jadwal: jadwalDb, spri } = data;
   const galat = identitas.galat ?? data.galat;
-  const terbaru = identitas.segar && data.riwayatSegar;
   const [tab, setTab] = useState<TabDasbor>("riwayat");
   useTabPasien(pasien);
 
@@ -90,6 +90,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
   const mintaDaftar = daftarBuka || antrean?.terbuka === true;
   const subjek = subjekDaftar(pasien.id, spriId);
   const adaIsian = useAdaDraf(DRAF_DAFTAR, subjek);
+  const terbaru = identitas.segar && data.riwayatSegar && (spriId === null || spri.segar);
 
   const segarkan = () => Promise.all([identitas.muat(), data.muatAktivitas()]);
 
@@ -98,7 +99,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
     if (!spriId) return;
     try {
       await consumeSpri(spriId, kunjungan.id);
-      void muatSpri();
+      void spri.muat();
       toast.success("Admisi rawat inap dibuat", "SPRI ditandai dikonsumsi — keluar dari worklist admisi.");
     } catch (e) {
       toast.error("Gagal menautkan SPRI", e instanceof ApiError ? e.message : undefined);
@@ -125,10 +126,8 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
     tutupDaftar();
   }
 
-  const ranapSpri = useMemo(
-    () => (spriId ? Object.values(spriKunjungan).find((s) => s.id === spriId) : undefined),
-    [spriId, spriKunjungan],
-  );
+  const ranapSpri = spri.data?.find((s) => s.id === spriId && belumDipakai(s));
+  const spriByKunjungan = useMemo(() => spriPerKunjungan(spri.data ?? []), [spri.data]);
 
   const [ubah, setUbah] = useState<"ubah" | "lengkapi" | null>(null);
   const hariIni = localYmd(new Date());
@@ -243,7 +242,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
                   </div>
                   <div className="p-4">
                     <TabsContent value="riwayat">
-                      <PanelRiwayat idDasar={idDasar} kunjungan={pasien.riwayatKunjungan} spriByKunjungan={spriKunjungan} />
+                      <PanelRiwayat idDasar={idDasar} kunjungan={pasien.riwayatKunjungan} spriByKunjungan={spriByKunjungan} />
                     </TabsContent>
                     <TabsContent value="jadwal">
                       <PanelJadwal

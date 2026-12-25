@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type Ref } from "react";
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,12 +7,13 @@ import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { cn } from "@/lib/ui/utils";
 
 export function ItemTab({
-  label: { utama, rinci, ikon: Ikon }, url, aktif, berdraf, onTutup, ref,
+  label: { utama, rinci, ikon: Ikon }, url, aktif, berdraf, lencana, onTutup, ref,
 }: {
   label: LabelTab;
   url: string;
   aktif: boolean;
   berdraf: boolean;
+  lencana: ReactNode;
   onTutup: (() => void) | null;
   ref: Ref<HTMLAnchorElement>;
 }) {
@@ -55,6 +56,7 @@ export function ItemTab({
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate">{utama}</span>
               {berdraf && <TandaDraf />}
+              {lencana}
             </span>
             {rinci && <span className="truncate text-[11px] font-normal text-slate-500 tabular-nums">{rinci}</span>}
           </span>

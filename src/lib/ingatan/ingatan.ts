@@ -1,9 +1,11 @@
+const UMUR_MS = 10 * 60_000;
+
 export interface Ingatan<T> {
   ambil: (kunci: string) => T | null;
   simpan: (kunci: string, nilai: T) => void;
 }
 
-export function makeIngatan<T>({ maks, umurMs }: { maks: number; umurMs: number }): Ingatan<T> {
+export function makeIngatan<T>({ maks, umurMs = UMUR_MS }: { maks: number; umurMs?: number }): Ingatan<T> {
   const isi = new Map<string, { nilai: T; pada: number }>();
 
   return {

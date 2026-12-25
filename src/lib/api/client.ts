@@ -44,6 +44,7 @@ interface RequestOptions {
   signal?: AbortSignal;
   /** Override Idempotency-Key (default: UUID baru per mutation). */
   idempotencyKey?: string;
+  tanpaPulihSesi?: boolean;
 }
 
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -106,7 +107,7 @@ async function request<T>(
   }
 
   // Access JWT kedaluwarsa → coba rotasi refresh sekali, lalu ulangi request asli.
-  if (res.status === 401 && !isRetry && !NO_REFRESH.has(path)) {
+  if (res.status === 401 && !isRetry && !opts.tanpaPulihSesi && !NO_REFRESH.has(path)) {
     if (await pulihkanSesi(dikirim, opts.signal)) return request<T>(method, path, opts, true);
   }
 

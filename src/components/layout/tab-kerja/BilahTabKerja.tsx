@@ -10,6 +10,10 @@ import { labelTab, perluBilahTab } from "@/lib/tab-kerja/labelTab";
 import { bukaTab, tutupTab, useTabKerja } from "@/lib/tab-kerja/simpananTab";
 import { ItemTab } from "./ItemTab";
 
+const TAB_ANTREAN = "modul:antrian";
+const PAPAN_ANTREAN = "/ehis-antrian/antrean";
+
+const MenungguLoket = dynamic(() => import("./MenungguLoket").then((m) => m.MenungguLoket));
 const KonfirmasiBuang = dynamic(() => import("@/components/shared/draf/KonfirmasiBuang").then((m) => m.KonfirmasiBuang));
 
 function useAlamat(): string {
@@ -36,6 +40,7 @@ export function BilahTabKerja() {
     const label = labelTab(tab, can);
     return label ? [{ tab, label, draf: draf.filter((d) => tab.kunci.includes(d.tab)) }] : [];
   });
+  const hitungLoket = can("antrean.loket", "read") && !alamat.startsWith(PAPAN_ANTREAN);
   const konfirmasi = tampil.find((t) => t.tab.id === ditanya);
 
   useEffect(() => bukaTab(alamat), [alamat]);
@@ -72,6 +77,7 @@ export function BilahTabKerja() {
             url={tab.url}
             aktif={tab.id === idAktif}
             berdraf={belumDisimpan.length > 0}
+            lencana={hitungLoket && tab.id === TAB_ANTREAN && <MenungguLoket />}
             onTutup={tampil.length > 1 ? () => (belumDisimpan.length > 0 ? setDitanya(tab.id) : tutup(tab)) : null}
           />
         ))}

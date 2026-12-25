@@ -51,10 +51,9 @@ export function findByNoReferensi(noReferensi: string, tx?: Tx) {
   });
 }
 
-/** Riwayat SPRI seluruh kunjungan milik pasien (via kunjungan.patientId). Semua status, terbaru dulu. */
-export function listByPatientId(patientId: string, tx?: Tx) {
-  return db(tx).spri.findMany({
-    where: { deletedAt: null, kunjungan: { patientId } },
+export function listByPatientId(patientId: string, status?: readonly string[]) {
+  return db().spri.findMany({
+    where: { deletedAt: null, kunjungan: { patientId }, ...(status ? { status: { in: [...status] } } : {}) },
     include: withKunjungan,
     orderBy: { createdAt: "desc" },
     take: 100,

@@ -19,6 +19,7 @@ import {
   AKSI_DI_LOKET,
   type AksiDiLoket,
   type BukaSesiInput,
+  type MenungguLoketDTO,
   type PanggilPasienInput,
   type PanggilanLoketDTO,
   type RiwayatLoketDTO,
@@ -49,6 +50,11 @@ const toDTO = (s: SesiLoketEntity, actor: Actor): SesiLoketDTO => ({
   dibukaAt: s.dibukaAt.toISOString(),
   ditutupAt: s.ditutupAt?.toISOString() ?? null,
 });
+
+const TANPA_LOKET: MenungguLoketDTO = { loket: null, jumlah: 0 };
+
+const jenisDilayani = ({ jenisPasien }: SesiLoketEntity) =>
+  jenisPasien === "Baru" || jenisPasien === "Lama" ? jenisPasien : undefined;
 
 const BELUM_ADA: Record<LayananLoket, string> = {
   Admisi: "Belum ada pasien yang menunggu di loket ini",
@@ -187,6 +193,23 @@ export function makeSesiLoketService(
     }
   }
 
+  const depoDilayani = async ({ loket }: SesiLoketEntity): Promise<string[] | undefined> =>
+    layanan === "Farmasi" ? pengaturanDal.listKodeDepoPos(loket.posId) : undefined;
+
+  async function menunggu(actor: Actor): Promise<MenungguLoketDTO> {
+    const sesi = await sesiLoketDal.findTerbukaPetugas(actor.userId);
+    const kini = clock.now();
+    if (sesi?.loket.pos.layanan !== layanan || !samaHari(sesi.dibukaAt, kini)) return TANPA_LOKET;
+    const jumlah = await antreanDal.hitungSiapDipanggil({
+      layanan,
+      tanggal: tanggalDb(hariIni(kini)),
+      loketIds: [sesi.loketId],
+      depoKode: await depoDilayani(sesi),
+      jenisPasien: jenisDilayani(sesi),
+    });
+    return { loket: sesi.loket.nama, jumlah };
+  }
+
   function pastikanHariIni(sesi: SesiLoketEntity): void {
     if (samaHari(sesi.dibukaAt, clock.now())) return;
     throw Errors.forbiddenState("Sesi loket ini dari hari sebelumnya. Buka loket lagi untuk melayani hari ini");
@@ -201,9 +224,8 @@ export function makeSesiLoketService(
     const sepos = satuUrutan ? [] : await pengaturanDal.listLoketPos(sesi.loket.posId);
     const teman = sepos.filter((l) => l.id !== sesi.loketId);
     const tanggal = tanggalDb(hariIni(clock.now()));
-    const jenisPasien = sesi.jenisPasien === "Baru" || sesi.jenisPasien === "Lama" ? sesi.jenisPasien : undefined;
-
-    const depoKode = satuUrutan ? await pengaturanDal.listKodeDepoPos(sesi.loket.posId) : undefined;
+    const jenisPasien = jenisDilayani(sesi);
+    const depoKode = await depoDilayani(sesi);
     const giliran = satuUrutan ? [undefined] : [[sesi.loketId], teman.map((l) => l.id)];
 
     for (const loketIds of giliran) {
@@ -274,7 +296,7 @@ export function makeSesiLoketService(
     );
   }
 
-  return { list, riwayat, buka, tutup, panggilBerikutnya, panggilPasien, lewati };
+  return { list, menunggu, riwayat, buka, tutup, panggilBerikutnya, panggilPasien, lewati };
 }
 
 export const sesiLoketService = makeSesiLoketService("Admisi");

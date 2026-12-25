@@ -17,13 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { MEDAN_INPUT } from "@/components/registration/pasien-baru/pasienBaruShared";
 import type { SkdpPick } from "@/components/registration/patient/modals/daftar-kunjungan/sep/skdpTypes";
-import { listSpri, type SpriDTO } from "@/lib/api/spri/spri";
+import { listSpriPasien, type SpriDTO } from "@/lib/api/spri/spri";
 import { listJadwalKontrolByPatient, type JadwalKontrolDTO } from "@/lib/api/jadwalKontrol/jadwalKontrol";
+import { belumDipakai } from "@/lib/spri/spriPasien";
 import { cn } from "@/lib/ui/utils";
 import { fmtTanggalPanjang, sekarang } from "../../kecelakaan/kecelakaanWaktu";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const digit = (s: string) => s.replace(/\D/g, "");
 
 interface Kandidat {
   ref: string;
@@ -73,13 +73,11 @@ function dariKontrol(r: JadwalKontrolDTO, hariIni: string): Kandidat | null {
 type Muat = { status: "memuat" } | { status: "galat" } | { status: "siap"; daftar: Kandidat[] };
 
 export function PilihSkdp({
-  id, jenis, patientId, noRM, noKartu, kunjunganId, value, onPick, onKetik, galat,
+  id, jenis, patientId, kunjunganId, value, onPick, onKetik, galat,
 }: {
   id: string;
   jenis: "spri" | "kontrol";
   patientId: string;
-  noRM: string;
-  noKartu: string;
   kunjunganId: string;
   /** No. surat terpilih (skdpNoSurat). */
   value: string;
@@ -89,16 +87,15 @@ export function PilihSkdp({
   galat?: string;
 }) {
   const spri = jenis === "spri";
-  const bisaMuat = spri ? !!(noRM || digit(noKartu)) : UUID_RE.test(patientId);
+  const bisaMuat = UUID_RE.test(patientId);
   const [muat, setMuat] = useState<Muat>(bisaMuat ? { status: "memuat" } : { status: "siap", daftar: [] });
 
   useEffect(() => {
     if (!bisaMuat) return;
     const ac = new AbortController();
-    const milik = (s: SpriDTO) => (noRM && s.noRM === noRM) || (digit(noKartu).length > 0 && digit(s.noKartu) === digit(noKartu));
     const tugas: Promise<Kandidat[]> = spri
-      ? Promise.all([listSpri({}, ac.signal), listSpri({ status: "Dikonsumsi" }, ac.signal)]).then(([aktif, dipakai]) =>
-          [...dipakai.filter((s) => s.riKunjunganId === kunjunganId), ...aktif.filter(milik)]
+      ? listSpriPasien(patientId, ac.signal).then((rows) =>
+          [...rows.filter((s) => s.riKunjunganId === kunjunganId), ...rows.filter(belumDipakai)]
             .map((s) => dariSpri(s, kunjunganId))
             .filter((k): k is Kandidat => k !== null),
         )
@@ -122,7 +119,7 @@ export function PilihSkdp({
     return () => ac.abort();
     // Muat sekali per pasien/kunjungan — `value`/`onPick` sengaja tak memicu muat ulang.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spri, bisaMuat, patientId, noRM, noKartu, kunjunganId]);
+  }, [spri, bisaMuat, patientId, kunjunganId]);
 
   const daftar = muat.status === "siap" ? muat.daftar : [];
   const terpilih = daftar.some((k) => k.ref === value) ? value : "";

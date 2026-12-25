@@ -1,10 +1,8 @@
-// Adapter timeline pasien: KunjunganListItemDTO (GET /kunjungan?patientId=) →
-// KunjunganRecord (vocab FE) untuk card Riwayat di PatientDashboard. Layout sama dgn mock.
 // + Adapter detail: KunjunganDTO (GET /kunjungan/:id) → KunjunganRecord untuk halaman
 //   /pasien/:id/kunjungan/:kunjunganId (Overview/Header). Format & layout identik mock.
 
 import type { KunjunganRecord, UnitKunjungan } from "@/lib/data";
-import type { KunjunganListItemDTO, KunjunganDTO } from "@/lib/api/kunjungan";
+import type { KunjunganRiwayatDTO, KunjunganDTO } from "@/lib/api/kunjungan";
 import { tahapKunjungan } from "@/lib/kunjungan/tahap";
 import { localYmd } from "@/lib/time/localTime";
 
@@ -46,19 +44,15 @@ function fmtTglIndo(iso: string): string {
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export function dtoToKunjunganRecord(dto: KunjunganListItemDTO): KunjunganRecord {
+export function dtoToKunjunganRecord(dto: KunjunganRiwayatDTO): KunjunganRecord {
   return {
     id: dto.id,
     noPendaftaran: dto.noKunjungan,
     noKunjungan: dto.noKunjungan,
     tanggal: fmtTglIndo(dto.waktuKunjungan),
     unit: UNIT_LABEL[dto.unit] ?? "Rawat Jalan",
-    // DPJP: list-item hanya bawa dpjpId (UUID) → nama diresolusi pemanggil (PatientDashboard)
-    // dari master Dokter. Tetap "—" sampai resolusi mendarat / tanpa DPJP (mis. RJ).
-    dokter: "—",
-    dpjpId: dto.dpjpId ?? undefined,
-    // Ruangan perawatan: list-item bawa ruanganId (UUID) → nama diresolusi pemanggil dari master.
-    ruanganId: dto.ruanganId ?? undefined,
+    dokter: dto.dpjpNama ?? "—",
+    ruangan: dto.ruanganNama ?? undefined,
     poli: dto.poli ?? undefined,
     keluhan: dto.keluhan ?? "",
     diagnosa: dto.diagnosaMasuk ?? "—",
@@ -93,8 +87,6 @@ export function dtoDetailToKunjunganRecord(
     tanggal: fmtTglIndo(dto.waktuKunjungan),
     unit: UNIT_LABEL[dto.unit] ?? "Rawat Jalan",
     dokter: opts?.dpjpNama?.trim() || "—",
-    dpjpId: dto.dpjpId ?? undefined,
-    ruanganId: dto.ruanganId ?? undefined,
     poli: dto.poli ?? undefined,
     paketLayananId: dto.paketLayananId ?? null,
     antrean: dto.nomorAntrean

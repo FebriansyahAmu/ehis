@@ -343,6 +343,11 @@ export interface KunjunganListItemDTO {
   createdAt: string;
 }
 
+export interface KunjunganRiwayatDTO extends KunjunganListItemDTO {
+  dpjpNama: string | null;
+  ruanganNama: string | null;
+}
+
 export interface KunjunganDTO {
   id: string;
   noKunjungan: string;

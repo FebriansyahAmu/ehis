@@ -47,7 +47,7 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
 
 export function IsianSepBaru({
   b, unit, draft, set, galat, diag, onDiag, saran, dpjp, dpjpGalat, rujukanRingkas, onGantiRujukan,
-  patientId, noRM, kunjunganId, onPickSkdp,
+  patientId, kunjunganId, onPickSkdp,
 }: {
   /** Awalan id isian (fokus galat memakai `${b}-<medan>`). */
   b: string;
@@ -64,7 +64,6 @@ export function IsianSepBaru({
   rujukanRingkas: { noRujukan: string; sumber: string } | null;
   onGantiRujukan?: () => void;
   patientId: string;
-  noRM: string;
   kunjunganId: string;
   onPickSkdp: (p: SkdpPick | null) => void;
 }) {
@@ -183,8 +182,6 @@ export function IsianSepBaru({
             id={`${b}-skdpNoSurat`}
             jenis="spri"
             patientId={patientId}
-            noRM={noRM}
-            noKartu={draft.noKartu}
             kunjunganId={kunjunganId}
             value={draft.skdpNoSurat}
             onPick={onPickSkdp}
@@ -231,8 +228,6 @@ export function IsianSepBaru({
             id={`${b}-skdpNoSurat`}
             jenis="kontrol"
             patientId={patientId}
-            noRM={noRM}
-            noKartu={draft.noKartu}
             kunjunganId={kunjunganId}
             value={draft.skdpNoSurat}
             onPick={onPickSkdp}

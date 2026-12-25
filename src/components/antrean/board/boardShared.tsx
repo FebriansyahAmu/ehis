@@ -59,13 +59,16 @@ export function BayarBadge({ caraBayar }: { caraBayar: CaraBayar }) {
   return <BadgeNada tone={caraBayar === "BPJS" ? "emerald" : "slate"}>{caraBayar}</BadgeNada>;
 }
 
+export const MAKS_HARI = 2;
+
 export interface HariPapan {
+  tanggal: string;
   ini: boolean;
   sebutan: string;
 }
 
 export const hariPapan = (tanggal: string, hariIni: string): HariPapan =>
-  tanggal === hariIni ? { ini: true, sebutan: "hari ini" } : { ini: false, sebutan: teksTanggal(tanggal) };
+  tanggal === hariIni ? { tanggal, ini: true, sebutan: "hari ini" } : { tanggal, ini: false, sebutan: teksTanggal(tanggal) };
 
 export function useSekarang(intervalMs = 30_000): number {
   const [sekarang, setSekarang] = useState(() => Date.now());

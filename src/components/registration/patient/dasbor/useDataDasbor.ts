@@ -1,117 +1,53 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMuatIngat } from "@/hooks/useMuatIngat";
 import { listPatientBilling } from "@/lib/api/billing/projection";
-import { getDokter } from "@/lib/api/dokter";
 import { listJadwalKontrolByPatient } from "@/lib/api/jadwalKontrol/jadwalKontrol";
-import { listKunjungan } from "@/lib/api/kunjungan";
-import { getTree } from "@/lib/api/ruangan";
-import { listSpri, type SpriDTO } from "@/lib/api/spri/spri";
-import type { KunjunganRecord, PatientMaster } from "@/lib/data";
+import { listRiwayatPasien } from "@/lib/api/kunjungan";
+import { listSpriPasien } from "@/lib/api/spri/spri";
+import type { PatientMaster } from "@/lib/data";
+import type { Ingatan } from "@/lib/ingatan/ingatan";
 import { dtoToKunjunganRecord } from "../kunjunganRiwayatApi";
 import { dtoToBillingRecord } from "../patientBillingApi";
 import { UUID_RE } from "./dasborShared";
-import {
-  ingatanDokter, ingatanJadwal, ingatanRiwayat, ingatanRuangan, ingatanSpri, ingatanTagihan, SEMUA,
-} from "./ingatanDasbor";
+import { ingatanJadwal, ingatanRiwayat, ingatanSpri, ingatanTagihan } from "./ingatanDasbor";
 
-type Nama = Record<string, string>;
+type AmbilPasien<T> = (pasienId: string, signal: AbortSignal) => Promise<T>;
 
-const TANPA_NAMA: Nama = {};
-const TANPA_SPRI: Record<string, SpriDTO> = {};
+const ambilRiwayat = async (id: string, signal: AbortSignal) => (await listRiwayatPasien(id, signal)).map(dtoToKunjunganRecord);
+const ambilTagihan = async (id: string, signal: AbortSignal) => (await listPatientBilling(id, signal)).map(dtoToBillingRecord);
 
-async function ambilSpri(signal: AbortSignal): Promise<Record<string, SpriDTO>> {
-  const daftar = await listSpri({}, signal);
-  return Object.fromEntries(daftar.flatMap((s) => [s.kunjunganId, s.riKunjunganId].flatMap((id) => (id ? [[id, s]] : []))));
+function useMuatPasien<T>(ingatan: Ingatan<T | null>, id: string, ambil: AmbilPasien<T>) {
+  return useMuatIngat(
+    ingatan,
+    id,
+    useCallback(async (signal: AbortSignal) => (UUID_RE.test(id) ? ambil(id, signal) : null), [id, ambil]),
+  );
 }
-
-async function ambilNamaRuangan(signal: AbortSignal): Promise<Nama> {
-  const pohon = await getTree(signal);
-  return Object.fromEntries(pohon.flatMap((n) => (n.type === "Location" ? [[n.id, n.name]] : [])));
-}
-
-const idDokter = (riwayat: readonly KunjunganRecord[]) =>
-  [...new Set(riwayat.flatMap((k) => k.dpjpId ?? []))].filter((id) => UUID_RE.test(id));
-
-const namaDiingat = (riwayat: readonly KunjunganRecord[]): Nama =>
-  Object.fromEntries(idDokter(riwayat).flatMap((id) => {
-    const nama = ingatanDokter.ambil(id);
-    return nama ? [[id, nama]] : [];
-  }));
-
-async function ambilNamaDokter(id: string, signal: AbortSignal): Promise<[string, string]> {
-  const { namaTampil } = await getDokter(id, signal);
-  ingatanDokter.simpan(id, namaTampil);
-  return [id, namaTampil];
-}
-
-function useNamaDokter(riwayat: readonly KunjunganRecord[]): Nama {
-  const [nama, setNama] = useState(() => namaDiingat(riwayat));
-
-  useEffect(() => {
-    const belum = idDokter(riwayat).filter((id) => !(id in nama));
-    if (belum.length === 0) return;
-    const kontrol = new AbortController();
-    void Promise.allSettled(belum.map((id) => ambilNamaDokter(id, kontrol.signal))).then((hasil) => {
-      const dapat = hasil.flatMap((h) => (h.status === "fulfilled" ? [h.value] : []));
-      if (dapat.length > 0 && !kontrol.signal.aborted) setNama((lama) => ({ ...lama, ...Object.fromEntries(dapat) }));
-    });
-    return () => kontrol.abort();
-  }, [riwayat, nama]);
-
-  return nama;
-}
-
-const lengkapiNama = (k: KunjunganRecord, dokter: Nama, ruangan: Nama): KunjunganRecord => ({
-  ...k,
-  dokter: (k.dokter === "—" && k.dpjpId && dokter[k.dpjpId]) || k.dokter,
-  ruangan: k.ruangan || (k.ruanganId ? ruangan[k.ruanganId] : undefined),
-});
 
 export function useDataDasbor(identitas: PatientMaster) {
   const { id } = identitas;
-  const isDb = UUID_RE.test(id);
-
-  const ambilRiwayat = useCallback(
-    async (signal: AbortSignal) => (isDb ? (await listKunjungan({ patientId: id, limit: 50 }, signal)).items.map(dtoToKunjunganRecord) : null),
-    [id, isDb],
-  );
-  const ambilTagihan = useCallback(
-    async (signal: AbortSignal) => (isDb ? (await listPatientBilling(id, signal)).map(dtoToBillingRecord) : null),
-    [id, isDb],
-  );
-  const ambilJadwal = useCallback(
-    async (signal: AbortSignal) => (isDb ? listJadwalKontrolByPatient(id, signal) : null),
-    [id, isDb],
-  );
-
-  const riwayat = useMuatIngat(ingatanRiwayat, id, ambilRiwayat);
-  const tagihan = useMuatIngat(ingatanTagihan, id, ambilTagihan);
-  const jadwal = useMuatIngat(ingatanJadwal, id, ambilJadwal);
-  const spri = useMuatIngat(ingatanSpri, SEMUA, ambilSpri);
-  const ruangan = useMuatIngat(ingatanRuangan, SEMUA, ambilNamaRuangan);
-
-  const kunjungan = riwayat.data ?? identitas.riwayatKunjungan;
-  const namaRuangan = ruangan.data ?? TANPA_NAMA;
-  const namaDokter = useNamaDokter(kunjungan);
+  const riwayat = useMuatPasien(ingatanRiwayat, id, ambilRiwayat);
+  const tagihan = useMuatPasien(ingatanTagihan, id, ambilTagihan);
+  const jadwal = useMuatPasien(ingatanJadwal, id, listJadwalKontrolByPatient);
+  const spri = useMuatPasien(ingatanSpri, id, listSpriPasien);
 
   const pasien = useMemo<PatientMaster>(
     () => ({
       ...identitas,
-      riwayatKunjungan: kunjungan.map((k) => lengkapiNama(k, namaDokter, namaRuangan)),
+      riwayatKunjungan: riwayat.data ?? identitas.riwayatKunjungan,
       billing: tagihan.data ?? identitas.billing,
     }),
-    [identitas, kunjungan, namaDokter, namaRuangan, tagihan.data],
+    [identitas, riwayat.data, tagihan.data],
   );
 
   return {
-    isDb,
+    isDb: UUID_RE.test(id),
     pasien,
     jadwal,
-    spriKunjungan: spri.data ?? TANPA_SPRI,
-    muatSpri: spri.muat,
+    spri,
     riwayatSegar: riwayat.segar,
-    galat: riwayat.galat ?? tagihan.galat ?? (jadwal.data && jadwal.galat),
+    galat: riwayat.galat ?? tagihan.galat ?? spri.galat ?? (jadwal.data && jadwal.galat),
     muatAktivitas: () => Promise.all([riwayat.muat(), tagihan.muat()]),
-    muatSemua: () => Promise.all([riwayat.muat(), tagihan.muat(), jadwal.muat()]),
+    muatSemua: () => Promise.all([riwayat.muat(), tagihan.muat(), jadwal.muat(), spri.muat()]),
   };
 }
