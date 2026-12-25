@@ -5,9 +5,11 @@
 // rekam medis — pengisian klinis dimulai setelah "Terima Order/Terima Pasien" di worklist.
 // Gate ini menutup semua pintu masuk (URL langsung, link "Buka Rekam Medis" registrasi).
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Hourglass, Ban, ArrowLeft, Hash } from "lucide-react";
+import { buangDrafSubjek } from "@/lib/draf/simpananDraf";
 import { cn } from "@/lib/utils";
 
 export type RecordGateVariant = "belum-diterima" | "dibatalkan";
@@ -40,9 +42,10 @@ const CFG: Record<RecordGateVariant, {
 };
 
 export default function RecordGateScreen({
-  variant, nama, noRm, hint, backHref, backLabel,
+  variant, kunjunganId, nama, noRm, hint, backHref, backLabel,
 }: {
   variant: RecordGateVariant;
+  kunjunganId?: string;
   nama: string;
   noRm: string;
   /** Petunjuk tindak lanjut spesifik unit (mis. "Terima order melalui worklist bangsal…"). */
@@ -52,6 +55,11 @@ export default function RecordGateScreen({
 }) {
   const c = CFG[variant];
   const Icon = c.icon;
+
+  useEffect(() => {
+    if (variant === "dibatalkan" && kunjunganId) buangDrafSubjek(kunjunganId);
+  }, [variant, kunjunganId]);
+
   return (
     <div className="flex h-full items-center justify-center bg-slate-50 p-4">
       <motion.div

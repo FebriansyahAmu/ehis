@@ -17,16 +17,16 @@ import { useSession } from "@/contexts/SessionContext";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
 import { toast } from "@/lib/ui/toastStore";
 import ConfirmDialog from "@/components/master/ruangan/ConfirmDialog";
-import DiscardDialog from "@/components/master/icd/DiscardDialog";
+import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import {
   getCppt, addCppt, updateCppt, verifyCppt, flagCppt, deleteCppt, type CpptEntryDTO,
 } from "@/lib/api/cppt/cppt";
 import { fmtDate, todayISO } from "./cpptShared";
 import { CpptComposer } from "./cppt/CpptComposer";
 import { CpptHistory } from "./cppt/CpptHistory";
-import {
-  EMPTY_FORM, buildPayload, draftStore, dtoToEntry, entryToForm, hasContent, profesiFromRoles, type CPPTForm,
-} from "./cppt/cpptForm";
+import { buildPayload, dtoToEntry, entryToForm, profesiFromRoles } from "./cppt/cpptForm";
+import { useFormCppt } from "./cppt/useFormCppt";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,37 +42,37 @@ export interface CPPTTabProps {
   defaultJenis?: CPPTJenis;
 }
 
-type Pending = { kind: "copy"; entry: CPPTEntry } | { kind: "clear" } | null;
+interface TanyaBuang {
+  judul: string;
+  labelBuang: string;
+  isian: string[];
+  lanjut: () => void;
+}
 
 export default function CPPTTab({
   initialEntries, showDate = false, requiresVerification = false, kunjunganId, defaultProfesi, defaultJenis = "SBAR",
 }: CPPTTabProps) {
   const isPersisted = !!kunjunganId && UUID_RE.test(kunjunganId);
   const { session } = useSession();
-  const draftKey = kunjunganId ?? "demo";
-
   const baseProfesi: CPPTProfesi = defaultProfesi ?? profesiFromRoles(session?.roles ?? []) ?? "Dokter";
-  const blank = useCallback((): CPPTForm => ({ ...EMPTY_FORM, profesi: baseProfesi, jenis: defaultJenis }), [baseProfesi, defaultJenis]);
-
-  const [form, setForm] = useState<CPPTForm>(() => draftStore.get(draftKey) ?? { ...EMPTY_FORM, jenis: defaultJenis });
-  const [draftRestored, setDraftRestored] = useState(() => !!draftStore.get(draftKey));
-  // Profesi "otomatis" mengikuti role sampai operator mengubahnya (sesi bisa tiba sesudah mount).
-  const [profesiAuto, setProfesiAuto] = useState(() => !draftStore.get(draftKey));
-  const view: CPPTForm = profesiAuto ? { ...form, profesi: baseProfesi } : form;
+  const catatan = useFormCppt(kunjunganId ?? "demo", { profesi: baseProfesi, jenis: defaultJenis });
+  const { form: view, tertahan, selaraskan } = catatan;
+  const editing = catatan.edit?.entri ?? null;
+  const editingId = editing?.id ?? null;
 
   const [entries, setEntries] = useState<CPPTEntry[]>(isPersisted ? [] : [...initialEntries]);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(isPersisted);
+  const [termuat, setTermuat] = useState(!isPersisted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
-  const [pending, setPending] = useState<Pending>(null);
+  const [tanya, setTanya] = useState<TanyaBuang | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CPPTEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const flashTimer = useRef<number | undefined>(undefined);
 
-  const editing = editingId ? entries.find((e) => e.id === editingId) ?? null : null;
+  const editTerhapus = termuat && editingId !== null && !entries.some((e) => e.id === editingId);
   // TBAK selalu butuh co-sign DPJP (1×24 jam, SKP 2); SOAP/SBAR ikut prop tab.
   const needsVerify = requiresVerification || view.jenis === "TBAK";
   const serverVerifier = isPersisted ? (session?.namaTampil ?? null) : undefined;
@@ -82,19 +82,19 @@ export default function CPPTTab({
     if (!isPersisted) return;
     const ac = new AbortController();
     getCppt(kunjunganId!, ac.signal)
-      .then((dto) => setEntries(dto.entries.map(dtoToEntry)))
+      .then((dto) => {
+        const terbaru = dto.entries.map(dtoToEntry);
+        setEntries(terbaru);
+        setTermuat(true);
+        selaraskan(terbaru);
+      })
       .catch((e) => {
         if (e instanceof DOMException && e.name === "AbortError") return;
         setError("Gagal memuat CPPT dari rekam medis");
       })
       .finally(() => { if (!ac.signal.aborted) setLoading(false); });
     return () => ac.abort();
-  }, [kunjunganId, isPersisted]);
-
-  // Draf catatan baru → memori (bukan saat mengedit catatan lama).
-  useEffect(() => {
-    if (!editingId) draftStore.set(draftKey, view);
-  }, [view, editingId, draftKey]);
+  }, [kunjunganId, isPersisted, selaraskan]);
 
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
@@ -112,28 +112,6 @@ export default function CPPTTab({
     flashTimer.current = window.setTimeout(() => setFlashId(null), 2200);
   };
 
-  const patchForm = (patch: Partial<CPPTForm>) => {
-    if ("profesi" in patch) setProfesiAuto(false);
-    setForm((prev) => ({ ...(profesiAuto ? { ...prev, profesi: baseProfesi } : prev), ...patch }));
-    if (draftRestored && !editingId) setDraftRestored(false);
-  };
-
-  /** Sesudah tersimpan: catatan baru → form kosong & draf dibuang; edit → kembali ke draf (bila ada). */
-  const resetAfter = (wasEdit: boolean) => {
-    setEditingId(null);
-    if (wasEdit) {
-      const d = draftStore.get(draftKey);
-      setForm(d ?? blank());
-      setProfesiAuto(!d && !defaultProfesi);
-      setDraftRestored(!!d);
-    } else {
-      draftStore.clear(draftKey);
-      setForm(blank());
-      setProfesiAuto(!defaultProfesi);
-      setDraftRestored(false);
-    }
-  };
-
   // ── Simpan ──
   const save = async () => {
     const wasEdit = !!editingId;
@@ -147,7 +125,7 @@ export default function CPPTTab({
           : await addCppt(kunjunganId!, payload);
         const entry = dtoToEntry(dto);
         setEntries((prev) => (wasEdit ? prev.map((e) => (e.id === entry.id ? entry : e)) : [entry, ...prev]));
-        resetAfter(wasEdit);
+        catatan.tandaiTersimpan();
         flash(entry.id);
         toast.success(wasEdit ? "Perubahan catatan disimpan" : "Catatan CPPT disimpan");
       } catch {
@@ -189,7 +167,7 @@ export default function CPPTTab({
       };
       setEntries((prev) => [created, ...prev]);
     }
-    resetAfter(wasEdit);
+    catatan.tandaiTersimpan();
     flash(id);
     toast.success(wasEdit ? "Perubahan catatan disimpan" : "Catatan CPPT disimpan", "Mode demo — tidak tersimpan ke rekam medis");
   };
@@ -209,31 +187,43 @@ export default function CPPTTab({
     }
   };
 
-  const doCopy = (e: CPPTEntry) => {
-    setEditingId(null);
-    setForm({ ...entryToForm(e), penulis: isPersisted ? "" : e.penulis });
-    setProfesiAuto(false);
-    setDraftRestored(false);
-    setFocusKey((k) => k + 1);
+  const fokusForm = () => setFocusKey((k) => k + 1);
+
+  const tanyaBila = (pertanyaan: TanyaBuang) => {
+    if (pertanyaan.isian.length > 0) {
+      setTanya(pertanyaan);
+      return;
+    }
+    pertanyaan.lanjut();
+    fokusForm();
   };
 
-  const handleCopy = (e: CPPTEntry) => {
-    if (!editingId && hasContent(view)) setPending({ kind: "copy", entry: e });
-    else doCopy(e);
-  };
+  const handleCopy = (e: CPPTEntry) =>
+    tanyaBila({
+      judul: "Ganti isi form dengan salinan?",
+      labelBuang: "Ganti isi form",
+      isian: [...tertahan.edit, ...tertahan.baru],
+      lanjut: () => catatan.salin({ ...entryToForm(e), penulis: isPersisted ? "" : e.penulis }),
+    });
 
   const handleEdit = (e: CPPTEntry) => {
-    // Draf catatan baru tetap tersimpan di memori → kembali sesudah edit selesai / dibatalkan.
-    setEditingId(e.id);
-    setForm(entryToForm(e));
-    setProfesiAuto(false);
-    setFocusKey((k) => k + 1);
+    if (e.id === editingId) {
+      fokusForm();
+      return;
+    }
+    tanyaBila({
+      judul: "Edit catatan lain?",
+      labelBuang: "Buang perubahan",
+      isian: tertahan.edit,
+      lanjut: () => catatan.mulaiEdit(e),
+    });
   };
 
-  const handleClear = () => {
-    if (hasContent(view)) setPending({ kind: "clear" });
-    else resetAfter(false);
-  };
+  const handleCancelEdit = () =>
+    tanyaBila({ judul: "Batal mengedit catatan?", labelBuang: "Buang perubahan", isian: tertahan.edit, lanjut: catatan.tutupEdit });
+
+  const handleClear = () =>
+    tanyaBila({ judul: "Kosongkan form CPPT?", labelBuang: "Kosongkan", isian: tertahan.baru, lanjut: catatan.kosongkan });
 
   const handleVerify = (id: string, verifiedBy: string, verifiedAt: string) => {
     if (isPersisted) {
@@ -259,7 +249,7 @@ export default function CPPTTab({
     const id = deleteTarget.id;
     const drop = () => {
       setEntries((prev) => prev.filter((e) => e.id !== id));
-      if (editingId === id) resetAfter(true);
+      if (editingId === id) catatan.tutupEdit();
       setDeleteTarget(null);
     };
     if (!isPersisted) { drop(); return; }
@@ -283,17 +273,33 @@ export default function CPPTTab({
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <CpptComposer
           form={view}
-          onChange={patchForm}
+          onChange={catatan.ubah}
           editing={editing}
           isPersisted={isPersisted}
           penulisLogin={session?.namaTampil ?? null}
           needsVerify={needsVerify}
           saving={busy}
           ttvKunjunganId={isPersisted ? kunjunganId! : null}
-          draftRestored={draftRestored}
-          onDiscardDraft={() => resetAfter(false)}
+          catatan={
+            <>
+              {catatan.lanjutan && (
+                <LanjutanDraf
+                  {...catatan.lanjutan}
+                  namaData="Catatan ini"
+                  judulBuang="Buang isian CPPT?"
+                  isian={[...tertahan.edit, ...tertahan.baru]}
+                  onUlang={catatan.kosongkan}
+                />
+              )}
+              {editTerhapus && (
+                <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
+                  Catatan ini sudah dihapus petugas lain, jadi perubahannya tidak bisa disimpan. Salin tulisan yang masih diperlukan, lalu tekan Batal edit.
+                </p>
+              )}
+            </>
+          }
           onSave={() => void save()}
-          onCancelEdit={() => resetAfter(true)}
+          onCancelEdit={handleCancelEdit}
           onClear={handleClear}
           focusKey={focusKey}
         />
@@ -317,21 +323,19 @@ export default function CPPTTab({
         />
       </div>
 
-      <DiscardDialog
-        open={!!pending}
-        title={pending?.kind === "copy" ? "Ganti isi form?" : "Kosongkan form?"}
-        message={pending?.kind === "copy"
-          ? "Form masih berisi catatan yang belum disimpan. Isinya akan diganti dengan salinan catatan terpilih."
-          : "Catatan yang belum disimpan akan dihapus dari form."}
-        confirmLabel={pending?.kind === "copy" ? "Ganti" : "Kosongkan"}
-        cancelLabel="Batal"
-        onConfirm={() => {
-          if (pending?.kind === "copy") doCopy(pending.entry);
-          else resetAfter(false);
-          setPending(null);
-        }}
-        onCancel={() => setPending(null)}
-      />
+      {tanya && (
+        <KonfirmasiBuang
+          judul={tanya.judul}
+          isian={tanya.isian}
+          labelBuang={tanya.labelBuang}
+          onBatal={() => setTanya(null)}
+          onBuang={() => {
+            tanya.lanjut();
+            setTanya(null);
+          }}
+          onSesudahBuang={fokusForm}
+        />
+      )}
 
       {/* ── Konfirmasi hapus (soft-delete medico-legal) ── */}
       <ConfirmDialog

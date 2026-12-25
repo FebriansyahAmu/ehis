@@ -110,8 +110,7 @@ export interface CpptComposerProps {
   saving: boolean;
   /** Kunjungan DB → tombol "Sisipkan TTV terakhir" aktif. */
   ttvKunjunganId: string | null;
-  draftRestored: boolean;
-  onDiscardDraft: () => void;
+  catatan?: ReactNode;
   onSave: () => void;
   onCancelEdit: () => void;
   onClear: () => void;
@@ -121,7 +120,7 @@ export interface CpptComposerProps {
 
 export function CpptComposer({
   form, onChange, editing, isPersisted, penulisLogin, needsVerify, saving, ttvKunjunganId,
-  draftRestored, onDiscardDraft, onSave, onCancelEdit, onClear, focusKey,
+  catatan, onSave, onCancelEdit, onClear, focusKey,
 }: CpptComposerProps) {
   const uid = useId();
   const reduce = useReducedMotion();
@@ -238,18 +237,6 @@ export function CpptComposer({
               : `${fmtDate(todayISO())} · ${isPersisted ? "waktu dicatat otomatis saat disimpan" : "mode demo (tidak tersimpan)"}`}
           </p>
         </div>
-        {draftRestored && !editing && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 py-0.5 pr-1 pl-2.5 m-tiny font-semibold text-amber-900 ring-1 ring-amber-300">
-            Draf dipulihkan
-            <button
-              type="button"
-              onClick={onDiscardDraft}
-              className="rounded-full px-1.5 py-0.5 font-semibold text-amber-800 underline-offset-2 hover:bg-amber-200 hover:underline focus-visible:outline-2 focus-visible:outline-amber-600"
-            >
-              Buang
-            </button>
-          </span>
-        )}
         {!isTbak && (
           <button
             type="button"
@@ -300,6 +287,7 @@ export function CpptComposer({
 
       {/* ── Isi ── */}
       <div className="flex flex-col gap-4 p-4 sm:p-5">
+        {catatan}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             {isPersisted ? (

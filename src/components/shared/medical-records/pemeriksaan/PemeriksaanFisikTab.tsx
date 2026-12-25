@@ -6,7 +6,7 @@
 // kunjunganId UUID → DB (medicalrecord.PemeriksaanFisik append-only); selain itu demo lokal.
 // Pemeriksaan baru selalu mulai kosong ("tidak diperiksa"); draf bertahan saat pindah tab rekam medis.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, FlaskConical, History, MapPin, Stethoscope, User } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
@@ -15,7 +15,10 @@ import { cn } from "@/lib/ui/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { DateTimePicker } from "@/components/shared/inputs";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { pertahankanIsian } from "@/lib/draf/gabungIsian";
 import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
 import { listObservasi, type ObservationDTO } from "@/lib/api/observation";
 import {
@@ -24,7 +27,7 @@ import {
 import type { KonteksPasien } from "@/lib/pemeriksaan/penunjang";
 import { PenunjangPane } from "./penunjang/PenunjangPane";
 import {
-  ambilDraf, formBerubah, formKosong, galatForm, hapusDraf, keInput, salinAbnormal, simpanDraf, type FormFisik,
+  DRAF_FISIK, formKosong, galatForm, keInput, salinAbnormal, samaFisik,
 } from "./fisik/fisikForm";
 import { FormPemeriksaan } from "./fisik/FormPemeriksaan";
 import { PanelSamping } from "./fisik/PanelSamping";
@@ -69,7 +72,9 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
 
   const [sub, setSub] = useState<Sub>("fisik");
   const [dikunjungi, setDikunjungi] = useState<Set<Sub>>(() => new Set<Sub>(["fisik"]));
-  const [form, setFormState] = useState<FormFisik>(() => ambilDraf(kunjunganId) ?? formKosong(dpjp));
+  const { isian: form, berubah, lanjutan, atur: setForm, mulaiDari } = useIsianDraf(
+    DRAF_FISIK, kunjunganId, formKosong(dpjp), { sama: samaFisik, pasang: pertahankanIsian },
+  );
   const [tampilGalat, setTampilGalat] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [versi, setVersi] = useState(0);
@@ -79,11 +84,6 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
   const [roster, setRoster] = useState<string[]>([]);
   const [ttv, setTtv] = useState<{ row: ObservationDTO | null; siap: boolean }>({ row: null, siap: !isPersisted });
 
-  const setForm = useCallback((fn: (f: FormFisik) => FormFisik) => {
-    setFormState((f) => { const n = fn(f); simpanDraf(kunjunganId, n); return n; });
-  }, [kunjunganId]);
-
-  const berubah = formBerubah(form, formKosong(dpjp));
   const galatList = useMemo(() => (tampilGalat ? galatForm(form) : []), [tampilGalat, form]);
   const galatMap = useMemo(() => Object.fromEntries(galatList.map((g) => [g.kunci, g.pesan])), [galatList]);
   const konteks = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
@@ -113,14 +113,6 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
       .catch((e) => { if (!ac.signal.aborted) toast.error("Gagal memuat pemeriksaan fisik", e instanceof ApiError ? e.message : undefined); });
     return () => ac.abort();
   }, [isPersisted, kunjunganId, versi]);
-
-  // Peringatan meninggalkan halaman saat isian belum disimpan.
-  useEffect(() => {
-    if (!berubah) return;
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [berubah]);
 
   const opsiDokter = useMemo(() => {
     const s = new Set(roster);
@@ -166,9 +158,7 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
       }
       setTerakhir(dto);
       setJumlah((n) => n + 1);
-      hapusDraf(kunjunganId);
-      setFormState(formKosong(form.dokter || dpjp));
-      setTampilGalat(false);
+      kosongkan();
       setVersi((v) => v + 1);
       gantiSub("riwayat");
     } catch (e) {
@@ -179,8 +169,7 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
   }
 
   function kosongkan() {
-    hapusDraf(kunjunganId);
-    setFormState(formKosong(form.dokter || dpjp));
+    mulaiDari(formKosong(form.dokter || dpjp));
     setTampilGalat(false);
   }
 
@@ -217,6 +206,9 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
             onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void simpan(); } }}
           >
             <div className="flex min-w-0 flex-col gap-3">
+              {lanjutan && (
+                <LanjutanDraf pada={lanjutan.pada} judulBuang="Buang isian pemeriksaan fisik?" isian={[DRAF_FISIK.nama]} onUlang={kosongkan} />
+              )}
               <section id="pf-meta" tabIndex={-1} aria-label="Waktu dan pemeriksa"
                 className="grid gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs outline-none @2xl:grid-cols-3">
                 <div className="space-y-1">

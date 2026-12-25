@@ -14,6 +14,9 @@ import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import CPPTTab           from "@/components/shared/medical-records/CPPTTab";
 import RekonsiliasTab    from "@/components/shared/medical-records/RekonsiliasTab";
+import { DRAF_CPPT }      from "@/components/shared/medical-records/cppt/drafCppt";
+import { TandaDrafTab }   from "@/components/shared/draf/TandaDrafTab";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 import type { RekonContext } from "@/components/shared/medical-records/rekonsiliasi/rekonsiliasiShared";
 import LayananFarmasiTab from "./tabs/LayananFarmasiTab";
 import PTOPane           from "./tabs/PTOPane";
@@ -22,11 +25,11 @@ import DRPPane           from "./tabs/DRPPane";
 
 // ── Tab definitions ───────────────────────────────────────
 
-interface TabDef { id: string; label: string; icon: LucideIcon; group: "workflow" | "klinis" }
+interface TabDef { id: string; label: string; icon: LucideIcon; group: "workflow" | "klinis"; draf?: readonly AcuanDraf[] }
 
 const TABS: TabDef[] = [
   { id: "layanan",      label: "Layanan Farmasi",      icon: Pill,           group: "workflow" },
-  { id: "cppt",         label: "CPPT Apoteker",         icon: FileText,       group: "workflow" },
+  { id: "cppt",         label: "CPPT Apoteker",         icon: FileText,       group: "workflow", draf: [DRAF_CPPT] },
   { id: "rekonsiliasi", label: "Rekonsiliasi Obat",     icon: ClipboardCheck, group: "workflow" },
   { id: "pto",          label: "Monitoring Terapi",     icon: Activity,       group: "klinis"  },
   { id: "meso",         label: "Pelaporan ESO",          icon: ShieldAlert,    group: "klinis"  },
@@ -42,7 +45,7 @@ function rekonContextFor(unit: FarmasiOrder["unit"]): RekonContext {
 
 // ── Nav item ──────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onClick: () => void }) {
+function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string; active: boolean; onClick: () => void }) {
   const Icon = tab.icon;
   return (
     <button
@@ -56,6 +59,7 @@ function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onCli
     >
       <Icon size={14} className="shrink-0" />
       <span className="truncate">{tab.label}</span>
+      <TandaDrafTab draf={tab.draf} subjek={subjek} />
     </button>
   );
 }
@@ -162,11 +166,11 @@ export default function FarmasiOrderTabs({
       >
         <GroupSeparator label="Pelayanan Farmasi" />
         {TABS.filter((t) => t.group === "workflow").map((tab) => (
-          <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
+          <NavItem key={tab.id} tab={tab} subjek={order.kunjunganId ?? ""} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
         ))}
         <GroupSeparator label="Klinis" />
         {TABS.filter((t) => t.group === "klinis").map((tab) => (
-          <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
+          <NavItem key={tab.id} tab={tab} subjek={order.kunjunganId ?? ""} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
         ))}
       </nav>
 

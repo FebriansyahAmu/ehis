@@ -84,6 +84,7 @@ export default function IGDRecordResolver({ id }: { id: string }) {
     return (
       <RecordGateScreen
         variant="dibatalkan"
+        kunjunganId={kunjungan.id}
         nama={patient.name}
         noRm={patient.noRM}
         backHref="/ehis-care/igd"

@@ -4,9 +4,11 @@ import { CatatanDraf } from "./CatatanDraf";
 import { KonfirmasiBuang } from "./KonfirmasiBuang";
 
 export function LanjutanDraf({
-  pada, judulBuang, isian, onUlang, className, children,
+  pada, dasarBerubah = false, namaData = "Data", judulBuang, isian, onUlang, className, children,
 }: {
   pada: number;
+  dasarBerubah?: boolean;
+  namaData?: string;
   judulBuang: string;
   isian: readonly string[];
   onUlang: () => void;
@@ -18,7 +20,9 @@ export function LanjutanDraf({
   return (
     <>
       <CatatanDraf aksi="Mulai dari awal" onAksi={() => setTanya(true)} className={className}>
-        Melanjutkan isian terakhir, {waktuDraf(pada)}.{children}
+        Melanjutkan isian terakhir, {waktuDraf(pada)}.
+        {dasarBerubah && ` ${namaData} sudah berubah sejak itu. Perubahan Anda dipasang di atas data terbaru, periksa lagi sebelum menyimpan.`}
+        {children}
       </CatatanDraf>
       {tanya && (
         <KonfirmasiBuang

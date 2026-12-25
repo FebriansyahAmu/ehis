@@ -1,3 +1,4 @@
+import type { IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { MOCK_SEP_RANAP, getIcdName, type IcdOption } from "./rujukanTypes";
@@ -24,8 +25,8 @@ export interface IsianInternal {
   catatan: string;
 }
 
-export const DRAF_KONTROL = jenisDraf<IsianKontrol>("rujukan-kontrol", "Kontrol pasca ranap");
-export const DRAF_INTERNAL = jenisDraf<IsianInternal>("rujukan-internal", "Rujukan internal");
+export const DRAF_KONTROL = jenisDraf<IsianBerdasar<IsianKontrol>>("rujukan-kontrol", "Kontrol pasca ranap");
+export const DRAF_INTERNAL = jenisDraf<IsianBerdasar<IsianInternal>>("rujukan-internal", "Rujukan internal");
 
 export const KONTROL_KOSONG: IsianKontrol = { pilihan: null, manual: "" };
 export const INTERNAL_KOSONG: IsianInternal = { tujuan: "", diagnosa: null, catatan: "" };

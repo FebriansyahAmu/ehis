@@ -20,7 +20,9 @@ import {
   type InformedConsentDTO, type InformedConsentDetailDTO,
 } from "@/lib/api/informedConsent/informedConsent";
 import { ApiError } from "@/lib/api/client";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { pesanGalat } from "@/components/shared/GalatMuat";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { HUBUNGAN_SENDIRI, type FieldIc } from "@/lib/informed-consent/aturanIc";
 import { toast } from "@/lib/ui/toastStore";
 import { SeksiTindakan } from "@/components/shared/informed-consent/SeksiTindakan";
@@ -34,14 +36,13 @@ import { RiwayatIC } from "@/components/shared/informed-consent/RiwayatIC";
 import ICCetakModal from "@/components/shared/informed-consent/ICCetakModal";
 import { idField } from "@/components/shared/informed-consent/icUi";
 import {
-  URUTAN_FIELD, draftDetail, isianAwal, keInput, periksaIsian, petaGalatServer,
+  DRAF_IC, URUTAN_FIELD, draftDetail, isianAwal, keInput, pasangIc, periksaIsian, petaGalatServer, samaIc,
   type ICPatient, type IsianIc, type PeranTtd, type TtdIc,
 } from "@/components/shared/informed-consent/icForm";
 
 export type { ICPatient };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DRAF = new Map<string, IsianIc>();
 const abaikan = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
 function tanpaTtd(ttd: IsianIc["ttd"], peran: PeranTtd): IsianIc["ttd"] {
@@ -68,7 +69,9 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
   const bisaHapus = sesi?.can("clinical.consent", "delete") ?? false;
 
   const [tab, setTab] = useState<"buat" | "riwayat">("buat");
-  const [isian, setIsian] = useState<IsianIc>(() => DRAF.get(patient.id) ?? isianAwal(patient, namaSaya));
+  const { isian, dasar, lanjutan, ubah: ubahIsian, gantiDasar, mulaiDari } = useIsianDraf(
+    DRAF_IC, patient.id, isianAwal(patient, namaSaya), { sama: samaIc, pasang: pasangIc },
+  );
   const [disentuh, setDisentuh] = useState<Set<FieldIc>>(new Set());
   const [dicoba, setDicoba] = useState(false);
   const [galatServer, setGalatServer] = useState<Partial<Record<FieldIc, string>>>({});
@@ -95,7 +98,7 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
   const [namaTerakhir, setNamaTerakhir] = useState(namaSaya);
   if (namaSaya !== namaTerakhir) {
     setNamaTerakhir(namaSaya);
-    if (namaSaya && !isian.saksiPetugas) setIsian({ ...isian, saksiPetugas: namaSaya });
+    gantiDasar({ ...dasar, saksiPetugas: namaSaya });
   }
 
   // Katalog tindakan ruangan (master, bukan kunjungan-scoped).
@@ -148,12 +151,7 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
       || (patch.penandaHubungan !== undefined && patch.penandaHubungan !== isian.penandaHubungan);
     const batalTtd = berubah && !!isian.ttd.penanda;
     if (batalTtd) toast.info("Tanda tangan perlu diulang", "Keputusan atau pemberi persetujuan berubah.");
-    setIsian((prev) => {
-      const next = { ...prev, ...patch };
-      if (batalTtd) next.ttd = tanpaTtd(next.ttd, "penanda");
-      DRAF.set(patient.id, next);
-      return next;
-    });
+    ubahIsian(batalTtd ? { ...patch, ttd: tanpaTtd(patch.ttd ?? isian.ttd, "penanda") } : patch);
     if (field) {
       setDisentuh((s) => (s.has(field) ? s : new Set(s).add(field)));
       setGalatServer((g) => {
@@ -163,7 +161,7 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
         return rest;
       });
     }
-  }, [patient.id, isian.keputusan, isian.penandaHubungan, isian.ttd.penanda]);
+  }, [ubahIsian, isian.keputusan, isian.penandaHubungan, isian.ttd]);
 
   const fokus = useCallback((f: FieldIc) => {
     setTab("buat");
@@ -190,8 +188,7 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
   };
 
   const reset = () => {
-    DRAF.delete(patient.id);
-    setIsian(isianAwal(patient, namaSaya));
+    mulaiDari(isianAwal(patient, namaSaya));
     setDisentuh(new Set());
     setDicoba(false);
     setGalatServer({});
@@ -302,6 +299,9 @@ export default function InformedConsentTab({ patient }: { patient: ICPatient }) 
         </div>
 
         <TabsContent value="buat" className="mt-0">
+          {lanjutan && (
+            <LanjutanDraf pada={lanjutan.pada} judulBuang="Buang isian persetujuan tindakan?" isian={[DRAF_IC.nama]} onUlang={reset} className="mb-3" />
+          )}
           <p className="mb-2 text-[11px] text-slate-500">Isian bertanda <span aria-hidden="true" className="text-red-600">*</span> wajib diisi.</p>
           <div className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,1fr)_17.5rem]">
             <div className="flex min-w-0 flex-col gap-3">

@@ -1,17 +1,17 @@
 "use client";
 
-// Tab Rujukan Keluar — SATU komponen untuk IGD · Rawat Inap · Rawat Jalan (pembungkus RujukanKeluarPane).
 // Pasien nyata (kunjungan UUID): semua bahan dari server (GET /kunjungan/:id/rujukan/konteks) —
 // jalur JKN (payload V-Claim Rujukan/2.0/insert, jnsPelayanan dari SEP) atau surat RS umum ditentukan server.
 // Pasien demo (non-UUID): konteks contoh disusun dari data mock, terbit lokal tanpa tersimpan.
 // Tiap unit cukup memetakan pasiennya ke `RujukanPasien` (tipe sempit, bukan fork).
 
-import { useMemo } from "react";
 import type { IGDDiagnosa } from "@/lib/data";
 import type { RujukanKonteksDTO } from "@/lib/api/rujukanEksternal/rujukanEksternal";
 import { localYmd } from "@/lib/time/localTime";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
-import RujukanKeluarPane from "./RujukanKeluarPane";
+import { UUID_RE } from "../keperawatan/keperawatanMap";
+import { IsiRujukan } from "./IsiRujukan";
+import { RujukanKunjungan } from "./RujukanKunjungan";
 
 export type UnitRujukan = "IGD" | "RI" | "RJ";
 
@@ -52,6 +52,6 @@ function konteksDemo(p: RujukanPasien, unit: UnitRujukan, rsNama: string): Rujuk
 
 export default function RujukanKeluarTab({ patient, unit }: { patient: RujukanPasien; unit: UnitRujukan }) {
   const rs = useRsProfil();
-  const demo = useMemo(() => konteksDemo(patient, unit, rs.nama), [patient, unit, rs.nama]);
-  return <RujukanKeluarPane kunjunganId={patient.id} demo={demo} />;
+  if (UUID_RE.test(patient.id)) return <RujukanKunjungan kunjunganId={patient.id} />;
+  return <IsiRujukan kunjunganId={patient.id} konteks={konteksDemo(patient, unit, rs.nama)} contoh />;
 }

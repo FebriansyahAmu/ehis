@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/ui/utils";
 import { SISTEM_BY_KEY, SISTEM_FISIK } from "@/lib/pemeriksaan/fisik/katalogFisik";
 import type { ObservationDTO } from "@/lib/api/observation";
-import type { FormFisik } from "./fisikForm";
+import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
+import { DRAF_FISIK, type FormFisik } from "./fisikForm";
 import { fmtWaktu } from "./fisikUi";
 
 function Nilai({ label, nilai, satuan, peringatan }: { label: string; nilai: string; satuan?: string; peringatan?: boolean }) {
@@ -116,9 +117,15 @@ export function PanelSamping({
           {sibuk ? "Menyimpan…" : "Simpan pemeriksaan"}
         </Button>
         {berubah && !sibuk && (
-          <Button type="button" variant="ghost" size="xs" onClick={onReset} className="self-center text-slate-500">
+          <TombolBuangIsian
+            judul="Kosongkan pemeriksaan fisik?"
+            isian={[DRAF_FISIK.nama]}
+            labelBuang="Kosongkan"
+            onBuang={onReset}
+            className="self-center text-slate-600"
+          >
             <Undo2 aria-hidden="true" /> Kosongkan isian
-          </Button>
+          </TombolBuangIsian>
         )}
         <p className="text-center text-[11px] text-slate-400">Ctrl/⌘ + Enter untuk menyimpan</p>
       </div>

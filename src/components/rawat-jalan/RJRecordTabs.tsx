@@ -31,22 +31,30 @@ import DisposisiRJTab  from "./tabs/DisposisiRJTab";
 import RujukanKeluarTab from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 import KeperawatanTab   from "@/components/shared/medical-records/keperawatan/KeperawatanTab";
 import TerapiTab        from "@/components/shared/medical-records/terapi/TerapiTab";
+import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
+import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
+import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
+import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
+import { DRAF_RUJUKAN_KELUAR } from "@/components/shared/medical-records/rujukanKeluar/rujukanKeluarShared";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 
 // ── Tab definitions ───────────────────────────────────────
 
-interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean }
+interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean; draf?: readonly AcuanDraf[] }
 
 const REKAM_MEDIS: TabDef[] = [
   { id: "asesmen-awal",     label: "Asesmen Awal",      icon: Stethoscope,   done: true  },
   { id: "ttv",              label: "TTV",               icon: HeartPulse,    done: true  },
-  { id: "cppt",             label: "CPPT / SOAP",       icon: FileText,      done: true  },
+  { id: "cppt",             label: "CPPT / SOAP",       icon: FileText,      done: true, draf: [DRAF_CPPT] },
   { id: "diagnosa",         label: "Diagnosa",          icon: Tag,           done: true  },
-  { id: "pemeriksaan",      label: "Pemeriksaan Fisik", icon: ScanLine,      done: true  },
+  { id: "pemeriksaan",      label: "Pemeriksaan Fisik", icon: ScanLine,      done: true, draf: [DRAF_FISIK] },
   { id: "tindakan",         label: "Tindakan",          icon: Zap,           done: true  },
   { id: "terapi",           label: "Terapi",            icon: Syringe,       done: true  },
-  { id: "keperawatan",      label: "Asuhan Keperawatan", icon: HeartHandshake, done: true },
+  { id: "keperawatan",      label: "Asuhan Keperawatan", icon: HeartHandshake, done: true, draf: [DRAF_IMPLEMENTASI] },
   { id: "konsultasi",       label: "Konsultasi",        icon: MessageSquare, done: true  },
-  { id: "informed-consent", label: "Informed Consent",  icon: ShieldCheck,   done: true  },
+  { id: "informed-consent", label: "Informed Consent",  icon: ShieldCheck,   done: true, draf: [DRAF_IC] },
 ];
 
 const LAYANAN: TabDef[] = [
@@ -57,11 +65,12 @@ const LAYANAN: TabDef[] = [
   { id: "order-lab",    label: "Order Lab",        icon: FlaskConical,done: true  },
   { id: "order-rad",    label: "Order Radiologi",  icon: Radiation,   done: true  },
   { id: "surat",        label: "Surat & Dokumen",  icon: ScrollText,  done: true  },
-  { id: "rujukan-keluar", label: "Rujukan Keluar", icon: Send,        done: true  },
+  { id: "rujukan-keluar", label: "Rujukan Keluar", icon: Send,        done: true, draf: [DRAF_RUJUKAN_KELUAR] },
   { id: "disposisi",    label: "Disposisi",        icon: Navigation,  done: true  },
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
+const DRAF_IKUT_TERKUNCI = REKAM_MEDIS.flatMap((t) => t.draf ?? []);
 
 /** Tab yang tetap aktif saat terkunci → [label, keperluan] untuk banner. */
 const LOCK_EXEMPT_INFO: Record<string, [string, string]> = {
@@ -73,7 +82,7 @@ type TabId = typeof ALL_TABS[number]["id"];
 
 // ── NavItem ───────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onClick: () => void }) {
+function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string; active: boolean; onClick: () => void }) {
   const Icon = tab.icon;
   return (
     <button
@@ -87,6 +96,7 @@ function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onCli
     >
       <Icon size={14} className="shrink-0" />
       <span className="truncate">{tab.label}</span>
+      <TandaDrafTab draf={tab.draf} subjek={subjek} />
       {!tab.done && (
         <span className={cn(
           "ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold",
@@ -118,6 +128,7 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
   // surat dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGD/RI (kecuali Pasien Pulang).
   const lockExempt = active === "disposisi" || active === "surat" || active === "rujukan-keluar";
   const lockHere = locked && !lockExempt;
+  const [dibuang, setDibuang] = useState(0);
 
   // ── Identitas verifikasi (untuk tab aksi: Resep, Order Lab, Order Rad) ──
   const [identitasVerified, setIdentitasVerified] = useState(false);
@@ -166,12 +177,12 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
       >
         <GroupLabel>Rekam Medis</GroupLabel>
         {REKAM_MEDIS.map(tab => (
-          <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id)} />
+          <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
         ))}
 
         <GroupLabel>Layanan</GroupLabel>
         {LAYANAN.map(tab => (
-          <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id)} />
+          <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
         ))}
       </nav>
 
@@ -196,13 +207,21 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
             </p>
           </div>
         )}
+        {locked && (
+          <DrafTerkunci
+            draf={DRAF_IKUT_TERKUNCI}
+            subjek={patient.id}
+            onDibuang={() => setDibuang((n) => n + 1)}
+            className="mx-4 mt-4 md:mx-6"
+          />
+        )}
         <div
           className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
           aria-hidden={lockHere || undefined}
         >
         <AnimatePresence mode="wait">
           <motion.div
-            key={active}
+            key={lockHere ? `${active}-${dibuang}` : active}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}

@@ -5,6 +5,8 @@ import {
   BUTIR_INFORMASI, HUBUNGAN_SENDIRI, periksaIc,
   type FieldIc, type IsianDiperiksa, type KodeButir,
 } from "@/lib/informed-consent/aturanIc";
+import { samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 import type {
   InformedConsentDetailDTO, InformedConsentInput,
 } from "@/lib/schemas/informedConsent/informedConsent";
@@ -48,6 +50,15 @@ export interface IsianIc {
   waktu: string;
   ttd: Partial<Record<PeranTtd, TtdIc>>;
 }
+
+export const DRAF_IC = jenisDraf<IsianBerdasar<IsianIc>>("informed-consent", "Persetujuan tindakan");
+
+export const samaIc = (a: IsianIc, b: IsianIc): boolean => samaIsi({ ...a, waktu: "" }, { ...b, waktu: "" });
+
+export const pasangIc = ({ isian }: IsianBerdasar<IsianIc>, terbaru: IsianIc): IsianIc => ({
+  ...isian,
+  saksiPetugas: isian.saksiPetugas || terbaru.saksiPetugas,
+});
 
 export const URUTAN_FIELD: FieldIc[] = [
   "tindakan", "dokter",

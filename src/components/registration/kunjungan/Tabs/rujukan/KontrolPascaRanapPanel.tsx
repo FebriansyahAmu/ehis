@@ -15,6 +15,7 @@ import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { getDiagnosaUtama, listKunjungan } from "@/lib/api/kunjungan";
+import { pertahankanIsian } from "@/lib/draf/gabungIsian";
 import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import type { KunjunganRecord } from "@/lib/data";
@@ -54,8 +55,8 @@ export function KontrolPascaRanapPanel({
   const [galat, setGalat] = useState<{ sep?: string; dx?: string }>({});
   const grupRef = useRef<HTMLDivElement>(null);
   const manualRef = useRef<HTMLInputElement>(null);
-  const { isian, ubah, lanjutanDari, tandaiTersimpan, kosongkan } = useIsianDraf(
-    DRAF_KONTROL, kunjungan.id, KONTROL_KOSONG, terkunci !== null,
+  const { isian, ubah, lanjutan, tandaiTersimpan, mulaiDari } = useIsianDraf(
+    DRAF_KONTROL, kunjungan.id, KONTROL_KOSONG, { terkunci: terkunci !== null, pasang: pertahankanIsian },
   );
 
   const list = data.status === "ok" ? data.list : [];
@@ -96,7 +97,7 @@ export function KontrolPascaRanapPanel({
   ];
 
   function mulaiUlang() {
-    kosongkan();
+    mulaiDari(KONTROL_KOSONG);
     setGalat({});
   }
 
@@ -130,14 +131,14 @@ export function KontrolPascaRanapPanel({
         ["Diagnosa kontrol", `${diagnosa.code} · ${diagnosa.name}`],
         ["Poli tujuan", kunjungan.poli || "—"],
       ],
-      tandaiTersimpan,
+      () => tandaiTersimpan(isian),
     );
   }
 
   return (
     <Card className={cn(KARTU, "gap-4 p-4")}>
-      {lanjutanDari !== null && (
-        <LanjutanDraf pada={lanjutanDari} judulBuang={JUDUL_BUANG_RUJUKAN} isian={[DRAF_KONTROL.nama]} onUlang={mulaiUlang} />
+      {lanjutan && (
+        <LanjutanDraf pada={lanjutan.pada} judulBuang={JUDUL_BUANG_RUJUKAN} isian={[DRAF_KONTROL.nama]} onUlang={mulaiUlang} />
       )}
       <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11.5px]/relaxed text-slate-700">
         <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-slate-500" />

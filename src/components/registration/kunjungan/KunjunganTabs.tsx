@@ -19,6 +19,8 @@ import {
 import { cn } from "@/lib/ui/utils";
 import { useMediaQuery } from "@/lib/ui/useMediaQuery";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
 import { OverviewTab } from "./Tabs/OverviewTab";
 import {
   PenjaminForm, PaketForm, RujukanForm, KecelakaanForm,
@@ -26,6 +28,11 @@ import {
 } from "./Tabs/ActionForms";
 import { BatalkanForm } from "./Tabs/BatalkanKunjunganTab";
 import type { PenjaminPatch } from "./Tabs/PenjaminForm";
+import { DRAF_KECELAKAAN } from "./Tabs/kecelakaan/kecelakaanTypes";
+import { DRAF_PENJAMIN } from "./Tabs/penjamin/isianPenjamin";
+import { DRAF_SEP } from "./Tabs/penjamin/terbitSep/isianTerbitSep";
+import { DRAF_INTERNAL, DRAF_KONTROL } from "./Tabs/rujukan/isianRujukan";
+import { DRAF_UPDATE_SEP } from "./Tabs/updateSep/updateSepTypes";
 
 // ─── Tab definitions ──────────────────────────────────────────
 
@@ -41,6 +48,7 @@ interface TabDef {
   label: string;
   icon: LucideIcon;
   tone?: Tone;
+  draf?: readonly AcuanDraf[];
 }
 
 const GROUPS: readonly { label: string; tabs: readonly TabDef[] }[] = [
@@ -51,16 +59,16 @@ const GROUPS: readonly { label: string; tabs: readonly TabDef[] }[] = [
   {
     label: "Aksi kunjungan",
     tabs: [
-      { id: "penjamin", label: "Ubah Penjamin", icon: CreditCard },
+      { id: "penjamin", label: "Ubah Penjamin", icon: CreditCard, draf: [DRAF_PENJAMIN, DRAF_SEP] },
       { id: "paket", label: "Ubah Paket", icon: Package },
-      { id: "rujukan", label: "Surat Rujukan", icon: Navigation },
-      { id: "kecelakaan", label: "Data Kecelakaan", icon: Car, tone: "warning" },
+      { id: "rujukan", label: "Surat Rujukan", icon: Navigation, draf: [DRAF_KONTROL, DRAF_INTERNAL] },
+      { id: "kecelakaan", label: "Data Kecelakaan", icon: Car, tone: "warning", draf: [DRAF_KECELAKAAN] },
     ],
   },
   {
     label: "Manajemen",
     tabs: [
-      { id: "update-sep", label: "Update SEP", icon: Upload },
+      { id: "update-sep", label: "Update SEP", icon: Upload, draf: [DRAF_UPDATE_SEP] },
       { id: "cetak", label: "Cetak Dokumen", icon: Printer },
       { id: "batal", label: "Batalkan Kunjungan", icon: Ban, tone: "danger" },
     ],
@@ -199,6 +207,7 @@ export default function KunjunganTabs({
                   >
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{t.label}</span>
+                    <TandaDrafTab draf={t.draf} subjek={kunjungan.id} />
                   </TabsPrimitive.Trigger>
                 );
               })}

@@ -3,11 +3,14 @@
 // updateSepService / Zod UpdateSepInput).
 
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
+import { pasangPerubahan, samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 import type { SepDTO } from "@/lib/schemas/kunjungan";
 import type { UpdateSepInput } from "@/lib/schemas/sep/updateSep";
 import { getIcdName, type IcdOption } from "../rujukan/rujukanTypes";
 
 export interface FormSep {
+  noSep: string;
   naikKelas: boolean;
   klsRawatNaik: string;
   pembiayaan: string;
@@ -21,7 +24,14 @@ export interface FormSep {
   katarak: boolean;
 }
 
-export type MedanSep = keyof FormSep;
+export type MedanSep = Exclude<keyof FormSep, "noSep">;
+
+export const MEDAN_NAIK_KELAS: readonly MedanSep[] = ["naikKelas", "klsRawatNaik", "pembiayaan", "penanggungJawab"];
+export const DRAF_UPDATE_SEP = jenisDraf<IsianBerdasar<FormSep>>("update-sep", "Perubahan SEP");
+export const KEPALA_UPDATE_SEP = { judul: "Update SEP", keterangan: "Perbarui SEP terbit untuk kunjungan" };
+
+export const pasangSep = (isi: IsianBerdasar<FormSep>, terbaru: FormSep): FormSep =>
+  isi.dasar.noSep === terbaru.noSep ? pasangPerubahan(isi, terbaru, [MEDAN_NAIK_KELAS]) : terbaru;
 
 export const MAKS_CATATAN = 200;
 
@@ -62,6 +72,7 @@ export const labelDx = (o: IcdOption | null) => (!o ? "" : o.name && o.name !== 
 /** SEP tersimpan → isian form. */
 export function dariSep(sep: SepDTO): FormSep {
   return {
+    noSep: sep.noSep ?? "",
     naikKelas: sep.naikKelas,
     klsRawatNaik: sep.klsRawatNaik ?? "",
     pembiayaan: sep.pembiayaan ?? "",
@@ -116,6 +127,8 @@ function kunci(f: FormSep, ranap: boolean) {
   };
 }
 
+export const samaSep = (a: FormSep, b: FormSep, ranap: boolean): boolean => samaIsi(kunci(a, ranap), kunci(b, ranap));
+
 export interface BarisBeda {
   medan: MedanSep;
   label: string;
@@ -135,7 +148,7 @@ export function daftarBeda(awal: FormSep, kini: FormSep, ranap: boolean, namaDpj
     if (s1 !== s2) baris.push({ medan, label, sebelum: s1 || "—", sesudah: s2 || "—" });
   };
   if (ranap) tambah("naikKelas", "Kelas rawat", kelas(a), kelas(b));
-  tambah("diagAwal", "Diagnosa awal", labelDx(awal.diagAwal), labelDx(kini.diagAwal));
+  if (a.diagAwal !== b.diagAwal) tambah("diagAwal", "Diagnosa awal", labelDx(awal.diagAwal), labelDx(kini.diagAwal));
   if (!ranap) {
     tambah("dpjpLayan", "DPJP pelayanan", a.dpjpLayan ? namaDpjp(a.dpjpLayan) : "", b.dpjpLayan ? namaDpjp(b.dpjpLayan) : "");
     tambah("poliEksekutif", "Poli eksekutif", ya(a.poliEksekutif), ya(b.poliEksekutif));

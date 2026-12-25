@@ -45,22 +45,22 @@ describe("bukaPenjamin", () => {
   });
 
   it("isian SEP yang tertahan membuka BPJS dengan peserta yang sama", () => {
-    DRAF_SEP.tulis("k1", "pasien:p1", { peserta, isian: isianAwalSep(konteks()), langkah: "sep" });
+    DRAF_SEP.tulis("k1", { tab: "pasien:p1" }, { peserta, isian: isianAwalSep(konteks()), langkah: "sep" });
     expect(bukaPenjamin("k1", AWAL).isian).toEqual({ ...AWAL, jenis: "bpjs-jkn", peserta });
   });
 
   it("hasil cek kepesertaan dari hari lain tidak dipakai lagi", () => {
     vi.useFakeTimers({ now: Date.now() - HARI_MS });
-    DRAF_PENJAMIN.tulis("k1", "pasien:p1", { ...AWAL, jenis: "bpjs-jkn", peserta });
+    DRAF_PENJAMIN.tulis("k1", { tab: "pasien:p1" }, { ...AWAL, jenis: "bpjs-jkn", peserta });
     vi.useRealTimers();
     expect(bukaPenjamin("k1", AWAL).isian).toEqual({ ...AWAL, jenis: "bpjs-jkn" });
   });
 
   it("isian penjamin hari ini tidak menghidupkan lagi hasil cek lama di isian SEP", () => {
     vi.useFakeTimers({ now: Date.now() - HARI_MS });
-    DRAF_SEP.tulis("k1", "pasien:p1", { peserta, isian: isianAwalSep(konteks()), langkah: "sep" });
+    DRAF_SEP.tulis("k1", { tab: "pasien:p1" }, { peserta, isian: isianAwalSep(konteks()), langkah: "sep" });
     vi.useRealTimers();
-    DRAF_PENJAMIN.tulis("k1", "pasien:p1", { ...AWAL, jenis: "bpjs-jkn" });
+    DRAF_PENJAMIN.tulis("k1", { tab: "pasien:p1" }, { ...AWAL, jenis: "bpjs-jkn" });
     expect(bukaPenjamin("k1", AWAL).isian.peserta).toBeNull();
   });
 });
