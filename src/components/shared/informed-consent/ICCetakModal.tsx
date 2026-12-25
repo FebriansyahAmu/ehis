@@ -50,6 +50,11 @@ export default function ICCetakModal({ detail, onOpenChange }: {
             </DialogClose>
           </div>
         </header>
+        {detail && !detail.isiUtuh && (
+          <p role="alert" className="no-print border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs/relaxed text-rose-900">
+            Isi formulir ini tidak lagi sama dengan saat ditandatangani. Jangan dipakai sebagai bukti persetujuan sebelum diperiksa bagian rekam medis.
+          </p>
+        )}
         <div className="flex-1 overflow-auto px-3 py-5 print:overflow-visible print:p-0">
           <div data-paper="A4" className="print-area relative mx-auto w-198.5 max-w-full bg-white shadow-sm print:shadow-none">
             {draf && (

@@ -382,7 +382,6 @@ export default function KonsultasiAnswerWorkspace({ konsultasiId }: { konsultasi
         rekomendasi: f.rekomendasi,
         tindakLanjut: f.tindakLanjut,
         followUp: f.followUp || undefined,
-        konsultan: undefined, // server otoritatif dari actor (sesi login)
       }));
       setCpptNotif(true);
       toast.success("Jawaban terkirim", "Tercatat otomatis di CPPT kunjungan asal");

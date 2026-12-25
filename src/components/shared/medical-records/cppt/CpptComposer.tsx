@@ -37,7 +37,7 @@ const ERROR_ORDER: CpptErrorKey[] = ["penulis", "narasi", "tbakPemberi", "instru
 const INPUT = cn(
   "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 transition sm:text-sm",
   "placeholder:text-slate-400 hover:border-slate-400",
-  "focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-indigo-500/15",
+  "focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sky-500/15",
   "aria-invalid:border-rose-500",
 );
 
@@ -68,7 +68,7 @@ function NarasiField({
     <div
       className={cn(
         "rounded-xl border transition-[border-color,background-color,box-shadow]",
-        "focus-within:border-indigo-400 focus-within:bg-white focus-within:ring-[3px] focus-within:ring-indigo-500/10",
+        "focus-within:border-sky-400 focus-within:bg-white focus-within:ring-[3px] focus-within:ring-sky-500/10",
         invalid ? "border-rose-300 bg-rose-50/30" : filled ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/60",
       )}
     >
@@ -98,14 +98,17 @@ function NarasiField({
   );
 }
 
+export interface PencatatCppt {
+  nama: string;
+  profesi: CPPTProfesi;
+}
+
 export interface CpptComposerProps {
   form: CPPTForm;
   onChange: (patch: Partial<CPPTForm>) => void;
   /** Entri yang sedang diedit (null = catatan baru). */
   editing: CPPTEntry | null;
-  isPersisted: boolean;
-  /** Nama user login (mode DB: penulis ditetapkan server). */
-  penulisLogin: string | null;
+  pencatat: PencatatCppt | null;
   needsVerify: boolean;
   saving: boolean;
   /** Kunjungan DB → tombol "Sisipkan TTV terakhir" aktif. */
@@ -119,7 +122,7 @@ export interface CpptComposerProps {
 }
 
 export function CpptComposer({
-  form, onChange, editing, isPersisted, penulisLogin, needsVerify, saving, ttvKunjunganId,
+  form, onChange, editing, pencatat, needsVerify, saving, ttvKunjunganId,
   catatan, onSave, onCancelEdit, onClear, focusKey,
 }: CpptComposerProps) {
   const uid = useId();
@@ -132,7 +135,7 @@ export function CpptComposer({
   const [ttvBusy, setTtvBusy] = useState(false);
 
   // Galat dihitung ulang dari nilai terkini sesudah percobaan simpan pertama → hilang sendiri saat diperbaiki.
-  const errors: CpptErrors = attempted ? validateForm(form, !isPersisted) : {};
+  const errors: CpptErrors = attempted ? validateForm(form, !pencatat) : {};
   const errId = (k: CpptErrorKey) => `${uid}-err-${k}`;
   const isTbak = form.jenis === "TBAK";
   const areas = areasFor(form.jenis);
@@ -155,7 +158,7 @@ export function CpptComposer({
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (saving) return;
-    const errs = validateForm(form, !isPersisted);
+    const errs = validateForm(form, !pencatat);
     const first = ERROR_ORDER.find((k) => errs[k]);
     if (first) {
       setAttempted(true);
@@ -234,7 +237,7 @@ export function CpptComposer({
           <p className="truncate m-tiny text-slate-500">
             {editing
               ? `${editing.tanggal ? `${dayLabel(editing.tanggal)}, ` : ""}${editing.waktu} · ${editing.profesi} · ${editing.penulis}`
-              : `${fmtDate(todayISO())} · ${isPersisted ? "waktu dicatat otomatis saat disimpan" : "mode demo (tidak tersimpan)"}`}
+              : `${fmtDate(todayISO())} · ${pencatat ? "waktu dicatat otomatis saat disimpan" : "mode demo (tidak tersimpan)"}`}
           </p>
         </div>
         {!isTbak && (
@@ -245,8 +248,8 @@ export function CpptComposer({
             aria-controls={`${uid}-tpl`}
             className={cn(
               "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 m-xs font-medium transition",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600",
-              showTpl ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-700",
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600",
+              showTpl ? "border-sky-300 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:text-sky-700",
             )}
           >
             <LayoutTemplate className="size-3.5" aria-hidden="true" />
@@ -266,15 +269,15 @@ export function CpptComposer({
       </div>
 
       {/* ── Templat ── */}
-      <div id={`${uid}-tpl`} hidden={!showTpl || isTbak} className="border-b border-indigo-100 bg-indigo-50/40 px-4 py-3 sm:px-5">
-        <p className="mb-2 m-tiny text-indigo-900/80">Templat mengisi bagian yang masih kosong — tulisan Anda tidak ditimpa.</p>
+      <div id={`${uid}-tpl`} hidden={!showTpl || isTbak} className="border-b border-sky-100 bg-sky-50/40 px-4 py-3 sm:px-5">
+        <p className="mb-2 m-tiny text-sky-900/80">Templat mengisi bagian yang masih kosong — tulisan Anda tidak ditimpa.</p>
         <ul className="grid gap-1.5 sm:grid-cols-2">
           {CPPT_TEMPLATES.map((t) => (
             <li key={t.id}>
               <button
                 type="button"
                 onClick={() => pickTemplate(t.id)}
-                className="flex w-full items-center gap-2 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-left transition hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-600"
+                className="flex w-full items-center gap-2 rounded-lg border border-sky-100 bg-white px-3 py-2 text-left transition hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 <span className={cn("shrink-0 rounded px-1.5 py-0.5 m-mini font-bold", CPPT_JENIS_META[t.jenis].chip)}>{t.jenis}</span>
                 <span className="min-w-0 flex-1 truncate m-xs font-medium text-slate-800">{t.label}</span>
@@ -288,48 +291,44 @@ export function CpptComposer({
       {/* ── Isi ── */}
       <div className="flex flex-col gap-4 p-4 sm:p-5">
         {catatan}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="min-w-0">
-            {isPersisted ? (
-              <>
-                <p className="mb-1.5 m-xs font-medium text-slate-700">Dicatat oleh</p>
-                <p className="flex h-10 items-center gap-2 rounded-lg bg-slate-100 px-3 text-sm text-slate-700">
-                  <User className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
-                  <span className="truncate">{penulisLogin || "Akun Anda (otomatis)"}</span>
-                </p>
-              </>
-            ) : (
-              <>
-                <label htmlFor={`${uid}-penulis`} className="mb-1.5 block m-xs font-medium text-slate-700">
-                  Nama penulis <span aria-hidden="true" className="text-rose-600">*</span>
-                </label>
-                <input
-                  ref={(el) => { fields.current.penulis = el; }}
-                  id={`${uid}-penulis`}
-                  name="penulis"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={form.penulis}
-                  onChange={(e) => onChange({ penulis: e.target.value })}
-                  aria-invalid={!!errors.penulis || undefined}
-                  aria-describedby={errors.penulis ? errId("penulis") : undefined}
-                  className={INPUT}
-                />
-                <FieldError id={errId("penulis")}>{errors.penulis}</FieldError>
-              </>
-            )}
+        {pencatat ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
+            <User className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+            Dicatat oleh <strong className="font-semibold text-slate-900">{pencatat.nama}</strong>
+            <span className={cn("rounded-md px-2 py-0.5 m-tiny font-semibold", PROFESI_CLS[pencatat.profesi])}>{pencatat.profesi}</span>
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label htmlFor={`${uid}-penulis`} className="mb-1.5 block m-xs font-medium text-slate-700">
+                Nama penulis <span aria-hidden="true" className="text-rose-600">*</span>
+              </label>
+              <input
+                ref={(el) => { fields.current.penulis = el; }}
+                id={`${uid}-penulis`}
+                name="penulis"
+                type="text"
+                autoComplete="name"
+                required
+                value={form.penulis}
+                onChange={(e) => onChange({ penulis: e.target.value })}
+                aria-invalid={!!errors.penulis || undefined}
+                aria-describedby={errors.penulis ? errId("penulis") : undefined}
+                className={INPUT}
+              />
+              <FieldError id={errId("penulis")}>{errors.penulis}</FieldError>
+            </div>
+            <div className="min-w-0">
+              <label htmlFor={`${uid}-profesi`} className="mb-1.5 block m-xs font-medium text-slate-700">Profesi</label>
+              <Select
+                id={`${uid}-profesi`}
+                value={form.profesi}
+                onChange={(v) => onChange({ profesi: v as CPPTProfesi })}
+                options={PROFESI_LIST}
+              />
+            </div>
           </div>
-          <div className="min-w-0">
-            <label htmlFor={`${uid}-profesi`} className="mb-1.5 block m-xs font-medium text-slate-700">Profesi</label>
-            <Select
-              id={`${uid}-profesi`}
-              value={form.profesi}
-              onChange={(v) => onChange({ profesi: v as CPPTProfesi })}
-              options={PROFESI_LIST}
-            />
-          </div>
-        </div>
+        )}
 
         <fieldset className="min-w-0">
           <legend className="mb-1.5 m-xs font-medium text-slate-700">Jenis catatan</legend>
@@ -342,7 +341,7 @@ export function CpptComposer({
                   key={j}
                   className={cn(
                     "relative flex cursor-pointer flex-col gap-0.5 rounded-xl border-2 px-3 py-2 transition-[border-color,background-color]",
-                    "has-focus-visible:ring-2 has-focus-visible:ring-indigo-600 has-focus-visible:ring-offset-1",
+                    "has-focus-visible:ring-2 has-focus-visible:ring-sky-600 has-focus-visible:ring-offset-1",
                     on ? m.active : "border-slate-200 bg-white text-slate-700 hover:border-slate-300",
                   )}
                 >
@@ -397,7 +396,7 @@ export function CpptComposer({
               <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" aria-hidden="true" />
               <span>
                 Instruksi verbal / via telepon — wajib <b className="font-semibold">Tulis–Baca–Konfirmasi</b> (SKP 2) dan
-                diverifikasi DPJP dalam 1×24 jam.
+                diverifikasi dokter dalam 1×24 jam.
               </span>
             </p>
 
@@ -529,7 +528,7 @@ export function CpptComposer({
             </span>
             {filledCount}/{totalCount} {isTbak ? "langkah" : "bagian"} terisi
           </span>
-          {needsVerify && <span>· perlu verifikasi DPJP</span>}
+          {needsVerify && <span>· perlu verifikasi dokter</span>}
           <span className="hidden lg:inline">
             · <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-sans text-[10px]">Ctrl</kbd>+
             <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-sans text-[10px]">Enter</kbd> simpan
@@ -553,7 +552,7 @@ export function CpptComposer({
               "focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70",
               editing
                 ? "bg-amber-600 hover:bg-amber-700 focus-visible:outline-amber-600"
-                : "bg-indigo-600 hover:bg-indigo-700 focus-visible:outline-indigo-600",
+                : "bg-sky-700 hover:bg-sky-800 focus-visible:outline-sky-600",
             )}
           >
             {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}

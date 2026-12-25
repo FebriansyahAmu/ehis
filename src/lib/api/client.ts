@@ -8,6 +8,7 @@
 //  • Tak ada secret di klien. Pesan error = pesan aman dari server (sudah disanitasi backend).
 //  • Mendukung AbortSignal → batalkan in-flight saat unmount (anti memory leak / set-state-after-unmount).
 
+import { uuidBaru } from "@/lib/core/uuid";
 import { pulihkanSesi } from "@/lib/sesi/segarSesi";
 
 const BASE = "/api/v1";
@@ -61,11 +62,6 @@ export function buildUrl(path: string, query?: Query): string {
   return qs ? `${BASE}${path}?${qs}` : BASE + path;
 }
 
-function newIdempotencyKey(): string {
-  // crypto.randomUUID tersedia di browser modern + Node 19+.
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
 export interface ApiResult<T> {
   data: T;
   message?: string;
@@ -90,7 +86,7 @@ async function request<T>(
     body = JSON.stringify(opts.body);
   }
   if (MUTATIONS.has(method)) {
-    headers["Idempotency-Key"] = opts.idempotencyKey ?? newIdempotencyKey();
+    headers["Idempotency-Key"] = opts.idempotencyKey ?? uuidBaru();
   }
 
   const dikirim = Date.now();

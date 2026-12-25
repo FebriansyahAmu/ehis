@@ -1702,6 +1702,10 @@ model InformedConsent {
   penerjemah       Json?
   ttdLain          Json?   @map("ttd_lain")
 
+  dokterPegawaiId  String? @map("dokter_pegawai_id") @db.Uuid
+  pemberiPegawaiId String? @map("pemberi_pegawai_id") @db.Uuid
+  sidikIsi         String? @map("sidik_isi")
+
   // ── Waktu persetujuan + author (dari actor) ──
   waktuPersetujuan DateTime @map("waktu_persetujuan") @db.Timestamptz(3)
   petugas          String   // nama denormalisasi pencatat (dari user login)
@@ -1768,6 +1772,7 @@ model Cppt {
   // ── Verifikasi DPJP (co-sign) — null = tak perlu, false = menunggu, true = terverifikasi ──
   verified   Boolean?  // null bila catatan tak memerlukan co-sign
   verifiedBy String?   @map("verified_by") // nama DPJP verifikator (dari actor)
+  verifiedByUserId String? @map("verified_by_user_id") @db.Uuid
   verifiedAt DateTime? @map("verified_at") @db.Timestamptz(3)
 
   // ── Tindak lanjut ──
@@ -1784,8 +1789,31 @@ model Cppt {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
+  riwayat CpptRiwayat[]
+
   @@index([kunjunganId, waktuCatatan]) // riwayat per kunjungan (terbaru dulu)
   @@map("cppt")
+  @@schema("medicalrecord")
+}
+
+model CpptRiwayat {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  cpptId String @map("cppt_id") @db.Uuid
+  cppt   Cppt   @relation(fields: [cpptId], references: [id], onDelete: Restrict)
+
+  versi Int
+  isi   Json @db.JsonB
+
+  verifiedBy String?   @map("verified_by")
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(3)
+
+  diubahOleh String   @map("diubah_oleh") @db.Uuid
+  diubahNama String   @map("diubah_nama")
+  diubahPada DateTime @map("diubah_pada") @db.Timestamptz(3)
+
+  @@unique([cpptId, versi])
+  @@map("cppt_riwayat")
   @@schema("medicalrecord")
 }
 
@@ -2026,6 +2054,7 @@ model PemeriksaanFisik {
   // ── Waktu + pemeriksa/author (dari actor) ──
   waktuPemeriksaan DateTime @map("waktu_pemeriksaan") @db.Timestamptz(3)
   dokterPemeriksa  String   @map("dokter_pemeriksa") // nama denormalisasi (roster ruangan)
+  dokterPegawaiId  String?  @map("dokter_pegawai_id") @db.Uuid
   perawat          String   // nama denormalisasi pencatat (dari user login)
   authorUserId     String?  @map("author_user_id") @db.Uuid
   authorPegawaiId  String?  @map("author_pegawai_id") @db.Uuid

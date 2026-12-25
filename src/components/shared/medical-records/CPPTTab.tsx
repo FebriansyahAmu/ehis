@@ -8,13 +8,15 @@
 // Perilaku penting:
 // - Isi form TIDAK dikosongkan sebelum server menerima → gagal simpan tak menghilangkan tulisan.
 // - Draf catatan baru bertahan saat pindah tab (memori, bukan storage browser — data klinis).
-// - Profesi default mengikuti role akun login (kecuali unit memaksa, mis. Farmasi = Apoteker).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import type { CPPTEntry, CPPTJenis, CPPTProfesi } from "@/lib/data";
 import { useSession } from "@/contexts/SessionContext";
+import { berkode, pesanServer } from "@/lib/api/galat";
+import { bisaVerifikasi, profesiPenulis } from "@/lib/cppt/aturanCppt";
 import { ditulisOleh } from "@/lib/cppt/penulisCatatan";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import { toast } from "@/lib/ui/toastStore";
 import ConfirmDialog from "@/components/master/ruangan/ConfirmDialog";
 import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
@@ -25,7 +27,9 @@ import {
 import { fmtDate, todayISO } from "./cpptShared";
 import { CpptComposer } from "./cppt/CpptComposer";
 import { CpptHistory, type AksiCatatan } from "./cppt/CpptHistory";
-import { buildPayload, dtoToEntry, entryToForm, profesiFromRoles } from "./cppt/cpptForm";
+import { buildPayload, dtoToEntry, entryToForm } from "./cppt/cpptForm";
+import { DRAF_CPPT } from "./cppt/drafCppt";
+import { RiwayatCatatan } from "./cppt/RiwayatCatatan";
 import { useFormCppt } from "./cppt/useFormCppt";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,10 +37,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface CPPTTabProps {
   initialEntries: CPPTEntry[];
   showDate?: boolean;             // RI/Farmasi: entri demo baru diberi tanggal hari ini
-  requiresVerification?: boolean; // SNARS: co-sign DPJP per entri
+  requiresVerification?: boolean;
   /** UUID kunjungan → mode DB (persist per-aksi ke medicalrecord.Cppt); selain itu demo lokal (mock). */
   kunjunganId?: string;
-  /** Paksa profesi default (mis. "Apoteker" di tab Farmasi). Tanpa ini → dari role akun login. */
   defaultProfesi?: CPPTProfesi;
   /** Jenis catatan aktif saat tab dibuka. Default "SBAR" (pelaporan/komunikasi kondisi). */
   defaultJenis?: CPPTJenis;
@@ -49,12 +52,17 @@ interface TanyaBuang {
   lanjut: () => void;
 }
 
+const SUDAH_BERUBAH =
+  "Catatan ini berubah sejak dibuka, jadi belum disimpan. Isi terbaru sudah dimuat dan tulisan Anda tetap ada. Periksa, lalu simpan lagi.";
+
 export default function CPPTTab({
   initialEntries, showDate = false, requiresVerification = false, kunjunganId, defaultProfesi, defaultJenis = "SBAR",
 }: CPPTTabProps) {
   const isPersisted = !!kunjunganId && UUID_RE.test(kunjunganId);
   const { session, can } = useSession();
-  const baseProfesi: CPPTProfesi = defaultProfesi ?? profesiFromRoles(session?.roles ?? []) ?? "Dokter";
+  const roles = session?.roles ?? [];
+  const profesiAkun = profesiPenulis(session?.profesi, roles);
+  const baseProfesi: CPPTProfesi = (!isPersisted && defaultProfesi) || profesiAkun;
   const catatan = useFormCppt(kunjunganId ?? "demo", { profesi: baseProfesi, jenis: defaultJenis });
   const { form: view, tertahan, selaraskan } = catatan;
   const editing = catatan.edit?.entri ?? null;
@@ -70,12 +78,15 @@ export default function CPPTTab({
   const [tanya, setTanya] = useState<TanyaBuang | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CPPTEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [dilihatRiwayatnya, setDilihatRiwayatnya] = useState<CPPTEntry | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
 
   const editTerhapus = termuat && editingId !== null && !entries.some((e) => e.id === editingId);
-  // TBAK selalu butuh co-sign DPJP (1×24 jam, SKP 2); SOAP/SBAR ikut prop tab.
-  const needsVerify = requiresVerification || view.jenis === "TBAK";
+  const needsVerify = requiresVerification || view.jenis === "TBAK" || editing?.verified !== undefined;
   const serverVerifier = isPersisted ? (session?.namaTampil ?? null) : undefined;
+  const pencatat = !isPersisted ? null
+    : editing ? { nama: editing.penulis, profesi: editing.profesi }
+    : { nama: session?.namaTampil ?? "akun Anda", profesi: profesiAkun };
 
   // ── Muat (mode DB) ──
   useEffect(() => {
@@ -101,10 +112,11 @@ export default function CPPTTab({
   const reload = useCallback(async () => {
     if (!isPersisted) return;
     try {
-      const dto = await getCppt(kunjunganId!);
-      setEntries(dto.entries.map(dtoToEntry));
+      const terbaru = (await getCppt(kunjunganId!)).entries.map(dtoToEntry);
+      setEntries(terbaru);
+      selaraskan(terbaru);
     } catch { /* pertahankan state terakhir */ }
-  }, [kunjunganId, isPersisted]);
+  }, [kunjunganId, isPersisted, selaraskan]);
 
   const flash = (id: string) => {
     setFlashId(id);
@@ -119,17 +131,19 @@ export default function CPPTTab({
       setBusy(true);
       setError(null);
       try {
-        const payload = buildPayload(view, requiresVerification, wasEdit ? "update" : "create");
-        const dto: CpptEntryDTO = editingId
-          ? await updateCppt(kunjunganId!, editingId, payload)
-          : await addCppt(kunjunganId!, payload);
+        const dto: CpptEntryDTO = editing
+          ? await updateCppt(kunjunganId!, editing.id, { ...buildPayload(view, "update"), expectedVersion: editing.version ?? 0 })
+          : await kirimSekali(DRAF_CPPT.kunci(kunjunganId!), buildPayload(view), (isi, id) => addCppt(kunjunganId!, isi, id));
         const entry = dtoToEntry(dto);
-        setEntries((prev) => (wasEdit ? prev.map((e) => (e.id === entry.id ? entry : e)) : [entry, ...prev]));
+        setEntries((prev) => (wasEdit ? prev.map((e) => (e.id === entry.id ? entry : e)) : [entry, ...prev.filter((e) => e.id !== entry.id)]));
         catatan.tandaiTersimpan();
         flash(entry.id);
         toast.success(wasEdit ? "Perubahan catatan disimpan" : "Catatan CPPT disimpan");
-      } catch {
-        setError(`Gagal menyimpan ${wasEdit ? "perubahan" : "catatan"} — isi form tetap utuh, silakan simpan lagi.`);
+      } catch (e) {
+        if (berkode(e, "CONFLICT_VERSION")) {
+          await reload();
+          setError(SUDAH_BERUBAH);
+        } else setError(`Belum tersimpan, isi form tetap utuh. ${pesanServer(e)}`);
       } finally {
         setBusy(false);
       }
@@ -177,10 +191,11 @@ export default function CPPTTab({
     setBusy(true);
     setError(null);
     try {
-      const dto = await p;
-      setEntries((prev) => prev.map((e) => (e.id === dto.id ? dtoToEntry(dto) : e)));
-    } catch {
-      setError(gagal);
+      const terbaru = dtoToEntry(await p);
+      setEntries((prev) => prev.map((e) => (e.id === terbaru.id ? terbaru : e)));
+      selaraskan([terbaru]);
+    } catch (e) {
+      setError(`${gagal}: ${pesanServer(e)}`);
       await reload();
     } finally {
       setBusy(false);
@@ -227,8 +242,8 @@ export default function CPPTTab({
 
   const handleVerify = (id: string, verifiedBy: string, verifiedAt: string) => {
     if (isPersisted) {
-      // verifikator & waktu ditetapkan server dari akun login.
-      void runReplace(verifyCppt(kunjunganId!, id), "Gagal memverifikasi catatan");
+      const versi = entries.find((e) => e.id === id)?.version ?? 0;
+      void runReplace(verifyCppt(kunjunganId!, id, versi), "Gagal memverifikasi catatan");
       return;
     }
     setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, verified: true, verifiedBy, verifiedAt } : e)));
@@ -240,8 +255,12 @@ export default function CPPTTab({
     if (isPersisted) void runReplace(flagCppt(kunjunganId!, id, next), "Gagal menandai catatan");
   };
 
-  const bolehKelola = (e: CPPTEntry, aksi: AksiCatatan) =>
-    !isPersisted || (ditulisOleh(e, session?.userId) && can("clinical.cppt", aksi));
+  const bolehKelola = (e: CPPTEntry, aksi: AksiCatatan) => {
+    if (!isPersisted) return true;
+    if (aksi === "tandai") return can("clinical.cppt", "update");
+    if (aksi === "verifikasi") return can("clinical.cppt", "update") && bisaVerifikasi(roles);
+    return ditulisOleh(e, session?.userId) && can("clinical.cppt", aksi);
+  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -258,8 +277,8 @@ export default function CPPTTab({
       await deleteCppt(kunjunganId!, id);
       drop();
       toast.success("Catatan CPPT dihapus");
-    } catch {
-      setError("Gagal menghapus catatan CPPT");
+    } catch (e) {
+      setError(`Gagal menghapus catatan CPPT: ${pesanServer(e)}`);
       setDeleteTarget(null);
       await reload();
     } finally {
@@ -274,8 +293,7 @@ export default function CPPTTab({
           form={view}
           onChange={catatan.ubah}
           editing={editing}
-          isPersisted={isPersisted}
-          penulisLogin={session?.namaTampil ?? null}
+          pencatat={pencatat}
           needsVerify={needsVerify}
           saving={busy}
           ttvKunjunganId={isPersisted ? kunjunganId! : null}
@@ -289,6 +307,11 @@ export default function CPPTTab({
                   isian={[...tertahan.edit, ...tertahan.baru]}
                   onUlang={catatan.kosongkan}
                 />
+              )}
+              {editing?.verified && !editTerhapus && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs/relaxed text-amber-950">
+                  Catatan ini sudah diverifikasi {editing.verifiedBy}. Bila isinya diubah, dokter perlu memverifikasinya lagi.
+                </p>
               )}
               {editTerhapus && (
                 <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
@@ -319,6 +342,7 @@ export default function CPPTTab({
           onVerify={handleVerify}
           onFlag={handleFlag}
           onDelete={setDeleteTarget}
+          onRiwayat={setDilihatRiwayatnya}
         />
       </div>
 
@@ -334,6 +358,10 @@ export default function CPPTTab({
           }}
           onSesudahBuang={fokusForm}
         />
+      )}
+
+      {dilihatRiwayatnya && (
+        <RiwayatCatatan kunjunganId={kunjunganId!} entri={dilihatRiwayatnya} onTutup={() => setDilihatRiwayatnya(null)} />
       )}
 
       {/* ── Konfirmasi hapus (soft-delete medico-legal) ── */}

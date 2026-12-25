@@ -10,6 +10,7 @@ const withAsuhan = {
 } satisfies Prisma.AsuhanImplementasiInclude;
 
 export interface CreateImplementasiData {
+  id: string;
   kunjunganId: string;
   asuhanId: string;
   sesiId: string;

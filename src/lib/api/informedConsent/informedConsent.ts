@@ -31,9 +31,9 @@ export async function getInformedConsentDetail(
 export async function addInformedConsent(
   kunjunganId: string,
   input: InformedConsentInput,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<InformedConsentDTO> {
-  const { data } = await api.post<InformedConsentDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<InformedConsentDTO>(base(kunjunganId), input, { idempotencyKey });
   return data;
 }
 

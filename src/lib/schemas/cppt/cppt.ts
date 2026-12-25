@@ -1,8 +1,3 @@
-// Zod + DTO — tab CPPT (Catatan Perkembangan Pasien Terintegrasi), per-item.
-// DTO mirror CPPTEntry FE. jenisCatatan = metode komunikasi efektif SKP 2
-// (SOAP/SBAR/TBAK). Kelengkapan TBAK & keberadaan narasi divalidasi di Service
-// (tergantung state akhir, terutama pada patch parsial).
-
 import { z } from "zod";
 
 export const CpptProfesi = z.enum([
@@ -16,22 +11,16 @@ export type CpptJenis = z.infer<typeof CpptJenis>;
 export const TbakMetode = z.enum(["Telepon", "Lisan"]);
 export type TbakMetode = z.infer<typeof TbakMetode>;
 
-const optStr = z
-  .string()
-  .trim()
-  .optional()
-  .transform((v) => (v ? v : undefined));
+const narasi = z.string().trim().max(20_000).optional();
+const Versi = z.number().int().min(0);
 
-const narasi = {
-  subjektif: optStr,
-  objektif: optStr,
-  asesmen: optStr,
-  planning: optStr,
-  instruksi: optStr,
-};
-
-const tbak = {
-  tbakPemberi: optStr,
+const isi = {
+  subjektif: narasi,
+  objektif: narasi,
+  asesmen: narasi,
+  planning: narasi,
+  instruksi: narasi,
+  tbakPemberi: z.string().trim().max(200).optional(),
   tbakMetode: TbakMetode.optional(),
   tbakTulis: z.boolean().optional(),
   tbakBaca: z.boolean().optional(),
@@ -39,47 +28,31 @@ const tbak = {
 };
 
 export const CpptItemInput = z.object({
-  profesi: CpptProfesi,
   jenisCatatan: CpptJenis.default("SOAP"),
-  ...narasi,
-  ...tbak,
-  perluVerifikasi: z.boolean().default(false), // tab requiresVerification (RI); TBAK selalu dipaksa true di Service
+  ...isi,
 });
 export type CpptItemInput = z.infer<typeof CpptItemInput>;
 
-// Patch parsial — koreksi isi catatan (semua field opsional).
 export const CpptItemUpdate = z.object({
-  profesi: CpptProfesi.optional(),
+  expectedVersion: Versi,
   jenisCatatan: CpptJenis.optional(),
-  subjektif: z.string().trim().optional(),
-  objektif: z.string().trim().optional(),
-  asesmen: z.string().trim().optional(),
-  planning: z.string().trim().optional(),
-  instruksi: z.string().trim().optional(),
-  tbakPemberi: z.string().trim().optional(),
-  tbakMetode: TbakMetode.optional(),
-  tbakTulis: z.boolean().optional(),
-  tbakBaca: z.boolean().optional(),
-  tbakKonfirmasi: z.boolean().optional(),
-  perluVerifikasi: z.boolean().optional(),
+  ...isi,
 });
 export type CpptItemUpdate = z.infer<typeof CpptItemUpdate>;
+
+export const CpptVerifikasiInput = z.object({ expectedVersion: Versi });
+export type CpptVerifikasiInput = z.infer<typeof CpptVerifikasiInput>;
 
 export const CpptFlagInput = z.object({ flagged: z.boolean() });
 export type CpptFlagInput = z.infer<typeof CpptFlagInput>;
 
 export const CpptItemParam = z.object({
-  id: z.string().uuid(),
-  itemId: z.string().uuid(),
+  id: z.uuid(),
+  itemId: z.uuid(),
 });
 export type CpptItemParam = z.infer<typeof CpptItemParam>;
 
-export interface CpptEntryDTO {
-  id: string;
-  waktu: string;            // "HH:MM"
-  tanggal: string;          // "YYYY-MM-DD"
-  profesi: CpptProfesi;
-  penulis: string;
+export interface CpptIsiDTO {
   jenisCatatan: CpptJenis;
   subjektif?: string;
   objektif?: string;
@@ -91,16 +64,33 @@ export interface CpptEntryDTO {
   tbakTulis?: boolean;
   tbakBaca?: boolean;
   tbakKonfirmasi?: boolean;
-  verified?: boolean;       // undefined = tak perlu co-sign
+}
+
+export interface CpptEntryDTO extends CpptIsiDTO {
+  id: string;
+  waktu: string;
+  tanggal: string;
+  profesi: CpptProfesi;
+  penulis: string;
+  verified?: boolean;
   verifiedBy?: string;
-  verifiedAt?: string;      // "8 Mei 2025, 17:00"
+  verifiedAt?: string;
   flagged?: boolean;
-  /** Pemilik catatan (auth.User) — FE pakai utk sembunyikan aksi hapus milik orang lain
-   *  (penegakan tetap di Service: hanya pembuat / Admin). */
   authorUserId?: string;
+  version: number;
+  jumlahPerubahan: number;
 }
 
 export interface CpptDTO {
   kunjunganId: string;
-  entries: CpptEntryDTO[];  // terbaru dulu
+  entries: CpptEntryDTO[];
+}
+
+export interface CpptRiwayatDTO {
+  versi: number;
+  isi: CpptIsiDTO;
+  diubahOleh: string;
+  diubahPada: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
 }

@@ -285,8 +285,8 @@ export default function RIRecordTabs({
           <DrafTerkunci draf={DRAF_IKUT_TERKUNCI} subjek={patient.id} onDibuang={() => setDibuang((n) => n + 1)} className="mb-4" />
         )}
         <div
-          className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
-          aria-hidden={lockHere || undefined}
+          inert={lockHere}
+          className={cn(lockHere && "opacity-50 blur-[1.5px]")}
         >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div

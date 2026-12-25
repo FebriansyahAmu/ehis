@@ -52,6 +52,7 @@ export interface SessionDTO {
   pegawaiId: string;
   username: string;
   namaTampil: string;
+  profesi: string | null;
   roles: string[];
   /** true = tak diikat unit (ABAC). DARI unitScoped. BUKAN bypass RBAC. */
   isGlobal: boolean;

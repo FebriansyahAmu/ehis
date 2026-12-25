@@ -8,6 +8,7 @@ import type { Prisma } from "@/generated/prisma/client";
 type Json = Prisma.InputJsonValue;
 
 export interface CreatePemeriksaanData {
+  id?: string;
   kunjunganId: string;
   ku: string;
   kesadaran: string;
@@ -20,6 +21,7 @@ export interface CreatePemeriksaanData {
   catatanUmum: string | null;
   waktuPemeriksaan: Date;
   dokterPemeriksa: string;
+  dokterPegawaiId: string | null;
   perawat: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;

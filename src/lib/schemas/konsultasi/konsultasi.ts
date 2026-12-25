@@ -35,7 +35,6 @@ export const KonsultasiJawabInput = z.object({
   rekomendasi: z.string().trim().min(1, "Rekomendasi wajib diisi"),
   tindakLanjut: z.string().trim().min(1, "Tindak lanjut wajib diisi"),
   followUp: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD").optional(),
-  konsultan: optStr, // default nama actor di Service (server otoritatif)
 });
 export type KonsultasiJawabInput = z.infer<typeof KonsultasiJawabInput>;
 

@@ -15,7 +15,7 @@ export interface Ranap {
 
 export interface IsianKontrol {
   pilihan: string | null;
-  manual: string;
+  manual: string | null;
   diagnosa?: IcdOption | null;
 }
 
@@ -28,7 +28,7 @@ export interface IsianInternal {
 export const DRAF_KONTROL = jenisDraf<IsianBerdasar<IsianKontrol>>("rujukan-kontrol", "Kontrol pasca ranap");
 export const DRAF_INTERNAL = jenisDraf<IsianBerdasar<IsianInternal>>("rujukan-internal", "Rujukan internal");
 
-export const KONTROL_KOSONG: IsianKontrol = { pilihan: null, manual: "" };
+export const KONTROL_KOSONG: IsianKontrol = { pilihan: null, manual: null };
 export const INTERNAL_KOSONG: IsianInternal = { tujuan: "", diagnosa: null, catatan: "" };
 export const JUDUL_BUANG_RUJUKAN = "Buang isian rujukan?";
 export const PILIHAN_MANUAL = "manual";
@@ -69,13 +69,14 @@ export function daftarRanap(items: readonly KunjunganListItemDTO[], kunjunganIni
 }
 
 export function pilihanOtomatis(list: readonly Ranap[], tertaut: string | null): string {
-  const ranap = list.find((r) => r.noSep === tertaut) ?? list.find((r) => !r.dirawat);
-  return ranap?.id ?? (list.length === 0 ? PILIHAN_MANUAL : "");
+  if (tertaut) return list.find((r) => r.noSep === tertaut)?.id ?? PILIHAN_MANUAL;
+  return list.find((r) => !r.dirawat)?.id ?? (list.length === 0 ? PILIHAN_MANUAL : "");
 }
 
 export interface PilihanKontrol {
   pilihan: string;
   ranap: Ranap | null;
+  manual: string;
   noSep: string;
   diagnosa: IcdOption | null;
 }
@@ -84,15 +85,18 @@ export function bacaKontrol(
   isian: IsianKontrol,
   list: readonly Ranap[],
   otomatis: string,
+  tertaut: string | null,
   dxUtama: Readonly<Record<string, IcdOption | null>>,
 ): PilihanKontrol {
   const pilihan = isian.pilihan ?? otomatis;
   const ranap = list.find((r) => r.id === pilihan) ?? null;
+  const manual = isian.manual ?? (otomatis === PILIHAN_MANUAL ? (tertaut ?? "") : "");
   const bawaan = ranap ? (dxUtama[ranap.id] ?? ranap.dxMasuk) : null;
   return {
     pilihan,
     ranap,
-    noSep: pilihan === PILIHAN_MANUAL ? isian.manual.trim().toUpperCase() : (ranap?.noSep ?? ""),
+    manual,
+    noSep: pilihan === PILIHAN_MANUAL ? manual.trim().toUpperCase() : (ranap?.noSep ?? ""),
     diagnosa: isian.diagnosa === undefined ? bawaan : isian.diagnosa,
   };
 }

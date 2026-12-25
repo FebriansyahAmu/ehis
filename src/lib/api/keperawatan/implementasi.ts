@@ -17,8 +17,10 @@ export async function listImplementasi(kunjunganId: string, signal?: AbortSignal
 }
 
 /** POST — catat satu sesi implementasi. Mengembalikan daftar ter-refresh. */
-export async function catatImplementasi(kunjunganId: string, input: CatatImplementasiInput): Promise<ImplementasiDTO[]> {
-  const { data } = await api.post<ImplementasiDTO[]>(base(kunjunganId), input);
+export async function catatImplementasi(
+  kunjunganId: string, input: CatatImplementasiInput, idempotencyKey?: string,
+): Promise<ImplementasiDTO[]> {
+  const { data } = await api.post<ImplementasiDTO[]>(base(kunjunganId), input, { idempotencyKey });
   return data;
 }
 

@@ -22,8 +22,8 @@ export const InformedConsentInput = z.object({
     nama: z.string().trim().min(3, "Tindakan wajib diisi").max(500),
     kategori: z.string().trim().max(120).optional(),
   }),
-  dokterPelaksana: z.string().trim().min(1, "Dokter pelaksana wajib").max(200),
-  pemberiInformasi: optStr(200),                                // absen = dokter pelaksana
+  dokterPelaksanaId: z.uuid("Dokter pelaksana wajib dipilih"),
+  pemberiInformasiId: z.uuid().optional(),
 
   informasi: z.array(z.object({
     kode: z.enum(KODE_BUTIR),
@@ -116,5 +116,7 @@ export interface InformedConsentDetailDTO extends InformedConsentDTO {
   signatureData: string | null;
   ttdDokter: string | null;
   ttdSaksi: string | null;
+  sidik: string | null;
+  isiUtuh: boolean;
   pasien: { nama: string; noRm: string; tanggalLahir: string | null; jenisKelamin: "L" | "P" | null } | null;
 }

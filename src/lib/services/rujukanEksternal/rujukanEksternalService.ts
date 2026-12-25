@@ -15,11 +15,13 @@ import { listDiagnosa } from "@/lib/dal/diagnosa/diagnosaDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama, namaTampilPegawai } from "@/lib/services/actorName";
 import { rsProfilService } from "@/lib/services/master/rsProfilService";
+import { pesanGalatBpjs } from "@/lib/bpjs/bpjsShared";
 import { getBpjsConfig, isBpjsMockMode } from "@/lib/bpjs/server/config";
 import { insertRujukanVclaim, deleteRujukanVclaim } from "@/lib/services/bpjs/rujukanKeluar";
 import { rsDayKey, rsParts } from "@/lib/time/rsTime";
 import { periksaIsian, tambahHari } from "@/lib/rujukan/aturanRujukan";
 import { Errors } from "@/lib/errors/appError";
+import { jalankanSendiri } from "@/lib/services/kunciProses/jalankanSendiri";
 import type { Actor } from "@/lib/auth/actor";
 import type { InsertRujukanPayload } from "@/lib/bpjs/bpjsContracts";
 import type { RujukanEksternalEntity } from "@/lib/dal/rujukanEksternal/rujukanEksternalDal";
@@ -155,8 +157,11 @@ export function makeRujukanEksternalService(deps: { dal?: Dal } = {}) {
     };
   }
 
+  const sendirian = <T>(kunjunganId: string, kerja: () => Promise<T>) =>
+    jalankanSendiri(`rujukan-keluar:${kunjunganId}`, "Rujukan pasien ini sedang diproses. Tunggu sebentar, lalu muat ulang daftarnya.", kerja);
+
   /** POST — terbitkan rujukan. JKN: V-Claim dulu (di luar tx), lalu simpan snapshot respons. */
-  async function create(
+  async function terbitkan(
     kunjunganId: string, input: RujukanEksternalInput, actor: Actor,
   ): Promise<RujukanEksternalDTO> {
     const k = await assertKunjungan(kunjunganId);
@@ -230,7 +235,7 @@ export function makeRujukanEksternalService(deps: { dal?: Dal } = {}) {
           peserta: { ...p, asuransi: null, hakKelas: null },
         },
       );
-      if (!ws.ok) throw Errors.validation(`BPJS: ${ws.error.message}`, { rujukanReject: ws.error });
+      if (!ws.ok) throw Errors.validation(`BPJS: ${pesanGalatBpjs(ws.error)}`, { rujukanReject: ws.error });
       const r = ws.value.response?.rujukan;
       if (!r?.noRujukan) throw Errors.upstream("Respons V-Claim tidak memuat No. Rujukan.");
       noRujukan = r.noRujukan;
@@ -276,7 +281,7 @@ export function makeRujukanEksternalService(deps: { dal?: Dal } = {}) {
   }
 
   /** DELETE — batalkan rujukan. JKN → V-Claim `Rujukan/delete` dulu (gagal = lokal tak diubah). */
-  async function remove(kunjunganId: string, itemId: string, actor: Actor): Promise<void> {
+  async function batalkan(kunjunganId: string, itemId: string, actor: Actor): Promise<void> {
     await assertKunjungan(kunjunganId);
     const item = await assertMilik(kunjunganId, itemId);
     const d = item.detail as unknown as RujukanDetail;
@@ -287,12 +292,19 @@ export function makeRujukanEksternalService(deps: { dal?: Dal } = {}) {
         { noRujukan: item.nomor, user },
         { actor: actor.userId, actorRole: actor.roles[0] ?? "clinical" },
       );
-      if (!ws.ok) throw Errors.validation(`BPJS: ${ws.error.message}`, { rujukanReject: ws.error });
+      if (!ws.ok) throw Errors.validation(`BPJS: ${pesanGalatBpjs(ws.error)}`, { rujukanReject: ws.error });
     }
     await dal.softDelete(itemId);
   }
 
-  return { list, konteks, create, remove };
+  return {
+    list,
+    konteks,
+    create: (kunjunganId: string, input: RujukanEksternalInput, actor: Actor) =>
+      sendirian(kunjunganId, () => terbitkan(kunjunganId, input, actor)),
+    remove: (kunjunganId: string, itemId: string, actor: Actor) =>
+      sendirian(kunjunganId, () => batalkan(kunjunganId, itemId, actor)),
+  };
 }
 
 export const rujukanEksternalService = makeRujukanEksternalService();

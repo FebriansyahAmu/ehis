@@ -8,8 +8,9 @@
 
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  KlsRawatHakKode, KlsRawatNaikKode, LakaLantasKode, PembiayaanKenaikanKelasKode, BPJSError,
+  KlsRawatHakKode, KlsRawatNaikKode, LakaLantasKode, PembiayaanKenaikanKelasKode,
 } from "@/lib/bpjs/bpjsShared";
+import { pesanGalatBpjs } from "@/lib/bpjs/bpjsShared";
 import type { UpdateSEPPayload } from "@/lib/bpjs/bpjsContracts";
 import * as bpjsDal from "@/lib/dal/bpjsDal";
 import { Errors } from "@/lib/errors/appError";
@@ -25,7 +26,6 @@ const isBpjs = (t: string): boolean => t === "BPJS_Non_PBI" || t === "BPJS_PBI";
 const LAKA_KODE: Record<string, LakaLantasKode> = { BKLL: "0", KLL_BKK: "1", KLL_KK: "2", KK: "3" };
 const z01 = (b: boolean) => (b ? "1" : "0") as "0" | "1";
 const tglStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : undefined);
-const pesanGalat = (e: BPJSError): string => ("message" in e && typeof e.message === "string" ? e.message : e.type);
 
 export function makeUpdateSepService(deps: { dal?: typeof bpjsDal } = {}) {
   const dal = deps.dal ?? bpjsDal;
@@ -102,7 +102,7 @@ export function makeUpdateSepService(deps: { dal?: typeof bpjsDal } = {}) {
       actorRole: actor.roles[0] ?? "registration",
       noKartu: sep.noKartu,
     });
-    if (!ws.ok) throw Errors.validation(pesanGalat(ws.error), { sepReject: ws.error });
+    if (!ws.ok) throw Errors.validation(pesanGalatBpjs(ws.error), { sepReject: ws.error });
     if (ws.value.metaData.code !== "200") {
       throw Errors.validation(`BPJS ${ws.value.metaData.code}: ${ws.value.metaData.message}`, { sepReject: ws.value.metaData });
     }

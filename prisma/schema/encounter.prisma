@@ -401,3 +401,12 @@ model Spri {
   @@map("spri")
   @@schema("encounter")
 }
+
+model KunciProses {
+  kunci    String   @id
+  pemegang String   @db.Uuid
+  sampai   DateTime @db.Timestamptz(3)
+
+  @@map("kunci_proses")
+  @@schema("encounter")
+}

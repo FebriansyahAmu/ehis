@@ -103,6 +103,7 @@ export default function RIRecordShell({
       {dialog === "kunci-ulang" && (
         <KunciUlangDialog
           patientName={patient.name}
+          kunjunganId={patient.id}
           disposisi={sk.disposisi}
           selesaiAt={life.selesaiAt}
           onSubmit={sk.relock}

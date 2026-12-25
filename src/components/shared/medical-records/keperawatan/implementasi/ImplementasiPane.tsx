@@ -12,8 +12,9 @@ import { ApiError } from "@/lib/api/client";
 import {
   catatImplementasi, hapusImplementasi, listImplementasi, type ImplementasiDTO,
 } from "@/lib/api/keperawatan/implementasi";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import { shiftDariJam } from "@/lib/keperawatan/implementasi/aturanImplementasi";
-import CatatImplementasi, { type SesiBaru } from "./CatatImplementasi";
+import CatatImplementasi, { DRAF_IMPLEMENTASI, type SesiBaru } from "./CatatImplementasi";
 import RiwayatImplementasi from "./RiwayatImplementasi";
 import HapusImplementasiDialog from "./HapusImplementasiDialog";
 import { SHIFT_UI, jendelaShift } from "./implementasiUi";
@@ -90,7 +91,7 @@ export default function ImplementasiPane({ kunjunganId, isPersisted, asuhan, pet
       return true;
     }
     try {
-      setRows(await catatImplementasi(kunjunganId, sesi));
+      setRows(await kirimSekali(DRAF_IMPLEMENTASI.kunci(kunjunganId), sesi, (isi, id) => catatImplementasi(kunjunganId, isi, id)));
       toast.success("Implementasi dicatat", `${sesi.items.length} tindakan`);
       return true;
     } catch (e) {

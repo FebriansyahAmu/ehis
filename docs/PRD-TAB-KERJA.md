@@ -166,7 +166,7 @@ Pengenal tab:
 - Alamat yang dibaca kembali dari `sessionStorage` diperiksa: harus alamat dalam aplikasi dan milik modul yang dikenal.
 - Dialog masuk di tempat hanya menerima akun yang sama, dan menutupi halaman di belakangnya. Akun lain harus keluar dulu, dan itu membuang seluruh draf.
 - Hak akses tetap dijaga server. Tab ke modul yang izinnya dicabut tidak ditampilkan, dan halamannya tetap ditolak server.
-- Draf Ubah Data dan Update SEP tetap melewati pemeriksaan versi di server, jadi tidak menimpa perubahan petugas lain. Data Kecelakaan dan CPPT belum punya pemeriksaan itu (TK-G36).
+- Draf Ubah Data, Update SEP, Data Kecelakaan, dan perubahan CPPT tetap melewati pemeriksaan versi di server, jadi tidak menimpa perubahan petugas lain.
 
 ## 8. Tahapan
 
@@ -217,18 +217,18 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G29 | Data Kecelakaan dan Update SEP membuang isian tanpa memberi tahu bila data di server berubah. Update SEP yang ditolak karena versinya lama harus diketik ulang | Isian hilang tanpa disadari petugas | Selesai, tahap 4 |
 | TK-G30 | Implementasi: tindakan yang sudah dicatat hilang saat diagnosa diganti, atau saat diagnosanya dihapus petugas lain. CPPT: perubahan catatan lama hilang saat pindah tab, dan Salin menimpa isian tanpa bertanya | Catatan harus diketik ulang | Selesai, tahap 4 |
 | TK-G31 | Isian di kunjungan yang sudah selesai atau dibatalkan tidak bisa dilihat maupun dibuang, tetapi browser terus menahan penutupan halaman | Petugas tidak tahu isian mana yang ditahan | Selesai, tahap 4 |
-| TK-G32 | Selesaikan Kunjungan tidak memberi tahu bila masih ada isian rekam medis yang belum disimpan | Catatan tertinggal di kunjungan yang sudah terkunci, dan harus dibuka kembali untuk menyimpannya | Belum |
-| TK-G33 | Tab rekam medis yang terkunci hanya diburamkan. Isiannya masih bisa dicapai dan diketik dengan keyboard | Petugas mengetik catatan yang pasti ditolak server | Belum |
+| TK-G32 | Selesaikan Kunjungan tidak memberi tahu bila masih ada isian rekam medis yang belum disimpan | Catatan tertinggal di kunjungan yang sudah terkunci, dan harus dibuka kembali untuk menyimpannya | Selesai, `fix/keabsahan-rekam-medis`. Batal Selesai rawat jalan langsung mengunci tanpa dialog, jadi belum memberi tahu |
+| TK-G33 | Tab rekam medis yang terkunci hanya diburamkan. Isiannya masih bisa dicapai dan diketik dengan keyboard | Petugas mengetik catatan yang pasti ditolak server | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G34 | Halaman rekam medis tidak punya bilah tab, dan tab EHIS Care kembali ke daftar pasien, bukan ke pasien yang sedang diisi | Klinisi mencari ulang pasiennya | Belum, tahap 6 |
-| TK-G35 | Server tidak mengenali penyimpanan yang dikirim ulang untuk CPPT, Pemeriksaan Fisik, dan Implementasi. Pindah tab saat penyimpanan masih berjalan juga menampilkan lagi isiannya sebagai belum disimpan | Catatan yang sama bisa tersimpan dua kali | Belum |
-| TK-G36 | Data Kecelakaan dan perubahan catatan CPPT disimpan tanpa pemeriksaan versi | Petugas yang menyimpan terakhir menimpa perubahan petugas lain tanpa pemberitahuan. Untuk CPPT kini hanya mungkin dari dua layar akun yang sama, karena catatan hanya bisa diubah penulisnya | Belum |
-| TK-G37 | Informed Consent: tanda tangan tetap berlaku saat tindakan, dokter, atau isi informasinya diubah sesudah ditandatangani. Hanya perubahan keputusan dan hubungan yang membatalkannya | Pasien tercatat menyetujui isi yang tidak dibacanya | Belum |
-| TK-G38 | Kontrol pasca ranap: sesudah No. SEP yang diketik sendiri ditautkan, halaman yang dibuka ulang memilih rawat inap terakhir, bukan SEP yang tertaut | Memperbarui tautan bisa mengganti No. SEP-nya. Dialog konfirmasi masih menyebut nomornya | Belum |
-| TK-G39 | Dua permintaan rujukan keluar yang tiba bersamaan sama-sama lolos pemeriksaan rujukan ganda, karena pemeriksaannya tidak mengunci kunjungan | Dua rujukan terbit di BPJS untuk pasien yang sama | Belum |
+| TK-G35 | Server tidak mengenali penyimpanan yang dikirim ulang untuk CPPT, Pemeriksaan Fisik, dan Implementasi. Pindah tab saat penyimpanan masih berjalan juga menampilkan lagi isiannya sebagai belum disimpan | Catatan yang sama bisa tersimpan dua kali | Selesai, `fix/keabsahan-rekam-medis`. Form yang dibuka lagi saat penyimpanannya masih berjalan tetap bertanda belum disimpan, tetapi menyimpannya lagi dalam 10 detik tidak membuat catatan kedua |
+| TK-G36 | Data Kecelakaan dan perubahan catatan CPPT disimpan tanpa pemeriksaan versi | Petugas yang menyimpan terakhir menimpa perubahan petugas lain tanpa pemberitahuan. Untuk CPPT kini hanya mungkin dari dua layar akun yang sama, karena catatan hanya bisa diubah penulisnya | Selesai, `fix/keabsahan-rekam-medis` |
+| TK-G37 | Informed Consent: tanda tangan tetap berlaku saat tindakan, dokter, atau isi informasinya diubah sesudah ditandatangani. Hanya perubahan keputusan dan hubungan yang membatalkannya | Pasien tercatat menyetujui isi yang tidak dibacanya | Selesai, `fix/keabsahan-rekam-medis` |
+| TK-G38 | Kontrol pasca ranap: sesudah No. SEP yang diketik sendiri ditautkan, halaman yang dibuka ulang memilih rawat inap terakhir, bukan SEP yang tertaut | Memperbarui tautan bisa mengganti No. SEP-nya. Dialog konfirmasi masih menyebut nomornya | Selesai, `fix/keabsahan-rekam-medis` |
+| TK-G39 | Dua permintaan rujukan keluar yang tiba bersamaan sama-sama lolos pemeriksaan rujukan ganda, karena pemeriksaannya tidak mengunci kunjungan | Dua rujukan terbit di BPJS untuk pasien yang sama | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G40 | Form lain belum memakai penyimpan draf: Penunjang, koding dan konfigurasi E-Klaim, stok opname, penerimaan barang, dan ekspertise radiologi. Sebagian hanya bertahan selama halamannya terbuka | Isian hilang saat pindah halaman | Belum, tahap 6 |
 | TK-G41 | Halaman rekam medis memuat sesi petugas dari browser, bukan dari server | Satu permintaan tambahan, dan nama petugas di form terlambat muncul | Belum |
 
-Celah hak akses CPPT dan nama dokter penanda tangan dicatat di [SG-22 dan SG-23](SECURITY-GAP.md).
+Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 
 ## 10. Pertanyaan terbuka
 

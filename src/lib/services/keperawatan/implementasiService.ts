@@ -9,6 +9,7 @@ import * as asuhanDal from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { simpanSekali } from "@/lib/errors/unik";
 import type { Actor } from "@/lib/auth/actor";
 import { parseClientDateTime, rsParts } from "@/lib/time/rsTime";
 import {
@@ -62,7 +63,14 @@ export function makeImplementasiService(deps: { dal?: Dal } = {}) {
     return rows.map((r) => toDTO(r, actor));
   }
 
-  async function catat(kunjunganId: string, input: CatatImplementasiInput, actor: Actor): Promise<ImplementasiDTO[]> {
+  async function sudahTercatat(kunjunganId: string, sesiId: string, actor: Actor): Promise<number | null> {
+    const row = await dal.findById(sesiId);
+    return row?.kunjunganId === kunjunganId && row.authorUserId === actor.userId && !row.deletedAt ? 1 : null;
+  }
+
+  async function catat(
+    kunjunganId: string, input: CatatImplementasiInput, actor: Actor, permintaanId?: string,
+  ): Promise<ImplementasiDTO[]> {
     const k = await kunjungan(kunjunganId);
     const asuhan = await asuhanDal.findById(input.asuhanId);
     if (!asuhan || asuhan.kunjunganId !== kunjunganId || asuhan.deletedAt) {
@@ -84,12 +92,13 @@ export function makeImplementasiService(deps: { dal?: Dal } = {}) {
     }
 
     const perawat = await resolveActorNama(actor);
-    const sesiId = randomUUID();
+    const sesiId = permintaanId ?? randomUUID();
     const shift = shiftDariJam(rsParts(waktu).hour);
-    await dal.createMany(input.items.map((it) => {
+    const baris = input.items.map((it, urut) => {
       const dilakukan = it.status === "Dilakukan";
       const sifat = it.sifat ?? sifatBawaan(it.kategori);
       return {
+        id: urut === 0 ? sesiId : randomUUID(),
         kunjunganId,
         asuhanId: asuhan.id,
         sesiId,
@@ -108,7 +117,8 @@ export function makeImplementasiService(deps: { dal?: Dal } = {}) {
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
       };
-    }));
+    });
+    await simpanSekali(() => dal.createMany(baris), () => sudahTercatat(kunjunganId, sesiId, actor));
     return list(kunjunganId, actor);
   }
 

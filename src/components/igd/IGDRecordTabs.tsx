@@ -275,8 +275,8 @@ export default function IGDRecordTabs({
         {/* Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
             administrasi kepulangan justru dikerjakan pasca-Selesai (BE: allowWhenLocked). */}
         <div
-          className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
-          aria-hidden={lockHere || undefined}
+          inert={lockHere}
+          className={cn(lockHere && "opacity-50 blur-[1.5px]")}
         >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div

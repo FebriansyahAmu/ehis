@@ -13,41 +13,23 @@ import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime, rsParts } from "@/lib/time/rsTime";
-import { HUBUNGAN_SENDIRI, KODE_BUTIR, periksaIc, type KodeButir } from "@/lib/informed-consent/aturanIc";
+import { HUBUNGAN_SENDIRI, periksaIc, type KodeButir } from "@/lib/informed-consent/aturanIc";
+import { simpanSekali } from "@/lib/errors/unik";
+import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  ButirInformasiDTO, InformedConsentDTO, InformedConsentDetailDTO, InformedConsentParsed, PenandaDetailDTO,
+  InformedConsentDTO, InformedConsentDetailDTO, InformedConsentParsed, PenandaDetailDTO,
 } from "@/lib/schemas/informedConsent/informedConsent";
+import { bacaInformasi, bacaPenanda, bacaPenerjemah, bacaTtdLain } from "./isiFormulir";
+import { hitungSidik } from "./sidikIsi";
 
 type Dal = typeof defaultDal;
 type ConsentRow = Awaited<ReturnType<typeof defaultDal.list>>[number];
 type ConsentFull = NonNullable<Awaited<ReturnType<typeof defaultDal.findById>>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-
-function bacaInformasi(v: unknown): ButirInformasiDTO[] {
-  if (!Array.isArray(v)) return [];
-  const kode = new Set<string>(KODE_BUTIR);
-  return v.flatMap((b) =>
-    isObj(b) && typeof b.kode === "string" && kode.has(b.kode)
-      ? [{ kode: b.kode as KodeButir, isi: String(b.isi ?? ""), dipahami: b.dipahami === true }]
-      : [],
-  );
-}
-
-function bacaPenanda(v: unknown): PenandaDetailDTO | null {
-  if (!isObj(v)) return null;
-  const jk = v.jenisKelamin === "L" || v.jenisKelamin === "P" ? v.jenisKelamin : undefined;
-  return { jenisKelamin: jk, tglLahir: str(v.tglLahir), alamat: str(v.alamat), telepon: str(v.telepon) };
-}
 
 function toDTO(c: ConsentRow): InformedConsentDTO {
-  const informasi = bacaInformasi(c.informasi);
-  const pj = isObj(c.penerjemah) && str(c.penerjemah.nama)
-    ? { nama: String(c.penerjemah.nama), bahasa: String(c.penerjemah.bahasa ?? "") }
-    : null;
   return {
     id: c.id,
     noFormulir: c.noFormulir,
@@ -55,7 +37,7 @@ function toDTO(c: ConsentRow): InformedConsentDTO {
     tindakanId: c.tindakanId ?? null,
     tindakanNama: c.tindakanNama,
     tindakanKategori: c.tindakanKategori ?? null,
-    informasi,
+    informasi: bacaInformasi(c.informasi),
     pertanyaanPasien: c.pertanyaanPasien ?? null,
     tujuan: c.tujuan ?? null,
     manfaat: c.manfaat ?? null,
@@ -68,7 +50,7 @@ function toDTO(c: ConsentRow): InformedConsentDTO {
     penandaHubungan: c.penandaHubungan,
     penandaNama: c.penandaNama,
     penandaDetail: bacaPenanda(c.penandaDetail),
-    penerjemah: pj,
+    penerjemah: bacaPenerjemah(c.penerjemah),
     saksi1: c.saksi1 ?? null,
     saksi2: c.saksi2 ?? null,
     namaDokter: c.namaDokter,
@@ -80,10 +62,6 @@ function toDTO(c: ConsentRow): InformedConsentDTO {
     petugas: c.petugas,
     createdAt: c.createdAt.toISOString(),
   };
-}
-
-function ttdData(v: unknown, kunci: "dokter" | "saksi"): string | null {
-  return isObj(v) && isObj(v[kunci]) ? (str(v[kunci].data) ?? null) : null;
 }
 
 /** Jam dinding RS kini "YYYY-MM-DDTHH:mm". */
@@ -117,8 +95,10 @@ export function makeInformedConsentService(deps: { dal?: Dal } = {}) {
     return {
       ...toDTO(item),
       signatureData: item.signatureData ?? null,
-      ttdDokter: ttdData(item.ttdLain, "dokter"),
-      ttdSaksi: ttdData(item.ttdLain, "saksi"),
+      ttdDokter: bacaTtdLain(item.ttdLain, "dokter"),
+      ttdSaksi: bacaTtdLain(item.ttdLain, "saksi"),
+      sidik: item.sidikIsi,
+      isiUtuh: item.sidikIsi === null || item.sidikIsi === hitungSidik(item),
       pasien: p
         ? {
             nama: p.nama,
@@ -130,14 +110,25 @@ export function makeInformedConsentService(deps: { dal?: Dal } = {}) {
     };
   }
 
-  async function add(kunjunganId: string, input: InformedConsentParsed, actor: Actor): Promise<InformedConsentDTO> {
+  async function tersimpanOleh(kunjunganId: string, id: string | undefined, actor: Actor): Promise<ConsentRow | null> {
+    const row = id ? await dal.findRingkas(id) : null;
+    return row?.kunjunganId === kunjunganId && row.authorUserId === actor.userId && !row.deletedAt ? row : null;
+  }
+
+  async function add(
+    kunjunganId: string, input: InformedConsentParsed, actor: Actor, permintaanId?: string,
+  ): Promise<InformedConsentDTO> {
     const k = await muatKunjungan(kunjunganId);
-    if (k.status === "Cancelled") throw Errors.validation("Kunjungan sudah dibatalkan.");
+    const dokter = await pastikanDokter(input.dokterPelaksanaId, "Dokter pelaksana", "dokter");
+    const pemberi = input.pemberiInformasiId && input.pemberiInformasiId !== dokter.pegawaiId
+      ? await pastikanDokter(input.pemberiInformasiId, "Pemberi informasi", "pemberi")
+      : null;
 
     const sendiri = input.penanda.hubungan === HUBUNGAN_SENDIRI;
     const galat = periksaIc({
       tindakanNama: input.tindakan.nama,
-      dokterPelaksana: input.dokterPelaksana,
+      dokterPelaksana: dokter.nama,
+      pemberiInformasi: pemberi?.nama ?? null,
       informasi: input.informasi,
       penandaHubungan: input.penanda.hubungan,
       penandaNama: input.penanda.nama,
@@ -185,9 +176,10 @@ export function makeInformedConsentService(deps: { dal?: Dal } = {}) {
     const rp = rsParts(waktu);
     const scope = `IC-${String(rp.year).slice(2)}${pad(rp.month)}`;
 
-    const row = await transaction(async (tx) => {
+    const simpan = () => transaction(async (tx) => {
       const seq = await dal.nextSeq(scope, tx);
-      return dal.create({
+      const formulir = {
+        id: permintaanId,
         kunjunganId,
         noFormulir: `${scope}-${String(seq).padStart(4, "0")}`,
         tindakanId: input.tindakan.id ?? null,
@@ -206,8 +198,10 @@ export function makeInformedConsentService(deps: { dal?: Dal } = {}) {
         penandaNama,
         saksi1: input.saksiPetugas,
         saksi2: input.saksiPasien ?? null,
-        namaDokter: input.dokterPelaksana,
-        pemberiInformasi: input.pemberiInformasi ?? null,
+        namaDokter: dokter.nama,
+        dokterPegawaiId: dokter.pegawaiId,
+        pemberiInformasi: pemberi?.nama ?? null,
+        pemberiPegawaiId: pemberi?.pegawaiId ?? null,
         signatureMethod: input.ttd.penanda?.metode ?? null,
         signatureData: input.ttd.penanda?.data ?? null,
         signedAt: input.ttd.penanda ? new Date() : null,
@@ -219,9 +213,10 @@ export function makeInformedConsentService(deps: { dal?: Dal } = {}) {
         petugas,
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
-      }, tx);
+      };
+      return dal.create({ ...formulir, sidikIsi: hitungSidik(formulir) }, tx);
     });
-    return toDTO(row);
+    return toDTO(await simpanSekali(simpan, () => tersimpanOleh(kunjunganId, permintaanId, actor)));
   }
 
   async function remove(kunjunganId: string, itemId: string, _actor: Actor): Promise<void> {

@@ -852,6 +852,9 @@ export interface BPJSMetaError {
 /** Union — semua error type yang bisa muncul dari adapter BPJS. */
 export type BPJSError = import("@/lib/eklaim/eklaimShared").ClaimError | BPJSMetaError;
 
+export const pesanGalatBpjs = (e: BPJSError): string =>
+  "message" in e && typeof e.message === "string" ? e.message : e.type;
+
 /** Helper construct `BPJSMetaError` dari response code. */
 export function makeBPJSMetaError(
   code: BPJSCode,

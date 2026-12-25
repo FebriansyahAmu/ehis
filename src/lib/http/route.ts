@@ -18,6 +18,7 @@ import { success, type Meta } from "@/lib/http/envelope";
 import { Errors } from "@/lib/errors/appError";
 import { loadKunjunganInScope } from "@/lib/services/clinicalScope";
 import { assertAllowedOrigin } from "@/lib/http/originGuard";
+import { alasanTolakTulis } from "@/lib/kunjungan/tulisRekamMedis";
 import {
   aksesRekamMedisService,
   clientIp,
@@ -116,6 +117,7 @@ interface RouteConfig<B, Q, P, R> {
    *  resume medik (PMK 269 — dilengkapi ≤1×24 jam setelah pulang), jadwal kontrol,
    *  pengembalian obat. Data klinis inti (CPPT/TTV/diagnosa/…) TIDAK boleh pakai ini. */
   allowWhenLocked?: boolean;
+  sebelumDiterima?: boolean;
   /** Log akses BACA rekam medis (PRD E5 · FR-5.1). GET ber-scopeKunjungan dicatat OTOMATIS.
    *  Rute GET lain yang menampilkan data pasien (detail pasien, order Lab/Rad/Farmasi) memasang
    *  ini: kembalikan subjek dari hasil handler (kunjunganId cukup — pasien/unit diturunkan).
@@ -168,16 +170,14 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
               ),
           });
           scoped = { kunjunganId: k.id, patientId: k.patientId, unit: k.unit };
-          // Lock rekam medis: kunjungan Selesai (lockedAt) → tolak TULIS clinical.* (baca tetap
-          // lolos). Transisi lifecycle pakai resource registration.* (action read) → tak terkena,
-          // jadi "Batal Selesai" tetap bisa membuka kunci. Rute ber-`allowWhenLocked` (dokumen
-          // administrasi kepulangan — tab Pasien Pulang) dikecualikan.
           const isWrite =
             config.action === "create" || config.action === "update" || config.action === "delete";
-          if (isWrite && !config.allowWhenLocked && config.resource?.startsWith("clinical.") && k.lockedAt) {
-            throw Errors.forbiddenState(
-              "Rekam medis terkunci — kunjungan sudah diselesaikan. Batalkan penyelesaian untuk mengubah.",
-            );
+          if (isWrite && config.resource?.startsWith("clinical.")) {
+            const ditolak = alasanTolakTulis(k, {
+              saatTerkunci: config.allowWhenLocked,
+              sebelumDiterima: config.sebelumDiterima,
+            });
+            if (ditolak) throw Errors.forbiddenState(ditolak);
           }
         }
       }

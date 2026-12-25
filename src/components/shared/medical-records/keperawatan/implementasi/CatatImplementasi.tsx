@@ -164,6 +164,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
       return;
     }
     setSibuk(true);
+    atur((d) => ({ ...d, waktu: waktuLokal, waktuDiubah: true }));
     const ok = await onSimpan({
       asuhanId: terpilih.id,
       waktu: waktuIso,

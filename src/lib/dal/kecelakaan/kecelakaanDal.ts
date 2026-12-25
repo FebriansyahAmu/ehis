@@ -47,15 +47,23 @@ export function findByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).kecelakaan.findFirst({ where: { kunjunganId, deletedAt: null } });
 }
 
-/** Upsert by kunjunganId (1:1 @unique). Data kecelakaan = snapshot penuh (last-write-wins);
- *  update mengganti seluruh field + bump version (audit). */
-export function upsertByKunjungan(kunjunganId: string, data: KecelakaanData, tx?: Tx) {
-  // kendaraan JSONB — cast ke InputJsonValue (array interface tak punya index signature).
-  const { kendaraan, ...rest } = data;
-  const payload = { ...rest, kendaraan: kendaraan as unknown as Prisma.InputJsonValue };
-  return db(tx).kecelakaan.upsert({
-    where: { kunjunganId },
-    create: { kunjunganId, ...payload },
-    update: { ...payload, version: { increment: 1 } },
+const keBaris = ({ kendaraan, ...rest }: KecelakaanData) => ({
+  ...rest,
+  kendaraan: kendaraan as unknown as Prisma.InputJsonValue,
+});
+
+export async function buat(kunjunganId: string, data: KecelakaanData, tx?: Tx) {
+  const [baris] = await db(tx).kecelakaan.createManyAndReturn({
+    data: [{ kunjunganId, ...keBaris(data) }],
+    skipDuplicates: true,
   });
+  return baris ?? null;
+}
+
+export async function perbarui(kunjunganId: string, version: number, data: KecelakaanData, tx?: Tx) {
+  const [baris] = await db(tx).kecelakaan.updateManyAndReturn({
+    where: { kunjunganId, version, deletedAt: null },
+    data: { ...keBaris(data), version: { increment: 1 } },
+  });
+  return baris ?? null;
 }

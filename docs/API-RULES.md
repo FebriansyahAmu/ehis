@@ -168,7 +168,8 @@ Semua sudah ada di kode — **ikuti, jangan temukan ulang**:
 - **Patch parsial** — helper module-level `setDefined(target, key, value)` (set hanya bila `!== undefined`) + pure mapper `unitPatch`/`ruanganPatch` yang memisahkan **mapping data** dari **guard/orkestrasi**. ([ruanganService.ts:36](../src/lib/services/ruanganService.ts#L36)) → ganti tumpukan `if (input.x !== undefined) data.y = ...`.
 - **Read-after-write** — pasca `updateWithVersion`, re-`find` di dalam tx untuk return DTO segar; bila hilang → `Errors.internal`.
 - **Cursor pagination** — list besar pakai `?cursor=&limit=`, return `paginated(items, { cursor })`. Bukan offset. (FLOWS §16)
-- **Idempotency (seam)** — `route()` membaca header `Idempotency-Key` → `handler` arg, tapi **enforcement belum** (GAP-D infra). Untuk mutation, terima key; penegakan menyusul saat Redis siap.
+- **Idempotency** — `route()` meneruskan header `Idempotency-Key` ke `handler`. Untuk penyimpanan yang hanya menambah data: klien membungkus pengiriman dengan [`kirimSekali`](../src/lib/draf/kirimSekali.ts), route memanggil [`idPermintaan`](../src/lib/http/idPermintaan.ts), Service memakai nilainya sebagai id baris lewat [`simpanSekali`](../src/lib/errors/unik.ts). Baris lama hanya dikembalikan bila kunjungan dan penulisnya sama dan belum dihapus. Sudah memakai: CPPT, Informed Consent, Pemeriksaan Fisik, Implementasi. Endpoint lain belum.
+- **Satu proses pada satu waktu** — pekerjaan yang memanggil sistem luar tidak boleh menahan transaksi, jadi dikunci lewat [`jalankanSendiri`](../src/lib/services/kunciProses/jalankanSendiri.ts) (`encounter.kunci_proses`, lepas sendiri sesudah 120 detik). Contoh: rujukan keluar.
 - **Auth (seam)** — `getActor()` kini mengembalikan **DEV actor super-akses** (runtime auth belum dibangun, [BACKEND-AUTH](BACKEND-AUTH.md)). Signature `getActor`/`assertCan` **final** → saat auth siap, isi diganti tanpa menyentuh Route/Service. Service tetap terima `actor` & siapkan scope (ABAC) lewat parameter walau kini super-akses.
 
 ### 6.1 Konsumsi GET dari frontend — SSR hybrid (cache-ready)
@@ -301,7 +302,7 @@ BACKEND-{DOMAIN}= spesifik domain (apa yang domain lakukan)
 | RBAC (`assertCan`)            | 🟢                         | 🔴 di-bypass DEV `*` | [auth/actor.ts](../src/lib/auth/actor.ts#L42)                                                  |
 | ABAC / unit-scope (`scopeBy`) | 🟡 seam (actor diteruskan) | 🔴 belum ada         | Service terima `actor`, `scopeBy` belum diimplementasi                                         |
 | Mass-assign / property-auth   | 🟢                         | 🟢                   | `setDefined` allow-list + DTO ([ruanganService.ts](../src/lib/services/ruanganService.ts#L36)) |
-| Idempotency                   | 🟢 header dibaca           | 🔴 belum di-enforce  | GAP-D infra (Redis)                                                                            |
+| Idempotency                   | 🟢                         | 🟡 sebagian          | Penyimpanan rekam medis yang menambah data ([unik.ts](../src/lib/errors/unik.ts))              |
 | Rate limiting                 | 🟡 kode `RATE_LIMITED` ada | 🔴 belum ada         | [appError.ts](../src/lib/errors/appError.ts)                                                   |
 | Audit trail CUD               | 🟡 di DoD                  | 🔴 belum di-emit     | **§10.2 item 1**                                                                               |
 | Error tak bocor internal      | 🟢                         | 🟢                   | [handleError.ts](../src/lib/errors/handleError.ts)                                             |

@@ -2,7 +2,6 @@
 // Append-only "latest wins": list (riwayat) + add (baris baru = re-pemeriksaan).
 //  • Isian sistem divalidasi ULANG ke katalog bersama (`periksaIsian`) — sistem/temuan asing ditolak,
 //    abnormal wajib bertemuan; sistem tak diperiksa tidak disimpan (bukan "normal").
-//  • Pencatat = akun login (server-otoritatif); dokter pemeriksa = roster ruangan (input).
 //  • Riwayat `lingkup=pasien` = semua pemeriksaan pasien lintas kunjungan (perjalanan pasien) —
 //    pola riwayat SPRI/resep lintas kunjungan; akses dicatat log akses rekam medis oleh route().
 // RBAC di Route: clinical.pemeriksaan (read/create). ABAC careUnit di route() choke-point.
@@ -10,7 +9,9 @@
 import * as defaultDal from "@/lib/dal/pemeriksaan/pemeriksaanFisikDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { Errors } from "@/lib/errors/appError";
+import { simpanSekali } from "@/lib/errors/unik";
 import type { Actor } from "@/lib/auth/actor";
 import type { PemeriksaanEntity } from "@/lib/dal/pemeriksaan/pemeriksaanFisikDal";
 import { bacaSistem, periksaIsian, ratakanTemuan, type HasilSistem } from "@/lib/pemeriksaan/fisik/katalogFisik";
@@ -85,8 +86,11 @@ export function makePemeriksaanFisikService(deps: { dal?: Dal } = {}) {
   }
 
   /** POST — tambah 1 pemeriksaan (append-only). */
-  async function add(kunjunganId: string, input: PemeriksaanFisikInput, actor: Actor): Promise<PemeriksaanFisikDTO> {
+  async function add(
+    kunjunganId: string, input: PemeriksaanFisikInput, actor: Actor, permintaanId?: string,
+  ): Promise<PemeriksaanFisikDTO> {
     await assertKunjungan(kunjunganId);
+    const dokter = await pastikanDokter(input.dokterPemeriksaId, "Dokter pemeriksa", "dokter");
     const sistem = bersihkanSistem(input.sistem);
     const galat = periksaIsian(sistem);
     if (galat.length) throw Errors.validation(galat[0].pesan, { galat });
@@ -95,7 +99,9 @@ export function makePemeriksaanFisikService(deps: { dal?: Dal } = {}) {
     if (Number.isNaN(waktu.getTime())) throw Errors.validation("Waktu pemeriksaan tidak valid");
     if (waktu.getTime() > Date.now() + 5 * 60_000) throw Errors.validation("Waktu pemeriksaan tidak boleh di masa depan");
 
-    const row = await dal.create({
+    const perawat = await resolveActorNama(actor);
+    const simpan = () => dal.create({
+      id: permintaanId,
       kunjunganId,
       ku: input.ku,
       kesadaran: input.kesadaran,
@@ -107,12 +113,17 @@ export function makePemeriksaanFisikService(deps: { dal?: Dal } = {}) {
       temuanLain: [],
       catatanUmum: input.catatanUmum?.trim() || null,
       waktuPemeriksaan: waktu,
-      dokterPemeriksa: input.dokterPemeriksa?.trim() ?? "",
-      perawat: await resolveActorNama(actor),
+      dokterPemeriksa: dokter.nama,
+      dokterPegawaiId: dokter.pegawaiId,
+      perawat,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });
-    return toDTO(row);
+    const tersimpan = async () => {
+      const lama = permintaanId ? await dal.findById(permintaanId) : null;
+      return lama?.kunjunganId === kunjunganId && lama.authorUserId === actor.userId ? lama : null;
+    };
+    return toDTO(await simpanSekali(simpan, tersimpan));
   }
 
   return { list, add };
