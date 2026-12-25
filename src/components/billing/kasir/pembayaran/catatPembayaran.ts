@@ -29,7 +29,7 @@ export const catatPembayaran = (kunjunganId: string, pengajuan: PengajuanBayar):
 
 export function kwitansiTerlanjur(state: InvoiceStateDTO): KwitansiContext | null {
   const id = permintaanTertunda(kunciBayar(state.kunjunganId));
-  return id && kwitansiUntuk(state, id);
+  return id === null ? null : kwitansiUntuk(state, id);
 }
 
 export const akuiTerlanjur = (kunjunganId: string): void => lupakanPermintaan(kunciBayar(kunjunganId));

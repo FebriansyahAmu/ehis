@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { KepalaKartu, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, KARTU } from "./berandaUi";
-import { KLAIM_KIND_CFG, PENJAMIN_TIPE_CFG, fmtWaktu, rpRingkas, type KlaimActivityEntry } from "./berandaBillingShared";
+import { LABEL_PENJAMIN, NADA_PENJAMIN } from "../tagihan/petaTagihan";
+import { KLAIM_KIND_CFG, fmtWaktu, rpRingkas, type KlaimActivityEntry } from "./berandaBillingShared";
 
 export default function KartuKlaim({
   entries,
@@ -41,7 +42,6 @@ export default function KartuKlaim({
           <ul className="flex flex-col px-4">
             {entries.map((e) => {
               const jenis = KLAIM_KIND_CFG[e.kind];
-              const penjamin = PENJAMIN_TIPE_CFG[e.penjaminTipe];
               return (
                 <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2 text-xs">
                   <span className="flex min-w-0 flex-col gap-1">
@@ -49,7 +49,7 @@ export default function KartuKlaim({
                       <BadgeNada tone={jenis.tone} titik>
                         {jenis.label}
                       </BadgeNada>
-                      <BadgeNada tone={penjamin.tone}>{penjamin.label}</BadgeNada>
+                      <BadgeNada tone={NADA_PENJAMIN[e.penjaminTipe]}>{LABEL_PENJAMIN[e.penjaminTipe]}</BadgeNada>
                     </span>
                     <span className="truncate font-semibold">{e.pasienNama}</span>
                     <span className="truncate text-[11px] text-muted-foreground tabular-nums">

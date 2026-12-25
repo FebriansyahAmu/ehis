@@ -14,23 +14,23 @@
 // • Semua tombol ukuran xs (24 px); di layar sentuh area sentuhnya diperluas ke 44 px (SENTUH).
 // Komponen shadcn: Card · Button · Input · Tooltip · Sheet (PratinjauPasien) · Dialog (PasienBaruModal) · Skeleton · Empty · Alert.
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RotateCw, Search, UserPlus, UserRoundSearch, Users, X } from "lucide-react";
+import { RotateCw, UserPlus, UserRoundSearch, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan } from "@/components/auth/Can";
 import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/components/bpjs/shared/daftarUi";
 import { KARTU, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
+import { KolomCari } from "@/components/shared/daftar/KolomCari";
 import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { DRAF_PASIEN_BARU, SUBJEK_UMUM, type PasienBaruPrefill } from "@/components/registration/pasien-baru/isianPasienBaru";
 import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
-import { SENTUH, SENTUH_IKON } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import type { PatientListItemDTO } from "@/lib/api/patients";
 import { useAdaDraf } from "@/lib/draf/simpananDraf";
 import { cn } from "@/lib/ui/utils";
@@ -79,7 +79,6 @@ export default function PasienListPage() {
   const id = useId();
   const router = useRouter();
   const bolehBuat = useCan()("registration.pasien", "create");
-  const kolomCari = useRef<HTMLInputElement>(null);
 
   const {
     saringan, ubah, q, jenis, cariSekarang, daftar, ringkasan, galat, memuat, mencari, sesuai, muatSemua, muatLagi, menambah,
@@ -88,19 +87,6 @@ export default function PasienListPage() {
   const [pratinjau, setPratinjau] = useState<PatientListItemDTO | null>(null);
   const [modal, setModal] = useState<{ prefill?: PasienBaruPrefill } | null>(null);
   const adaIsian = useAdaDraf(DRAF_PASIEN_BARU, SUBJEK_UMUM);
-
-  // "/" → fokus ke kolom cari (kecuali sedang mengetik atau ada dialog terbuka).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-      const t = e.target as HTMLElement | null;
-      if (t?.closest("input, textarea, select, [contenteditable='true']") || document.querySelector("[role='dialog']")) return;
-      e.preventDefault();
-      kolomCari.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
 
   const rows = daftar?.items ?? [];
   const eksak = jenis === "nik" || jenis === "rm";
@@ -127,8 +113,7 @@ export default function PasienListPage() {
     return () => clearTimeout(t);
   }, []);
 
-  function cari(e: FormEvent) {
-    e.preventDefault();
+  function cari() {
     if (kata.trim() !== q) return cariSekarang();
     if (!sesuai) return;
     if (rows.length === 1 && q) router.push(hrefPasien(rows[0].id));
@@ -185,53 +170,21 @@ export default function PasienListPage() {
           <KepalaKartu judulId={`${id}-judul`} judul="Daftar pasien" deskripsi="Klik nama untuk pratinjau identitas; Buka untuk masuk ke dasbor pasien" />
 
           <search aria-label="Cari dan saring pasien" className="flex flex-col gap-2.5 px-4">
-            <form onSubmit={cari} className="flex flex-col gap-1">
-              <label htmlFor={`${id}-cari`} className="sr-only">
-                Cari pasien
-              </label>
-              <div className="relative">
-                <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  ref={kolomCari}
-                  id={`${id}-cari`}
-                  type="search"
-                  value={kata}
-                  onChange={(e) => ubah({ kata: e.target.value })}
-                  placeholder="Nama pasien, No. RM, atau NIK…"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="search"
-                  aria-describedby={`${id}-petunjuk`}
-                  className="h-10 rounded-xl border-0 bg-slate-100 pr-24 pl-9 text-sm shadow-none placeholder:text-muted-foreground/70 focus-visible:bg-white focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
-                />
-                <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                  {LABEL_JENIS[jenis] && (
-                    <span className="rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-800 shadow-xs">{LABEL_JENIS[jenis]}</span>
-                  )}
-                  {mencari && q && <Spinner aria-hidden="true" className="size-3.5 text-muted-foreground" />}
-                  {kata && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => {
-                        ubah({ kata: "" });
-                        kolomCari.current?.focus();
-                      }}
-                      aria-label="Kosongkan pencarian"
-                      className={SENTUH_IKON}
-                    >
-                      <X aria-hidden="true" />
-                    </Button>
-                  )}
-                </span>
-              </div>
-              <p id={`${id}-petunjuk`} className={cn("text-[11px]", jenis === "angka" ? "text-amber-800" : "text-muted-foreground")}>
-                {PETUNJUK[jenis]}
-              </p>
-            </form>
+            <KolomCari
+              label="Cari pasien"
+              placeholder="Nama pasien, No. RM, atau NIK…"
+              petunjuk={PETUNJUK[jenis]}
+              perhatian={jenis === "angka"}
+              nilai={kata}
+              onUbah={(baru) => ubah({ kata: baru })}
+              onCari={cari}
+              mencari={mencari && q !== ""}
+              tanda={
+                LABEL_JENIS[jenis] && (
+                  <span className="rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-800 shadow-xs">{LABEL_JENIS[jenis]}</span>
+                )
+              }
+            />
 
             {/* Cari persis (NIK / No. RM) mengabaikan saringan → status, penjamin, urut diredupkan & inert. */}
             <div className={cn("flex flex-col gap-2", eksak && "opacity-50")} inert={eksak}>

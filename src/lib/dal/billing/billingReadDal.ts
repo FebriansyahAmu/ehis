@@ -3,6 +3,7 @@
 // dikecualikan. Header kunjungan diambil typed via Prisma. Tanpa aturan bisnis (akomodasi & mapping
 // di service). Cast SUM ke ::bigint → aman > 2^31 (dikonversi Number di service).
 
+import type { Prisma } from "@/generated/prisma/client";
 import { SUDAH_HADIR } from "@/lib/dal/kunjungan/saringBooking";
 import { db, type Tx } from "@/lib/db/prisma";
 
@@ -17,33 +18,32 @@ export interface PaidAggRow {
   dibayar: bigint;
 }
 
-/** Agregat total order per kunjungan (semua kunjungan yang PUNYA order berharga). */
-export function aggregateOrderTotals() {
+export function aggregateOrderTotals(kunjunganIds: string[]) {
   return db().$queryRaw<OrderAggRow[]>`
     WITH agg AS (
       SELECT kunjungan_id AS kid, COALESCE(SUM(harga * jumlah), 0)::bigint AS v, COUNT(*)::bigint AS n
         FROM medicalrecord.tindakan_medis
-        WHERE deleted_at IS NULL
+        WHERE deleted_at IS NULL AND kunjungan_id = ANY(${kunjunganIds}::uuid[])
         GROUP BY kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga * i.jumlah), 0)::bigint, COUNT(*)::bigint
         FROM medicalrecord.resep_order o JOIN medicalrecord.resep_item i ON i.resep_order_id = o.id
-        WHERE o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
+        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
         GROUP BY o.kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga), 0)::bigint, COUNT(*)::bigint
         FROM medicalrecord.lab_order o JOIN medicalrecord.lab_order_item i ON i.lab_order_id = o.id
-        WHERE o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
+        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
         GROUP BY o.kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga), 0)::bigint, COUNT(*)::bigint
         FROM medicalrecord.rad_order o JOIN medicalrecord.rad_order_item i ON i.rad_order_id = o.id
-        WHERE o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
+        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
         GROUP BY o.kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga * i.jumlah), 0)::bigint, COUNT(*)::bigint
         FROM medicalrecord.bmhp_order o JOIN medicalrecord.bmhp_item i ON i.bmhp_order_id = o.id
-        WHERE o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
+        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
         GROUP BY o.kunjungan_id
     )
     SELECT kid::text AS kid, SUM(v)::bigint AS subtotal, SUM(n)::bigint AS n
@@ -66,12 +66,10 @@ export function aggregateItemAdjustment(kunjunganIds: string[]) {
   `;
 }
 
-/** Status finalisasi invoice (Draft|Final) per kunjungan. Kunjungan tanpa invoice → absen (Draft). */
-export function findInvoiceLifecycles(kunjunganIds: string[]) {
-  if (kunjunganIds.length === 0) return Promise.resolve([] as { kunjunganId: string; status: string }[]);
+export function findInvoiceHeaders(kunjunganIds: string[]) {
   return db().invoice.findMany({
     where: { kunjunganId: { in: kunjunganIds } },
-    select: { kunjunganId: true, status: true },
+    select: { kunjunganId: true, status: true, diskonInvoice: true, materai: true, ppnPct: true, totalFinal: true },
   });
 }
 
@@ -171,54 +169,23 @@ export function listRecentPaymentRows(shiftId: string | undefined, limit: number
   );
 }
 
-/** Header kunjungan (typed) untuk daftar ids — pasien + info tarif/akomodasi. */
-/**
- * Header kunjungan yang BERPOTENSI bertagihan — semua kunjungan hidup kecuali `Cancelled`.
- *
- * Sengaja TIDAK disaring "punya order": biaya administrasi ditagih per kunjungan (semua unit) dan
- * akomodasi RI dihitung per hari, jadi kunjungan tanpa order pun tetap punya tagihan nyata.
- * Menyaring dari order akan menyembunyikannya — termasuk pasien RI baru masuk yang justru
- * paling perlu ditagih deposit.
- */
-export function listBillableHeaders(limit: number) {
-  return db().kunjungan.findMany({
-    where: { deletedAt: null, status: { not: "Cancelled" }, ...SUDAH_HADIR },
-    orderBy: { waktuKunjungan: "desc" },
-    take: limit,
-    select: {
-      id: true, noKunjungan: true, unit: true, status: true,
-      waktuKunjungan: true, selesaiAt: true, lockedAt: true,
-      kelas: true, kelasHak: true, penjaminTipe: true, paketLayananId: true,
-      pasien: { select: { noRm: true, nama: true, gender: true, tanggalLahir: true } },
-    },
-  });
-}
+const HEADER = {
+  id: true, noKunjungan: true, unit: true, status: true,
+  waktuKunjungan: true, selesaiAt: true, lockedAt: true,
+  kelas: true, kelasHak: true, penjaminTipe: true, paketLayananId: true,
+  pasien: { select: { noRm: true, nama: true, gender: true, tanggalLahir: true } },
+} satisfies Prisma.KunjunganSelect;
 
-/**
- * Header bertagihan untuk SATU pasien (kartu Tagihan di dashboard pasien registrasi). Sama seperti
- * listBillableHeaders tapi difilter patientId — semua kunjungan hidup pasien kecuali Cancelled.
- */
+export type KunjunganHeader = Prisma.KunjunganGetPayload<{ select: typeof HEADER }>;
+
 export function listBillableHeadersByPatient(patientId: string) {
   return db().kunjungan.findMany({
     where: { patientId, deletedAt: null, status: { not: "Cancelled" }, ...SUDAH_HADIR },
     orderBy: { waktuKunjungan: "desc" },
-    select: {
-      id: true, noKunjungan: true, unit: true, status: true,
-      waktuKunjungan: true, selesaiAt: true, lockedAt: true,
-      kelas: true, kelasHak: true, penjaminTipe: true, paketLayananId: true,
-      pasien: { select: { noRm: true, nama: true, gender: true, tanggalLahir: true } },
-    },
+    select: HEADER,
   });
 }
 
 export function findKunjunganHeaders(ids: string[]) {
-  return db().kunjungan.findMany({
-    where: { id: { in: ids }, deletedAt: null },
-    select: {
-      id: true, noKunjungan: true, unit: true, status: true,
-      waktuKunjungan: true, selesaiAt: true, lockedAt: true,
-      kelas: true, kelasHak: true, penjaminTipe: true, paketLayananId: true,
-      pasien: { select: { noRm: true, nama: true, gender: true, tanggalLahir: true } },
-    },
-  });
+  return db().kunjungan.findMany({ where: { id: { in: ids }, deletedAt: null }, select: HEADER });
 }

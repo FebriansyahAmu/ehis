@@ -2,6 +2,7 @@
 // Charge = proyeksi order (schemas/billing/projection). Invoice = header persist; total/sisa DIHITUNG.
 
 import { z } from "zod";
+import type { StatusBayar } from "@/lib/billing/hitungTagihan";
 import type { BillingChargeDTO } from "./projection";
 
 export const MetodeBayarEnum = z.enum(["Tunai", "Transfer", "QRIS", "EDC", "Voucher"]);
@@ -149,7 +150,7 @@ export interface BillingRingkasKategori {
 // gate discharge di rekam medis. Slim: status + sisa + breakdown per kategori (tanpa daftar item/payment).
 export interface BillingRingkasDTO {
   invoiceId: string | null;
-  status: string;        // Draft | Belum Lunas | Lunas Sebagian | Lunas (status BAYAR)
+  status: StatusBayar;
   lifecycle: "Draft" | "Final"; // status FINALISASI (beku/tidak) — nudge discharge
   penjaminTipe: string;
   subtotal: number;
@@ -166,7 +167,7 @@ export interface InvoiceStateDTO {
   kunjunganId: string;
   noKunjungan: string;
   unit: string;
-  status: string; // Draft | Belum Lunas | Lunas Sebagian | Lunas (status BAYAR)
+  status: StatusBayar;
   // Lifecycle finalisasi (Slice 2f) — charge beku (Final) vs proyeksi hidup (Draft).
   lifecycle: "Draft" | "Final";
   finalizedAt: string | null;   // ISO

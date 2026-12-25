@@ -7,7 +7,9 @@ export function KepalaDaftar({ ikon: Ikon, judul, ket }: { ikon: LucideIcon; jud
         <Ikon aria-hidden="true" className="size-3.5 self-center text-amber-700" />
         {judul}
       </h3>
-      <p className="text-xs text-muted-foreground">{ket}</p>
+      <p aria-live="polite" className="text-xs text-muted-foreground">
+        {ket}
+      </p>
     </div>
   );
 }

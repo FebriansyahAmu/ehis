@@ -19,14 +19,6 @@ export async function getBillingProjection(
   return data;
 }
 
-/** Worklist tagihan kunjungan (proyeksi order) untuk modul billing. */
-export async function listBillingKunjungan(
-  signal?: AbortSignal,
-): Promise<BillingKunjunganRowDTO[]> {
-  const { data } = await api.get<BillingKunjunganRowDTO[]>("/billing/kunjungan", { signal });
-  return data;
-}
-
 /**
  * Ringkasan tagihan per kunjungan untuk SATU pasien (kartu Tagihan dashboard pasien registrasi).
  * Gate registration.kunjungan:read → dipakai staf loket (bukan endpoint billing.invoice).

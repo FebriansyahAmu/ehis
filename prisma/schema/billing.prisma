@@ -45,6 +45,7 @@ model Invoice {
   finalizedAt       DateTime? @map("finalized_at") @db.Timestamptz(3)
   finalizedBy       String?   @map("finalized_by") // nama actor (server-resolved)
   finalizedByUserId String?   @map("finalized_by_user_id") @db.Uuid
+  totalFinal        Int?      @map("total_final")
 
   createdBy    String? @map("created_by") // nama actor (snapshot)
   authorUserId String? @map("author_user_id") @db.Uuid

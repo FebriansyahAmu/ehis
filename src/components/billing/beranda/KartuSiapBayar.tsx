@@ -15,21 +15,17 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KepalaKartu, KosongData } from "@/components/bpjs/shared/daftarUi";
 import { BadgeNada, GalatSederhana, KARTU, Meter, SegmenFilter } from "./berandaUi";
-import { KELAS_CFG, UNIT_CFG } from "@/components/billing/tagihan/tagihanShared";
+import type { BillingKunjunganRowDTO } from "@/lib/api/billing/cariTagihan";
 import { cn } from "@/lib/ui/utils";
-import {
-  PENJAMIN_TIPE_CFG,
-  cocokPenjamin,
-  hrefBayar,
-  hrefTagihan,
-  inisial,
-  rp,
-  rpRingkas,
-  type PasienSiapBayarEntry,
-  type SaringPenjamin,
-} from "./berandaBillingShared";
+import { LABEL_PENJAMIN, NADA_PENJAMIN, hrefBayar, hrefTagihan, penjaminTagihan, tempatRawat } from "../tagihan/petaTagihan";
+import { inisial, rp, rpRingkas, setidaknya } from "./berandaBillingShared";
+import { PER_KARTU, siapDibayar, type SaringSiap, type TagihanBeranda } from "./tagihanBeranda";
 
-const BATAS = 8;
+const HREF_BELUM_LUNAS: Record<SaringSiap, string> = {
+  semua: "/ehis-billing/tagihan?status=belum-lunas",
+  umum: "/ehis-billing/tagihan?status=belum-lunas&penjamin=umum",
+  penjamin: "/ehis-billing/tagihan?status=belum-lunas&penjamin=penjamin",
+};
 
 function Kerangka() {
   return (
@@ -50,33 +46,22 @@ function Kerangka() {
 
 export default function KartuSiapBayar({
   siap,
-  entries,
+  tagihan,
   galat,
   bolehBayar,
   onUlang,
 }: {
   siap: boolean;
-  entries: PasienSiapBayarEntry[];
+  tagihan: TagihanBeranda | null;
   galat: string | null;
   bolehBayar: boolean;
   onUlang: () => void;
 }) {
   const id = useId();
-  const [saring, setSaring] = useState<SaringPenjamin>("semua");
-
-  const jumlah = {
-    semua: entries.length,
-    umum: entries.filter((e) => e.row.penjamin.tipe === "umum").length,
-  };
-  const opsi = [
-    { value: "semua", label: "Semua", jumlah: jumlah.semua },
-    { value: "umum", label: "Umum", jumlah: jumlah.umum },
-    { value: "penjamin", label: "Penjamin", jumlah: jumlah.semua - jumlah.umum },
-  ] as const;
-
-  const tersaring = entries.filter((e) => cocokPenjamin(e.row.penjamin.tipe, saring));
-  const tampil = tersaring.slice(0, BATAS);
-  const totalSisa = tersaring.reduce((a, e) => a + e.sisaNominal, 0);
+  const [saring, setSaring] = useState<SaringSiap>("semua");
+  const kelompok = tagihan && siapDibayar(tagihan);
+  const terpilih = kelompok?.[saring];
+  const jumlah = terpilih ? setidaknya(String(terpilih.angka.jumlah), terpilih.terpotong) : "";
 
   return (
     <Card className={KARTU}>
@@ -85,44 +70,53 @@ export default function KartuSiapBayar({
           judulId={`${id}-judul`}
           judul="Siap dibayar"
           deskripsi={
-            siap && !galat && tersaring.length > 0
-              ? `${tersaring.length} kunjungan belum lunas · sisa ${rp(totalSisa)}`
+            terpilih && terpilih.angka.jumlah > 0
+              ? `${jumlah} kunjungan belum lunas · sisa ${setidaknya(rp(terpilih.angka.sisa), terpilih.terpotong)}`
               : "Tagihan yang belum lunas, sisa terbesar dulu"
           }
         >
-          {siap && !galat && entries.length > 0 && (
-            <SegmenFilter label="Saring jenis penjamin" opsi={opsi} value={saring} onChange={setSaring} />
+          {kelompok && kelompok.semua.angka.jumlah > 0 && (
+            <SegmenFilter
+              label="Saring jenis penjamin"
+              opsi={[
+                { value: "semua", label: "Semua", jumlah: kelompok.semua.angka.jumlah },
+                { value: "umum", label: "Umum", jumlah: kelompok.umum.angka.jumlah },
+                { value: "penjamin", label: "Penjamin", jumlah: kelompok.penjamin.angka.jumlah },
+              ]}
+              value={saring}
+              onChange={setSaring}
+            />
           )}
         </KepalaKartu>
 
         {!siap ? (
           <Kerangka />
-        ) : galat ? (
+        ) : galat || !kelompok || !terpilih ? (
           <div className="px-4">
-            <GalatSederhana judul="Tagihan gagal dimuat" pesan={galat} onUlang={onUlang} />
+            <GalatSederhana judul="Tagihan gagal dimuat" pesan={galat ?? "Data tagihan belum diterima"} onUlang={onUlang} />
           </div>
-        ) : entries.length === 0 ? (
+        ) : kelompok.semua.baris.length === 0 ? (
           <KosongData ikon={CircleCheck} judul="Tidak ada tagihan tertunggak" deskripsi="Semua tagihan kunjungan yang sudah bertarif telah lunas." />
-        ) : tampil.length === 0 ? (
+        ) : terpilih.baris.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">
             Tidak ada tagihan {saring === "umum" ? "pasien umum" : "penjamin"} yang tertunggak.
           </p>
         ) : (
           <ul className="flex flex-col px-2">
-            {tampil.map((e) => (
-              <BarisSiapBayar key={e.row.id} entry={e} bolehBayar={bolehBayar} />
+            {terpilih.baris.map((baris) => (
+              <BarisSiapBayar key={baris.kunjunganId} baris={baris} bolehBayar={bolehBayar} />
             ))}
           </ul>
         )}
 
-        {siap && !galat && (
+        {terpilih && (
           <div className="-mb-1 flex flex-wrap items-center justify-between gap-2 px-3">
             <p className="px-1 text-[11px] text-muted-foreground tabular-nums">
-              {tersaring.length > BATAS ? `Menampilkan ${BATAS} dari ${tersaring.length}` : null}
+              {terpilih.angka.jumlah > PER_KARTU ? `Menampilkan ${PER_KARTU} dari ${jumlah}` : null}
             </p>
             <Button asChild variant="ghost" size="xs" className="text-emerald-800 hover:text-emerald-900">
-              <Link href="/ehis-billing/tagihan">
-                Buka worklist tagihan
+              <Link href={HREF_BELUM_LUNAS[saring]}>
+                Buka daftar tagihan
                 <ArrowUpRight aria-hidden="true" />
               </Link>
             </Button>
@@ -133,13 +127,10 @@ export default function KartuSiapBayar({
   );
 }
 
-function BarisSiapBayar({ entry, bolehBayar }: { entry: PasienSiapBayarEntry; bolehBayar: boolean }) {
-  const { row, sisaNominal } = entry;
-  const penjamin = PENJAMIN_TIPE_CFG[row.penjamin.tipe];
-  const umum = row.penjamin.tipe === "umum";
-  const unit = UNIT_CFG[row.unit]?.label ?? row.unit;
-  const kelas = row.kelas !== "RJ" ? KELAS_CFG[row.kelas]?.label : null;
-  const persenDibayar = row.total > 0 ? Math.round((row.dibayar / row.total) * 100) : 0;
+function BarisSiapBayar({ baris, bolehBayar }: { baris: BillingKunjunganRowDTO; bolehBayar: boolean }) {
+  const { kunjunganId, pasien, total, dibayar, sisa } = baris;
+  const { tipe } = penjaminTagihan(baris.penjaminTipe);
+  const persenDibayar = total > 0 ? Math.round((dibayar / total) * 100) : 0;
 
   return (
     <li
@@ -152,47 +143,46 @@ function BarisSiapBayar({ entry, bolehBayar }: { entry: PasienSiapBayarEntry; bo
         aria-hidden="true"
         className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 transition-colors group-hover:bg-white"
       >
-        {inisial(row.pasien.nama)}
+        {inisial(pasien.nama)}
       </span>
 
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex min-w-0 items-baseline gap-2">
           <Link
-            href={hrefTagihan(row.id)}
+            href={hrefTagihan(kunjunganId)}
             data-regang=""
             className="truncate text-xs font-semibold outline-none after:absolute after:inset-0 after:rounded-xl"
           >
-            {row.pasien.nama}
+            {pasien.nama}
           </Link>
-          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{row.pasien.noRM}</span>
+          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{pasien.noRM}</span>
         </p>
         <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
-          <BadgeNada tone={penjamin.tone}>{penjamin.label}</BadgeNada>
+          <BadgeNada tone={NADA_PENJAMIN[tipe]}>{LABEL_PENJAMIN[tipe]}</BadgeNada>
           <span className="truncate">
-            {unit}
-            {kelas && ` · ${kelas}`}
-            <span className="tabular-nums"> · {row.noKunjungan}</span>
+            {tempatRawat(baris)}
+            <span className="tabular-nums"> · {baris.noKunjungan}</span>
           </span>
         </p>
         <Meter
-          value={row.dibayar}
-          max={Math.max(row.total, 1)}
+          value={dibayar}
+          max={Math.max(total, 1)}
           tone="emerald"
-          label={`Sudah dibayar ${persenDibayar}% dari ${rp(row.total)}`}
+          label={`Sudah dibayar ${persenDibayar}% dari ${rp(total)}`}
           className="mt-0.5 max-w-60"
         />
       </div>
 
       <div className="flex flex-col items-end gap-1">
         <p className="text-right leading-tight">
-          <span className="block text-xs font-semibold text-rose-800 tabular-nums">{rpRingkas(sisaNominal)}</span>
-          <span className="block text-[10.5px] text-muted-foreground tabular-nums">dari {rpRingkas(row.total)}</span>
+          <span className="block text-xs font-semibold text-rose-800 tabular-nums">{rpRingkas(sisa)}</span>
+          <span className="block text-[10.5px] text-muted-foreground tabular-nums">dari {rpRingkas(total)}</span>
         </p>
-        {umum && bolehBayar && (
+        {tipe === "umum" && bolehBayar && (
           <Button asChild size="xs" className="relative z-10">
-            <Link href={hrefBayar(row.id)}>
+            <Link href={hrefBayar(kunjunganId)}>
               <Wallet aria-hidden="true" />
-              Bayar<span className="sr-only"> tagihan {row.pasien.nama}</span>
+              Bayar<span className="sr-only"> tagihan {pasien.nama}</span>
             </Link>
           </Button>
         )}

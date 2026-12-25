@@ -6,13 +6,13 @@ import { Sparkles, TrendingDown, InfoIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtRupiah, KATEGORI_CFG } from "../../invoice/invoiceShared";
 import { projectDepositBreakdown } from "@/lib/billing/chargeSummary";
-import type { KelasFilter, PenjaminFilter } from "@/components/billing/tagihan/tagihanShared";
+import type { KelasFilter, PenjaminTipe } from "@/components/billing/tagihan/tagihanShared";
 import type { AdmisiKategori } from "@/lib/billing/depositMock";
 
 interface Props {
   kelas: KelasFilter;
   losDays: number;
-  penjaminTipe: Exclude<PenjaminFilter, "all">;
+  penjaminTipe: PenjaminTipe;
   admisiKategori: AdmisiKategori;
 }
 

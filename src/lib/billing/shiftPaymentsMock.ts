@@ -9,9 +9,7 @@
  *   prisma.payment.findMany({ where: { shiftId }, orderBy: { tanggalISO: "desc" }, take: 10 })
  */
 
-import type {
-  PaymentRecord, InvoiceDetail,
-} from "@/components/billing/invoice/invoiceShared";
+import type { PaymentRecord } from "@/components/billing/invoice/invoiceShared";
 
 /**
  * Extended payment record dengan referensi invoice (untuk display di Recent Feed).
@@ -22,13 +20,6 @@ export interface ShiftPaymentLog extends PaymentRecord {
   invoiceNo: string;
   pasienNama: string;
   pasienRM: string;
-  /**
-   * Cache InvoiceDetail synthesized untuk deposit awal (invoice masih draft,
-   * tidak ada di `INVOICE_DETAIL_MOCK`). Dipakai oleh kwitansiContext.ts
-   * supaya reprint dari Recent Feed tetap bisa render header lengkap.
-   * Hapus saat backend ready (real invoice query menggantikan synthesize).
-   */
-  draftDetail?: InvoiceDetail;
 }
 
 /**

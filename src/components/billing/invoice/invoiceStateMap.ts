@@ -4,26 +4,11 @@
 // diskon/void item). Status/kelas/penjamin dipetakan ke vocab board.
 
 import type { InvoiceStateDTO } from "@/lib/api/billing/invoice";
-import type { UnitFilter, KelasFilter, StatusFilter } from "../tagihan/tagihanShared";
-import type { PenjaminTipeRow } from "@/lib/billing/tagihanBoardMock";
+import { kelasTagihan, penjaminTagihan, unitTagihan } from "../tagihan/petaTagihan";
 import type {
   InvoiceDetail, ChargeItem, PaymentRecord, TimelineEntry,
   SourceModul, KategoriCharge, Coverage, MetodeBayar, PaymentKategori, PaymentSource,
 } from "./invoiceShared";
-
-const UNIT_MAP: Record<string, UnitFilter> = { IGD: "IGD", RawatInap: "RI", RawatJalan: "RJ" };
-const KELAS_MAP: Record<string, KelasFilter> = {
-  VIP: "VIP", Kelas_1: "K1", Kelas_2: "K2", Kelas_3: "K3", ICU: "ICU", HCU: "HCU", Isolasi: "K3",
-};
-const PENJAMIN_MAP: Record<string, PenjaminTipeRow> = {
-  BPJS_Non_PBI: "bpjs", BPJS_PBI: "bpjs", Umum: "umum", Asuransi: "asuransi", Jamkesda: "jamkesda",
-};
-const PENJAMIN_NAMA: Record<string, string> = {
-  BPJS_Non_PBI: "BPJS Non-PBI", BPJS_PBI: "BPJS PBI", Umum: "Umum / Pribadi", Asuransi: "Asuransi", Jamkesda: "Jamkesda",
-};
-const STATUS_MAP: Record<string, StatusFilter> = {
-  "Draft": "Draft", "Belum Lunas": "Belum Lunas", "Lunas Sebagian": "Lunas Sebagian", "Lunas": "Lunas",
-};
 
 /** InvoiceStateDTO (nyata) → InvoiceDetail (bentuk komponen desain). */
 export function invoiceStateToDetail(s: InvoiceStateDTO): InvoiceDetail {
@@ -91,15 +76,11 @@ export function invoiceStateToDetail(s: InvoiceStateDTO): InvoiceDetail {
       age: s.pasien.age,
       verified: false,
     },
-    unit: UNIT_MAP[s.unit] ?? "RI",
-    kelas: s.kelas ? (KELAS_MAP[s.kelas] ?? "RJ") : "RJ",
-    penjamin: {
-      tipe: PENJAMIN_MAP[s.penjaminTipe] ?? "umum",
-      nama: PENJAMIN_NAMA[s.penjaminTipe] ?? s.penjaminTipe,
-      noSEP: s.noSep ?? undefined,
-    },
+    unit: unitTagihan(s.unit),
+    kelas: kelasTagihan(s.kelas),
+    penjamin: { ...penjaminTagihan(s.penjaminTipe), noSEP: s.noSep ?? undefined },
     dpjp: s.dpjp ?? "—",
-    status: STATUS_MAP[s.status] ?? "Draft",
+    status: s.status,
     items,
     diskonInvoice: s.diskonInvoice,
     ppnPct: s.ppnPct,

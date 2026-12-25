@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import TagihanBoardPage from "@/components/billing/tagihan/TagihanBoardPage";
+import DaftarTagihanPage from "@/components/billing/tagihan/DaftarTagihanPage";
 
 export const metadata: Metadata = { title: "Tagihan · EHIS Billing" };
 
 export default function Page() {
-  return <TagihanBoardPage />;
+  return <DaftarTagihanPage />;
 }

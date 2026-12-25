@@ -18,7 +18,6 @@ import Link from "next/link";
 import { Banknote, RotateCw, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/components/auth/Can";
-import { listBillingKunjungan } from "@/lib/api/billing/projection";
 import {
   getPaymentSummary,
   listRecentPayments,
@@ -26,11 +25,9 @@ import {
   type RecentPaymentDTO,
 } from "@/lib/api/billing/invoice";
 import { getShiftBoard, type ShiftBoardDTO } from "@/lib/api/billing/shift";
-import type { TagihanRow } from "@/lib/billing/tagihanBoardMock";
 import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
-import { mapProjectionRow } from "../tagihan/realRows";
-import { fmtJamSaja, getBillingStats, getPasienSiapBayar } from "./berandaBillingShared";
+import { fmtJamSaja, getBillingStats } from "./berandaBillingShared";
 import { GalatIzin, pesanGalat } from "./berandaUi";
 import RingkasanKpi from "./RingkasanKpi";
 import KartuSiapBayar from "./KartuSiapBayar";
@@ -38,13 +35,14 @@ import KartuPembayaran from "./KartuPembayaran";
 import KartuKas from "./KartuKas";
 import KartuKlaim from "./KartuKlaim";
 import MenuBilling from "./MenuBilling";
+import { muatTagihanBeranda, type TagihanBeranda } from "./tagihanBeranda";
 
 type Hasil<T> = { ok: true; data: T } | { ok: false; pesan: string };
 
 interface DataBeranda {
   kunci: string;
   waktu: number;
-  tagihan: Hasil<TagihanRow[]>;
+  tagihan: Hasil<TagihanBeranda>;
   kas: Hasil<PaymentSummaryDTO>;
   shift: Hasil<ShiftBoardDTO>;
   terbaru: Hasil<RecentPaymentDTO[]>;
@@ -81,19 +79,18 @@ export default function BerandaBillingPage() {
     const ac = new AbortController();
     const hariIni = localYmd(new Date());
     Promise.allSettled([
-      bila(bolehTagihan, () => listBillingKunjungan(ac.signal)),
+      bila(bolehTagihan, () => muatTagihanBeranda(hariIni, ac.signal)),
       bila(bolehKasir, () => getPaymentSummary({ date: hariIni }, ac.signal)),
       bila(bolehKasir, () => getShiftBoard(ac.signal)),
       bila(bolehKasir, () => listRecentPayments({ limit: 10 }, ac.signal)),
-    ]).then(([kunj, kas, shift, terbaru]) => {
+    ]).then(([tagihan, kas, shift, terbaru]) => {
       if (ac.signal.aborted) return;
       const waktu = Date.now();
       waktuRef.current = waktu;
-      const h = hasil(kunj);
       setData({
         kunci,
         waktu,
-        tagihan: h.ok ? { ok: true, data: h.data.map(mapProjectionRow) } : h,
+        tagihan: hasil(tagihan),
         kas: hasil(kas),
         shift: hasil(shift),
         terbaru: hasil(terbaru),
@@ -117,11 +114,11 @@ export default function BerandaBillingPage() {
   };
 
   const siap = data !== null;
-  const rows = data?.tagihan.ok ? data.tagihan.data : [];
+  const tagihan = data?.tagihan.ok ? data.tagihan.data : null;
   const summary = data?.kas.ok ? data.kas.data : null;
   const board = data?.shift.ok ? data.shift.data : null;
   const terbaru = data?.terbaru.ok ? data.terbaru.data : [];
-  const stats = getBillingStats({ rows, summary, openShifts: board?.open ?? [] });
+  const stats = getBillingStats({ tagihan, summary, openShifts: board?.open ?? [] });
   const sekarang = new Date(data?.waktu ?? 0);
 
   const galat = {
@@ -132,7 +129,7 @@ export default function BerandaBillingPage() {
   };
 
   const infoMenu: Record<string, string> = {};
-  if (siap && !galat.tagihan && stats.outstanding.count > 0) infoMenu["/ehis-billing/tagihan"] = `${stats.outstanding.count} tertunggak`;
+  if (siap && !galat.tagihan && stats.tertunggak.ada) infoMenu["/ehis-billing/tagihan"] = `${stats.tertunggak.jumlah} tertunggak`;
   if (siap && !galat.shift && stats.shiftAktif.count > 0) infoMenu["/ehis-billing/pembayaran"] = `${stats.shiftAktif.count} shift buka`;
 
   return (
@@ -186,7 +183,7 @@ export default function BerandaBillingPage() {
           {bolehTagihan && (
             <KartuSiapBayar
               siap={siap}
-              entries={getPasienSiapBayar(rows)}
+              tagihan={tagihan}
               galat={galat.tagihan}
               bolehBayar={bolehBayar}
               onUlang={ulang}

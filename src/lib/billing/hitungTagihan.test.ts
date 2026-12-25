@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "./hitungTagihan";
+
+describe("totalTagihan", () => {
+  it("sama dengan subtotal bila tidak ada penyesuaian", () => {
+    expect(totalTagihan(150_000, TANPA_PENYESUAIAN)).toBe(150_000);
+  });
+
+  it("mengenakan PPN sesudah diskon, lalu menambah materai", () => {
+    expect(totalTagihan(100_000, { diskonInvoice: 10_000, ppnPct: 11, materai: 10_000 })).toBe(109_900);
+  });
+
+  it("tidak pernah negatif karena diskon", () => {
+    expect(totalTagihan(50_000, { diskonInvoice: 80_000, ppnPct: 0, materai: 0 })).toBe(0);
+  });
+});
+
+describe("statusBayar", () => {
+  it.each([
+    [0, 0, 0, "Draft"],
+    [0, 0, 500_000, "Draft"],
+    [0, 10_000, 0, "Belum Lunas"],
+    [0, 10_000, 10_000, "Lunas"],
+    [100_000, 100_000, 0, "Belum Lunas"],
+    [100_000, 100_000, 40_000, "Lunas Sebagian"],
+    [100_000, 100_000, 100_000, "Lunas"],
+    [100_000, 0, 0, "Lunas"],
+  ])("bruto %i, total %i, dibayar %i → %s", (bruto, total, dibayar, status) => {
+    expect(statusBayar({ bruto, total, dibayar })).toBe(status);
+  });
+
+  it("menganggap tagihan lunas saat diskon menutup sisanya", () => {
+    const total = totalTagihan(100_000, { diskonInvoice: 10_000, ppnPct: 0, materai: 0 });
+    expect([statusBayar({ bruto: 100_000, total, dibayar: 90_000 }), sisaTagihan(total, 90_000)]).toEqual(["Lunas", 0]);
+  });
+});

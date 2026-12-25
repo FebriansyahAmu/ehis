@@ -39,7 +39,7 @@
 | RJ board | [data.ts:2150](src/lib/data.ts) `rjPatients` | ✅ |
 | Orders Lab/Rad/Farmasi | `ORDERS_MOCK` di [data.ts](src/lib/data.ts) | ✅ single source |
 | Workflow store (status farmasi/lab/rad) | `workflowStore` client-side | ✅ (client read) |
-| Billing tagihan | [tagihanBoardMock.ts](src/lib/billing/tagihanBoardMock.ts) `TAGIHAN_BOARD_MOCK` (25 invoice) | ✅ |
+| Billing tagihan | `GET /billing/kunjungan/ringkasan` lewat [cariTagihan.ts](src/lib/api/billing/cariTagihan.ts) (data server) | ✅ |
 | Kasir shift + payments | [kasirShiftMock.ts](src/lib/billing/kasirShiftMock.ts) + [shiftPaymentsMock.ts](src/lib/billing/shiftPaymentsMock.ts) | ✅ |
 | E-Klaim board | [claimsMock.ts](src/lib/eklaim/claimsMock.ts) `CLAIM_BOARD_MOCK` (25 klaim) | ✅ |
 | Banding | [bandingMock.ts](src/lib/eklaim/bandingMock.ts) `BANDING_MOCK` (8 entries) | ✅ |

@@ -4,6 +4,9 @@
 // `BillingChargeDTO` selaras ChargeItem UI (components/billing/invoice/invoiceShared) agar FE
 // merender tanpa remap berat. Tanpa persist — pembayaran & penyesuaian menyusul (Slice 2+).
 
+import type { StatusBayar } from "@/lib/billing/hitungTagihan";
+import type { StatusTagihan } from "@/lib/billing/saringanTagihan";
+
 export type BillingCoverage = "Penjamin" | "Pasien" | "Mixed";
 
 export type BillingSourceModul =
@@ -44,14 +47,27 @@ export interface BillingKunjunganRowDTO {
   pasien: { noRM: string; nama: string; gender: "L" | "P"; age: number };
   penjaminTipe: string;
   kelas: string | null;
-  total: number;            // Σ order (harga snapshot) + akomodasi RI (grand total, adjustment=0 s/d Slice 2d)
+  total: number;
   /** Tarif RS bruto = total sebelum diskon per-baris (baris void tetap dikeluarkan). Dipakai E-Klaim. */
   bruto?: number;
   itemCount: number;        // jumlah baris order (tanpa akomodasi)
   dibayar: number;          // Σ payment non-void (0 bila belum ada invoice/bayar)
   sisa: number;             // max(0, total − dibayar)
-  billingStatus: string;    // Draft | Belum Lunas | Lunas Sebagian | Lunas (status BAYAR)
+  billingStatus: StatusBayar;
   lifecycle: "Draft" | "Final"; // status FINALISASI (charge beku vs proyeksi hidup)
+}
+
+export interface AngkaTagihan {
+  jumlah: number;
+  total: number;
+  sisa: number;
+}
+
+export interface RingkasanTagihanDTO {
+  semua: AngkaTagihan;
+  perStatus: Record<Exclude<StatusTagihan, "menunggu-deposit">, AngkaTagihan>;
+  terbesar: BillingKunjunganRowDTO[];
+  terpotong: boolean;
 }
 
 export interface BillingProjectionDTO {

@@ -28,8 +28,8 @@ export default function AdmisiResultRow({ pasien, onSelect }: { pasien: PasienAd
       </div>
       <p className="text-right text-xs text-muted-foreground tabular-nums">
         Terdaftar
-        <time dateTime={pasien.rencanaAdmisi} className="block font-medium text-slate-900">
-          {WAKTU.format(new Date(pasien.rencanaAdmisi))}
+        <time dateTime={pasien.terdaftarPada} className="block font-medium text-slate-900">
+          {WAKTU.format(new Date(pasien.terdaftarPada))}
         </time>
       </p>
     </article>

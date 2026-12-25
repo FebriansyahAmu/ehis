@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–5 di `main`, tahap 6a di `feat/tab-kerja-kasir-farmasi` |
+| Status | Berjalan. Tahap 1–6a di `main`, pencarian tagihan (TK-G53) di `feat/cari-tagihan-server` |
 | Dibuat | 2026-12-25 |
 | Pengguna | Petugas loket (Registrasi dan Antrean), lalu kasir dan apoteker |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -286,13 +286,15 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G50 | "Hari ini" di Beranda Billing, Kasir, dan Daftar Tagihan memakai tanggal UTC | Sebelum jam 07.00 WIB, pendapatan hari ini masih berisi hari kemarin | Selesai, tahap 6a |
 | TK-G51 | Di komputer dengan tema Windows gelap, tulisan tanpa warna sendiri, termasuk label isian, tampil terang di atas putih | Label tidak terbaca di semua modul | Selesai, tahap 6a |
 | TK-G52 | Penyesuaian tagihan yang ditolak karena bentrok, lalu disimpan ulang, menghapus perubahan petugas lain | Materai atau diskon hilang tanpa disadari | Selesai, tahap 6a |
-| TK-G53 | Kasir, Deposit, dan Daftar Tagihan hanya mengenal 100 kunjungan terbaru, dan pencariannya menyaring yang 100 itu | Tagihan lama yang belum lunas tidak bisa ditemukan di kasir | Belum. Perlu pencarian di server |
+| TK-G53 | Kasir, Deposit, dan Daftar Tagihan hanya mengenal 100 kunjungan terbaru, dan pencariannya menyaring yang 100 itu | Tagihan lama yang belum lunas tidak bisa ditemukan di kasir | Selesai. Pencarian, saringan, dan angka ringkasan dihitung server |
 | TK-G54 | Farmasi: Monitoring Terapi, Pelaporan ESO, dan Masalah Terkait Obat tidak pernah tersimpan. Informasi Obat masih data contoh | Catatan apoteker hilang saat halaman ditutup | Belum |
 | TK-G55 | Penyerahan narkotika dan psikotropika tidak diwajibkan cek ganda oleh server, dan nama petugas keduanya teks bebas ([SG-26](SECURITY-GAP.md)) | Penyerahan bisa tercatat tanpa petugas kedua yang nyata | Belum |
 | TK-G56 | Tutup shift mengisi kas yang dihitung dengan jumlah yang diharapkan | Kasir bisa menutup shift tanpa menghitung | Belum. Disarankan kosong, lalu selisihnya baru terlihat sesudah diisi |
 | TK-G57 | Membatalkan kwitansi dari shift yang sudah ditutup tidak mengubah laporan kas shift itu | Laporan setoran berbeda dengan daftar pembayaran | Belum |
 | TK-G58 | Dua permintaan buka shift yang tiba bersamaan dari akun yang sama sama-sama diterima | Satu kasir punya dua shift buka | Belum |
-| TK-G59 | Tombol **Buat Tagihan** di Daftar Tagihan tidak melakukan apa pun | Tombol mati | Belum |
+| TK-G59 | Tombol **Buat Tagihan** di Daftar Tagihan tidak melakukan apa pun | Tombol mati | Selesai. Tombol ini dan aksi lain yang tidak berfungsi (cetak massal, kirim klaim, empat dari lima menu baris) dihapus |
+| TK-G60 | Diskon pada satu baris tagihan tetap mengurangi total di daftar walau order barisnya sudah dibatalkan. Rincian tagihan sudah benar | Total di daftar bisa lebih kecil daripada rincian, hanya untuk tagihan yang belum difinalisasi | Belum. Perlu mencocokkan diskon dengan baris yang masih ada |
+| TK-G61 | Angka ringkasan tagihan dihitung dari paling banyak 5.000 kunjungan terbaru yang cocok dengan saringan | Rumah sakit dengan kunjungan lebih banyak melihat angka bertanda **+** sampai memilih rentang tanggal | Belum. Perlu total per tagihan yang disimpan, bukan dihitung ulang |
 
 Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 

@@ -5,9 +5,10 @@ import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { Button } from "@/components/ui/button";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import type { KwitansiContext } from "@/lib/billing/kwitansiContext";
-import type { OutstandingResult } from "@/lib/billing/outstandingSearch";
+import type { InvoiceStateDTO } from "@/lib/api/billing/invoice";
 import { cn } from "@/lib/ui/utils";
 import { fmtRupiah, type PaymentKategori } from "../../invoice/invoiceShared";
+import { penjaminTagihan, tempatRawat } from "../../tagihan/petaTagihan";
 import type { PembayaranTercatat } from "../pembayaran/catatPembayaran";
 import { fokusMedan, MedanPembayaran, type PintasanNominal } from "../pembayaran/MedanPembayaran";
 import {
@@ -66,8 +67,10 @@ const susunPintasan = (maks: number, penuh: string): PintasanNominal[] => [
   ...PECAHAN.filter((n) => n < maks).map((n) => ({ label: singkat(n), nominal: String(n) })),
 ];
 
-export const batasBayar = (tagihan: OutstandingResult, mode: ModeBayar): number =>
-  mode === "refund" ? tagihan.dibayar : tagihan.sisaTagihan;
+export const batasBayar = (tagihan: InvoiceStateDTO, mode: ModeBayar): number =>
+  mode === "refund" ? tagihan.dibayar : tagihan.sisa;
+
+const nomorTagihan = ({ noInvoice, noKunjungan }: InvoiceStateDTO): string => noInvoice ?? noKunjungan;
 
 export const drafBayar = (mode: ModeBayar) => ATURAN[mode].draf;
 
@@ -80,7 +83,7 @@ function sebutAkibat(mode: ModeBayar, nominal: number, maks: number): string {
 export default function QuickPaymentForm({
   tagihan, mode, shiftId, terlanjur, onAkui, onTercatat, onGagal, children,
 }: {
-  tagihan: OutstandingResult;
+  tagihan: InvoiceStateDTO;
   mode: ModeBayar;
   shiftId: string;
   terlanjur: KwitansiContext | null;
@@ -94,9 +97,9 @@ export default function QuickPaymentForm({
   const maks = batasBayar(tagihan, mode);
   const awalan = useId();
   const [diperiksa, setDiperiksa] = useState(false);
-  const { isian, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(aturan.draf, tagihan.id, BAYAR_KOSONG);
+  const { isian, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(aturan.draf, tagihan.kunjunganId, BAYAR_KOSONG);
   const alur = useAlurCatat({
-    kunjunganId: tagihan.id,
+    kunjunganId: tagihan.kunjunganId,
     sudahDibayar: tagihan.dibayar,
     sebutan: aturan.draf.nama,
     onGagal,
@@ -137,7 +140,7 @@ export default function QuickPaymentForm({
           <p className="text-xs text-muted-foreground">{aturan.judul}</p>
           <h3 className="text-sm font-semibold text-slate-900">{tagihan.pasien.nama}</h3>
           <p className="text-xs text-muted-foreground tabular-nums">
-            No. RM {tagihan.pasien.noRM} · {tagihan.noTagihan} · {tagihan.unit} · {tagihan.penjamin.nama}
+            No. RM {tagihan.pasien.noRM} · {nomorTagihan(tagihan)} · {tempatRawat(tagihan)} · {penjaminTagihan(tagihan.penjaminTipe).nama}
           </p>
         </div>
         <p className="text-right text-xs text-muted-foreground">
@@ -192,7 +195,7 @@ export default function QuickPaymentForm({
         tombol={aturan.tombol}
         bahaya={refund}
         pasien={`${tagihan.pasien.nama} (${tagihan.pasien.noRM})`}
-        tagihan={tagihan.noTagihan}
+        tagihan={nomorTagihan(tagihan)}
         akibat={(diajukan) => sebutAkibat(mode, diajukan, maks)}
       />
     </form>

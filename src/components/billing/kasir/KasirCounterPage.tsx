@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { LayarMemuat } from "@/components/layout/LayarMemuat";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { useAksi } from "@/hooks/useAksi";
@@ -14,14 +15,13 @@ import {
 import { totalShiftNonTunai, type KasirShift } from "@/lib/billing/kasirShiftMock";
 import type { KwitansiContext } from "@/lib/billing/kwitansiContext";
 import KwitansiPrintModal from "../invoice/modals/KwitansiPrintModal";
-import { mapProjectionRow } from "../tagihan/realRows";
+import { lupakanDaftarKasir } from "./daftarKasir";
 import DashboardPanel from "./DashboardPanel";
 import DepositAwalPanel from "./deposit/DepositAwalPanel";
-import { toPendingAdmisi } from "./deposit/realAdmisi";
 import EmptyShiftState from "./EmptyShiftState";
 import KasirHero from "./KasirHero";
 import KasirTabs, { TAB_KASIR } from "./KasirTabs";
-import { BAYAR_AWAL, DEPOSIT_AWAL, INGATAN_BAYAR, INGATAN_DEPOSIT, type PilihanTagihan } from "./layarKasir";
+import { BAYAR_AWAL, DEPOSIT_AWAL, INGATAN_BAYAR, INGATAN_DEPOSIT, tautanBayar } from "./layarKasir";
 import BukaShiftModal from "./modals/BukaShiftModal";
 import { buangTutupSelain } from "./modals/isianTutup";
 import LaporanKasShiftModal from "./modals/LaporanKasShiftModal";
@@ -52,7 +52,7 @@ const ringkasHariIni = ({ hariIni, terbuka }: DataKasir): ShiftKpiAgg => ({
   countersAktif: terbuka.length,
 });
 
-export default function KasirCounterPage({ tautan }: { tautan: PilihanTagihan | null }) {
+export default function KasirCounterPage() {
   const { data, terkini, galat, memuat, segar, muat, ganti } = useMuatIngat(INGATAN_KASIR, KUNCI, muatKasir);
 
   if (!data) {
@@ -68,7 +68,6 @@ export default function KasirCounterPage({ tautan }: { tautan: PilihanTagihan | 
       data={data}
       galat={galat}
       terbaru={segar && !memuat && !galat}
-      tautan={tautan}
       muat={muat}
       onPapan={(papan) => ganti({ ...(terkini.current ?? data), ...papan })}
     />
@@ -76,16 +75,17 @@ export default function KasirCounterPage({ tautan }: { tautan: PilihanTagihan | 
 }
 
 function LayarKasir({
-  data, galat, terbaru, tautan, muat, onPapan,
+  data, galat, terbaru, muat, onPapan,
 }: {
   data: DataKasir;
   galat: string | null;
   terbaru: boolean;
-  tautan: PilihanTagihan | null;
   muat: () => Promise<void>;
   onPapan: (papan: PapanShift) => void;
 }) {
-  const { aktif, terbuka, tertutup, tagihan, terakhir, gagal } = data;
+  const { aktif, terbuka, tertutup, menungguDeposit, terakhir, gagal } = data;
+  const alamat = useSearchParams();
+  const [tautan] = useState(() => tautanBayar(alamat));
   const [tab, gantiTab] = useTabUrl(TAB_KASIR);
   const [bayar, setBayar] = useNilaiIngat(INGATAN_BAYAR, KUNCI, BAYAR_AWAL, tautan && { cari: "", pilihan: tautan });
   const [deposit, setDeposit] = useNilaiIngat(INGATAN_DEPOSIT, KUNCI, DEPOSIT_AWAL);
@@ -94,9 +94,6 @@ function LayarKasir({
   const [aksiShift, setAksiShift] = useState<AksiShift | null>(null);
   const setoran = useAksi();
   const [waktu] = useState(() => WAKTU.format(new Date()));
-
-  const baris = useMemo(() => tagihan.map(mapProjectionRow), [tagihan]);
-  const menunggu = useMemo(() => toPendingAdmisi(tagihan), [tagihan]);
 
   useEffect(() => {
     if (tautan) gantiParamUrl({ tab: "quick", invoice: null, mode: null });
@@ -127,6 +124,7 @@ function LayarKasir({
     });
 
   function sesudahTercatat({ kwitansi: terbit }: PembayaranTercatat) {
+    lupakanDaftarKasir();
     setKwitansi(terbit);
     void muat();
   }
@@ -141,7 +139,7 @@ function LayarKasir({
         onBukaShift={() => setModal("buka")}
         onTutupShift={() => setModal("tutup")}
       />
-      <KasirTabs active={tab} onChange={gantiTab} hasActiveShift={!!aktif} counts={{ deposit: aktif ? menunggu.length : undefined }} />
+      <KasirTabs active={tab} onChange={gantiTab} hasActiveShift={!!aktif} counts={{ deposit: aktif ? menungguDeposit : undefined }} />
 
       <div className="relative min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-6">
         {(galat || gagal.length > 0) && (
@@ -169,7 +167,6 @@ function LayarKasir({
           (aktif ? (
             <QuickBayarPanel
               shift={aktif}
-              baris={baris}
               terakhir={terakhir}
               layar={bayar}
               onLayar={setBayar}
@@ -188,7 +185,6 @@ function LayarKasir({
           (aktif ? (
             <DepositAwalPanel
               shiftId={aktif.id}
-              menunggu={menunggu}
               layar={deposit}
               onLayar={setDeposit}
               onTercatat={sesudahTercatat}

@@ -6,6 +6,11 @@ export interface PilihanTagihan {
   mode: ModeBayar;
 }
 
+export function tautanBayar(alamat: Pick<URLSearchParams, "get">): PilihanTagihan | null {
+  const id = alamat.get("invoice");
+  return id ? { id, mode: alamat.get("mode") === "refund" ? "refund" : "bayar" } : null;
+}
+
 export interface LayarBayar {
   cari: string;
   pilihan: PilihanTagihan | null;
