@@ -49,6 +49,11 @@ export function rsDayKey(d: Date, tz: string = rsTimeZone()): string {
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
+export function rsJamDinding(d: Date, tz: string = rsTimeZone()): string {
+  const { hour, minute } = rsParts(d, tz);
+  return `${rsDayKey(d, tz)}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
 function offsetMs(at: number, tz: string): number {
   const p = rsParts(new Date(at), tz);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(at / 1000) * 1000;

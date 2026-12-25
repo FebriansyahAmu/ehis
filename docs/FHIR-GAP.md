@@ -277,8 +277,8 @@ dengan kode lain.
 **Dibangun:** L19 telaah resep → **QuestionnaireResponse Q0007** per telaah ([links/telaah.ts](../src/lib/fhir/links/telaah.ts):
 peta butir lokal ↔ linkId Q0007 eksplisit; 1.x/2.x/3.1 `OV000052`/`OV000053`, 3.2–3.5 `valueBoolean` **dibalik** dari "lulus";
 item 4 = `valueReference` ke semua MedicationRequest resep yang terkirim; struktur & teks diuji sama persis dengan contoh Bundle RI) ·
-L21 MAR → **MedicationAdministration** per slot (`<resepItemId>:<tanggal>:<shift>`, entri terakhir; koreksi = PUT resource sama),
-Medication **contained** (contoh RI), `effectivePeriod` dari tanggal + jam WIB → UTC, `reasonCode` "b", `dosage.route` ATC, `dose` UCUM
+L21 MAR → **MedicationAdministration** per slot (`<resepItemId>:<tanggal dinas>:<shift>:<jadwal>` sejak 2026-12-26, entri terakhir; koreksi = PUT resource sama; kunci lama di `resource_map` diganti namanya oleh migrasi `20261226120000_mar_jadwal`),
+Medication **contained** (contoh RI), `effectivePeriod` dari tanggal dinas + jam zona RS → UTC (jam sesudah tengah malam pada shift Malam = tanggal berikutnya), `reasonCode` "b", `dosage.route` ATC, `dose` UCUM
 bila dosis teks sederhana; Ditolak/Tidak tersedia → `not-done` + `statusReason.text`; Ditunda → tidak dikirim (ditarik bila slot
 pernah terkirim). MedicationAdministration masuk section Composition "Obat Saat Kunjungan" (contoh RI). Aturan diverifikasi verbatim
 playbook RI v6.0 §17 & §19 (2026-11-18). Test murni [obat.test.ts](../src/lib/fhir/links/obat.test.ts) + S1–S4a: 55 lulus.
@@ -441,3 +441,4 @@ editor berkas yang diubah bersih.
 | FG-165 | ⚪ | **NutritionOrder (FG-161) di luar kontrak link L01–L27** — tanpa `LinkId`, catatan non-blokir masuk `notes` (bukan `Issue`), dan belum dirujuk section Diet Composition (`61144-2` diberikan · `42344-2` rekomendasi, L26). | Tambah link L28 diet + section Composition bila resume RI perlu memuat diet. |
 | FG-166 | ⚪ | **FG-160 kini lebih aman di L13** — gerbang diagnosa tumpukan mewajibkan kode ada di master ICD-10 WHO (`jenis = ICD_10`): kode khas IM (tak ada di WHO) ditahan `kode-tidak-valid`, bukan dikirim dengan system WHO. Kode IM yang sama dengan WHO tetap terkirim (display master WHO). Prosedur ICD-9 IM belum dicek gerbangnya. | Tetap uji sandbox FG-160; tentukan perlakuan kode khas IM (padanan WHO / system Kemenkes). |
 | FG-167 | ⚪ | **Kirim per resource × gerbang "blokir finished"** — bila Encounter dikirim sendiri tetapi syarat finished (keluhan utama ber-SNOMED, diagnosis Utama tepat satu) belum terpenuhi, Encounter dikirim `in-progress`; pesan konsol kini menyebut alasannya (`issues` `syarat-finished`). | Cek di konsol `/ehis-fhir/kunjungan/:id` saat sandbox. |
+| FG-169 | ⚪ | **Hasil lab di luar jangkauan alat dikirim sebagai teks** — ">500" menjadi `valueString`, bukan `valueQuantity` dengan `comparator`. | Kirim `valueQuantity {value, comparator}` dari `rentangHasil`, uji dulu di Sandbox. |

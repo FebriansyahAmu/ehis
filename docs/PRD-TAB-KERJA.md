@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Ditutup 2026-12-26. Tahap 1–6b, pencarian tagihan, kas shift, dan harga order di `main`. Perbaikan terakhir di `fix/keamanan-catatan-klinis`. Tahap 6c dan 6d ditunda, dicatat di [Sisa celah](#sisa-celah) |
+| Status | Ditutup 2026-12-26. Tahap 1–6b, pencarian tagihan, kas shift, dan harga order di `main`. Celah keselamatan sesudahnya dikerjakan di `fix/tanggal-mar-dan-rujukan-lab`. Tahap 6c dan 6d ditunda, dicatat di [Sisa celah](#sisa-celah) |
 | Dibuat | 2026-12-25 |
 | Pengguna | Petugas loket (Registrasi dan Antrean), kasir, apoteker, dokter, perawat, serta petugas laboratorium dan radiologi |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -281,6 +281,7 @@ Pengenal tab:
 | 6b | Tab untuk rekam medis IGD, rawat inap, dan rawat jalan. Draf untuk order, laboratorium, dan radiologi | I, TK-G34, TK-G41 |
 | Sesudah 6b | Harga dan nama penanda tangan dari server, kiriman ulang telaah dan hasil penunjang, tanda vital, dan tren lab | TK-G82, G83, G85–G89 |
 | Penutup | Kiriman ulang tindakan dan kontras, tanda vital tidak terisi sendiri, IWL dari pengukuran, penanda hasil lab dari server | TK-G90, G91, G93, G98, G99 |
+| Sesudah penutup | Tanggal dan jadwal dosis MAR, rujukan lab menurut umur, hasil di luar jangkauan alat | TK-G100, G101, G102 |
 | 6c, ditunda | Draf untuk form pengkajian rekam medis yang lain | TK-G84, Penunjang dari TK-G40 |
 | 6d, ditunda | Draf untuk E-Klaim (koding, konfigurasi) dan Inventory (stok opname, penerimaan) | TK-G40 |
 
@@ -389,12 +390,16 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G97 | Nomor kontak dokter di resep dan BMHP tidak pernah terisi untuk pasien nyata | Farmasi tidak bisa menghubungi dokter dari resepnya | Belum |
 | TK-G98 | Mengubah pemeriksaan di Katalog Lab membuat ulang nomor semua parameternya | Hasil lama kehilangan tautan ke parameternya, termasuk kode LOINC untuk SATUSEHAT | Selesai, `fix/keamanan-catatan-klinis`. Parameter yang namanya tetap mempertahankan nomornya. Hasil yang sudah terlepas sebelumnya tidak diperbaiki |
 | TK-G99 | Penanda hasil lab (normal, tinggi, rendah, kritis) dan nilai rujukannya diterima dari browser, dan server tidak memeriksa apakah nilai kritis sudah dilaporkan ([SG-30](SECURITY-GAP.md)) | Hasil kritis bisa tersimpan sebagai normal | Selesai, `fix/keamanan-catatan-klinis` |
-| TK-G100 | Pemberian obat (MAR) memakai tanggal UTC. Pemberian antara pukul 00.00 dan 07.00 WIB tercatat pada tanggal sebelumnya ([MARTab](../src/components/shared/medical-records/MARTab.tsx), [marShared](../src/components/shared/medical-records/mar/marShared.ts)) | Dosis shift malam tampil di hari yang salah, dan perawat bisa mengira dosis hari ini belum diberikan | Belum. Pola yang sama di form lain dicatat di [TECH_DEBT](../TECH_DEBT.md), "Zona waktu input jam" |
-| TK-G101 | Katalog Lab tidak punya rujukan menurut usia. Ke-88 parameternya hanya dibedakan menurut jenis kelamin | Hasil anak dan bayi dinilai dengan rujukan dewasa, termasuk batas kritisnya | Belum. Aplikasinya sudah mendukung, isinya perlu ditetapkan dokter Patologi Klinik |
-| TK-G102 | Hasil berupa tanda lebih atau kurang dari alat, misalnya **>500** atau **<20**, tidak diberi penanda | Nilai di luar jangkauan alat bisa kritis tetapi tidak diminta laporannya | Belum. Perlu aturan membaca tanda itu |
+| TK-G100 | Pemberian obat (MAR) memakai tanggal UTC. Pemberian antara pukul 00.00 dan 07.00 WIB tercatat pada tanggal sebelumnya ([MARTab](../src/components/shared/medical-records/MARTab.tsx), [marShared](../src/components/shared/medical-records/mar/marShared.ts)) | Dosis shift malam tampil di hari yang salah, dan perawat bisa mengira dosis hari ini belum diberikan | Selesai, `fix/tanggal-mar-dan-rujukan-lab`. Satu catatan = satu jadwal dosis. Shift malam memakai tanggal mulainya, dan jam sesudah tengah malam tertulis dengan tanggal berikutnya. Yang terlambat bisa dicatat sampai 24 jam sesudah shift berakhir. Dosis yang sudah dicatat perawat lain ditolak, dan hanya bisa diubah dari catatannya. Pola tanggal yang sama di form lain dicatat di [TECH_DEBT](../TECH_DEBT.md), "Zona waktu input jam" |
+| TK-G101 | Katalog Lab tidak punya rujukan menurut usia. Ke-88 parameternya hanya dibedakan menurut jenis kelamin | Hasil anak dan bayi dinilai dengan rujukan dewasa, termasuk batas kritisnya | Aplikasi selesai, `fix/tanggal-mar-dan-rujukan-lab`. Katalog Lab menerima rujukan dan batas kritis per umur (hari, bulan, tahun). Anak yang masih dinilai dengan rujukan dewasa ditandai **(dewasa)**. Isinya menunggu persetujuan dokter Patologi Klinik: [usulan nilai rujukan anak](USULAN-RUJUKAN-LAB-ANAK.md) |
+| TK-G102 | Hasil berupa tanda lebih atau kurang dari alat, misalnya **>500** atau **<20**, tidak diberi penanda | Nilai di luar jangkauan alat bisa kritis tetapi tidak diminta laporannya | Selesai, `fix/tanggal-mar-dan-rujukan-lab`. **>500**, **<20**, **HI**, **LO**, dan rentang seperti **5-10** dinilai. Bila hasilnya bisa mencapai batas kritis, laporannya diminta. Hasil tanpa rujukan tidak lagi disebut normal |
 | TK-G103 | Simpan tanda vital dan entri cairan (intake output) tidak membawa nomor permintaan | Kiriman ulang sesudah sambungan putus mencatat pengukuran atau volume dua kali, dan keseimbangan cairan ikut salah | Belum |
 | TK-G104 | IWL yang diisi manual hanya berlaku selama tab terbuka, dan tidak dipakai di Riwayat | Keseimbangan cairan di Ringkasan dan Riwayat bisa berbeda | Belum. Perlu kolom di server |
 | TK-G105 | Bila data cairan gagal dimuat, petugas hanya melihat pesan singkat lalu daftar kosong | Cairan yang sudah dicatat terlihat belum dicatat | Belum |
+| TK-G106 | Dokter tidak bisa menghentikan obat rawat inap yang resepnya sudah ditelaah. Tombol di Riwayat hanya membatalkan resep yang belum ditelaah | Obat yang sudah dihentikan tetap diminta di MAR sampai pasien pulang | Belum. Perlu aksi Hentikan per obat, dengan dokter dan waktunya |
+| TK-G107 | Jam shift berbeda di tiap modul: MAR 07.00, 15.00, 22.00, implementasi keperawatan 06.00, 14.00, 21.00. Pengaturan shift di Profil RS tidak dibaca keduanya | Catatan pukul 06.30 masuk shift Malam di MAR, tetapi shift Pagi di implementasi keperawatan | Belum. Perlu satu jam shift yang disepakati |
+| TK-G108 | Verifikator kedua obat High Alert di MAR diketik bebas. Server hanya menolak nama yang sama dengan pencatat | Pengecekan dua perawat bisa ditulis tanpa orangnya ikut mengecek (mirip [SG-26](SECURITY-GAP.md)) | Belum. Pilih dari perawat ruangan, atau minta PIN |
+| TK-G109 | Obat tampil di MAR sejak resep dibuat, sebelum Farmasi menyerahkannya | Perawat bisa mencatat pemberian obat yang belum diterima | Belum. Sudah lama dicatat di [TECH_DEBT](../TECH_DEBT.md), "Gate dispensasi selesai" |
 
 ### Sisa celah
 
@@ -402,7 +407,7 @@ Pekerjaan tab kerja ditutup di sini. Yang tersisa, menurut dampaknya:
 
 | Kelompok | Celah |
 |---|---|
-| Keselamatan pasien | TK-G100, G101, G102, G103, G105, G55, G96, G94, G54, G104 |
+| Keselamatan pasien | TK-G101 (tinggal isi nilai anak), G103, G105, G106, G108, G109, G107, G55, G96, G94, G54, G104 |
 | Tagihan | TK-G60, G61 |
 | Menunggu keputusan | TK-G92 (batas tanda vital), G95 (harga saat penjamin diganti), dan G64–G71 |
 | Draf form lain | TK-G84 (tahap 6c), G40 (tahap 6d) |

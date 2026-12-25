@@ -6,6 +6,7 @@
 import * as defaultDal from "@/lib/dal/master/labTestDal";
 import { Errors } from "@/lib/errors/appError";
 import { cocokkanParameter } from "@/lib/lab/cocokkanParameter";
+import { SATUAN_USIA } from "@/lib/master/labTestCatalog";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   LabTestEntity, ParameterData, CreateLabTestData, UpdateLabTestData,
@@ -27,13 +28,16 @@ function rujukanFromJson(v: unknown): LabRujukanDTO[] {
   return v.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
     const o = row as Record<string, unknown>;
-    const gender = o.gender === "L" || o.gender === "P" ? o.gender : "LP";
+    const angka = (kunci: string) => (typeof o[kunci] === "number" ? o[kunci] : undefined);
     return [{
-      gender: gender as "L" | "P" | "LP",
-      usiaMin: typeof o.usiaMin === "number" ? o.usiaMin : undefined,
-      usiaMax: typeof o.usiaMax === "number" ? o.usiaMax : undefined,
-      low: typeof o.low === "number" ? o.low : 0,
-      high: typeof o.high === "number" ? o.high : 0,
+      gender: o.gender === "L" || o.gender === "P" ? o.gender : "LP",
+      usiaMin: angka("usiaMin"),
+      usiaMax: angka("usiaMax"),
+      satuanUsia: SATUAN_USIA.find((s) => s === o.satuanUsia),
+      low: angka("low") ?? 0,
+      high: angka("high") ?? 0,
+      criticalLow: angka("criticalLow"),
+      criticalHigh: angka("criticalHigh"),
       keterangan: typeof o.keterangan === "string" ? o.keterangan : undefined,
     }];
   });
@@ -85,16 +89,7 @@ function paramInputToData(p: ParameterInput, idx: number): ParameterData {
     satuan: kualitatif ? "" : (p.satuan ?? ""),
     tipeHasil: tipe,
     nilaiNormalText: kualitatif ? (p.nilaiNormalText ?? null) : null,
-    rujukan: kualitatif
-      ? []
-      : (p.rujukan ?? []).map((r) => ({
-          gender: r.gender,
-          usiaMin: r.usiaMin,
-          usiaMax: r.usiaMax,
-          low: r.low,
-          high: r.high,
-          keterangan: r.keterangan,
-        })),
+    rujukan: kualitatif ? [] : (p.rujukan ?? []),
     criticalLow: kualitatif ? null : (p.criticalLow ?? null),
     criticalHigh: kualitatif ? null : (p.criticalHigh ?? null),
     deltaAbsolute: kualitatif ? null : (p.deltaAbsolute ?? null),

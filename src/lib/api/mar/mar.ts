@@ -14,8 +14,7 @@ export async function getMar(kunjunganId: string, signal?: AbortSignal): Promise
   return data;
 }
 
-/** POST — catat 1 pemberian obat (koreksi = kirim ulang slot sama). */
-export async function addMarEntry(kunjunganId: string, input: MarEntryInput, signal?: AbortSignal): Promise<MarEntryDTO> {
-  const { data } = await api.post<MarEntryDTO>(base(kunjunganId), input, { signal });
+export async function addMarEntry(kunjunganId: string, input: MarEntryInput, idempotencyKey: string): Promise<MarEntryDTO> {
+  const { data } = await api.post<MarEntryDTO>(base(kunjunganId), input, { idempotencyKey });
   return data;
 }

@@ -7,6 +7,8 @@
 import { z } from "zod";
 import { LOINC_PATTERN, isValidLoinc } from "@/lib/fhir/terminology";
 import { SPESIMEN_SNOMED } from "@/lib/fhir/conceptMap";
+import { galatRujukan } from "@/lib/lab/rujukanUmur";
+import { SATUAN_USIA, type SatuanUsia } from "@/lib/master/labTestCatalog";
 
 // ── LOINC (FHIR SatuSehat) — null/"" = kosongkan ─────────
 // Bersama Katalog Radiologi. Format + check digit divalidasi lokal (R12, tanpa terminology server).
@@ -50,11 +52,17 @@ const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined)
 // ── Rentang rujukan (numerik) ─────────────────────────────
 export const RujukanRowInput = z.object({
   gender: GenderEnum.default("LP"),
-  usiaMin: z.number().int().min(0).max(150).optional(),
-  usiaMax: z.number().int().min(0).max(150).optional(),
+  usiaMin: z.number().int().min(0).max(999).optional(),
+  usiaMax: z.number().int().min(0).max(999).optional(),
+  satuanUsia: z.enum(SATUAN_USIA).optional(),
   low: z.number(),
   high: z.number(),
+  criticalLow: z.number().optional(),
+  criticalHigh: z.number().optional(),
   keterangan: optStr,
+}).superRefine((baris, ctx) => {
+  const galat = galatRujukan(baris);
+  if (galat) ctx.addIssue({ code: "custom", message: galat });
 });
 export type RujukanRowInput = z.infer<typeof RujukanRowInput>;
 
@@ -128,8 +136,11 @@ export interface LabRujukanDTO {
   gender: "L" | "P" | "LP";
   usiaMin?: number;
   usiaMax?: number;
+  satuanUsia?: SatuanUsia;
   low: number;
   high: number;
+  criticalLow?: number;
+  criticalHigh?: number;
   keterangan?: string;
 }
 

@@ -1,4 +1,4 @@
-import type { KategoriObat, StatusMAR, DecisionRekonsiliasi, ResepRIItem, MAREntry } from "@/lib/data";
+import type { KategoriObat, DecisionRekonsiliasi, ResepRIItem } from "@/lib/data";
 import { ALLERGY_MOCK, type AllergySeverity } from "@/components/shared/asesmen/asesmenShared";
 import { namaObatResep } from "@/lib/resep/namaObat";
 import type { ObatTersediaDTO } from "@/lib/schemas/master/obatTersedia";
@@ -18,7 +18,7 @@ export interface ResepPatient {
   /** Jenis kelamin — menentukan tampil-tidaknya status kehamilan & menyusui. */
   gender?:        "L" | "P";
   riwayatAlergi?: string;
-  resepRI?:       { items: ResepRIItem[]; mar: MAREntry[] };
+  resepRI?:       { items: ResepRIItem[] };
   perawatJaga?:   string;
 }
 
@@ -107,14 +107,6 @@ export const KATEGORI_BADGE: Record<KategoriObat, string> = {
 };
 
 export const HAM_BADGE = "bg-red-600 text-white text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded";
-
-export const MAR_CONFIG: Record<StatusMAR, { label: string; cls: string; dot: string }> = {
-  Diberikan:     { label: "✓",  cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200", dot: "bg-emerald-400" },
-  Ditunda:       { label: "!",  cls: "bg-amber-50  text-amber-700  ring-1 ring-amber-200",    dot: "bg-amber-400"   },
-  Ditolak:       { label: "✗",  cls: "bg-rose-50   text-rose-700   ring-1 ring-rose-200",     dot: "bg-rose-400"    },
-  TidakTersedia: { label: "N/S",cls: "bg-slate-100 text-slate-500  ring-1 ring-slate-200",    dot: "bg-slate-300"   },
-  NA:            { label: "—",  cls: "bg-slate-50  text-slate-300",                           dot: "bg-slate-200"   },
-};
 
 export const DECISION_CONFIG: Record<DecisionRekonsiliasi, { cls: string; dot: string }> = {
   Lanjutkan: { cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200", dot: "bg-emerald-400" },

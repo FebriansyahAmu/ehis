@@ -2657,12 +2657,6 @@ model IntakeOutputTarget {
 }
 
 // ── MAR (tab MAR RI — Medication Administration Record per shift, SNARS PKPO 6 · PMK 72/2016) ──
-//  Pencatatan pemberian obat per (obat × tanggal × shift). Append-only "latest wins": koreksi =
-//  INSERT baris baru, read ambil createdAt terbaru per slot (jejak medikolegal utuh). Baris obat
-//  TIDAK disimpan di sini — diturunkan dari ResepItem order non-batal kunjungan; namaObat/dosis/
-//  rute di-SNAPSHOT saat pencatatan (apa yang benar-benar diberikan). resepItemId = soft-ref
-//  (tanpa FK — entri tetap sah walau order dikoreksi). perawat = actor login (server otoritatif);
-//  obat HAM wajib perawat2 (double-check 2 perawat) saat status Diberikan — ditegakkan Service.
 model MarEntry {
   id String @id @default(uuid(7)) @db.Uuid
 
@@ -2674,8 +2668,9 @@ model MarEntry {
   dosis       String @default("")
   rute        String @default("")
 
-  tanggal String // "YYYY-MM-DD" (business date — key slot MAR, bukan timestamptz)
+  tanggal String
   shift   String // Pagi/Siang/Malam
+  jadwal  String
   status  String // Diberikan/Ditunda/Ditolak/TidakTersedia
 
   waktuPemberian String? @map("waktu_pemberian") // "HH:mm" — hanya saat Diberikan

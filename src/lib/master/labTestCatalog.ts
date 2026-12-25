@@ -85,14 +85,20 @@ export const LAB_SATUAN_FLAT: string[] = LAB_SATUAN_GROUPS.flatMap((g) => g.opti
 
 // ── Tipe record ───────────────────────────────────────────
 
+export const SATUAN_USIA = ["hari", "bulan", "tahun"] as const;
+export type SatuanUsia = (typeof SATUAN_USIA)[number];
+
 /** Rentang rujukan numerik untuk satu parameter (per gender & kelompok usia). */
 export interface LabRujukanRow {
   id: string;
   gender: "L" | "P" | "LP";
-  usiaMin?: number; // tahun, undefined = tanpa batas bawah
-  usiaMax?: number; // tahun, undefined = tanpa batas atas
+  usiaMin?: number;
+  usiaMax?: number;
+  satuanUsia?: SatuanUsia;
   low: number;
   high: number;
+  criticalLow?: number;
+  criticalHigh?: number;
   keterangan?: string;
 }
 
@@ -150,7 +156,7 @@ export function emptyLabParameter(urutan = 0): LabParameterRow {
 }
 
 export function emptyLabRujukan(): LabRujukanRow {
-  return { id: uid("ruj"), gender: "LP", low: 0, high: 0 };
+  return { id: uid("ruj"), gender: "LP", low: NaN, high: NaN };
 }
 
 export function emptyLabTest(): LabTestRecord {

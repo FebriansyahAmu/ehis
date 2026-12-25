@@ -335,7 +335,7 @@ export default function RIRecordTabs({
               unitLabel:     "Rawat Inap",
               gender:        patient.gender,
               riwayatAlergi: patient.riwayatAlergi,
-              resepRI:       patient.resepRI ? { items: patient.resepRI.items, mar: patient.resepRI.mar } : undefined,
+              resepRI:       patient.resepRI ? { items: patient.resepRI.items } : undefined,
               perawatJaga:   patient.ttvHistory?.[0]?.perawat,
             }} />)}
             {active === "order-bmhp"    && withIdentitas(<BmhpOrderTab patient={{

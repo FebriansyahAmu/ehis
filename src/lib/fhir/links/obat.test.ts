@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toFhirMedicationAdministration } from "../adapters/medication";
 import { toFhirPengkajianResep } from "../adapters/pengkajianResep";
-import { doseOf, marLocalId, marRencanaOf, marSlotsOf, wibToDate, type MarRow } from "./mar";
+import { doseOf, marLocalId, marRencanaOf, marSlotsOf, waktuBeri, type MarRow } from "./mar";
 import { LINK_BY_ID } from "./registry";
 import { Q0007, Q0007_ITEM_RESEP, Q0007_STRUKTUR, q0007ItemsOf, type QrItem } from "./telaah";
 
@@ -59,7 +59,7 @@ describe("L19 pengkajian resep → QuestionnaireResponse Q0007", () => {
 });
 
 const mar = (p: Partial<MarRow>): MarRow => ({
-  id: "M", resepItemId: "I1", dosis: "500 mg", rute: "PO", tanggal: "2026-01-02", shift: "Pagi", status: "Diberikan",
+  id: "M", resepItemId: "I1", dosis: "500 mg", rute: "PO", tanggal: "2026-01-02", shift: "Pagi", jadwal: "08:00", status: "Diberikan",
   waktuPemberian: "08:30", perawat2: "", catatan: "", authorPegawaiId: null, createdAt: new Date("2026-01-02T02:00:00Z"), ...p,
 });
 
@@ -68,14 +68,16 @@ describe("L21 MAR → MedicationAdministration", () => {
     const slots = marSlotsOf([
       mar({ id: "a", status: "Ditunda", waktuPemberian: null, createdAt: new Date("2026-01-02T01:00:00Z") }),
       mar({ id: "b", createdAt: new Date("2026-01-02T02:00:00Z") }),
-      mar({ id: "c", shift: "Siang", createdAt: new Date("2026-01-02T03:00:00Z") }),
+      mar({ id: "c", jadwal: "12:00", createdAt: new Date("2026-01-02T05:00:00Z") }),
+      mar({ id: "d", shift: "Siang", jadwal: "16:00", createdAt: new Date("2026-01-02T09:00:00Z") }),
     ]);
-    expect(slots.map((s) => s.id)).toEqual(["b", "c"]);
-    expect(marLocalId(slots[0])).toBe("I1:2026-01-02:Pagi");
+    expect(slots.map((s) => s.id)).toEqual(["b", "c", "d"]);
+    expect(marLocalId(slots[0])).toBe("I1:2026-01-02:Pagi:08:00");
   });
-  it("jam WIB → UTC; dosis sederhana → UCUM", () => {
-    expect(wibToDate("2026-01-02", "08:30")?.toISOString()).toBe("2026-01-02T01:30:00.000Z");
-    expect(wibToDate("2026-01-02", "25:00")).toBeNull();
+  it("jam RS → UTC, dini hari shift Malam di tanggal berikutnya; dosis sederhana → UCUM", () => {
+    expect(waktuBeri(mar({}))?.toISOString()).toBe("2026-01-02T01:30:00.000Z");
+    expect(waktuBeri(mar({ shift: "Malam", jadwal: "00:00", waktuPemberian: "00:15" }))?.toISOString()).toBe("2026-01-02T17:15:00.000Z");
+    expect(waktuBeri(mar({ waktuPemberian: "25:00" }))).toBeNull();
     expect(doseOf("500 mg")).toMatchObject({ value: 500, code: "mg" });
     expect(doseOf("2,5 ml")).toMatchObject({ value: 2.5, code: "mL" });
     expect(doseOf("250 mcg")).toMatchObject({ code: "ug" });
@@ -85,6 +87,8 @@ describe("L21 MAR → MedicationAdministration", () => {
     expect(marRencanaOf(mar({ waktuPemberian: null }))).toMatchObject({ aksi: "tahan", issue: { link: "L21", code: "kode-kosong" } });
     expect(marRencanaOf(mar({ status: "Ditunda", waktuPemberian: null }))).toMatchObject({ aksi: "tarik" });
     expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null }))).toMatchObject({ aksi: "kirim", status: "not-done", alasan: "Pasien menolak obat" });
+    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-03T06:00:00Z") }))).toMatchObject({ waktu: new Date("2026-01-02T01:00:00Z") });
+    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-02T00:30:00Z") }))).toMatchObject({ waktu: new Date("2026-01-02T00:30:00Z") });
     expect(marRencanaOf(mar({ status: "TidakTersedia" }))).toMatchObject({ aksi: "kirim", status: "not-done" });
     expect(marRencanaOf(mar({ status: "Hilang" }))).toMatchObject({ aksi: "tahan", issue: { code: "kode-tidak-valid" } });
     expect(marRencanaOf(mar({}))).toMatchObject({ aksi: "kirim", status: "completed" });

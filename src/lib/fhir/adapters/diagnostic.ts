@@ -10,6 +10,7 @@
 
 import { FHIR_SYSTEM, orgIdentifierSystem, toFhirDateTime, type FhirResourceBase } from "../fhirShared";
 import { ORDER_PRIORITY, lookup, type Coding } from "../conceptMap";
+import { adaRujukan } from "@/lib/lab/rujukanUmur";
 
 type FhirRes = FhirResourceBase & Record<string, unknown>;
 type Ref = { ihsId: string; nama: string };
@@ -139,7 +140,7 @@ export function toFhirLabObservation(
       ? { valueQuantity: { value: num, unit: v.satuan, ...(v.satuan ? { system: "http://unitsofmeasure.org", code: v.satuan } : {}) } }
       : { valueString: v.nilai }),
     ...(interp ? { interpretation: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", ...interp }] }] } : {}),
-    ...(v.rujukanStr && v.rujukanStr !== "—" ? { referenceRange: [{ text: v.rujukanStr }] } : {}),
+    ...(adaRujukan(v.rujukanStr) ? { referenceRange: [{ text: v.rujukanStr }] } : {}),
   };
 }
 
