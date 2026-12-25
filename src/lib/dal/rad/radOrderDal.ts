@@ -17,6 +17,7 @@ export interface CreateRadItemData {
 }
 
 export interface CreateRadOrderData {
+  id?: string;
   kunjunganId: string;
   radKode?: string | null;
   radNama: string;

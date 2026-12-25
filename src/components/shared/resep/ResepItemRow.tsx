@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Pill, Pencil, Trash2, X, Check, AlertCircle, AlertTriangle, PowerOff } from "lucide-react";
 import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { KATEGORI_BADGE, SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS, type AlergiObatRef } from "./resepShared";
+import { HAM_BADGE, KATEGORI_BADGE, SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS, type AlergiObatRef } from "./resepShared";
 import { Select } from "@/components/shared/inputs/Select";
 
 interface Props {
@@ -55,6 +55,7 @@ export default function ResepItemRow({ item, index, onRemove, onEdit, onToggleAk
             <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", KATEGORI_BADGE[item.kategori])}>
               {item.kategori}
             </span>
+            {item.isHAM && <span className={HAM_BADGE}>HAM</span>}
             {!item.aktif && (
               <span className="rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-400 ring-1 ring-slate-200">
                 Dihentikan

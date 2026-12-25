@@ -15,6 +15,7 @@ export interface CreateBmhpItemData {
 }
 
 export interface CreateBmhpOrderData {
+  id?: string;
   kunjunganId: string;
   depoKode?: string | null;
   depoNama: string;

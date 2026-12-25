@@ -22,9 +22,9 @@ export async function listLabOrders(kunjunganId: string, signal?: AbortSignal): 
 export async function createLabOrder(
   kunjunganId: string,
   input: LabOrderBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<LabOrderDTO> {
-  const { data } = await api.post<LabOrderDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<LabOrderDTO>(base(kunjunganId), input, { idempotencyKey });
   emitRecordChange(kunjunganId, "order"); // header Total Tagihan re-akumulasi
   return data;
 }

@@ -3,12 +3,7 @@ import { getKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 
 const JEDA_MS = 30_000;
 
-export type AntreanFarmasiKunjungan = KunjunganDTO["antreanFarmasi"];
-
-export function useTungguNomorFarmasi(
-  kunjungan: KunjunganDTO | undefined,
-  onBerubah: (antrean: AntreanFarmasiKunjungan) => void,
-) {
+export function useTungguNomorFarmasi(kunjungan: KunjunganDTO | undefined, onBerubah: () => unknown) {
   const ditunggu = kunjungan?.antreanFarmasi?.nomor === null ? kunjungan.id : null;
 
   useEffect(() => {
@@ -18,7 +13,7 @@ export function useTungguNomorFarmasi(
       if (document.visibilityState !== "visible") return;
       getKunjungan(ditunggu, kontrol.signal)
         .then(({ antreanFarmasi }) => {
-          if (!kontrol.signal.aborted && antreanFarmasi?.nomor !== null) onBerubah(antreanFarmasi);
+          if (!kontrol.signal.aborted && antreanFarmasi?.nomor !== null) onBerubah();
         })
         .catch(() => undefined);
     };

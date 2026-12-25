@@ -21,9 +21,9 @@ export async function listBmhpOrders(kunjunganId: string, signal?: AbortSignal):
 export async function createBmhpOrder(
   kunjunganId: string,
   input: BmhpOrderBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<BmhpOrderDTO> {
-  const { data } = await api.post<BmhpOrderDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<BmhpOrderDTO>(base(kunjunganId), input, { idempotencyKey });
   emitRecordChange(kunjunganId, "order"); // header Total Tagihan re-akumulasi
   return data;
 }

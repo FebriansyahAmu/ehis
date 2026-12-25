@@ -26,9 +26,9 @@ export async function listRadOrders(kunjunganId: string, signal?: AbortSignal): 
 export async function createRadOrder(
   kunjunganId: string,
   input: RadOrderBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<RadOrderDTO> {
-  const { data } = await api.post<RadOrderDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<RadOrderDTO>(base(kunjunganId), input, { idempotencyKey });
   emitRecordChange(kunjunganId, "order"); // header Total Tagihan re-akumulasi
   return data;
 }

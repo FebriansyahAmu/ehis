@@ -15,21 +15,22 @@ import { cn } from "@/lib/utils";
 import { Select } from "@/components/shared/inputs/Select";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
-import { listLokasiFarmasi, type LokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
 import { listBmhpTersedia } from "@/lib/api/master/bmhpTersedia";
 import { createBmhpOrder, type BmhpOrderDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
 import { listStokKlinis, type StokKlinisRow } from "@/lib/api/inventory/stock";
+import { adalahUuid } from "@/lib/core/uuid";
+import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
+import { KeadaanOrder } from "../order/KeadaanOrder";
+import { useFormOrder } from "../order/useFormOrder";
+import { bodyOrderBmhp, DRAF_ORDER_BMHP, ORDER_BMHP_KOSONG, salinOrderBmhp, sesudahKirimBmhp, tambahBmhp } from "./isianOrderBmhp";
 import {
-  KUNJUNGAN_UUID_RE, bmhpTersediaToCatalog, genBmhpItemId, formatRp,
+  bmhpTersediaToCatalog, formatRp,
   applyStokBmhp, STOK_TEXT, stokLabel,
   type BmhpOrderPatient, type BmhpCatalog, type BmhpDraftItem,
 } from "./bmhpOrderShared";
 import RiwayatOrderBmhp from "./RiwayatOrderBmhp";
 
 const PRIORITAS = ["Rutin", "Segera", "CITO"] as const;
-type Prioritas = (typeof PRIORITAS)[number];
-
-const DEPO_FALLBACK = ["Depo IGD", "Depo Rawat Inap", "Apotek Rawat Jalan", "Gudang Farmasi"];
 
 // ── Search BMHP ───────────────────────────────────────────
 
@@ -194,34 +195,15 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
   // Order BMHP boleh Dokter & Perawat → gate UI = clinical.tindakan:create (server tetap penjaga).
   const canOrder = can("clinical.tindakan", "create");
 
-  const [items, setItems] = useState<BmhpDraftItem[]>([]);
-  const [depo, setDepo] = useState<string>(patient.unitLabel === "IGD" ? "Depo IGD" : DEPO_FALLBACK[0]);
-  const [prioritas, setPrioritas] = useState<Prioritas>("Rutin");
-  const [catatan, setCatatan] = useState("");
-  const [sending, setSending] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [lastOrderInfo, setLastOrderInfo] = useState<{ count: number; depo: string } | null>(null);
-  const [riwayatKey, setRiwayatKey] = useState(0);
-
-  const [lokasiFarmasi, setLokasiFarmasi] = useState<LokasiFarmasi[]>([]);
+  const order = useFormOrder(DRAF_ORDER_BMHP, patient.id, ORDER_BMHP_KOSONG, sesudahKirimBmhp);
+  const { items, catatan, prioritas } = order.isian;
+  const depo = useDepoFarmasi(order.isian.depo, patient.unitLabel);
+  const [terkirim, setTerkirim] = useState<{ jumlah: number; depo: string } | null>(null);
   const [katalog, setKatalog] = useState<BmhpCatalog[]>([]);
   const [katalogLoading, setKatalogLoading] = useState(true);
 
   const pemohon = session?.namaTampil?.trim() || patient.dpjp;
   const dpjpKontak = patient.dpjpKontak?.trim() || "-";
-
-  // Depo tujuan = Ruangan kategori Farmasi (master); fallback DEPO_FALLBACK bila kosong/gagal.
-  useEffect(() => {
-    const ac = new AbortController();
-    listLokasiFarmasi(ac.signal)
-      .then((rows) => {
-        if (ac.signal.aborted || rows.length === 0) return;
-        setLokasiFarmasi(rows);
-        setDepo((prev) => (rows.some((l) => l.nama === prev) ? prev : rows[0].nama));
-      })
-      .catch(() => {});
-    return () => ac.abort();
-  }, []);
 
   // Katalog BMHP = BMHP ter-assign ke depo Farmasi (Ketersediaan Farmasi · sub BMHP), kode BHP-… saja.
   useEffect(() => {
@@ -233,12 +215,11 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
     return () => ac.abort();
   }, []);
 
-  const depoOptions = lokasiFarmasi.length ? lokasiFarmasi.map((l) => l.nama) : DEPO_FALLBACK;
   const total = useMemo(() => items.reduce((s, it) => s + (it.harga ?? 0) * it.jumlah, 0), [items]);
 
   // Overlay stok ADVISORY: saldo BMHP di depo terpilih (tidak memfilter/menggagalkan order).
   // Penjaga stok sesungguhnya ada di dispensing Farmasi (movement OUT anti-negatif).
-  const depoId = useMemo(() => lokasiFarmasi.find((l) => l.nama === depo)?.id ?? null, [lokasiFarmasi, depo]);
+  const depoId = depo.id;
   const [stokDepo, setStokDepo] = useState<{ depoId: string; map: Map<string, StokKlinisRow> } | null>(null);
   useEffect(() => {
     if (!depoId) return;
@@ -254,91 +235,35 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
   );
   const katalogStok = useMemo(() => applyStokBmhp(katalog, stokMap), [katalog, stokMap]);
 
-  const addItem = (b: BmhpCatalog) => {
-    setItems((prev) => {
-      // Item sama (kode) → tambah jumlah, jangan duplikat baris.
-      const idx = prev.findIndex((it) => it.kode === b.kode && it.nama === b.nama);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], jumlah: next[idx].jumlah + 1 };
-        return next;
-      }
-      return [...prev, {
-        id: genBmhpItemId(),
-        bmhpId: b.id,
-        kode: b.kode,
-        nama: b.nama,
-        satuan: b.satuan,
-        kategori: b.kategori,
-        jumlah: 1,
-        keterangan: "",
-        harga: b.harga,
-      }];
-    });
-  };
-
-  const updateItem = (it: BmhpDraftItem) => setItems((prev) => prev.map((x) => (x.id === it.id ? it : x)));
-  const removeItem = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
-  const removeAll = () => setItems([]);
+  const addItem = (b: BmhpCatalog) => order.aturBaris((lama) => tambahBmhp(lama, b));
+  const updateItem = (it: BmhpDraftItem) => order.aturBaris((lama) => lama.map((x) => (x.id === it.id ? it : x)));
+  const removeItem = (id: string) => order.aturBaris((lama) => lama.filter((x) => x.id !== id));
+  const removeAll = () => order.aturBaris(() => []);
 
   const copyOrderToForm = (o: BmhpOrderDTO) => {
-    const ts = Date.now();
-    setItems((prev) => [
-      ...prev,
-      ...o.items.map((it, i) => ({
-        id: `bhp-${ts}-${i}`,
-        bmhpId: it.bmhpId ?? undefined,
-        kode: it.kode,
-        nama: it.nama,
-        satuan: it.satuan,
-        kategori: it.kategori,
-        jumlah: it.jumlah,
-        keterangan: it.keterangan ?? "",
-        harga: it.harga ?? undefined,
-      })),
-    ]);
+    order.aturBaris((lama) => salinOrderBmhp(lama, o));
     toast.success("Disalin ke order", `${o.items.length} item dari ${o.depoNama}`);
   };
 
-  const submitOrder = async () => {
-    if (items.length === 0 || !canOrder || sending) return;
-    const count = items.length;
-    if (KUNJUNGAN_UUID_RE.test(patient.id)) {
-      setSending(true);
-      try {
-        await createBmhpOrder(patient.id, {
-          depoKode: lokasiFarmasi.find((l) => l.nama === depo)?.kode,
-          depoNama: depo,
-          catatan: catatan || undefined,
-          prioritas,
-          penulis: pemohon,
-          penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
-          items: items.map((it) => ({
-            bmhpId: it.bmhpId,
-            kode: it.kode,
-            nama: it.nama,
-            satuan: it.satuan,
-            kategori: it.kategori,
-            jumlah: it.jumlah,
-            keterangan: it.keterangan || undefined,
-            harga: it.harga ?? undefined,
-          })),
-        });
-      } catch {
-        setSending(false);
-        return; // gagal → pertahankan form (boundary error sudah toast di api client)
-      }
-      setSending(false);
-      setRiwayatKey((k) => k + 1);
+  const submitOrder = () => {
+    if (items.length === 0 || !canOrder) return;
+    const selesai = () => setTerkirim({ jumlah: items.length, depo: depo.nama });
+    if (adalahUuid(patient.id)) {
+      const isi = bodyOrderBmhp(order.isian, {
+        depoKode: depo.kode,
+        depoNama: depo.nama,
+        penulis: pemohon,
+        penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
+      });
+      void order.kirim(isi, (body, id) => createBmhpOrder(patient.id, body, id), selesai);
+      return;
     }
-    setLastOrderInfo({ count, depo });
-    setSubmitted(true);
-    removeAll();
-    setCatatan("");
+    order.bersihkan();
+    selesai();
   };
 
   // ── Success screen ─────────────────────────────────────
-  if (submitted && lastOrderInfo) {
+  if (terkirim) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-12 text-center">
         <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
@@ -347,12 +272,12 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
         <div>
           <p className="text-sm font-semibold text-slate-700">Order BMHP Terkirim</p>
           <p className="mt-1 text-xs text-slate-500">
-            {lastOrderInfo.count} item dikirim ke{" "}
-            <span className="font-semibold text-slate-700">{lastOrderInfo.depo}</span>
+            {terkirim.jumlah} item dikirim ke{" "}
+            <span className="font-semibold text-slate-700">{terkirim.depo}</span>
           </p>
         </div>
         <button
-          onClick={() => { setSubmitted(false); setLastOrderInfo(null); }}
+          onClick={() => setTerkirim(null)}
           className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
         >
           Buat Order Baru
@@ -364,6 +289,8 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
   // ── Main layout ────────────────────────────────────────
   return (
     <div className="flex flex-col gap-4">
+      <KeadaanOrder nama="Order BMHP" order={order} />
+
       {/* Header */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -402,7 +329,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
             </span>
             <div>
               <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Depo Farmasi</p>
-              <Select value={depo} onChange={setDepo} options={depoOptions} className="h-7 min-w-40 py-0" />
+              <Select value={depo.nama} onChange={(nama) => order.ubah({ depo: nama })} options={depo.pilihan} className="h-7 min-w-40 py-0" />
             </div>
           </div>
 
@@ -449,7 +376,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
                     <button
                       key={p}
                       type="button"
-                      onClick={() => setPrioritas(p)}
+                      onClick={() => order.ubah({ prioritas: p })}
                       className={cn(
                         "flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition",
                         prioritas === p
@@ -519,7 +446,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Catatan / Instruksi Farmasi</p>
             <textarea
               value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
+              onChange={(e) => order.ubah({ catatan: e.target.value })}
               rows={3}
               placeholder="Instruksi khusus untuk petugas farmasi…"
               className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-teal-300 focus:ring-1 focus:ring-teal-200"
@@ -529,7 +456,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
       </div>
 
       {/* Riwayat order BMHP */}
-      <RiwayatOrderBmhp kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} refreshKey={riwayatKey} />
+      <RiwayatOrderBmhp kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} refreshKey={order.versiRiwayat} />
 
       {/* Sticky footer */}
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -539,7 +466,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
           ) : (
             <>
               <span className="font-semibold text-slate-700">{items.length} item</span> siap diorder ke{" "}
-              <span className="font-semibold text-slate-700">{depo}</span>
+              <span className="font-semibold text-slate-700">{depo.nama}</span>
             </>
           )}
         </p>
@@ -551,12 +478,12 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
           )}
           <button
             onClick={submitOrder}
-            disabled={items.length === 0 || sending || !canOrder}
+            disabled={items.length === 0 || order.mengirim || !canOrder}
             title={!canOrder ? "Hanya dokter & perawat yang dapat order BMHP" : undefined}
             className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ShieldCheck size={13} />
-            {sending ? "Mengirim…" : "Kirim Order BMHP"}
+            {order.mengirim ? "Mengirim…" : "Kirim Order BMHP"}
           </button>
         </div>
       </div>

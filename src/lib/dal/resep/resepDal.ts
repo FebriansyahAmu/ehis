@@ -30,6 +30,7 @@ export interface CreateResepItemData {
 }
 
 export interface CreateResepOrderData {
+  id?: string;
   kunjunganId: string;
   depoKode?: string | null;
   depoNama: string;

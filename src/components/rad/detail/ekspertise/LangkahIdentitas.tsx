@@ -29,7 +29,7 @@ export function LangkahIdentitas({ order, petugas, ditugaskan, onSegar }: {
   /** Nama akun login. */
   petugas: string;
   ditugaskan: boolean;
-  onSegar: () => void;
+  onSegar: () => Promise<void>;
 }) {
   const v = order.verifikasi;
   if (v) {
@@ -64,7 +64,7 @@ export function LangkahIdentitas({ order, petugas, ditugaskan, onSegar }: {
 }
 
 function FormIdentitas({ order, petugas, ditugaskan, onSegar }: {
-  order: RadOrderDetailDTO; petugas: string; ditugaskan: boolean; onSegar: () => void;
+  order: RadOrderDetailDTO; petugas: string; ditugaskan: boolean; onSegar: () => Promise<void>;
 }) {
   const uid = useId();
   const [cek, setCek] = useState<PenandaIdentitas[]>([]);
@@ -90,10 +90,10 @@ function FormIdentitas({ order, petugas, ditugaskan, onSegar }: {
     try {
       await verifikasiIdentitasRad(order.id, cek);
       toast.success("Identitas terverifikasi", order.namaPasien);
-      onSegar();
+      await onSegar();
     } catch (err) {
       setGalat(err instanceof ApiError ? err.message : "Gagal menyimpan. Periksa koneksi lalu coba lagi.");
-      if (err instanceof ApiError && err.status === 409) onSegar(); // sudah diverifikasi petugas lain
+      if (err instanceof ApiError && err.status === 409) await onSegar();
     } finally {
       setSibuk(false);
     }

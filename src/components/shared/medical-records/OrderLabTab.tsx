@@ -7,20 +7,22 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Search, X, FlaskConical, User, Building2, Calendar, Clock, Stethoscope,
-  CheckCircle2, AlertCircle, Ban, FileText, Activity, Wallet, Loader2, Info, Check, ServerCog,
+  AlertCircle, Ban, FileText, Activity, Wallet, Loader2, Info, Check, ServerCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { listLabTestTersedia } from "@/lib/api/master/labTestTersedia";
 import { createLabOrder, type LabOrderDTO } from "@/lib/api/lab/labOrder";
 import { toast } from "@/lib/ui/toastStore";
-import { ApiError } from "@/lib/api/client";
+import { adalahUuid } from "@/lib/core/uuid";
 import {
   KATEGORI_ICON, KATEGORI_COLOR, STATUS_ORDER_BADGE, KategoriChip,
   TARIF_PENJAMIN_KODE, tarifTierForUnit, dtoToLabTest, fmtRp, PAKET_DEFS,
-  toKategoriLab, DEFAULT_WAKTU_TUNGGU,
-  type LabTest, type OrderItem, type ActiveOrder, type StatusOrder,
+  type LabTest, type ActiveOrder, type StatusOrder,
 } from "./orderLab/orderLabShared";
+import { bodyOrderLab, DRAF_ORDER_LAB, ORDER_LAB_KOSONG, salinOrderLab, tambahTes } from "./orderLab/isianOrderLab";
+import { KeadaanOrder } from "./order/KeadaanOrder";
+import { useFormOrder } from "./order/useFormOrder";
 import { ACTIVE_ORDERS_MOCK, RIWAYAT_LAB_MOCK } from "./orderLab/orderLabMock";
 import RiwayatLabSection from "./orderLab/OrderLabHistory";
 import RiwayatOrderLab from "./orderLab/RiwayatOrderLab";
@@ -38,12 +40,6 @@ export interface OrderLabPatient {
   tglOrder:     string;
   unitPengirim: string;
 }
-
-// kunjunganId UUID → mode DB (persist ke medicalrecord.LabOrder); selain itu lokal (mock).
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** prioritas FE → vocab PrioritasLabEnum (CITO/Segera/Rutin). */
-const PRIORITAS_API: Record<"Rutin" | "Cito", "CITO" | "Rutin"> = { Rutin: "Rutin", Cito: "CITO" };
 
 // ── Lab search (katalog ter-assign, prop-driven) ──────────
 
@@ -227,18 +223,12 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
   const [loading,      setLoading]      = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [orderItems,   setOrderItems]   = useState<OrderItem[]>([]);
-  const [catatan,      setCatatan]      = useState("");
-  const [priority,     setPriority]     = useState<"Rutin" | "Cito">("Rutin");
-  const [submitted,    setSubmitted]    = useState(false);
-  const [submitting,   setSubmitting]   = useState(false);
+  const order = useFormOrder(DRAF_ORDER_LAB, patient.kunjunganId ?? patient.noRM, ORDER_LAB_KOSONG);
+  const { items: orderItems, catatan, prioritas: priority } = order.isian;
   const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>(ACTIVE_ORDERS_MOCK[patient.noRM] ?? []);
-  // Naik tiap order persisted terkirim → panel Riwayat Order Lab refetch (tampilkan order baru).
-  const [riwayatSignal, setRiwayatSignal] = useState(0);
 
   const canCancel = useSession().can("clinical.tindakan", "update");
 
-  const isPersisted = !!patient.kunjunganId && UUID_RE.test(patient.kunjunganId);
   const riwayat = RIWAYAT_LAB_MOCK[patient.noRM] ?? [];
 
   // Muat katalog tes lab ter-assign (Laboratorium) sekali saat mount. Harga via tier unit pengirim.
@@ -284,49 +274,11 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
     [orderItems],
   );
 
-  const addTest = (test: LabTest) =>
-    setOrderItems((prev) =>
-      prev.some((i) => i.testId === test.id)
-        ? prev
-        : [
-            ...prev,
-            {
-              id: `oi-${Date.now()}-${test.id.slice(0, 8)}`,
-              testId: test.id,
-              kode: test.kode,
-              nama: test.nama,
-              kategori: test.kategori,
-              waktuTunggu: test.waktuTunggu,
-              harga: test.harga,
-            },
-          ],
-    );
+  const addTest = (...tests: LabTest[]) => order.aturBaris((lama) => tambahTes(lama, tests));
+  const removeTest = (id: string) => order.aturBaris((lama) => lama.filter((i) => i.id !== id));
 
-  const removeTest  = (id: string) => setOrderItems((prev) => prev.filter((i) => i.id !== id));
-
-  // Salin order lama → form (re-order): tambah item yg belum ada, set prioritas/catatan.
   const copyOrderToForm = (o: LabOrderDTO) => {
-    setOrderItems((prev) => {
-      const seen = new Set(prev.map((i) => i.testId).filter((x): x is string => !!x));
-      const add: OrderItem[] = [];
-      o.items.forEach((it, idx) => {
-        if (it.labTestId && seen.has(it.labTestId)) return;
-        const kat = toKategoriLab(it.kategori);
-        add.push({
-          id: `oi-${Date.now()}-${idx}`,
-          testId: it.labTestId ?? undefined,
-          kode: it.kodeTes,
-          nama: it.namaTes,
-          kategori: kat,
-          waktuTunggu: it.waktuTunggu || DEFAULT_WAKTU_TUNGGU[kat] || "1 jam",
-          harga: it.harga,
-        });
-        if (it.labTestId) seen.add(it.labTestId);
-      });
-      return [...prev, ...add];
-    });
-    if (o.prioritas === "CITO") setPriority("Cito");
-    if (o.catatan) setCatatan(o.catatan);
+    order.atur((kini) => salinOrderLab(kini, o));
     toast.success("Pemeriksaan disalin ke form", `${o.items.length} pemeriksaan dari order ${o.labNama}`);
   };
 
@@ -350,76 +302,28 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
     setActiveOrders((prev) => [newOrder, ...prev]);
   };
 
-  const handleSubmit = async () => {
-    if (orderItems.length === 0 || submitting) return;
-
-    // kunjunganId UUID → persist ke DB (medicalrecord.LabOrder) → muncul di worklist Lab.
-    if (isPersisted) {
-      setSubmitting(true);
-      try {
-        await createLabOrder(patient.kunjunganId!, {
-          labNama: "Laboratorium",
-          catatan: catatan || undefined,
-          prioritas: PRIORITAS_API[priority],
-          items: orderItems.map((i) => ({
-            labTestId: i.testId && UUID_RE.test(i.testId) ? i.testId : undefined,
-            kodeTes: i.kode,
-            namaTes: i.nama,
-            kategori: i.kategori,
-            waktuTunggu: i.waktuTunggu,
-            harga: i.harga ?? undefined,
-          })),
-        });
-        toast.success("Order Lab dikirim", `${orderItems.length} pemeriksaan → Laboratorium`);
-        // Bukan takeover layar sukses: bersihkan form & refetch Riwayat Order Lab → order
-        // baru langsung tampil di panel riwayat (mirip alur worklist).
-        setOrderItems([]);
-        setCatatan("");
-        setPriority("Rutin");
-        setRiwayatSignal((n) => n + 1);
-      } catch (e) {
-        toast.error("Gagal mengirim order lab", e instanceof ApiError ? e.message : undefined);
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    // Pasien demo (non-UUID) → tetap lokal (mock).
-    addLocalActiveOrder();
-    setSubmitted(true);
+  const terkirim = () => {
+    toast.success("Order Lab dikirim", `${orderItems.length} pemeriksaan → Laboratorium`);
   };
 
-  if (submitted) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-          <CheckCircle2 size={28} />
-        </span>
-        <div>
-          <p className="text-sm font-semibold text-slate-700">Order Lab Berhasil Dikirim</p>
-          <p className="mt-1 text-xs text-slate-500">
-            {orderItems.length} pemeriksaan · prioritas{" "}
-            <span className={cn("font-semibold", priority === "Cito" ? "text-rose-600" : "text-slate-700")}>{priority}</span>
-            {estTotal > 0 && <> · estimasi <span className="font-semibold text-emerald-700">{fmtRp(estTotal)}</span></>}
-          </p>
-          <p className="mt-0.5 text-[11px] text-slate-400">Pengirim: {patient.doctor}</p>
-        </div>
-        <button
-          onClick={() => { setSubmitted(false); setOrderItems([]); setCatatan(""); setPriority("Rutin"); }}
-          className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
-        >
-          Buat Order Baru
-        </button>
-      </div>
-    );
-  }
+  const handleSubmit = () => {
+    if (orderItems.length === 0) return;
+    const { kunjunganId } = patient;
+    if (kunjunganId && adalahUuid(kunjunganId)) {
+      void order.kirim(bodyOrderLab(order.isian), (isi, id) => createLabOrder(kunjunganId, isi, id), terkirim);
+      return;
+    }
+    addLocalActiveOrder();
+    order.bersihkan();
+    terkirim();
+  };
 
   const nonCancelledActiveOrders = activeOrders.filter((o) => o.status !== "Dibatalkan");
   const cancelledOrders          = activeOrders.filter((o) => o.status === "Dibatalkan");
 
   return (
     <div className="flex flex-col gap-4">
+      <KeadaanOrder nama="Order Lab" order={order} />
 
       {/* ── Header info ── */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -530,7 +434,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                           type="button"
                           disabled={allAdded}
                           title={pkg.tests.map((t) => t.nama).join(", ")}
-                          onClick={() => pkg.tests.forEach(addTest)}
+                          onClick={() => addTest(...pkg.tests)}
                           className={cn(
                             "group flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition",
                             allAdded
@@ -560,7 +464,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                     <button
                       key={p}
                       type="button"
-                      onClick={() => setPriority(p)}
+                      onClick={() => order.ubah({ prioritas: p })}
                       className={cn(
                         "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition",
                         priority === p
@@ -587,7 +491,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                 <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Catatan Klinis</p>
                 <textarea
                   value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
+                  onChange={(e) => order.ubah({ catatan: e.target.value })}
                   rows={2}
                   placeholder="Contoh: pasien sedang antikoagulan, kondisi O₂ saat pengambilan AGD..."
                   className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-300 focus:ring-1 focus:ring-indigo-300"
@@ -616,7 +520,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                 )}
                 {orderItems.length > 0 && (
                   <button
-                    onClick={() => setOrderItems([])}
+                    onClick={() => order.aturBaris(() => [])}
                     className="text-[11px] text-slate-400 transition hover:text-rose-500"
                   >
                     Hapus semua
@@ -697,7 +601,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
         kunjunganId={patient.kunjunganId ?? ""}
         onCopy={copyOrderToForm}
         canWrite={canCancel}
-        refreshSignal={riwayatSignal}
+        refreshSignal={order.versiRiwayat}
       />
 
       {riwayat.length > 0 && <RiwayatLabSection riwayat={riwayat} />}
@@ -731,19 +635,16 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50">
-            Simpan Draft
-          </button>
           <button
             onClick={handleSubmit}
-            disabled={orderItems.length === 0 || submitting}
+            disabled={orderItems.length === 0 || order.mengirim}
             className={cn(
               "flex items-center gap-1.5 rounded-lg px-5 py-2 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40",
               priority === "Cito" ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600 hover:bg-indigo-700",
             )}
           >
-            {submitting ? <Loader2 size={13} className="animate-spin" /> : <FlaskConical size={13} />}
-            {submitting ? "Mengirim…" : priority === "Cito" ? "Kirim Order CITO" : "Kirim Order ke Lab"}
+            {order.mengirim ? <Loader2 size={13} className="animate-spin" /> : <FlaskConical size={13} />}
+            {order.mengirim ? "Mengirim…" : priority === "Cito" ? "Kirim Order CITO" : "Kirim Order ke Lab"}
           </button>
         </div>
       </div>

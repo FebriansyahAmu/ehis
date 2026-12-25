@@ -5,6 +5,7 @@
 // ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { RadOrderInput } from "@/lib/schemas/rad/radOrder";
 import { radOrderService } from "@/lib/services/rad/radOrderService";
@@ -21,8 +22,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: RadOrderInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await radOrderService.create(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await radOrderService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: `Order ${body.items.length} pemeriksaan dikirim ke ${body.radNama}`,
     }),

@@ -13,7 +13,8 @@ import { toast } from "@/lib/ui/toastStore";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import RIPatientHeader from "./RIPatientHeader";
 import RIRecordTabs from "./RIRecordTabs";
-import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
+import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
+import type { KunjunganTerhubung } from "@/components/shared/rekam-medis/useRekamMedis";
 import SelesaikanDialog from "@/components/igd/selesai/SelesaikanDialog";
 import BatalSelesaiDialog from "@/components/igd/selesai/BatalSelesaiDialog";
 import KunciUlangDialog from "@/components/igd/selesai/KunciUlangDialog";
@@ -29,15 +30,14 @@ function toastSepPulang(k: KunjunganDTO) {
 
 export default function RIRecordShell({
   patient,
-  initialKunjungan,
+  terhubung,
 }: {
   patient: RawatInapPatientDetail;
-  /** Dari resolver (sudah fetch) → hindari fetch ganda. Absen + UUID → self-fetch. */
-  initialKunjungan?: KunjunganDTO;
+  terhubung?: KunjunganTerhubung;
 }) {
   const sk = useSelesaiKunjungan({
     kunjunganId: patient.id,
-    initialKunjungan,
+    terhubung,
     pesanSelesai: "Rekam medis terkunci — tab Pasien Pulang tetap aktif",
     afterComplete: toastSepPulang,
   });
@@ -83,11 +83,9 @@ export default function RIRecordShell({
   ) : null;
 
   return (
-    <div className="flex h-full flex-col">
+    <BingkaiRekamMedis patient={patient}>
       <RIPatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <PemilikDraf value={sebutPasien(patient)}>
-        <RIRecordTabs patient={patient} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
-      </PemilikDraf>
+      <RIRecordTabs patient={patient} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
 
       {dialog === "selesai" && (
         <SelesaikanDialog
@@ -119,6 +117,6 @@ export default function RIRecordShell({
           onClose={tutup}
         />
       )}
-    </div>
+    </BingkaiRekamMedis>
   );
 }

@@ -30,7 +30,7 @@ export function TabelHasil({
   sebelumnya: ReadonlyMap<string, NilaiSebelumnya>;
   /** Kunci baris yang ditandai salah (mis. kosong saat disimpan). */
   invalidKey?: string | null;
-  onUbah: (key: string, nilai: string) => void;
+  onUbah?: (key: string, nilai: string) => void;
 }) {
   const grup = useMemo(() => {
     const m = new Map<KategoriLab, HasilItem[]>();
@@ -97,7 +97,7 @@ export function TabelHasil({
 
 function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKey }: {
   h: HasilItem; editable: boolean; invalid: boolean; sebelum?: NilaiSebelumnya; tampilSebelum: boolean;
-  onUbah: (key: string, nilai: string) => void; onKey: (e: KeyboardEvent<HTMLInputElement>) => void;
+  onUbah?: (key: string, nilai: string) => void; onKey: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const key = hasilKey(h);
   const flag = terisi(h) ? flagDari(h) : undefined;
@@ -117,7 +117,7 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
             <Input
               data-hasil-key={key}
               value={h.nilai ?? ""}
-              onChange={(e) => onUbah(key, e.target.value)}
+              onChange={(e) => onUbah?.(key, e.target.value)}
               onKeyDown={onKey}
               inputMode="decimal"
               enterKeyHint="next"

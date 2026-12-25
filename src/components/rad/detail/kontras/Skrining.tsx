@@ -4,15 +4,19 @@
 // yang ikut berubah saat diisi, lalu keputusan. Server menghitung ulang rekomendasi dan eGFR. Risiko tinggi
 // memerlukan nama dokter radiologi. Skrining tersimpan tidak diubah: "Nilai ulang" membuat versi baru.
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Ban, Check, CircleAlert, Info, RotateCcw, Save, ShieldCheck, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { TombolBatal } from "@/components/shared/draf/TombolBatal";
 import { DatePicker } from "@/components/shared/inputs/DatePicker";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { simpanSkriningKontras } from "@/lib/api/rad/kontras";
 import {
   daftarTanya, hitungEgfr, KEPUTUSAN, LABEL_KEPUTUSAN, nilaiSkrining, saranPencegahan, syaratKeputusan, tingkatTertinggi, usiaTahun,
@@ -20,12 +24,13 @@ import {
 } from "@/lib/radiologi/kontras/aturanKontras";
 import {
   DETAIL_REGIMEN, GOLONGAN, LABEL_GOLONGAN, LABEL_PENCEGAHAN, PENCEGAHAN, REGIMEN,
-  type Golongan, type Pencegahan, type Regimen,
+  type Golongan, type Regimen,
 } from "@/lib/radiologi/kontras/katalogKontras";
 import type { KontrasDTO, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
 import { cn } from "@/lib/ui/utils";
 import type { useRadRoster } from "../../useRadRoster";
 import { PilihPetugas } from "../PilihPetugas";
+import { DRAF_SKRINING, isianSkrining, pasangSkrining } from "../isianRad";
 import { bacaAngka, fmtWaktu, type DetailRad } from "../radDetail";
 import { fokus, Galat, GalatKirim, ISIAN, LABEL, LENCANA, PilihBanyak, PilihSatu, useKirim } from "./kontrasUi";
 
@@ -38,7 +43,7 @@ const NADA: Record<Tingkat, { kartu: string; ikon: string; Ikon: LucideIcon; lab
 
 const fmtTgl = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId, atasNamaAkun, ditugaskan, onData, onKotor, onBatal, onRinci }: {
+export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId, atasNamaAkun, ditugaskan, onData, onTutup, onRinci }: {
   detail: DetailRad;
   data: KontrasDTO;
   golonganRencana: Golongan | null;
@@ -48,32 +53,19 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
   atasNamaAkun: boolean;
   ditugaskan: boolean;
   onData: (d: KontrasDTO) => void;
-  onKotor: (k: boolean) => void;
-  onBatal?: () => void;
+  onTutup?: () => void;
   onRinci: () => void;
 }) {
   const uid = useId();
   const { order } = detail;
-  const lama = data.skrining?.isian;
-  const [golongan, setGolongan] = useState<Golongan | "">(lama?.golongan ?? golonganRencana ?? "");
-  const [jawab, setJawab] = useState<Partial<Record<KunciTanya, string>>>(() => lama
-    ? { asma: lama.asma ?? undefined, penyekatBeta: lama.penyekatBeta ?? undefined, ginjal: lama.ginjal ?? undefined, metformin: lama.metformin ?? undefined, tiroid: lama.tiroid ?? undefined, hamil: lama.hamil ?? undefined }
-    : {});
-  const [pakaiLab, setPakaiLab] = useState(lama ? lama.kreatininSumber === "lab" && !!data.kreatinin : !!data.kreatinin);
-  const [kr, setKr] = useState(lama?.kreatininSumber === "luar" && lama.kreatinin !== null ? String(lama.kreatinin).replace(".", ",") : "");
-  const [krTgl, setKrTgl] = useState(lama?.kreatininSumber === "luar" ? (lama.kreatininTanggal ?? "") : "");
-  const [keputusan, setKeputusan] = useState<Keputusan | "">("");
-  const [pencegahan, setPencegahan] = useState<Pencegahan[] | null>(null);
-  const [regimen, setRegimen] = useState<Regimen | "">("");
-  const [dokter, setDokter] = useState<string | null>(null);
-  const [alasan, setAlasan] = useState("");
+  const { isian: isi, berubah, lanjutan, atur, ubah, gantiDasar, mulaiDari, tandaiTersimpan } = useIsianDraf(
+    DRAF_SKRINING, order.id, isianSkrining(data, golonganRencana), { pasang: pasangSkrining },
+  );
+  useSaatBerubah(data, () => gantiDasar(isianSkrining(data, golonganRencana)));
+  const { golongan, jawab, pakaiLab, kreatinin: kr, kreatininTanggal: krTgl, keputusan, pencegahan, regimen, dokter, alasan } = isi;
   const [dicoba, setDicoba] = useState(false);
   const [hariIni] = useState(() => new Date());
-  const [kotor, setKotor] = useState(false);
   const { sibuk, galat, kirim } = useKirim(onData);
-
-  useEffect(() => { onKotor(kotor); return () => onKotor(false); }, [kotor, onKotor]);
-  const ubah = <T,>(set: (v: T) => void) => (v: T) => { set(v); setKotor(true); };
 
   const usia = usiaTahun(order.tanggalLahir, hariIni);
   const tanya = golongan ? daftarTanya(golongan, { gender: order.gender, usia }) : [];
@@ -125,14 +117,34 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
       regimen: lanjut && cegah.includes("premedikasi") && regimen ? regimen : undefined,
       alasan: syarat.alasan || alasan.trim() ? alasan : undefined,
       dokterPegawaiId: syarat.dokter && dokterId ? dokterId : undefined,
-    }), "Skrining kontras tersimpan", LABEL_KEPUTUSAN[keputusan]);
-    if (ok) { setKotor(false); onBatal?.(); }
+    }).then(catatTersimpan), "Skrining kontras tersimpan", LABEL_KEPUTUSAN[keputusan]);
+    if (ok) onTutup?.();
+  }
+
+  function catatTersimpan(baru: KontrasDTO): KontrasDTO {
+    tandaiTersimpan(isi);
+    return baru;
+  }
+
+  function batal() {
+    mulaiDari(isianSkrining(data, golonganRencana));
+    onTutup?.();
   }
 
   return (
     <form onSubmit={simpan} noValidate className="@container flex flex-col gap-4">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          dasarBerubah={lanjutan.dasarBerubah}
+          namaData="Skrining tersimpan"
+          judulBuang="Mulai dari awal?"
+          isian={["Skrining kontras"]}
+          onUlang={() => mulaiDari(isianSkrining(data, golonganRencana))}
+        />
+      )}
       <PilihSatu
-        id={`${uid}-golongan`} legenda="Golongan kontras" nilai={golongan} onUbah={ubah(setGolongan)} galat={galatDi("golongan")}
+        id={`${uid}-golongan`} legenda="Golongan kontras" nilai={golongan} onUbah={(v) => ubah({ golongan: v })} galat={galatDi("golongan")}
         opsi={GOLONGAN.map((g) => ({ v: g, label: LABEL_GOLONGAN[g] }))}
       />
 
@@ -141,7 +153,7 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
           <div className="flex min-w-0 flex-col divide-y divide-slate-100">
             {tanya.map((t) => (
               <div key={t.k} className="@container py-2.5 first:pt-0">
-                <PilihSatu sebaris id={`${uid}-${t.k}`} legenda={t.tanya} ket={t.ket} opsi={t.opsi} nilai={nilaiJawab(t.k)} galat={galatDi(t.k)} onUbah={(v) => { setJawab((j) => ({ ...j, [t.k]: v })); setKotor(true); }} />
+                <PilihSatu sebaris id={`${uid}-${t.k}`} legenda={t.tanya} ket={t.ket} opsi={t.opsi} nilai={nilaiJawab(t.k)} galat={galatDi(t.k)} onUbah={(v) => atur((kini) => ({ ...kini, jawab: { ...kini.jawab, [t.k]: v } }))} />
               </div>
             ))}
             {vaskular && (
@@ -154,20 +166,20 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
                   <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-700">
                     <span className="font-semibold text-slate-900 tabular-nums">{data.kreatinin.nilai.toLocaleString("id-ID")} {data.kreatinin.satuan}</span>
                     <span className="text-[11px] text-muted-foreground tabular-nums">Lab, {fmtWaktu(data.kreatinin.at)}</span>
-                    <Button type="button" variant="link" size="xs" className="h-auto px-0 text-[11px]" onClick={() => { setPakaiLab(false); setKotor(true); }}>Pakai hasil luar</Button>
+                    <Button type="button" variant="link" size="xs" className="h-auto px-0 text-[11px]" onClick={() => ubah({ pakaiLab: false })}>Pakai hasil luar</Button>
                   </p>
                 ) : (
                   <div className="flex flex-wrap items-start gap-2">
                     <div className="w-32">
                       <label htmlFor={`${uid}-kr`} className="mb-1 block text-[11px] text-slate-600">Nilai (mg/dL)</label>
-                      <Input id={`${uid}-kr`} value={kr} onChange={(e) => ubah(setKr)(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="mis. 1,1" className={ISIAN} aria-invalid={!!galatDi("kr") || undefined} aria-describedby={galatDi("kr") ? `${uid}-kr-g` : undefined} />
+                      <Input id={`${uid}-kr`} value={kr} onChange={(e) => ubah({ kreatinin: e.target.value })} inputMode="decimal" autoComplete="off" placeholder="mis. 1,1" className={ISIAN} aria-invalid={!!galatDi("kr") || undefined} aria-describedby={galatDi("kr") ? `${uid}-kr-g` : undefined} />
                       {galatDi("kr") && <Galat id={`${uid}-kr-g`}>{galatDi("kr")}</Galat>}
                     </div>
                     <div className="w-44">
                       <label htmlFor={`${uid}-krt`} className="mb-1 block text-[11px] text-slate-600">Tanggal periksa</label>
-                      <DatePicker id={`${uid}-krt`} value={krTgl} onChange={ubah(setKrTgl)} placeholder="Pilih tanggal" />
+                      <DatePicker id={`${uid}-krt`} value={krTgl} onChange={(v) => ubah({ kreatininTanggal: v })} placeholder="Pilih tanggal" />
                     </div>
-                    {data.kreatinin && <Button type="button" variant="link" size="xs" className="mt-5 px-0 text-[11px]" onClick={() => { setPakaiLab(true); setKotor(true); }}>Pakai hasil Lab</Button>}
+                    {data.kreatinin && <Button type="button" variant="link" size="xs" className="mt-5 px-0 text-[11px]" onClick={() => ubah({ pakaiLab: true })}>Pakai hasil Lab</Button>}
                   </div>
                 )}
                 {usia !== null && usia < 18 && nilaiKr !== null && <p className="text-[11px] text-muted-foreground">eGFR hanya dihitung untuk usia 18 tahun ke atas.</p>}
@@ -189,19 +201,19 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
 
       {golongan && (
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-3.5">
-          <PilihSatu id={`${uid}-keputusan`} legenda="Keputusan" nilai={keputusan} onUbah={ubah(setKeputusan)} galat={galatDi("keputusan")} opsi={KEPUTUSAN.map((k) => ({ v: k, label: LABEL_KEPUTUSAN[k] }))} />
+          <PilihSatu id={`${uid}-keputusan`} legenda="Keputusan" nilai={keputusan} onUbah={(v) => ubah({ keputusan: v })} galat={galatDi("keputusan")} opsi={KEPUTUSAN.map((k) => ({ v: k, label: LABEL_KEPUTUSAN[k] }))} />
           {lanjut && (
             <div>
               <p className={LABEL}>Tindakan pencegahan</p>
               <PilihBanyak
-                label="Tindakan pencegahan" nilai={cegah} onUbah={ubah(setPencegahan)}
+                label="Tindakan pencegahan" nilai={cegah} onUbah={(v) => ubah({ pencegahan: v })}
                 opsi={PENCEGAHAN.filter((p) => p !== "jedaMetformin" || golongan === "Iodium").map((p) => ({ v: p, label: LABEL_PENCEGAHAN[p] }))}
               />
             </div>
           )}
           {lanjut && cegah.includes("premedikasi") && (
             <div className="flex flex-col gap-2">
-              <PilihSatu id={`${uid}-regimen`} legenda="Jadwal premedikasi (dewasa)" nilai={regimen} onUbah={ubah(setRegimen)} galat={galatDi("regimen")} opsi={REGIMEN.map((r) => ({ v: r, label: DETAIL_REGIMEN[r].nama }))} />
+              <PilihSatu id={`${uid}-regimen`} legenda="Jadwal premedikasi (dewasa)" nilai={regimen} onUbah={(v) => ubah({ regimen: v })} galat={galatDi("regimen")} opsi={REGIMEN.map((r) => ({ v: r, label: DETAIL_REGIMEN[r].nama }))} />
               {regimen && <JadwalRegimen regimen={regimen} />}
             </div>
           )}
@@ -211,7 +223,7 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
                 <div className="min-w-0">
                   <p id={`${uid}-ld`} className={LABEL}>Diputuskan oleh</p>
                   <PilihPetugas
-                    id={`${uid}-dokter`} petugas={roster.doctors} memuat={roster.loading} nilai={dokterId ? [dokterId] : []} onUbah={(v) => ubah(setDokter)(v[0] ?? "")}
+                    id={`${uid}-dokter`} petugas={roster.doctors} memuat={roster.loading} nilai={dokterId ? [dokterId] : []} onUbah={(v) => ubah({ dokter: v[0] ?? "" })}
                     placeholder={atasNamaAkun ? "Atas nama akun ini" : "Pilih dokter radiologi"} labelledBy={`${uid}-ld`} salah={!!galatDi("dokter")} describedBy={galatDi("dokter") ? `${uid}-dokter-g` : undefined}
                   />
                   {galatDi("dokter") && <Galat id={`${uid}-dokter-g`}>{galatDi("dokter")}</Galat>}
@@ -220,7 +232,7 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
               {syarat.alasan && (
                 <div className="min-w-0">
                   <label htmlFor={`${uid}-alasan`} className={LABEL}>Alasan</label>
-                  <Textarea id={`${uid}-alasan`} rows={2} maxLength={500} value={alasan} onChange={(e) => ubah(setAlasan)(e.target.value)} aria-invalid={!!galatDi("alasan") || undefined} aria-describedby={galatDi("alasan") ? `${uid}-alasan-g` : undefined} className="min-h-14 bg-white text-xs md:text-xs" />
+                  <Textarea id={`${uid}-alasan`} rows={2} maxLength={500} value={alasan} onChange={(e) => ubah({ alasan: e.target.value })} aria-invalid={!!galatDi("alasan") || undefined} aria-describedby={galatDi("alasan") ? `${uid}-alasan-g` : undefined} className="min-h-14 bg-white text-xs md:text-xs" />
                   {galatDi("alasan") && <Galat id={`${uid}-alasan-g`}>{galatDi("alasan")}</Galat>}
                 </div>
               )}
@@ -231,7 +243,7 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
 
       <GalatKirim>{galat}</GalatKirim>
       <div className="flex justify-end gap-2">
-        {onBatal && <Button type="button" variant="outline" size="xs" className={cn(SENTUH, "bg-white")} disabled={sibuk} onClick={onBatal}>Batal</Button>}
+        {onTutup && <TombolBatal berubah={berubah} isian="Skrining kontras" disabled={sibuk} onBatal={batal} />}
         <Button type="submit" size="xs" className={SENTUH} disabled={sibuk || !ditugaskan}>{sibuk ? <Spinner className="size-3" /> : <Save aria-hidden="true" />}Simpan skrining</Button>
       </div>
     </form>

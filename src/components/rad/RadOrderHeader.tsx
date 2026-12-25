@@ -2,7 +2,6 @@
 
 // Kepala detail order: identitas pasien, dokter pengirim, No. ACSN, waktu layanan, dan kemajuan langkah.
 
-import type { MouseEvent } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -67,11 +66,7 @@ function TATDisplay({ detail: { item } }: { detail: DetailRad }) {
 
 // ── Main ──────────────────────────────────────────────────
 
-export default function RadOrderHeader({ detail, onKeluar }: {
-  detail: DetailRad;
-  /** Penjaga isian belum disimpan — boleh membatalkan navigasi. */
-  onKeluar: (e: MouseEvent) => void;
-}) {
+export default function RadOrderHeader({ detail }: { detail: DetailRad }) {
   const { order, item, akuisisi } = detail;
   const status    = statusTampil(order.status);
   const statusCfg = STATUS_RAD[status];
@@ -90,7 +85,6 @@ export default function RadOrderHeader({ detail, onKeluar }: {
       <div className="flex items-center gap-3 px-4 pt-3 pb-2">
         <Link
           href="/ehis-care/radiologi"
-          onClick={onKeluar}
           aria-label="Kembali ke Radiologi"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50"
         >

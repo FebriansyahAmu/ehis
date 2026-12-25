@@ -7,7 +7,9 @@
 import { randomUUID } from "node:crypto";
 import * as defaultDal from "@/lib/dal/resep/resepDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import * as obatDal from "@/lib/dal/master/obatDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
@@ -150,6 +152,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     kunjunganId: string,
     input: ResepOrderInput,
     actor: Actor,
+    permintaanId?: string,
   ): Promise<ResepOrderDTO> {
     const k = await assertKunjungan(kunjunganId);
     if (input.items.length === 0) throw Errors.validation("Resep minimal berisi 1 obat");
@@ -159,7 +162,9 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     // TTE (mock always-success): resep ditanda-tangani elektronik oleh dokter saat dibuat. Hanya
     // role ber-izin clinical.resep:create (Dokter) yang sampai sini → penanda tangan = penulis/DPJP.
     const signedAt = clock.now();
+    const risikoTinggi = await obatDal.kodeRisikoTinggi(input.items.map((it) => it.kodeObat));
     const data: CreateResepOrderData = {
+      id: permintaanId,
       kunjunganId,
       depoKode: input.depoKode ?? null,
       depoNama: input.depoNama,
@@ -190,16 +195,16 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
         kategori: it.kategori,
         durasiHari: it.durasiHari,
         keterangan: it.keterangan ?? null,
-        isHAM: it.isHAM,
+        isHAM: it.isHAM || risikoTinggi.has(it.kodeObat),
         harga: it.harga ?? null,
       })),
     };
-    const row = await transaction(async (tx) => {
+    const simpan = () => transaction(async (tx) => {
       const order = await dal.create(data, tx);
       await antreanKunjunganService.ikutiResep(kunjunganId, actor, tx);
       return order;
     });
-    return toDTO(row);
+    return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }
 
   async function listForFarmasi(

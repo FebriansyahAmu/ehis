@@ -5,6 +5,7 @@
 // ditegakkan route() (clinical.* + params.id). Selaras kunjungan/:id/lab.
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { BmhpOrderInput } from "@/lib/schemas/bmhpOrder/bmhpOrder";
 import { bmhpOrderService } from "@/lib/services/bmhpOrder/bmhpOrderService";
@@ -21,8 +22,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: BmhpOrderInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await bmhpOrderService.create(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await bmhpOrderService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: `Order ${body.items.length} BMHP dikirim ke ${body.depoNama}`,
     }),

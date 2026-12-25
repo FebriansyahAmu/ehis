@@ -9,26 +9,29 @@ import {
 import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
-  SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS, DEPO_OPTIONS,
-  KATEGORI_BADGE, genResepId, todayISO, fmtTanggalRI, type ObatCatalog, type ResepPatient,
+  SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS,
+  KATEGORI_BADGE, todayISO, fmtTanggalRI, type ObatCatalog, type ResepPatient,
   getAlergiObatRefs, matchAlergiObatRef, mergeAlergiRefs, type AlergiObatRef,
-  KONDISI_KLINIS_DEFAULT, type KondisiKlinis, obatTersediaToCatalog,
+  obatTersediaToCatalog,
 } from "@/components/shared/resep/resepShared";
 import ObatSearch   from "@/components/shared/resep/ObatSearch";
 import ResepItemRow from "@/components/shared/resep/ResepItemRow";
+import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type BarisResep, type IsianObat } from "@/components/shared/resep/isianResep";
+import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
+import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
+import { useFormResep } from "@/components/shared/resep/useFormResep";
 import { Select } from "@/components/shared/inputs/Select";
 import {
   KondisiKlinisPanel, AlergiObatBanner, AlergiMatchWarning,
 } from "@/components/shared/resep/ResepKlinisPanel";
 import { getAlergi } from "@/lib/api/asesmenMedis/asesmenAlergi";
 import { createResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
-import { listLokasiFarmasi, type LokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
 import { listObatTersedia } from "@/lib/api/master/obatTersedia";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
+import { adalahUuid } from "@/lib/core/uuid";
 import RiwayatOrderResep from "@/components/shared/resep/RiwayatOrderResep";
-
-const KUNJUNGAN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { KeadaanOrder } from "../order/KeadaanOrder";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -46,18 +49,19 @@ interface RiwayatGroup {
   items:   ResepRIItem[];
 }
 
-const EMPTY_FORM = {
+const OBAT_KOSONG: IsianObat = {
   namaObat:    "",
   kodeObat:    "",
   dosis:       "",
   dosisSekali: "",
-  signa:       "1×1"                as string,
-  aturanPakai: "AC (Sebelum Makan)" as string,
-  rute:        "Oral"               as string,
+  signa:       "1×1",
+  aturanPakai: "AC (Sebelum Makan)",
+  rute:        "Oral",
   jumlah:      1,
   durasiHari:  7,
   keterangan:  "",
-  kategori:    "Reguler"            as ResepRIItem["kategori"],
+  kategori:    "Reguler",
+  isHAM:       false,
   harga:       0,
 };
 
@@ -100,7 +104,7 @@ function RiwayatSection({
   const toggle = (key: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
 
@@ -252,28 +256,25 @@ function RiwayatSection({
 // ── Main ─────────────────────────────────────────────────
 
 export default function ResepPane({ patient, items, onSend, onToggleAktif }: Props) {
-  const [form,           setForm]           = useState({ ...EMPTY_FORM });
-  const [depo,           setDepo]           = useState<string>("Depo Rawat Inap");
-  const [draftItems,     setDraftItems]     = useState<ResepRIItem[]>([]);
-  const [draftSourceMap, setDraftSourceMap] = useState<Map<string, string>>(new Map());
-  const [kondisi,        setKondisi]        = useState<KondisiKlinis>(KONDISI_KLINIS_DEFAULT);
+  const order = useFormResep(patient.kunjunganId ?? patient.noRM, OBAT_KOSONG);
+  const { obat: form, items: draftItems, kondisi } = order.isian;
+  const depo = useDepoFarmasi(order.isian.depo, patient.unitLabel);
+  const [periksaHam,     setPeriksaHam]     = useState(false);
   const [dbAlergiRefs,   setDbAlergiRefs]    = useState<AlergiObatRef[]>([]);
-  const [lokasiFarmasi,  setLokasiFarmasi]   = useState<LokasiFarmasi[]>([]);
   const [obatKatalog,    setObatKatalog]     = useState<ObatCatalog[]>([]);
-  const [sending,        setSending]         = useState(false);
-  const [riwayatVer,     setRiwayatVer]       = useState(0); // ↑ → RiwayatOrderResep refetch pasca-kirim
 
   // Batalkan order = DPJP penulis (server gate clinical.resep:update); superuser tetap lolos.
-  const canCancelOrder = useSession().can("clinical.resep", "update");
+  const { can } = useSession();
+  const canCancelOrder = can("clinical.resep", "update");
+  const canOrder = can("clinical.resep", "create");
 
-  const copiedIds     = new Set(draftSourceMap.values());
   const riwayatGroups = buildGroups(items);
   const stoppedItems  = items.filter((i) => !i.aktif);
 
   // Tarik alergi NYATA pasien dari rekam medis (Asesmen Medis → Alergi) bila kunjungan terpersist.
   useEffect(() => {
     const kid = patient.kunjunganId;
-    if (!kid || !KUNJUNGAN_UUID_RE.test(kid)) return;
+    if (!kid || !adalahUuid(kid)) return;
     const ac = new AbortController();
     getAlergi(kid, ac.signal)
       .then((dto) => {
@@ -287,21 +288,6 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
       .catch(() => {});
     return () => ac.abort();
   }, [patient.kunjunganId]);
-
-  // Depo tujuan = Ruangan kategori Farmasi (master); fallback DEPO_OPTIONS bila kosong/gagal.
-  useEffect(() => {
-    const ac = new AbortController();
-    listLokasiFarmasi(ac.signal)
-      .then((rows) => {
-        if (ac.signal.aborted || rows.length === 0) return;
-        setLokasiFarmasi(rows);
-        setDepo((prev) => (rows.some((l) => l.nama === prev) ? prev : rows[0].nama));
-      })
-      .catch(() => {});
-    return () => ac.abort();
-  }, []);
-
-  const depoOptions = lokasiFarmasi.length ? lokasiFarmasi.map((l) => l.nama) : [...DEPO_OPTIONS];
 
   // Katalog cari-obat = obat ter-formularium DB (obat-tersedia). Kosong → ObatSearch fallback ke
   // OBAT_CATALOG mock. Obat tampil HANYA bila Aktif & masuk formularium (Mapping Hub → Formularium).
@@ -319,138 +305,61 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const dpjpKontak    = patient.dpjpKontak?.trim() || "-";
   const formAlergiHit = form.namaObat ? matchAlergiObatRef(form.namaObat, alergiRefs) : null;
 
-  function setField<K extends keyof typeof EMPTY_FORM>(k: K, v: (typeof EMPTY_FORM)[K]) {
-    setForm((p) => ({ ...p, [k]: v }));
-  }
+  const keItemRI = (baris: BarisResep): ResepRIItem => ({
+    ...baris,
+    durasiHari: baris.durasiHari ?? 1,
+    tanggalOrder: todayISO(),
+    dokterPj: patient.dpjp,
+    aktif: true,
+  });
 
-  function selectObat(obat: ObatCatalog) {
-    setForm((p) => ({
-      ...p,
-      namaObat: obat.nama,
-      kodeObat: obat.kode,
-      dosis:    `${obat.dosis} ${obat.satuan}`,
-      kategori: obat.kategori,
-      harga:    obat.harga ?? 0,
-    }));
-  }
+  const copyItem = (asal: ResepRIItem) => order.tambahBaris(barisResep(asal, asal.id));
+  const copyAll = (asal: ResepRIItem[]) => order.tambahBaris(...asal.map((b) => barisResep(b, b.id)));
 
-  function clearObat() { setForm({ ...EMPTY_FORM }); }
-
-  function addDraft(item: ResepRIItem)     { setDraftItems((p) => [item, ...p]); }
-  function editDraft(updated: ResepRIItem) { setDraftItems((p) => p.map((i) => i.id === updated.id ? updated : i)); }
-
-  function removeDraft(id: string) {
-    setDraftItems((p) => p.filter((i) => i.id !== id));
-    setDraftSourceMap((m) => { const n = new Map(m); n.delete(id); return n; });
-  }
-
-  function handleSubmit() {
-    if (!form.namaObat) return;
-    addDraft({
-      id: genResepId(), ...form,
-      tanggalOrder: todayISO(),
-      dokterPj:     patient.dpjp,
-      aktif:        true,
-    });
-    setForm({ ...EMPTY_FORM });
-  }
-
-  function copyItem(src: ResepRIItem) {
-    const newId = genResepId();
-    addDraft({
-      id:           newId,
-      namaObat:     src.namaObat,
-      kodeObat:     src.kodeObat,
-      dosis:        src.dosis,
-      dosisSekali:  src.dosisSekali,
-      signa:        src.signa,
-      jumlah:       src.jumlah,
-      rute:         src.rute,
-      aturanPakai:  src.aturanPakai,
-      kategori:     src.kategori,
-      keterangan:   src.keterangan,
-      durasiHari:   src.durasiHari,
-      harga:        src.harga,
-      tanggalOrder: todayISO(),
-      dokterPj:     patient.dpjp,
-      aktif:        true,
-    });
-    setDraftSourceMap((m) => new Map(m).set(newId, src.id));
-  }
-
-  function copyAll(srcItems: ResepRIItem[]) { srcItems.forEach(copyItem); }
-
-  // Salin seluruh item dari SATU order resep DB (Riwayat Order) ke daftar draft → re-order.
   function copyOrderToForm(o: ResepOrderDTO) {
-    o.items.forEach((it) => {
-      addDraft({
-        id:           genResepId(),
-        namaObat:     it.namaObat,
-        kodeObat:     it.kodeObat,
-        dosis:        it.dosis ?? "",
-        dosisSekali:  it.dosisSekali ?? "",
-        signa:        it.signa ?? "",
-        jumlah:       it.jumlah,
-        rute:         it.rute ?? "",
-        aturanPakai:  it.aturanPakai ?? "",
-        kategori:     it.kategori as ResepRIItem["kategori"],
-        keterangan:   it.keterangan ?? "",
-        durasiHari:   it.durasiHari,
-        harga:        it.harga ?? 0,
-        tanggalOrder: todayISO(),
-        dokterPj:     patient.dpjp,
-        aktif:        true,
-      });
-    });
+    order.tambahBaris(...salinanOrder(o));
     toast.success("Disalin ke resep", `${o.items.length} item dari order ${o.depoNama}`);
   }
 
-  async function handleSend() {
-    if (draftItems.length === 0) return;
+  function kirimResep() {
+    const terkirim = draftItems.map(keItemRI);
+    const selesai = () => {
+      onSend(terkirim);
+      toast.success("Resep dikirim ke Farmasi", `${terkirim.length} obat ke ${depo.nama}`);
+    };
     const kid = patient.kunjunganId;
-    if (kid && KUNJUNGAN_UUID_RE.test(kid)) {
-      setSending(true);
-      try {
-        await createResep(kid, {
-          depoKode: lokasiFarmasi.find((l) => l.nama === depo)?.kode,
-          depoNama: depo,
-          kondisiGinjal: kondisi.ginjal,
-          kondisiMenyusui: kondisi.menyusui,
-          kondisiKehamilan: kondisi.kehamilan,
-          prioritas: "Rutin",
-          penulis: patient.dpjp,
-          penulisKontak: patient.dpjpKontak && patient.dpjpKontak !== "-" ? patient.dpjpKontak : undefined,
-          items: draftItems.map((it) => ({
-            kodeObat: it.kodeObat,
-            namaObat: it.namaObat,
-            dosis: it.dosis || undefined,
-            dosisSekali: it.dosisSekali || undefined,
-            signa: it.signa || undefined,
-            jumlah: it.jumlah,
-            rute: it.rute || undefined,
-            aturanPakai: it.aturanPakai || undefined,
-            kategori: it.kategori,
-            durasiHari: it.durasiHari,
-            keterangan: it.keterangan || undefined,
-            harga: it.harga || undefined,
-          })),
-        });
-      } catch {
-        setSending(false);
-        return; // gagal → pertahankan draft (boundary error sudah toast di api client)
-      }
-      setSending(false);
-      setRiwayatVer((v) => v + 1); // order tersimpan di DB → Riwayat Order refetch
+    if (kid && adalahUuid(kid)) {
+      const isi = bodyResep(order.isian, {
+        depoKode: depo.kode,
+        depoNama: depo.nama,
+        penulis: patient.dpjp,
+        penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
+      });
+      void order.kirim(isi, (body, id) => createResep(kid, body, id), selesai);
+      return;
     }
-    onSend(draftItems);
-    setDraftItems([]);
-    setDraftSourceMap(new Map());
+    order.bersihkan();
+    selesai();
+  }
+
+  function handleSend() {
+    if (draftItems.length === 0 || !canOrder || !order.siapDikirim()) return;
+    if (obatRisikoTinggi(draftItems).length > 0) setPeriksaHam(true);
+    else kirimResep();
   }
 
   const isValid = !!form.namaObat && form.jumlah > 0;
 
   return (
     <div className="flex flex-col gap-4">
+      {periksaHam && (
+        <KonfirmasiHam
+          obat={obatRisikoTinggi(draftItems)}
+          onSetuju={() => { setPeriksaHam(false); kirimResep(); }}
+          onBatal={() => setPeriksaHam(false)}
+        />
+      )}
+      <KeadaanOrder nama="Resep" order={order} />
 
       {/* Prescriber info bar */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
@@ -471,7 +380,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         <div className="flex items-center gap-2">
           <div>
             <p className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Depo Farmasi</p>
-            <Select value={depo} onChange={setDepo} options={depoOptions} className="h-7 min-w-40 py-0" />
+            <Select value={depo.nama} onChange={(nama) => order.ubah({ depo: nama })} options={depo.pilihan} className="h-7 min-w-40 py-0" />
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
@@ -489,7 +398,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         {/* Left: order form */}
         <div className="flex flex-col gap-3">
 
-          <KondisiKlinisPanel gender={patient.gender} value={kondisi} onChange={setKondisi} />
+          <KondisiKlinisPanel gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
 
           <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-semibold text-slate-700">Tambah Order Obat</p>
@@ -500,7 +409,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
               <Label required>Cari Obat</Label>
               <ObatSearch
                 value={form.namaObat}
-                onSelect={selectObat}
+                onSelect={order.pilihObat}
                 catalog={obatKatalog.length ? obatKatalog : undefined}
                 showStock={obatKatalog.length === 0}
               />
@@ -513,7 +422,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                   className="overflow-hidden rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-xs font-semibold text-indigo-800">{form.namaObat}</p>
-                    <button onClick={clearObat} className="shrink-0 text-slate-400 hover:text-slate-600"><X size={12} /></button>
+                    <button onClick={order.lepasObat} className="shrink-0 text-slate-400 hover:text-slate-600"><X size={12} /></button>
                   </div>
                   <p className="text-[11px] text-indigo-400">{form.kodeObat} · {form.dosis}</p>
                   <span className={cn("mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium", KATEGORI_BADGE[form.kategori])}>
@@ -532,7 +441,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
 
             <div>
               <Label>Dosis Sekali Minum</Label>
-              <input value={form.dosisSekali} onChange={(e) => setField("dosisSekali", e.target.value)}
+              <input value={form.dosisSekali} onChange={(e) => order.isiObat({ dosisSekali: e.target.value })}
                 placeholder="Mis: 1 tablet, 500 mg, 5 mL"
                 className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white" />
             </div>
@@ -541,13 +450,13 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
               <div>
                 <Label required>Jumlah</Label>
                 <input type="number" min={1} value={form.jumlah}
-                  onChange={(e) => setField("jumlah", Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => order.isiObat({ jumlah: Math.max(1, Number(e.target.value)) })}
                   className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 outline-none focus:border-indigo-400 focus:bg-white" />
               </div>
               <div>
                 <Label required>Durasi (hari)</Label>
                 <input type="number" min={1} max={30} value={form.durasiHari}
-                  onChange={(e) => setField("durasiHari", Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => order.isiObat({ durasiHari: Math.max(1, Number(e.target.value)) })}
                   className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 outline-none focus:border-indigo-400 focus:bg-white" />
               </div>
             </div>
@@ -556,7 +465,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
               <Label required>Rute Pemberian</Label>
               <div className="flex flex-wrap gap-1.5">
                 {RUTE_OPTIONS.map((r) => (
-                  <button key={r} type="button" onClick={() => setField("rute", r)}
+                  <button key={r} type="button" onClick={() => order.isiObat({ rute: r })}
                     className={cn("rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                       form.rute === r
                         ? "border-indigo-400 bg-indigo-50 text-indigo-700"
@@ -571,7 +480,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
               <Label required>Signa (Frekuensi)</Label>
               <div className="flex flex-wrap gap-1.5">
                 {SIGNA_OPTIONS.map((s) => (
-                  <button key={s.val} type="button" title={s.label} onClick={() => setField("signa", s.val)}
+                  <button key={s.val} type="button" title={s.label} onClick={() => order.isiObat({ signa: s.val })}
                     className={cn("rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                       form.signa === s.val
                         ? "border-indigo-400 bg-indigo-50 text-indigo-700"
@@ -586,7 +495,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
               <Label>Waktu Pemberian</Label>
               <div className="flex flex-wrap gap-1.5">
                 {ATURAN_WAKTU.map((a) => (
-                  <button key={a} type="button" onClick={() => setField("aturanPakai", a)}
+                  <button key={a} type="button" onClick={() => order.isiObat({ aturanPakai: a })}
                     className={cn("rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                       form.aturanPakai === a
                         ? "border-emerald-400 bg-emerald-50 text-emerald-700"
@@ -599,12 +508,12 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
 
             <div>
               <Label>Keterangan</Label>
-              <input value={form.keterangan} onChange={(e) => setField("keterangan", e.target.value)}
+              <input value={form.keterangan} onChange={(e) => order.isiObat({ keterangan: e.target.value })}
                 placeholder="Mis: titrasi MAP ≥65, minum banyak air..."
                 className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white" />
             </div>
 
-            <button type="button" onClick={handleSubmit} disabled={!isValid}
+            <button type="button" onClick={order.tambahObat} disabled={!isValid}
               className={cn("flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold transition",
                 isValid
                   ? "bg-indigo-600 text-white hover:bg-indigo-700"
@@ -627,10 +536,11 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                 <button
                   type="button"
                   onClick={handleSend}
-                  disabled={sending}
+                  disabled={order.mengirim || !canOrder}
+                  title={canOrder ? undefined : "Hanya dokter yang dapat mengirim resep"}
                   className="ml-auto flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Send size={11} /> {sending ? "Mengirim…" : "Kirim Order Resep"}
+                  <Send size={11} /> {order.mengirim ? "Mengirim…" : "Kirim Order Resep"}
                 </button>
               )}
             </div>
@@ -643,10 +553,10 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {draftItems.map((item: ResepRIItem, i: number) => (
-                    <ResepItemRow key={item.id} item={item} index={i}
-                      onRemove={() => removeDraft(item.id)}
-                      onEdit={editDraft}
+                  {draftItems.map((item, i) => (
+                    <ResepItemRow key={item.id} item={keItemRI(item)} index={i}
+                      onRemove={() => order.hapusBaris(item.id)}
+                      onEdit={order.ubahBaris}
                       onToggleAktif={() => {}}
                       alergiHit={matchAlergiObatRef(item.namaObat, alergiRefs)} />
                   ))}
@@ -682,13 +592,13 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         kunjunganId={patient.kunjunganId ?? ""}
         onCopy={copyOrderToForm}
         canWrite={canCancelOrder}
-        refreshKey={riwayatVer}
+        refreshKey={order.versiRiwayat}
       />
 
       {/* Riwayat order lokal (template copy-dari-kunjungan; demo/mock) — kosong utk pasien DB */}
       <RiwayatSection
         groups={riwayatGroups}
-        copiedIds={copiedIds}
+        copiedIds={order.disalin}
         onCopy={copyItem}
         onCopyAll={copyAll}
       />

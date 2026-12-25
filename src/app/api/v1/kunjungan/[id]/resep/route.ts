@@ -4,6 +4,7 @@
 // RBAC: clinical.resep (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { ResepOrderInput } from "@/lib/schemas/resep/resep";
 import { resepService } from "@/lib/services/resep/resepService";
@@ -20,8 +21,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: ResepOrderInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await resepService.create(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await resepService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: `Resep ${body.items.length} obat dikirim ke ${body.depoNama}`,
     }),

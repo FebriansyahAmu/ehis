@@ -61,7 +61,7 @@ export default function RecordGateScreen({
   }, [variant, kunjunganId]);
 
   return (
-    <div className="flex h-full items-center justify-center bg-slate-50 p-4">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto bg-slate-50 p-4">
       <motion.div
         initial={{ opacity: 0, y: 8, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}

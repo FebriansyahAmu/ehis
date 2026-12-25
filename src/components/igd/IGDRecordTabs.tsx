@@ -14,6 +14,7 @@ import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { SelesaiInfo } from "./selesai/selesaiShared";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
+import { tampakkan } from "@/components/shared/rekam-medis/tampakkan";
 import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/shared/medical-records/IdentitasVerifikasiBanner";
 
 import TriaseTab        from "./tabs/TriaseTab";
@@ -45,8 +46,14 @@ import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
+import { DRAF_ORDER_BMHP } from "@/components/shared/medical-records/orderBmhp/isianOrderBmhp";
+import { DRAF_ORDER_LAB } from "@/components/shared/medical-records/orderLab/isianOrderLab";
+import { DRAF_ORDER_RAD } from "@/components/shared/medical-records/orderRad/isianOrderRad";
 import { DRAF_RUJUKAN_KELUAR } from "@/components/shared/medical-records/rujukanKeluar/rujukanKeluarShared";
+import { DRAF_RESEP } from "@/components/shared/resep/isianResep";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 
 // ── Tab groups ────────────────────────────────────────────
 
@@ -72,18 +79,21 @@ const REKAM_MEDIS: TabDef[] = [
 
 const LAYANAN: TabDef[] = [
   { id: "daftar-order", label: "Daftar Order",    icon: ListChecks   },
-  { id: "resep",        label: "Resep Pasien",    icon: Pill         },
-  { id: "order-bmhp",   label: "Order BMHP",      icon: Package      },
-  { id: "order-lab",    label: "Order Lab",       icon: FlaskConical },
-  { id: "order-rad",    label: "Order Radiologi", icon: Radiation    },
+  { id: "resep",        label: "Resep Pasien",    icon: Pill,         draf: [DRAF_RESEP] },
+  { id: "order-bmhp",   label: "Order BMHP",      icon: Package,      draf: [DRAF_ORDER_BMHP] },
+  { id: "order-lab",    label: "Order Lab",       icon: FlaskConical, draf: [DRAF_ORDER_LAB] },
+  { id: "order-rad",    label: "Order Radiologi", icon: Radiation,    draf: [DRAF_ORDER_RAD] },
   { id: "mutasi",       label: "Mutasi",          icon: BedDouble    },
   { id: "rujukan",      label: "Rujukan Keluar",  icon: Send,        draf: [DRAF_RUJUKAN_KELUAR] },
   { id: "pulang",       label: "Pasien Pulang",   icon: Home         },
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
-const DRAF_IKUT_TERKUNCI = REKAM_MEDIS.flatMap((t) => t.draf ?? []);
+const TETAP_TERBUKA = new Set<string>(["rujukan", "pulang"]);
+const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
+
+const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
 
 // ── Nav item ──────────────────────────────────────────────
 
@@ -91,6 +101,7 @@ function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string
   const Icon = tab.icon;
   return (
     <button
+      ref={active ? tampakkan : undefined}
       onClick={onClick}
       className={cn(
         "mx-2 flex w-[calc(100%-16px)] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-all duration-150",
@@ -133,14 +144,14 @@ export default function IGDRecordTabs({
   /** Naik → pindah ke tab Pasien Pulang (mis. dari dialog Selesaikan Kembali). */
   bukaPulang?: number;
 }) {
-  const [active, setActive] = useState<TabId>("triase");
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "triase");
   const [bukaPulangTerakhir, setBukaPulangTerakhir] = useState(bukaPulang);
   if (bukaPulang !== bukaPulangTerakhir) {
     setBukaPulangTerakhir(bukaPulang);
     setActive("pulang");
   }
   const { session } = useSession();
-  const lockHere = locked && active !== "pulang" && active !== "rujukan";
+  const lockHere = locked && !TETAP_TERBUKA.has(active);
   const [dibuang, setDibuang] = useState(0);
 
   // ── Identitas verifikasi ──────────────────────────────────
@@ -194,6 +205,7 @@ export default function IGDRecordTabs({
           return (
             <button
               key={tab.id}
+              ref={active === tab.id ? tampakkan : undefined}
               onClick={() => setActive(tab.id)}
               className={cn(
                 "my-1.5 flex shrink-0 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all duration-150",

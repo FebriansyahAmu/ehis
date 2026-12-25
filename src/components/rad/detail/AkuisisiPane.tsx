@@ -5,7 +5,7 @@
 // dari Katalog Radiologi (tanpa DRL di katalog → tanpa penilaian). Catatan tersimpan bisa diubah selama
 // laporan belum terbit; server menyimpan tiap versi. Komponen shadcn: Input · Checkbox · Alert · Button.
 
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, Camera, Pencil, Save, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +13,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { TombolBatal } from "@/components/shared/draf/TombolBatal";
 import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { ApiError } from "@/lib/api/client";
 import { saveRadAkuisisi } from "@/lib/api/rad/radAkuisisi";
+import { isiMedan } from "@/lib/draf/gabungIsian";
 import type { RadAkuisisiDTO, RadProteksiInput } from "@/lib/schemas/rad/radAkuisisi";
 import type { RadPetugasDTO } from "@/lib/schemas/rad/radOrder";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
@@ -24,9 +29,10 @@ import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
 import type { useRadRoster } from "../useRadRoster";
 import { PilihPetugas } from "./PilihPetugas";
+import { DRAF_AKUISISI, isianPelaksanaan } from "./isianRad";
 import {
   bacaAngka, bisaDitulis, drlOrder, fmtWaktu, isianAkuisisi, nilaiAkuisisi, payloadAkuisisi, pengion,
-  type DetailRad, type IsianAkuisisi, type KunciAkuisisi, type NilaiAkuisisi,
+  type DetailRad, type IsianAkuisisi, type KunciAkuisisi,
 } from "./radDetail";
 
 const PROTEKSI: { k: keyof RadProteksiInput; label: string }[] = [
@@ -36,21 +42,20 @@ const PROTEKSI: { k: keyof RadProteksiInput; label: string }[] = [
   { k: "gonadShield", label: "Pelindung gonad" },
 ];
 
-export function AkuisisiPane({ detail, roster, ditugaskan, pegawaiId, onSegar, onKotor, onKeIdentitas }: {
+export function AkuisisiPane({ detail, roster, ditugaskan, pegawaiId, onSegar, onKeIdentitas }: {
   detail: DetailRad;
   roster: ReturnType<typeof useRadRoster>;
   ditugaskan: boolean;
   /** Akun login — radiografer bawaan bila ditugaskan. */
   pegawaiId: string | null;
-  onSegar: () => void;
-  onKotor: (kotor: boolean) => void;
+  onSegar: () => Promise<void>;
   onKeIdentitas: () => void;
 }) {
   const { order, akuisisi } = detail;
-  const [ubah, setUbah] = useState(false);
+  const [ubah, setUbah] = useState(() => DRAF_AKUISISI.baca(order.id) !== null);
   const tulis = bisaDitulis(order.status);
 
-  if (akuisisi && !ubah) {
+  if (akuisisi && !(ubah && tulis)) {
     return <Tersimpan detail={detail} akuisisi={akuisisi} onUbah={tulis ? () => setUbah(true) : undefined} />;
   }
   if (!tulis) {
@@ -68,29 +73,26 @@ export function AkuisisiPane({ detail, roster, ditugaskan, pegawaiId, onSegar, o
       roster={roster}
       ditugaskan={ditugaskan}
       pegawaiId={pegawaiId}
-      onKotor={onKotor}
       onKeIdentitas={onKeIdentitas}
       onBatal={akuisisi ? () => setUbah(false) : undefined}
-      onSelesai={() => { setUbah(false); onSegar(); }}
+      onSegar={onSegar}
+      onSelesai={() => setUbah(false)}
     />
   );
 }
 
 // ── Formulir ────────────────────────────────────────────────────────────────
 
-function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIdentitas, onBatal, onSelesai }: {
+function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKeIdentitas, onBatal, onSegar, onSelesai }: {
   detail: DetailRad; roster: ReturnType<typeof useRadRoster>; ditugaskan: boolean; pegawaiId: string | null;
-  onKotor: (k: boolean) => void; onKeIdentitas: () => void; onBatal?: () => void; onSelesai: () => void;
+  onKeIdentitas: () => void; onBatal?: () => void; onSegar: () => Promise<void>; onSelesai: () => void;
 }) {
   const { order, item, akuisisi } = detail;
   const uid = useId();
-  const [pilihan, setPilihan] = useState<string[] | null>(akuisisi ? akuisisi.radiografer.map((r) => r.pegawaiId) : null);
-  const [mulai, setMulai] = useState(akuisisi?.mulaiAt ? toLocalInputValue(akuisisi.mulaiAt) : "");
-  const [selesai, setSelesai] = useState(akuisisi?.selesaiAt ? toLocalInputValue(akuisisi.selesaiAt) : "");
-  const [nilai, setNilai] = useState<NilaiAkuisisi>(() => nilaiAkuisisi(akuisisi));
-  const [proteksi, setProteksi] = useState<RadProteksiInput>(akuisisi?.proteksi ?? { apron: false, collar: false, gonadShield: false, thyroidShield: false });
+  const { isian: isi, berubah, lanjutan, atur, ubah, gantiDasar, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_AKUISISI, order.id, isianPelaksanaan(akuisisi));
+  useSaatBerubah(akuisisi, () => gantiDasar(isianPelaksanaan(akuisisi)));
+  const { petugas: pilihan, mulai, selesai, nilai, proteksi } = isi;
   const [salah, setSalah] = useState<{ petugas?: boolean; waktu?: boolean; angka: KunciAkuisisi[] }>({ angka: [] });
-  const [kotor, setKotor] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
 
@@ -105,8 +107,10 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
   const isian = isianAkuisisi(item.modalitas);
   const adaRadiasi = pengion(item.modalitas);
 
-  useEffect(() => { onKotor(kotor); return () => onKotor(false); }, [kotor, onKotor]);
-  const tandai = () => setKotor(true);
+  function batal() {
+    mulaiDari(isianPelaksanaan(akuisisi));
+    onBatal?.();
+  }
 
   async function simpan(e: FormEvent) {
     e.preventDefault();
@@ -134,10 +138,13 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
         dosis: p.dosis,
         proteksi: adaRadiasi ? proteksi : undefined,
       });
+      tandaiTersimpan(isi);
       toast.success("Akuisisi tersimpan", order.namaPasien);
+      await onSegar();
       onSelesai();
     } catch (err) {
       setGalat(err instanceof ApiError ? err.message : "Gagal menyimpan. Periksa koneksi lalu coba lagi.");
+      if (err instanceof ApiError && err.status === 409) await onSegar();
     } finally {
       setSibuk(false);
     }
@@ -151,12 +158,22 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
       nilai={nilai[x.k] ?? ""}
       salah={salah.angka.includes(x.k)}
       drl={drl}
-      onUbah={(v) => { setNilai((n) => ({ ...n, [x.k]: v })); tandai(); }}
+      onUbah={(v) => atur((kini) => ({ ...kini, nilai: isiMedan(kini.nilai, x.k, v) }))}
     />
   );
 
   return (
     <form onSubmit={simpan} noValidate className="@container flex flex-col gap-3">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          dasarBerubah={lanjutan.dasarBerubah}
+          namaData="Catatan akuisisi"
+          judulBuang="Mulai dari awal?"
+          isian={["Akuisisi dan dosis"]}
+          onUlang={() => mulaiDari(isianPelaksanaan(akuisisi))}
+        />
+      )}
       {!order.verifikasi && (
         <Alert className="border-amber-200 bg-amber-50 py-2.5 text-amber-900 [&>svg]:text-amber-600">
           <ShieldAlert aria-hidden="true" />
@@ -173,14 +190,14 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
             <p id={`${uid}-lp`} className={LABEL}>Radiografer<span aria-hidden="true" className="text-rose-600"> *</span></p>
             <PilihPetugas
               id={`${uid}-petugas`} banyak petugas={petugas} nilai={radiografer} memuat={roster.loading}
-              onUbah={(v) => { setPilihan(v); tandai(); }} placeholder="Pilih radiografer" labelledBy={`${uid}-lp`}
+              onUbah={(dipilih) => ubah({ petugas: dipilih })} placeholder="Pilih radiografer" labelledBy={`${uid}-lp`}
               describedBy={salah.petugas && !radiografer.length ? `${uid}-gp` : undefined} salah={salah.petugas && !radiografer.length}
             />
             {salah.petugas && !radiografer.length && <Galat id={`${uid}-gp`}>Pilih minimal satu radiografer.</Galat>}
           </div>
-          <Waktu id={`${uid}-mulai`} label="Mulai" nilai={mulai} onUbah={(v) => { setMulai(v); tandai(); }} />
+          <Waktu id={`${uid}-mulai`} label="Mulai" nilai={mulai} onUbah={(v) => ubah({ mulai: v })} />
           <div className="min-w-0">
-            <Waktu id={`${uid}-selesai`} label="Selesai" nilai={selesai} onUbah={(v) => { setSelesai(v); tandai(); }} />
+            <Waktu id={`${uid}-selesai`} label="Selesai" nilai={selesai} onUbah={(v) => ubah({ selesai: v })} />
             {salah.waktu && selesai < mulai && <Galat id={`${uid}-gs`}>Waktu selesai sebelum waktu mulai.</Galat>}
           </div>
         </div>
@@ -203,7 +220,7 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
                   "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-xs ring-1 ring-inset transition-colors",
                   proteksi[k] ? "bg-teal-50 font-medium text-teal-900 ring-teal-300" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
                 )}>
-                  <Checkbox checked={!!proteksi[k]} onCheckedChange={(v) => { setProteksi((p) => ({ ...p, [k]: v === true })); tandai(); }} />{label}
+                  <Checkbox checked={!!proteksi[k]} onCheckedChange={(v) => atur((kini) => ({ ...kini, proteksi: { ...kini.proteksi, [k]: v === true } }))} />{label}
                 </label>
               ))}
             </div>
@@ -222,7 +239,7 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKotor, onKeIden
         </p>
       )}
       <div className="flex justify-end gap-2">
-        {onBatal && <Button type="button" variant="outline" size="xs" className={cn(SENTUH, "bg-white")} disabled={sibuk} onClick={onBatal}>Batal</Button>}
+        {onBatal && <TombolBatal berubah={berubah} isian="Akuisisi dan dosis" disabled={sibuk} onBatal={batal} />}
         <Button type="submit" size="xs" className={SENTUH} disabled={sibuk || !ditugaskan}>
           {sibuk ? <Spinner className="size-3" /> : <Save aria-hidden="true" />}Simpan akuisisi
         </Button>

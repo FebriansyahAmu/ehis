@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FlaskConical, Award, History,
@@ -8,7 +7,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
+import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 import { type LabOrder, type LabStatus, LAB_STATUS_CFG } from "./labShared";
+import { DRAF_HASIL, bisaDiisi } from "./tabs/proses/isianHasil";
+import { DRAF_VALIDASI, bisaDivalidasi } from "./tabs/validasi/isianValidasi";
 
 import ProsesSampelPane from "./tabs/proses/ProsesSampelPane";
 import ValidasiPane   from "./tabs/ValidasiPane";
@@ -19,26 +25,29 @@ import AddOnPane      from "./tabs/AddOnPane";
 
 // ── Tab definitions ───────────────────────────────────────
 
+type TabId = "proses" | "validasi" | "trend" | "poct" | "addon" | "riwayat";
+
 interface TabDef {
-  id:    string;
+  id:    TabId;
   label: string;
   icon:  LucideIcon;
   step?: number;
   group: "workflow" | "klinis" | "dokumen";
+  draf?: readonly AcuanDraf[];
 }
+
+const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
 
 const TABS: TabDef[] = [
   // Penerimaan + entry hasil = satu tab berlangkah (dikerjakan analis yang sama, berurutan).
   // Validasi tetap terpisah: peran & kewenangan berbeda (dokter penanggung jawab Lab).
-  { id: "proses",     label: "Penerimaan & hasil", icon: FlaskConical, step: 1, group: "workflow" },
-  { id: "validasi",   label: "Validasi",    icon: Award,        step: 2, group: "workflow" },
+  { id: "proses",     label: "Penerimaan & hasil", icon: FlaskConical, step: 1, group: "workflow", draf: [DRAF_HASIL] },
+  { id: "validasi",   label: "Validasi",    icon: Award,        step: 2, group: "workflow", draf: [DRAF_VALIDASI] },
   { id: "trend",      label: "Trend & Delta",         icon: TrendingUp,            group: "klinis"   },
   { id: "poct",       label: "POCT Bedside",          icon: Activity,              group: "klinis"   },
   { id: "addon",      label: "Add-on Test",           icon: PlusCircle,            group: "klinis"   },
   { id: "riwayat",    label: "Riwayat & Cetak",       icon: History,               group: "dokumen"  },
 ];
-
-type TabId = typeof TABS[number]["id"];
 
 /** Posisi alur kerja dari status order: 1 proses sampel · 2 validasi · 3 selesai. */
 function langkahKini(status: LabStatus): number {
@@ -56,8 +65,8 @@ function tabAwal(status: LabStatus): TabId {
 
 // ── Nav Item ──────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick, currentStep }: {
-  tab: TabDef; active: boolean; onClick: () => void; currentStep: number;
+function NavItem({ tab, subjek, active, onClick, currentStep }: {
+  tab: TabDef; subjek: string; active: boolean; onClick: () => void; currentStep: number;
 }) {
   const Icon        = tab.icon;
   const isCompleted = tab.step !== undefined && tab.step < currentStep;
@@ -77,6 +86,7 @@ function NavItem({ tab, active, onClick, currentStep }: {
     >
       <Icon size={13} className="shrink-0" />
       <span className="flex-1 truncate">{tab.label}</span>
+      <TandaDrafTab draf={tab.draf} subjek={subjek} />
 
       {tab.step && (
         <span className={cn(
@@ -111,11 +121,11 @@ function NavDivider({ label }: { label: string }) {
 
 // ── Main ──────────────────────────────────────────────────
 
-export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; onRefresh: () => void }) {
-  const [active, setActive] = useState<TabId>(() => tabAwal(order.status));
+export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; onRefresh: () => Promise<void> }) {
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, `${order.id}:${order.status}`, tabAwal(order.status));
+  const tidakBisaDisimpan = [...(bisaDiisi(order) ? [] : [DRAF_HASIL]), ...(bisaDivalidasi(order) ? [] : [DRAF_VALIDASI])];
 
   const currentStep = langkahKini(order.status);
-  const refresh = onRefresh;
 
   const WORKFLOW = TABS.filter((t) => t.group === "workflow");
   const KLINIS   = TABS.filter((t) => t.group === "klinis");
@@ -144,6 +154,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
             >
               <Icon size={13} />
               {tab.label}
+              <TandaDrafTab draf={tab.draf} subjek={order.id} />
             </button>
           );
         })}
@@ -183,7 +194,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
           <p className="mb-1 px-4 text-[9px] font-bold uppercase tracking-widest text-slate-400">Proses Lab</p>
           {WORKFLOW.map((tab) => (
             <NavItem
-              key={tab.id} tab={tab}
+              key={tab.id} tab={tab} subjek={order.id}
               active={active === tab.id}
               onClick={() => setActive(tab.id)}
               currentStep={currentStep}
@@ -197,7 +208,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
         <div className="mb-1">
           {KLINIS.map((tab) => (
             <NavItem
-              key={tab.id} tab={tab}
+              key={tab.id} tab={tab} subjek={order.id}
               active={active === tab.id}
               onClick={() => setActive(tab.id)}
               currentStep={currentStep}
@@ -211,7 +222,7 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
         <div>
           {DOKUMEN.map((tab) => (
             <NavItem
-              key={tab.id} tab={tab}
+              key={tab.id} tab={tab} subjek={order.id}
               active={active === tab.id}
               onClick={() => setActive(tab.id)}
               currentStep={currentStep}
@@ -221,7 +232,13 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
       </nav>
 
       {/* Content */}
-      <main className="flex-1 overflow-y-auto bg-slate-50 p-4 md:p-5">
+      <main className="relative flex-1 overflow-y-auto bg-slate-50 p-4 md:p-5">
+        <DrafTerkunci
+          draf={tidakBisaDisimpan}
+          subjek={order.id}
+          alasan="Order ini sudah diproses, jadi isian ini tidak bisa disimpan lagi."
+          className="mb-3"
+        />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={`${active}-${order.status}`}
@@ -230,8 +247,8 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
           >
-            {active === "proses"     && <ProsesSampelPane order={order} onStatusChange={refresh} onBukaValidasi={() => setActive("validasi")} />}
-            {active === "validasi"   && <ValidasiPane    order={order} onStatusChange={refresh} />}
+            {active === "proses"     && <ProsesSampelPane order={order} onStatusChange={onRefresh} onBukaValidasi={() => setActive("validasi")} />}
+            {active === "validasi"   && <ValidasiPane    order={order} onStatusChange={onRefresh} />}
             {active === "trend"      && <TrendPane       order={order} />}
             {active === "poct"       && <POCTPane        order={order} />}
             {active === "addon"      && <AddOnPane       order={order} />}

@@ -1,30 +1,18 @@
 import type { Metadata } from "next";
-
-import IGDRecordShell from "@/components/igd/IGDRecordShell";
 import IGDRecordResolver from "@/components/igd/IGDRecordResolver";
+import IGDRecordShell from "@/components/igd/IGDRecordShell";
 import { igdPatientDetails } from "@/lib/data";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+type Params = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
-  const patient = igdPatientDetails[id];
-  return { title: patient ? `IGD · ${patient.name}` : "Pasien Tidak Ditemukan" };
+  const demo = igdPatientDetails[id];
+  return { title: demo ? `IGD · ${demo.name}` : "IGD" };
 }
 
-export default async function IGDPatientPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function IGDPatientPage({ params }: Params) {
   const { id } = await params;
-  const patient = igdPatientDetails[id];
-
-  // Pasien demo (mock) → render langsung (SSR). Kunjungan DB nyata (id UUID, tak ada
-  // di mock) → resolver klien fetch GET /kunjungan/:id + /patients/:id (klinis kosong).
-  if (!patient) return <IGDRecordResolver id={id} />;
-
-  return <IGDRecordShell patient={patient} />;
+  const demo = igdPatientDetails[id];
+  return demo ? <IGDRecordShell key={id} patient={demo} /> : <IGDRecordResolver key={id} id={id} />;
 }

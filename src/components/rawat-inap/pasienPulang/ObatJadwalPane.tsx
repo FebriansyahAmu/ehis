@@ -22,7 +22,8 @@ import { ApiError } from "@/lib/api/client";
 import { Select } from "@/components/shared/inputs";
 import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
 import { listLokasiFarmasi, type LokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
-import { createResep, listResep, cancelResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
+import { createResep, listResep, cancelResep, type ResepOrderDTO, type ResepOrderBody } from "@/lib/api/resep/resep";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import {
   type ObatPulangItem, type PasienPulangData,
@@ -231,7 +232,7 @@ function ObatPulangSection({
     if (!depo) return;
     setSending(true);
     try {
-      await createResep(kunjunganId, {
+      const isi: ResepOrderBody = {
         depoKode: depo.kode,
         depoNama: depo.nama,
         prioritas: "Rutin",
@@ -250,7 +251,8 @@ function ObatPulangSection({
           isHAM: d.isHAM,
           harga: d.harga,
         })),
-      });
+      };
+      await kirimSekali(`obat-pulang:${kunjunganId}`, isi, (body, idPermintaan) => createResep(kunjunganId, body, idPermintaan));
       setDrafts([]);
       const rows = await listResep(kunjunganId);
       setSent(rows.filter((o) => o.isObatPulang));
