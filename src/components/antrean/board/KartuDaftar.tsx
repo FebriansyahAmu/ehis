@@ -5,6 +5,7 @@ import { KepalaKartu, KosongData, SaringKosong } from "@/components/bpjs/shared/
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import {
   SARING_AWAL,
   adaSaringan,
@@ -13,14 +14,16 @@ import {
   sesuaiJenis,
   type SaringPapan,
 } from "@/lib/antrean/papan/papan";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { TOMBOL_UTAMA } from "../shared/antreanUi";
 import { AntreanTable, type AksiPapan } from "./AntreanTable";
 import { RingkasanAntrean } from "./RingkasanAntrean";
 import { SaringanAntrean } from "./SaringanAntrean";
-import { JENIS_SESI, type HariPapan } from "./boardShared";
+import { JENIS_SESI, MAKS_HARI, type HariPapan } from "./boardShared";
 
 const PER_TAMPIL = 50;
+const ingatanSaring = makeIngatan<SaringPapan>({ maks: MAKS_HARI });
 
 interface Props {
   semua: AntreanDTO[];
@@ -45,7 +48,14 @@ export function KartuDaftar({ semua, sekarang, hari, aksi }: Props) {
           }
         />
         {semua.length > 0 ? (
-          <DaftarTersaring id={id} semua={sesuaiJenis(semua, jenis)} sekarang={sekarang} hari={hari} aksi={aksi} />
+          <DaftarTersaring
+            key={hari.tanggal}
+            id={id}
+            semua={sesuaiJenis(semua, jenis)}
+            sekarang={sekarang}
+            hari={hari}
+            aksi={aksi}
+          />
         ) : hari.ini ? (
           <KosongHariIni />
         ) : (
@@ -79,7 +89,7 @@ function KosongHariIni() {
 }
 
 function DaftarTersaring({ id, semua: daftar, sekarang, hari, aksi }: Props & { id: string }) {
-  const [saring, setSaring] = useState<SaringPapan>(SARING_AWAL);
+  const [saring, setSaring] = useNilaiIngat(ingatanSaring, hari.tanggal, SARING_AWAL);
   const [batas, setBatas] = useState(PER_TAMPIL);
   const praStatus = useMemo(() => saringSelainStatus(daftar, saring), [daftar, saring]);
   const cocok = useMemo(() => praStatus.filter((a) => cocokStatus(a.status, saring.status)), [praStatus, saring.status]);

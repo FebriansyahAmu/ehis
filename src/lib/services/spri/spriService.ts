@@ -17,6 +17,7 @@ import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { SpriEntity } from "@/lib/dal/spri/spriDal";
 import type { SpriDTO, SpriQuery, SpriStatus, ConsumeSpriInput, EditSpriInput, CreateSpriInput } from "@/lib/schemas/disposisi/disposisi";
+import { BERLAKU } from "@/lib/spri/spriPasien";
 
 type Dal = typeof defaultDal;
 
@@ -63,6 +64,11 @@ async function resolveDiagAwal(kunjunganIds: string[]): Promise<Map<string, Diag
     if (!map.has(d.kunjunganId)) map.set(d.kunjunganId, { kode: d.kodeIcd10, nama: d.namaDiagnosis });
   }
   return map;
+}
+
+async function denganDiagnosa(rows: SpriEntity[]): Promise<SpriDTO[]> {
+  const diagnosa = await resolveDiagAwal(rows.map((r) => r.kunjunganId));
+  return rows.map((r) => toDTO(r, diagnosa.get(r.kunjunganId)));
 }
 
 export function makeSpriService(deps: { dal?: Dal } = {}) {
@@ -119,9 +125,11 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
 
   /** Worklist admisi. Default = belum dikonsumsi (MenungguRef + Terbit). */
   async function listWorklist(query: SpriQuery, _actor: Actor): Promise<SpriDTO[]> {
-    const rows = await dal.listWorklist({ status: query.status });
-    const diagMap = await resolveDiagAwal(rows.map((r) => r.kunjunganId));
-    return rows.map((r) => toDTO(r, diagMap.get(r.kunjunganId)));
+    return denganDiagnosa(await dal.listWorklist({ status: query.status }));
+  }
+
+  async function listBerlakuPasien(patientId: string): Promise<SpriDTO[]> {
+    return denganDiagnosa(await dal.listByPatientId(patientId, BERLAKU));
   }
 
   /** Riwayat SPRI pasien — dari kunjungan konteks (resolve patientId → semua SPRI pasien, semua
@@ -129,9 +137,7 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
   async function listRiwayatByKunjungan(kunjunganId: string, _actor: Actor): Promise<SpriDTO[]> {
     const k = await kunjunganDal.findById(kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    const rows = await dal.listByPatientId(k.patientId);
-    const diagMap = await resolveDiagAwal(rows.map((r) => r.kunjunganId));
-    return rows.map((r) => toDTO(r, diagMap.get(r.kunjunganId)));
+    return denganDiagnosa(await dal.listByPatientId(k.patientId));
   }
 
   /** Revisi & kirim ulang → retry penerbitan No. Referensi ke BPJS. Hanya saat MenungguRef.
@@ -240,7 +246,7 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
     return toDTO(fresh!);
   }
 
-  return { create, listWorklist, listRiwayatByKunjungan, revise, consume, editSpri, cancelSpri };
+  return { create, listWorklist, listBerlakuPasien, listRiwayatByKunjungan, revise, consume, editSpri, cancelSpri };
 }
 
 export const spriService = makeSpriService();

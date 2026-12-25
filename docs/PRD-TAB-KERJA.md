@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–3 dan 4a di `main`, tahap 4b di `feat/draf-rekam-medis` |
+| Status | Berjalan. Tahap 1–4 di `main`, tahap 5 di `feat/data-terakhir` |
 | Dibuat | 2026-12-25 |
 | Pengguna pertama | Petugas loket (modul Registrasi dan Antrean) |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -65,6 +65,16 @@ Hasil tahap 3 (2026-12-25), diukur di browser tanpa kepala dengan data tiruan:
 | Elemen tambahan dari bilah saat 8 tab terbuka | 97 |
 | Ukuran di build produksi | Belum diukur, `next build` dijalankan di CI |
 
+Hasil tahap 5 (2026-12-25), dengan cara yang sama:
+
+| Ukuran | Hasil |
+|---|---|
+| Permintaan dari tab yang tidak dibuka | Satu setiap 30 detik (jumlah menunggu). 0 saat jendela tidak terlihat, petugas tidak membuka loket, tidak punya izin loket, atau tab Antrean ditutup |
+| Kembali ke Antrean list dan daftar pasien dengan server lambat 1,5 detik | Isi, saringan, dan 50 baris yang tadi tampil langsung terlihat |
+| Permintaan saat dasbor pasien dibuka | 5, tidak bertambah menurut jumlah dokter di riwayat |
+| Skrip tambahan (gzip) | 1,7 kB, dimuat belakangan dan hanya untuk petugas yang punya izin loket |
+| Memori sesudah 30 kali pindah tab | 6,5 MB menjadi 6,7 MB |
+
 ## 4. Pilihan rancangan
 
 | Cara | Kelebihan | Alasan tidak dipilih |
@@ -117,13 +127,13 @@ Tanda: `[x]` selesai, `[ ]` belum.
 
 ### E. Data terakhir
 
-- [ ] **TK-E1** Antrean list, daftar pasien, dan dasbor pasien menampilkan data terakhir seketika, lalu memperbaruinya di belakang. (Dasbor pasien selesai di tahap 3.)
-- [x] **TK-E2** Data yang diingat dibatasi jumlah dan umurnya: 8 pasien, 10 menit sejak diterima dari server.
+- [x] **TK-E1** Antrean list, daftar pasien, dan dasbor pasien menampilkan data terakhir seketika, lalu memperbaruinya di belakang. Saringan, kata cari, dan jumlah baris yang tampil ikut kembali.
+- [x] **TK-E2** Data yang diingat dibatasi jumlah dan umurnya: 8 pasien, 2 hari antrean, 1 daftar pasien, masing-masing 10 menit sejak diterima dari server.
 - [x] **TK-E3** Data yang gagal diperbarui diberi pemberitahuan, dan pendaftaran kunjungan menunggu data terbaru.
 
 ### F. Jumlah menunggu
 
-- [ ] **TK-F1** Tab Antrean menampilkan jumlah pasien yang menunggu di loket petugas, lewat satu permintaan ringan yang berhenti saat jendela tidak terlihat.
+- [x] **TK-F1** Tab Antrean menampilkan jumlah pasien yang menunggu di loket petugas, lewat satu permintaan ringan setiap 30 detik. Permintaannya berhenti saat jendela tidak terlihat, saat petugas tidak membuka loket, dan saat halaman Antrean list terbuka karena halaman itu memuat datanya sendiri.
 
 ## 6. Rancangan teknis
 
@@ -132,6 +142,8 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Aturan tab | `src/lib/tab-kerja/` | Fungsi murni: buka, tutup, pindah, batas jumlah, pengenal tab dari alamat. Diuji tanpa React |
 | Penyimpan tab | `src/lib/tab-kerja/` | `useSyncExternalStore`, menulis pengenal dan alamat ke `sessionStorage` |
 | Data terakhir | `src/lib/ingatan/`, `src/hooks/useMuatIngat.ts` | Ingatan di memori dengan batas jumlah dan umur. Umur dihitung dari jawaban server, bukan dari kunjungan terakhir |
+| Saringan terakhir | `src/hooks/useNilaiIngat.ts` | Saringan dan kata cari diingat saat halaman ditinggalkan |
+| Jumlah menunggu | `GET /antrean/sesi/menunggu`, `src/components/layout/tab-kerja/MenungguLoket.tsx` | Server mencari loket yang dibuka petugas, lalu menghitung dengan syarat yang sama dengan **Panggil berikutnya**. Permintaannya tidak memperpanjang sesi (`tanpaPulihSesi`) |
 | Penyimpan draf | `src/lib/draf/` | `Map` di memori, bertipe per form, terhubung ke tab pemilik dan pasien atau kunjungannya |
 | Draf di form | `src/hooks/useIsianDraf.ts`, `src/hooks/useCatatDraf.ts` | Form sederhana memakai yang pertama. Form berlangkah memakai yang kedua bersama fungsi murni `isian*.ts` |
 | Isian di atas data server | `src/lib/draf/gabungIsian.ts` | Menyimpan isian bersama data asalnya. Bila data server berubah, hanya isian yang diubah petugas yang dipasang di atas data terbaru |
@@ -140,6 +152,13 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Penyegaran sesi | `src/lib/sesi/segarSesi.ts`, `masukLagi.ts` | Sesi disegarkan saat petugas aktif, satu permintaan untuk semua tab browser. Sesi yang habis membuka `DialogMasukLagi` |
 | Akhir sesi | `src/lib/sesi/` | Pemuatan ulang, pemberitahuan antar tab browser, pembersihan `sessionStorage` |
 | Bilah | `src/components/layout/tab-kerja/` | Komponen shadcn dengan `Link` di dalamnya |
+
+Cara data terakhir bekerja:
+
+- Antrean list yang dibuka lagi menampilkan data terakhir, lalu memuat ulang seluruhnya sekali. Loket yang baru ditambah di Pengaturan dan nama pasien yang baru dibetulkan ikut terbawa. Tombol panggil tetap diperiksa versinya di server, jadi data lama tidak bisa memanggil pasien yang sudah dipanggil petugas lain.
+- Daftar pasien memuat ulang sebanyak baris yang tadi tampil, paling banyak 50 per permintaan.
+- Dasbor pasien memakai empat permintaan per pasien: kunjungan, tagihan, jadwal kontrol, dan SPRI. Nama dokter dan ruangan sudah ikut dari server.
+- Pendaftaran rawat inap dari SPRI menunggu data SPRI-nya, supaya dokter, nomor surat, dan diagnosanya terisi.
 
 Cara draf bekerja di setiap form:
 
@@ -203,7 +222,7 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G15 | Alamat `?antrean=` dan `?daftar=ranap` membuka ulang dialog pendaftaran setiap kali halaman dikunjungi | Dialog muncul lagi sesudah ditutup atau sesudah selesai mendaftar | Selesai, tahap 3 |
 | TK-G16 | Tidak ada tautan lompat ke isi halaman | Pengguna keyboard melewati seluruh menu di setiap halaman | Selesai, tahap 3 |
 | TK-G17 | Mapping Hub dan Pengguna mengirim data pegawai, dokter, dan tarif tanpa memeriksa izin masing-masing data. Menu Skala memakai izin triase, sedangkan API-nya memakai izin skala | Akun dengan izin sebagian bisa membaca data yang ditolak API | Selesai, tahap 3 |
-| TK-G18 | Riwayat kunjungan dari server tidak membawa nama dokter dan ruangan. Dasbor pasien mencarinya sendiri: satu permintaan per dokter, seluruh pohon ruangan, dan daftar SPRI rumah sakit | Permintaan tambahan setiap kali dasbor dibuka | Belum, diusulkan bersama tahap 5 |
+| TK-G18 | Riwayat kunjungan dari server tidak membawa nama dokter dan ruangan. Dasbor pasien mencarinya sendiri: satu permintaan per dokter, seluruh pohon ruangan, dan daftar SPRI rumah sakit | Permintaan tambahan setiap kali dasbor dibuka | Selesai, tahap 5 |
 | TK-G19 | Sesudah halaman lain dimuat ulang, tab pasien tidak lagi membawa nomor antrean, karena parameter alamat tidak disimpan | Petugas perlu menekan Respon lagi di Antrean list | Belum |
 | TK-G20 | Petugas yang diam lebih dari 30 menit dilempar ke halaman login saat membuka halaman, padahal sesinya masih berlaku | Isian hilang dan petugas login ulang tanpa perlu | Selesai, tahap 4 |
 | TK-G21 | Dua tab browser yang menyegarkan sesi bersamaan dianggap pencurian token | Petugas keluar dari semua tab | Selesai, tahap 4 |
@@ -227,6 +246,13 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G39 | Dua permintaan rujukan keluar yang tiba bersamaan sama-sama lolos pemeriksaan rujukan ganda, karena pemeriksaannya tidak mengunci kunjungan | Dua rujukan terbit di BPJS untuk pasien yang sama | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G40 | Form lain belum memakai penyimpan draf: Penunjang, koding dan konfigurasi E-Klaim, stok opname, penerimaan barang, dan ekspertise radiologi. Sebagian hanya bertahan selama halamannya terbuka | Isian hilang saat pindah halaman | Belum, tahap 6 |
 | TK-G41 | Halaman rekam medis memuat sesi petugas dari browser, bukan dari server | Satu permintaan tambahan, dan nama petugas di form terlambat muncul | Belum |
+
+| TK-G42 | Pilihan SPRI di Terbitkan SEP mengambil SPRI seluruh rumah sakit (paling banyak 200), lalu menyaringnya di browser | SPRI pasien bisa tidak muncul bila daftarnya panjang, dan data SPRI pasien lain ikut terkirim | Selesai, tahap 5 |
+| TK-G43 | Cari NIK di daftar pasien yang gagal di server tampil sebagai "NIK belum terdaftar". Enter lalu membuka pendaftaran pasien baru, atau dasbor pasien dari pencarian sebelumnya | Pasien bisa terdaftar dua kali, atau petugas membuka pasien yang salah | Selesai, tahap 5 |
+| TK-G44 | Dialog rawat inap dari SPRI bisa terbuka sebelum data SPRI-nya selesai dimuat | Dokter, No. SPRI, dan diagnosa tidak terisi, dan unitnya tidak terkunci | Selesai, tahap 5 |
+| TK-G45 | Permintaan berkala di Antrean list dan halaman lain memperpanjang sesi tanpa ada yang bekerja ([SG-25](SECURITY-GAP.md)) | Komputer loket yang ditinggal tetap masuk sepanjang hari | Belum |
+| TK-G46 | Posisi gulir tidak diingat saat kembali ke tab | Petugas menggulir ulang di daftar yang panjang | Belum |
+| TK-G47 | Riwayat di dasbor pasien hanya memuat 50 kunjungan terakhir tanpa memberi tahu | Kunjungan lama pasien rutin terlihat tidak ada | Belum |
 
 Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 

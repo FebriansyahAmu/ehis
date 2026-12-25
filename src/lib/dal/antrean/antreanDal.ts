@@ -260,7 +260,6 @@ export interface SaringSiapDipanggil {
   loketIds?: string[];
   depoKode?: string[];
   jenisPasien?: JenisPasien;
-  limit: number;
 }
 
 function resepDiDepo(depoKode: readonly string[], status: readonly string[]): Prisma.AntreanWhereInput {
@@ -276,22 +275,29 @@ const URUT_FARMASI: Prisma.AntreanOrderByWithRelationInput[] = [
 ];
 const URUT_LOKET: Prisma.AntreanOrderByWithRelationInput[] = [{ prioritas: "desc" }, { statusAt: "asc" }];
 
-export function listSiapDipanggil(saring: SaringSiapDipanggil): Promise<AntreanEntity[]> {
-  const { layanan, tanggal, loketIds, depoKode = [], jenisPasien, limit } = saring;
-  const farmasi = layanan === "Farmasi";
+const siapDipanggil = ({
+  layanan, tanggal, loketIds, depoKode = [], jenisPasien,
+}: SaringSiapDipanggil): Prisma.AntreanWhereInput => ({
+  tanggal,
+  status: SIAP_DIPANGGIL[layanan],
+  ...(layanan === "Farmasi" ? { farmasiAngka: { not: null } } : { loketId: { in: loketIds } }),
+  ...resepDiDepo(depoKode, DISIAPKAN),
+  ...(jenisPasien ? { jenisPasien } : {}),
+});
+
+export function listSiapDipanggil({
+  limit, ...saring
+}: SaringSiapDipanggil & { limit: number }): Promise<AntreanEntity[]> {
   return db().antrean.findMany({
-    where: {
-      tanggal,
-      status: SIAP_DIPANGGIL[layanan],
-      ...(farmasi ? { farmasiAngka: { not: null } } : { loketId: { in: loketIds } }),
-      ...resepDiDepo(depoKode, DISIAPKAN),
-      ...(jenisPasien ? { jenisPasien } : {}),
-    },
+    where: siapDipanggil(saring),
     include: sertakan,
-    orderBy: [...(farmasi ? URUT_FARMASI : URUT_LOKET), { id: "asc" }],
+    orderBy: [...(saring.layanan === "Farmasi" ? URUT_FARMASI : URUT_LOKET), { id: "asc" }],
     take: limit,
   });
 }
+
+export const hitungSiapDipanggil = (saring: SaringSiapDipanggil): Promise<number> =>
+  db().antrean.count({ where: siapDipanggil(saring) });
 
 export function hitungDiDepan(
   a: Pick<AntreanEntity, "tanggal" | "prioritas" | "statusAt"> & { loketId: string },

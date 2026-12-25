@@ -47,6 +47,11 @@ export interface RiwayatLoketDTO {
   waktu: string;
 }
 
+export interface MenungguLoketDTO {
+  loket: string | null;
+  jumlah: number;
+}
+
 export interface PanggilanLoketDTO {
   antrean: AntreanDTO;
   membantuLoket: string | null;

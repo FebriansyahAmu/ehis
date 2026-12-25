@@ -1,18 +1,28 @@
 import { useCallback, useState } from "react";
-import { useMuat } from "@/hooks/useMuat";
+import { useMuat, type Ambil } from "@/hooks/useMuat";
 import type { Ingatan } from "@/lib/ingatan/ingatan";
 
-export function useMuatIngat<T>(ingatan: Ingatan<T>, kunci: string, ambil: (signal: AbortSignal) => Promise<T>) {
+export function useMuatIngat<T>(ingatan: Ingatan<T>, kunci: string, ambil: Ambil<T>) {
   const [awal] = useState(() => ingatan.ambil(kunci));
 
-  const ambilLaluIngat = useCallback(
-    async (signal: AbortSignal) => {
-      const hasil = await ambil(signal);
-      ingatan.simpan(kunci, hasil);
+  const ambilLaluIngat = useCallback<Ambil<T>>(
+    async (signal, lama) => {
+      const hasil = await ambil(signal, lama);
+      if (!signal.aborted) ingatan.simpan(kunci, hasil);
       return hasil;
     },
     [ingatan, kunci, ambil],
   );
 
-  return useMuat(ambilLaluIngat, awal);
+  const { ganti, ...muatan } = useMuat(ambilLaluIngat, awal);
+
+  const gantiLaluIngat = useCallback(
+    (nilai: T) => {
+      ingatan.simpan(kunci, nilai);
+      ganti(nilai);
+    },
+    [ingatan, kunci, ganti],
+  );
+
+  return { ...muatan, ganti: gantiLaluIngat };
 }

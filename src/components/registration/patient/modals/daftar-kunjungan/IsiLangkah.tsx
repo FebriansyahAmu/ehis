@@ -119,7 +119,6 @@ function IsiSep({ p }: Props) {
       rujukanRingkas={perluRujukan ? { noRujukan: rujukan.noRujukan, sumber: SUMBER_RUJUKAN_LABEL[rujukan.source] } : null}
       onGantiRujukan={perluRujukan ? () => p.keLangkah("rujukan") : undefined}
       patientId={patient.id}
-      noRM={patient.noRM}
       kunjunganId=""
       onPickSkdp={(surat) => p.ubah((lama) => pakaiSkdp(lama, surat))}
     />

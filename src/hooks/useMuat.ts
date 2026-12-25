@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pesanGalat } from "@/components/shared/GalatMuat";
 
-export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T | null = null) {
+export type Ambil<T> = (signal: AbortSignal, lama: T | null) => Promise<T>;
+
+export function useMuat<T>(ambil: Ambil<T>, awal: T | null = null) {
   const [data, setData] = useState<T | null>(awal);
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
@@ -9,16 +11,20 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
   const terkini = useRef<T | null>(awal);
   const berjalan = useRef<AbortController | null>(null);
 
+  const ganti = useCallback((nilai: T) => {
+    terkini.current = nilai;
+    setData(nilai);
+  }, []);
+
   const muat = useCallback(async () => {
     berjalan.current?.abort();
     const kontrol = new AbortController();
     berjalan.current = kontrol;
     setMemuat(true);
     try {
-      const baru = await ambil(kontrol.signal);
+      const baru = await ambil(kontrol.signal, terkini.current);
       if (kontrol.signal.aborted) return;
-      terkini.current = baru;
-      setData(baru);
+      ganti(baru);
       setSegar(true);
       setGalat(null);
     } catch (e) {
@@ -29,7 +35,7 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
         setMemuat(false);
       }
     }
-  }, [ambil]);
+  }, [ambil, ganti]);
 
   useEffect(() => {
     const mulai = window.setTimeout(() => void muat(), 0);
@@ -39,7 +45,7 @@ export function useMuat<T>(ambil: (signal: AbortSignal) => Promise<T>, awal: T |
     };
   }, [muat]);
 
-  return { data, terkini, galat, memuat, segar, muat };
+  return { data, terkini, galat, memuat, segar, muat, ganti };
 }
 
 export type Muatan<T> = Pick<ReturnType<typeof useMuat<T>>, "data" | "terkini" | "muat">;

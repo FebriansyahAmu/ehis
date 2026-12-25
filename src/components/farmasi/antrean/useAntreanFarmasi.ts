@@ -27,7 +27,7 @@ export function useAntreanFarmasi(tanggal: string, boleh: boolean) {
     },
     [tanggal, boleh],
   );
-  const { isi, ...lain } = useAntreanBerkala(ambil, JEDA_MS);
+  const { isi, ...lain } = useAntreanBerkala(ambil, { jedaMs: JEDA_MS });
   const antrean = isi?.antrean;
   const daftar = useMemo(() => (antrean ? susunAntreanFarmasi(antrean) : KOSONG), [antrean]);
   const perKunjungan = useMemo(() => antreanPerKunjungan(antrean?.values() ?? []), [antrean]);

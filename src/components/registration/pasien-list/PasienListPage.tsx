@@ -27,56 +27,18 @@ import { KepalaKartu, KerangkaDaftar, KosongData, SaringKosong } from "@/compone
 import { KARTU, SegmenFilter } from "@/components/bpjs/shared/vclaimUi";
 import { DOT } from "@/components/bpjs/shared/badge";
 import { TandaDraf } from "@/components/shared/draf/TandaDraf";
-import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { DRAF_PASIEN_BARU, SUBJEK_UMUM, type PasienBaruPrefill } from "@/components/registration/pasien-baru/isianPasienBaru";
 import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
 import { SENTUH, SENTUH_IKON } from "@/components/registration/pasien-baru/pasienBaruShared";
-import {
-  getPatientRingkasan,
-  searchPatients,
-  type PatientListItemDTO,
-  type PatientRingkasanDTO,
-  type SearchPatientsParams,
-} from "@/lib/api/patients";
+import type { PatientListItemDTO } from "@/lib/api/patients";
 import { useAdaDraf } from "@/lib/draf/simpananDraf";
-import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import PratinjauPasien from "./PratinjauPasien";
 import TabelPasien from "./TabelPasien";
-import {
-  PER_HALAMAN,
-  UBIN,
-  URUTAN_PENJAMIN,
-  angka,
-  hrefPasien,
-  jenisCari,
-  type JenisCari,
-  type SaringPenjamin,
-  type SaringUbin,
-  type Urut,
-} from "./pasienListShared";
-
-const BASI_MS = 60_000;
-const TUNDA_CARI = 300;
-
-interface Halaman {
-  kunci: string;
-  items: PatientListItemDTO[];
-  cursor: string | null;
-  galat: string | null;
-  waktu: number;
-}
-
-function paramsDari(q: string, penjamin: SaringPenjamin, saring: SaringUbin, urut: Urut): SearchPatientsParams {
-  return {
-    q: q || undefined,
-    penjamin: penjamin === "semua" ? undefined : penjamin,
-    saring: saring === "semua" ? undefined : saring,
-    urut,
-    limit: PER_HALAMAN,
-    ringkas: "1",
-  };
-}
+import { SARINGAN_AWAL } from "./daftarPasien";
+import { PER_HALAMAN, UBIN, URUTAN_PENJAMIN, angka, hrefPasien, type JenisCari, type SaringUbin, type Urut } from "./pasienListShared";
+import { useDaftarPasien, type DaftarPasienDimuat } from "./useDaftarPasien";
 
 const PETUNJUK: Record<JenisCari, string> = {
   kosong: "Ketik nama, No. RM (8 digit), atau NIK (16 digit). Tekan / untuk mencari dari mana saja.",
@@ -87,6 +49,30 @@ const PETUNJUK: Record<JenisCari, string> = {
 };
 const LABEL_JENIS: Partial<Record<JenisCari, string>> = { nama: "Nama", nik: "NIK", rm: "No. RM" };
 
+function teksStatus({
+  daftar, galat, mencari, sesuai, jenis, urut,
+}: Pick<DaftarPasienDimuat, "daftar" | "galat" | "mencari" | "sesuai" | "jenis"> & { urut: Urut }): string {
+  if (!daftar) return galat ? "Daftar pasien belum bisa dimuat" : "Memuat daftar pasien…";
+  if (mencari) return "Mencari…";
+  if (!sesuai) return "Hasil pencarian belum bisa dimuat";
+  if (jenis === "angka") return "Menunggu No. RM / NIK lengkap";
+  const jumlah = daftar.items.length;
+  if (jenis === "nik" || jenis === "rm") {
+    const sebutan = LABEL_JENIS[jenis];
+    return jumlah === 0 ? `${sebutan} ini belum terdaftar` : `${angka(jumlah)} pasien dengan ${sebutan} ini`;
+  }
+  return [
+    `${angka(jumlah)} pasien ditampilkan`,
+    daftar.cursor && "masih ada lagi",
+    urut === "nama" ? "urut nama" : "terbaru didaftarkan",
+  ].filter(Boolean).join(" · ");
+}
+
+function judulGalat(adaBaris: boolean, sesuai: boolean): string {
+  if (!adaBaris) return "Daftar pasien gagal dimuat";
+  return sesuai ? "Gagal memperbarui — menampilkan data terakhir" : "Pencarian gagal. Yang tampil masih hasil sebelumnya";
+}
+
 const jam = (t: number) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 export default function PasienListPage() {
@@ -95,62 +81,13 @@ export default function PasienListPage() {
   const bolehBuat = useCan()("registration.pasien", "create");
   const kolomCari = useRef<HTMLInputElement>(null);
 
-  const [qInput, setQInput] = useState("");
-  const [q, setQ] = useState("");
-  const [penjamin, setPenjamin] = useState<SaringPenjamin>("semua");
-  const [saring, setSaring] = useState<SaringUbin>("semua");
-  const [urut, setUrut] = useState<Urut>("terbaru");
-  const [muat, setMuat] = useState(0);
-  const [hal, setHal] = useState<Halaman | null>(null);
-  const [ringkasan, setRingkasan] = useState<PatientRingkasanDTO | null>(null);
-  const [lebihSibuk, setLebihSibuk] = useState(false);
+  const {
+    saringan, ubah, q, jenis, cariSekarang, daftar, ringkasan, galat, memuat, mencari, sesuai, muatSemua, muatLagi, menambah,
+  } = useDaftarPasien();
+  const { kata, penjamin, saring, urut } = saringan;
   const [pratinjau, setPratinjau] = useState<PatientListItemDTO | null>(null);
   const [modal, setModal] = useState<{ prefill?: PasienBaruPrefill } | null>(null);
   const adaIsian = useAdaDraf(DRAF_PASIEN_BARU, SUBJEK_UMUM);
-  const waktuRef = useRef(0);
-
-  // Debounce kata cari; mengosongkan = seketika.
-  useEffect(() => {
-    const t = window.setTimeout(() => setQ(qInput.trim()), qInput.trim() ? TUNDA_CARI : 0);
-    return () => window.clearTimeout(t);
-  }, [qInput]);
-
-  const jenis = jenisCari(q);
-  const kunci = `${q}|${penjamin}|${saring}|${urut}|${muat}`;
-
-  useEffect(() => {
-    if (jenisCari(q) === "angka") return;
-    const ac = new AbortController();
-    const k = `${q}|${penjamin}|${saring}|${urut}|${muat}`;
-    searchPatients(paramsDari(q, penjamin, saring, urut), ac.signal)
-      .then(({ items, cursor }) => {
-        if (ac.signal.aborted) return;
-        const waktu = Date.now();
-        waktuRef.current = waktu;
-        setHal({ kunci: k, items, cursor, galat: null, waktu });
-      })
-      .catch((e: unknown) => {
-        if (ac.signal.aborted) return;
-        setHal((p) => ({ kunci: k, items: p?.items ?? [], cursor: p?.cursor ?? null, galat: pesanGalat(e), waktu: p?.waktu ?? 0 }));
-      });
-    return () => ac.abort();
-  }, [q, penjamin, saring, urut, muat]);
-
-  useEffect(() => {
-    const ac = new AbortController();
-    getPatientRingkasan(ac.signal)
-      .then((r) => !ac.signal.aborted && setRingkasan(r))
-      .catch(() => undefined); // ubin tetap menampilkan angka terakhir / tanda "—"
-    return () => ac.abort();
-  }, [muat]);
-
-  useEffect(() => {
-    const onTerlihat = () => {
-      if (document.visibilityState === "visible" && waktuRef.current > 0 && Date.now() - waktuRef.current > BASI_MS) setMuat((n) => n + 1);
-    };
-    document.addEventListener("visibilitychange", onTerlihat);
-    return () => document.removeEventListener("visibilitychange", onTerlihat);
-  }, []);
 
   // "/" → fokus ke kolom cari (kecuali sedang mengetik atau ada dialog terbuka).
   useEffect(() => {
@@ -165,20 +102,13 @@ export default function PasienListPage() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const memuat = jenis !== "angka" && hal?.kunci !== kunci;
-  const rows = hal?.items ?? [];
-  const siap = hal !== null;
+  const rows = daftar?.items ?? [];
   const eksak = jenis === "nik" || jenis === "rm";
   const adaSaring = penjamin !== "semua" || saring !== "semua" || q !== "";
   const tampilJumlah = saring === "semua" && jenis === "kosong";
 
-  const reset = () => {
-    setQInput("");
-    setQ("");
-    setPenjamin("semua");
-    setSaring("semua");
-  };
-  const muatUlang = () => !memuat && setMuat((n) => n + 1);
+  const reset = () => ubah({ ...SARINGAN_AWAL, urut });
+  const muatUlang = () => !memuat && !menambah && muatSemua();
   const bukaBaru = (prefill?: PasienBaruPrefill) => setModal({ prefill });
 
   // Dari IGD "Triase menunggu pendaftaran" (?baru=1&nama=…) → langsung buka Pasien Baru berisi nama;
@@ -199,43 +129,16 @@ export default function PasienListPage() {
 
   function cari(e: FormEvent) {
     e.preventDefault();
-    const sekarang = qInput.trim();
-    if (sekarang !== q) return setQ(sekarang); // Enter sebelum debounce → cari seketika
-    if (memuat) return;
+    if (kata.trim() !== q) return cariSekarang();
+    if (!sesuai) return;
     if (rows.length === 1 && q) router.push(hrefPasien(rows[0].id));
     else if (rows.length === 0 && jenis === "nik" && bolehBuat) bukaBaru({ nik: q });
-  }
-
-  async function muatLagi() {
-    if (!hal?.cursor || lebihSibuk || memuat) return;
-    const kunciSaat = hal.kunci;
-    setLebihSibuk(true);
-    try {
-      const r = await searchPatients({ ...paramsDari(q, penjamin, saring, urut), cursor: hal.cursor });
-      setHal((h) => {
-        if (!h || h.kunci !== kunciSaat) return h;
-        const ada = new Set(h.items.map((x) => x.id));
-        return { ...h, items: [...h.items, ...r.items.filter((x) => !ada.has(x.id))], cursor: r.cursor };
-      });
-    } catch (e) {
-      toast.error("Gagal memuat pasien berikutnya", pesanGalat(e));
-    } finally {
-      setLebihSibuk(false);
-    }
   }
 
   const nilaiUbin = (k: SaringUbin): number | null =>
     ringkasan ? (k === "semua" ? ringkasan.total : k === "dilayani" ? ringkasan.dilayani : k === "lengkapi" ? ringkasan.lengkapi : ringkasan.hariIni) : null;
 
-  const statusTeks = memuat
-    ? "Mencari…"
-    : jenis === "angka"
-      ? "Menunggu No. RM / NIK lengkap"
-      : eksak
-        ? rows.length === 0
-          ? `${jenis === "nik" ? "NIK" : "No. RM"} ini belum terdaftar`
-          : `${angka(rows.length)} pasien dengan ${jenis === "nik" ? "NIK" : "No. RM"} ini`
-        : `${angka(rows.length)} pasien ditampilkan${hal?.cursor ? " · masih ada lagi" : ""}${urut === "nama" ? " · urut nama" : " · terbaru didaftarkan"}`;
+  const statusTeks = teksStatus({ daftar, galat, mencari, sesuai, jenis, urut });
 
   return (
     <div data-accent="emerald" className="flex flex-col gap-4 p-4 text-foreground sm:p-5">
@@ -249,9 +152,9 @@ export default function PasienListPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] text-muted-foreground tabular-nums">
-            {hal && hal.waktu > 0 && (
+            {daftar && (
               <>
-                Diperbarui <time dateTime={new Date(hal.waktu).toISOString()}>{jam(hal.waktu)}</time>
+                Diperbarui <time dateTime={new Date(daftar.waktu).toISOString()}>{jam(daftar.waktu)}</time>
               </>
             )}
           </span>
@@ -269,11 +172,11 @@ export default function PasienListPage() {
         </div>
       </header>
 
-      {hal?.galat && (
+      {galat && (
         <GalatSederhana
-          judul={rows.length ? "Gagal memperbarui — menampilkan data terakhir" : "Daftar pasien gagal dimuat"}
-          pesan={hal.galat}
-          onUlang={() => setMuat((n) => n + 1)}
+          judul={judulGalat(rows.length > 0, sesuai)}
+          pesan={galat}
+          onUlang={muatSemua}
         />
       )}
 
@@ -292,8 +195,8 @@ export default function PasienListPage() {
                   ref={kolomCari}
                   id={`${id}-cari`}
                   type="search"
-                  value={qInput}
-                  onChange={(e) => setQInput(e.target.value)}
+                  value={kata}
+                  onChange={(e) => ubah({ kata: e.target.value })}
                   placeholder="Nama pasien, No. RM, atau NIK…"
                   autoComplete="off"
                   autoCorrect="off"
@@ -307,14 +210,14 @@ export default function PasienListPage() {
                   {LABEL_JENIS[jenis] && (
                     <span className="rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-800 shadow-xs">{LABEL_JENIS[jenis]}</span>
                   )}
-                  {memuat && q && <Spinner aria-hidden="true" className="size-3.5 text-muted-foreground" />}
-                  {qInput && (
+                  {mencari && q && <Spinner aria-hidden="true" className="size-3.5 text-muted-foreground" />}
+                  {kata && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
                       onClick={() => {
-                        setQInput("");
+                        ubah({ kata: "" });
                         kolomCari.current?.focus();
                       }}
                       aria-label="Kosongkan pencarian"
@@ -345,7 +248,7 @@ export default function PasienListPage() {
                             variant="secondary"
                             size="xs"
                             aria-pressed={aktif}
-                            onClick={() => setSaring(aktif && u.k !== "semua" ? "semua" : u.k)}
+                            onClick={() => ubah({ saring: aktif && u.k !== "semua" ? "semua" : u.k })}
                             className={cn(
                               "h-7 gap-1.5 bg-slate-100 px-2.5 font-normal text-slate-700 hover:bg-slate-200/70",
                               "aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900 aria-pressed:ring-1 aria-pressed:ring-emerald-300",
@@ -385,7 +288,7 @@ export default function PasienListPage() {
                     ...URUTAN_PENJAMIN.map((pj) => ({ value: pj, label: pj, jumlah: tampilJumlah && ringkasan ? ringkasan.penjamin[pj] : undefined })),
                   ]}
                   value={penjamin}
-                  onChange={setPenjamin}
+                  onChange={(pilihan) => ubah({ penjamin: pilihan })}
                 />
                 <SegmenFilter
                   label="Urutkan pasien"
@@ -394,21 +297,23 @@ export default function PasienListPage() {
                     { value: "nama" as const, label: "Nama A–Z" },
                   ]}
                   value={urut}
-                  onChange={setUrut}
+                  onChange={(pilihan) => ubah({ urut: pilihan })}
                 />
               </div>
             </div>
           </search>
 
           <p role="status" className="px-4 text-[11px] text-muted-foreground tabular-nums">
-            {siap ? statusTeks : "Memuat daftar pasien…"}
+            {statusTeks}
           </p>
 
-          {!siap ? (
-            <div className="px-4">
-              <KerangkaDaftar baris={6} tinggi="h-12" />
-            </div>
-          ) : rows.length === 0 && !memuat ? (
+          {!daftar ? (
+            !galat && (
+              <div className="px-4">
+                <KerangkaDaftar baris={6} tinggi="h-12" />
+              </div>
+            )
+          ) : rows.length === 0 && sesuai ? (
             eksak && jenis === "nik" ? (
               <KosongData ikon={UserRoundSearch} judul="NIK belum terdaftar" deskripsi="Pastikan NIK sesuai KTP. Bila benar pasien baru, daftarkan dengan NIK ini.">
                 {bolehBuat && (
@@ -434,16 +339,16 @@ export default function PasienListPage() {
               />
             )
           ) : (
-            <div className={cn("px-2 transition-opacity", memuat && "opacity-60")}>
+            <div className={cn("px-2 transition-opacity", !sesuai && "opacity-60")}>
               <TabelPasien rows={rows} caption={`Daftar pasien — ${statusTeks}`} onPratinjau={setPratinjau} />
             </div>
           )}
 
-          {siap && hal?.cursor && !eksak && rows.length > 0 && (
+          {daftar?.cursor && !eksak && rows.length > 0 && (
             <div className="flex justify-center px-4">
-              <Button variant="secondary" size="xs" onClick={muatLagi} aria-disabled={lebihSibuk || memuat} className={cn("aria-disabled:cursor-wait aria-disabled:opacity-60", SENTUH)}>
-                {lebihSibuk && <Spinner aria-hidden="true" className="size-3" />}
-                {lebihSibuk ? "Memuat…" : `Muat ${PER_HALAMAN} pasien lagi`}
+              <Button variant="secondary" size="xs" onClick={muatLagi} aria-disabled={menambah || memuat} className={cn("aria-disabled:cursor-wait aria-disabled:opacity-60", SENTUH)}>
+                {menambah && <Spinner aria-hidden="true" className="size-3" />}
+                {menambah ? "Memuat…" : `Muat ${PER_HALAMAN} pasien lagi`}
               </Button>
             </div>
           )}
@@ -457,7 +362,7 @@ export default function PasienListPage() {
         prefill={modal?.prefill}
         onClose={() => {
           setModal(null);
-          setMuat((n) => n + 1);
+          muatSemua();
         }}
       />
     </div>

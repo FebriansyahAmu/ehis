@@ -4,9 +4,11 @@ import { posLayanan } from "@/lib/antrean/pengaturan/pengaturan";
 import { listAntrean, semuaHalaman } from "@/lib/api/antrean/antrean";
 import { listPos } from "@/lib/api/antrean/pengaturan";
 import { sesiLoket } from "@/lib/api/antrean/sesiLoket";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 import type { PosDTO } from "@/lib/schemas/antrean/pengaturan";
 import type { SesiLoketDTO } from "@/lib/schemas/antrean/sesiLoket";
 import { useAntreanBerkala, type AmbilAntrean } from "../shared/useAntreanBerkala";
+import { MAKS_HARI } from "./boardShared";
 
 interface DataLoket {
   sesi: SesiLoketDTO[];
@@ -16,6 +18,8 @@ interface DataLoket {
 export interface Papan extends DataLoket {
   antrean: DaftarAntrean;
 }
+
+const ingatanPapan = makeIngatan<Papan>({ maks: MAKS_HARI });
 
 export function usePapanAntrean(
   tanggal: string,
@@ -35,7 +39,11 @@ export function usePapanAntrean(
     [tanggal, lihatLoket, lihatPos],
   );
 
-  const { isi: papan, ...lain } = useAntreanBerkala(ambil, jedaMs);
+  const { isi: papan, ...lain } = useAntreanBerkala(ambil, {
+    jedaMs,
+    ingatan: ingatanPapan,
+    kunci: [tanggal, lihatLoket, lihatPos].join("|"),
+  });
   return { papan, ...lain };
 }
 

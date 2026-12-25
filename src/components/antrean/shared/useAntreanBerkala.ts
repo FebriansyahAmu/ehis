@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pesanGalat } from "@/components/shared/GalatMuat";
 import {
   gabungAntrean,
@@ -7,6 +7,7 @@ import {
   perubahanTerakhir,
   type DaftarAntrean,
 } from "@/lib/antrean/papan/papan";
+import type { Ingatan } from "@/lib/ingatan/ingatan";
 import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 
 const JEDA_MS = 10_000;
@@ -21,7 +22,7 @@ export interface PermintaanMuat<L> {
 
 export type AmbilAntrean<L> = (permintaan: PermintaanMuat<L>) => Promise<{ antrean: AntreanDTO[]; lain: L }>;
 
-type Isi<L> = L & { antrean: DaftarAntrean };
+export type IsiAntrean<L> = L & { antrean: DaftarAntrean };
 type Cara = "penuh" | "perubahan";
 
 interface Bersumber<L, N> {
@@ -35,11 +36,21 @@ interface Posisi<L> {
   lain: L;
 }
 
+interface Pilihan<L> {
+  jedaMs?: number;
+  ingatan?: Ingatan<IsiAntrean<L>>;
+  kunci?: string;
+}
+
 const nilaiDari = <L, N>(tersimpan: Bersumber<L, N> | null, sumber: AmbilAntrean<L>): N | null =>
   tersimpan?.sumber === sumber ? tersimpan.nilai : null;
 
-export function useAntreanBerkala<L extends object>(ambil: AmbilAntrean<L>, jedaMs = JEDA_MS) {
-  const [isi, setIsi] = useState<Bersumber<L, Isi<L>> | null>(null);
+export function useAntreanBerkala<L extends object>(
+  ambil: AmbilAntrean<L>,
+  { jedaMs = JEDA_MS, ingatan, kunci = "" }: Pilihan<L> = {},
+) {
+  const diingat = useMemo(() => ingatan?.ambil(kunci) ?? null, [ingatan, kunci]);
+  const [isi, setIsi] = useState<Bersumber<L, IsiAntrean<L>> | null>(null);
   const [galat, setGalat] = useState<Bersumber<L, string> | null>(null);
   const [memuat, setMemuat] = useState(true);
   const posisi = useRef<Bersumber<L, Posisi<L>> | null>(null);
@@ -71,7 +82,10 @@ export function useAntreanBerkala<L extends object>(ambil: AmbilAntrean<L>, jeda
         const susun = sejak ? gabungAntrean : gantiAntrean;
         setIsi((lama) => ({
           sumber: ambil,
-          nilai: { ...baru.lain, antrean: susun(nilaiDari(lama, ambil)?.antrean ?? KOSONG, baru.antrean) },
+          nilai: {
+            ...baru.lain,
+            antrean: susun((nilaiDari(lama, ambil) ?? diingat)?.antrean ?? KOSONG, baru.antrean),
+          },
         }));
         setGalat(null);
       } catch (e) {
@@ -83,7 +97,7 @@ export function useAntreanBerkala<L extends object>(ambil: AmbilAntrean<L>, jeda
         }
       }
     },
-    [ambil],
+    [ambil, diingat],
   );
 
   useEffect(() => {
@@ -103,11 +117,22 @@ export function useAntreanBerkala<L extends object>(ambil: AmbilAntrean<L>, jeda
     };
   }, [ambil, muat, jedaMs]);
 
-  const terima = useCallback((antrean: AntreanDTO) => {
-    setIsi((lama) =>
-      lama && { ...lama, nilai: { ...lama.nilai, antrean: gabungAntrean(lama.nilai.antrean, [antrean]) } },
-    );
-  }, []);
+  const isiKini = nilaiDari(isi, ambil);
 
-  return { isi: nilaiDari(isi, ambil), galat: nilaiDari(galat, ambil), memuat, muat, terima };
+  useEffect(() => {
+    if (isiKini) ingatan?.simpan(kunci, isiKini);
+  }, [ingatan, kunci, isiKini]);
+
+  const terima = useCallback(
+    (antrean: AntreanDTO) =>
+      setIsi((lama) => {
+        const kini = nilaiDari(lama, ambil) ?? diingat;
+        return kini
+          ? { sumber: ambil, nilai: { ...kini, antrean: gabungAntrean(kini.antrean, [antrean]) } }
+          : lama;
+      }),
+    [ambil, diingat],
+  );
+
+  return { isi: isiKini ?? diingat, galat: nilaiDari(galat, ambil), memuat, muat, terima };
 }

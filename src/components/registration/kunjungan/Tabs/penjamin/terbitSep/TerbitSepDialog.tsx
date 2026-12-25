@@ -125,7 +125,6 @@ function IsiLangkah({ p }: { p: Penerbitan }) {
           rujukanRingkas={rawatJalan ? { noRujukan: rujukan.noRujukan, sumber } : null}
           onGantiRujukan={rawatJalan ? () => p.keLangkah("rujukan") : undefined}
           patientId={patient.id}
-          noRM={patient.noRM}
           kunjunganId={kunjungan.id}
           onPickSkdp={(surat) => p.ubah((lama) => pakaiSkdp(lama, surat))}
         />
