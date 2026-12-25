@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/cppt/cpptDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { systemClock, type Clock } from "@/lib/core/clock";
+import { ditulisOleh } from "@/lib/cppt/penulisCatatan";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { Tx } from "@/lib/db/prisma";
@@ -139,6 +140,15 @@ export function makeCpptService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return item;
   }
 
+  async function muatCatatanSendiri(kunjunganId: string, itemId: string, actor: Actor, aksi: "mengubah" | "menghapus") {
+    await assertKunjungan(kunjunganId);
+    const item = await assertMilikKunjungan(kunjunganId, itemId);
+    if (!ditulisOleh(item, actor.userId)) {
+      throw Errors.forbidden(`Hanya penulisnya yang dapat ${aksi} catatan ini`);
+    }
+    return item;
+  }
+
   async function reload(itemId: string): Promise<CpptEntryDTO> {
     const fresh = await dal.findById(itemId);
     if (!fresh) throw Errors.internal("Gagal memuat catatan CPPT");
@@ -181,10 +191,9 @@ export function makeCpptService(deps: { clock?: Clock; dal?: Dal } = {}) {
     kunjunganId: string,
     itemId: string,
     input: CpptItemUpdate,
-    _actor: Actor,
+    actor: Actor,
   ): Promise<CpptEntryDTO> {
-    await assertKunjungan(kunjunganId);
-    const existing = await assertMilikKunjungan(kunjunganId, itemId);
+    const existing = await muatCatatanSendiri(kunjunganId, itemId, actor, "mengubah");
 
     const jenis = input.jenisCatatan ?? (existing.jenisCatatan as CpptJenis);
     const merged: ContentSrc = {
@@ -246,14 +255,8 @@ export function makeCpptService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return reload(itemId);
   }
 
-  // Hapus = HANYA pembuat catatan (authorUserId) atau Admin (superuser) — medico-legal:
-  // petugas lain tak boleh menghapus catatan orang lain walau punya izin clinical.cppt:delete.
   async function remove(kunjunganId: string, itemId: string, actor: Actor): Promise<void> {
-    await assertKunjungan(kunjunganId);
-    const existing = await assertMilikKunjungan(kunjunganId, itemId);
-    if (!actor.isSuperuser && existing.authorUserId !== actor.userId) {
-      throw Errors.forbidden("Hanya pembuat catatan yang dapat menghapus catatan ini");
-    }
+    await muatCatatanSendiri(kunjunganId, itemId, actor, "menghapus");
     await dal.softDelete(itemId);
   }
 

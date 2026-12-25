@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import type { CPPTEntry, CPPTJenis, CPPTProfesi } from "@/lib/data";
 import { useSession } from "@/contexts/SessionContext";
-import { hasSuperuserRole } from "@/lib/auth/superuser";
+import { ditulisOleh } from "@/lib/cppt/penulisCatatan";
 import { toast } from "@/lib/ui/toastStore";
 import ConfirmDialog from "@/components/master/ruangan/ConfirmDialog";
 import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
@@ -24,7 +24,7 @@ import {
 } from "@/lib/api/cppt/cppt";
 import { fmtDate, todayISO } from "./cpptShared";
 import { CpptComposer } from "./cppt/CpptComposer";
-import { CpptHistory } from "./cppt/CpptHistory";
+import { CpptHistory, type AksiCatatan } from "./cppt/CpptHistory";
 import { buildPayload, dtoToEntry, entryToForm, profesiFromRoles } from "./cppt/cpptForm";
 import { useFormCppt } from "./cppt/useFormCppt";
 
@@ -53,7 +53,7 @@ export default function CPPTTab({
   initialEntries, showDate = false, requiresVerification = false, kunjunganId, defaultProfesi, defaultJenis = "SBAR",
 }: CPPTTabProps) {
   const isPersisted = !!kunjunganId && UUID_RE.test(kunjunganId);
-  const { session } = useSession();
+  const { session, can } = useSession();
   const baseProfesi: CPPTProfesi = defaultProfesi ?? profesiFromRoles(session?.roles ?? []) ?? "Dokter";
   const catatan = useFormCppt(kunjunganId ?? "demo", { profesi: baseProfesi, jenis: defaultJenis });
   const { form: view, tertahan, selaraskan } = catatan;
@@ -240,9 +240,8 @@ export default function CPPTTab({
     if (isPersisted) void runReplace(flagCppt(kunjunganId!, id, next), "Gagal menandai catatan");
   };
 
-  // ── Hapus (soft-delete) — selalu lewat dialog konfirmasi; mode DB hanya pembuat / Admin ──
-  const canDeleteEntry = (e: CPPTEntry) =>
-    !isPersisted || hasSuperuserRole(session?.roles ?? []) || (!!e.authorUserId && e.authorUserId === session?.userId);
+  const bolehKelola = (e: CPPTEntry, aksi: AksiCatatan) =>
+    !isPersisted || (ditulisOleh(e, session?.userId) && can("clinical.cppt", aksi));
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -293,7 +292,7 @@ export default function CPPTTab({
               )}
               {editTerhapus && (
                 <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
-                  Catatan ini sudah dihapus petugas lain, jadi perubahannya tidak bisa disimpan. Salin tulisan yang masih diperlukan, lalu tekan Batal edit.
+                  Catatan ini sudah dihapus, jadi perubahannya tidak bisa disimpan. Salin tulisan yang masih diperlukan, lalu tekan Batal edit.
                 </p>
               )}
             </>
@@ -314,7 +313,7 @@ export default function CPPTTab({
           flashId={flashId}
           requiresVerification={requiresVerification}
           serverVerifier={serverVerifier}
-          canDelete={canDeleteEntry}
+          bolehKelola={bolehKelola}
           onCopy={handleCopy}
           onEdit={handleEdit}
           onVerify={handleVerify}

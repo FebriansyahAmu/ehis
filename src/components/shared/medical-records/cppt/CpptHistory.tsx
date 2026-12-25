@@ -52,6 +52,8 @@ function Toggle({ on, onClick, icon: Icon, label, count, tone }: {
   );
 }
 
+export type AksiCatatan = "update" | "delete";
+
 export interface CpptHistoryProps {
   entries: CPPTEntry[];
   loading: boolean;
@@ -63,7 +65,7 @@ export interface CpptHistoryProps {
   requiresVerification: boolean;
   /** Mode DB: nama akun login (verifikator); undefined = mode demo. */
   serverVerifier: string | null | undefined;
-  canDelete: (e: CPPTEntry) => boolean;
+  bolehKelola: (e: CPPTEntry, aksi: AksiCatatan) => boolean;
   onCopy: (e: CPPTEntry) => void;
   onEdit: (e: CPPTEntry) => void;
   onVerify: (id: string, verifiedBy: string, verifiedAt: string) => void;
@@ -234,7 +236,8 @@ export function CpptHistory(p: CpptHistoryProps) {
                   onVerify={p.onVerify}
                   onFlag={p.onFlag}
                   onDelete={p.onDelete}
-                  canDelete={p.canDelete(e)}
+                  canEdit={p.bolehKelola(e, "update")}
+                  canDelete={p.bolehKelola(e, "delete")}
                   requiresVerification={p.requiresVerification}
                   serverVerifier={p.serverVerifier}
                   delay={Math.min(i * 0.03, 0.18)}
