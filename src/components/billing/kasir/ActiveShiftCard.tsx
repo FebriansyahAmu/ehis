@@ -7,9 +7,10 @@ import {
 import { cn } from "@/lib/utils";
 import { fmtRupiah } from "../invoice/invoiceShared";
 import {
-  COUNTER_LIST, expectedCashOnHand, formatDuration, formatJam, totalShiftAll,
+  COUNTER_LIST, formatDuration, formatJam, totalShiftAll,
   type KasirShift,
 } from "@/lib/billing/kasirShiftMock";
+import { kasSeharusnya } from "@/lib/billing/kasShift";
 import { COUNTER_TONE, SHIFT_STATUS_CFG } from "./kasirShared";
 
 interface Props {
@@ -32,7 +33,7 @@ export default function ActiveShiftCard({ shift, onTutupShift }: Props) {
   const CounterIcon = counterTone.icon;
   const StatusIcon = statusCfg.icon;
 
-  const expectedCash = expectedCashOnHand(shift);
+  const expectedCash = kasSeharusnya(shift);
   const totalSemuaMetode = totalShiftAll(shift.totalByMetode);
   const totalNonTunai = totalSemuaMetode - shift.totalByMetode.Tunai;
 

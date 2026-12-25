@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–6a di `main`, pencarian tagihan (TK-G53) di `feat/cari-tagihan-server` |
+| Status | Berjalan. Tahap 1–6a dan pencarian tagihan (TK-G53) di `main`, kas shift (TK-G56 sampai G58) di `fix/kas-shift` |
 | Dibuat | 2026-12-25 |
 | Pengguna | Petugas loket (Registrasi dan Antrean), lalu kasir dan apoteker |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -289,12 +289,22 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G53 | Kasir, Deposit, dan Daftar Tagihan hanya mengenal 100 kunjungan terbaru, dan pencariannya menyaring yang 100 itu | Tagihan lama yang belum lunas tidak bisa ditemukan di kasir | Selesai. Pencarian, saringan, dan angka ringkasan dihitung server |
 | TK-G54 | Farmasi: Monitoring Terapi, Pelaporan ESO, dan Masalah Terkait Obat tidak pernah tersimpan. Informasi Obat masih data contoh | Catatan apoteker hilang saat halaman ditutup | Belum |
 | TK-G55 | Penyerahan narkotika dan psikotropika tidak diwajibkan cek ganda oleh server, dan nama petugas keduanya teks bebas ([SG-26](SECURITY-GAP.md)) | Penyerahan bisa tercatat tanpa petugas kedua yang nyata | Belum |
-| TK-G56 | Tutup shift mengisi kas yang dihitung dengan jumlah yang diharapkan | Kasir bisa menutup shift tanpa menghitung | Belum. Disarankan kosong, lalu selisihnya baru terlihat sesudah diisi |
-| TK-G57 | Membatalkan kwitansi dari shift yang sudah ditutup tidak mengubah laporan kas shift itu | Laporan setoran berbeda dengan daftar pembayaran | Belum |
-| TK-G58 | Dua permintaan buka shift yang tiba bersamaan dari akun yang sama sama-sama diterima | Satu kasir punya dua shift buka | Belum |
+| TK-G56 | Tutup shift mengisi kas yang dihitung dengan jumlah yang diharapkan | Kasir bisa menutup shift tanpa menghitung | Selesai. Isiannya kosong, angka pembanding dan selisih tampil sesudah kasir selesai mengisi. Selisih wajib dijelaskan, diperiksa juga di server |
+| TK-G57 | Membatalkan kwitansi dari shift yang sudah ditutup tidak mengubah laporan kas shift itu | Laporan setoran berbeda dengan daftar pembayaran | Selesai. Kwitansi dari shift yang sudah ditutup tidak bisa dibatalkan. Koreksinya transaksi baru di shift berjalan: Refund, atau Terima Pembayaran untuk refund yang keliru |
+| TK-G58 | Dua permintaan buka shift yang tiba bersamaan dari akun yang sama sama-sama diterima | Satu kasir punya dua shift buka | Selesai. Database hanya menerima satu shift buka per akun dan satu per counter |
 | TK-G59 | Tombol **Buat Tagihan** di Daftar Tagihan tidak melakukan apa pun | Tombol mati | Selesai. Tombol ini dan aksi lain yang tidak berfungsi (cetak massal, kirim klaim, empat dari lima menu baris) dihapus |
 | TK-G60 | Diskon pada satu baris tagihan tetap mengurangi total di daftar walau order barisnya sudah dibatalkan. Rincian tagihan sudah benar | Total di daftar bisa lebih kecil daripada rincian, hanya untuk tagihan yang belum difinalisasi | Belum. Perlu mencocokkan diskon dengan baris yang masih ada |
 | TK-G61 | Angka ringkasan tagihan dihitung dari paling banyak 5.000 kunjungan terbaru yang cocok dengan saringan | Rumah sakit dengan kunjungan lebih banyak melihat angka bertanda **+** sampai memilih rentang tanggal | Belum. Perlu total per tagihan yang disimpan, bukan dihitung ulang |
+| TK-G62 | Kas seharusnya di laci dikurangi semua refund, termasuk yang dikembalikan lewat transfer | Kasir yang menghitung dengan benar terlihat kelebihan uang | Selesai bersama TK-G56. Refund tunai dihitung dan disimpan sendiri |
+| TK-G63 | Petugas dengan izin kasir bisa menutup shift milik kasir lain lewat API ([SG-27](SECURITY-GAP.md)) | Shift orang lain tertutup dengan hitungan kas yang salah | Selesai. Hanya pemilik shift |
+| TK-G64 | Papan Kasir terus menampilkan kas yang seharusnya ada di laci selama shift berjalan | Kasir masih bisa menyalin angkanya saat menutup shift tanpa menghitung | Belum. Perlu keputusan: disembunyikan dari kasir, atau dibiarkan |
+| TK-G65 | Laporan Tutup Kas mencetak nama kasir sendiri sebagai **Supervisor / Verifikator**, karena yang disimpan adalah akun yang menutup shift | Laporan terlihat sudah diverifikasi padahal belum | Belum. Perlu keputusan siapa yang memverifikasi |
+| TK-G66 | Shift yang lupa ditutup menahan counter itu, dan hanya pemiliknya yang bisa menutup | Counter tidak bisa dipakai sampai kasirnya masuk lagi | Belum. Perlu izin khusus supervisor |
+| TK-G67 | **Saldo Wajib Disetor** di Laporan Tutup Kas memuat saldo awal, sedangkan saran di Catat Setoran tidak. Nominal setoran juga tidak dibatasi server | Laporan dan slip setoran bisa menyebut jumlah berbeda | Belum. Perlu keputusan apakah saldo awal ikut disetor |
+| TK-G68 | API pembayaran masih menerima uang tanpa shift. Layar Kasir selalu mengirim shift | Uang yang dicatat langsung lewat API tidak masuk laporan kas mana pun | Belum. Cukup mewajibkan shift |
+| TK-G69 | Petugas dengan izin kasir bisa membatalkan kwitansi di shift berjalan milik kasir lain | Uang yang seharusnya ada di laci kasir itu berubah tanpa ia ketahui | Belum. Perlu keputusan: hanya pemilik shift, atau juga supervisor |
+| TK-G70 | Nama kasir saat membuka shift dipilih bebas dari daftar, tidak harus pemilik akun | Dua akun bisa membuka shift atas nama kasir yang sama | Belum |
+| TK-G71 | Refund yang keliru dari shift tertutup tidak bisa dikoreksi bila uang pasien masih melebihi tagihannya, karena Terima Pembayaran menolak tagihan lunas | Jarang. Catatan uang pasien kurang dari yang sebenarnya | Belum |
 
 Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 

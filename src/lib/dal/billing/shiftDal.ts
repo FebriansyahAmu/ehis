@@ -31,6 +31,15 @@ export async function kunci(id: string, tx: Tx): Promise<{ status: string; autho
   return baris ?? null;
 }
 
+export async function kunciPenerima(paymentId: string, tx: Tx): Promise<string | null> {
+  const [baris] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT s.status FROM billing.shift s
+    JOIN billing.payment p ON p.shift_id = s.id::text
+    WHERE p.id = ${paymentId}::uuid
+    FOR NO KEY UPDATE OF s`;
+  return baris?.status ?? null;
+}
+
 /** Shift Open (semua counter) — untuk occupancy + other counters. */
 export function listOpen(tx?: Tx) {
   return db(tx).shift.findMany({ where: { status: "Open" }, orderBy: { bukaAt: "desc" } });
@@ -59,6 +68,7 @@ export interface CloseShiftData {
   totalByMetode: unknown; // breakdown per metode → JSONB snapshot (cast di boundary Prisma)
   totalTransaksi: number;
   totalRefund: number;
+  totalRefundTunai: number;
 }
 
 /** Tutup ter-guard (atomik via where status Open) — return count: 1 = berhasil. */
@@ -75,6 +85,7 @@ export async function closeGuarded(id: string, data: CloseShiftData, tx?: Tx): P
       totalByMetode: data.totalByMetode as Prisma.InputJsonValue,
       totalTransaksi: data.totalTransaksi,
       totalRefund: data.totalRefund,
+      totalRefundTunai: data.totalRefundTunai,
     },
   });
   return r.count;

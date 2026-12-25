@@ -77,6 +77,7 @@ export interface PaymentRecord {
   noRef?: string;              // untuk EDC/QRIS/Transfer
   voided?: boolean;
   voidReason?: string;
+  shiftTertutup?: boolean;
 }
 
 export interface InvoiceDetail {

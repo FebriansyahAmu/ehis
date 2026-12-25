@@ -137,6 +137,7 @@ export interface PaymentDTO {
   catatan: string | null;
   voided: boolean;
   voidReason: string | null;
+  shiftTertutup: boolean;
   createdAt: string; // ISO
 }
 

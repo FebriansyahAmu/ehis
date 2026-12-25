@@ -1,6 +1,6 @@
 import { Errors } from "@/lib/errors/appError";
 
-const melanggarUnik = (e: unknown): boolean =>
+export const melanggarUnik = (e: unknown): boolean =>
   typeof e === "object" && e !== null && "code" in e && e.code === "P2002";
 
 export async function tolakKembar<T>(aksi: Promise<T>, pesan: string): Promise<T> {

@@ -137,9 +137,10 @@ model Shift {
   bukaCatatan   String?  @map("buka_catatan")
 
   // Snapshot saat TUTUP (open → totals live dari payment). breakdown per metode = JSONB.
-  totalByMetode  Json? @map("total_by_metode")
-  totalTransaksi Int   @default(0) @map("total_transaksi")
-  totalRefund    Int   @default(0) @map("total_refund")
+  totalByMetode    Json? @map("total_by_metode")
+  totalTransaksi   Int   @default(0) @map("total_transaksi")
+  totalRefund      Int   @default(0) @map("total_refund")
+  totalRefundTunai Int   @default(0) @map("total_refund_tunai")
 
   // Tutup (Closed only)
   tutupAt         DateTime? @map("tutup_at") @db.Timestamptz(3)

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  CheckCircle2, TrendingUp, TrendingDown, AlertTriangle,
+  CheckCircle2, TrendingUp, AlertTriangle,
 } from "lucide-react";
 import KopSurat from "../../invoice/modals/print/KopSurat";
 import SignatureBlock from "../../invoice/modals/print/SignatureBlock";
@@ -11,9 +11,10 @@ import {
 import { fmtRupiah, METODE_CFG, METODE_ORDER } from "../../invoice/invoiceShared";
 import { COUNTER_LIST } from "@/lib/billing/kasirShiftMock";
 import {
-  totalShiftAll, totalShiftNonTunai, expectedCashOnHand,
+  totalShiftAll, totalShiftNonTunai,
   formatDuration, type KasirShift,
 } from "@/lib/billing/kasirShiftMock";
+import { kasSeharusnya } from "@/lib/billing/kasShift";
 
 interface Props {
   shift: KasirShift;
@@ -39,7 +40,7 @@ export default function LaporanKasShiftSheet({ shift, paper }: Props) {
   const counter = COUNTER_LIST.find((c) => c.id === shift.counter);
   const total = totalShiftAll(shift.totalByMetode);
   const totalNonTunai = totalShiftNonTunai(shift.totalByMetode);
-  const expected = expectedCashOnHand(shift);
+  const expected = kasSeharusnya(shift);
   const selisih = shift.selisih ?? 0;
   const selisihMode = selisih === 0 ? "balance" : selisih > 0 ? "surplus" : "minus";
   const duration = shift.tutupAt ? formatDuration(shift.bukaAt, shift.tutupAt) : "—";
@@ -118,7 +119,7 @@ export default function LaporanKasShiftSheet({ shift, paper }: Props) {
                 <td className="border border-slate-300 px-3 py-1.5 font-mono tabular-nums">−</td>
                 <td className="border border-slate-300 px-3 py-1.5 font-semibold">Refund</td>
                 <td className="border border-slate-300 px-3 py-1.5 text-[10.5px] italic">
-                  Pengembalian dana ke pasien (asumsi: dibayar tunai)
+                  Pengembalian dana ke pasien, {fmtRupiah(shift.totalRefundTunai)} di antaranya tunai
                 </td>
                 <td className="border border-slate-300 px-3 py-1.5 text-right font-mono tabular-nums">
                   −{fmtRupiah(shift.totalRefund)}
@@ -148,7 +149,7 @@ export default function LaporanKasShiftSheet({ shift, paper }: Props) {
           <tbody>
             <ReconRow label="Saldo Awal (kas fisik saat buka shift)" value={shift.bukaSaldoAwal} sign="+" />
             <ReconRow label="Penerimaan Tunai" value={shift.totalByMetode.Tunai} sign="+" />
-            <ReconRow label="Refund Tunai (asumsi cash)" value={shift.totalRefund} sign="−" tone="rose" />
+            <ReconRow label="Refund Tunai" value={shift.totalRefundTunai} sign="−" tone="rose" />
             <tr className="bg-amber-50 font-bold">
               <td className="border border-amber-300 px-3 py-1.5 text-amber-900">
                 = Saldo Tunai Seharusnya (Expected)
