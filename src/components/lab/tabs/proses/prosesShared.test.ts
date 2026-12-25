@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HasilItem } from "../../labShared";
-import { ambangKritis, deltaDari, flagDari, identitasCukup, normalAngka, ringkasHasil } from "./prosesShared";
+import { ambangKritis, deltaDari, flagDari, identitasCukup, ringkasHasil } from "./prosesShared";
 
 const baris = (p: Partial<HasilItem>): HasilItem => ({
   kode: "K", nama: "Kalium", kategori: "Kimia Klinik", satuan: "mmol/L", rujukanStr: "3,5–5,0",
@@ -16,10 +16,8 @@ describe("identitasCukup", () => {
   });
 });
 
-describe("normalAngka & flagDari", () => {
+describe("flagDari", () => {
   it("desimal berkoma dibaca sebagai angka", () => {
-    expect(normalAngka(" 5,4 ")).toBe("5.4");
-    expect(normalAngka("positif")).toBe("positif");
     expect(flagDari(baris({ nilai: "5,4" }))).toBe("H");
     expect(flagDari(baris({ nilai: "7,1" }))).toBe("C");
     expect(flagDari(baris({ nilai: "4" }))).toBe("N");

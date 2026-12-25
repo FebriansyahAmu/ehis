@@ -11,4 +11,9 @@ export const DRAF_VALIDASI = jenisDraf<IsianBerdasar<IsianValidasi>>("validasi-l
 
 export const VALIDASI_KOSONG: IsianValidasi = { catatan: "", validatorId: null };
 
+export function catatanTersimpan({ id, status, catatanValidator = "" }: LabOrder): boolean {
+  const catatan = DRAF_VALIDASI.baca(id)?.isi.isian.catatan.trim() ?? "";
+  return status === "Selesai" && catatan === catatanValidator;
+}
+
 export const bisaDivalidasi = ({ status }: Pick<LabOrder, "status">): boolean => status === "Divalidasi";

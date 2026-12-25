@@ -62,7 +62,6 @@ const OBAT_KOSONG: IsianObat = {
   keterangan:  "",
   kategori:    "Reguler",
   isHAM:       false,
-  harga:       0,
 };
 
 function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
@@ -264,7 +263,8 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const [obatKatalog,    setObatKatalog]     = useState<ObatCatalog[]>([]);
 
   // Batalkan order = DPJP penulis (server gate clinical.resep:update); superuser tetap lolos.
-  const { can } = useSession();
+  const { session, can } = useSession();
+  const penulis = session?.namaTampil ?? patient.dpjp;
   const canCancelOrder = can("clinical.resep", "update");
   const canOrder = can("clinical.resep", "create");
 
@@ -309,7 +309,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
     ...baris,
     durasiHari: baris.durasiHari ?? 1,
     tanggalOrder: todayISO(),
-    dokterPj: patient.dpjp,
+    dokterPj: penulis,
     aktif: true,
   });
 
@@ -332,7 +332,6 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
       const isi = bodyResep(order.isian, {
         depoKode: depo.kode,
         depoNama: depo.nama,
-        penulis: patient.dpjp,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim(isi, (body, id) => createResep(kid, body, id), selesai);
@@ -369,8 +368,9 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
           </span>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Dokter Penulis</p>
-            <p className="text-xs font-semibold text-slate-800">{patient.dpjp}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400">
+            <p className="text-xs font-semibold text-slate-800">{penulis}</p>
+            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+              DPJP {patient.dpjp}
               <Phone size={10} className="shrink-0" />
               {dpjpKontak}
             </p>

@@ -11,8 +11,8 @@ export const DRAF_ORDER_LAB = jenisDraf<IsianBerdasar<IsianOrderLab>>("order-lab
 
 export const ORDER_LAB_KOSONG: IsianOrderLab = { items: [], catatan: "", prioritas: "Rutin" };
 
-const barisTes = ({ id, kode, nama, kategori, waktuTunggu, harga }: LabTest): OrderItem => ({
-  id: uuidBaru(), testId: id, kode, nama, kategori, waktuTunggu, harga,
+const barisTes = ({ id, kode, nama, kategori, waktuTunggu }: LabTest): OrderItem => ({
+  id: uuidBaru(), testId: id, kode, nama, kategori, waktuTunggu,
 });
 
 const barisSalinan = (it: LabOrderDTO["items"][number]): OrderItem => {
@@ -24,7 +24,6 @@ const barisSalinan = (it: LabOrderDTO["items"][number]): OrderItem => {
     nama: it.namaTes,
     kategori,
     waktuTunggu: it.waktuTunggu || DEFAULT_WAKTU_TUNGGU[kategori] || "1 jam",
-    harga: it.harga,
   };
 };
 
@@ -48,6 +47,5 @@ export const bodyOrderLab = ({ items, catatan, prioritas }: IsianOrderLab): LabO
     namaTes: i.nama,
     kategori: i.kategori,
     waktuTunggu: i.waktuTunggu,
-    harga: i.harga ?? undefined,
   })),
 });

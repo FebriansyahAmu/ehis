@@ -9,6 +9,7 @@ import * as defaultDal from "@/lib/dal/rad/radResultDal";
 import * as radOrderDal from "@/lib/dal/rad/radOrderDal";
 import { assertActorAssignedToRad, resolveValidatorNama } from "@/lib/services/rad/radAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
@@ -90,7 +91,9 @@ export function makeRadResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
 
   /** Simpan ekspertise. finalize=false → draft (status tetap). finalize=true → TERBIT + VALIDASI +
    *  RILIS sekaligus (ekspertise & validasi disatukan: radiolog penulis = penanda tangan) → Selesai. */
-  async function saveHasil(radId: string, input: SaveRadResultInput, actor: Actor): Promise<RadResultDTO> {
+  async function catatHasil(
+    radId: string, input: SaveRadResultInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<RadResultEntity> {
     const order = await radOrderDal.findById(radId);
     if (!order || order.deletedAt) throw Errors.notFound("Order radiologi tidak ditemukan");
     if (!ENTRY_STATES.includes(order.status as (typeof ENTRY_STATES)[number])) {
@@ -116,9 +119,10 @@ export function makeRadResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
 
     const signedAt = input.finalize ? clock.now() : null;
 
-    const created = await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const row = await dal.create(
         {
+          id: permintaanId,
           radOrderId: radId,
           kunjunganId: order.kunjunganId,
           indikasiKlinis: input.indikasiKlinis ?? null,
@@ -148,8 +152,15 @@ export function makeRadResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
       }
       return row;
     });
+  }
 
-    return toDTO(created);
+  async function saveHasil(
+    radId: string, input: SaveRadResultInput, actor: Actor, permintaanId?: string,
+  ): Promise<RadResultDTO> {
+    return toDTO(await simpanKiriman(
+      () => catatHasil(radId, input, actor, permintaanId),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, radId)),
+    ));
   }
 
   /** Validasi hasil (SpRad) — stamp validator + transisi order Divalidasi → Selesai (atomik). */

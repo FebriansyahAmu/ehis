@@ -15,7 +15,6 @@ export const LabItemInput = z.object({
   namaTes: z.string().trim().min(1, "Nama tes wajib").max(300),
   kategori: z.string().trim().max(60).default(""),
   waktuTunggu: optStr,
-  harga: z.coerce.number().int().min(0).max(2_000_000_000).nullish(), // snapshot tarif saat order
 });
 export type LabItemInput = z.infer<typeof LabItemInput>;
 
@@ -25,7 +24,6 @@ export const LabOrderInput = z.object({
   labNama: z.string().trim().min(1, "Unit Laboratorium wajib").max(120),
   catatan: optStr,
   prioritas: PrioritasLabEnum.default("Rutin"),
-  penulis: optStr,                            // kosong → default nama actor (server)
   penulisKontak: optStr,
   items: z.array(LabItemInput).min(1, "Order minimal berisi 1 pemeriksaan"),
 });
@@ -118,6 +116,7 @@ export interface LabHasilRingkasDTO {
 
 /** Order untuk worklist Lab — header + pasien (join kunjungan) + items. */
 export interface LabOrderWorklistDTO extends LabOrderDTO {
+  dpjp: string | null;
   /** Hasil terbaru (null = belum ada entry hasil). */
   hasil: LabHasilRingkasDTO | null;
   noOrder: string;     // = noKunjungan order ref (snapshot tampil)

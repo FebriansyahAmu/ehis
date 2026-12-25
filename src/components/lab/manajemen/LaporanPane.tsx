@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { motion } from "framer-motion";
-import { BarChart3, Printer, TrendingUp, TrendingDown, Minus, CheckCircle2, AlertTriangle } from "lucide-react";
+import { BarChart3, TrendingUp, TrendingDown, Minus, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { REGISTER_DAILY } from "./manajemenShared";
 
@@ -56,9 +55,6 @@ function KPICard({ label, value, sub, trend, accent, icon }: {
 // ── Main ──────────────────────────────────────────────────
 
 export default function LaporanPane() {
-  const [printing, setPrinting] = useState(false);
-  const [printed,  setPrinted]  = useState(false);
-
   const data    = REGISTER_DAILY;
   const today   = data[0];
   const prevDay = data[1];
@@ -75,11 +71,6 @@ export default function LaporanPane() {
   const trendTotal  = prevDay ? ((today.total - prevDay.total) / prevDay.total) * 100 : 0;
   const trendTarget = prevDay ? today.tatTarget - prevDay.tatTarget : 0;
   const maxTotal    = Math.max(...data.map((d) => d.total));
-
-  function handlePrint() {
-    setPrinting(true);
-    setTimeout(() => { setPrinting(false); setPrinted(true); setTimeout(() => setPrinted(false), 3000); }, 800);
-  }
 
   // Aggregate by unit across all days
   const byUnit: Record<string, number> = {};
@@ -100,14 +91,6 @@ export default function LaporanPane() {
             <p className="text-[10px] text-sky-600">Periode: Mei 2026 · PMK 43/2013</p>
           </div>
         </div>
-        <button
-          onClick={handlePrint}
-          disabled={printing}
-          className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
-        >
-          {printed ? <CheckCircle2 size={14} /> : <Printer size={14} />}
-          {printing ? "Mencetak…" : printed ? "Tercetak!" : "Cetak Laporan"}
-        </button>
       </div>
 
       {/* KPI grid */}

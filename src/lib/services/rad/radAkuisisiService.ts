@@ -6,6 +6,7 @@
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/rad/radAkuisisiDal";
 import * as radOrderDal from "@/lib/dal/rad/radOrderDal";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
@@ -68,7 +69,9 @@ export function makeRadAkuisisiService(deps: { dal?: Dal } = {}) {
   }
 
   /** Simpan sesi akuisisi (opsional) + transisi Diterima → Diperiksa (atomik). */
-  async function saveAkuisisi(radId: string, input: SaveRadAkuisisiInput, actor: Actor): Promise<RadAkuisisiDTO> {
+  async function catatAkuisisi(
+    radId: string, input: SaveRadAkuisisiInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<RadAkuisisiEntity> {
     const order = await radOrderDal.findById(radId);
     if (!order || order.deletedAt) throw Errors.notFound("Order radiologi tidak ditemukan");
     if (!ENTRY_STATES.includes(order.status as (typeof ENTRY_STATES)[number])) {
@@ -77,9 +80,10 @@ export function makeRadAkuisisiService(deps: { dal?: Dal } = {}) {
     // ABAC SDM Assignment — radiografer pelaksana HARUS ter-assign ke Radiologi (superuser/global bypass).
     await assertActorAssignedToRad(actor, order.radKode);
 
-    const created = await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const row = await dal.create(
         {
+          id: permintaanId,
           radOrderId: radId,
           kunjunganId: order.kunjunganId,
           radiografer: input.radiografer ?? [],
@@ -97,8 +101,15 @@ export function makeRadAkuisisiService(deps: { dal?: Dal } = {}) {
       await radOrderDal.transition(radId, ["Diterima"], "Diperiksa", tx);
       return row;
     });
+  }
 
-    return toDTO(created);
+  async function saveAkuisisi(
+    radId: string, input: SaveRadAkuisisiInput, actor: Actor, permintaanId?: string,
+  ): Promise<RadAkuisisiDTO> {
+    return toDTO(await simpanKiriman(
+      () => catatAkuisisi(radId, input, actor, permintaanId),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, radId)),
+    ));
   }
 
   return { getAkuisisi, saveAkuisisi };

@@ -19,7 +19,6 @@ export interface IsianObat {
   kategori: KategoriObat;
   isHAM?: boolean;
   durasiHari?: number;
-  harga?: number;
 }
 
 export interface BarisResep extends IsianObat {
@@ -37,8 +36,8 @@ export const DRAF_RESEP = jenisDraf<IsianBerdasar<IsianResep>>("resep", "Resep")
 
 export const resepKosong = (obat: IsianObat): IsianResep => ({ items: [], catatan: "", obat, depo: null, kondisi: KONDISI_KLINIS_DEFAULT });
 
-export const obatDipilih = ({ nama, kode, dosis, satuan, kategori, isHAM = false, harga = 0 }: ObatCatalog): Partial<IsianObat> => ({
-  namaObat: nama, kodeObat: kode, dosis: `${dosis} ${satuan}`, kategori, isHAM, harga,
+export const obatDipilih = ({ nama, kode, dosis, satuan, kategori, isHAM = false }: ObatCatalog): Partial<IsianObat> => ({
+  namaObat: nama, kodeObat: kode, dosis: `${dosis} ${satuan}`, kategori, isHAM,
 });
 
 export const barisResep = (obat: IsianObat, asalId?: string): BarisResep => ({
@@ -56,7 +55,6 @@ export const barisResep = (obat: IsianObat, asalId?: string): BarisResep => ({
   kategori: obat.kategori,
   isHAM: obat.isHAM,
   durasiHari: obat.durasiHari,
-  harga: obat.harga,
 });
 
 export const salinanOrder = (order: ResepOrderDTO): BarisResep[] =>
@@ -70,7 +68,6 @@ export const salinanOrder = (order: ResepOrderDTO): BarisResep[] =>
       aturanPakai: it.aturanPakai ?? "",
       keterangan: it.keterangan ?? "",
       kategori: it.kategori as KategoriObat,
-      harga: it.harga ?? undefined,
     }),
   );
 
@@ -80,7 +77,7 @@ export const obatRisikoTinggi = (items: readonly BarisResep[]): BarisResep[] => 
 
 export const bodyResep = (
   { items, catatan, kondisi }: IsianResep,
-  tujuan: Pick<ResepOrderBody, "depoKode" | "depoNama" | "penulis" | "penulisKontak">,
+  tujuan: Pick<ResepOrderBody, "depoKode" | "depoNama" | "penulisKontak">,
 ): ResepOrderBody => ({
   ...tujuan,
   catatan: catatan || undefined,
@@ -101,6 +98,5 @@ export const bodyResep = (
     durasiHari: b.durasiHari,
     keterangan: b.keterangan || undefined,
     isHAM: b.isHAM,
-    harga: b.harga || undefined,
   })),
 });

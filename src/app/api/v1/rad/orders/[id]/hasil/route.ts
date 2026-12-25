@@ -4,6 +4,7 @@
 // RBAC: ancillary.rad.expertise (read/create) — radiolog SpRad. Lintas-kunjungan (scopeKunjungan:false).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { RadOrderIdParam } from "@/lib/schemas/rad/radOrder";
 import { SaveRadResultInput } from "@/lib/schemas/rad/radResult";
 import { radResultService } from "@/lib/services/rad/radResultService";
@@ -22,8 +23,8 @@ export const POST = route({
   scopeKunjungan: false,
   params: RadOrderIdParam,
   body: SaveRadResultInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await radResultService.saveHasil(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await radResultService.saveHasil(params.id, body, actor, idPermintaan(idempotencyKey)), {
       message: body.finalize ? "Laporan ditandatangani & dirilis" : "Draft ekspertise tersimpan",
     }),
 });

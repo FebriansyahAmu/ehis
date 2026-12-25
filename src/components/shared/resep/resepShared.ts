@@ -1,5 +1,6 @@
 import type { KategoriObat, StatusMAR, DecisionRekonsiliasi, ResepRIItem, MAREntry } from "@/lib/data";
 import { ALLERGY_MOCK, type AllergySeverity } from "@/components/shared/asesmen/asesmenShared";
+import { namaObatResep } from "@/lib/resep/namaObat";
 import type { ObatTersediaDTO } from "@/lib/schemas/master/obatTersedia";
 import type { StokKlinisRow, StokKlinisStatus } from "@/lib/api/inventory/stock";
 
@@ -129,6 +130,19 @@ export const DECISION_CONFIG: Record<DecisionRekonsiliasi, { cls: string; dot: s
 // (Mapping Hub → Formularium). Stok tak tersedia di formularium → 0 (badge stok dimatikan).
 const GOLONGAN_NARKO = /narkotik/i;
 const GOLONGAN_PSIKO = /psikotrop/i;
+export interface TteResep {
+  token: string;
+  signedBy: string;
+  signedAt: string;
+}
+
+export const tteResep = ({ tteToken, tteSignedBy, tteSignedAt }: {
+  tteToken?: string | null;
+  tteSignedBy?: string | null;
+  tteSignedAt?: string | null;
+}): TteResep | null =>
+  tteToken && tteSignedBy && tteSignedAt ? { token: tteToken, signedBy: tteSignedBy, signedAt: tteSignedAt } : null;
+
 export function obatTersediaToCatalog(o: ObatTersediaDTO): ObatCatalog {
   const g = `${o.golongan ?? ""} ${o.kategori ?? ""}`;
   const kategori: KategoriObat = GOLONGAN_NARKO.test(g)
@@ -139,7 +153,7 @@ export function obatTersediaToCatalog(o: ObatTersediaDTO): ObatCatalog {
   return {
     obatId: o.id,
     kode: o.kode,
-    nama: o.kekuatan ? `${o.namaGenerik} ${o.kekuatan}` : o.namaGenerik,
+    nama: namaObatResep(o),
     dosis: o.kekuatan || "",
     satuan: o.satuanTerkecil ?? "",
     stok: 0,

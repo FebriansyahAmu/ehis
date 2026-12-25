@@ -16,6 +16,7 @@ function dto(p: Partial<RadOrderWorklistDTO> & { id: string }, hasil: Partial<Ra
     prioritas: "Rutin",
     status: "Diterima",
     penulis: "dr. Ani",
+    dpjp: null,
     penulisKontak: null,
     verifikasi: null,
     items: modalitas.map((m, i) => ({

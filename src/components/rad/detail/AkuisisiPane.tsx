@@ -19,9 +19,9 @@ import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
-import { ApiError } from "@/lib/api/client";
-import { saveRadAkuisisi } from "@/lib/api/rad/radAkuisisi";
+import { saveRadAkuisisi, type SaveRadAkuisisiBody } from "@/lib/api/rad/radAkuisisi";
 import { isiMedan } from "@/lib/draf/gabungIsian";
+import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import type { RadAkuisisiDTO, RadProteksiInput } from "@/lib/schemas/rad/radAkuisisi";
 import type { RadPetugasDTO } from "@/lib/schemas/rad/radOrder";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
@@ -95,6 +95,7 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKeIdentitas, on
   const [salah, setSalah] = useState<{ petugas?: boolean; waktu?: boolean; angka: KunciAkuisisi[] }>({ angka: [] });
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  useSaatBerubah(akuisisi?.id, () => setGalat(null));
 
   // Petugas yang pernah tercatat tetap bisa dipilih walau penugasannya sudah berakhir.
   const petugas: RadPetugasDTO[] = [
@@ -127,7 +128,7 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKeIdentitas, on
     setSibuk(true);
     setGalat(null);
     try {
-      await saveRadAkuisisi(order.id, {
+      const isiAkuisisi: SaveRadAkuisisiBody = {
         radiografer: radiografer.flatMap((id) => {
           const x = petugas.find((q) => q.pegawaiId === id);
           return x ? [{ pegawaiId: id, nama: x.namaTampil }] : [];
@@ -137,14 +138,15 @@ function FormAkuisisi({ detail, roster, ditugaskan, pegawaiId, onKeIdentitas, on
         paramTeknis: p.paramTeknis,
         dosis: p.dosis,
         proteksi: adaRadiasi ? proteksi : undefined,
-      });
+      };
+      await kirimPasti(DRAF_AKUISISI.kunci(order.id), isiAkuisisi, (baru, idPermintaan) => saveRadAkuisisi(order.id, baru, idPermintaan));
       tandaiTersimpan(isi);
       toast.success("Akuisisi tersimpan", order.namaPasien);
       await onSegar();
       onSelesai();
     } catch (err) {
-      setGalat(err instanceof ApiError ? err.message : "Gagal menyimpan. Periksa koneksi lalu coba lagi.");
-      if (err instanceof ApiError && err.status === 409) await onSegar();
+      setGalat(pesanKirim(err));
+      if (perluMuatUlang(err)) await onSegar();
     } finally {
       setSibuk(false);
     }

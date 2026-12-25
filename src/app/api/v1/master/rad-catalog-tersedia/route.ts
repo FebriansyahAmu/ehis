@@ -1,5 +1,4 @@
 // REST: /api/v1/master/rad-catalog-tersedia — katalog pemeriksaan radiologi ter-assign untuk konsumsi KLINIS.
-//   GET ?ruanganKode=&penjaminKode=&jenisRuangan=  → daftar pemeriksaan (distinct) yang boleh di-order;
 // hanya yang ter-assign ke ruangan RADIOLOGI via Mapping Hub → Layanan Unit (grup Rad).
 // RBAC: gate `clinical.tindakan:read` (Dokter/Perawat) — "Tindakan / Order" mencakup order Lab/Rad.
 // BUKAN master.katalog/master.mapping (perawat tak punya hak master). Tanpa params.id → tak kena
@@ -12,10 +11,10 @@ import { layananUnitRadService } from "@/lib/services/master/layananUnitRadServi
 export const GET = route({
   resource: "clinical.tindakan",
   action: "read",
-  scopeKunjungan: false, // katalog murni (tanpa konteks kunjungan)
+  scopeKunjungan: false,
   query: RadCatalogTersediaQuery,
-  handler: async ({ query }) => {
-    const items = await layananUnitRadService.listRadCatalogTersedia(query);
+  handler: async ({ query, actor }) => {
+    const items = await layananUnitRadService.listRadCatalogTersedia(query, actor);
     return reply(items);
   },
 });

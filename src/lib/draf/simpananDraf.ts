@@ -25,7 +25,7 @@ export interface JenisDraf<T> {
   buang: (subjek: string) => void;
 }
 
-export type AcuanDraf = Pick<JenisDraf<unknown>, "kunci" | "buang">;
+export type AcuanDraf = Pick<JenisDraf<unknown>, "kunci" | "baca" | "buang">;
 
 type Simpanan = RingkasanDraf & Draf<unknown>;
 

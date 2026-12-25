@@ -362,7 +362,7 @@ export interface IGDPatientDetail extends IGDPatient {
   noHp: string;
   namaKeluarga: string;
   hubunganKeluarga: string;
-  vitalSigns: IGDVitalSigns;
+  vitalSigns: IGDVitalSigns | null;
   statusKesadaran: StatusKesadaran;
   mekanismeCedera?: string;
   riwayatAlergi?: string;
@@ -1156,7 +1156,7 @@ export interface RawatInapPatientDetail {
   tanggalLahir:     string;
   noHp:             string;
   alamat:           string;
-  vitalSigns:       IGDVitalSigns;    // current / latest
+  vitalSigns:       IGDVitalSigns | null;
   statusKesadaran:  StatusKesadaran;
   ttvHistory:       RITTVRecord[];
   cppt:             CPPTEntry[];
@@ -1797,7 +1797,7 @@ export interface RJPatientDetail extends RJPatient {
   riwayatAlergi?: string;
   obatSaatIni?: string;
   riwayatKunjungan: RJKunjunganHistory[];
-  vitalSigns: IGDVitalSigns;
+  vitalSigns: IGDVitalSigns | null;
   statusKesadaran: StatusKesadaran;
   cppt: CPPTEntry[];
   diagnosa: IGDDiagnosa[];

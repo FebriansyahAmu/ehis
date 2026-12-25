@@ -3,6 +3,7 @@
 // (printer-friendly). Dipakai di dalam `.print-area` oleh ResepCetakModal.
 
 import { Pill, Phone } from "lucide-react";
+import type { TteResep } from "./resepShared";
 import TteBarcode from "./TteBarcode";
 
 export interface ResepCetakObat {
@@ -27,7 +28,7 @@ export interface ResepCetakData {
   catatan?: string;
   kondisi?: { ginjal?: string; kehamilan?: string; menyusui?: string };
   items: ResepCetakObat[];
-  tte: { token: string; signedBy: string; signedAt: string };
+  tte: TteResep | null;
 }
 
 const RS = { nama: "RS Harapan Sehat", alamat: "Jl. Kesehatan No. 1, Kota Sehat", telp: "(021) 123-4567" };
@@ -98,7 +99,7 @@ export default function ResepCetakTemplate({ data }: { data: ResepCetakData }) {
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-          <p className="mb-2 text-[9px] font-bold uppercase tracking-widest text-slate-400">Dokter Penulis (DPJP)</p>
+          <p className="mb-2 text-[9px] font-bold uppercase tracking-widest text-slate-400">Dokter Penulis</p>
           <p className="text-[13px] font-bold text-slate-800">{data.dokter}</p>
           <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
             <Phone size={10} /> {data.dokterKontak || "-"}
@@ -169,6 +170,12 @@ export default function ResepCetakTemplate({ data }: { data: ResepCetakData }) {
       </div>
 
       {/* ── TTE (Tanda Tangan Elektronik) ── */}
+      {!data.tte && (
+        <p className="mt-6 border-t border-slate-200 pt-4 text-[10px] leading-relaxed text-slate-600">
+          Resep ini belum ditandatangani secara elektronik. Mintakan tanda tangan dokter penulis sebelum diserahkan.
+        </p>
+      )}
+      {data.tte && (
       <div className="mt-6 flex items-end justify-between gap-6 border-t border-slate-200 pt-4">
         <div className="max-w-[58%] text-[10px] leading-relaxed text-slate-500">
           <p className="mb-1 inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
@@ -187,6 +194,7 @@ export default function ResepCetakTemplate({ data }: { data: ResepCetakData }) {
           <p className="mt-1 text-[9px] uppercase tracking-wide text-slate-400">Serial TTE</p>
         </div>
       </div>
+      )}
     </div>
   );
 }

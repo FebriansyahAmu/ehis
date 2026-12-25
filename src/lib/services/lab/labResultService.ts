@@ -9,6 +9,7 @@ import * as defaultDal from "@/lib/dal/lab/labResultDal";
 import * as labOrderDal from "@/lib/dal/lab/labOrderDal";
 import { assertActorAssignedToLab, resolveValidatorNama } from "@/lib/services/lab/labAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
@@ -100,7 +101,9 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
   }
 
   /** Simpan entry hasil + transisi order → Divalidasi (atomik). */
-  async function saveHasil(labId: string, input: SaveLabResultInput, actor: Actor): Promise<LabResultDTO> {
+  async function catatHasil(
+    labId: string, input: SaveLabResultInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<LabResultEntity> {
     const order = await labOrderDal.findById(labId);
     if (!order || order.deletedAt) throw Errors.notFound("Order lab tidak ditemukan");
     if (!ENTRY_STATES.includes(order.status as (typeof ENTRY_STATES)[number])) {
@@ -110,9 +113,10 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
     await assertActorAssignedToLab(actor, order.labKode);
     const analis = input.analis?.trim() || (await resolveActorNama(actor));
 
-    const created = await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const row = await dal.create(
         {
+          id: permintaanId,
           labOrderId: labId,
           kunjunganId: order.kunjunganId,
           analis,
@@ -146,12 +150,19 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
       if (n === 0) throw Errors.conflict("Status order berubah — muat ulang halaman");
       return row;
     });
+  }
 
-    return toDTO(created);
+  async function saveHasil(
+    labId: string, input: SaveLabResultInput, actor: Actor, permintaanId?: string,
+  ): Promise<LabResultDTO> {
+    return toDTO(await simpanKiriman(
+      () => catatHasil(labId, input, actor, permintaanId),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, labId)),
+    ));
   }
 
   /** Validasi hasil (SpPK) — stamp validator + transisi order Divalidasi → Selesai (atomik). */
-  async function validate(labId: string, input: ValidateLabResultInput, actor: Actor): Promise<LabResultDTO> {
+  async function stempelValidasi(labId: string, input: ValidateLabResultInput, actor: Actor): Promise<LabResultEntity> {
     const order = await labOrderDal.findById(labId);
     if (!order || order.deletedAt) throw Errors.notFound("Order lab tidak ditemukan");
     if (order.status !== "Divalidasi") throw Errors.conflict("Order belum siap divalidasi atau sudah selesai");
@@ -166,7 +177,7 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
       () => resolveActorNama(actor),
     );
 
-    const result = await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const c = await dal.stampValidation(
         latest.id,
         {
@@ -186,8 +197,19 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
       if (!fresh) throw Errors.internal("Gagal memuat hasil pasca-validasi");
       return fresh;
     });
+  }
 
-    return toDTO(result);
+  async function validasiSerupa(labId: string, { catatanValidator }: ValidateLabResultInput, actor: Actor) {
+    const hasil = await dal.findLatestByOrder(labId);
+    const serupa = hasil?.validatedAt && hasil.validatorUserId === actor.userId && hasil.catatanValidator === (catatanValidator ?? null);
+    return serupa ? hasil : null;
+  }
+
+  async function validate(labId: string, input: ValidateLabResultInput, actor: Actor): Promise<LabResultDTO> {
+    return toDTO(await simpanKiriman(
+      () => stempelValidasi(labId, input, actor),
+      () => validasiSerupa(labId, input, actor),
+    ));
   }
 
   return { getHasil, getHasilForKunjungan, saveHasil, validate };

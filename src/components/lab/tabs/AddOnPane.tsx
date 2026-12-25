@@ -3,7 +3,9 @@
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Search, X, CheckCircle2, FlaskConical, Clock, Trash2 } from "lucide-react";
+import { uuidBaru } from "@/lib/core/uuid";
 import { cn } from "@/lib/utils";
+import { BelumTersambung } from "../BelumTersambung";
 import { type LabOrder, type LabOrderItem, type KategoriLab, KATEGORI_CFG } from "../labShared";
 
 interface Props { order: LabOrder }
@@ -111,7 +113,7 @@ export default function AddOnPane({ order }: Props) {
   function addTest(test: AddOnTestDef) {
     if (existingCodes.has(test.kode)) return;
     const item: LabOrderItem = {
-      id:          `ao-${Date.now()}`,
+      id:          `ao-${uuidBaru()}`,
       kode:        test.kode,
       nama:        test.nama,
       kategori:    test.kategori,
@@ -145,6 +147,7 @@ export default function AddOnPane({ order }: Props) {
 
       {/* Left — catalog + cart */}
       <div className="space-y-4">
+        <BelumTersambung isi="Pemeriksaan tambahan di sini tidak sampai ke worklist lab dan tidak masuk tagihan. Buat order baru dari rekam medis pasien." />
 
         {/* Specimen validity banner */}
         {hasSpecimen && !isRejected && (

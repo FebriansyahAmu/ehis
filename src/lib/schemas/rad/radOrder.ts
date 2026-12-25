@@ -18,7 +18,6 @@ export const RadItemInput = z.object({
   region: z.string().trim().max(60).default(""),
   waktuTunggu: optStr,
   persiapan: optStr,
-  harga: z.coerce.number().int().min(0).max(2_000_000_000).nullish(), // snapshot tarif saat order
 });
 export type RadItemInput = z.infer<typeof RadItemInput>;
 
@@ -28,7 +27,6 @@ export const RadOrderInput = z.object({
   radNama: z.string().trim().min(1, "Unit Radiologi wajib").max(120),
   catatan: optStr,                            // klinis & indikasi
   prioritas: PrioritasRadEnum.default("Rutin"),
-  penulis: optStr,                            // kosong → default nama actor (server)
   penulisKontak: optStr,
   items: z.array(RadItemInput).min(1, "Order minimal berisi 1 pemeriksaan"),
 });
@@ -147,6 +145,7 @@ export interface RadHasilRingkasDTO {
 
 /** Order untuk worklist Rad — header + pasien (join kunjungan) + items. */
 export interface RadOrderWorklistDTO extends RadOrderDTO {
+  dpjp: string | null;
   /** Akuisisi terbaru (null = belum dicatat; pencatatan akuisisi opsional). */
   akuisisi: RadAkuisisiRingkasDTO | null;
   /** Ekspertise terbaru (null = belum ada draf/laporan). */

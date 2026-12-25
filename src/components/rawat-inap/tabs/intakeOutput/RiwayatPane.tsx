@@ -206,8 +206,8 @@ function TrendSummary({ days }: { days: DayData[] }) {
 // ── Main ────────────────────────────────────────────────────
 
 export default function RiwayatPane({ entries, patient }: Props) {
-  const bb   = patient.vitalSigns.beratBadan;
-  const suhu = patient.vitalSigns.suhu;
+  const bb   = patient.vitalSigns?.beratBadan;
+  const suhu = patient.vitalSigns?.suhu ?? 0;
   const days = groupByDate(entries, bb, suhu);
 
   if (entries.length === 0) {

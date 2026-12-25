@@ -8,6 +8,7 @@ import {
   ArrowLeft, User, MapPin, Stethoscope,
   Hash, Clock, CheckCircle2, Circle, AlertTriangle,
 } from "lucide-react";
+import { namaPengirim } from "@/lib/order/namaPengirim";
 import { cn } from "@/lib/utils";
 import AcsnChip from "@/components/shared/rad/AcsnChip";
 import { fmtMenit, labelModalitas, menitLayanan, statusTat } from "./landing/radLanding";
@@ -133,8 +134,8 @@ export default function RadOrderHeader({ detail }: { detail: DetailRad }) {
         <div className="flex items-center gap-2">
           <Stethoscope size={12} className="shrink-0 text-slate-400" />
           <div>
-            <p className="text-xs font-semibold text-slate-700 truncate">{order.penulis}</p>
-            <p className="text-[10px] text-slate-400">Dokter Pengirim</p>
+            <p className="text-xs font-semibold text-slate-700 truncate">{namaPengirim(order)}</p>
+            <p className="text-[10px] text-slate-400">Pengirim</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

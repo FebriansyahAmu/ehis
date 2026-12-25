@@ -51,7 +51,7 @@ describe("kirimSekali", () => {
 
   it("menyebut permintaan yang belum pasti tersimpan sampai terjawab atau dilupakan", async () => {
     const pertama = await idTerkirim("bayar:k1", "a", terputus);
-    expect(permintaanTertunda("bayar:k1")).toBe(pertama);
+    expect(permintaanTertunda("bayar:k1")?.id).toBe(pertama);
     await idTerkirim("bayar:k1", "a");
     expect(permintaanTertunda("bayar:k1")).toBeNull();
     await idTerkirim("bayar:k2", "a", terputus);

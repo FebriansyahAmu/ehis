@@ -38,7 +38,6 @@ export interface OrderItem {
   nama: string;
   kategori: KategoriLab;
   waktuTunggu: string;
-  harga?: number | null;
 }
 
 export interface HasilItem {
@@ -141,19 +140,6 @@ export function KategoriChip({ kategori }: { kategori: KategoriLab }) {
       {kategori}
     </span>
   );
-}
-
-// ── Tarif context ─────────────────────────────────────────
-// Lab di-tagih flat lintas tier (penjamin UMUM) → tier hanya untuk match baris Tarif Matrix.
-export const TARIF_PENJAMIN_KODE = "UMUM";
-
-/** Map unit pengirim → tier "Jenis Ruangan" Tarif Matrix. Fallback IGD (lab flat → harga standar tetap ter-resolve). */
-export function tarifTierForUnit(unit: string): string {
-  const u = unit.toLowerCase();
-  if (u.includes("igd") || u.includes("gawat")) return "IGD";
-  if (u.includes("icu")) return "ICU";
-  if (u.includes("inap")) return "RAWAT_INAP:Kelas_3";
-  return "IGD";
 }
 
 // ── Format harga ──────────────────────────────────────────

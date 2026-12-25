@@ -215,7 +215,7 @@ export function KartuRad({ it, now, aksi }: { it: RadItem; now: number; aksi: Ak
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="flex min-w-0 flex-1 basis-32 items-center gap-1 text-[11px] text-slate-600">
             <Stethoscope aria-hidden="true" className="size-3 shrink-0 text-slate-400" />
-            <span className="sr-only">Dokter pengirim </span>
+            <span className="sr-only">Pengirim </span>
             <span className="truncate">{it.dokter || "—"}</span>
           </span>
           <time dateTime={new Date(it.masukAt).toISOString()} className="text-[11px] text-muted-foreground tabular-nums">

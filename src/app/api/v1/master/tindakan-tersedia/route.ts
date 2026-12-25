@@ -11,10 +11,10 @@ import { layananUnitService } from "@/lib/services/master/layananUnitService";
 export const GET = route({
   resource: "clinical.tindakan",
   action: "read",
-  scopeKunjungan: false, // katalog murni (tanpa konteks kunjungan)
+  scopeKunjungan: false,
   query: TindakanTersediaQuery,
-  handler: async ({ query }) => {
-    const items = await layananUnitService.listTindakanTersedia(query);
+  handler: async ({ query, actor }) => {
+    const items = await layananUnitService.listTindakanTersedia(query, actor);
     return reply(items);
   },
 });

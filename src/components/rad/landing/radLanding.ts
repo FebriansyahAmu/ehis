@@ -7,6 +7,7 @@
 // TAT = order dibuat → laporan dirilis; order berjalan dibandingkan dengan jam sekarang. Target memakai
 // TAT_TARGET_MENIT yang sama dengan kepala halaman detail order.
 
+import { namaPengirim } from "@/lib/order/namaPengirim";
 import type { RadOrderWorklistDTO } from "@/lib/schemas/rad/radOrder";
 import { TAT_TARGET_MENIT, type UnitAsalRad } from "../radShared";
 
@@ -165,7 +166,7 @@ export function toRadItem(dto: RadOrderWorklistDTO, now: number = Date.now()): R
     usia: hitungUsia(dto.tanggalLahir, now),
     unitAsal: jadiUnit(dto.unit),
     prioritas,
-    dokter: dto.penulis,
+    dokter: namaPengirim(dto),
     klinis: dto.catatan,
     items,
     modalitas: [...new Set(items.map((i) => i.modalitas))],
@@ -178,7 +179,7 @@ export function toRadItem(dto: RadOrderWorklistDTO, now: number = Date.now()): R
     kritisBelum: h?.kritisBelumKonfirmasi ?? 0,
     radiolog: h?.radiolog || null,
     radiografer: dto.akuisisi?.radiografer ?? [],
-    cari: [dto.namaPasien, dto.noRM, dto.noOrder, dto.penulis, ...items.flatMap((i) => [i.nama, i.region, i.acsn ?? "", labelModalitas(i.modalitas)])]
+    cari: [dto.namaPasien, dto.noRM, dto.noOrder, namaPengirim(dto), ...items.flatMap((i) => [i.nama, i.region, i.acsn ?? "", labelModalitas(i.modalitas)])]
       .join(" ").toLowerCase(),
   };
 }

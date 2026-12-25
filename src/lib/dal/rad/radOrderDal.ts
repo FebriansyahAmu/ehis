@@ -80,6 +80,7 @@ const withKunjungan = {
     select: {
       unit: true,
       noKunjungan: true,
+      dpjpId: true,
       pasien: { select: { noRm: true, nama: true, tanggalLahir: true, gender: true } },
     },
   },

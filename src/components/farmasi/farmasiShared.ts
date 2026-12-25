@@ -3,6 +3,7 @@ import {
   type Order,
 } from "@/components/shared/medical-records/daftarOrder/daftarOrderShared";
 import type { ResepOrderFarmasiDTO, ResepTelaahDTO, ResepDispensingDTO, TelaahAnswers } from "@/lib/schemas/resep/resep";
+import { localYmd } from "@/lib/time/localTime";
 
 export type { TelaahAnswers };
 
@@ -58,6 +59,7 @@ export interface TelaahCheck {
 }
 
 export interface TelaahData {
+  id?:                        string;
   checks:                     TelaahCheck;      // ringkasan lulus per-aspek (administratif/farmasetis/klinis)
   answers?:                   TelaahAnswers;    // jawaban per-item (linkId→bool) faithful QuestionnaireResponse
   catatan?:                   string;
@@ -71,6 +73,7 @@ export interface TelaahData {
 }
 
 export interface SerahTerima {
+  id?:               string;
   waktu:             string;
   perawatPenerima:   string;
   apoteker:          string;
@@ -581,6 +584,7 @@ function coerceStatus(s: string): FarmasiStatus {
 /** ResepDispensingDTO (DB) → SerahTerima (FE) — pulihkan dispensing tersimpan saat reopen. */
 function serahFromDispensing(d: ResepDispensingDTO): SerahTerima {
   return {
+    id:                d.id,
     waktu:             new Date(d.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
     perawatPenerima:   "",
     apoteker:          d.apoteker,
@@ -596,6 +600,7 @@ function serahFromDispensing(d: ResepDispensingDTO): SerahTerima {
 /** ResepTelaahDTO (DB) → TelaahData (FE) — pulihkan telaah tersimpan saat reopen detail. */
 function telaahFromDTO(t: ResepTelaahDTO): TelaahData {
   return {
+    id: t.id,
     checks: { administratif: t.lulusAdministrasi, farmasetis: t.lulusFarmasetik, klinis: t.lulusKlinis },
     answers: t.answers,
     catatan: t.catatan ?? undefined,
@@ -639,7 +644,7 @@ export function mapDbResepOrder(o: ResepOrderFarmasiDTO): FarmasiOrder {
     depoNama:      o.depoNama,
     depoKode:      o.depoKode,
     dokterPeminta: o.penulis,
-    tanggal:       o.createdAt.slice(0, 10),
+    tanggal:       localYmd(o.createdAt),
     jam:           new Date(o.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
     status:        coerceStatus(o.status),
     prioritas:     (o.prioritas as PrioritasOrder) || "Rutin",

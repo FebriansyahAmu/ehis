@@ -11,7 +11,8 @@ import { ArrowDown, ArrowUp, Siren, TrendingDown, TrendingUp } from "lucide-reac
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/ui/utils";
 import { KATEGORI_CFG, type FlagHasil, type HasilItem, type KategoriLab } from "../../labShared";
-import { deltaDari, flagDari, hasilKey, kunciParameter, terisi, type NilaiSebelumnya } from "./prosesShared";
+import { kunciParameter, type NilaiSebelumnya } from "@/lib/lab/trenHasil";
+import { deltaDari, flagDari, hasilKey, terisi } from "./prosesShared";
 
 const FLAG_UI: Record<FlagHasil, { label: string; cls: string; ikon?: typeof ArrowUp }> = {
   N: { label: "Normal", cls: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
@@ -79,7 +80,7 @@ export function TabelHasil({
                       h={h}
                       editable={editable}
                       invalid={invalidKey === hasilKey(h)}
-                      sebelum={sebelumnya.get(kunciParameter(h))}
+                      sebelum={sebelumnya.get(kunciParameter(h.kode, h.nama))}
                       tampilSebelum={adaSebelumnya}
                       onUbah={onUbah}
                       onKey={keBerikutnya}
@@ -103,7 +104,7 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
   const flag = terisi(h) ? flagDari(h) : undefined;
   const f = flag ? FLAG_UI[flag] : null;
   const delta = deltaDari(h, sebelum);
-  const deltaTerpicu = !!delta?.triggered;
+  const deltaTerpicu = !!delta?.terpicu;
 
   return (
     <tr className={cn("transition-colors", flag === "C" ? "bg-rose-50/70" : deltaTerpicu ? "bg-amber-50/40" : "hover:bg-slate-50/60")}>
@@ -149,14 +150,14 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
                 <span className="text-slate-700">{sebelum.nilai}</span>
                 {deltaTerpicu && delta && (
                   <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-900">
-                    {delta.direction === "up" ? <TrendingUp aria-hidden="true" className="size-3" /> : <TrendingDown aria-hidden="true" className="size-3" />}
-                    Δ {delta.direction === "up" ? "+" : "−"}{delta.absolute.toLocaleString("id-ID")}
+                    {delta.naik ? <TrendingUp aria-hidden="true" className="size-3" /> : <TrendingDown aria-hidden="true" className="size-3" />}
+                    Δ {delta.naik ? "+" : "−"}{delta.selisih.toLocaleString("id-ID")}
                   </span>
                 )}
               </span>
               <span className="text-[10px] text-muted-foreground tabular-nums">
                 {fmtTgl(sebelum.waktu)}
-                {deltaTerpicu && delta && <span className="text-amber-800"> · melewati batas delta ({delta.thresholdLabel})</span>}
+                {deltaTerpicu && delta && <span className="text-amber-800"> · perlu dicek ({delta.batas})</span>}
               </span>
             </span>
           ) : <span className="text-[11px] text-muted-foreground">—</span>}

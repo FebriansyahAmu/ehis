@@ -1,7 +1,9 @@
 // Aturan murni tab "Penerimaan & hasil" (tanpa React): kecukupan penanda identitas (SKP 1), ringkasan
 // isian hasil, ambang nilai kritis, dan delta check terhadap hasil tervalidasi sebelumnya.
 
-import { calcDelta, type DeltaResult } from "../../trend/trendShared";
+import { angkaHasil, normalAngka } from "@/lib/lab/angkaHasil";
+import { hitungDelta, type Delta } from "@/lib/lab/deltaCheck";
+import type { NilaiSebelumnya } from "@/lib/lab/trenHasil";
 import { autoFlag, hasilKey, type FlagHasil, type HasilItem } from "../../labShared";
 
 // ── Penerimaan ──────────────────────────────────────────────────────────────
@@ -23,12 +25,6 @@ export const KRITERIA_TOLAK: { k: string; d: string }[] = [
 ];
 
 // ── Entry hasil ─────────────────────────────────────────────────────────────
-
-/** Desimal berkoma (kebiasaan Indonesia, mis. "5,4") → titik agar terbaca sebagai angka. */
-export const normalAngka = (s: string | undefined): string | undefined => {
-  const t = s?.trim();
-  return t ? t.replace(/^(-?\d+),(\d+)$/, "$1.$2") : t;
-};
 
 export const flagDari = (h: HasilItem): FlagHasil | undefined =>
   autoFlag(normalAngka(h.nilai), h.nilaiMin, h.nilaiMax, h.criticalLow, h.criticalHigh);
@@ -64,25 +60,10 @@ export function ambangKritis(h: HasilItem): string {
   return "—";
 }
 
-// ── Hasil sebelumnya & delta check ──────────────────────────────────────────
-
-export interface NilaiSebelumnya {
-  nilai: string;
-  /** ISO — waktu hasil sebelumnya dirilis (atau disimpan). */
-  waktu: string;
-  noOrder: string;
-}
-
-/** Kunci pencocokan parameter antar-order: parameter katalog bila ada, lalu kunci baris. */
-export const kunciParameter = (h: { labParameterId?: string | null; rowKey?: string; kode: string }): string =>
-  h.labParameterId ?? h.rowKey ?? h.kode;
-
-export function deltaDari(h: HasilItem, sebelum: NilaiSebelumnya | undefined): DeltaResult | null {
-  if (!sebelum || !terisi(h)) return null;
-  const kini = parseFloat(normalAngka(h.nilai) ?? "");
-  const lalu = parseFloat(normalAngka(sebelum.nilai) ?? "");
-  if (!Number.isFinite(kini) || !Number.isFinite(lalu)) return null;
-  return calcDelta(kini, lalu, h.nama);
+export function deltaDari(h: HasilItem, sebelum: NilaiSebelumnya | undefined): Delta | null {
+  const kini = angkaHasil(h.nilai);
+  const lalu = angkaHasil(sebelum?.nilai);
+  return kini === null || lalu === null ? null : hitungDelta(kini, lalu, h.nama, h.satuan);
 }
 
 export { hasilKey };

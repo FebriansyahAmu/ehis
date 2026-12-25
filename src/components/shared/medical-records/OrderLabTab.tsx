@@ -14,14 +14,15 @@ import { useSession } from "@/contexts/SessionContext";
 import { listLabTestTersedia } from "@/lib/api/master/labTestTersedia";
 import { createLabOrder, type LabOrderDTO } from "@/lib/api/lab/labOrder";
 import { toast } from "@/lib/ui/toastStore";
-import { adalahUuid } from "@/lib/core/uuid";
+import { uuidAtauKosong } from "@/lib/core/uuid";
 import {
   KATEGORI_ICON, KATEGORI_COLOR, STATUS_ORDER_BADGE, KategoriChip,
-  TARIF_PENJAMIN_KODE, tarifTierForUnit, dtoToLabTest, fmtRp, PAKET_DEFS,
+  dtoToLabTest, fmtRp, PAKET_DEFS,
   type LabTest, type ActiveOrder, type StatusOrder,
 } from "./orderLab/orderLabShared";
 import { bodyOrderLab, DRAF_ORDER_LAB, ORDER_LAB_KOSONG, salinOrderLab, tambahTes } from "./orderLab/isianOrderLab";
 import { KeadaanOrder } from "./order/KeadaanOrder";
+import { taksirOrder } from "./order/taksiranOrder";
 import { useFormOrder } from "./order/useFormOrder";
 import { ACTIVE_ORDERS_MOCK, RIWAYAT_LAB_MOCK } from "./orderLab/orderLabMock";
 import RiwayatLabSection from "./orderLab/OrderLabHistory";
@@ -219,6 +220,7 @@ function ActiveOrderCard({ order, onCancel }: { order: ActiveOrder; onCancel: (i
 // ── Main component ────────────────────────────────────────
 
 export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
+  const kunjunganId = uuidAtauKosong(patient.kunjunganId);
   const [catalog,      setCatalog]      = useState<LabTest[]>([]);
   const [loading,      setLoading]      = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -227,21 +229,18 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
   const { items: orderItems, catatan, prioritas: priority } = order.isian;
   const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>(ACTIVE_ORDERS_MOCK[patient.noRM] ?? []);
 
-  const canCancel = useSession().can("clinical.tindakan", "update");
+  const { session, can } = useSession();
+  const canCancel = can("clinical.tindakan", "update");
 
   const riwayat = RIWAYAT_LAB_MOCK[patient.noRM] ?? [];
 
-  // Muat katalog tes lab ter-assign (Laboratorium) sekali saat mount. Harga via tier unit pengirim.
   // setState dijalankan di dalam alur async (pasca-await) → hindari set-state-in-effect sinkron.
   useEffect(() => {
     const ac = new AbortController();
     let alive = true;
     (async () => {
       try {
-        const dtos = await listLabTestTersedia(
-          { penjaminKode: TARIF_PENJAMIN_KODE, jenisRuangan: tarifTierForUnit(patient.unitPengirim) },
-          ac.signal,
-        );
+        const dtos = await listLabTestTersedia({ kunjunganId }, ac.signal);
         if (alive) { setCatalog(dtos.map(dtoToLabTest)); setCatalogError(null); }
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return;
@@ -251,7 +250,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
       }
     })();
     return () => { alive = false; ac.abort(); };
-  }, [patient.unitPengirim]);
+  }, [kunjunganId]);
 
   const catalogByKode = useMemo(() => {
     const m = new Map<string, LabTest>();
@@ -285,8 +284,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
   const cancelOrder = (orderId: string) =>
     setActiveOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: "Dibatalkan" as StatusOrder } : o)));
 
-  const estTotal   = orderItems.reduce((s, i) => s + (i.harga ?? 0), 0);
-  const untariffed = orderItems.filter((i) => i.harga == null).length;
+  const { harga: hargaBaris, total: estTotal, belumBertarif } = taksirOrder(orderItems, catalog, (i) => i.testId);
 
   const addLocalActiveOrder = () => {
     const newOrder: ActiveOrder = {
@@ -308,8 +306,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
 
   const handleSubmit = () => {
     if (orderItems.length === 0) return;
-    const { kunjunganId } = patient;
-    if (kunjunganId && adalahUuid(kunjunganId)) {
+    if (kunjunganId) {
       void order.kirim(bodyOrderLab(order.isian), (isi, id) => createLabOrder(kunjunganId, isi, id), terkirim);
       return;
     }
@@ -333,8 +330,9 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
               <User size={14} />
             </span>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Dokter Pengirim</p>
-              <p className="text-xs font-semibold text-slate-800">{patient.doctor}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Pengirim order</p>
+              <p className="text-xs font-semibold text-slate-800">{session?.namaTampil ?? patient.doctor}</p>
+              <p className="text-[11px] text-slate-500">DPJP {patient.doctor}</p>
             </div>
           </div>
 
@@ -536,6 +534,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                   {orderItems.map((item) => {
                     const color = KATEGORI_COLOR[item.kategori];
                     const Icon  = KATEGORI_ICON[item.kategori];
+                    const harga = hargaBaris(item);
                     return (
                       <div key={item.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
                         <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1", color.bg, color.ring)}>
@@ -550,10 +549,11 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                             </span>
                           </div>
                         </div>
-                        {item.harga != null ? (
-                          <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">{fmtRp(item.harga)}</span>
-                        ) : (
-                          <span className="shrink-0 text-[10px] text-amber-500">Belum bertarif</span>
+                        {harga !== null && (
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">{fmtRp(harga)}</span>
+                        )}
+                        {harga === null && catalog.length > 0 && (
+                          <span className="shrink-0 text-[10px] text-amber-700">Belum bertarif</span>
                         )}
                         <button
                           onClick={() => removeTest(item.id)}
@@ -621,9 +621,9 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
                   <Wallet size={10} /> Estimasi {fmtRp(estTotal)}
                 </span>
               )}
-              {untariffed > 0 && (
+              {belumBertarif > 0 && (
                 <span className="flex items-center gap-1 text-[11px] text-amber-600">
-                  <AlertCircle size={10} /> {untariffed} belum bertarif
+                  <AlertCircle size={10} /> {belumBertarif} belum bertarif
                 </span>
               )}
               {priority === "Cito" && (

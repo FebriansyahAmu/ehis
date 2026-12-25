@@ -8,15 +8,16 @@ import {
   type FarmasiOrder, type TelaahData,
   type FarmasiOrderItem, type SerahTerima, type CatatanFarmasi,
 } from "./farmasiShared";
-import { telaahFarmasiResep, dispensingFarmasiResep, type FarmasiTelaahBody } from "@/lib/api/resep/resep";
+import { telaahFarmasiResep, dispensingFarmasiResep, type FarmasiDispensingBody, type FarmasiTelaahBody } from "@/lib/api/resep/resep";
 import { toast } from "@/lib/ui/toastStore";
-import { ApiError } from "@/lib/api/client";
+import { kirimPasti, pesanKirim } from "@/lib/draf/kirimPasti";
 import CPPTTab           from "@/components/shared/medical-records/CPPTTab";
 import RekonsiliasTab    from "@/components/shared/medical-records/RekonsiliasTab";
 import { DRAF_CPPT }      from "@/components/shared/medical-records/cppt/drafCppt";
 import { TandaDrafTab }   from "@/components/shared/draf/TandaDrafTab";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 import type { RekonContext } from "@/components/shared/medical-records/rekonsiliasi/rekonsiliasiShared";
+import { useKirimanTersimpan } from "@/hooks/useKirimanTersimpan";
 import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import { makeIngatan }   from "@/lib/ingatan/ingatan";
 import LayananFarmasiTab from "./tabs/LayananFarmasiTab";
@@ -100,6 +101,8 @@ export default function FarmasiOrderTabs({
   onGagal: () => void;
 }) {
   const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, order.id, "layanan");
+  useKirimanTersimpan({ draf: DRAF_TELAAH, subjek: order.id, nama: "Telaah" }, (id) => id === order.telaah?.id);
+  useKirimanTersimpan({ draf: DRAF_SERAH, subjek: order.id, nama: "Penyerahan obat" }, (id) => id === order.serahTerima?.id);
 
   // Transisi status persist ke DB (medicalrecord.ResepOrder). Snapshot telaah/serah/lot
   // di-overlay client-side (fondasi: belum dipersist) agar tampil selama sesi. mapDbResepOrder
@@ -118,7 +121,7 @@ export default function FarmasiOrderTabs({
         substitusi:        data.substitusi,
         lasaKonfirmasi:    data.lasaKonfirmasi,
       };
-      const dto = await telaahFarmasiResep(id, body);
+      const dto = await kirimPasti(DRAF_TELAAH.kunci(id), body, (isi, idPermintaan) => telaahFarmasiResep(id, isi, idPermintaan));
       onOrderChange({ ...mapDbResepOrder(dto), catatan: order.catatan }); // telaah ikut dari DTO
       if (data.result === "Disetujui") {
         toast.success("Resep ditelaah", "Siap dispensasi & serah");
@@ -127,7 +130,7 @@ export default function FarmasiOrderTabs({
       }
       return true;
     } catch (e) {
-      toast.error("Gagal menyimpan telaah", e instanceof ApiError ? e.message : undefined);
+      toast.error("Telaah belum tersimpan", pesanKirim(e));
       onGagal();
       return false;
     }
@@ -135,13 +138,14 @@ export default function FarmasiOrderTabs({
 
   async function handleDispensasiSubmit(id: string, items: FarmasiOrderItem[], serahTerima: SerahTerima): Promise<boolean> {
     try {
-      const dto  = await dispensingFarmasiResep(id, {
+      const body: FarmasiDispensingBody = {
         edukasi:           serahTerima.edukasi,
         semuaLabelDicetak: serahTerima.semuaLabelDicetak,
         lasaKonfirmasi:    serahTerima.lasaKonfirmasi,
         petugas2Nar:       serahTerima.petugas2NAR,
         narDoubleCheck:    serahTerima.narDoubleCheck,
-      });
+      };
+      const dto  = await kirimPasti(DRAF_SERAH.kunci(id), body, (isi, idPermintaan) => dispensingFarmasiResep(id, isi, idPermintaan));
       const next: FarmasiOrder = {
         ...mapDbResepOrder(dto),
         items, serahTerima, telaah: order.telaah, catatan: order.catatan,
@@ -151,7 +155,7 @@ export default function FarmasiOrderTabs({
       toast.success("Obat diserahkan", `${next.noOrder} selesai`);
       return true;
     } catch (e) {
-      toast.error("Gagal menyelesaikan dispensing", e instanceof ApiError ? e.message : undefined);
+      toast.error("Penyerahan belum tercatat", pesanKirim(e));
       onGagal();
       return false;
     }

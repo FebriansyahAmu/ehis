@@ -1,14 +1,13 @@
 // radOrderService — tab Order Radiologi (order pemeriksaan rad per kunjungan → Radiologi). Create order
 // (header + items, append-only) + list per kunjungan + worklist Rad (lintas-kunjungan) + receive/cancel.
-// Penulis = input.penulis (override) atau nama actor (user login). RBAC di Route: clinical.tindakan
-// (create/read) untuk klinis · ancillary.rad.worklist (read/update) untuk worklist. ABAC careUnit di
-// route() choke-point (clinical.* per kunjungan). Selaras labOrderService.
 
 import * as defaultDal from "@/lib/dal/rad/radOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { radRoster, assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { muatNamaDpjp } from "@/lib/services/dokterKunjungan/namaDpjp";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
+import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { toAcuan } from "@/lib/services/rad/radAcuan";
 import { acsnScope, formatAcsn } from "@/lib/services/rad/acsn";
 import { transaction } from "@/lib/db/prisma";
@@ -97,9 +96,10 @@ function toHasilRingkas(o: RadOrderWorklistEntity): RadHasilRingkasDTO | null {
   };
 }
 
-function toWorklistDTO(o: RadOrderWorklistEntity): RadOrderWorklistDTO {
+function toWorklistDTO(o: RadOrderWorklistEntity, dpjp: string | null): RadOrderWorklistDTO {
   return {
     ...toDTO(o),
+    dpjp,
     akuisisi: toAkuisisiRingkas(o),
     hasil: toHasilRingkas(o),
     noOrder: o.kunjungan.noKunjungan,
@@ -137,25 +137,28 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 pemeriksaan");
     // RJ/Poli → langsung worklist (resepsi = antrean fisik). IGD/RI → "Menunggu" (perlu diterima Rad dulu).
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
-    const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
+    const [penulis, pemeriksaan] = await Promise.all([
+      resolveActorNama(actor),
+      katalogOrderService.rad(k, input.items.map((it) => it.radCatalogId)),
+    ]);
+    const baris = input.items.map((it) => {
+      const asli = pemeriksaan(it.radCatalogId, it.nama);
+      return {
+        radCatalogId: it.radCatalogId ?? null,
+        kode: asli?.kode ?? it.kode,
+        nama: asli?.nama ?? it.nama,
+        modalitas: asli?.modalitas ?? it.modalitas,
+        region: asli?.region ?? it.region,
+        waktuTunggu: it.waktuTunggu ?? null,
+        persiapan: it.persiapan ?? null,
+        harga: asli?.tarif?.harga ?? null,
+      };
+    });
     // ACSN per pemeriksaan (1 ServiceRequest per item) — counter harian WIB, atomik bersama order.
     const simpan = () => transaction(async (tx) => {
       const scope = acsnScope(new Date());
       const items: defaultDal.CreateRadItemData[] = [];
-      for (const it of input.items) {
-        const acsn = formatAcsn(scope, await dal.nextAcsnSeq(scope, tx));
-        items.push({
-          radCatalogId: it.radCatalogId ?? null,
-          kode: it.kode,
-          nama: it.nama,
-          modalitas: it.modalitas,
-          region: it.region,
-          waktuTunggu: it.waktuTunggu ?? null,
-          persiapan: it.persiapan ?? null,
-          harga: it.harga ?? null,
-          acsn,
-        });
-      }
+      for (const it of baris) items.push({ ...it, acsn: formatAcsn(scope, await dal.nextAcsnSeq(scope, tx)) });
       return dal.create({
         id: permintaanId,
         kunjunganId,
@@ -174,11 +177,16 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }
 
+  async function denganDpjp(rows: RadOrderWorklistEntity[]): Promise<RadOrderWorklistDTO[]> {
+    const dpjp = await muatNamaDpjp(rows.map((o) => o.kunjungan.dpjpId));
+    return rows.map((o) => toWorklistDTO(o, dpjp(o.kunjungan.dpjpId)));
+  }
+
   async function listForRad(query: RadWorklistQuery, _actor: Actor): Promise<RadOrderWorklistDTO[]> {
     // aktif=1 → order berjalan + yang berakhir sejak awal hari ini (zona RS).
     const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
     const rows = await dal.listForRad({ radKode: query.radKode, status: query.status, noRM: query.noRM, selesaiSejak });
-    return rows.map(toWorklistDTO);
+    return denganDpjp(rows);
   }
 
   /** Acuan Katalog Radiologi per pemeriksaan (kerangka laporan, kontras, persiapan, DRL). */
@@ -196,7 +204,8 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
   async function getRadOne(radId: string, _actor: Actor): Promise<RadOrderDetailDTO> {
     const row = await dal.findByIdWithKunjungan(radId);
     if (!row) throw Errors.notFound("Order radiologi tidak ditemukan");
-    return { ...toWorklistDTO(row), acuan: await acuanFor(row.items) };
+    const [[order], acuan] = await Promise.all([denganDpjp([row]), acuanFor(row.items)]);
+    return { ...order, acuan };
   }
 
   /** Terima order (Rad) — non-Poli "Menunggu" → "Diterima" → masuk worklist. Lintas-kunjungan

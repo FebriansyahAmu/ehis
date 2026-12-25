@@ -14,7 +14,7 @@ import { useSession } from "@/contexts/SessionContext";
 import { useLabRoster } from "../useLabRoster";
 import ValidatorPicker from "../ValidatorPicker";
 import { toast } from "@/lib/ui/toastStore";
-import { ApiError } from "@/lib/api/client";
+import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import {
   type LabOrder,
   type HasilItem,
@@ -136,17 +136,21 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
     if (!canSubmit) return;
     setSaving(true);
     try {
-      const saved = await validateLabResult(order.id, {
-        validatorPegawaiId: validatorSel || undefined,
-        validator: validatorName || undefined,
-        catatanValidator: isian.catatan.trim() || undefined,
-      });
+      const saved = await kirimPasti(
+        DRAF_VALIDASI.kunci(order.id),
+        {
+          validatorPegawaiId: validatorSel || undefined,
+          validator: validatorName || undefined,
+          catatanValidator: isian.catatan.trim() || undefined,
+        },
+        (isi) => validateLabResult(order.id, isi),
+      );
       tandaiTersimpan(isian);
       toast.success("Hasil tervalidasi & dirilis", `Validator: ${saved.validator ?? validatorName}`);
       await onStatusChange();
     } catch (e) {
-      toast.error("Gagal memvalidasi hasil", e instanceof ApiError ? e.message : undefined);
-      if (e instanceof ApiError && e.status === 409) await onStatusChange();
+      toast.error("Hasil belum divalidasi", pesanKirim(e));
+      if (perluMuatUlang(e)) await onStatusChange();
     } finally {
       setSaving(false);
     }
@@ -448,12 +452,12 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
             <div className="flex justify-between">
               <span className="text-slate-500">Dokter</span>
               <span className="text-slate-700">
-                {order.dokter.split(",")[0]}
+                {order.dokter}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Analis</span>
-              <span className="text-slate-700">{result?.analis ?? order.analis ?? "—"}</span>
+              <span className="text-slate-700">{order.analis ?? "—"}</span>
             </div>
           </div>
         </div>

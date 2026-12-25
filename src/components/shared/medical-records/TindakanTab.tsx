@@ -4,10 +4,6 @@
 // konfigurasi + daftar tergrup + sidebar ringkasan). Katalog = TINDAKAN TER-ASSIGN dari Mapping
 // Hub → Layanan Unit (GET /master/tindakan-tersedia, gate clinical.tindakan). Lab & Radiologi
 // TIDAK termuat — keduanya punya menu Order tersendiri. Pelaksana default = petugas sesi login.
-//   Unit-agnostic: `jenisRuangan` (tier tarif) + `unitLabel` (header) via props → IGD/RI/RJ pakai
-//   komponen SAMA (adapter tipis per unit), bukan fork.
-// Recording: kunjunganId UUID → PERSIST ke medicalrecord.TindakanMedis via /kunjungan/:id/tindakan
-// (CRUD optimistik, snapshot harga/penjamin/jenisRuangan). Pasien mock (non-UUID) → state lokal demo.
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -23,10 +19,9 @@ import {
   type TindakanMedisDTO,
 } from "@/lib/api/tindakanMedis/tindakanMedis";
 import type { TindakanKategoriDTO } from "@/lib/schemas/master/tindakan";
+import { ApiError } from "@/lib/api/client";
+import { adalahUuid, uuidAtauKosong } from "@/lib/core/uuid";
 import { toast } from "@/lib/ui/toastStore";
-
-// kunjunganId UUID → mode DB (persist ke medicalrecord.TindakanMedis); selain itu lokal (mock).
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RP = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 const fmtRp = (n: number) => RP.format(n);
@@ -508,21 +503,17 @@ function RingkasanPanel({ items, unitLabel }: { items: LocalTindakan[]; unitLabe
 // ── Main ──────────────────────────────────────────────────
 
 export default function TindakanTab({
-  patient, jenisRuangan, unitLabel, penjaminKode = "UMUM",
+  patient, unitLabel,
 }: {
   patient: TindakanTabPatient;
-  /** Tier tarif "Jenis Ruangan" (mis. "IGD" · "RAWAT_INAP:Kelas_3" · "RAWAT_JALAN"). */
-  jenisRuangan: string;
   /** Label unit di header & ringkasan (mis. "IGD" · "Rawat Inap" · "Rawat Jalan"). */
   unitLabel: string;
-  /** Kode penjamin konteks tarif (default UMUM / PERDA berlaku semua jaminan). */
-  penjaminKode?: string;
 }) {
   const { session } = useSession();
   const defaultPelaksana = session?.namaTampil ?? "";
 
   // kunjunganId UUID → persist ke DB (medicalrecord.TindakanMedis); selain itu lokal (demo mock).
-  const isPersisted = UUID_RE.test(patient.kunjunganId);
+  const isPersisted = adalahUuid(patient.kunjunganId);
   const kunjunganId = patient.kunjunganId;
 
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
@@ -565,17 +556,13 @@ export default function TindakanTab({
     [items],
   );
 
-  // Muat katalog ter-assign sekali saat mount / saat tier tarif berubah.
   useEffect(() => {
     const ac = new AbortController();
     setLoading(true);
     setCatalogError(null);
     (async () => {
       try {
-        const dtos = await listTindakanTersedia(
-          { penjaminKode, jenisRuangan },
-          ac.signal,
-        );
+        const dtos = await listTindakanTersedia({ kunjunganId: uuidAtauKosong(kunjunganId) }, ac.signal);
         setCatalog(dtos.map(toCatalogEntry));
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return;
@@ -585,7 +572,7 @@ export default function TindakanTab({
       }
     })();
     return () => ac.abort();
-  }, [penjaminKode, jenisRuangan]);
+  }, [kunjunganId]);
 
   // Mode DB → muat tindakan tersimpan saat mount.
   useEffect(() => {
@@ -620,13 +607,10 @@ export default function TindakanTab({
         nama: entry.nama,
         kategori: entry.masterKategori,
         jumlah,
-        harga: entry.harga ?? undefined,
-        penjaminKode,
-        jenisRuangan,
         pelaksana: pelaksana || undefined,
       })
         .then((dto) => setItems((prev) => [...prev, dtoToLocal(dto)]))
-        .catch(() => toast.error("Gagal menyimpan tindakan"))
+        .catch((e) => toast.error("Gagal menyimpan tindakan", e instanceof ApiError ? e.message : undefined))
         .finally(() => setBusy(false));
       return;
     }
@@ -648,7 +632,7 @@ export default function TindakanTab({
         },
       ];
     });
-  }, [isPersisted, kunjunganId, penjaminKode, jenisRuangan]);
+  }, [isPersisted, kunjunganId]);
 
   const removeTindakan = useCallback((id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id)); // optimistik

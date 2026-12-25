@@ -7,17 +7,12 @@ import type { RadCatalogTersediaQuery, RadCatalogTersediaDTO } from "@/lib/schem
 
 export type { RadCatalogTersediaQuery, RadCatalogTersediaDTO };
 
-/** GET /master/rad-catalog-tersedia — pemeriksaan rad ter-assign (opsional difilter ruangan; harga via penjamin+jenisRuangan). */
 export async function listRadCatalogTersedia(
   params: RadCatalogTersediaQuery = {},
   signal?: AbortSignal,
 ): Promise<RadCatalogTersediaDTO[]> {
   const { data } = await api.get<RadCatalogTersediaDTO[]>("/master/rad-catalog-tersedia", {
-    query: {
-      ruanganKode: params.ruanganKode,
-      penjaminKode: params.penjaminKode,
-      jenisRuangan: params.jenisRuangan,
-    },
+    query: { ruanganKode: params.ruanganKode, kunjunganId: params.kunjunganId },
     signal,
   });
   return data;

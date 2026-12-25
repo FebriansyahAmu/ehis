@@ -4,6 +4,7 @@
 // RBAC: ancillary.lab.worklist (read/update) — analis/SpPK. Lintas-kunjungan (scopeKunjungan:false).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { LabOrderIdParam } from "@/lib/schemas/lab/labOrder";
 import { SaveLabResultInput } from "@/lib/schemas/lab/labResult";
 import { labResultService } from "@/lib/services/lab/labResultService";
@@ -22,6 +23,6 @@ export const POST = route({
   scopeKunjungan: false,
   params: LabOrderIdParam,
   body: SaveLabResultInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await labResultService.saveHasil(params.id, body, actor), { message: "Hasil lab tersimpan — menunggu validasi" }),
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await labResultService.saveHasil(params.id, body, actor, idPermintaan(idempotencyKey)), { message: "Hasil lab tersimpan — menunggu validasi" }),
 });

@@ -13,7 +13,7 @@ const foto = { id: "rad-1", kode: "RAD-0001", nama: "Foto thorax", modalitas: "X
 const kasa = { id: TES_ID, kode: "BHP-1", nama: "Kasa steril", satuan: "pcs", kategori: "Balut", harga: 2_000 };
 const morfin: IsianObat = {
   namaObat: "Morfin", kodeObat: "OBT-1", dosis: "10 mg", signa: "PRN", jumlah: 1, rute: "IV Bolus", aturanPakai: "", kategori: "Narkotika",
-  isHAM: true, durasiHari: 1, harga: 0,
+  isHAM: true, durasiHari: 1,
 };
 
 describe("order lab", () => {
@@ -25,12 +25,14 @@ describe("order lab", () => {
     expect(isian).toMatchObject({ catatan: "puasa", prioritas: "Cito" });
   });
 
-  it("mengirim id katalog hanya bila id-nya sah", () => {
-    const items = tambahTes([], [tes, { ...tes, id: "contoh", kode: "ELE", harga: null }]);
-    expect(bodyOrderLab({ ...ORDER_LAB_KOSONG, items, prioritas: "Cito" })).toMatchObject({
+  it("mengirim id katalog hanya bila id-nya sah, dan tidak pernah mengirim harga", () => {
+    const items = tambahTes([], [tes, { ...tes, id: "contoh", kode: "ELE" }]);
+    const body = bodyOrderLab({ ...ORDER_LAB_KOSONG, items, prioritas: "Cito" });
+    expect(body.items.some((b) => "harga" in b)).toBe(false);
+    expect(body).toMatchObject({
       prioritas: "CITO",
       catatan: undefined,
-      items: [{ labTestId: TES_ID, harga: 50_000 }, { labTestId: undefined, harga: undefined }],
+      items: [{ labTestId: TES_ID }, { labTestId: undefined }],
     });
   });
 });
@@ -38,10 +40,7 @@ describe("order lab", () => {
 describe("order radiologi", () => {
   it("mengirim modalitas asli, bukan nama tampilannya", () => {
     const items = tambahPemeriksaan([], [foto]);
-    expect(bodyOrderRad({ ...ORDER_RAD_KOSONG, items }, "dr. Budi")).toMatchObject({
-      penulis: "dr. Budi",
-      items: [{ radCatalogId: "rad-1", modalitas: "XR", region: "" }],
-    });
+    expect(bodyOrderRad({ ...ORDER_RAD_KOSONG, items }).items).toMatchObject([{ radCatalogId: "rad-1", modalitas: "XR", region: "" }]);
     const order = { items: [{ kode: "RAD-0001" }, { kode: "RAD-0010", modalitas: "CT" }] } as unknown as RadOrderDTO;
     expect(salinOrderRad(items, order).map((b) => b.modalitas)).toEqual(["X-Ray", "CT Scan"]);
   });
@@ -65,14 +64,15 @@ describe("resep", () => {
     expect(obatRisikoTinggi(items).map((b) => b.namaObat)).toEqual(["Morfin"]);
     const body = bodyResep({ ...resepKosong(morfin), items }, { depoNama: "Depo" });
     expect(body.items.map((b) => b.isHAM)).toEqual([true, false]);
-    expect(body.items[0]).toMatchObject({ aturanPakai: undefined, harga: undefined, durasiHari: 1 });
+    expect(body.items[0]).toMatchObject({ aturanPakai: undefined, durasiHari: 1 });
   });
 
   it("salinan memakai id baru, dan yang disalin dari riwayat tercatat asalnya", () => {
-    const order = { items: [{ ...morfin, id: "lama", harga: null, keterangan: null }] } as unknown as ResepOrderDTO;
+    const order = { items: [{ ...morfin, id: "lama", harga: 5_000, keterangan: null }] } as unknown as ResepOrderDTO;
     const [baris] = salinanOrder(order);
     expect(baris.id).not.toBe("lama");
-    expect(baris).toMatchObject({ namaObat: "Morfin", isHAM: true, keterangan: "", harga: undefined });
+    expect(baris).toMatchObject({ namaObat: "Morfin", isHAM: true, keterangan: "" });
+    expect(baris).not.toHaveProperty("harga");
     expect([...sudahDisalin([baris, barisResep(morfin, "r-1")])]).toEqual(["r-1"]);
   });
 });

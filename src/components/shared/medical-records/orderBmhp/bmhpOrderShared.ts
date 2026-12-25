@@ -33,7 +33,6 @@ export interface BmhpCatalog {
   ukuran?: string;
   merek?: string;
   isSteril?: boolean;
-  /** Harga satuan (Rp) snapshot. 0/absen = belum bertarif. */
   harga?: number;
   /** Saldo stok di depo terpilih (overlay advisory). Absen → badge tak ditampilkan. */
   stok?: number;
@@ -64,7 +63,6 @@ export interface BmhpDraftItem {
   kategori: string;
   jumlah: number;
   keterangan: string;
-  harga?: number;
 }
 
 export function formatRp(n: number): string {

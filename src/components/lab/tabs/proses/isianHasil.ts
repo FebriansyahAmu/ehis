@@ -2,7 +2,8 @@ import type { SaveLabResultBody } from "@/lib/api/lab/labResult";
 import { isiMedan, type IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
 import { hasilKey, type CriticalNotif, type HasilItem, type LabOrder } from "../../labShared";
-import { ambangKritis, flagDari, normalAngka, terisi } from "./prosesShared";
+import { normalAngka } from "@/lib/lab/angkaHasil";
+import { ambangKritis, flagDari, terisi } from "./prosesShared";
 
 export interface IsianHasil {
   nilai: Partial<Record<string, string>>;

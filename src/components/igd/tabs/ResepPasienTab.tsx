@@ -9,6 +9,7 @@ import {
   KATEGORI_BADGE, type ObatCatalog, obatTersediaToCatalog,
   getAlergiObatRefs, matchAlergiObatRef, mergeAlergiRefs, type AlergiObatRef,
   applyStokDepo,
+  tteResep,
 } from "@/components/shared/resep/resepShared";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type IsianObat } from "@/components/shared/resep/isianResep";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
@@ -68,7 +69,6 @@ const OBAT_KOSONG: IsianObat = {
   keterangan: "",
   kategori: "Reguler",
   isHAM: false,
-  harga: 0,
 };
 
 // ── Main component ────────────────────────────────────────
@@ -87,9 +87,9 @@ export default function ResepPasienTab({
   const [signedOrder, setSignedOrder] = useState<ResepCetakData | null>(null);
   const [showCetak, setShowCetak] = useState(false);
 
-  // Hanya dokter (DPJP) yang boleh order resep → gate UI = izin clinical.resep:create.
-  // (Perawat/Apoteker hanya read; server tetap penjaga sebenarnya via route().)
-  const canOrder = useSession().can("clinical.resep", "create");
+  const { session, can } = useSession();
+  const penulis = session?.namaTampil ?? patient.doctor;
+  const canOrder = can("clinical.resep", "create");
 
   const riwayat = RIWAYAT_MOCK[patient.noRM] ?? [];
 
@@ -159,13 +159,10 @@ export default function ResepPasienTab({
   const copyFromHistory = (asal: RiwayatResepItem) => order.tambahBaris(barisResep(asal, asal.id));
   const copyAllFromHistory = (asal: RiwayatResepItem[]) => order.tambahBaris(...asal.map((b) => barisResep(b, b.id)));
 
-  // Susun data cetak resep dari item + TTE (serial/penanda tangan/waktu).
   const buildCetakData = (
-    tte: { token: string; signedBy: string; signedAt: string },
-    noResep: string,
+    asal: Pick<ResepCetakData, "noResep" | "tanggal" | "dokter" | "tte">,
   ): ResepCetakData => ({
-    noResep,
-    tanggal: tte.signedAt,
+    ...asal,
     pasien: {
       nama: patient.name,
       noRM: patient.noRM,
@@ -173,7 +170,6 @@ export default function ResepPasienTab({
       jenisKelamin: patient.gender,
       unit: "IGD",
     },
-    dokter: patient.doctor,
     dokterKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
     depo: depo.nama,
     catatan: catatan || undefined,
@@ -188,7 +184,6 @@ export default function ResepPasienTab({
       aturanPakai: it.aturanPakai || undefined,
       kategori: it.kategori,
     })),
-    tte,
   });
 
   const kirimResep = () => {
@@ -196,24 +191,26 @@ export default function ResepPasienTab({
       const isi = bodyResep(order.isian, {
         depoKode: depo.kode,
         depoNama: depo.nama,
-        penulis: patient.doctor,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim(isi, (body, id) => createResep(patient.id, body, id), (dto) =>
-        setSignedOrder(buildCetakData(
-          {
-            token: dto.tteToken ?? "",
-            signedBy: dto.tteSignedBy ?? patient.doctor,
-            signedAt: dto.tteSignedAt ?? new Date().toISOString(),
-          },
-          `RES-${dto.id.slice(0, 8).toUpperCase()}`,
-        )),
+        setSignedOrder(buildCetakData({
+          noResep: `RES-${dto.id.slice(0, 8).toUpperCase()}`,
+          tanggal: dto.createdAt,
+          dokter: dto.penulis,
+          tte: tteResep(dto),
+        })),
       );
       return;
     }
-    const now = new Date();
-    const token = `TTE-${now.toISOString().slice(2, 10).replace(/-/g, "")}-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
-    setSignedOrder(buildCetakData({ token, signedBy: patient.doctor, signedAt: now.toISOString() }, `RES-${token.slice(-8)}`));
+    const kini = new Date().toISOString();
+    const token = `TTE-${kini.slice(2, 10).replace(/-/g, "")}-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+    setSignedOrder(buildCetakData({
+      noResep: `RES-${token.slice(-8)}`,
+      tanggal: kini,
+      dokter: penulis,
+      tte: { token, signedBy: penulis, signedAt: kini },
+    }));
     order.bersihkan();
   };
 
@@ -238,14 +235,19 @@ export default function ResepPasienTab({
             <CheckCircle2 size={28} />
           </span>
           <div>
-            <p className="text-sm font-semibold text-slate-700">Resep Ditandatangani &amp; Diorder</p>
+            <p className="text-sm font-semibold text-slate-700">{signedOrder.tte ? "Resep Ditandatangani & Diorder" : "Resep Diorder"}</p>
             <p className="mt-1 text-xs text-slate-500">
               {signedOrder.items.length} item dikirim ke{" "}
               <span className="font-semibold text-slate-700">{signedOrder.depo}</span>
             </p>
           </div>
 
-          {/* Kartu TTE — barcode + status sukses */}
+          {!signedOrder.tte && (
+            <p className="w-full rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              Belum ditandatangani secara elektronik. Hanya akun dokter yang bisa menandatangani resep.
+            </p>
+          )}
+          {signedOrder.tte && (
           <div className="w-full rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
             <div className="flex items-center justify-center gap-1.5 text-emerald-700">
               <ShieldCheck size={14} />
@@ -261,6 +263,7 @@ export default function ResepPasienTab({
               {new Date(signedOrder.tte.signedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
             </p>
           </div>
+          )}
 
           <div className="flex items-center gap-2">
             <button
@@ -307,9 +310,10 @@ export default function ResepPasienTab({
                 Penulis Resep
               </p>
               <p className="text-xs font-semibold text-slate-800">
-                {patient.doctor}
+                {penulis}
               </p>
-              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400">
+              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                DPJP {patient.doctor}
                 <Phone size={10} className="shrink-0" />
                 {dpjpKontak}
               </p>
@@ -612,7 +616,7 @@ export default function ResepPasienTab({
         <div className="flex items-center gap-2">
           {!canOrder && (
             <span className="flex items-center gap-1 text-[11px] font-medium text-amber-600">
-              <AlertCircle size={12} /> Hanya dokter (DPJP) yang dapat menandatangani &amp; mengorder resep
+              <AlertCircle size={12} /> Hanya dokter yang dapat menandatangani &amp; mengorder resep
             </span>
           )}
           <button

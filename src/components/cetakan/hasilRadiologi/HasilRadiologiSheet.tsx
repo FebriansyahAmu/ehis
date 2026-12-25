@@ -7,6 +7,7 @@
 import KopSuratEklaim from "@/components/eklaim/berkas/KopSuratEklaim";
 import TteQr, { tteSerial } from "@/components/shared/TteQr";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
+import { namaPengirim } from "@/lib/order/namaPengirim";
 import type { RadOrderWorklistDTO } from "@/lib/schemas/rad/radOrder";
 import type { RadResultDTO } from "@/lib/schemas/rad/radResult";
 import { hitungUsia, kodeModalitas, labelModalitas } from "@/components/rad/landing/radLanding";
@@ -26,7 +27,7 @@ export function HasilRadiologiSheet({ order, hasil }: { order: RadOrderWorklistD
     ["Tanggal lahir", `${fmtTglLahir(order.tanggalLahir)}${usia !== null ? ` (${usia} th)` : ""}`],
     ["Dirilis", fmtWaktu(hasil.validatedAt)],
     ["Jenis kelamin", order.gender === "L" ? "Laki-laki" : "Perempuan"],
-    ["Dokter pengirim", `${order.penulis} · ${order.unit}`],
+    ["Pengirim", `${namaPengirim(order)} · ${order.unit}`],
   ];
   const isi: [string, string][] = [
     ["Indikasi klinis", hasil.indikasiKlinis], ["Teknik pemeriksaan", hasil.teknik], ["Temuan", hasil.temuan],

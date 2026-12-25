@@ -249,7 +249,6 @@ function ObatPulangSection({
           keterangan: d.instruksi || undefined,
           kategori: d.kategori,
           isHAM: d.isHAM,
-          harga: d.harga,
         })),
       };
       await kirimSekali(`obat-pulang:${kunjunganId}`, isi, (body, idPermintaan) => createResep(kunjunganId, body, idPermintaan));

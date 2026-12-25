@@ -28,7 +28,7 @@ export const catatPembayaran = (kunjunganId: string, pengajuan: PengajuanBayar):
   });
 
 export function kwitansiTerlanjur(state: InvoiceStateDTO): KwitansiContext | null {
-  const id = permintaanTertunda(kunciBayar(state.kunjunganId));
+  const id = permintaanTertunda(kunciBayar(state.kunjunganId))?.id ?? null;
   return id === null ? null : kwitansiUntuk(state, id);
 }
 

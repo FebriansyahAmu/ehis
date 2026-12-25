@@ -11,6 +11,7 @@ import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
+import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import type { SuratSakitEntity } from "@/lib/dal/suratSakit/suratSakitDal";
 import { type SuratSakitInput, type SuratSakitDTO } from "@/lib/schemas/suratSakit/suratSakit";
 
@@ -54,11 +55,6 @@ function makeTteToken(now: Date): string {
   return `TTE-SKS-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
-/** TTE surat = tanda tangan DOKTER PEMERIKSA — hanya Dokter (atau superuser/global) yang menandatangani. */
-function actorIsDokter(actor: Actor): boolean {
-  return actor.isSuperuser || actor.isGlobal || actor.roles.includes("Dokter");
-}
-
 export function makeSuratSakitService(deps: { dal?: Dal } = {}) {
   const dal = deps.dal ?? defaultDal;
 
@@ -94,7 +90,7 @@ export function makeSuratSakitService(deps: { dal?: Dal } = {}) {
     // TTE auto-stamp saat terbit — HANYA bila actor Dokter (signer server-otoritatif, anti-spoof).
     // Non-Dokter (mis. Perawat) → surat terbit tanpa TTE (cetak pakai TTD manual).
     const now = new Date();
-    const isDokter = actorIsDokter(actor);
+    const isDokter = bisaMenandatangani(actor);
     const tteToken = isDokter ? makeTteToken(now) : null;
     const tteSignedBy = isDokter ? pencatat : null;
     const tteSignedAt = isDokter ? now : null;

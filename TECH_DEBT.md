@@ -184,7 +184,7 @@
 - [ ] **Pencarian KFA nasional (92/93) untuk obat di luar formularium** — menunggu API KFA nyata (FH8).
 
 ### Draf rekam medis *(2026-12-25, branch `feat/draf-rekam-medis`)*
-> Celah lintas form dicatat di [PRD-TAB-KERJA §9](docs/PRD-TAB-KERJA.md) (sisa TK-G40, G82–G87) dan [SECURITY-GAP](docs/SECURITY-GAP.md) (SG-24, SG-28, SG-29). Di bawah ini sisa per form.
+> Celah lintas form dicatat di [PRD-TAB-KERJA §9](docs/PRD-TAB-KERJA.md) (sisa TK-G40, G84, G90–G99) dan [SECURITY-GAP](docs/SECURITY-GAP.md) (SG-24, SG-30). Di bawah ini sisa per form.
 - [ ] **Implementasi** — teks "Tindakan lain" yang belum ditambahkan ke daftar tidak ikut draf, dan isian yang diketik selama penyimpanan berjalan ikut terbuang.
 - [ ] **Pemeriksaan Fisik** — waktu pemeriksaan tidak dibandingkan dengan waktu masuk maupun waktu sekarang, jadi pemeriksaan sebelum pasien datang atau di masa depan diterima server.
 - [ ] **Kontrol pasca ranap** — SEP tertaut yang tidak ada di daftar rawat inap tampil benar, tetapi diagnosanya dikosongkan. Diagnosa yang tertaut hanya terlihat di kartu status.
@@ -197,6 +197,12 @@
 - [ ] **`UUID_RE` disalin di puluhan berkas** — penggantinya `adalahUuid` di [uuid.ts](src/lib/core/uuid.ts).
 - [ ] **Indigo dan tombol lama** di form order Lab, Radiologi, dan Resep IGD. Tampilannya sengaja tidak diubah di tahap 6b.
 - [ ] **Order resep RI/RJ lama tanpa tanda HAM** — order sebelum tahap 6b tidak diperbaiki (TK-G76).
+
+### Harga order dan kiriman ulang *(2026-12-26, branch `fix/harga-order-server`)*
+> Celah baru di [PRD-TAB-KERJA §9](docs/PRD-TAB-KERJA.md) (TK-G90..99) dan [SECURITY-GAP](docs/SECURITY-GAP.md) (SG-30).
+- [ ] **Berkas tidak terpakai** — `rawat-inap/tabs/handover/{HandoverForm,HandoverCard,handoverShared}` dan `igd/tabs/pasienPulang/SBARTransferPanel.tsx` tidak diimpor layar mana pun. Serah Terima memakai `shared/medical-records/handover/`.
+- [ ] **Data contoh lab** — [labCatalogMock](src/lib/master/labCatalogMock.ts) hanya dipakai Beranda Master untuk jumlah pemeriksaan. Ganti dengan jumlah dari server, lalu hapus.
+- [ ] **Order lama** — harga, nama pembuat, dan nama penanda tangan order sebelum branch ini tidak diubah.
 
 ### Implementasi asuhan keperawatan *(2026-12-20, branch `feat/keperawatan-implementasi`)*
 - [ ] **Belum diuji** — migrasi `20261220120000_asuhan_implementasi` belum di-apply, uji unit [aturanImplementasi.test.ts](src/lib/keperawatan/implementasi/aturanImplementasi.test.ts) belum dijalankan, belum dicoba di browser (RAM dev 164 MB bebas). Jalankan `prisma db execute` + `migrate resolve --applied` + `generate`, lalu `npm run check:changed`.
