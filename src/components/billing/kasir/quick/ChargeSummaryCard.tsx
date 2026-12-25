@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -11,70 +11,26 @@ import { cn } from "@/lib/utils";
 import {
   fmtRupiah, KATEGORI_CFG, COVERAGE_CFG,
 } from "../../invoice/invoiceShared";
-import type { ChargeItem, KategoriCharge } from "../../invoice/invoiceShared";
-import { getChargeSummary, buildChargeSummary, type ChargeKategoriRow, type ChargeSummary } from "@/lib/billing/chargeSummary";
-import { getInvoiceState } from "@/lib/api/billing/invoice";
-import { invoiceStateToDetail } from "../../invoice/invoiceStateMap";
+import type { ChargeItem, InvoiceDetail, KategoriCharge } from "../../invoice/invoiceShared";
+import { buildChargeSummary, type ChargeKategoriRow, type ChargeSummary } from "@/lib/billing/chargeSummary";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Detail tagihan = rincian proyeksi per kunjungan. Id non-UUID (demo) mendarat di layar
- * "bukan pasien tersimpan" — jujur, alih-alih menampilkan angka mock seolah nyata.
- */
 function tagihanHref(kunjunganId: string): string {
   return `/ehis-billing/tagihan/kunjungan/${kunjunganId}`;
 }
 
-interface Props {
-  invoiceId: string;
-  /** Default expand outer: jika item-count ≤ threshold → expanded saat mount. */
-  autoExpandThreshold?: number;
-}
+const TERBUKA_SAMPAI = 5;
 
-/**
- * ChargeSummaryCard — kasir Quick Bayar context.
- *
- * Tree 2-level:
- *   L1 — outer "Rincian Charge" toggle (expand all kategori header)
- *   L2 — per-kategori toggle (expand items detail di kategori tsb)
- *
- * Auto-expand outer jika item-count ≤ threshold (default 5).
- * Per-kategori L2: default collapsed; tombol "Expand All / Collapse All" untuk batch.
- */
-export default function ChargeSummaryCard({ invoiceId, autoExpandThreshold = 5 }: Props) {
-  const isReal = UUID_RE.test(invoiceId);
-  // Kunjungan nyata (UUID) → charge summary DIPROYEKSIKAN dari getInvoiceState (bukan mock).
-  const [live, setLive] = useState<ChargeSummary | null>(null);
-  const [loading, setLoading] = useState(isReal);
-  const mock = useMemo(() => (isReal ? null : getChargeSummary(invoiceId)), [isReal, invoiceId]);
-
-  useEffect(() => {
-    if (!isReal) return;
-    const ac = new AbortController();
-    getInvoiceState(invoiceId, ac.signal)
-      .then((s) => { if (!ac.signal.aborted) setLive(buildChargeSummary(invoiceStateToDetail(s), invoiceId)); })
-      .catch(() => { if (!ac.signal.aborted) setLive(null); })
-      .finally(() => { if (!ac.signal.aborted) setLoading(false); });
-    return () => ac.abort();
-  }, [isReal, invoiceId]);
-
-  if (isReal && loading) return <LoadingCard />;
-  const summary = isReal ? live : mock;
-  if (!summary || !summary.hasDetail) return <NoDetailFallback invoiceId={invoiceId} />;
-  return <ChargeSummaryView summary={summary} invoiceId={invoiceId} autoExpandThreshold={autoExpandThreshold} />;
+export default function ChargeSummaryCard({ rincian }: { rincian: InvoiceDetail | null }) {
+  if (!rincian) return <LoadingCard />;
+  const summary = buildChargeSummary(rincian);
+  if (summary.kategori.length === 0) return <NoDetailFallback invoiceId={summary.invoiceId} />;
+  return <ChargeSummaryView summary={summary} />;
 }
 
 // ── View (summary sudah pasti ada) ─────────────────────
 
-function ChargeSummaryView({
-  summary, invoiceId, autoExpandThreshold,
-}: {
-  summary: ChargeSummary;
-  invoiceId: string;
-  autoExpandThreshold: number;
-}) {
-  const [expandedOuter, setExpandedOuter] = useState(summary.itemCountTotal <= autoExpandThreshold);
+function ChargeSummaryView({ summary }: { summary: ChargeSummary }) {
+  const [expandedOuter, setExpandedOuter] = useState(summary.itemCountTotal <= TERBUKA_SAMPAI);
   const [expandedKategori, setExpandedKategori] = useState<Set<KategoriCharge>>(new Set());
 
   const toggleKategori = (kategori: KategoriCharge) => {
@@ -176,7 +132,7 @@ function ChargeSummaryView({
 
             {/* Deep link */}
             <Link
-              href={tagihanHref(invoiceId)}
+              href={tagihanHref(summary.invoiceId)}
               className="group flex items-center justify-between gap-2 border-t border-slate-200 bg-amber-50/40 px-3 py-2 text-[11px] text-amber-700 transition-colors hover:bg-amber-100/50 dark:border-slate-700 dark:bg-amber-950/15 dark:text-amber-300 dark:hover:bg-amber-950/25"
               title="Lihat seluruh detail (audit, void, diskon, klaim, riwayat)"
             >
@@ -341,7 +297,7 @@ function ItemRow({ item, delay }: { item: ChargeItem; delay: number }) {
 
 // ── Footer totals ──────────────────────────────────────
 
-function FooterTotals({ summary }: { summary: ReturnType<typeof getChargeSummary> }) {
+function FooterTotals({ summary }: { summary: ChargeSummary }) {
   return (
     <dl className="space-y-0.5 border-t border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] dark:border-slate-700 dark:bg-slate-900/60">
       <TotalRow label="Sub-Total" value={fmtRupiah(summary.subTotal)} />

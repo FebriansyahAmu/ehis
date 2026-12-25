@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/client";
 import { uuidBaru } from "@/lib/core/uuid";
-import { kirimSekali } from "./kirimSekali";
+import { kirimSekali, lupakanPermintaan, permintaanTertunda } from "./kirimSekali";
 
 const terputus = new ApiError("NETWORK", "putus", 0);
 const ditolak = new ApiError("VALIDATION", "ditolak", 422);
@@ -47,6 +47,16 @@ describe("kirimSekali", () => {
       await idTerkirim("cppt:k4", "b", terputus),
     ];
     expect(new Set(id).size).toBe(3);
+  });
+
+  it("menyebut permintaan yang belum pasti tersimpan sampai terjawab atau dilupakan", async () => {
+    const pertama = await idTerkirim("bayar:k1", "a", terputus);
+    expect(permintaanTertunda("bayar:k1")).toBe(pertama);
+    await idTerkirim("bayar:k1", "a");
+    expect(permintaanTertunda("bayar:k1")).toBeNull();
+    await idTerkirim("bayar:k2", "a", terputus);
+    lupakanPermintaan("bayar:k2");
+    expect(permintaanTertunda("bayar:k2")).toBeNull();
   });
 
   it("hanya menahan permintaan terbaru", async () => {

@@ -5,18 +5,24 @@
 // isian tidak hilang; Riwayat dimuat saat dibuka. Sesudah telaah disetujui → pindah ke penyiapan;
 // sesudah diserahkan → pindah ke dokumen (hanya bila penyimpanan berhasil).
 
-import { useState } from "react";
 import { Check, CornerUpLeft, History } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { FarmasiOrder, FarmasiOrderItem, SerahTerima, TelaahData } from "@/components/farmasi/farmasiShared";
 import type { FarmasiOrderCallbacks } from "@/components/farmasi/FarmasiOrderTabs";
+import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
+import { DRAF_TELAAH, bisaDitelaah } from "./layananFarmasi/telaah/isianTelaah";
 import TelaahPane from "./layananFarmasi/telaah/TelaahPane";
 import DispensingPane from "./layananFarmasi/dispensing/DispensingPane";
+import { DRAF_SERAH, bisaDiserahkan } from "./layananFarmasi/dispensing/isianSerah";
 import DokumenPane from "./layananFarmasi/DokumenPane";
 import RiwayatResepPane from "./layananFarmasi/RiwayatResepPane";
 
 type Langkah = "telaah" | "dispensing" | "dokumen" | "riwayat";
+
+const INGATAN_LANGKAH = makeIngatan<Langkah>({ maks: 8 });
 
 function langkahAwal(o: FarmasiOrder): Langkah {
   if (o.status === "Selesai") return "dokumen";
@@ -50,7 +56,8 @@ interface Props {
 }
 
 export default function LayananFarmasiTab({ order, callbacks }: Props) {
-  const [aktif, setAktif] = useState<Langkah>(() => langkahAwal(order));
+  const [aktif, setAktif] = useNilaiIngat<Langkah>(INGATAN_LANGKAH, `${order.id}:${order.status}`, langkahAwal(order));
+  const tidakBisaDisimpan = [...(bisaDitelaah(order) ? [] : [DRAF_TELAAH]), ...(bisaDiserahkan(order) ? [] : [DRAF_SERAH])];
 
   const tandaTelaah: Tanda = order.telaah?.result === "Disetujui" ? "selesai" : order.telaah?.result === "Dikembalikan" ? "kembali" : null;
   const tandaSerah: Tanda = order.status === "Selesai" ? "selesai" : null;
@@ -88,6 +95,12 @@ export default function LayananFarmasiTab({ order, callbacks }: Props) {
           Riwayat resep
         </TabsTrigger>
       </TabsList>
+
+      <DrafTerkunci
+        draf={tidakBisaDisimpan}
+        subjek={order.id}
+        alasan="Resep ini sudah diproses, jadi isian ini tidak bisa disimpan lagi."
+      />
 
       {/* forceMount + disembunyikan saat tidak aktif → isian telaah/penyiapan bertahan antartab. */}
       <TabsContent value="telaah" forceMount className="data-[state=inactive]:hidden">

@@ -1,7 +1,8 @@
 export const MAKS_TAB = 8;
+export const MAKS_KLINIS = 4;
 
 export interface PasienTab {
-  nama: string;
+  nama?: string;
   noRm: string;
 }
 
@@ -14,6 +15,7 @@ export interface TabKerja {
 }
 
 const PASIEN = /^\/ehis-registration\/pasien\/([^/]+)/;
+const KLINIS = /^\/ehis-care\/(farmasi)\/([^/]+)/;
 const MODUL = /^\/ehis-([a-z]+)(?:\/|$)/;
 
 const tanpaParam = (url: string): string => url.split(/[?#]/, 1)[0];
@@ -24,20 +26,31 @@ export function kunciAlamat(url: string): string | null {
   const alamat = tanpaParam(url);
   const pasien = PASIEN.exec(alamat)?.[1];
   if (pasien) return `pasien:${pasien}`;
+  const klinis = KLINIS.exec(alamat);
+  if (klinis) return `klinis:${klinis[1]}/${klinis[2]}`;
   const modul = MODUL.exec(alamat)?.[1];
   return modul ? `modul:${modul}` : null;
 }
 
+export const tabKlinis = (tab: TabKerja): boolean => tab.id.startsWith("klinis:");
+
 const terakhirDibuka = (tabs: readonly TabKerja[]): TabKerja => tabs.reduce((a, b) => (b.dibuka > a.dibuka ? b : a));
 
-function batasi(tabs: readonly TabKerja[], berdraf: ReadonlySet<string>): readonly TabKerja[] {
-  if (tabs.length <= MAKS_TAB) return tabs;
+function tutupTerlama(tabs: readonly TabKerja[], kelebihan: number, bolehTutup: (tab: TabKerja) => boolean): readonly TabKerja[] {
+  if (kelebihan <= 0) return tabs;
   const ditutup = tabs
     .slice(0, -1)
-    .filter((t) => !t.kunci.some((k) => berdraf.has(k)))
+    .filter(bolehTutup)
     .sort((a, b) => a.dibuka - b.dibuka)
-    .slice(0, tabs.length - MAKS_TAB);
+    .slice(0, kelebihan);
   return tabs.filter((t) => !ditutup.includes(t));
+}
+
+function batasi(tabs: readonly TabKerja[], berdraf: ReadonlySet<string>): readonly TabKerja[] {
+  const tanpaDraf = (t: TabKerja) => !t.kunci.some((k) => berdraf.has(k));
+  const klinis = tabs.filter(tabKlinis).length;
+  const sisa = tutupTerlama(tabs, klinis - MAKS_KLINIS, (t) => tabKlinis(t) && tanpaDraf(t));
+  return tutupTerlama(sisa, sisa.length - MAKS_TAB, tanpaDraf);
 }
 
 const TANPA_DRAF: ReadonlySet<string> = new Set();
@@ -67,6 +80,13 @@ export function kenaliPasien(tabs: readonly TabKerja[], pasienId: string, pasien
     .map((t) => (t === pertama ? { id: t.id, kunci, url, dibuka, pasien } : t));
 }
 
+export function namaiTab(tabs: readonly TabKerja[], url: string, pasien: PasienTab): readonly TabKerja[] {
+  const kunci = kunciAlamat(url);
+  const tab = tabs.find((t) => kunci !== null && t.kunci.includes(kunci));
+  if (!tab || (tab.pasien?.nama === pasien.nama && tab.pasien?.noRm === pasien.noRm)) return tabs;
+  return tabs.map((t) => (t === tab ? { ...t, pasien } : t));
+}
+
 export function buangTab(tabs: readonly TabKerja[], id: string): readonly TabKerja[] {
   return tabs.length > 1 ? tabs.filter((t) => t.id !== id) : tabs;
 }
@@ -77,17 +97,26 @@ export function tabPengganti(tabs: readonly TabKerja[], id: string): TabKerja | 
 }
 
 export function tulisSimpanan(tabs: readonly TabKerja[]): string {
-  return JSON.stringify(tabs.map(({ id, kunci, url, dibuka }) => ({ id, kunci, url: tanpaParam(url), dibuka })));
+  return JSON.stringify(
+    tabs.map(({ id, kunci, url, dibuka, pasien }) => ({
+      id, kunci, url: tanpaParam(url), dibuka, pasien: pasien && { noRm: pasien.noRm },
+    })),
+  );
+}
+
+function pasienSah(isi: unknown): isi is PasienTab | undefined {
+  return isi === undefined || (typeof isi === "object" && isi !== null && typeof (isi as PasienTab).noRm === "string");
 }
 
 function tabSah(isi: unknown): isi is TabKerja {
   if (typeof isi !== "object" || isi === null) return false;
-  const { id, kunci, url, dibuka } = isi as Record<string, unknown>;
+  const { id, kunci, url, dibuka, pasien } = isi as Record<string, unknown>;
   const alamat = typeof url === "string" ? kunciAlamat(url) : null;
   return (
     alamat !== null &&
     typeof id === "string" &&
     typeof dibuka === "number" &&
+    pasienSah(pasien) &&
     Array.isArray(kunci) &&
     kunci.every((k) => typeof k === "string") &&
     kunci.includes(alamat)

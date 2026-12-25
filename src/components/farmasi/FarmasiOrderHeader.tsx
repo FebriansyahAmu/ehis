@@ -143,7 +143,7 @@ export default function FarmasiOrderHeader({ order }: { order: FarmasiOrder }) {
 
   const unitColor = {
     "IGD":         "text-rose-700 bg-rose-50 ring-rose-200",
-    "Rawat Inap":  "text-violet-700 bg-violet-50 ring-violet-200",
+    "Rawat Inap":  "text-teal-700 bg-teal-50 ring-teal-200",
     "Rawat Jalan": "text-sky-700 bg-sky-50 ring-sky-200",
   }[order.unit] ?? "text-slate-700 bg-slate-100";
 

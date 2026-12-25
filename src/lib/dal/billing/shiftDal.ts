@@ -23,6 +23,14 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).shift.findUnique({ where: { id } });
 }
 
+export async function kunci(id: string, tx: Tx): Promise<{ status: string; authorUserId: string | null } | null> {
+  const [baris] = await tx.$queryRaw<{ status: string; authorUserId: string | null }[]>`
+    SELECT status, author_user_id::text AS "authorUserId" FROM billing.shift
+    WHERE id = ${id}::uuid
+    FOR NO KEY UPDATE`;
+  return baris ?? null;
+}
+
 /** Shift Open (semua counter) — untuk occupancy + other counters. */
 export function listOpen(tx?: Tx) {
   return db(tx).shift.findMany({ where: { status: "Open" }, orderBy: { bukaAt: "desc" } });

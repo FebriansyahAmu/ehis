@@ -1,6 +1,6 @@
-import { UserRound, type LucideIcon } from "lucide-react";
+import { Pill, UserRound, type LucideIcon } from "lucide-react";
 import { MODULES, canSeeModule, getNav, visibleModules, type Can, type ModuleDescriptor } from "@/lib/navigation";
-import type { TabKerja } from "./aturanTab";
+import { tabKlinis, type TabKerja } from "./aturanTab";
 
 export interface LabelTab {
   utama: string;
@@ -10,8 +10,10 @@ export interface LabelTab {
 
 const UUID_PASIEN = /^pasien:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const modulTab = (tab: TabKerja): ModuleDescriptor | undefined =>
-  MODULES.find((m) => m.key === (tab.id.startsWith("modul:") ? tab.id.slice("modul:".length) : "registration"));
+function kunciModul(tab: TabKerja): string {
+  if (tab.id.startsWith("modul:")) return tab.id.slice("modul:".length);
+  return tabKlinis(tab) ? "care" : "registration";
+}
 
 function halamanModul(modul: ModuleDescriptor, url: string): string | null {
   const alamat = url.split(/[?#]/, 1)[0];
@@ -28,11 +30,12 @@ function noRmTab(tab: TabKerja): string | null {
 }
 
 export function labelTab(tab: TabKerja, can: Can): LabelTab | null {
-  const modul = modulTab(tab);
+  const modul = MODULES.find((m) => m.key === kunciModul(tab));
   if (!modul || !canSeeModule(modul, can)) return null;
   if (tab.id.startsWith("modul:")) {
     return { utama: modul.label.replace(/^EHIS /, ""), rinci: halamanModul(modul, tab.url), ikon: modul.icon };
   }
+  if (tabKlinis(tab)) return { utama: tab.pasien?.nama ?? "Resep pasien", rinci: tab.pasien?.noRm ?? null, ikon: Pill };
   return { utama: tab.pasien?.nama ?? "Pasien", rinci: tab.pasien?.noRm ?? noRmTab(tab), ikon: UserRound };
 }
 

@@ -1,330 +1,210 @@
 "use client";
 
-// KunjunganInvoiceDetail — detail tagihan 1 kunjungan memakai DESAIN InvoiceDetailPage (banner +
-// 4 tab), tapi DATA NYATA (proyeksi order + invoice/payment DB via GET /kunjungan/:id/billing/invoice)
-// dan READ-ONLY. Charge = proyeksi (tak dapat diubah di sini); Pembayaran = satu pintu (Kasir).
-// Menggantikan KunjunganInvoiceView sederhana. Dipakai di /ehis-billing/tagihan/kunjungan/[kid].
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Loader2, AlertTriangle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { useCan } from "@/components/auth/Can";
+import { LayarMemuat } from "@/components/layout/LayarMemuat";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { Button } from "@/components/ui/button";
+import { useAksi } from "@/hooks/useAksi";
+import { useMuatIngat } from "@/hooks/useMuatIngat";
+import { useTabUrl } from "@/hooks/useParamUrl";
+import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import {
-  getInvoiceState, setInvoiceAdjustment, finalizeInvoice, reopenInvoice, listBillingAudit,
-  setItemAdjustment, removeItemAdjustment,
+  finalizeInvoice, getInvoiceState, removeItemAdjustment, reopenInvoice, setInvoiceAdjustment, setItemAdjustment,
   type InvoiceStateDTO,
 } from "@/lib/api/billing/invoice";
-import type { AuditEvent, AuditActionKind } from "@/lib/billing/auditTrail";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 import { useRecordVersion } from "@/lib/realtime/recordBus";
-import { useCan } from "@/components/auth/Can";
-import { invoiceStateToDetail } from "./invoiceStateMap";
-import type { ChargeItem } from "./invoiceShared";
-import type { ChargeAction } from "./tabs/ChargeRow";
-import PatientBannerBilling from "./PatientBannerBilling";
 import InvoiceFinalizeBar from "./InvoiceFinalizeBar";
+import type { ChargeItem } from "./invoiceShared";
+import { invoiceStateToDetail } from "./invoiceStateMap";
 import InvoiceTabs, { type InvoiceTabKey } from "./InvoiceTabs";
-import RincianChargeTab from "./tabs/RincianChargeTab";
-import KunjunganPembayaranReadonly from "./tabs/KunjunganPembayaranReadonly";
-import KlaimStatusTab from "./tabs/KlaimStatusTab";
-import RiwayatAuditTab from "./tabs/RiwayatAuditTab";
-import InvoicePrintModal from "./modals/InvoicePrintModal";
 import AdjustmentModal from "./modals/AdjustmentModal";
-import ItemAdjustModal, { type ItemAdjustPayload } from "./modals/ItemAdjustModal";
+import InvoicePrintModal from "./modals/InvoicePrintModal";
+import ItemAdjustModal from "./modals/ItemAdjustModal";
+import PatientBannerBilling from "./PatientBannerBilling";
+import type { ChargeAction } from "./tabs/ChargeRow";
+import KlaimStatusTab from "./tabs/KlaimStatusTab";
+import KunjunganPembayaranReadonly from "./tabs/KunjunganPembayaranReadonly";
+import RincianChargeTab from "./tabs/RincianChargeTab";
+import RiwayatTagihan from "./tabs/RiwayatTagihan";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TAB_RINCIAN: readonly InvoiceTabKey[] = ["rincian", "pembayaran", "klaim", "riwayat"];
+const INGATAN_RINCIAN = makeIngatan<InvoiceStateDTO>({ maks: 8 });
 
 const noop = () => {};
 
+interface PenyesuaianBaris {
+  mode: "diskon" | "void";
+  item: ChargeItem;
+}
+
 export default function KunjunganInvoiceDetail({ kunjunganId }: { kunjunganId: string }) {
+  if (!UUID_RE.test(kunjunganId)) {
+    return <BelumTersedia pesan="Rincian tagihan hanya ada untuk kunjungan yang tersimpan, bukan pasien contoh." />;
+  }
+  return <MuatRincian key={kunjunganId} kunjunganId={kunjunganId} />;
+}
+
+function MuatRincian({ kunjunganId }: { kunjunganId: string }) {
+  const ambil = useCallback((signal: AbortSignal) => getInvoiceState(kunjunganId, signal), [kunjunganId]);
+  const { data, galat, muat, ganti } = useMuatIngat(INGATAN_RINCIAN, kunjunganId, ambil);
+  useSaatBerubah(useRecordVersion(kunjunganId, "order"), muat);
+
+  if (data) return <Rincian kunjunganId={kunjunganId} tagihan={data} galat={galat} muat={muat} ganti={ganti} />;
+  if (galat) return <BelumTersedia pesan={galat} onUlang={() => void muat()} />;
+  return <LayarMemuat label="Memuat tagihan" />;
+}
+
+interface RincianProps {
+  kunjunganId: string;
+  tagihan: InvoiceStateDTO;
+  galat: string | null;
+  muat: () => Promise<void>;
+  ganti: (tagihan: InvoiceStateDTO) => void;
+}
+
+function Rincian({ kunjunganId, tagihan, galat, muat, ganti }: RincianProps) {
   const router = useRouter();
-  const can = useCan();
-  const isReal = UUID_RE.test(kunjunganId);
+  const bolehUbah = useCan()("billing.invoice", "update");
+  const [tab, gantiTab] = useTabUrl(TAB_RINCIAN);
+  const [cetak, setCetak] = useState(false);
+  const [penyesuaian, setPenyesuaian] = useState(false);
+  const [baris, setBaris] = useState<PenyesuaianBaris | null>(null);
+  const finalisasi = useAksi();
+  const aksiPenyesuaian = useAksi();
+  const aksiBaris = useAksi();
+  const pemulihan = useAksi();
+  const detail = useMemo(() => invoiceStateToDetail(tagihan), [tagihan]);
 
-  const [state, setState] = useState<InvoiceStateDTO | null>(null);
-  const [loading, setLoading] = useState(isReal); // demo (non-UUID) → langsung tampilkan pesan
-  const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<InvoiceTabKey>("rincian");
-  const [printOpen, setPrintOpen] = useState(false);
-  const [adjustOpen, setAdjustOpen] = useState(false);
-  const [adjustBusy, setAdjustBusy] = useState(false);
-  const [finBusy, setFinBusy] = useState(false);
-  const [finErr, setFinErr] = useState<string | null>(null);
-  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditTick, setAuditTick] = useState(0); // bump tiap mutasi → audit ikut segar
-  // Penyesuaian per-baris (Slice 2d Fase 2)
-  const [adjItem, setAdjItem] = useState<ChargeItem | null>(null);
-  const [adjMode, setAdjMode] = useState<"diskon" | "void">("diskon");
-  const [itemAdjBusy, setItemAdjBusy] = useState(false);
-  const [itemAdjErr, setItemAdjErr] = useState<string | null>(null);
-  const [reloadTick, setReloadTick] = useState(0); // bump → refetch (sesudah void/refund)
+  const bisaDisesuaikan = bolehUbah && tagihan.lifecycle === "Draft";
+  const expectedVersion = tagihan.version;
 
-  // Reaktif: charge = proyeksi order → refetch saat order kunjungan berubah.
-  const orderVersion = useRecordVersion(kunjunganId, "order", isReal);
-
-  useEffect(() => {
-    if (!isReal) return;
-    const ac = new AbortController();
-    getInvoiceState(kunjunganId, ac.signal)
-      .then((s) => { if (!ac.signal.aborted) { setState(s); setError(null); } })
-      .catch((e) => { if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "Gagal memuat tagihan"); })
-      .finally(() => { if (!ac.signal.aborted) setLoading(false); });
-    return () => ac.abort();
-  }, [kunjunganId, isReal, orderVersion, reloadTick]);
-
-  // Audit trail NYATA (billing.AuditLog) — di-fetch tiap kali tab Riwayat DIBUKA, sehingga aksi apa
-  // pun (diskon/void baris, finalisasi, pembayaran) langsung terlihat tanpa refresh halaman.
-  //
-  // JANGAN andalkan `state.version`: penyesuaian per-baris disimpan di tabel overlay
-  // (billing.ItemAdjustment) dan TIDAK menaikkan versi invoice → audit takkan pernah refetch
-  // (bug: void item tak muncul sampai keluar-masuk halaman). `auditTick` menutup sisa kasus
-  // mutasi yang terjadi saat tab Riwayat sedang terbuka.
-  const auditActive = tab === "riwayat";
-  useEffect(() => {
-    if (!isReal || !auditActive) return;
-    const ac = new AbortController();
-    setAuditLoading(true);
-    listBillingAudit(kunjunganId, ac.signal)
-      .then((rows) => {
-        if (ac.signal.aborted) return;
-        setAuditEvents(rows.map((r) => ({ ...r, action: r.action as AuditActionKind })));
-      })
-      .catch(() => { /* diam — audit advisory, tak menghalangi detail */ })
-      .finally(() => { if (!ac.signal.aborted) setAuditLoading(false); });
-    return () => ac.abort();
-  }, [kunjunganId, isReal, auditActive, auditTick]);
-
-  const detail = useMemo(() => (state ? invoiceStateToDetail(state) : null), [state]);
-  const canAdjust = can("billing.invoice", "update");
-
-  const handleOpenEklaim = useCallback((href: string) => router.push(href), [router]);
-  /** Tandai audit basi sesudah mutasi — dibaca saat tab Riwayat dibuka (atau segera, bila sedang terbuka). */
-  const bumpAudit = useCallback(() => setAuditTick((v) => v + 1), []);
-
-  const handleAdjust = useCallback(
-    async (input: { diskonInvoice: number; materai: number; ppnPct: number; alasan?: string }) => {
-      if (!state) return;
-      setAdjustBusy(true);
-      try {
-        const next = await setInvoiceAdjustment(kunjunganId, { ...input, expectedVersion: state.version });
-        setState(next);
-        bumpAudit();
-        setAdjustOpen(false);
-      } catch (e) {
-        console.error("[Adjustment] gagal:", e);
-      } finally {
-        setAdjustBusy(false);
-      }
-    },
-    [kunjunganId, state, bumpAudit],
-  );
-
-  const handleFinalize = useCallback(
-    async (force: boolean) => {
-      if (!state) return;
-      setFinBusy(true);
-      setFinErr(null);
-      try {
-        const next = await finalizeInvoice(kunjunganId, { force, expectedVersion: state.version });
-        setState(next);
-        bumpAudit();
-      } catch (e) {
-        setFinErr(e instanceof Error ? e.message : "Gagal memfinalisasi");
-      } finally {
-        setFinBusy(false);
-      }
-    },
-    [kunjunganId, state, bumpAudit],
-  );
-
-  const handleReopen = useCallback(
-    async (alasan: string) => {
-      if (!state) return;
-      setFinBusy(true);
-      setFinErr(null);
-      try {
-        const next = await reopenInvoice(kunjunganId, { alasan, expectedVersion: state.version });
-        setState(next);
-        bumpAudit();
-      } catch (e) {
-        setFinErr(e instanceof Error ? e.message : "Gagal membatalkan finalisasi");
-      } finally {
-        setFinBusy(false);
-      }
-    },
-    [kunjunganId, state, bumpAudit],
-  );
-
-  // Penyesuaian per-baris: buka modal (diskon/void) atau langsung pulihkan (unvoid).
-  const handleItemAction = useCallback(
-    async (action: ChargeAction, item: ChargeItem) => {
-      if (action === "diskon" || action === "void") {
-        setItemAdjErr(null);
-        setAdjMode(action);
-        setAdjItem(item);
-      } else if (action === "unvoid") {
-        try {
-          const next = await removeItemAdjustment(kunjunganId, item.sourceRef);
-          setState(next);
-          bumpAudit();
-        } catch (e) {
-          console.error("[ItemAdjust] unvoid gagal:", e);
-        }
-      }
-      // "source" → tak ada aksi di konteks billing (charge = proyeksi)
-    },
-    [kunjunganId, bumpAudit],
-  );
-
-  const closeItemAdjust = useCallback(() => { setAdjItem(null); setItemAdjErr(null); }, []);
-
-  const handleItemAdjustSubmit = useCallback(
-    async (payload: ItemAdjustPayload) => {
-      if (!adjItem) return;
-      setItemAdjBusy(true);
-      setItemAdjErr(null);
-      try {
-        const next = await setItemAdjustment(kunjunganId, { sourceRef: adjItem.sourceRef, ...payload });
-        setState(next);
-        bumpAudit();
-        setAdjItem(null);
-      } catch (e) {
-        setItemAdjErr(e instanceof Error ? e.message : "Gagal menerapkan penyesuaian");
-      } finally {
-        setItemAdjBusy(false);
-      }
-    },
-    [kunjunganId, adjItem, bumpAudit],
-  );
-
-  const handleItemAdjustRemove = useCallback(async () => {
-    if (!adjItem) return;
-    setItemAdjBusy(true);
-    setItemAdjErr(null);
-    try {
-      const next = await removeItemAdjustment(kunjunganId, adjItem.sourceRef);
-      setState(next);
-      bumpAudit();
-      setAdjItem(null);
-    } catch (e) {
-      setItemAdjErr(e instanceof Error ? e.message : "Gagal menghapus penyesuaian");
-    } finally {
-      setItemAdjBusy(false);
-    }
-  }, [kunjunganId, adjItem, bumpAudit]);
-
-  if (!isReal) {
-    return <NotAvailable message="Detail tagihan hanya untuk kunjungan tersimpan (bukan pasien demo)." />;
+  async function ubah({ jalankan }: ReturnType<typeof useAksi>, kirim: () => Promise<InvoiceStateDTO>): Promise<boolean> {
+    const berhasil = await jalankan(async () => ganti(await kirim()));
+    if (!berhasil) void muat();
+    return berhasil;
   }
-  if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-slate-400">
-        <Loader2 size={18} className="animate-spin" /> <span className="text-sm">Memuat tagihan…</span>
-      </div>
-    );
+
+  function bukaPenyesuaian() {
+    aksiPenyesuaian.lupakanGalat();
+    setPenyesuaian(true);
   }
-  if (error || !detail || !state) {
-    return <NotAvailable message={error ?? "Data tidak ditemukan"} isError />;
+
+  function aksiCharge(aksi: ChargeAction, item: ChargeItem) {
+    if (aksi === "unvoid") void ubah(pemulihan, () => removeItemAdjustment(kunjunganId, item.sourceRef));
+    if (aksi !== "diskon" && aksi !== "void") return;
+    aksiBaris.lupakanGalat();
+    setBaris({ mode: aksi, item });
+  }
+
+  async function ubahBaris(kirim: () => Promise<InvoiceStateDTO>) {
+    if (await ubah(aksiBaris, kirim)) setBaris(null);
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-slate-50/60 dark:bg-slate-950">
-      <PatientBannerBilling detail={detail} onPrint={() => setPrintOpen(true)} />
+    <div data-accent="amber" className="flex h-full min-h-0 flex-col bg-slate-50/60">
+      <PatientBannerBilling detail={detail} onPrint={() => setCetak(true)} />
 
       <InvoiceFinalizeBar
-        lifecycle={state.lifecycle}
-        finalizedAt={state.finalizedAt}
-        finalizedBy={state.finalizedBy}
-        untariffedCount={state.untariffedCount}
-        subtotal={state.subtotal}
-        canManage={canAdjust}
-        busy={finBusy}
-        errorMsg={finErr}
-        onFinalize={handleFinalize}
-        onReopen={handleReopen}
+        lifecycle={tagihan.lifecycle}
+        finalizedAt={tagihan.finalizedAt}
+        finalizedBy={tagihan.finalizedBy}
+        untariffedCount={tagihan.untariffedCount}
+        subtotal={tagihan.subtotal}
+        canManage={bolehUbah}
+        busy={finalisasi.memproses}
+        errorMsg={finalisasi.galat}
+        onFinalize={(force) => void ubah(finalisasi, () => finalizeInvoice(kunjunganId, { force, expectedVersion }))}
+        onReopen={(alasan) => void ubah(finalisasi, () => reopenInvoice(kunjunganId, { alasan, expectedVersion }))}
       />
 
-      <InvoiceTabs detail={detail} active={tab} onChange={setTab} itemCount={detail.items.length} />
+      <InvoiceTabs detail={detail} active={tab} onChange={gantiTab} itemCount={detail.items.length} />
+
+      {galat && (
+        <GalatSederhana
+          judul="Tagihan belum terbaru"
+          pesan={galat}
+          onUlang={() => void muat()}
+          className="mx-5 mt-4"
+        />
+      )}
+      {pemulihan.galat && (
+        <GalatSederhana judul="Item belum dipulihkan" pesan={pemulihan.galat} className="mx-5 mt-4" />
+      )}
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={tab}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.16 }}
-            className="h-full min-h-0"
-          >
-            {tab === "rincian" && (
-              <RincianChargeTab
-                detail={detail}
-                onAddItem={noop}
-                onItemAction={handleItemAction}
-                onApplyDiskonInvoice={noop}
-                readOnly
-                allowItemAdjust={canAdjust && state.lifecycle === "Draft"}
-                onAdjust={canAdjust && state.lifecycle === "Draft" ? () => setAdjustOpen(true) : undefined}
-              />
-            )}
-            {tab === "pembayaran" && (
-              <KunjunganPembayaranReadonly
-                kunjunganId={kunjunganId}
-                grand={state.grandTotal}
-                dibayar={state.dibayar}
-                sisa={state.sisa}
-                status={state.status}
-                payments={detail.payments}
-                onChanged={() => { setReloadTick((v) => v + 1); bumpAudit(); }}
-              />
-            )}
-            {tab === "klaim" && <KlaimStatusTab detail={detail} onOpenEklaim={handleOpenEklaim} />}
-            {tab === "riwayat" && (
-              <RiwayatAuditTab detail={detail} events={auditEvents} loading={auditLoading} />
-            )}
-          </motion.div>
-        </AnimatePresence>
+        {tab === "rincian" && (
+          <RincianChargeTab
+            detail={detail}
+            onAddItem={noop}
+            onItemAction={aksiCharge}
+            onApplyDiskonInvoice={noop}
+            readOnly
+            allowItemAdjust={bisaDisesuaikan}
+            onAdjust={bisaDisesuaikan ? bukaPenyesuaian : undefined}
+          />
+        )}
+        {tab === "pembayaran" && (
+          <KunjunganPembayaranReadonly
+            kunjunganId={kunjunganId}
+            grand={tagihan.grandTotal}
+            dibayar={tagihan.dibayar}
+            sisa={tagihan.sisa}
+            status={tagihan.status}
+            payments={detail.payments}
+            onChanged={() => void muat()}
+          />
+        )}
+        {tab === "klaim" && <KlaimStatusTab detail={detail} onOpenEklaim={(href) => router.push(href)} />}
+        {tab === "riwayat" && <RiwayatTagihan kunjunganId={kunjunganId} detail={detail} tagihan={tagihan} />}
       </div>
 
-      <InvoicePrintModal open={printOpen} detail={detail} onClose={() => setPrintOpen(false)} />
+      <InvoicePrintModal open={cetak} detail={detail} onClose={() => setCetak(false)} />
 
       <AdjustmentModal
-        open={adjustOpen}
-        subtotal={state.subtotal}
-        current={{ diskonInvoice: state.diskonInvoice, materai: state.materai, ppnPct: state.ppnPct }}
-        busy={adjustBusy}
-        onClose={() => setAdjustOpen(false)}
-        onSubmit={handleAdjust}
+        open={penyesuaian}
+        subtotal={tagihan.subtotal}
+        current={{ diskonInvoice: tagihan.diskonInvoice, materai: tagihan.materai, ppnPct: tagihan.ppnPct }}
+        busy={aksiPenyesuaian.memproses}
+        error={aksiPenyesuaian.galat}
+        onClose={() => setPenyesuaian(false)}
+        onSubmit={async (input) => {
+          if (await ubah(aksiPenyesuaian, () => setInvoiceAdjustment(kunjunganId, { ...input, expectedVersion }))) {
+            setPenyesuaian(false);
+          }
+        }}
       />
 
       <ItemAdjustModal
-        open={adjItem !== null}
-        mode={adjMode}
-        item={adjItem}
-        busy={itemAdjBusy}
-        error={itemAdjErr}
-        onClose={closeItemAdjust}
-        onSubmit={handleItemAdjustSubmit}
-        onRemove={handleItemAdjustRemove}
+        open={baris !== null}
+        mode={baris?.mode ?? "diskon"}
+        item={baris?.item ?? null}
+        busy={aksiBaris.memproses}
+        error={aksiBaris.galat}
+        onClose={() => setBaris(null)}
+        onSubmit={(isian) =>
+          baris && void ubahBaris(() => setItemAdjustment(kunjunganId, { sourceRef: baris.item.sourceRef, ...isian }))
+        }
+        onRemove={() => baris && void ubahBaris(() => removeItemAdjustment(kunjunganId, baris.item.sourceRef))}
       />
     </div>
   );
 }
 
-// ── Not available / error ───────────────────────────────
-
-function NotAvailable({ message, isError }: { message: string; isError?: boolean }) {
+function BelumTersedia({ pesan, onUlang }: { pesan: string; onUlang?: () => void }) {
   return (
-    <div className="mx-auto mt-16 max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-950">
-      <AlertTriangle size={28} className={isError ? "mx-auto text-rose-400" : "mx-auto text-slate-300"} />
-      <p className={`mt-2 text-sm font-semibold ${isError ? "text-rose-700" : "text-slate-600 dark:text-slate-300"}`}>{message}</p>
-      <Link
-        href="/ehis-billing/tagihan"
-        className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700"
-      >
-        <ArrowLeft size={13} /> Kembali ke Tagihan
-      </Link>
+    <div className="mx-auto mt-16 w-full max-w-md space-y-3 px-6">
+      <GalatSederhana judul="Tagihan belum bisa ditampilkan" pesan={pesan} onUlang={onUlang} />
+      <Button variant="outline" size="xs" asChild>
+        <Link href="/ehis-billing/tagihan">
+          <ArrowLeft aria-hidden="true" /> Kembali ke daftar tagihan
+        </Link>
+      </Button>
     </div>
   );
 }

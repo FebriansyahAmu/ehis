@@ -4,11 +4,12 @@ import { CatatanDraf } from "./CatatanDraf";
 import { KonfirmasiBuang } from "./KonfirmasiBuang";
 
 export function DrafTerkunci({
-  draf, subjek, onDibuang, className,
+  draf, subjek, alasan = "Isian ini baru bisa disimpan sesudah kunjungan dibuka kembali.", onDibuang, className,
 }: {
   draf: readonly AcuanDraf[];
   subjek: string;
-  onDibuang: () => void;
+  alasan?: string;
+  onDibuang?: () => void;
   className?: string;
 }) {
   const daftar = useDaftarDraf();
@@ -19,7 +20,7 @@ export function DrafTerkunci({
   return (
     <>
       <CatatanDraf aksi="Buang isian" onAksi={() => setTanya(true)} className={className}>
-        Isian yang belum disimpan: {tertahan.join(", ")}. Isian ini baru bisa disimpan sesudah kunjungan dibuka kembali.
+        Isian yang belum disimpan: {tertahan.join(", ")}. {alasan}
       </CatatanDraf>
       {tanya && (
         <KonfirmasiBuang
@@ -28,7 +29,8 @@ export function DrafTerkunci({
           onBatal={() => setTanya(false)}
           onBuang={() => {
             draf.forEach((jenis) => jenis.buang(subjek));
-            onDibuang();
+            setTanya(false);
+            onDibuang?.();
           }}
         />
       )}

@@ -11,10 +11,15 @@ export function useMuat<T>(ambil: Ambil<T>, awal: T | null = null) {
   const terkini = useRef<T | null>(awal);
   const berjalan = useRef<AbortController | null>(null);
 
-  const ganti = useCallback((nilai: T) => {
+  const pasang = useCallback((nilai: T) => {
     terkini.current = nilai;
     setData(nilai);
   }, []);
+
+  const ganti = useCallback((nilai: T) => {
+    berjalan.current?.abort();
+    pasang(nilai);
+  }, [pasang]);
 
   const muat = useCallback(async () => {
     berjalan.current?.abort();
@@ -24,7 +29,7 @@ export function useMuat<T>(ambil: Ambil<T>, awal: T | null = null) {
     try {
       const baru = await ambil(kontrol.signal, terkini.current);
       if (kontrol.signal.aborted) return;
-      ganti(baru);
+      pasang(baru);
       setSegar(true);
       setGalat(null);
     } catch (e) {
@@ -35,7 +40,7 @@ export function useMuat<T>(ambil: Ambil<T>, awal: T | null = null) {
         setMemuat(false);
       }
     }
-  }, [ambil, ganti]);
+  }, [ambil, pasang]);
 
   useEffect(() => {
     const mulai = window.setTimeout(() => void muat(), 0);

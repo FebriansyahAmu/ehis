@@ -9,10 +9,13 @@ import { Ban, ClipboardCheck, CornerUpLeft, Inbox } from "lucide-react";
 import { useSession } from "@/contexts/SessionContext";
 import { Button } from "@/components/ui/button";
 import type { FarmasiOrder, FarmasiOrderItem, SerahTerima } from "@/components/farmasi/farmasiShared";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { Kemajuan, TahapBelumSiap, isNarPsi } from "../layananShared";
-import { CekGandaNarPsi, EDUKASI_ITEMS, EdukasiPasien } from "./CekGandaEdukasi";
+import { CekGandaNarPsi, EdukasiPasien } from "./CekGandaEdukasi";
 import DispensingSelesai from "./DispensingSelesai";
-import KartuSiapkanObat, { idCek, obatSiap, type CekObat } from "./KartuSiapkanObat";
+import { DRAF_SERAH, EDUKASI_ITEMS, obatSiap, serahKosong } from "./isianSerah";
+import KartuSiapkanObat, { idCek } from "./KartuSiapkanObat";
 import PanelPenyerahan, { type SyaratSerah } from "./PanelPenyerahan";
 
 function fokus(id: string): void {
@@ -61,12 +64,8 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
 
-  const [cek, setCek] = useState<Record<string, CekObat>>(() =>
-    Object.fromEntries(order.items.map((i) => [i.id, { label: !!i.labelDicetak, lasa: false, limaBenar: false }])),
-  );
-  const [edukasi, setEdukasi] = useState<boolean[]>(() => EDUKASI_ITEMS.map(() => false));
-  const [petugas2, setPetugas2] = useState("");
-  const [cekGanda, setCekGanda] = useState(false);
+  const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_SERAH, order.id, serahKosong(order));
+  const { cek, edukasi, petugas2, cekGanda } = isian;
   const [coba, setCoba] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [sibuk, setSibuk] = useState(false);
@@ -141,6 +140,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
         narDoubleCheck: narPsi.length > 0 ? cekGanda : undefined,
       },
     );
+    if (ok) tandaiTersimpan(isian);
     setSibuk(false);
     if (ok) setKonfirmasi(false);
   }
@@ -148,7 +148,20 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const tandai = (it: FarmasiOrderItem) => coba && !obatSiap(it, cek[it.id]);
 
   return (
-    <div className="@container">
+    <div className="@container space-y-4">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          judulBuang="Ulangi pemeriksaan dari awal?"
+          isian={[DRAF_SERAH.nama]}
+          onUlang={() => {
+            mulaiDari(serahKosong(order));
+            setCoba(false);
+          }}
+        >
+          {" "}Pastikan obat yang sudah dicentang masih obat yang sama.
+        </LanjutanDraf>
+      )}
       <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_19rem] @4xl:items-start">
         <div className="space-y-3">
           <section aria-labelledby={`${prefix}-siap`}>
@@ -165,7 +178,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
                   item={it}
                   cek={cek[it.id]}
                   tandaiKurang={tandai(it)}
-                  onCek={(k, v) => setCek((p) => ({ ...p, [it.id]: { ...p[it.id], [k]: v } }))}
+                  onCek={(k, v) => atur((isi) => ({ ...isi, cek: { ...isi.cek, [it.id]: { ...isi.cek[it.id], [k]: v } } }))}
                 />
               ))}
             </ul>
@@ -175,13 +188,13 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
             prefix={prefix}
             items={narPsi}
             petugas={petugas2}
-            onPetugas={setPetugas2}
+            onPetugas={(v) => ubah({ petugas2: v })}
             selesai={cekGanda}
-            onSelesai={setCekGanda}
+            onSelesai={(v) => ubah({ cekGanda: v })}
             galatPetugas={coba && narPsi.length > 0 && !petugas2.trim()}
             galatSelesai={coba && narPsi.length > 0 && !cekGanda}
           />
-          <EdukasiPasien prefix={prefix} value={edukasi} onChange={setEdukasi} />
+          <EdukasiPasien prefix={prefix} value={edukasi} onChange={(v) => ubah({ edukasi: v })} />
         </div>
 
         <PanelPenyerahan

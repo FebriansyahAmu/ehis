@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAKS_TAB, bacaSimpanan, buangTab, catatAlamat, kenaliPasien, kunciAlamat, tabPengganti, tulisSimpanan, type TabKerja,
+  MAKS_KLINIS, MAKS_TAB, bacaSimpanan, buangTab, catatAlamat, kenaliPasien, kunciAlamat, namaiTab, tabPengganti, tulisSimpanan, type TabKerja,
 } from "./aturanTab";
 
 const PASIEN = "/ehis-registration/pasien";
+const RESEP = "/ehis-care/farmasi";
 const UUID = "3f0e8a52-6b1d-4c57-9d0e-1a2b3c4d5e6f";
 
 const buka = (...alamat: string[]): readonly TabKerja[] =>
@@ -23,6 +24,11 @@ describe("kunciAlamat", () => {
 
   it("menganggap daftar pasien sebagai halaman modul Registrasi", () => {
     expect(kunciAlamat(PASIEN)).toBe("modul:registration");
+  });
+
+  it("memberi tiap resep tabnya sendiri, terpisah dari halaman farmasi", () => {
+    expect(kunciAlamat(`${RESEP}/r1?tanpa-nomor=1`)).toBe("klinis:farmasi/r1");
+    expect(kunciAlamat(`${RESEP}?tab=bmhp`)).toBe("modul:care");
   });
 
   it("menolak alamat di luar modul", () => {
@@ -63,6 +69,15 @@ describe("catatAlamat", () => {
     expect(id(catatAlamat(lebih, `${PASIEN}/100`, 51))).toHaveLength(MAKS_TAB);
   });
 
+  it("membatasi rekam medis yang terbuka bersamaan tanpa menutup tab lain", () => {
+    const penuh = buka("/ehis-care/farmasi", ...Array.from({ length: MAKS_KLINIS }, (_, i) => `${RESEP}/r${i + 1}`));
+    expect(penuh).toHaveLength(MAKS_KLINIS + 1);
+    expect(id(catatAlamat(penuh, `${RESEP}/r9`, 50))).toEqual([
+      "modul:care", "klinis:farmasi/r2", "klinis:farmasi/r3", "klinis:farmasi/r4", "klinis:farmasi/r9",
+    ]);
+    expect(id(catatAlamat(penuh, `${RESEP}/r9`, 50, new Set(["klinis:farmasi/r1"])))).toContain("klinis:farmasi/r1");
+  });
+
   it("mengabaikan alamat di luar modul", () => {
     const tabs = buka("/ehis-antrian");
     expect(catatAlamat(tabs, "/", 9)).toBe(tabs);
@@ -82,6 +97,17 @@ describe("kenaliPasien", () => {
   it("tidak membuka tab baru untuk pasien yang tidak punya tab", () => {
     const tabs = buka("/ehis-antrian");
     expect(kenaliPasien(tabs, UUID, siti)).toBe(tabs);
+  });
+});
+
+describe("namaiTab", () => {
+  const siti = { nama: "Siti", noRm: "26120001" };
+
+  it("menamai hanya tab dengan alamat yang sama", () => {
+    const tabs = namaiTab(buka(`${RESEP}/r1`, `${RESEP}/r2`), `${RESEP}/r2`, siti);
+    expect(tabs.map((t) => t.pasien)).toEqual([undefined, siti]);
+    expect(namaiTab(tabs, `${RESEP}/r2`, { ...siti })).toBe(tabs);
+    expect(namaiTab(tabs, `${RESEP}/r3`, siti)).toBe(tabs);
   });
 });
 
@@ -107,12 +133,18 @@ describe("simpanan", () => {
     expect(bacaSimpanan(teks)).toMatchObject([{ url: `${PASIEN}/${UUID}`, kunci: [`pasien:${UUID}`, "pasien:26120001"] }]);
   });
 
+  it("menyimpan No. RM tetapi bukan nama untuk tab resep", () => {
+    const teks = tulisSimpanan(namaiTab(buka(`${RESEP}/r1`), `${RESEP}/r1`, { nama: "Siti", noRm: "26120001" }));
+    expect(teks).not.toContain("Siti");
+    expect(bacaSimpanan(teks)[0].pasien).toEqual({ noRm: "26120001" });
+  });
+
   it("membuang isi yang rusak atau alamat yang tidak cocok dengan tabnya", () => {
     expect(bacaSimpanan(null)).toEqual([]);
     expect(bacaSimpanan("bukan json")).toEqual([]);
     expect(bacaSimpanan('{"id":"x"}')).toEqual([]);
     const sah = { id: "modul:antrian", kunci: ["modul:antrian"], url: "/ehis-antrian", dibuka: 1 };
-    const isi = [sah, { ...sah, url: "https://contoh.id" }, { ...sah, url: "/ehis-billing" }, { ...sah, kunci: "x" }, null];
+    const isi = [sah, { ...sah, url: "https://contoh.id" }, { ...sah, url: "/ehis-billing" }, { ...sah, kunci: "x" }, { ...sah, pasien: "Siti" }, null];
     expect(bacaSimpanan(JSON.stringify(isi))).toEqual([sah]);
   });
 });

@@ -5,7 +5,7 @@
 // Daftar, halaman. Tabel hanya dipakai bila wadah cukup lebar — di wadah sempit jatuh ke kartu.
 // Komponen shadcn: Input · Select · Button · Empty.
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Home, LayoutGrid, List, Pill, Search, Siren, Ticket, Timer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,13 +15,10 @@ import { Segmen, SENTUH } from "@/components/shared/landing/Segmen";
 import { cn } from "@/lib/ui/utils";
 import type { UnitAsal } from "../farmasiShared";
 import { berjalan, statusTat, TAHAP, UNIT_CFG, URUT_LABEL, urutkan, type ResepItem, type TahapResep, type UrutResep } from "./farmasiLanding";
+import type { PenandaResep, SaringResep, SaringTahap } from "./saringResep";
 import { KartuResep, TabelResep, type AksiResep } from "./KartuResep";
 import { antreanResep, resepTanpaNomor } from "../antrean/NomorFarmasi";
 import type { NomorResep } from "../antrean/useNomorResep";
-
-export type SaringTahap = "aktif" | "belum" | "telaah" | "siapkan" | "selesai" | "kembali" | "semua";
-type Penanda = "ham" | "cito" | "pulang" | "lewat" | "tanpaNomor";
-type Tampilan = "kartu" | "daftar";
 
 const PER_HALAMAN = 12;
 const TAHAP_OPSI: { value: SaringTahap; label: string; dot?: string }[] = [
@@ -33,7 +30,7 @@ const TAHAP_OPSI: { value: SaringTahap; label: string; dot?: string }[] = [
   { value: "kembali", label: "Dikembalikan", dot: TAHAP.kembali.dot },
   { value: "semua", label: "Semua" },
 ];
-const PENANDA_OPSI: { value: Penanda; label: string; ikon: typeof Pill; aktif: string }[] = [
+const PENANDA_OPSI: { value: PenandaResep; label: string; ikon: typeof Pill; aktif: string }[] = [
   { value: "cito", label: "CITO", ikon: Siren, aktif: "bg-rose-50 text-rose-800 ring-rose-300" },
   { value: "ham", label: "HAM", ikon: AlertTriangle, aktif: "bg-rose-50 text-rose-800 ring-rose-300" },
   { value: "lewat", label: "Lewat target", ikon: Timer, aktif: "bg-rose-50 text-rose-800 ring-rose-300" },
@@ -47,30 +44,20 @@ const cocokTahap = (it: ResepItem, t: SaringTahap): boolean =>
       : t === "siapkan" ? it.tahap === "siapkan" || it.tahap === "serahkan"
         : it.tahap === (t as TahapResep);
 
-// Tampilan dipertahankan selama sesi tab (memori, bukan storage).
-let tampilanTerakhir: Tampilan = "kartu";
-
 export function WorklistResep({
-  items, tahap, onTahap, penanda, onPenanda, now, memuat, aksi, nomor,
+  items, saring, onSaring, now, memuat, aksi, nomor,
 }: {
   items: readonly ResepItem[];
-  tahap: SaringTahap;
-  onTahap: (t: SaringTahap) => void;
-  penanda: ReadonlySet<Penanda>;
-  onPenanda: (p: ReadonlySet<Penanda>) => void;
+  saring: SaringResep;
+  onSaring: (perubahan: Partial<SaringResep>) => void;
   now: number;
   memuat: boolean;
   aksi: AksiResep;
   nomor: NomorResep | null;
 }) {
   const judulId = useId();
-  const [q, setQ] = useState("");
-  const [unit, setUnit] = useState<UnitAsal | "Semua">("Semua");
-  const [urut, setUrut] = useState<UrutResep>("prioritas");
-  const [tampilan, setTampilanState] = useState<Tampilan>(tampilanTerakhir);
-  const [halaman, setHalaman] = useState(1);
+  const { tahap, penanda, q, unit, urut, tampilan, halaman } = saring;
   const perKunjungan = nomor?.perKunjungan;
-  const setTampilan = (t: Tampilan) => { tampilanTerakhir = t; setTampilanState(t); };
 
   // Saringan selain tahap → dasar angka tiap opsi tahap (angka = isi daftar bila dipilih).
   const dasar = useMemo(() => {
@@ -103,17 +90,13 @@ export function WorklistResep({
   const tampil = tersaring.slice((hal - 1) * PER_HALAMAN, hal * PER_HALAMAN);
   const disaring = q.trim() !== "" || unit !== "Semua" || penanda.size > 0;
 
-  function ubah<T>(set: (v: T) => void) {
-    return (v: T) => { set(v); setHalaman(1); };
-  }
-  function togglePenanda(p: Penanda) {
+  const keHalaman = (tujuan: number) => onSaring({ halaman: tujuan });
+  const reset = () => onSaring({ q: "", unit: "Semua", penanda: new Set() });
+
+  function togglePenanda(p: PenandaResep) {
     const s = new Set(penanda);
     if (s.has(p)) s.delete(p); else s.add(p);
-    onPenanda(s);
-    setHalaman(1);
-  }
-  function reset() {
-    setQ(""); setUnit("Semua"); onPenanda(new Set<Penanda>()); setHalaman(1);
+    onSaring({ penanda: s });
   }
 
   return (
@@ -126,11 +109,11 @@ export function WorklistResep({
           <Segmen
             label="Tahap resep"
             value={tahap}
-            onChange={ubah(onTahap)}
+            onChange={(v) => onSaring({ tahap: v })}
             opsi={TAHAP_OPSI.map((o) => ({ ...o, n: nTahap[o.value] }))}
           />
           <div className="ml-auto flex items-center gap-1.5">
-            <Select value={urut} onValueChange={(v) => setUrut(v as UrutResep)}>
+            <Select value={urut} onValueChange={(v) => onSaring({ urut: v as UrutResep, halaman })}>
               <SelectTrigger size="sm" aria-label="Urutkan" className="w-auto bg-white text-xs data-[size=sm]:h-7">
                 <SelectValue />
               </SelectTrigger>
@@ -143,7 +126,7 @@ export function WorklistResep({
             <Segmen
               label="Tampilan"
               value={tampilan}
-              onChange={setTampilan}
+              onChange={(v) => onSaring({ tampilan: v, halaman })}
               opsi={[
                 { value: "kartu", label: <><LayoutGrid aria-hidden="true" className="size-3.5" /><span className="sr-only">Kartu</span></> },
                 { value: "daftar", label: <><List aria-hidden="true" className="size-3.5" /><span className="sr-only">Daftar</span></> },
@@ -158,7 +141,7 @@ export function WorklistResep({
             <Input
               type="search"
               value={q}
-              onChange={(e) => { setQ(e.target.value); setHalaman(1); }}
+              onChange={(e) => onSaring({ q: e.target.value })}
               placeholder="Cari pasien, No. RM, No. order, obat, dokter…"
               aria-label="Cari resep"
               className="h-7 bg-white pl-8 text-xs"
@@ -167,7 +150,7 @@ export function WorklistResep({
           <Segmen
             label="Unit asal"
             value={unit}
-            onChange={ubah(setUnit)}
+            onChange={(v) => onSaring({ unit: v })}
             opsi={[
               { value: "Semua" as const, label: "Semua unit", n: nUnit.Semua },
               ...(Object.keys(UNIT_CFG) as UnitAsal[]).map((u) => ({ value: u, label: UNIT_CFG[u].singkat, dot: UNIT_CFG[u].dot, n: nUnit[u] ?? 0 })),
@@ -243,11 +226,11 @@ export function WorklistResep({
             {(hal - 1) * PER_HALAMAN + 1}–{Math.min(hal * PER_HALAMAN, tersaring.length)} dari {tersaring.length}
           </span>
           <span className="flex items-center gap-1">
-            <Button variant="outline" size="icon-xs" onClick={() => setHalaman(hal - 1)} disabled={hal <= 1} className="bg-white" aria-label="Halaman sebelumnya">
+            <Button variant="outline" size="icon-xs" onClick={() => keHalaman(hal - 1)} disabled={hal <= 1} className="bg-white" aria-label="Halaman sebelumnya">
               <ChevronLeft aria-hidden="true" />
             </Button>
             <span className="px-1 text-[11px] text-slate-600 tabular-nums">{hal} / {total}</span>
-            <Button variant="outline" size="icon-xs" onClick={() => setHalaman(hal + 1)} disabled={hal >= total} className="bg-white" aria-label="Halaman berikutnya">
+            <Button variant="outline" size="icon-xs" onClick={() => keHalaman(hal + 1)} disabled={hal >= total} className="bg-white" aria-label="Halaman berikutnya">
               <ChevronRight aria-hidden="true" />
             </Button>
           </span>
@@ -256,5 +239,3 @@ export function WorklistResep({
     </section>
   );
 }
-
-export type { Penanda as PenandaResepSaring };

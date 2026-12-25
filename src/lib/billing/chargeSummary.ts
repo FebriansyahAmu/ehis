@@ -1,17 +1,3 @@
-/**
- * Charge Summary helpers (BL3.2 + BL3.3) — derive breakdown per-kategori dari
- * `INVOICE_DETAIL_MOCK` untuk ditampilkan di Quick Bayar header + Deposit form.
- *
- * Reuse `groupByKategori` dari invoiceCalc.ts — single source of truth, tidak
- * re-implement aggregation logic.
- *
- * 2 mode usage:
- *   - `getChargeSummary(invoiceId)` — invoice yang sudah ada (Quick Bayar)
- *   - `projectDepositBreakdown(input)` — estimasi rencana charge untuk deposit
- *     awal (pasien baru, belum ada invoice — projection dari kelas × LOS)
- */
-
-import { INVOICE_DETAIL_MOCK } from "@/components/billing/invoice/invoiceMock";
 import {
   groupByKategori, netAfterItemDiskon, grandTotal, sisaTagihan, saldoDeposit,
   type KategoriSummary,
@@ -36,7 +22,6 @@ export interface ChargeKategoriRow {
 
 export interface ChargeSummary {
   invoiceId: string;
-  hasDetail: boolean;        // false = tidak ada detail di INVOICE_DETAIL_MOCK
   kategori: ChargeKategoriRow[];
   subTotal: number;          // net items
   diskonInvoice: number;
@@ -60,12 +45,7 @@ function deriveDominantCoverage(sum: KategoriSummary): Coverage {
   return "Mixed";
 }
 
-/**
- * Bangun ChargeSummary dari sebuah InvoiceDetail (sumber apa pun — mock atau nyata
- * hasil `invoiceStateToDetail`). Single source aggregation (dipakai getChargeSummary
- * + Quick Bayar live). `invoiceId` di-override caller (mis. kunjunganId nyata).
- */
-export function buildChargeSummary(detail: InvoiceDetail, invoiceId = detail.id): ChargeSummary {
+export function buildChargeSummary(detail: InvoiceDetail): ChargeSummary {
   const sections = groupByKategori(detail.items);
   const kategori: ChargeKategoriRow[] = sections.map((s) => ({
     kategori: s.kategori,
@@ -83,8 +63,7 @@ export function buildChargeSummary(detail: InvoiceDetail, invoiceId = detail.id)
   const ppn = Math.round((afterDiskonInv * (detail.ppnPct ?? 0)) / 100);
 
   return {
-    invoiceId,
-    hasDetail: true,
+    invoiceId: detail.id,
     kategori,
     subTotal,
     diskonInvoice: diskonInv,
@@ -95,22 +74,6 @@ export function buildChargeSummary(detail: InvoiceDetail, invoiceId = detail.id)
     sisa: sisaTagihan(detail),
     itemCountTotal: kategori.reduce((s, k) => s + k.count, 0),
   };
-}
-
-/**
- * Derive ChargeSummary dari INVOICE_DETAIL_MOCK[invoiceId] (jalur mock — Deposit Awal).
- * Return `hasDetail: false` jika invoice tidak ada di mock — UI handle fallback.
- */
-export function getChargeSummary(invoiceId: string): ChargeSummary {
-  const detail = INVOICE_DETAIL_MOCK[invoiceId];
-  if (!detail) {
-    return {
-      invoiceId, hasDetail: false,
-      kategori: [], subTotal: 0, diskonInvoice: 0, ppn: 0, materai: 0,
-      grandTotal: 0, dibayar: 0, sisa: 0, itemCountTotal: 0,
-    };
-  }
-  return buildChargeSummary(detail, invoiceId);
 }
 
 // ── Deposit Awal: estimated breakdown ──────────────────

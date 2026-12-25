@@ -1,8 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/ui/utils"
 
-// text-foreground eksplisit: warna `body` (--text) ikut prefers-color-scheme gelap, sedangkan
-// token --ui-* light-only → tanpa ini teks isian jadi putih di OS mode gelap.
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input

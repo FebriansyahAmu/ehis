@@ -27,6 +27,7 @@ import {
 } from "@/lib/api/billing/invoice";
 import { getShiftBoard, type ShiftBoardDTO } from "@/lib/api/billing/shift";
 import type { TagihanRow } from "@/lib/billing/tagihanBoardMock";
+import { localYmd } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { mapProjectionRow } from "../tagihan/realRows";
 import { fmtJamSaja, getBillingStats, getPasienSiapBayar } from "./berandaBillingShared";
@@ -78,7 +79,7 @@ export default function BerandaBillingPage() {
 
   useEffect(() => {
     const ac = new AbortController();
-    const hariIni = new Date().toISOString().slice(0, 10); // tanggal UTC — selaras filter server
+    const hariIni = localYmd(new Date());
     Promise.allSettled([
       bila(bolehTagihan, () => listBillingKunjungan(ac.signal)),
       bila(bolehKasir, () => getPaymentSummary({ date: hariIni }, ac.signal)),
