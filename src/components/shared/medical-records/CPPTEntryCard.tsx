@@ -86,7 +86,7 @@ export interface EntryCardProps {
   onVerify: (id: string, verifiedBy: string, verifiedAt: string) => void;
   onFlag: (id: string) => void;
   onDelete: (e: CPPTEntry) => void;
-  /** Hapus hanya milik sendiri / Admin (server menegakkan; ini sembunyikan tombol). */
+  canEdit: boolean;
   canDelete: boolean;
   requiresVerification: boolean;
   /** Mode DB: nama akun login yang akan tercatat sebagai verifikator. null = mode demo (ketik nama). */
@@ -95,7 +95,7 @@ export interface EntryCardProps {
 }
 
 export default function CPPTEntryCard({
-  entry, isEditing, flash, onCopy, onEdit, onVerify, onFlag, onDelete, canDelete, requiresVerification, serverVerifier, delay = 0,
+  entry, isEditing, flash, onCopy, onEdit, onVerify, onFlag, onDelete, canEdit, canDelete, requiresVerification, serverVerifier, delay = 0,
 }: EntryCardProps) {
   const [verifying, setVerifying] = useState(false);
   const [verifyName, setVerifyName] = useState("");
@@ -178,16 +178,18 @@ export default function CPPTEntryCard({
             <span className="hidden sm:inline">Salin</span>
             <span className="sr-only sm:hidden">Salin</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onEdit(entry)}
-            aria-pressed={isEditing}
-            className={cn(ICON_BTN, isEditing ? "border-amber-400 bg-amber-50 text-amber-800" : "hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800")}
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Edit</span>
-            <span className="sr-only sm:hidden">Edit</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(entry)}
+              aria-pressed={isEditing}
+              className={cn(ICON_BTN, isEditing ? "border-amber-400 bg-amber-50 text-amber-800" : "hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800")}
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Edit</span>
+              <span className="sr-only sm:hidden">Edit</span>
+            </button>
+          )}
           {canDelete && (
             <button
               type="button"
