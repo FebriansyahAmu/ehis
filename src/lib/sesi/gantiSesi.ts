@@ -1,3 +1,6 @@
+import { sudahMasukLagi } from "./masukLagi";
+import { catatSegar, lupakanSegar } from "./segarSesi";
+
 const SALURAN = "ehis.sesi";
 const KUNCI_PEMILIK = "ehis.pemilik";
 
@@ -38,7 +41,14 @@ function muatUlangKe(tujuan: string): void {
   window.location.replace(tujuan);
 }
 
+export function lanjutkanSesi(userId: string): void {
+  catatSegar();
+  kabarkan({ jenis: "masuk", userId });
+  sudahMasukLagi();
+}
+
 export function mulaiSesi(userId: string): void {
+  catatSegar();
   kabarkan({ jenis: "masuk", userId });
   if (pemilikSimpananTab() !== userId) kosongkanSimpananTab();
   tandaiPemilik(userId);
@@ -46,6 +56,7 @@ export function mulaiSesi(userId: string): void {
 }
 
 export function akhiriSesi(): void {
+  lupakanSegar();
   kabarkan({ jenis: "keluar" });
   kosongkanSimpananTab();
   muatUlangKe(HALAMAN_MASUK);
@@ -67,7 +78,7 @@ export function dengarkanSesi(userId: string | undefined): () => void {
   const saluran = new BroadcastChannel(SALURAN);
   saluran.onmessage = (e: MessageEvent<KabarSesi>) => {
     const tujuan = tujuanSesudahKabar(e.data, userId);
-    if (!tujuan) return;
+    if (!tujuan) return sudahMasukLagi();
     kosongkanSimpananTab();
     muatUlangKe(tujuan);
   };

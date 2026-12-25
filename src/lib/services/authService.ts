@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { transaction } from "@/lib/db/prisma";
 import * as defaultAuthDal from "@/lib/dal/authDal";
 import { verifyPassword, hashPassword } from "@/lib/crypto/password";
-import { issueAccessToken } from "@/lib/auth/jwt";
+import { issueAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { generateRefreshToken, hashRefreshToken, refreshExpiry } from "@/lib/auth/tokens";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
@@ -18,21 +18,26 @@ import type { AuthUserEntity } from "@/lib/dal/authDal";
 
 const MAX_FAILED = 5; // §7 brute-force
 const LOCK_MINUTES = 15;
+const JEDA_ROTASI_MS = 30_000;
 
 export interface SessionContext {
   ip?: string | null;
   userAgent?: string | null;
 }
 
-export interface AuthResult {
-  session: SessionDTO;
+interface TokenSesi {
   accessToken: string;
   accessExpiresAt: Date;
   refreshToken: string;
   refreshExpiresAt: Date;
 }
 
+export interface AuthResult extends TokenSesi {
+  session: SessionDTO;
+}
+
 type AuthDal = typeof defaultAuthDal;
+type RefreshRow = NonNullable<Awaited<ReturnType<AuthDal["findRefreshByHash"]>>>;
 
 export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}) {
   const dal = deps.dal ?? defaultAuthDal;
@@ -54,6 +59,11 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     return { roleKeys, isGlobal, unitIds, careUnits };
   }
 
+  function claimsOf(u: AuthUserEntity): AccessPayload {
+    const { roleKeys, isGlobal, unitIds, careUnits } = authzOf(u);
+    return { sub: u.id, pegawaiId: u.pegawaiId, roles: roleKeys, isGlobal, unitIds, careUnits, tokenVersion: u.tokenVersion };
+  }
+
   async function buildSession(u: AuthUserEntity): Promise<SessionDTO> {
     const { roleKeys, isGlobal, unitIds, careUnits } = authzOf(u);
     const perms = await permissionsForRoles(roleKeys);
@@ -72,32 +82,28 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     };
   }
 
-  /** Terbitkan access JWT + refresh (family baru) → simpan refresh hash dalam `tx`. */
   async function issueSession(
     u: AuthUserEntity,
     ctx: SessionContext,
     tx: Parameters<Parameters<typeof transaction>[0]>[0],
     at: Date,
-  ): Promise<Omit<AuthResult, "session">> {
-    const { roleKeys, isGlobal, unitIds, careUnits } = authzOf(u);
-    const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
-      { sub: u.id, pegawaiId: u.pegawaiId, roles: roleKeys, isGlobal, unitIds, careUnits, tokenVersion: u.tokenVersion },
-      at,
-    );
+    familyId: string,
+  ): Promise<{ refreshId: string; token: TokenSesi }> {
+    const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(claimsOf(u), at);
     const refreshToken = generateRefreshToken();
     const refreshExpiresAt = refreshExpiry(at);
-    await dal.createRefresh(
+    const { id } = await dal.createRefresh(
       {
         userId: u.id,
         tokenHash: hashRefreshToken(refreshToken),
-        familyId: randomUUID(),
+        familyId,
         expiresAt: refreshExpiresAt,
         ip: ctx.ip ?? null,
         userAgent: ctx.userAgent ?? null,
       },
       tx,
     );
-    return { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt };
+    return { refreshId: id, token: { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } };
   }
 
   // ── Login ──────────────────────────────────────────────────────────────────
@@ -118,18 +124,22 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
       throw Errors.unauthenticated("Username atau password salah");
     }
 
-    const result = await transaction(async (tx) => {
+    const { token } = await transaction(async (tx) => {
       await dal.resetFailedLogin(u.id, ctx.ip ?? null, at, tx);
-      return issueSession(u, ctx, tx, at);
+      return issueSession(u, ctx, tx, at, randomUUID());
     });
-    return { session: await buildSession(u), ...result };
+    return { session: await buildSession(u), ...token };
   }
+
+  const baruDiganti = (row: RefreshRow, at: Date): boolean =>
+    row.revokedAt !== null && row.replacedById !== null && at.getTime() - row.revokedAt.getTime() < JEDA_ROTASI_MS;
 
   // ── Refresh (rotating + reuse detection) ─────────────────────────────────────
   async function refresh(refreshToken: string, ctx: SessionContext = {}): Promise<AuthResult> {
     const at = now();
     const row = await dal.findRefreshByHash(hashRefreshToken(refreshToken));
     if (!row) throw Errors.unauthenticated("Sesi tidak valid");
+    if (baruDiganti(row, at)) throw Errors.conflict("Sesi baru saja disegarkan");
 
     // Reuse detection: token sudah-revoked dipakai lagi → indikasi pencurian.
     if (row.revokedAt) {
@@ -144,20 +154,35 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     const u = await dal.findAuthById(row.userId);
     if (!u || u.status !== "Active") throw Errors.unauthenticated("Akun tidak aktif");
 
-    const result = await transaction(async (tx) => {
-      const issued = await issueSession(u, ctx, tx, at);
-      // Rotasi: cabut token lama. (replacedById di-link via family — versi ringkas.)
-      await dal.revokeRefresh(row.id, at, null, tx);
-      return issued;
+    const token = await transaction(async (tx) => {
+      const terbit = await issueSession(u, ctx, tx, at, row.familyId);
+      if (!(await dal.gantiRefresh(row.id, terbit.refreshId, at, tx))) throw Errors.conflict("Sesi baru saja disegarkan");
+      return terbit.token;
     });
-    return { session: await buildSession(u), ...result };
+    return { session: await buildSession(u), ...token };
+  }
+
+  async function penerusAktif(row: RefreshRow, at: Date): Promise<RefreshRow | null> {
+    if (row.revokedAt === null) return row;
+    if (!row.replacedById || !baruDiganti(row, at)) return null;
+    const penerus = await dal.findRefreshById(row.replacedById);
+    return penerus?.revokedAt === null ? penerus : null;
+  }
+
+  async function claimsDariRefresh(refreshToken: string): Promise<AccessPayload> {
+    const at = now();
+    const row = await dal.findRefreshByHash(hashRefreshToken(refreshToken));
+    const aktif = row && row.expiresAt > at ? await penerusAktif(row, at) : null;
+    const u = aktif ? await dal.findAuthById(aktif.userId) : null;
+    if (u?.status !== "Active") throw Errors.unauthenticated("Sesi tidak valid");
+    return claimsOf(u);
   }
 
   // ── Logout (1 device) ────────────────────────────────────────────────────────
   async function logout(refreshToken: string | null): Promise<void> {
     if (!refreshToken) return;
     const row = await dal.findRefreshByHash(hashRefreshToken(refreshToken));
-    if (row && !row.revokedAt) await dal.revokeRefresh(row.id, now(), null);
+    if (row && !row.revokedAt) await dal.revokeRefresh(row.id, now());
   }
 
   // ── Revoke semua sesi (pecat / ganti password / breach) ────────────────────---
@@ -191,7 +216,7 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     return buildSession(u);
   }
 
-  return { login, refresh, logout, revokeAllSessions, changePassword, getSession };
+  return { login, refresh, claimsDariRefresh, logout, revokeAllSessions, changePassword, getSession };
 }
 
 export const authService = makeAuthService();

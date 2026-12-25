@@ -97,9 +97,10 @@ interface PanelCtx {
   patient: PatientMaster;
   navigate: (id: KunjunganTabId) => void;
   patchKunjungan: (patch: PenjaminPatch) => void;
+  onDibatalkan: () => void;
 }
 
-function PanelBody({ id, kunjungan, icdCodes, patient, navigate, patchKunjungan }: PanelCtx & { id: KunjunganTabId }): ReactNode {
+function PanelBody({ id, kunjungan, icdCodes, patient, navigate, patchKunjungan, onDibatalkan }: PanelCtx & { id: KunjunganTabId }): ReactNode {
   switch (id) {
     case "overview":
       return <OverviewTab kunjungan={kunjungan} icdCodes={icdCodes} onNavigate={navigate} />;
@@ -116,7 +117,7 @@ function PanelBody({ id, kunjungan, icdCodes, patient, navigate, patchKunjungan 
     case "cetak":
       return <CetakTab kunjungan={kunjungan} patient={patient} />;
     case "batal":
-      return <BatalkanForm kunjungan={kunjungan} />;
+      return <BatalkanForm kunjungan={kunjungan} onDibatalkan={onDibatalkan} />;
   }
 }
 
@@ -126,10 +127,12 @@ export default function KunjunganTabs({
   kunjungan: initialKunjungan,
   icdCodes,
   patient,
+  onDibatalkan,
 }: {
   kunjungan: KunjunganRecord;
   icdCodes: string[];
   patient: PatientMaster;
+  onDibatalkan: () => void;
 }) {
   const tabUrl = useSearchParams().get("tab");
   const [active, setActive] = useState<KunjunganTabId>(() => tabDari(tabUrl));
@@ -222,6 +225,7 @@ export default function KunjunganTabs({
                 patient={patient}
                 navigate={navigate}
                 patchKunjungan={patchKunjungan}
+                onDibatalkan={onDibatalkan}
               />
             </div>
           </TabsPrimitive.Content>

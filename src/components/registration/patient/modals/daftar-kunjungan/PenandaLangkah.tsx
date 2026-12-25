@@ -1,30 +1,23 @@
 "use client";
 
-// Penanda langkah dialog "Daftarkan kunjungan" — <ol> + aria-current="step". Langkah yang sudah
-// dilewati = tombol kembali ke langkah itu. Latar langkah aktif = satu elemen bersama (framer-motion
-// `layoutId`) yang meluncur antarlangkah; garis penghubung ikut berwarna saat dilewati. Ketebalan huruf
-// sama di semua status → lebar pil tak berubah saat berpindah. Gerak dimatikan oleh MotionConfig
-// induk bila pengguna memilih kurangi gerak.
-
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { cn } from "@/lib/ui/utils";
-import { LANGKAH_LABEL, type LangkahDaftar } from "./config";
 
-export function PenandaLangkah({
-  id, langkah, aktifIdx, terkunci, onKe,
+export function PenandaLangkah<L extends string>({
+  id, nama, langkah, label, aktifIdx, terkunci, onKe,
 }: {
-  /** Awalan unik per dialog (layoutId bersama). */
   id: string;
-  langkah: LangkahDaftar[];
+  nama: string;
+  langkah: readonly L[];
+  label: Record<L, string>;
   aktifIdx: number;
-  /** Selama mengirim → langkah selesai tak bisa diklik. */
   terkunci: boolean;
-  onKe: (l: LangkahDaftar) => void;
+  onKe: (l: L) => void;
 }) {
   return (
-    <nav aria-label="Langkah pendaftaran">
+    <nav aria-label={nama}>
       <ol className="flex flex-wrap items-center gap-1.5 pt-1">
         {langkah.map((l, n) => {
           const selesai = n < aktifIdx;
@@ -41,7 +34,7 @@ export function PenandaLangkah({
               )}
               <span className="relative inline-flex items-center gap-1">
                 {selesai ? <Check aria-hidden="true" className="size-3" /> : <span aria-hidden="true" className="tabular-nums">{n + 1}</span>}
-                {LANGKAH_LABEL[l]}
+                {label[l]}
                 {selesai && <span className="sr-only"> (selesai)</span>}
               </span>
             </>

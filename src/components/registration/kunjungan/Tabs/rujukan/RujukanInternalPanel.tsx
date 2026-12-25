@@ -1,12 +1,5 @@
 "use client";
 
-// Rujukan internal — peserta dengan SEP aktif dirujuk ke poli lain di RS yang sama. SIMULASI:
-// belum tersimpan ke server & tidak dikirim ke V-Claim (dulu tampil "berhasil" dengan nomor
-// buatan tanpa keterangan) — kini diberi label jelas dan nomornya berawalan SIM. Poli tujuan =
-// master Location Rawat_Jalan (cadangan: daftar SMF) sebagai chip radio + saring bila banyak,
-// tanpa dropdown. Diagnosa = PilihDiagnosa (saran dari diagnosa klinis kunjungan).
-// Komponen shadcn: Card · RadioGroup (PilihanRadio) · Input · Textarea · Button · Badge.
-
 import { useEffect, useId, useMemo, useState } from "react";
 import { ArrowRight, FlaskConical, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,10 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BadgeNada, KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { PilihanRadio, SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { listRuanganByType } from "@/lib/api/ruangan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import type { KunjunganRecord } from "@/lib/data";
+import { DRAF_INTERNAL, INTERNAL_KOSONG, JUDUL_BUANG_RUJUKAN } from "./isianRujukan";
 import type { PermintaanKonfirmasi } from "./KonfirmasiRujukan";
 import { PilihDiagnosa } from "./PilihDiagnosa";
 import { SMF_LIST, type IcdOption } from "./rujukanTypes";
@@ -56,9 +52,8 @@ export function RujukanInternalPanel({
   const poliAsal = kunjungan.poli || "—";
   const [poliMaster, setPoliMaster] = useState<string[] | null>(null);
   const [saring, setSaring] = useState("");
-  const [tujuan, setTujuan] = useState("");
-  const [diagnosa, setDiagnosa] = useState<IcdOption | null>(null);
-  const [catatan, setCatatan] = useState("");
+  const { isian, ubah, lanjutanDari, kosongkan } = useIsianDraf(DRAF_INTERNAL, kunjungan.id, INTERNAL_KOSONG, terkunci !== null);
+  const { tujuan, diagnosa, catatan } = isian;
   const [galat, setGalat] = useState<{ tujuan?: string; dx?: string }>({});
   const [tercatat, setTercatat] = useState<Tercatat[]>([]);
 
@@ -80,6 +75,12 @@ export function RujukanInternalPanel({
   const poliTampil = s ? semuaPoli.filter((p) => p.toLowerCase().includes(s) || p === tujuan) : semuaPoli;
 
   const alasanKunci = terkunci ?? (!noSep ? "Terbitkan SEP kunjungan ini dulu — rujukan internal tertaut pada SEP aktif." : null);
+
+  function mulaiUlang() {
+    kosongkan();
+    setSaring("");
+    setGalat({});
+  }
 
   function ajukan() {
     const g: { tujuan?: string; dx?: string } = {};
@@ -116,10 +117,7 @@ export function RujukanInternalPanel({
       labelAksi: "Catat (simulasi)",
       jalankan: async () => {
         setTercatat((t) => [{ no, tujuan, diagnosa: dx, waktu: new Date().toISOString() }, ...t]);
-        setTujuan("");
-        setDiagnosa(null);
-        setCatatan("");
-        setSaring("");
+        mulaiUlang();
       },
       sesudah: () => toast.success("Rujukan internal dicatat (simulasi)", `${no} · ke ${tujuan}`),
     });
@@ -127,6 +125,9 @@ export function RujukanInternalPanel({
 
   return (
     <Card className={cn(KARTU, "gap-4 p-4")}>
+      {lanjutanDari !== null && (
+        <LanjutanDraf pada={lanjutanDari} judulBuang={JUDUL_BUANG_RUJUKAN} isian={[DRAF_INTERNAL.nama]} onUlang={mulaiUlang} />
+      )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
         <span className="text-[11px] text-muted-foreground">Dari</span>
         <span className="rounded-md bg-white px-2 py-0.5 font-medium shadow-xs">{poliAsal}</span>
@@ -165,7 +166,7 @@ export function RujukanInternalPanel({
           opsi={poliTampil}
           value={tujuan}
           onChange={(v) => {
-            setTujuan(v);
+            ubah({ tujuan: v });
             if (v) setGalat((g) => ({ ...g, tujuan: undefined }));
           }}
           wajib
@@ -184,7 +185,7 @@ export function RujukanInternalPanel({
             id={`${id}-dx`}
             value={diagnosa}
             onChange={(v) => {
-              setDiagnosa(v);
+              ubah({ diagnosa: v });
               if (v) setGalat((g) => ({ ...g, dx: undefined }));
             }}
             saran={primaryDx.kode ? [{ opsi: { code: primaryDx.kode, name: primaryDx.nama ?? primaryDx.kode }, sumber: "kunjungan ini" }] : []}
@@ -204,7 +205,7 @@ export function RujukanInternalPanel({
           <Textarea
             id={`${id}-catatan`}
             value={catatan}
-            onChange={(e) => setCatatan(e.target.value.slice(0, MAKS_CATATAN))}
+            onChange={(e) => ubah({ catatan: e.target.value.slice(0, MAKS_CATATAN) })}
             rows={2}
             placeholder="mis. Konsul jantung pra-operasi"
             aria-describedby={`${id}-catatan-n`}

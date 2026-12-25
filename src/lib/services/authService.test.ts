@@ -29,6 +29,11 @@ const NOW = new Date("2026-06-07T00:00:00Z");
 const clock = () => NOW;
 const verify = vi.mocked(verifyPassword);
 
+const AKTIF = {
+  id: "r1", familyId: "f1", userId: "u1", revokedAt: null, replacedById: null, expiresAt: new Date("2026-06-07T02:00:00Z"),
+};
+const BARU_DIGANTI = { ...AKTIF, revokedAt: new Date("2026-06-06T23:59:50Z"), replacedById: "r2" };
+
 function makeUser(over: Record<string, unknown> = {}) {
   return {
     id: "u1", username: "budi.santoso", passwordHash: "scrypt$lama",
@@ -50,9 +55,11 @@ function makeDal(over: Record<string, unknown> = {}) {
     resetFailedLogin: vi.fn().mockResolvedValue(undefined),
     bumpTokenVersion: vi.fn().mockResolvedValue(undefined),
     updatePassword: vi.fn().mockResolvedValue(undefined),
-    createRefresh: vi.fn().mockResolvedValue(undefined),
+    createRefresh: vi.fn().mockResolvedValue({ id: "r2" }),
     findRefreshByHash: vi.fn(),
+    findRefreshById: vi.fn().mockResolvedValue({ ...AKTIF, id: "r2" }),
     revokeRefresh: vi.fn().mockResolvedValue(undefined),
+    gantiRefresh: vi.fn().mockResolvedValue(true),
     revokeFamily: vi.fn().mockResolvedValue(undefined),
     revokeAllUserRefresh: vi.fn().mockResolvedValue(undefined),
     touchRefresh: vi.fn().mockResolvedValue(undefined),
@@ -145,21 +152,55 @@ describe("refresh", () => {
     await rejectsCode(svc.refresh("old"), "UNAUTHENTICATED");
   });
 
-  it("happy: rotasi — terbit refresh baru + cabut lama", async () => {
-    const { svc, dal } = build({
-      findRefreshByHash: vi.fn().mockResolvedValue({
-        id: "r1", familyId: "f1", userId: "u1", revokedAt: null, expiresAt: new Date("2026-06-07T02:00:00Z"),
-      }),
-    });
+  it("happy: rotasi — terbit refresh baru di family yang sama + cabut lama", async () => {
+    const { svc, dal } = build({ findRefreshByHash: vi.fn().mockResolvedValue(AKTIF) });
     const r = await svc.refresh("valid");
-    expect(dal.createRefresh).toHaveBeenCalledTimes(1);
-    expect(dal.revokeRefresh).toHaveBeenCalledWith("r1", NOW, null, expect.anything());
+    expect(dal.createRefresh).toHaveBeenCalledWith(expect.objectContaining({ familyId: "f1" }), expect.anything());
+    expect(dal.gantiRefresh).toHaveBeenCalledWith("r1", "r2", NOW, expect.anything());
     expect(r.accessToken).toBe("AT");
+  });
+
+  it("token yang baru saja diganti tab lain → CONFLICT tanpa mencabut sesi", async () => {
+    const { svc, dal } = build({ findRefreshByHash: vi.fn().mockResolvedValue(BARU_DIGANTI) });
+    await rejectsCode(svc.refresh("tab-kedua"), "CONFLICT");
+    expect(dal.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it("kalah cepat saat rotasi → CONFLICT", async () => {
+    const { svc } = build({
+      findRefreshByHash: vi.fn().mockResolvedValue(AKTIF),
+      gantiRefresh: vi.fn().mockResolvedValue(false),
+    });
+    await rejectsCode(svc.refresh("tab-kedua"), "CONFLICT");
   });
 
   it("token tak dikenal → UNAUTHENTICATED", async () => {
     const { svc } = build({ findRefreshByHash: vi.fn().mockResolvedValue(null) });
     await rejectsCode(svc.refresh("ghost"), "UNAUTHENTICATED");
+  });
+});
+
+describe("claimsDariRefresh", () => {
+  const dari = (row: unknown, user: Record<string, unknown> = {}, dal: Record<string, unknown> = {}) =>
+    build({ findRefreshByHash: vi.fn().mockResolvedValue(row), findAuthById: vi.fn().mockResolvedValue(makeUser(user)), ...dal })
+      .svc.claimsDariRefresh("rt");
+
+  it("memberi identitas pemilik tanpa memutar token", async () => {
+    await expect(dari(AKTIF)).resolves.toMatchObject({ sub: "u1", roles: ["Dokter"], unitIds: ["unit-icu"] });
+    await expect(dari(BARU_DIGANTI)).resolves.toMatchObject({ sub: "u1" });
+  });
+
+  it("menolak token yang tidak dikenal, kedaluwarsa, dicabut, atau milik akun nonaktif", async () => {
+    await rejectsCode(dari(null), "UNAUTHENTICATED");
+    await rejectsCode(dari({ ...AKTIF, expiresAt: NOW }), "UNAUTHENTICATED");
+    await rejectsCode(dari({ ...BARU_DIGANTI, replacedById: null }), "UNAUTHENTICATED");
+    await rejectsCode(dari({ ...BARU_DIGANTI, revokedAt: new Date("2026-06-06T23:59:00Z") }), "UNAUTHENTICATED");
+    await rejectsCode(dari(AKTIF, { status: "Suspended" }), "UNAUTHENTICATED");
+  });
+
+  it("menolak token lama sesudah logout atau semua sesi dicabut", async () => {
+    const penerus = { ...AKTIF, id: "r2", revokedAt: NOW };
+    await rejectsCode(dari(BARU_DIGANTI, {}, { findRefreshById: vi.fn().mockResolvedValue(penerus) }), "UNAUTHENTICATED");
   });
 });
 

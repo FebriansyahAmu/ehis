@@ -3,14 +3,16 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LabelTab } from "@/lib/tab-kerja/labelTab";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { cn } from "@/lib/ui/utils";
 
 export function ItemTab({
-  label: { utama, rinci, ikon: Ikon }, url, aktif, onTutup, ref,
+  label: { utama, rinci, ikon: Ikon }, url, aktif, berdraf, onTutup, ref,
 }: {
   label: LabelTab;
   url: string;
   aktif: boolean;
+  berdraf: boolean;
   onTutup: (() => void) | null;
   ref: Ref<HTMLAnchorElement>;
 }) {
@@ -50,7 +52,10 @@ export function ItemTab({
         >
           <Ikon aria-hidden="true" className={cn("size-4", aktif ? "text-emerald-700" : "text-slate-400")} />
           <span className="flex min-w-0 flex-col leading-tight">
-            <span className="truncate">{utama}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate">{utama}</span>
+              {berdraf && <TandaDraf />}
+            </span>
             {rinci && <span className="truncate text-[11px] font-normal text-slate-500 tabular-nums">{rinci}</span>}
           </span>
         </Link>

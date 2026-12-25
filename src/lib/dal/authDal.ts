@@ -93,12 +93,20 @@ export function findRefreshByHash(tokenHash: string, tx?: Tx) {
   return db(tx).refreshToken.findUnique({ where: { tokenHash } });
 }
 
-/** Tandai 1 refresh revoked (opsional link penerus saat rotasi). */
-export function revokeRefresh(id: string, now: Date, replacedById: string | null, tx?: Tx) {
-  return db(tx).refreshToken.update({
-    where: { id },
-    data: { revokedAt: now, ...(replacedById ? { replacedById } : {}) },
+export function findRefreshById(id: string, tx?: Tx) {
+  return db(tx).refreshToken.findUnique({ where: { id } });
+}
+
+export function revokeRefresh(id: string, now: Date, tx?: Tx) {
+  return db(tx).refreshToken.update({ where: { id }, data: { revokedAt: now } });
+}
+
+export async function gantiRefresh(id: string, penggantiId: string, now: Date, tx?: Tx): Promise<boolean> {
+  const { count } = await db(tx).refreshToken.updateMany({
+    where: { id, revokedAt: null },
+    data: { revokedAt: now, replacedById: penggantiId },
   });
+  return count === 1;
 }
 
 /** Reuse detection: cabut seluruh family (token dicuri & dipakai ulang). */

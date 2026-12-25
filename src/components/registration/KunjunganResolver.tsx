@@ -66,7 +66,7 @@ export default function KunjunganResolver({ noRM, kunjunganId }: { noRM: string;
 
   const isi = isiContoh(diPeramban ? getMergedPatient(noRM) : patientMasterData[noRM], kunjunganId) ?? data?.isi;
 
-  if (isi) return <KunjunganDetailPage patient={isi.pasien} kunjungan={isi.kunjungan} />;
+  if (isi) return <KunjunganDetailPage patient={isi.pasien} kunjungan={isi.kunjungan} onBerubah={() => void muat()} />;
   if (!diPeramban || (memuat && !data)) return <LayarMemuat label="Memuat data kunjungan" />;
   if (galat) return <LayarGalat judul="Data kunjungan belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
   notFound();

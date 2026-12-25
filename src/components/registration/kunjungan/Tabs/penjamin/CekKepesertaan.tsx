@@ -38,7 +38,7 @@ export function CekKepesertaan({
   inputRef: RefObject<HTMLInputElement | null>;
   /** Pesan dari induk (mis. "cek kepesertaan dulu") — tampil sampai operator mencari. */
   pesanLuar: string | null;
-  onPesanLuarClear: () => void;
+  onPesanLuarClear?: () => void;
   disabled?: boolean;
 }) {
   const uid = useId();
@@ -74,7 +74,7 @@ export function CekKepesertaan({
       return;
     }
     setGalat(null);
-    onPesanLuarClear();
+    onPesanLuarClear?.();
     setMencari(true);
     setUmumkan("");
     onResult(null);

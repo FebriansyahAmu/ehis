@@ -39,7 +39,7 @@ export function StepRujukan({
   patientId: string;
   noBpjs: string;
   rujukan: RujukanPick;
-  setRujukan: React.Dispatch<React.SetStateAction<RujukanPick>>;
+  setRujukan: (rujukan: RujukanPick) => void;
 }) {
   const b = useId();
   const lengkap = rujukan.noRujukan.length > 0 && rujukan.diagnosa !== null;
@@ -119,7 +119,7 @@ function KontrolPascaRanap({
   b: string;
   patientId: string;
   rujukan: RujukanPick;
-  setRujukan: React.Dispatch<React.SetStateAction<RujukanPick>>;
+  setRujukan: (rujukan: RujukanPick) => void;
 }) {
   const demo = !UUID_RE.test(patientId);
   const [daftar, setDaftar] = useState<Ranap[] | null>(demo ? DEMO : null);

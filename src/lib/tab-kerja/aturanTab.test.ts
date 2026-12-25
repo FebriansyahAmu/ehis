@@ -49,6 +49,20 @@ describe("catatAlamat", () => {
     expect(id(tabs).at(-1)).toBe("pasien:99");
   });
 
+  it("tidak pernah menutup sendiri tab yang punya isian belum disimpan", () => {
+    const penuh = buka(...Array.from({ length: MAKS_TAB }, (_, i) => `${PASIEN}/${i + 1}`));
+    const tabs = catatAlamat(penuh, `${PASIEN}/99`, 50, new Set(["pasien:1", "pasien:2"]));
+    expect(tabs).toHaveLength(MAKS_TAB);
+    expect(id(tabs).slice(0, 3)).toEqual(["pasien:1", "pasien:2", "pasien:4"]);
+  });
+
+  it("melewati batas bila semua tab punya isian, lalu kembali ke batas sesudah disimpan", () => {
+    const penuh = buka(...Array.from({ length: MAKS_TAB }, (_, i) => `${PASIEN}/${i + 1}`));
+    const lebih = catatAlamat(penuh, `${PASIEN}/99`, 50, new Set(id(penuh)));
+    expect(lebih).toHaveLength(MAKS_TAB + 1);
+    expect(id(catatAlamat(lebih, `${PASIEN}/100`, 51))).toHaveLength(MAKS_TAB);
+  });
+
   it("mengabaikan alamat di luar modul", () => {
     const tabs = buka("/ehis-antrian");
     expect(catatAlamat(tabs, "/", 9)).toBe(tabs);

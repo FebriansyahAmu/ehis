@@ -5,7 +5,7 @@
 // Validasi otoritatif tetap di server (Zod) — ini hanya pembentukan payload.
 
 import type { FormState } from "./pasienBaruTypes";
-import type { PasienBaruPrefill } from "./PasienBaruModal";
+import type { PasienBaruPrefill } from "./isianPasienBaru";
 import type { RegisterPatientInput } from "@/lib/api/patients";
 
 type SP = NonNullable<RegisterPatientInput["statusPerkawinan"]>;

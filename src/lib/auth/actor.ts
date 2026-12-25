@@ -13,12 +13,12 @@
 
 import { cookies } from "next/headers";
 import { Errors } from "@/lib/errors/appError";
-import { verifyAccessToken } from "@/lib/auth/jwt";
+import { verifyAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
-import { readCookie, ACCESS_COOKIE } from "@/lib/auth/cookies";
+import { readCookie, ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookies";
 import { isAuthEnforced } from "@/lib/auth/enforce";
-import type { AccessClaims } from "@/lib/schemas/auth";
+import { authService } from "@/lib/services/authService";
 
 export interface Actor {
   userId: string;
@@ -50,7 +50,7 @@ const DEV_ACTOR: Actor = {
 
 const enforce = isAuthEnforced;
 
-async function actorFromClaims(claims: AccessClaims): Promise<Actor> {
+async function actorFromClaims(claims: AccessPayload): Promise<Actor> {
   const permissions = await permissionsForRoles(claims.roles);
   return {
     userId: claims.sub,
@@ -90,7 +90,13 @@ export async function getActor(req: Request): Promise<Actor> {
 /** Actor untuk konteks SERVER tanpa Request (Server Component / SSR Service-call). */
 export async function getServerActor(): Promise<Actor> {
   const store = await cookies();
-  return resolve(store.get(ACCESS_COOKIE)?.value ?? null);
+  try {
+    return await resolve(store.get(ACCESS_COOKIE)?.value ?? null);
+  } catch (e) {
+    const refresh = store.get(REFRESH_COOKIE)?.value;
+    if (!refresh) throw e;
+    return actorFromClaims(await authService.claimsDariRefresh(refresh));
+  }
 }
 
 /** RBAC assert (FLOWS §6). Lempar FORBIDDEN bila role tak punya izin.

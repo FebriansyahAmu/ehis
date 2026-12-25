@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
-import { PasienBaruModal, type PasienBaruPrefill } from "@/components/registration/pasien-baru/PasienBaruModal";
+import { DRAF_PASIEN_BARU, type PasienBaruPrefill } from "@/components/registration/pasien-baru/isianPasienBaru";
+import { PasienBaruModal } from "@/components/registration/pasien-baru/PasienBaruModal";
 import {
   aksiTersedia,
   penghentian,
@@ -27,6 +28,7 @@ import { useDialogAntrean } from "./useDialogAntrean";
 import type { Papan, PapanAntrean } from "./usePapanAntrean";
 
 const PRAISI_BPJS: PasienBaruPrefill = { penjamin: { tipe: "BPJS_Non_PBI", nama: "BPJS Kesehatan Non-PBI" } };
+const subjekDraf = (a: AntreanDTO | null) => `antrean:${a?.id ?? ""}`;
 
 interface Props {
   papan: Papan;
@@ -87,7 +89,10 @@ export function PapanLoket({ papan, hari, muat, terima }: Props) {
   }
 
   async function hentikan(kerja: Promise<AntreanDTO | null>) {
-    if (await kerja) pembatalan.tutup();
+    const dihentikan = await kerja;
+    if (!dihentikan) return;
+    DRAF_PASIEN_BARU.buang(subjekDraf(dihentikan));
+    pembatalan.tutup();
   }
 
   const aksi: AksiPapan = {
@@ -168,6 +173,7 @@ export function PapanLoket({ papan, hari, muat, terima }: Props) {
       )}
       <PasienBaruModal
         open={pasienBaru.terbuka}
+        subjek={subjekDraf(didaftarkan)}
         prefill={didaftarkan?.caraBayar === "BPJS" ? PRAISI_BPJS : undefined}
         onClose={pasienBaru.tutup}
         onSuccess={(noRm) => didaftarkan && void daftarkanPasienBaru(noRm, didaftarkan)}

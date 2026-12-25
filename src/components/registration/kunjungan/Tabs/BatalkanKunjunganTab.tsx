@@ -185,7 +185,7 @@ function ConfirmBatalModal({ open, noKunjungan, unit, alasan, busy, onConfirm, o
 }
 
 // ── Main ──────────────────────────────────────────────────────
-export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
+export function BatalkanForm({ kunjungan, onDibatalkan }: { kunjungan: KunjunganRecord; onDibatalkan: () => void }) {
   const isReal = UUID_RE.test(kunjungan.id);
   const [elig, setElig] = useState<CancelEligibilityDTO | null>(null);
   const [loading, setLoading] = useState(isReal);
@@ -225,7 +225,8 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
     try {
       await cancelKunjungan(kunjungan.id, { alasan: alasan.trim(), expectedVersion: elig.version });
       setDone(true);
-      setTimeout(() => window.location.reload(), 1500); // refleksikan status Dibatalkan di seluruh halaman
+      setConfirmOpen(false);
+      onDibatalkan();
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Gagal membatalkan kunjungan");
       setSubmitting(false);
@@ -247,7 +248,7 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
         <span className="font-mono text-[12px] font-bold text-slate-700">{kunjungan.noKunjungan || kunjungan.noPendaftaran}</span>
         <span className="text-slate-300">·</span>
         <span className="text-[12px] text-slate-500">{kunjungan.unit}</span>
-        {elig && (
+        {elig && !done && (
           <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
             {STATUS_LABEL[elig.status] ?? elig.status}
           </span>
@@ -366,9 +367,7 @@ export function BatalkanForm({ kunjungan }: { kunjungan: KunjunganRecord }) {
           </div>
           <div>
             <p className="text-[15px] font-bold text-slate-800">Kunjungan Dibatalkan</p>
-            <p className="mt-1 flex items-center justify-center gap-1.5 text-[11.5px] text-slate-500">
-              <Loader2 size={12} className="animate-spin" /> Memuat ulang halaman…
-            </p>
+            <p className="mt-1 text-[11.5px] text-slate-600">Pasien bisa didaftarkan lagi dari dasbornya.</p>
           </div>
         </motion.div>
       )}
