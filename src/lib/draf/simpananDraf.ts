@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from "react";
+import { samaIsi } from "./gabungIsian";
 
 export interface Draf<T> {
   isi: T;
   pada: number;
 }
 
-export interface RingkasanDraf {
-  kunci: string;
+export interface TempatDraf {
   tab: string;
+  pemilik?: string;
+}
+
+export interface RingkasanDraf extends TempatDraf {
+  kunci: string;
+  subjek: string;
   nama: string;
 }
 
@@ -15,13 +21,13 @@ export interface JenisDraf<T> {
   nama: string;
   kunci: (subjek: string) => string;
   baca: (subjek: string) => Draf<T> | null;
-  tulis: (subjek: string, tab: string, isi: T) => void;
+  tulis: (subjek: string, tempat: TempatDraf, isi: T, pada?: number) => void;
   buang: (subjek: string) => void;
 }
 
-interface Simpanan extends RingkasanDraf, Draf<unknown> {
-  subjek: string;
-}
+export type AcuanDraf = Pick<JenisDraf<unknown>, "kunci" | "buang">;
+
+type Simpanan = RingkasanDraf & Draf<unknown>;
 
 const KOSONG: readonly RingkasanDraf[] = [];
 const semua = new Map<string, Simpanan>();
@@ -31,7 +37,7 @@ let daftar = KOSONG;
 const tahanTutup = (e: BeforeUnloadEvent) => e.preventDefault();
 
 function kabari(): void {
-  daftar = [...semua.values()].map(({ kunci, tab, nama }) => ({ kunci, tab, nama }));
+  daftar = [...semua.values()].map(({ kunci, subjek, tab, nama, pemilik }) => ({ kunci, subjek, tab, nama, pemilik }));
   if (daftar.length > 0) window.addEventListener("beforeunload", tahanTutup);
   else window.removeEventListener("beforeunload", tahanTutup);
   pendengar.forEach((beritahu) => beritahu());
@@ -48,18 +54,20 @@ export function jenisDraf<T>(jenis: string, nama: string): JenisDraf<T> {
     nama,
     kunci: kunciDari,
     baca: (subjek) => (semua.get(kunciDari(subjek)) as Draf<T> | undefined) ?? null,
-    tulis: (subjek, tab, isi) => {
+    tulis: (subjek, { tab, pemilik }, isi, pada) => {
       const kunci = kunciDari(subjek);
       const lama = semua.get(kunci);
-      const tetap = lama && JSON.stringify(lama.isi) === JSON.stringify(isi);
-      semua.set(kunci, { kunci, subjek, tab, nama, isi, pada: tetap ? lama.pada : Date.now() });
-      if (lama?.tab !== tab) kabari();
+      const waktuLama = lama && samaIsi(lama.isi, isi) ? lama.pada : undefined;
+      semua.set(kunci, { kunci, subjek, tab, pemilik, nama, isi, pada: pada ?? waktuLama ?? Date.now() });
+      if (lama?.tab !== tab || lama.pemilik !== pemilik) kabari();
     },
     buang: (subjek) => buangKunci(kunciDari(subjek)),
   };
 }
 
 export const daftarDraf = (): readonly RingkasanDraf[] => daftar;
+
+export const sebutDraf = ({ nama, pemilik }: RingkasanDraf): string => (pemilik ? `${nama}, ${pemilik}` : nama);
 
 export function buangDrafTab(kunciTab: readonly string[]): void {
   daftar.filter((d) => kunciTab.includes(d.tab)).forEach((d) => buangKunci(d.kunci));

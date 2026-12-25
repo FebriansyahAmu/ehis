@@ -7,6 +7,7 @@
 // • Email & No. HP tak bisa dikosongkan lewat API (validasi server min. panjang) → ditolak di form.
 
 import type { CompletePatientInput, PatientDTO } from "@/lib/api/patients";
+import { pasangPerubahan, type KelompokMedan } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
 import { masihPerkiraan, namaSementara } from "@/lib/pasien/identitas";
 import {
@@ -120,16 +121,13 @@ export interface DrafUbah {
 
 export const DRAF_UBAH = jenisDraf<DrafUbah>("ubah-data", "Ubah data pasien");
 
-const KELOMPOK_WILAYAH: readonly (readonly Medan[])[] = [
+const KELOMPOK_WILAYAH: KelompokMedan<FormState> = [
   ["provinsi", "kota", "kecamatan", "kelurahan", "kodeWilayah"],
   ["provinsiDomisili", "kotaDomisili", "kecamatanDomisili", "kelurahanDomisili", "kodeWilayahDomisili"],
 ];
 
-export function pasangPerubahan({ awal, form }: Pick<DrafUbah, "awal" | "form">, terbaru: FormState): FormState {
-  const berubah = medanBerubah(awal, form);
-  const wilayah = KELOMPOK_WILAYAH.filter((kelompok) => kelompok.some((m) => berubah.includes(m))).flat();
-  return { ...terbaru, ...Object.fromEntries([...berubah, ...wilayah].map((m) => [m, form[m]])) };
-}
+export const lanjutkanUbahan = ({ awal, form }: Pick<DrafUbah, "awal" | "form">, terbaru: FormState): FormState =>
+  pasangPerubahan({ dasar: awal, isian: form }, terbaru, KELOMPOK_WILAYAH);
 
 const RE_TELP = /^[0-9+\-()\s]{6,20}$/;
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { CheckCircle2, RotateCcw, Lock, PencilLine } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import PatientHeader from "./PatientHeader";
 import IGDRecordTabs from "./IGDRecordTabs";
 import SelesaikanDialog from "./selesai/SelesaikanDialog";
@@ -72,13 +73,15 @@ export default function IGDRecordShell({
   return (
     <div className="flex h-full flex-col">
       <PatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <IGDRecordTabs
-        patient={patient}
-        locked={life.locked}
-        onComplete={sk.complete}
-        selesai={sk.selesai}
-        bukaPulang={bukaPulang}
-      />
+      <PemilikDraf value={sebutPasien(patient)}>
+        <IGDRecordTabs
+          patient={patient}
+          locked={life.locked}
+          onComplete={sk.complete}
+          selesai={sk.selesai}
+          bukaPulang={bukaPulang}
+        />
+      </PemilikDraf>
 
       {dialog === "selesai" && (
         <SelesaikanDialog

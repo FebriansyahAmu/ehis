@@ -11,7 +11,13 @@ import type { AsuhanKeperawatanEntry } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
 import { DateTimePicker } from "@/components/shared/inputs";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { pertahankanIsian, samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 import { localInputToIso } from "@/lib/time/localTime";
 import {
   KATEGORI_TINDAKAN, shiftDariJam, sifatBawaan, validasiItem,
@@ -25,10 +31,30 @@ export interface SesiBaru { asuhanId: string; waktu: string; items: Implementasi
 
 interface Draft { asuhanId: string; waktu: string; waktuDiubah: boolean; items: ItemDraft[] }
 
-const DRAF = new Map<string, Draft>();
+export const DRAF_IMPLEMENTASI = jenisDraf<IsianBerdasar<Draft>>("implementasi", "Implementasi keperawatan");
+
+const BUANG = { judul: "Kosongkan implementasi?", isian: [DRAF_IMPLEMENTASI.nama] };
+const samaTindakan = (a: Draft, b: Draft) => samaIsi(a.items, b.items);
 const drafKosong = (asuhanId = ""): Draft => ({ asuhanId, waktu: sekarangLokal(), waktuDiubah: false, items: [] });
 let seq = 0;
 const kunci = () => `t${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+interface Galat { asuhan?: string; waktu?: string; items: Record<string, GalatItem>; kosong?: string }
+
+const TOLERANSI_WAKTU = 5 * 60_000;
+
+function periksaSesi(items: readonly ItemDraft[], waktuIso: string | undefined, adaAsuhan: boolean): Galat {
+  const g: Galat = { items: {} };
+  if (!adaAsuhan) g.asuhan = "Pilih diagnosa keperawatan";
+  if (items.length === 0) g.kosong = "Centang minimal satu tindakan yang dilaksanakan";
+  if (!waktuIso) g.waktu = "Isi tanggal & jam pelaksanaan";
+  else if (new Date(waktuIso).getTime() > Date.now() + TOLERANSI_WAKTU) g.waktu = "Waktu pelaksanaan tidak boleh di masa depan";
+  for (const it of items) {
+    const temuan = validasiItem(it);
+    if (Object.keys(temuan).length) g.items[it.key] = temuan;
+  }
+  return g;
+}
 
 interface Props {
   kunjunganId: string;
@@ -45,82 +71,80 @@ interface Props {
 export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fokus, petugas, onSimpan, onBukaRencana }: Props) {
   const uid = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [draft, setDraftState] = useState<Draft>(() => DRAF.get(kunjunganId) ?? drafKosong(asuhan[0]?.id));
-  const [galat, setGalat] = useState<{ asuhan?: string; waktu?: string; items: Record<string, GalatItem>; kosong?: string } | null>(null);
+  const { isian: draft, lanjutan, atur, mulaiDari } = useIsianDraf(
+    DRAF_IMPLEMENTASI, kunjunganId, drafKosong(), { sama: samaTindakan, pasang: pertahankanIsian },
+  );
+  const [tujuan, setTujuan] = useState<string | null>(null);
+  const [galat, setGalat] = useState<Galat | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const [lain, setLain] = useState<{ kategori: KategoriTindakan; teks: string }>({ kategori: "Observasi", teks: "" });
 
-  function setDraft(next: Draft | ((d: Draft) => Draft)) {
-    setDraftState((d) => {
-      const n = typeof next === "function" ? next(d) : next;
-      DRAF.set(kunjunganId, n);
-      return n;
-    });
+  const terpilih = asuhan.find((a) => a.id === draft.asuhanId) ?? (draft.items.length === 0 ? asuhan[0] : undefined);
+
+  function pakaiAsuhan(id: string) {
+    atur((d) => ({ ...d, asuhanId: id, items: [] }));
+    setGalat(null);
+    setTujuan(null);
   }
+
+  function pilihAsuhan(id: string) {
+    if (id === terpilih?.id) return;
+    if (draft.items.length > 0) setTujuan(id);
+    else pakaiAsuhan(id);
+  }
+
+  const aturItems = (perbarui: (items: ItemDraft[]) => ItemDraft[]) =>
+    atur((d) => ({ ...d, asuhanId: terpilih?.id ?? d.asuhanId, items: perbarui(d.items) }));
 
   // Permintaan fokus dari luar → pilih diagnosa (penyesuaian saat render, bukan efek).
   const [fokusN, setFokusN] = useState(fokus?.n ?? 0);
   if (fokus && fokus.n !== fokusN) {
     setFokusN(fokus.n);
-    if (fokus.asuhanId !== draft.asuhanId) setDraft({ ...draft, asuhanId: fokus.asuhanId, items: [] });
-  }
-
-  // Diagnosa terpilih sudah tidak ada (dihapus) → pilih yang pertama.
-  const terpilih = asuhan.find((a) => a.id === draft.asuhanId);
-  if (!terpilih && asuhan.length > 0 && draft.asuhanId !== asuhan[0].id) {
-    setDraft({ ...draft, asuhanId: asuhan[0].id, items: [] });
+    pilihAsuhan(fokus.asuhanId);
   }
 
   const rencana = terpilih ? rencanaTindakan(terpilih) : null;
   const dipilih = new Map(draft.items.map((it) => [`${it.kategori}|${it.tindakan}`, it]));
 
-  function pilihAsuhan(id: string) {
-    if (id === draft.asuhanId) return;
-    setDraft({ ...draft, asuhanId: id, items: [] });
-    setGalat(null);
-  }
-
   function toggle(kategori: KategoriTindakan, tindakan: string) {
     const ada = dipilih.get(`${kategori}|${tindakan}`);
-    setDraft((d) => ({
-      ...d,
-      items: ada
-        ? d.items.filter((it) => it.key !== ada.key)
-        : [...d.items, { key: kunci(), kategori, tindakan, dariRencana: true, status: "Dilakukan", respon: "", sifat: sifatBawaan(kategori) }],
-    }));
+    aturItems((items) =>
+      ada
+        ? items.filter((it) => it.key !== ada.key)
+        : [...items, { key: kunci(), kategori, tindakan, dariRencana: true, status: "Dilakukan", respon: "", sifat: sifatBawaan(kategori) }],
+    );
   }
 
   function pilihSemua(kategori: KategoriTindakan, daftar: string[]) {
     const belum = daftar.filter((t) => !dipilih.has(`${kategori}|${t}`));
-    setDraft((d) => ({
-      ...d,
-      items: belum.length === 0
-        ? d.items.filter((it) => !(it.kategori === kategori && it.dariRencana))
-        : [...d.items, ...belum.map((t) => ({ key: kunci(), kategori, tindakan: t, dariRencana: true, status: "Dilakukan" as const, respon: "", sifat: sifatBawaan(kategori) }))],
-    }));
+    aturItems((items) =>
+      belum.length === 0
+        ? items.filter((it) => !(it.kategori === kategori && it.dariRencana))
+        : [...items, ...belum.map((t) => ({ key: kunci(), kategori, tindakan: t, dariRencana: true, status: "Dilakukan" as const, respon: "", sifat: sifatBawaan(kategori) }))],
+    );
   }
 
   function tambahLain() {
     const teks = lain.teks.trim();
     if (!teks) return;
-    setDraft((d) => ({
-      ...d,
-      items: [...d.items, { key: kunci(), kategori: lain.kategori, tindakan: teks, dariRencana: false, status: "Dilakukan", respon: "", sifat: sifatBawaan(lain.kategori) }],
-    }));
+    aturItems((items) => [
+      ...items,
+      { key: kunci(), kategori: lain.kategori, tindakan: teks, dariRencana: false, status: "Dilakukan", respon: "", sifat: sifatBawaan(lain.kategori) },
+    ]);
     setLain((l) => ({ ...l, teks: "" }));
   }
 
   function ubahItem(key: string, patch: Partial<ItemDraft>) {
-    setDraft((d) => ({ ...d, items: d.items.map((it) => (it.key === key ? { ...it, ...patch } : it)) }));
+    aturItems((items) => items.map((it) => (it.key === key ? { ...it, ...patch } : it)));
     if (galat?.items[key]) setGalat((g) => (g ? { ...g, items: { ...g.items, [key]: {} } } : g));
   }
 
   function lepas(key: string) {
-    setDraft((d) => ({ ...d, items: d.items.filter((it) => it.key !== key) }));
+    aturItems((items) => items.filter((it) => it.key !== key));
   }
 
   function kosongkan() {
-    setDraft(drafKosong(draft.asuhanId));
+    mulaiDari(drafKosong(terpilih?.id));
     setGalat(null);
   }
 
@@ -129,17 +153,8 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
     if (sibuk) return;
     const waktuLokal = draft.waktuDiubah ? draft.waktu : sekarangLokal();
     const waktuIso = localInputToIso(waktuLokal);
-    const g: NonNullable<typeof galat> = { items: {} };
-    if (!terpilih) g.asuhan = "Pilih diagnosa keperawatan";
-    if (draft.items.length === 0) g.kosong = "Centang minimal satu tindakan yang dilaksanakan";
-    if (!waktuIso) g.waktu = "Isi tanggal & jam pelaksanaan";
-    else if (new Date(waktuIso).getTime() > Date.now() + 5 * 60_000) g.waktu = "Waktu pelaksanaan tidak boleh di masa depan";
-    for (const it of draft.items) {
-      const gi = validasiItem(it);
-      if (Object.keys(gi).length) g.items[it.key] = gi;
-    }
-    const adaGalat = g.asuhan || g.kosong || g.waktu || Object.keys(g.items).length > 0;
-    if (adaGalat) {
+    const g = periksaSesi(draft.items, waktuIso, terpilih !== undefined);
+    if (!terpilih || !waktuIso || g.kosong || g.waktu || Object.keys(g.items).length > 0) {
       setGalat(g);
       requestAnimationFrame(() => {
         const el = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true'], [data-galat]");
@@ -150,8 +165,8 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
     }
     setSibuk(true);
     const ok = await onSimpan({
-      asuhanId: draft.asuhanId,
-      waktu: waktuIso!,
+      asuhanId: terpilih.id,
+      waktu: waktuIso,
       items: draft.items.map((it) => ({
         kategori: it.kategori,
         tindakan: it.tindakan.trim(),
@@ -179,6 +194,12 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
         <Button type="button" size="xs" className="mt-4 bg-teal-600 text-white hover:bg-teal-700" onClick={onBukaRencana}>
           <Plus aria-hidden="true" /> Buat diagnosa & rencana
         </Button>
+        {draft.items.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            <span className="tabular-nums">{draft.items.length} tindakan yang belum disimpan masih ditahan.</span>
+            <TombolBuangIsian {...BUANG} variant="outline" onBuang={kosongkan}>Buang isian</TombolBuangIsian>
+          </div>
+        )}
       </div>
     );
   }
@@ -203,6 +224,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
       </div>
 
       <div className="flex flex-col gap-4 p-4">
+        {lanjutan && <LanjutanDraf pada={lanjutan.pada} {...BUANG} judulBuang={BUANG.judul} onUlang={kosongkan} />}
         {/* 1 · Diagnosa */}
         <fieldset aria-describedby={galat?.asuhan ? `${uid}-asuhan-g` : undefined}>
           <legend className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -212,7 +234,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
           <div className="grid gap-1.5 @2xl:grid-cols-2">
             {asuhan.map((a) => {
               const n = hitungShift.get(a.id) ?? 0;
-              const aktif = a.id === draft.asuhanId;
+              const aktif = a.id === terpilih?.id;
               return (
                 <label key={a.id} className={cn(
                   "relative flex cursor-pointer gap-2 rounded-lg border p-2.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-teal-500/50",
@@ -233,6 +255,11 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
               );
             })}
           </div>
+          {!terpilih && (
+            <p role="status" className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+              Diagnosa untuk {draft.items.length} tindakan yang sudah Anda isi tidak aktif lagi. Pilih diagnosa lain untuk mencatat dari awal.
+            </p>
+          )}
           {galat?.asuhan && <p id={`${uid}-asuhan-g`} className="mt-1 text-[11px] text-red-600">{galat.asuhan}</p>}
         </fieldset>
 
@@ -334,11 +361,11 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
             <label htmlFor={`${uid}-waktu`} className="sr-only">Tanggal & jam pelaksanaan</label>
             <div className="w-56" data-galat={galat?.waktu ? "" : undefined}>
               <DateTimePicker id={`${uid}-waktu`} value={draft.waktuDiubah ? draft.waktu : sekarangLokal()}
-                onChange={(v) => { setDraft((d) => ({ ...d, waktu: v, waktuDiubah: true })); setGalat((g) => (g ? { ...g, waktu: undefined } : g)); }}
+                onChange={(v) => { atur((d) => ({ ...d, waktu: v, waktuDiubah: true })); setGalat((g) => (g ? { ...g, waktu: undefined } : g)); }}
                 className="w-full text-xs" />
             </div>
             <Button type="button" size="xs" variant="ghost" className="text-slate-600"
-              onClick={() => setDraft((d) => ({ ...d, waktu: sekarangLokal(), waktuDiubah: false }))}>
+              onClick={() => atur((d) => ({ ...d, waktu: sekarangLokal(), waktuDiubah: false }))}>
               <Clock aria-hidden="true" /> Sekarang
             </Button>
             {shiftWaktu && <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1", SHIFT_UI[shiftWaktu])}>Shift {shiftWaktu}</span>}
@@ -363,12 +390,21 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
           )}
         </p>
         <div className="ml-auto flex gap-1.5">
-          <Button type="button" size="xs" variant="ghost" onClick={kosongkan} disabled={sibuk || draft.items.length === 0}>Kosongkan</Button>
+          <TombolBuangIsian {...BUANG} labelBuang="Kosongkan" onBuang={kosongkan} disabled={sibuk || draft.items.length === 0}>Kosongkan</TombolBuangIsian>
           <Button type="submit" size="xs" disabled={sibuk} className="bg-teal-600 text-white hover:bg-teal-700">
             {sibuk ? "Menyimpan…" : "Simpan implementasi"}
           </Button>
         </div>
       </div>
+      {tujuan && (
+        <KonfirmasiBuang
+          judul="Ganti diagnosa keperawatan?"
+          isian={[`${draft.items.length} tindakan untuk ${terpilih?.diagnosa ?? "diagnosa yang tidak aktif lagi"}`]}
+          labelBuang="Ganti diagnosa"
+          onBatal={() => setTujuan(null)}
+          onBuang={() => pakaiAsuhan(tujuan)}
+        />
+      )}
     </form>
   );
 }

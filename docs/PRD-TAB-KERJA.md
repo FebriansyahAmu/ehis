@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–3 di `main`, bagian pertama tahap 4 di `feat/draf-loket` |
+| Status | Berjalan. Tahap 1–3 dan 4a di `main`, tahap 4b di `feat/draf-rekam-medis` |
 | Dibuat | 2026-12-25 |
 | Pengguna pertama | Petugas loket (modul Registrasi dan Antrean) |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -109,9 +109,11 @@ Tanda: `[x]` selesai, `[ ]` belum.
 - [x] **TK-D3** Browser memperingatkan sebelum halaman ditutup atau dimuat ulang selama ada draf.
 - [x] **TK-D4** Form loket memakai draf: Pasien Baru, Daftarkan Kunjungan, Ubah Data, Ubah Penjamin (termasuk Terbitkan SEP), Surat Rujukan.
 - [x] **TK-D5** Form yang drafnya dipulihkan memberi tahu petugas dan menyediakan tombol mulai dari awal.
-- [ ] **TK-D6** Tujuh penyimpan draf lama dipindahkan ke tempat yang sama. Sampai selesai, Data Kecelakaan dan Update SEP belum menandai tabnya, jadi menutup tab pasien membuang isiannya tanpa bertanya.
+- [x] **TK-D6** Tujuh penyimpan draf lama dipindahkan ke tempat yang sama: CPPT, Informed Consent, Pemeriksaan Fisik, Implementasi, Rujukan Keluar, Data Kecelakaan, dan Update SEP.
 - [x] **TK-D7** Sesi yang habis saat halaman terbuka meminta password di tempat. Sesudah masuk, permintaan yang tertunda dilanjutkan dan isian tetap ada.
 - [x] **TK-D8** Draf milik kunjungan yang dibatalkan dibuang.
+- [x] **TK-D9** Menu rekam medis dan tab detail kunjungan menandai form yang isiannya belum disimpan. Konfirmasi buang menyebut pasiennya.
+- [x] **TK-D10** Isian yang tertahan di kunjungan yang sudah selesai disebut di atas halaman dan bisa dibuang dari sana.
 
 ### E. Data terakhir
 
@@ -132,7 +134,9 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Data terakhir | `src/lib/ingatan/`, `src/hooks/useMuatIngat.ts` | Ingatan di memori dengan batas jumlah dan umur. Umur dihitung dari jawaban server, bukan dari kunjungan terakhir |
 | Penyimpan draf | `src/lib/draf/` | `Map` di memori, bertipe per form, terhubung ke tab pemilik dan pasien atau kunjungannya |
 | Draf di form | `src/hooks/useIsianDraf.ts`, `src/hooks/useCatatDraf.ts` | Form sederhana memakai yang pertama. Form berlangkah memakai yang kedua bersama fungsi murni `isian*.ts` |
-| Tampilan draf | `src/components/shared/draf/` | Pemberitahuan lanjutan, tanda di tab, dan konfirmasi buang |
+| Isian di atas data server | `src/lib/draf/gabungIsian.ts` | Menyimpan isian bersama data asalnya. Bila data server berubah, hanya isian yang diubah petugas yang dipasang di atas data terbaru |
+| Pemilik draf | `src/contexts/PemilikDraf.ts` | Nama dan No. RM pasien yang disebut di konfirmasi buang |
+| Tampilan draf | `src/components/shared/draf/` | Pemberitahuan lanjutan, tanda di tab (`TandaDrafTab`), catatan kunjungan terkunci (`DrafTerkunci`), dan konfirmasi buang |
 | Penyegaran sesi | `src/lib/sesi/segarSesi.ts`, `masukLagi.ts` | Sesi disegarkan saat petugas aktif, satu permintaan untuk semua tab browser. Sesi yang habis membuka `DialogMasukLagi` |
 | Akhir sesi | `src/lib/sesi/` | Pemuatan ulang, pemberitahuan antar tab browser, pembersihan `sessionStorage` |
 | Bilah | `src/components/layout/tab-kerja/` | Komponen shadcn dengan `Link` di dalamnya |
@@ -142,7 +146,9 @@ Cara draf bekerja di setiap form:
 - Menutup form dengan X atau Esc, atau pindah halaman, menyimpan isian. Tombol **Batal** membuangnya sesudah bertanya.
 - Form yang dibuka lalu ditutup tanpa perubahan tidak membuat draf.
 - Tanggal dan jam yang terisi otomatis, serta hasil cek kepesertaan BPJS, tidak dipakai lagi pada hari berikutnya.
-- Draf Ubah Data dipasang di atas data pasien terbaru. Hanya isian yang memang diubah petugas yang terbawa.
+- Draf Ubah Data, Data Kecelakaan, Update SEP, dan ubah catatan CPPT dipasang di atas data terbaru. Hanya isian yang memang diubah petugas yang terbawa, dan petugas diberi tahu bila datanya sudah berubah.
+- Draf Update SEP hanya berlaku untuk nomor SEP yang sama. SEP yang dibatalkan atau diganti membuang drafnya.
+- Draf rekam medis di kunjungan yang sudah selesai tetap ditahan, karena kunjungan bisa dibuka kembali. Petugas bisa membuangnya dari catatan di atas halaman.
 
 Bilah dipasang di `ModuleLayout` dan di `src/app/ehis-registration/(fullpage)/layout.tsx`. Isinya berasal dari penyimpan di luar React, jadi pindah modul tidak menghapusnya dan perubahan tab tidak merender ulang isi halaman.
 
@@ -160,7 +166,7 @@ Pengenal tab:
 - Alamat yang dibaca kembali dari `sessionStorage` diperiksa: harus alamat dalam aplikasi dan milik modul yang dikenal.
 - Dialog masuk di tempat hanya menerima akun yang sama, dan menutupi halaman di belakangnya. Akun lain harus keluar dulu, dan itu membuang seluruh draf.
 - Hak akses tetap dijaga server. Tab ke modul yang izinnya dicabut tidak ditampilkan, dan halamannya tetap ditolak server.
-- Draf yang dipulihkan tetap melewati pemeriksaan versi di server, jadi tidak menimpa perubahan petugas lain.
+- Draf Ubah Data dan Update SEP tetap melewati pemeriksaan versi di server, jadi tidak menimpa perubahan petugas lain. Data Kecelakaan dan CPPT belum punya pemeriksaan itu (TK-G36).
 
 ## 8. Tahapan
 
@@ -170,7 +176,7 @@ Pengenal tab:
 | 2 | Kecepatan dasar | B |
 | 3 | Aturan tab, penyimpan, dan bilah. Data terakhir untuk dasbor pasien | C1, C2, C5–C7, E2, E3 |
 | 4a | Draf untuk form loket, masuk lagi di tempat | C3, C4, D1–D5, D7, D8 |
-| 4b | Tujuh penyimpan draf lama dipindahkan | D6 |
+| 4b | Tujuh penyimpan draf lama dipindahkan, tanda per form, dan isian di kunjungan terkunci | D6, D9, D10 |
 | 5 | Data terakhir untuk Antrean list dan daftar pasien, jumlah menunggu | E1, F |
 | 6 | Kasir, farmasi, lalu rekam medis | Sesudah loket dinilai nyaman dan hasil ukur memenuhi batas |
 
@@ -208,6 +214,21 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G26 | Mengganti unit lalu kembali ke IGD mengosongkan isian lain, tetapi triase yang ditautkan tetap terpasang | Kunjungan tertaut ke triase yang tidak dipilih ulang petugas | Selesai, tahap 4 |
 | TK-G27 | Membatalkan kunjungan memuat ulang seluruh halaman | Isian di semua tab lain ikut hilang | Selesai, tahap 4 |
 | TK-G28 | Cek kepesertaan BPJS di Ubah Penjamin dan pendaftaran masih memakai jawaban tiruan di browser, padahal server sudah punya layanannya | Kelas dan status peserta di layar bukan data sebenarnya | Belum |
+| TK-G29 | Data Kecelakaan dan Update SEP membuang isian tanpa memberi tahu bila data di server berubah. Update SEP yang ditolak karena versinya lama harus diketik ulang | Isian hilang tanpa disadari petugas | Selesai, tahap 4 |
+| TK-G30 | Implementasi: tindakan yang sudah dicatat hilang saat diagnosa diganti, atau saat diagnosanya dihapus petugas lain. CPPT: perubahan catatan lama hilang saat pindah tab, dan Salin menimpa isian tanpa bertanya | Catatan harus diketik ulang | Selesai, tahap 4 |
+| TK-G31 | Isian di kunjungan yang sudah selesai atau dibatalkan tidak bisa dilihat maupun dibuang, tetapi browser terus menahan penutupan halaman | Petugas tidak tahu isian mana yang ditahan | Selesai, tahap 4 |
+| TK-G32 | Selesaikan Kunjungan tidak memberi tahu bila masih ada isian rekam medis yang belum disimpan | Catatan tertinggal di kunjungan yang sudah terkunci, dan harus dibuka kembali untuk menyimpannya | Belum |
+| TK-G33 | Tab rekam medis yang terkunci hanya diburamkan. Isiannya masih bisa dicapai dan diketik dengan keyboard | Petugas mengetik catatan yang pasti ditolak server | Belum |
+| TK-G34 | Halaman rekam medis tidak punya bilah tab, dan tab EHIS Care kembali ke daftar pasien, bukan ke pasien yang sedang diisi | Klinisi mencari ulang pasiennya | Belum, tahap 6 |
+| TK-G35 | Server tidak mengenali penyimpanan yang dikirim ulang untuk CPPT, Pemeriksaan Fisik, dan Implementasi. Pindah tab saat penyimpanan masih berjalan juga menampilkan lagi isiannya sebagai belum disimpan | Catatan yang sama bisa tersimpan dua kali | Belum |
+| TK-G36 | Data Kecelakaan dan perubahan catatan CPPT disimpan tanpa pemeriksaan versi | Petugas yang menyimpan terakhir menimpa perubahan petugas lain tanpa pemberitahuan | Belum |
+| TK-G37 | Informed Consent: tanda tangan tetap berlaku saat tindakan, dokter, atau isi informasinya diubah sesudah ditandatangani. Hanya perubahan keputusan dan hubungan yang membatalkannya | Pasien tercatat menyetujui isi yang tidak dibacanya | Belum |
+| TK-G38 | Kontrol pasca ranap: sesudah No. SEP yang diketik sendiri ditautkan, halaman yang dibuka ulang memilih rawat inap terakhir, bukan SEP yang tertaut | Memperbarui tautan bisa mengganti No. SEP-nya. Dialog konfirmasi masih menyebut nomornya | Belum |
+| TK-G39 | Dua permintaan rujukan keluar yang tiba bersamaan sama-sama lolos pemeriksaan rujukan ganda, karena pemeriksaannya tidak mengunci kunjungan | Dua rujukan terbit di BPJS untuk pasien yang sama | Belum |
+| TK-G40 | Form lain belum memakai penyimpan draf: Penunjang, koding dan konfigurasi E-Klaim, stok opname, penerimaan barang, dan ekspertise radiologi. Sebagian hanya bertahan selama halamannya terbuka | Isian hilang saat pindah halaman | Belum, tahap 6 |
+| TK-G41 | Halaman rekam medis memuat sesi petugas dari browser, bukan dari server | Satu permintaan tambahan, dan nama petugas di form terlambat muncul | Belum |
+
+Celah hak akses CPPT dan nama dokter penanda tangan dicatat di [SG-22 dan SG-23](SECURITY-GAP.md).
 
 ## 10. Pertanyaan terbuka
 

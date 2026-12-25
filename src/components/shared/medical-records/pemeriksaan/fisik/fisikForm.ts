@@ -1,4 +1,3 @@
-// State form Pemeriksaan Fisik + konversi ke input API + draf antartab (memori, bukan storage).
 // Pemeriksaan baru SELALU mulai dari "tidak diperiksa" — tidak ada prefill otomatis dari pemeriksaan lama
 // (cegah salin-tempel temuan basi). Salinan hanya lewat aksi eksplisit `salinAbnormal`.
 
@@ -7,6 +6,8 @@ import {
   type Gizi, type HasilSistem, type Kesadaran, type Ku, type GalatFisik,
 } from "@/lib/pemeriksaan/fisik/katalogFisik";
 import type { PemeriksaanFisikDTO, PemeriksaanFisikInput } from "@/lib/api/pemeriksaan/pemeriksaanFisik";
+import { samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 
 export interface FormFisik {
   waktu: string; // "YYYY-MM-DDTHH:mm" jam dinding RS (DateTimePicker)
@@ -40,10 +41,10 @@ export function formKosong(dokter = ""): FormFisik {
   };
 }
 
-/** Bandingkan dua form tanpa waktu & dokter (penanda "ada isian belum disimpan"). */
-export function formBerubah(a: FormFisik, b: FormFisik): boolean {
-  return JSON.stringify({ ...a, waktu: "", dokter: "" }) !== JSON.stringify({ ...b, waktu: "", dokter: "" });
-}
+export const DRAF_FISIK = jenisDraf<IsianBerdasar<FormFisik>>("pemeriksaan-fisik", "Pemeriksaan fisik");
+
+export const samaFisik = (a: FormFisik, b: FormFisik): boolean =>
+  samaIsi({ ...a, waktu: "", dokter: "" }, { ...b, waktu: "", dokter: "" });
 
 /** Salin hanya sistem ABNORMAL pemeriksaan terakhir — untuk dinilai ulang, bukan disalin utuh. */
 export function salinAbnormal(form: FormFisik, dto: PemeriksaanFisikDTO): FormFisik {
@@ -79,9 +80,3 @@ export function keInput(f: FormFisik): PemeriksaanFisikInput {
     catatanUmum: f.kesimpulan.trim() || undefined,
   };
 }
-
-// ── Draf antartab: bertahan selama sesi halaman (pindah tab rekam medis tidak menghapus isian) ──
-const DRAF = new Map<string, FormFisik>();
-export const ambilDraf = (kunjunganId: string) => DRAF.get(kunjunganId);
-export const simpanDraf = (kunjunganId: string, f: FormFisik) => { DRAF.set(kunjunganId, f); };
-export const hapusDraf = (kunjunganId: string) => { DRAF.delete(kunjunganId); };

@@ -4,6 +4,8 @@
 
 import type { RujukanKonteksDTO } from "@/lib/api/rujukanEksternal/rujukanEksternal";
 import type { InsertRujukanPayload } from "@/lib/bpjs/bpjsContracts";
+import type { IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 
 export const MASA_BERLAKU_HARI = 90;
 
@@ -19,6 +21,8 @@ export interface IsianRujukan {
   diagKode: string;
   catatan: string;
 }
+
+export const DRAF_RUJUKAN_KELUAR = jenisDraf<IsianBerdasar<IsianRujukan>>("rujukan-keluar", "Rujukan keluar");
 
 export type FieldRujukan = "tujuan" | "poli" | "jnsPelayanan" | "tglRujukan" | "tglRencana" | "diagKode";
 /** Urutan fokus saat validasi gagal = urutan tampil di form. */

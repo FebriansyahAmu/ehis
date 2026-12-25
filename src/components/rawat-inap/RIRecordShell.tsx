@@ -13,6 +13,7 @@ import { toast } from "@/lib/ui/toastStore";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import RIPatientHeader from "./RIPatientHeader";
 import RIRecordTabs from "./RIRecordTabs";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import SelesaikanDialog from "@/components/igd/selesai/SelesaikanDialog";
 import BatalSelesaiDialog from "@/components/igd/selesai/BatalSelesaiDialog";
 import KunciUlangDialog from "@/components/igd/selesai/KunciUlangDialog";
@@ -84,7 +85,9 @@ export default function RIRecordShell({
   return (
     <div className="flex h-full flex-col">
       <RIPatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <RIRecordTabs patient={patient} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
+      <PemilikDraf value={sebutPasien(patient)}>
+        <RIRecordTabs patient={patient} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
+      </PemilikDraf>
 
       {dialog === "selesai" && (
         <SelesaikanDialog

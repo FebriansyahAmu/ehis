@@ -1,5 +1,3 @@
-// State form CPPT: tipe, nilai kosong, konversi entri↔form, payload API, templat, validasi, draf.
-
 import type { CPPTEntry, CPPTJenis, CPPTProfesi, TbakMetode } from "@/lib/data";
 import type { CpptEntryDTO, CpptItemInput } from "@/lib/api/cppt/cppt";
 import { areasFor, type CPPTFieldKey } from "../cpptShared";
@@ -68,7 +66,7 @@ export function buildPayload(form: CPPTForm, perluVerifikasi: boolean, mode: "cr
 export const narasiKeys = (jenis: CPPTJenis): CPPTFieldKey[] => areasFor(jenis).map((a) => a.key);
 
 /** Ada isi yang layak disimpan sebagai draf? */
-export function hasContent(f: CPPTForm): boolean {
+export function hasContent(f: Omit<CPPTForm, "profesi">): boolean {
   return !!(
     f.subjektif.trim() || f.objektif.trim() || f.asesmen.trim() || f.planning.trim() ||
     f.instruksi.trim() || f.tbakPemberi.trim()
@@ -168,16 +166,3 @@ export function applyTemplate(f: CPPTForm, t: CPPTTemplate): { form: CPPTForm; f
   }
   return { form: next, filled };
 }
-
-// ── Draf (memori proses saja) ──
-// Draf catatan yang belum disimpan bertahan saat pindah tab rekam medis, tapi SENGAJA tidak ditulis ke
-// localStorage/sessionStorage: isinya data klinis dan PC di ruang perawatan dipakai bergantian.
-// Hilang saat halaman dimuat ulang / logout.
-
-const DRAFTS = new Map<string, CPPTForm>();
-
-export const draftStore = {
-  get: (key: string) => DRAFTS.get(key) ?? null,
-  set: (key: string, f: CPPTForm) => { if (hasContent(f)) DRAFTS.set(key, f); else DRAFTS.delete(key); },
-  clear: (key: string) => { DRAFTS.delete(key); },
-};

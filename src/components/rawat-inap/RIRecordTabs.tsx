@@ -44,19 +44,27 @@ import MutasiTab           from "@/components/shared/medical-records/mutasi/Muta
 import VentilatorTab       from "@/components/shared/medical-records/ventilator/VentilatorTab";
 import TerapiTab           from "@/components/shared/medical-records/terapi/TerapiTab";
 import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
+import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
+import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
+import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
+import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
+import { DRAF_RUJUKAN_KELUAR } from "@/components/shared/medical-records/rujukanKeluar/rujukanKeluarShared";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 
 // ── Tab definitions ───────────────────────────────────────
 
-interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean; showFor?: string[] }
+interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean; showFor?: string[]; draf?: readonly AcuanDraf[] }
 
 const REKAM_MEDIS: TabDef[] = [
   { id: "asesmen-awal", label: "Asesmen Awal",         icon: Stethoscope,    done: true  },
   { id: "care-plan",   label: "Rencana Asuhan",       icon: Target,         done: true  },
-  { id: "cppt",        label: "CPPT / SOAP",          icon: FileText,       done: true  },
+  { id: "cppt",        label: "CPPT / SOAP",          icon: FileText,       done: true, draf: [DRAF_CPPT] },
   { id: "ttv",          label: "TTV",                  icon: HeartPulse,     done: true  },
   { id: "diagnosa",     label: "Diagnosa",             icon: Tag,            done: true  },
-  { id: "keperawatan",  label: "Asuhan Keperawatan",   icon: HeartHandshake, done: true  },
-  { id: "pemeriksaan",  label: "Pemeriksaan Fisik",    icon: ScanLine,       done: true  },
+  { id: "keperawatan",  label: "Asuhan Keperawatan",   icon: HeartHandshake, done: true, draf: [DRAF_IMPLEMENTASI] },
+  { id: "pemeriksaan",  label: "Pemeriksaan Fisik",    icon: ScanLine,       done: true, draf: [DRAF_FISIK] },
   { id: "tindakan",     label: "Tindakan",             icon: Zap,            done: true  },
   { id: "terapi",       label: "Terapi",               icon: Syringe,        done: true  },
   { id: "penilaian",    label: "Penilaian",            icon: Gauge,          done: true  },
@@ -65,7 +73,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "icu-scoring",  label: "ICU Scoring",          icon: Activity,       done: true, showFor: ["ICU", "HCU"] },
   { id: "ventilator",   label: "Ventilator",           icon: Wind,           done: true },
   { id: "handover",          label: "Serah Terima Shift",  icon: ArrowRightLeft, done: true },
-  { id: "informed-consent",  label: "Informed Consent",    icon: ShieldCheck,    done: true },
+  { id: "informed-consent",  label: "Informed Consent",    icon: ShieldCheck,    done: true, draf: [DRAF_IC] },
   { id: "rekonsiliasi",      label: "Rekonsiliasi Obat",   icon: Repeat,         done: true },
 ];
 
@@ -78,18 +86,19 @@ const LAYANAN: TabDef[] = [
   { id: "order-rad",    label: "Order Radiologi",      icon: Radiation,      done: true  },
   { id: "konsultasi",   label: "Konsultasi",           icon: MessageSquare,  done: true  },
   { id: "mutasi",       label: "Mutasi",               icon: BedDouble,      done: true  },
-  { id: "rujukan-keluar", label: "Rujukan Keluar",     icon: Send,           done: true  },
+  { id: "rujukan-keluar", label: "Rujukan Keluar",     icon: Send,           done: true, draf: [DRAF_RUJUKAN_KELUAR] },
   { id: "discharge",    label: "Discharge Planning",   icon: LogOut,         done: true  },
   { id: "pasien-pulang",label: "Pasien Pulang",        icon: DoorOpen,       done: true  },
   { id: "konseling",    label: "Konseling Obat",       icon: BookOpen,       done: true  },
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
+const DRAF_IKUT_TERKUNCI = REKAM_MEDIS.flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
 
 // ── NavItem ───────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onClick: () => void }) {
+function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string; active: boolean; onClick: () => void }) {
   const Icon = tab.icon;
   return (
     <button
@@ -103,9 +112,10 @@ function NavItem({ tab, active, onClick }: { tab: TabDef; active: boolean; onCli
       aria-current={active ? "page" : undefined}
     >
       <Icon size={14} className={cn("shrink-0", active ? "text-white/90" : "text-slate-400")} aria-hidden />
-      <span className="flex-1 truncate">{tab.label}</span>
+      <span className="truncate">{tab.label}</span>
+      <TandaDrafTab draf={tab.draf} subjek={subjek} />
       {!tab.done && (
-        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-600 ring-1 ring-amber-200">
+        <span className="ml-auto rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-600 ring-1 ring-amber-200">
           Soon
         </span>
       )}
@@ -136,6 +146,7 @@ export default function RIRecordTabs({
   // Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
   // administrasi kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
   const lockHere = locked && active !== "pasien-pulang" && active !== "rujukan-keluar";
+  const [dibuang, setDibuang] = useState(0);
 
   const visibleRM   = REKAM_MEDIS.filter((t) => !t.showFor || t.showFor.includes(patient.kelas));
   const visibleTabs = [...visibleRM, ...LAYANAN];
@@ -201,6 +212,7 @@ export default function RIRecordTabs({
             >
               <Icon size={13} aria-hidden />
               {tab.label}
+              <TandaDrafTab draf={tab.draf} subjek={patient.id} />
             </button>
           );
         })}
@@ -228,7 +240,7 @@ export default function RIRecordTabs({
         <div className="mb-2">
           <p className="mb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Rekam Medis</p>
           {visibleRM.map((tab) => (
-            <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id)} />
+            <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
           ))}
         </div>
 
@@ -242,7 +254,7 @@ export default function RIRecordTabs({
         {/* Layanan group */}
         <div>
           {LAYANAN.map((tab) => (
-            <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => setActive(tab.id)} />
+            <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
           ))}
         </div>
       </nav>
@@ -269,13 +281,16 @@ export default function RIRecordTabs({
             </p>
           </div>
         )}
+        {locked && (
+          <DrafTerkunci draf={DRAF_IKUT_TERKUNCI} subjek={patient.id} onDibuang={() => setDibuang((n) => n + 1)} className="mb-4" />
+        )}
         <div
           className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
           aria-hidden={lockHere || undefined}
         >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            key={active}
+            key={lockHere ? `${active}-${dibuang}` : active}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}

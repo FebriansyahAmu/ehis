@@ -10,6 +10,7 @@ import type { AntreanDTO } from "@/lib/schemas/antrean/antrean";
 import { mapDbResepOrder, type FarmasiOrder } from "./farmasiShared";
 import FarmasiOrderHeader from "./FarmasiOrderHeader";
 import FarmasiOrderTabs   from "./FarmasiOrderTabs";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import { PenjagaTelaah } from "./antrean/PenjagaTelaah";
 import { antreanTanpaNomor } from "./antrean/antreanTanpaNomor";
 import { URL_FARMASI, bolehTanpaNomor } from "./urlResep";
@@ -79,7 +80,9 @@ export default function FarmasiOrderDetail({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <FarmasiOrderHeader order={view.order} />
-      <FarmasiOrderTabs   order={view.order} onOrderChange={(o) => setView({ kind: "ready", order: o, tanpaNomor: null })} />
+      <PemilikDraf value={sebutPasien({ name: view.order.namaPasien, noRM: view.order.noRM })}>
+        <FarmasiOrderTabs order={view.order} onOrderChange={(o) => setView({ kind: "ready", order: o, tanpaNomor: null })} />
+      </PemilikDraf>
       {view.tanpaNomor && !bolehTanpaNomor(params) && (
         <PenjagaTelaah key={view.order.id} resepId={view.order.id} antrean={view.tanpaNomor} />
       )}

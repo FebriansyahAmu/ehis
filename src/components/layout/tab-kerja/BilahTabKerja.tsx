@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/contexts/SessionContext";
-import { useDaftarDraf } from "@/lib/draf/simpananDraf";
+import { sebutDraf, useDaftarDraf } from "@/lib/draf/simpananDraf";
 import { catatAlamat, kunciAlamat, tabPengganti, type TabKerja } from "@/lib/tab-kerja/aturanTab";
 import { labelTab, perluBilahTab } from "@/lib/tab-kerja/labelTab";
 import { bukaTab, tutupTab, useTabKerja } from "@/lib/tab-kerja/simpananTab";
@@ -79,7 +79,7 @@ export function BilahTabKerja() {
       {konfirmasi && konfirmasi.draf.length > 0 && (
         <KonfirmasiBuang
           judul={`Tutup tab ${konfirmasi.label.utama}?`}
-          isian={konfirmasi.draf.map((d) => d.nama)}
+          isian={konfirmasi.draf.map((d) => (konfirmasi.tab.pasien ? d.nama : sebutDraf(d)))}
           labelBuang="Buang isian dan tutup"
           onBuang={() => tutup(konfirmasi.tab)}
           onBatal={() => setDitanya(null)}

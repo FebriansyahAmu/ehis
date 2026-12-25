@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buangDrafSubjek, buangDrafTab, daftarDraf, jenisDraf } from "./simpananDraf";
+import { buangDrafSubjek, buangDrafTab, daftarDraf, jenisDraf, sebutDraf } from "./simpananDraf";
 
-const PASIEN = "pasien:26120001";
+const PASIEN = { tab: "pasien:26120001" };
 const kunjungan = jenisDraf<{ poli: string }>("kunjungan", "Pendaftaran kunjungan");
 const penjamin = jenisDraf<{ nama: string }>("penjamin", "Penjamin");
 
@@ -45,6 +45,18 @@ describe("draf", () => {
     expect(kunjungan.baca("p1")?.pada).toBe(1_000);
   });
 
+  it("memakai waktu yang diberikan pemanggil", () => {
+    kunjungan.tulis("p1", PASIEN, { poli: "Anak" }, 400);
+    kunjungan.tulis("p1", PASIEN, { poli: "Mata" }, 400);
+    expect(kunjungan.baca("p1")).toMatchObject({ isi: { poli: "Mata" }, pada: 400 });
+  });
+
+  it("menyebut pemiliknya bila satu tab memuat beberapa pasien", () => {
+    kunjungan.tulis("p1", { tab: "modul:care", pemilik: "SITI" }, { poli: "Anak" });
+    penjamin.tulis("p1", PASIEN, { nama: "Umum" });
+    expect(daftarDraf().map(sebutDraf)).toEqual(["Pendaftaran kunjungan, SITI", "Penjamin"]);
+  });
+
   it("dibuang bersama subjeknya di semua jenis", () => {
     kunjungan.tulis("k1", PASIEN, { poli: "Anak" });
     penjamin.tulis("k1", PASIEN, { nama: "Umum" });
@@ -54,16 +66,16 @@ describe("draf", () => {
   });
 
   it("ikut berpindah ke tab tempat isian terakhir ditulis", () => {
-    kunjungan.tulis("p1", "modul:registration", { poli: "Anak" });
-    kunjungan.tulis("p1", "modul:antrian", { poli: "Anak" });
-    expect(daftarDraf()).toEqual([{ kunci: "kunjungan:p1", tab: "modul:antrian", nama: "Pendaftaran kunjungan" }]);
+    kunjungan.tulis("p1", { tab: "modul:registration" }, { poli: "Anak" });
+    kunjungan.tulis("p1", { tab: "modul:antrian" }, { poli: "Anak" });
+    expect(daftarDraf()).toEqual([{ kunci: "kunjungan:p1", subjek: "p1", tab: "modul:antrian", nama: "Pendaftaran kunjungan" }]);
   });
 
   it("dibuang bersama tabnya, tab lain tidak tersentuh", () => {
     kunjungan.tulis("p1", PASIEN, { poli: "Anak" });
     penjamin.tulis("k1", PASIEN, { nama: "Umum" });
-    kunjungan.tulis("p2", "pasien:2", { poli: "Mata" });
-    buangDrafTab(["pasien:uuid", PASIEN]);
+    kunjungan.tulis("p2", { tab: "pasien:2" }, { poli: "Mata" });
+    buangDrafTab(["pasien:uuid", PASIEN.tab]);
     expect(daftarDraf().map((d) => d.kunci)).toEqual(["kunjungan:p2"]);
   });
 

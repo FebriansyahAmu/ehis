@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { notFound } from "next/navigation";
 import { LayarGalat } from "@/components/layout/LayarGalat";
 import { LayarMemuat } from "@/components/layout/LayarMemuat";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { useMuat } from "@/hooks/useMuat";
 import { ApiError } from "@/lib/api/client";
@@ -54,7 +55,13 @@ export default function PatientResolver({ id }: { id: string }) {
   const contoh = diPeramban ? getMergedPatient(id) : patientMasterData[id];
   const pasien = contoh ?? data?.pasien;
 
-  if (pasien) return <PatientDashboard key={pasien.id} identitas={{ pasien, segar, galat, muat }} />;
+  if (pasien) {
+    return (
+      <PemilikDraf value={sebutPasien(pasien)}>
+        <PatientDashboard key={pasien.id} identitas={{ pasien, segar, galat, muat }} />
+      </PemilikDraf>
+    );
+  }
   if (!diPeramban || (memuat && !data)) return <LayarMemuat label="Memuat data pasien" />;
   if (galat) return <LayarGalat judul="Data pasien belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
   notFound();

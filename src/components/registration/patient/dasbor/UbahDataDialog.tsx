@@ -31,13 +31,14 @@ import type { FormState, Medan as NamaMedan } from "@/components/registration/pa
 import { completePatient, getPatient, type PatientDTO } from "@/lib/api/patients";
 import { ApiError } from "@/lib/api/client";
 import { useCatatDraf } from "@/hooks/useCatatDraf";
+import type { LanjutanIsian } from "@/hooks/useIsianDraf";
 import { kabarkanIsianDitahan } from "@/lib/draf/kabarkanDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { Catatan } from "../../kunjungan/Tabs/kecelakaan/kecelakaanShared";
 import { IsianIdentitasAnonim } from "./IsianIdentitasAnonim";
 import {
-  DRAF_UBAH, MEDAN_TAB, dtoKeForm, galatPertama, keInput, medanBerubah, pasangPerubahan, tabDariMedan, validasiUbah,
+  DRAF_UBAH, MEDAN_TAB, dtoKeForm, galatPertama, keInput, lanjutkanUbahan, medanBerubah, tabDariMedan, validasiUbah,
   type DrafUbah, type TabUbah,
 } from "./ubahDataApi";
 
@@ -60,8 +61,6 @@ const TRIGGER = cn(
 );
 
 const JUDUL_BUANG = "Buang perubahan data pasien?";
-
-type Lanjutan = { pada: number; dataBaru: boolean };
 
 type Muat = { status: "memuat" } | { status: "galat"; pesan: string } | { status: "siap"; dto: PatientDTO; awal: FormState };
 
@@ -90,7 +89,7 @@ function Isi({
   const [form, setForm] = useState<FormState | null>(null);
   const [tab, setTab] = useState<TabUbah>("identitas");
   const [coba, setCoba] = useState(false);
-  const [lanjutan, setLanjutan] = useState<Lanjutan | null>(null);
+  const [lanjutan, setLanjutan] = useState<LanjutanIsian | null>(null);
   const [tanyaBuang, setTanyaBuang] = useState(false);
   const [galatKirim, setGalatKirim] = useState<string | null>(null);
   const [konflik, setKonflik] = useState(false);
@@ -103,10 +102,10 @@ function Isi({
       .then((dto) => {
         const awal = dtoKeForm(dto);
         const draf = DRAF_UBAH.baca(patientId);
-        const terisi = draf ? pasangPerubahan(draf.isi, awal) : awal;
+        const terisi = draf ? lanjutkanUbahan(draf.isi, awal) : awal;
         setMuat({ status: "siap", dto, awal });
         setForm(terisi);
-        setLanjutan(draf && { pada: draf.pada, dataBaru: draf.isi.versi !== dto.version });
+        setLanjutan(draf && { pada: draf.pada, dasarBerubah: draf.isi.versi !== dto.version });
         setCoba(lengkapi);
         if (draf) setTab(draf.isi.tab);
         const kosong = lengkapi ? galatPertama(validasiUbah(awal, terisi)) : null;
@@ -252,9 +251,7 @@ function Isi({
 
           <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/70 px-5 py-4">
             {lanjutan && kotor && (
-              <LanjutanDraf pada={lanjutan.pada} judulBuang={JUDUL_BUANG} isian={[DRAF_UBAH.nama]} onUlang={mulaiUlang} className="mb-3">
-                {lanjutan.dataBaru && " Data pasien sudah berubah sejak itu. Perubahan Anda dipasang di atas data terbaru, periksa lagi sebelum menyimpan."}
-              </LanjutanDraf>
+              <LanjutanDraf {...lanjutan} namaData="Data pasien" judulBuang={JUDUL_BUANG} isian={[DRAF_UBAH.nama]} onUlang={mulaiUlang} className="mb-3" />
             )}
             {konflik && (
               <Catatan

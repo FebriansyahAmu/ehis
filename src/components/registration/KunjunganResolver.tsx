@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { notFound } from "next/navigation";
 import { LayarGalat } from "@/components/layout/LayarGalat";
 import { LayarMemuat } from "@/components/layout/LayarMemuat";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import { useDiPeramban } from "@/hooks/useDiPeramban";
 import { useMuat } from "@/hooks/useMuat";
 import { ApiError } from "@/lib/api/client";
@@ -66,7 +67,13 @@ export default function KunjunganResolver({ noRM, kunjunganId }: { noRM: string;
 
   const isi = isiContoh(diPeramban ? getMergedPatient(noRM) : patientMasterData[noRM], kunjunganId) ?? data?.isi;
 
-  if (isi) return <KunjunganDetailPage patient={isi.pasien} kunjungan={isi.kunjungan} onBerubah={() => void muat()} />;
+  if (isi) {
+    return (
+      <PemilikDraf value={sebutPasien(isi.pasien)}>
+        <KunjunganDetailPage patient={isi.pasien} kunjungan={isi.kunjungan} onBerubah={() => void muat()} />
+      </PemilikDraf>
+    );
+  }
   if (!diPeramban || (memuat && !data)) return <LayarMemuat label="Memuat data kunjungan" />;
   if (galat) return <LayarGalat judul="Data kunjungan belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
   notFound();

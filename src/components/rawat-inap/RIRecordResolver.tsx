@@ -123,6 +123,7 @@ export default function RIRecordResolver({ id }: { id: string }) {
     return (
       <RecordGateScreen
         variant="dibatalkan"
+        kunjunganId={kunjungan.id}
         nama={patient.name}
         noRm={patient.noRM}
         backHref="/ehis-care/rawat-inap"

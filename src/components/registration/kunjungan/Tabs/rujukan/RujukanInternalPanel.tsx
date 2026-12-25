@@ -52,7 +52,7 @@ export function RujukanInternalPanel({
   const poliAsal = kunjungan.poli || "—";
   const [poliMaster, setPoliMaster] = useState<string[] | null>(null);
   const [saring, setSaring] = useState("");
-  const { isian, ubah, lanjutanDari, kosongkan } = useIsianDraf(DRAF_INTERNAL, kunjungan.id, INTERNAL_KOSONG, terkunci !== null);
+  const { isian, ubah, lanjutan, mulaiDari } = useIsianDraf(DRAF_INTERNAL, kunjungan.id, INTERNAL_KOSONG, { terkunci: terkunci !== null });
   const { tujuan, diagnosa, catatan } = isian;
   const [galat, setGalat] = useState<{ tujuan?: string; dx?: string }>({});
   const [tercatat, setTercatat] = useState<Tercatat[]>([]);
@@ -77,7 +77,7 @@ export function RujukanInternalPanel({
   const alasanKunci = terkunci ?? (!noSep ? "Terbitkan SEP kunjungan ini dulu — rujukan internal tertaut pada SEP aktif." : null);
 
   function mulaiUlang() {
-    kosongkan();
+    mulaiDari(INTERNAL_KOSONG);
     setSaring("");
     setGalat({});
   }
@@ -125,8 +125,8 @@ export function RujukanInternalPanel({
 
   return (
     <Card className={cn(KARTU, "gap-4 p-4")}>
-      {lanjutanDari !== null && (
-        <LanjutanDraf pada={lanjutanDari} judulBuang={JUDUL_BUANG_RUJUKAN} isian={[DRAF_INTERNAL.nama]} onUlang={mulaiUlang} />
+      {lanjutan && (
+        <LanjutanDraf {...lanjutan} judulBuang={JUDUL_BUANG_RUJUKAN} isian={[DRAF_INTERNAL.nama]} onUlang={mulaiUlang} />
       )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
         <span className="text-[11px] text-muted-foreground">Dari</span>

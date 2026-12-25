@@ -14,7 +14,7 @@ import {
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useSession } from "@/contexts/SessionContext";
 import { pesanGalat } from "@/components/shared/GalatMuat";
-import { useDaftarDraf } from "@/lib/draf/simpananDraf";
+import { sebutDraf, useDaftarDraf } from "@/lib/draf/simpananDraf";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/utils";
 import type { ModuleKey } from "@/lib/navigation";
@@ -204,7 +204,7 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
       {tanyaBuang && draf.length > 0 && (
         <KonfirmasiBuang
           judul="Keluar dari EHIS?"
-          isian={draf.map((d) => d.nama)}
+          isian={draf.map(sebutDraf)}
           labelBuang="Buang isian dan keluar"
           onBuang={() => void handleLogout()}
           onBatal={() => setTanyaBuang(false)}

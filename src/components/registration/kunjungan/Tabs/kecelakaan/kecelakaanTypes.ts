@@ -1,5 +1,6 @@
-import type { Dispatch, SetStateAction } from "react";
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
+import { pasangPerubahan, samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
 import type { KecelakaanDTO } from "@/lib/schemas/kecelakaan/kecelakaan";
 
 // Tipe, kosakata pilihan & derivasi tab Data Kecelakaan. Vocab = enum server
@@ -58,7 +59,13 @@ export interface KecelakaanDraft {
   nomorKlaim: string;
 }
 
-export type SetDraft = Dispatch<SetStateAction<KecelakaanDraft>>;
+export type SetDraft = (perbarui: (kini: KecelakaanDraft) => KecelakaanDraft) => void;
+
+export const DRAF_KECELAKAAN = jenisDraf<IsianBerdasar<KecelakaanDraft>>("kecelakaan", "Data kecelakaan");
+export const KEPALA_KECELAKAAN = { judul: "Data Kecelakaan", keterangan: "Pelaporan & klaim kecelakaan untuk kunjungan" };
+
+export const pasangKecelakaan = (isi: IsianBerdasar<KecelakaanDraft>, terbaru: KecelakaanDraft): KecelakaanDraft =>
+  pasangPerubahan(isi, terbaru, [["jenis", "mekanismeTrauma"]]);
 
 export const BLANK_DRAFT: KecelakaanDraft = {
   jenis: "kll",
@@ -332,5 +339,5 @@ export function dtoToDraft(dto: KecelakaanDTO): KecelakaanDraft {
 
 /** Bandingkan isi draft (tanpa penjaminBadan — derivasi server, bukan isian). */
 export function samaDraft(a: KecelakaanDraft, b: KecelakaanDraft): boolean {
-  return JSON.stringify({ ...a, penjaminBadan: "" }) === JSON.stringify({ ...b, penjaminBadan: "" });
+  return samaIsi({ ...a, penjaminBadan: "" }, { ...b, penjaminBadan: "" });
 }

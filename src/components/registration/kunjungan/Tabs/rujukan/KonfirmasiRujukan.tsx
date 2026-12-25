@@ -5,7 +5,6 @@
 // internal. Isi = ringkasan baris + catatan dampak (apa yang berubah di SEP). Saat menyimpan:
 // Esc / klik luar / tutup dinonaktifkan; gagal → pesan di dialog, dialog tetap terbuka.
 // Fokus awal ke tombol aksi (petugas baru saja menekan "Pakai…" — dialog = tinjauan terakhir).
-// Dipakai juga tab Data Kecelakaan (sinkron jaminan ke SEP · buang perubahan).
 
 import { useState, type ReactNode } from "react";
 import { Check, Link2, TriangleAlert, type LucideIcon } from "lucide-react";

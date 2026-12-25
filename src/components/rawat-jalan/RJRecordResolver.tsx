@@ -15,6 +15,7 @@ import { listDpjpTersedia } from "@/lib/api/master/dpjpTersedia";
 import { dtoToRJPatientDetail } from "./rjDetailApi";
 import RJPatientHeader from "./RJPatientHeader";
 import RJRecordTabs from "./RJRecordTabs";
+import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
 import { useTungguNomorFarmasi, type AntreanFarmasiKunjungan } from "./useTungguNomorFarmasi";
 import RecordGateScreen from "@/components/shared/RecordGateScreen";
 import { LayarMemuat } from "@/components/layout/LayarMemuat";
@@ -95,6 +96,7 @@ export default function RJRecordResolver({ id }: { id: string }) {
     return (
       <RecordGateScreen
         variant="dibatalkan"
+        kunjunganId={kunjungan.id}
         nama={patient.name}
         noRm={patient.noRM}
         backHref="/ehis-care/rawat-jalan"
@@ -106,7 +108,9 @@ export default function RJRecordResolver({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <RJPatientHeader patient={patient} onCompleted={refetch} />
-      <RJRecordTabs patient={patient} />
+      <PemilikDraf value={sebutPasien(patient)}>
+        <RJRecordTabs patient={patient} />
+      </PemilikDraf>
     </div>
   );
 }
