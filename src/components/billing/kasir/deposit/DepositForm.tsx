@@ -18,6 +18,7 @@ import DraftInvoicePreview from "./DraftInvoicePreview";
 import EstimateChargeCard from "./EstimateChargeCard";
 
 const LOS_BAWAAN = 5;
+const KATEGORI = "RI Baru";
 const LOS_MAKS = 30;
 
 export default function DepositForm({
@@ -30,7 +31,7 @@ export default function DepositForm({
 }) {
   const awalan = useId();
   const [diperiksa, setDiperiksa] = useState(false);
-  const kosong = depositKosong(pasien.estimasiLOS ?? LOS_BAWAAN);
+  const kosong = depositKosong(LOS_BAWAAN);
   const { isian, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_DEPOSIT, pasien.id, kosong);
   const alur = useAlurCatat({
     kunjunganId: pasien.id,
@@ -46,7 +47,7 @@ export default function DepositForm({
   const saran = suggestDeposit({
     kelas: pasien.kelas,
     losDays: isian.los,
-    kategori: pasien.kategori,
+    kategori: KATEGORI,
     penjaminTipe: pasien.penjamin.tipe,
   });
   const nominal = nominalBerlaku(isian, saran.total);
@@ -111,7 +112,7 @@ export default function DepositForm({
           kelas={pasien.kelas}
           losDays={isian.los}
           penjaminTipe={pasien.penjamin.tipe}
-          admisiKategori={pasien.kategori}
+          admisiKategori={KATEGORI}
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2.5 text-xs text-sky-950">

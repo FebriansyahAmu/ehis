@@ -16,7 +16,7 @@ interface Props {
  */
 export default function QuickSearchInput({
   value, onChange,
-  placeholder = "Cari no tagihan / no RM / nama pasien…",
+  placeholder = "Cari nama, No. RM, nomor kunjungan, atau nomor tagihan…",
   autoFocus,
 }: Props) {
   return (
@@ -35,6 +35,7 @@ export default function QuickSearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         autoFocus={autoFocus}
         spellCheck={false}
         autoComplete="off"

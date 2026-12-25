@@ -57,7 +57,7 @@ export default function RingkasanKpi({
   galat: SumberUbin;
   boleh: { tagihan: boolean; kasir: boolean };
 }) {
-  const { pendapatanHariIni: p, outstanding: o, klaimPending: k, tagihanHariIni: t, shiftAktif: s } = stats;
+  const { pendapatanHariIni: p, tertunggak: o, penjamin: k, hariIni: t, shiftAktif: s } = stats;
 
   const ubin: Ubin[] = [
     {
@@ -79,13 +79,13 @@ export default function RingkasanKpi({
     },
     {
       kunci: "tertunggak",
-      label: "Tertunggak",
+      label: "Tertunggak pasien umum",
       ikon: AlertCircle,
       nada: "rose",
-      nilai: galat.tagihan ? "—" : rpRingkas(o.total),
-      nilaiNada: !galat.tagihan && o.total > 0 ? "text-rose-800" : undefined,
-      ket: galat.tagihan ?? (o.count > 0 ? `${o.count} kunjungan belum lunas` : "Semua tagihan lunas"),
-      href: "/ehis-billing/tagihan",
+      nilai: galat.tagihan ? "—" : o.nilai,
+      nilaiNada: !galat.tagihan && o.ada ? "text-rose-800" : undefined,
+      ket: galat.tagihan ?? (o.ada ? `${o.jumlah} kunjungan belum lunas` : "Semua tagihan lunas"),
+      href: "/ehis-billing/tagihan?status=belum-lunas&penjamin=umum",
       boleh: boleh.tagihan,
     },
     {
@@ -93,9 +93,9 @@ export default function RingkasanKpi({
       label: "Tagihan penjamin",
       ikon: ShieldCheck,
       nada: "sky",
-      nilai: galat.tagihan ? "—" : rpRingkas(k.total),
-      ket: galat.tagihan ?? (k.count > 0 ? `${k.count} kunjungan menunggu klaim` : "Tidak ada yang menunggu"),
-      href: "/ehis-billing/tagihan",
+      nilai: galat.tagihan ? "—" : k.nilai,
+      ket: galat.tagihan ?? (k.ada ? `${k.jumlah} kunjungan menunggu klaim` : "Tidak ada yang menunggu"),
+      href: "/ehis-billing/tagihan?status=belum-lunas&penjamin=penjamin",
       boleh: boleh.tagihan,
     },
     {
@@ -103,9 +103,9 @@ export default function RingkasanKpi({
       label: "Kunjungan hari ini",
       ikon: CalendarDays,
       nada: "slate",
-      nilai: galat.tagihan ? "—" : t.count,
-      ket: galat.tagihan ?? `Nilai tagihan ${rpRingkas(t.total)}`,
-      href: "/ehis-billing/tagihan",
+      nilai: galat.tagihan ? "—" : t.jumlah,
+      ket: galat.tagihan ?? `Nilai tagihan ${t.nilai}`,
+      href: "/ehis-billing/tagihan?periode=hari-ini",
       boleh: boleh.tagihan,
     },
     {

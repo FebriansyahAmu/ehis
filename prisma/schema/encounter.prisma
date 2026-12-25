@@ -250,6 +250,7 @@ model Kunjungan {
   @@index([dpjpId])
   @@index([ruanganId])
   @@index([createdAt, id]) // cursor pagination
+  @@index([waktuKunjungan(sort: Desc), id(sort: Desc)])
   @@map("kunjungan")
   @@schema("encounter")
 }

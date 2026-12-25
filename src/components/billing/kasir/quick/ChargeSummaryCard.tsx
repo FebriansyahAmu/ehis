@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ChevronDown, ExternalLink, FileQuestion, ListChecks, Loader2,
+  ChevronDown, ExternalLink, FileQuestion, ListChecks,
   ChevronsDownUp, ChevronsUpDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -20,8 +20,7 @@ function tagihanHref(kunjunganId: string): string {
 
 const TERBUKA_SAMPAI = 5;
 
-export default function ChargeSummaryCard({ rincian }: { rincian: InvoiceDetail | null }) {
-  if (!rincian) return <LoadingCard />;
+export default function ChargeSummaryCard({ rincian }: { rincian: InvoiceDetail }) {
   const summary = buildChargeSummary(rincian);
   if (summary.kategori.length === 0) return <NoDetailFallback invoiceId={summary.invoiceId} />;
   return <ChargeSummaryView summary={summary} />;
@@ -372,17 +371,6 @@ function NoDetailFallback({ invoiceId }: { invoiceId: string }) {
           </Link>
         </div>
       </div>
-    </section>
-  );
-}
-
-// ── Loading (fetch charge nyata) ───────────────────────
-
-function LoadingCard() {
-  return (
-    <section className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/40 px-3 py-2.5 text-[11px] text-slate-500 dark:border-slate-700 dark:bg-slate-900/40">
-      <Loader2 size={13} className="animate-spin text-amber-500" />
-      Memuat rincian charge…
     </section>
   );
 }

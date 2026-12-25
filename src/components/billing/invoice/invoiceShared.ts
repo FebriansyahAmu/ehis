@@ -7,13 +7,11 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BedDouble, Stethoscope, FlaskConical, ScanLine, Pill, UserRound, MoreHorizontal, ReceiptText,
-  CircleDot, FileText, Send, ShieldCheck, CheckCircle2, XCircle, Ban,
+  CircleDot, FileText, Send, CheckCircle2,
   Banknote, ArrowRightLeft, QrCode, CreditCard, Ticket,
 } from "lucide-react";
-import type {
-  UnitFilter, KelasFilter, StatusFilter,
-} from "@/components/billing/tagihan/tagihanShared";
-import type { PenjaminTipeRow } from "@/lib/billing/tagihanBoardMock";
+import type { KelasFilter, PenjaminTipe, UnitFilter } from "@/components/billing/tagihan/tagihanShared";
+import type { StatusBayar } from "@/lib/billing/hitungTagihan";
 
 // ── Core types ──────────────────────────────────────────
 
@@ -97,12 +95,12 @@ export interface InvoiceDetail {
   unit: UnitFilter;
   kelas: KelasFilter;
   penjamin: {
-    tipe: PenjaminTipeRow;
+    tipe: PenjaminTipe;
     nama: string;
     noSEP?: string;
   };
   dpjp: string;
-  status: StatusFilter;
+  status: StatusBayar;
   // ── Charges ──
   items: ChargeItem[];
   // ── Invoice-level adjustments ──
@@ -198,17 +196,11 @@ export const TIMELINE_STEP_CFG: Record<TimelineEntry["step"], StepCfg> = {
 
 // ── Status (large chip on banner) ───────────────────────
 
-export const STATUS_BANNER_CFG: Record<StatusFilter, { label: string; icon: LucideIcon; bg: string; text: string; ring: string }> = {
+export const STATUS_BANNER_CFG: Record<StatusBayar, { label: string; icon: LucideIcon; bg: string; text: string; ring: string }> = {
   "Draft":           { label: "Draft",           icon: FileText,      bg: "bg-slate-100",  text: "text-slate-700",   ring: "ring-slate-300" },
-  "Final":           { label: "Final",           icon: CircleDot,     bg: "bg-amber-50",   text: "text-amber-700",   ring: "ring-amber-300" },
   "Lunas":           { label: "Lunas",           icon: CheckCircle2,  bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-300" },
   "Lunas Sebagian":  { label: "Lunas Sebagian",  icon: CircleDot,     bg: "bg-amber-50",   text: "text-amber-700",   ring: "ring-amber-300" },
   "Belum Lunas":     { label: "Belum Lunas",     icon: CircleDot,     bg: "bg-rose-50",    text: "text-rose-700",    ring: "ring-rose-300" },
-  "Proses Klaim":    { label: "Proses Klaim",    icon: Send,          bg: "bg-sky-50",     text: "text-sky-700",     ring: "ring-sky-300" },
-  "Klaim Disetujui": { label: "Klaim Disetujui", icon: ShieldCheck,   bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-300" },
-  "Klaim Ditolak":   { label: "Klaim Ditolak",   icon: XCircle,       bg: "bg-rose-50",    text: "text-rose-700",    ring: "ring-rose-300" },
-  "Refund":          { label: "Refund",          icon: CircleDot,     bg: "bg-orange-50",  text: "text-orange-700",  ring: "ring-orange-300" },
-  "Void":            { label: "Void",            icon: Ban,           bg: "bg-slate-100",  text: "text-slate-500",   ring: "ring-slate-300" },
 };
 
 // ── Metode bayar (BL2.3) ───────────────────────────────

@@ -12,7 +12,7 @@ import * as paymentDal from "@/lib/dal/billing/paymentDal";
 import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { billingProjectionService } from "./billingProjectionService";
-import { deriveBillingStatus } from "./billingStatus";
+import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { pastikanShiftBerjalan } from "./jagaShift";
 import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
@@ -35,6 +35,7 @@ import type {
 } from "@/lib/schemas/billing/payment";
 
 const SUDAH_DIBATALKAN = "Pembayaran sudah dibatalkan sebelumnya";
+const SUDAH_FINAL = "Tagihan sudah difinalisasi — batalkan finalisasi untuk menyesuaikan";
 const TERCATAT_LALU_BATAL = "Pembayaran ini sudah tercatat lalu dibatalkan. Kirim sekali lagi bila uangnya memang diterima lagi.";
 
 // Audit trail — jejak immutable (billing.AuditLog). Ditulis dalam tx aksi; aktor server-resolved.
@@ -148,6 +149,18 @@ function applyItemAdjustments(
   });
 }
 
+async function rincianBersih(baris: BillingChargeDTO[], invoiceId: string | undefined, tx?: Tx) {
+  const penyesuaian = invoiceId ? await itemAdjustmentDal.listByInvoice(invoiceId, tx) : [];
+  const items = applyItemAdjustments(baris, new Map(penyesuaian.map((a) => [a.sourceRef, a])));
+  return { items, subtotal: items.reduce((jumlah, it) => jumlah + itemNet(it), 0) };
+}
+
+async function pastikanMasihDraft(invoiceId: string, tx: Tx) {
+  const draft = await invoiceDal.kunciDraft(invoiceId, tx);
+  if (!draft) throw Errors.forbiddenState(SUDAH_FINAL);
+  return draft;
+}
+
 function toPaymentDTO(p: PaymentEntity): PaymentDTO {
   return {
     id: p.id,
@@ -179,26 +192,17 @@ async function buildState(
   // Charge: Draft = proyeksi HIDUP (proj) · Final = SNAPSHOT beku (InvoiceItem). Header
   // (pasien/unit/penjamin/kelas/SEP) selalu dari proyeksi (identitas tak dibekukan).
   const isFinal = invoice?.status === "Final";
-  let items = isFinal && invoice
+  const baris = isFinal && invoice
     ? (await invoiceItemDal.listByInvoice(invoice.id)).map(toChargeFromSnapshot)
     : proj.items;
 
-  // Overlay penyesuaian per-baris (diskon/void) — berlaku Draft & Final (dicocokkan sourceRef).
-  if (invoice) {
-    const adjs = await itemAdjustmentDal.listByInvoice(invoice.id);
-    items = applyItemAdjustments(items, new Map(adjs.map((a) => [a.sourceRef, a])));
-  }
-  const subtotal = items.reduce((s, it) => s + itemNet(it), 0);
+  const { items, subtotal } = await rincianBersih(baris, invoice?.id);
+  const bruto = items.filter((it) => !it.voided).reduce((jumlah, it) => jumlah + it.qty * it.hargaSatuan, 0);
   const untariffedCount = items.filter((it) => it.untariffed && !it.voided).length;
 
   const dibayar = payments.filter((p) => !p.voided).reduce((s, p) => s + p.nominal, 0);
-  const diskonInvoice = invoice?.diskonInvoice ?? 0;
-  const materai = invoice?.materai ?? 0;
-  const ppnPct = invoice?.ppnPct ?? 0;
-  const afterDiskon = Math.max(0, subtotal - diskonInvoice);
-  const ppn = Math.round((afterDiskon * ppnPct) / 100);
-  const grandTotal = afterDiskon + ppn + materai;
-  const sisa = Math.max(0, grandTotal - dibayar);
+  const { diskonInvoice, materai, ppnPct } = invoice ?? TANPA_PENYESUAIAN;
+  const grandTotal = totalTagihan(subtotal, { diskonInvoice, materai, ppnPct });
 
   return {
     invoiceId: invoice?.id ?? null,
@@ -206,7 +210,7 @@ async function buildState(
     kunjunganId: proj.kunjunganId,
     noKunjungan: proj.noKunjungan,
     unit: proj.unit,
-    status: deriveBillingStatus(subtotal, grandTotal, dibayar),
+    status: statusBayar({ bruto, total: grandTotal, dibayar }),
     lifecycle: isFinal ? "Final" : "Draft",
     finalizedAt: invoice?.finalizedAt ? invoice.finalizedAt.toISOString() : null,
     finalizedBy: invoice?.finalizedBy ?? null,
@@ -227,7 +231,7 @@ async function buildState(
     subtotal,
     untariffedCount,
     diskonInvoice, materai, ppnPct,
-    grandTotal, dibayar, sisa,
+    grandTotal, dibayar, sisa: sisaTagihan(grandTotal, dibayar),
     payments: payments.map(toPaymentDTO),
     version: invoice?.version ?? 0,
   };
@@ -373,12 +377,9 @@ async function setAdjustment(
   }
   const kasir = await resolveActorNama(actor);
   const invoice = await resolveInvoice(kunjunganId, kasir, actor);
-  if (invoice.status === "Final") {
-    throw Errors.forbiddenState("Tagihan sudah difinalisasi — batalkan finalisasi untuk menyesuaikan");
-  }
-  const before = { diskonInvoice: invoice.diskonInvoice, materai: invoice.materai, ppnPct: invoice.ppnPct };
 
   await transaction(async (tx) => {
+    const before = await pastikanMasihDraft(invoice.id, tx);
     const count = await invoiceDal.updateAdjustment(
       invoice.id,
       { diskonInvoice: input.diskonInvoice, materai: input.materai, ppnPct: input.ppnPct, catatan: input.alasan ?? null },
@@ -451,11 +452,16 @@ async function finalizeInvoice(
   }
   const nama = await resolveActorNama(actor);
   const invoice = await resolveInvoice(kunjunganId, nama, actor);
-  if (invoice.status === "Final") throw Errors.forbiddenState("Tagihan sudah difinalisasi");
 
   await transaction(async (tx) => {
+    const penyesuaian = await invoiceDal.kunciDraft(invoice.id, tx);
+    if (!penyesuaian) throw Errors.forbiddenState("Tagihan sudah difinalisasi");
+    const { subtotal } = await rincianBersih(proj.items, invoice.id, tx);
     const count = await invoiceDal.setFinal(
-      invoice.id, { finalizedBy: nama, finalizedByUserId: actor.userId }, input.expectedVersion, tx,
+      invoice.id,
+      { finalizedBy: nama, finalizedByUserId: actor.userId, totalFinal: totalTagihan(subtotal, penyesuaian) },
+      input.expectedVersion,
+      tx,
     );
     if (count === 0) throw Errors.conflictVersion("Invoice telah diubah — muat ulang lalu coba lagi");
     await invoiceItemDal.deleteByInvoice(invoice.id, tx); // idempoten (Draft harusnya kosong)
@@ -517,13 +523,11 @@ async function setItemAdjustment(
 
   const nama = await resolveActorNama(actor);
   const invoice = await resolveInvoice(kunjunganId, nama, actor);
-  if (invoice.status === "Final") {
-    throw Errors.forbiddenState("Tagihan sudah difinalisasi — batalkan finalisasi untuk menyesuaikan");
-  }
   const isVoid = input.jenis === "void";
   const reduksi = computeReduksi(input.jenis, input.mode ?? null, input.nilai ?? 0, gross);
 
   await transaction(async (tx) => {
+    await pastikanMasihDraft(invoice.id, tx);
     await itemAdjustmentDal.upsert(invoice.id, input.sourceRef, {
       jenis: input.jenis,
       mode: isVoid ? null : (input.mode ?? null),
@@ -550,14 +554,12 @@ async function removeItemAdjustment(
 ): Promise<InvoiceStateDTO> {
   const invoice = await invoiceDal.findByKunjungan(kunjunganId);
   if (!invoice) throw Errors.notFound("Invoice tidak ditemukan untuk kunjungan ini");
-  if (invoice.status === "Final") {
-    throw Errors.forbiddenState("Tagihan sudah difinalisasi — batalkan finalisasi untuk menyesuaikan");
-  }
-  const existing = await itemAdjustmentDal.findBySourceRef(invoice.id, sourceRef);
-  if (!existing) throw Errors.notFound("Penyesuaian baris tidak ditemukan");
   const nama = await resolveActorNama(actor);
 
   await transaction(async (tx) => {
+    await pastikanMasihDraft(invoice.id, tx);
+    const existing = await itemAdjustmentDal.findBySourceRef(invoice.id, sourceRef, tx);
+    if (!existing) throw Errors.notFound("Penyesuaian baris tidak ditemukan");
     await itemAdjustmentDal.deleteBySourceRef(invoice.id, sourceRef, tx);
     await writeAudit(tx, invoice.id, kunjunganId, actor, nama, {
       action: existing.jenis === "void" ? "item.unvoid" : "item.diskon.hapus",

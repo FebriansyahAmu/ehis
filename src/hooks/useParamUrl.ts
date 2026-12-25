@@ -6,6 +6,7 @@ export function gantiParamUrl(perubahan: Readonly<Record<string, string | null>>
     if (nilai === null) url.searchParams.delete(nama);
     else url.searchParams.set(nama, nilai);
   });
+  if (url.search === window.location.search) return;
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
 }
 

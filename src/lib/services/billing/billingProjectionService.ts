@@ -16,7 +16,7 @@ import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import * as tarifKamarDal from "@/lib/dal/master/tarifKamarDal";
 import * as tarifAdministrasiDal from "@/lib/dal/master/tarifAdministrasiDal";
 import * as paketLayananDal from "@/lib/dal/master/paketLayananDal";
-import { deriveBillingStatus } from "./billingStatus";
+import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { Errors } from "@/lib/errors/appError";
 import type {
   BillingProjectionDTO, BillingChargeDTO, BillingSourceModul, BillingCoverage,
@@ -322,32 +322,25 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
   };
 }
 
-/** Header kunjungan (subset yang dipakai proyeksi baris). */
-type BillableHeader = Awaited<ReturnType<typeof billingReadDal.listBillableHeaders>>[number];
-
-/**
- * Proyeksikan sekumpulan header kunjungan → baris tagihan (total = order + akomodasi + admin − Σ
- * penyesuaian; dibayar/status/lifecycle dari DB). Dipakai bersama worklist global & per-pasien.
- */
-async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjunganRowDTO[]> {
+async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promise<BillingKunjunganRowDTO[]> {
   if (headers.length === 0) return [];
-  const agg = await billingReadDal.aggregateOrderTotals();
-  const totals = new Map(agg.map((a) => [a.kid, { subtotal: Number(a.subtotal), n: Number(a.n) }]));
   const ids = headers.map((h) => h.id);
   const paketIds = [...new Set(headers.map((h) => h.paketLayananId).filter((x): x is string => !!x))];
   const riIds = headers.filter((h) => h.unit === "RawatInap").map((h) => h.id);
-  const [paidAgg, lifecycles, itemAdjAgg, kamarRows, adminRows, paketRows, mutasiRows] = await Promise.all([
+  const [agg, paidAgg, invoices, itemAdjAgg, kamarRows, adminRows, paketRows, mutasiRows] = await Promise.all([
+    billingReadDal.aggregateOrderTotals(ids),
     billingReadDal.aggregatePaid(ids),
-    billingReadDal.findInvoiceLifecycles(ids),
+    billingReadDal.findInvoiceHeaders(ids),
     billingReadDal.aggregateItemAdjustment(ids),
     tarifKamarDal.list({ limit: 500 }),
     tarifAdministrasiDal.list({ limit: 500 }),
     paketLayananDal.findByIds(paketIds),
     mutasiDal.listSelesaiByKunjunganIds(riIds),
   ]);
+  const totals = new Map(agg.map((a) => [a.kid, { subtotal: Number(a.subtotal), n: Number(a.n) }]));
   const mutasiMap = kelompokkanMutasi(mutasiRows);
   const paidMap = new Map(paidAgg.map((p) => [p.kid, Number(p.dibayar)]));
-  const lifeMap = new Map(lifecycles.map((l) => [l.kunjunganId, l.status]));
+  const invoiceMap = new Map(invoices.map((i) => [i.kunjunganId, i]));
   const reduksiMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi)]));
   const voidMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi_void)]));
   const kamarMap = buildKamarMap(kamarRows.items);
@@ -362,12 +355,13 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
       : 0;
     const admin = resolveAdminFee(adminMap, k.unit, k.penjaminTipe);
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
-    const reduksi = reduksiMap.get(k.id) ?? 0;             // Σ penyesuaian per-baris (diskon/void)
-    const total = Math.max(0, t.subtotal + akom + admin + paket - reduksi); // net proyeksi + akomodasi + admin + paket
+    const invoice = invoiceMap.get(k.id);
+    const kotor = t.subtotal + akom + admin + paket;
+    const total = invoice?.totalFinal
+      ?? totalTagihan(Math.max(0, kotor - (reduksiMap.get(k.id) ?? 0)), invoice ?? TANPA_PENYESUAIAN);
     // Tarif RS bruto (E-Klaim C-D03): sebelum diskon pasien, tetapi baris yang di-void tidak ikut.
-    const bruto = Math.max(0, t.subtotal + akom + admin + paket - (voidMap.get(k.id) ?? 0));
+    const bruto = Math.max(0, kotor - (voidMap.get(k.id) ?? 0));
     const dibayar = paidMap.get(k.id) ?? 0;
-    const sisa = Math.max(0, total - dibayar);
     return {
       kunjunganId: k.id,
       noKunjungan: k.noKunjungan,
@@ -388,23 +382,14 @@ async function projectHeaders(headers: BillableHeader[]): Promise<BillingKunjung
       bruto,
       itemCount: t.n,
       dibayar,
-      sisa,
-      billingStatus: deriveBillingStatus(total, total, dibayar),
-      lifecycle: lifeMap.get(k.id) === "Final" ? "Final" : "Draft",
+      sisa: sisaTagihan(total, dibayar),
+      billingStatus: statusBayar({ bruto, total, dibayar }),
+      lifecycle: invoice?.status === "Final" ? "Final" : "Draft",
     };
   });
 
   rows.sort((a, b) => b.waktuKunjungan.localeCompare(a.waktuKunjungan));
   return rows;
-}
-
-/** Worklist "Tagihan Kunjungan" — semua kunjungan bertagihan (order + akomodasi + admin). */
-async function listKunjunganBilling(limit = 100): Promise<BillingKunjunganRowDTO[]> {
-  // Titik awal = KUNJUNGAN (bukan order): kunjungan tanpa order pun bertagihan lewat biaya
-  // administrasi + akomodasi RI. Order hanya menambah subtotal (default 0 bila belum ada).
-  const headers = await billingReadDal.listBillableHeaders(limit);
-  const rows = await projectHeaders(headers);
-  return rows.slice(0, limit);
 }
 
 /** Ringkasan tagihan per KUNJUNGAN utk satu pasien (kartu Tagihan dashboard pasien registrasi). */
@@ -413,11 +398,10 @@ async function listByPatient(patientId: string): Promise<BillingKunjunganRowDTO[
   return projectHeaders(headers);
 }
 
-/** Ringkasan tagihan sekumpulan kunjungan (episode klaim E-Klaim) — urutan bebas, tanpa batas. */
 async function listByKunjunganIds(ids: string[]): Promise<BillingKunjunganRowDTO[]> {
   if (ids.length === 0) return [];
   const headers = await billingReadDal.findKunjunganHeaders(ids);
   return projectHeaders(headers);
 }
 
-export const billingProjectionService = { projectByKunjungan, listKunjunganBilling, listByPatient, listByKunjunganIds };
+export const billingProjectionService = { projectByKunjungan, listByPatient, listByKunjunganIds };

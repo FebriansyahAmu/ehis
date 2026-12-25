@@ -1,41 +1,19 @@
-/**
- * Deposit Awal (BL3.3) — pasien admisi RI yang butuh deposit di muka sebelum
- * pelayanan dimulai.
- *
- * DATA NYATA: daftar pasien admisi kini diturunkan dari proyeksi billing
- * (`GET /billing/kunjungan` → kunjungan Rawat Inap yang belum ada pembayaran),
- * di-adapt ke `PasienAdmisi` via `components/billing/kasir/deposit/realAdmisi`.
- * File ini menyimpan HANYA tipe + heuristik saran nominal (bukan data pasien).
- */
-
-import type {
-  UnitFilter, KelasFilter, PenjaminFilter,
-} from "@/components/billing/tagihan/tagihanShared";
+import type { KelasFilter, PenjaminTipe } from "@/components/billing/tagihan/tagihanShared";
 
 export type AdmisiKategori = "RI Baru" | "Pre-Op Major" | "ICU Admisi";
 
-export type AdmisiUrgensi = "Rutin" | "Cito" | "Emergency";
-
 export interface PasienAdmisi {
   id: string;
-  noKunjungan: string;                // kunjungan sudah dibuat saat daftar
+  noKunjungan: string;
   pasien: {
     nama: string;
     noRM: string;
     gender: "L" | "P";
     age: number;
   };
-  unit: Extract<UnitFilter, "RI">;
   kelas: KelasFilter;
-  penjamin: { tipe: Exclude<PenjaminFilter, "all">; nama: string };
-  dpjp: string;
-  kategori: AdmisiKategori;
-  urgensi: AdmisiUrgensi;
-  rencanaAdmisi: string;              // ISO datetime
-  diagnosaSementara?: string;
-  rencanaTindakan?: string;           // utk pre-op
-  estimasiLOS?: number;               // hari, optional override
-  catatan?: string;
+  penjamin: { tipe: PenjaminTipe; nama: string };
+  terdaftarPada: string;
 }
 
 // ── Suggest amount per kelas (single-day rate × LOS) ────
@@ -70,7 +48,7 @@ export function suggestDeposit(input: {
   kelas: KelasFilter;
   losDays?: number;
   kategori: AdmisiKategori;
-  penjaminTipe: Exclude<PenjaminFilter, "all">;
+  penjaminTipe: PenjaminTipe;
 }): {
   base: number;
   buffer: number;
@@ -100,29 +78,4 @@ function formatRupiahShort(v: number): string {
   if (v >= 1_000_000) return `Rp ${(v / 1_000_000).toFixed(1).replace(".0", "")}jt`;
   if (v >= 1_000)     return `Rp ${(v / 1_000).toFixed(0)}rb`;
   return `Rp ${v}`;
-}
-
-// ── Search + sort pasien admisi (data NYATA di-supply caller) ──────────
-
-/**
- * Search pasien admisi by nama / noRM / noKunjungan atas `source` NYATA.
- * Sort: urgensi (Emergency > Cito > Rutin) lalu rencanaAdmisi asc.
- */
-export function searchPasienAdmisi(
-  query: string,
-  source: PasienAdmisi[],
-): PasienAdmisi[] {
-  const q = query.trim().toLowerCase();
-  const urgensiRank = { Emergency: 0, Cito: 1, Rutin: 2 };
-  return source
-    .filter((p) => {
-      if (!q) return true;
-      const hay = `${p.pasien.nama} ${p.pasien.noRM} ${p.noKunjungan}`.toLowerCase();
-      return hay.includes(q);
-    })
-    .sort((a, b) => {
-      const r = urgensiRank[a.urgensi] - urgensiRank[b.urgensi];
-      if (r !== 0) return r;
-      return a.rencanaAdmisi.localeCompare(b.rencanaAdmisi);
-    });
 }

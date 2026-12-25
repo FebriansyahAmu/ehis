@@ -1,5 +1,5 @@
+import { getRingkasanTagihan } from "@/lib/api/billing/cariTagihan";
 import { getPaymentSummary, listRecentPayments, type PaymentSummaryDTO, type RecentPaymentDTO } from "@/lib/api/billing/invoice";
-import { listBillingKunjungan, type BillingKunjunganRowDTO } from "@/lib/api/billing/projection";
 import { getShiftBoard, type ShiftBoardDTO, type ShiftDTO } from "@/lib/api/billing/shift";
 import type { CounterId, KasirShift } from "@/lib/billing/kasirShiftMock";
 import type { ShiftPaymentLog } from "@/lib/billing/shiftPaymentsMock";
@@ -15,7 +15,7 @@ export interface PapanShift {
 
 export interface DataKasir extends PapanShift {
   hariIni: PaymentSummaryDTO | null;
-  tagihan: BillingKunjunganRowDTO[];
+  menungguDeposit: number;
   terakhir: ShiftPaymentLog[];
   gagal: string[];
 }
@@ -76,20 +76,20 @@ const nilaiAtau = <T>(hasil: PromiseSettledResult<T>, cadangan: T): T =>
 
 export async function muatKasir(signal: AbortSignal, lama: DataKasir | null): Promise<DataKasir> {
   const papanDimuat = getShiftBoard(signal).then(susunPapan);
-  const [papan, terakhir, hariIni, tagihan] = await Promise.allSettled([
+  const [papan, terakhir, hariIni, menunggu] = await Promise.allSettled([
     papanDimuat,
     papanDimuat.then((p) => pembayaranShift(p, signal)),
     getPaymentSummary({ date: localYmd(new Date()) }, signal),
-    listBillingKunjungan(signal),
+    getRingkasanTagihan({ status: "menunggu-deposit" }, signal),
   ]);
   if (papan.status === "rejected") throw papan.reason;
 
-  const bagian = { "pembayaran terakhir": terakhir, "ringkasan hari ini": hariIni, "daftar tagihan": tagihan };
+  const bagian = { "pembayaran terakhir": terakhir, "ringkasan hari ini": hariIni, "jumlah pasien yang menunggu deposit": menunggu };
   return {
     ...papan.value,
     terakhir: nilaiAtau(terakhir, lama?.aktif?.id === papan.value.aktif?.id ? lama?.terakhir ?? [] : []),
     hariIni: nilaiAtau(hariIni, lama?.hariIni ?? null),
-    tagihan: nilaiAtau(tagihan, lama?.tagihan ?? []),
+    menungguDeposit: menunggu.status === "fulfilled" ? menunggu.value.semua.jumlah : lama?.menungguDeposit ?? 0,
     gagal: Object.entries(bagian).filter(([, hasil]) => hasil.status === "rejected").map(([nama]) => nama),
   };
 }

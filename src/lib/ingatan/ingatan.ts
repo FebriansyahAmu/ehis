@@ -3,6 +3,7 @@ const UMUR_MS = 10 * 60_000;
 export interface Ingatan<T> {
   ambil: (kunci: string) => T | null;
   simpan: (kunci: string, nilai: T) => void;
+  kosongkan: () => void;
 }
 
 export function makeIngatan<T>({ maks, umurMs = UMUR_MS }: { maks: number; umurMs?: number }): Ingatan<T> {
@@ -22,5 +23,6 @@ export function makeIngatan<T>({ maks, umurMs = UMUR_MS }: { maks: number; umurM
       const [tertua] = isi.keys();
       if (isi.size > maks) isi.delete(tertua);
     },
+    kosongkan: () => isi.clear(),
   };
 }

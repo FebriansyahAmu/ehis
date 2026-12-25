@@ -19,7 +19,8 @@ import { METODE_CFG, type MetodeBayar } from "@/components/billing/invoice/invoi
 import type { RecentPaymentDTO } from "@/lib/api/billing/invoice";
 import { cn } from "@/lib/ui/utils";
 import { BadgeNada, GalatSederhana, KARTU, SegmenFilter } from "./berandaUi";
-import { fmtWaktu, hrefTagihan, rp, rpRingkas } from "./berandaBillingShared";
+import { hrefTagihan } from "../tagihan/petaTagihan";
+import { fmtWaktu, rp, rpRingkas } from "./berandaBillingShared";
 
 type Saring = "semua" | "Pembayaran" | "Deposit" | "Refund";
 

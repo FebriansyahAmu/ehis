@@ -21,6 +21,20 @@ export function create(data: CreateInvoiceData, tx?: Tx) {
   return db(tx).invoice.create({ data });
 }
 
+export interface InvoiceDraft {
+  diskonInvoice: number;
+  materai: number;
+  ppnPct: number;
+}
+
+export async function kunciDraft(id: string, tx: Tx): Promise<InvoiceDraft | null> {
+  const [baris] = await tx.$queryRaw<InvoiceDraft[]>`
+    SELECT diskon_invoice AS "diskonInvoice", materai, ppn_pct AS "ppnPct" FROM billing.invoice
+    WHERE id = ${id}::uuid AND status = 'Draft'
+    FOR NO KEY UPDATE`;
+  return baris ?? null;
+}
+
 export interface AdjustmentData {
   diskonInvoice: number;
   materai: number;
@@ -52,6 +66,7 @@ export async function updateAdjustment(
 export interface FinalizeStamp {
   finalizedBy: string | null;
   finalizedByUserId: string | null;
+  totalFinal: number;
 }
 
 /**
@@ -75,6 +90,7 @@ export async function setFinal(
       finalizedAt: new Date(),
       finalizedBy: stamp.finalizedBy,
       finalizedByUserId: stamp.finalizedByUserId,
+      totalFinal: stamp.totalFinal,
       version: { increment: 1 },
     },
   });
@@ -98,6 +114,7 @@ export async function setDraft(
       finalizedAt: null,
       finalizedBy: null,
       finalizedByUserId: null,
+      totalFinal: null,
       version: { increment: 1 },
     },
   });

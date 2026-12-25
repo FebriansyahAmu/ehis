@@ -5,7 +5,7 @@ import {
 import type {
   ChargeItem, KategoriCharge, Coverage, InvoiceDetail,
 } from "@/components/billing/invoice/invoiceShared";
-import type { KelasFilter, PenjaminFilter } from "@/components/billing/tagihan/tagihanShared";
+import type { KelasFilter, PenjaminTipe } from "@/components/billing/tagihan/tagihanShared";
 import type { AdmisiKategori } from "@/lib/billing/depositMock";
 
 // ── Quick Bayar: real charge summary ───────────────────
@@ -87,7 +87,7 @@ export interface EstimateRow {
 export interface DepositEstimate {
   kategori: KelasFilter;
   losDays: number;
-  penjaminTipe: Exclude<PenjaminFilter, "all">;
+  penjaminTipe: PenjaminTipe;
   admisiKategori: AdmisiKategori;
   rows: EstimateRow[];
   subTotal: number;        // akomodasi + jasa dokter projected
@@ -116,7 +116,7 @@ const VISITE_RATE = 250_000;
 export function projectDepositBreakdown(input: {
   kelas: KelasFilter;
   losDays: number;
-  penjaminTipe: Exclude<PenjaminFilter, "all">;
+  penjaminTipe: PenjaminTipe;
   admisiKategori: AdmisiKategori;
 }): DepositEstimate {
   const akomRate = KELAS_RATE_PER_HARI[input.kelas];
