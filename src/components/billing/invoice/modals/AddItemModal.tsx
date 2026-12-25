@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus, AlertCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { KATEGORI_CFG, KATEGORI_ORDER, fmtRupiah } from "../invoiceShared";
 import type { KategoriCharge, ChargeItem, Coverage } from "../invoiceShared";
@@ -38,11 +39,12 @@ export default function AddItemModal({ open, defaultKategori = "Lain-lain", onCl
   const [form, setForm] = useState<FormState>(() => initialState(defaultKategori));
   const [touched, setTouched] = useState(false);
 
-  // Reset form saat modal ditutup atau kategori default berubah
-  useEffect(() => {
-    if (open) setForm(initialState(defaultKategori));
-    if (!open) setTouched(false);
-  }, [open, defaultKategori]);
+  const [terbuka, setTerbuka] = useState(open);
+  if (open !== terbuka) {
+    setTerbuka(open);
+    setForm(initialState(defaultKategori));
+    setTouched(false);
+  }
 
   const qtyNum   = Number(form.qty);
   const hargaNum = Number(form.hargaSatuan.replace(/[^\d]/g, ""));
@@ -281,32 +283,36 @@ export function Field({
 }
 
 export function ModalFooter({
-  onClose, onConfirm, confirmLabel, confirmIcon: Icon, danger,
+  onClose, onConfirm, confirmLabel, confirmIcon: Icon, danger, busy = false, disabled = false,
 }: {
   onClose: () => void;
   onConfirm: () => void;
   confirmLabel: string;
   confirmIcon: React.ComponentType<{ size?: number; className?: string }>;
   danger?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
       <button
         type="button"
         onClick={onClose}
-        className="rounded-md px-3 py-1.5 text-[12px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+        disabled={busy}
+        className="rounded-md px-3 py-1.5 text-[12px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
       >
         Batal
       </button>
       <button
         type="button"
         onClick={onConfirm}
+        disabled={busy || disabled}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition-all active:scale-[0.97]",
+          "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition-all active:scale-[0.97] disabled:opacity-60",
           danger ? "bg-rose-600 hover:bg-rose-700" : "bg-amber-600 hover:bg-amber-700",
         )}
       >
-        <Icon size={12} />
+        {busy ? <Spinner aria-hidden="true" className="size-3" /> : <Icon size={12} />}
         {confirmLabel}
       </button>
     </div>

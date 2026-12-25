@@ -36,9 +36,9 @@ export async function getBillingRingkas(kunjunganId: string, signal?: AbortSigna
 export async function recordPayment(
   kunjunganId: string,
   input: PaymentInput,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<InvoiceStateDTO> {
-  const { data } = await api.post<InvoiceStateDTO>(`${base(kunjunganId)}/payment`, input, { signal });
+  const { data } = await api.post<InvoiceStateDTO>(`${base(kunjunganId)}/payment`, input, { idempotencyKey });
   return data;
 }
 

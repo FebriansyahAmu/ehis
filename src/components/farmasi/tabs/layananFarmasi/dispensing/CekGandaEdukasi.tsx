@@ -9,13 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 import { Bagian, BarisCentang, Kemajuan, PenandaObat } from "../layananShared";
-
-export const EDUKASI_ITEMS = [
-  "Cara penggunaan dan aturan pakai telah dijelaskan",
-  "Efek samping umum telah disampaikan",
-  "Cara penyimpanan obat telah diinformasikan",
-  "Pasien / keluarga memahami instruksi",
-] as const;
+import { EDUKASI_ITEMS } from "./isianSerah";
 
 export function CekGandaNarPsi({
   prefix, items, petugas, onPetugas, selesai, onSelesai, galatPetugas, galatSelesai,

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { CheckCircle2, CircleSlash, PackageCheck } from "lucide-react";
 import type { FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import { Info, PenandaObat, satuan } from "../layananShared";
-import { EDUKASI_ITEMS } from "./CekGandaEdukasi";
+import { EDUKASI_ITEMS } from "./isianSerah";
 
 function Tanda({ ya, children }: { ya: boolean; children: ReactNode }) {
   return (

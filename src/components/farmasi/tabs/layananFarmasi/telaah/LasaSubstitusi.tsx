@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getLASAPair, type FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 import { BarisCentang, Kemajuan } from "../layananShared";
+import type { SubstitusiDraf } from "./isianTelaah";
 
 export const idLasa = (prefix: string, itemId: string) => `${prefix}-lasa-${itemId}`;
 
@@ -55,8 +56,6 @@ export function KonfirmasiLasa({
   );
 }
 
-export interface SubstitusiDraf { namaGenerik: string; alasan: string }
-
 export function SubstitusiGenerik({
   prefix, items, value, onChange, galat,
 }: {
@@ -65,7 +64,7 @@ export function SubstitusiGenerik({
   value: Record<string, SubstitusiDraf | undefined>;
   onChange: (id: string, v: SubstitusiDraf | undefined) => void;
   /** id obat yang nama generiknya kosong sesudah percobaan simpan. */
-  galat: Set<string>;
+  galat: ReadonlySet<string>;
 }) {
   const jumlah = Object.values(value).filter(Boolean).length;
   const [buka, setBuka] = useState(jumlah > 0);

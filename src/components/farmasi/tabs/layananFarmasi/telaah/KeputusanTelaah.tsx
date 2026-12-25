@@ -13,8 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { SyaratBaris } from "../layananShared";
-
-export type HasilTelaah = "Disetujui" | "Dikembalikan";
+import type { HasilTelaah } from "./isianTelaah";
 
 export interface SyaratTelaah {
   key: string;

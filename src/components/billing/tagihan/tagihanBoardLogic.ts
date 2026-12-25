@@ -4,6 +4,7 @@
  */
 
 import { TAGIHAN_BOARD_MOCK, type TagihanRow, sisa } from "@/lib/billing/tagihanBoardMock";
+import { localYmd } from "@/lib/time/localTime";
 import type { TagihanFilterState, QuickTab } from "./tagihanShared";
 
 export type QuickTabCounts = Record<QuickTab, number>;
@@ -90,8 +91,7 @@ export function computeQuickTabCounts(
 }
 
 function isToday(iso: string): boolean {
-  const today = new Date().toISOString().slice(0, 10);
-  return iso.startsWith(today);
+  return localYmd(iso) === localYmd(new Date());
 }
 
 // ── Sort apply ─────────────────────────────────────────
@@ -155,7 +155,7 @@ export function formatTanggalFull(iso: string): string {
  *  Stub untuk BL1.3 "Export Excel"; xlsx-lib bisa di-swap nanti tanpa ubah caller. */
 export function exportTagihanCsv(
   rows: TagihanRow[],
-  filename = `tagihan-${new Date().toISOString().slice(0, 10)}.csv`,
+  filename = `tagihan-${localYmd(new Date())}.csv`,
 ): void {
   if (typeof window === "undefined") return;
   const header = [

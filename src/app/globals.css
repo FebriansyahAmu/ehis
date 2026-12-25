@@ -29,30 +29,10 @@
   --navbar-h: 64px;
 }
 
-/* ── Dark mode via prefers-color-scheme ─────────────────── */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --primary-light: #1e1b4b;
-
-    --bg: #0f172a;
-    --surface: #1e293b;
-    --surface-2: #334155;
-    --border: #334155;
-
-    --text: #f1f5f9;
-    --text-muted: #94a3b8;
-
-    --sidebar-bg: #020617;
-    --sidebar-text: #94a3b8;
-  }
-}
-
 /* ── Tailwind v4 dark variant (class-based for toggle) ──── */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ── shadcn/ui tokens (docs/ENGINEERING-RULES.md §4) ────────
- * Nama `--ui-*` SENGAJA terpisah dari variabel lama (--primary/--border di atas ikut blok
- * prefers-color-scheme) agar primitif shadcn tetap terang & konsisten dengan app (light-only).
  * Kelas semantik (bg-primary, text-muted-foreground, border-border, …) hanya dipakai komponen
  * di src/components/ui/. Warna teks di atas primary memenuhi WCAG AA (≥ 4.5:1 dengan putih). */
 :root {

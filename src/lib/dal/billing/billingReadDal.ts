@@ -4,7 +4,7 @@
 // di service). Cast SUM ke ::bigint → aman > 2^31 (dikonversi Number di service).
 
 import { SUDAH_HADIR } from "@/lib/dal/kunjungan/saringBooking";
-import { db } from "@/lib/db/prisma";
+import { db, type Tx } from "@/lib/db/prisma";
 
 export interface OrderAggRow {
   kid: string;
@@ -112,11 +112,12 @@ export interface PaymentSummaryRow {
 }
 
 /** Agregat pembayaran (non-void) per metode — filter opsional shiftId dan/atau tanggal (YYYY-MM-DD). */
-export function aggregatePaymentSummary(opts: { shiftId?: string; date?: string }) {
+export function aggregatePaymentSummary(opts: { shiftId?: string; dari?: Date; sampai?: Date }) {
   const conds: string[] = ["p.voided = false"];
   const params: unknown[] = [];
   if (opts.shiftId) { params.push(opts.shiftId); conds.push(`p.shift_id = $${params.length}`); }
-  if (opts.date) { params.push(opts.date); conds.push(`p.created_at::date = $${params.length}::date`); }
+  if (opts.dari) { params.push(opts.dari); conds.push(`p.created_at >= $${params.length}`); }
+  if (opts.sampai) { params.push(opts.sampai); conds.push(`p.created_at <= $${params.length}`); }
   const sql = `
     SELECT p.metode,
       COALESCE(SUM(CASE WHEN p.kategori <> 'Refund' THEN p.nominal ELSE 0 END), 0)::bigint AS masuk,
@@ -137,9 +138,9 @@ export interface ShiftMetodeAggRow {
 }
 
 /** Agregat pembayaran (non-void) per shift × metode — totals live shift Open. */
-export function aggregatePaymentByShifts(shiftIds: string[]) {
+export function aggregatePaymentByShifts(shiftIds: string[], tx?: Tx) {
   if (shiftIds.length === 0) return Promise.resolve([] as ShiftMetodeAggRow[]);
-  return db().$queryRaw<ShiftMetodeAggRow[]>`
+  return db(tx).$queryRaw<ShiftMetodeAggRow[]>`
     SELECT p.shift_id AS "shiftId", p.metode,
       COALESCE(SUM(CASE WHEN p.kategori <> 'Refund' THEN p.nominal ELSE 0 END), 0)::bigint AS masuk,
       COALESCE(SUM(CASE WHEN p.kategori = 'Refund' THEN -p.nominal ELSE 0 END), 0)::bigint AS refund,

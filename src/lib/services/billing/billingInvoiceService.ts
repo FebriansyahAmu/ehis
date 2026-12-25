@@ -13,9 +13,12 @@ import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { billingProjectionService } from "./billingProjectionService";
 import { deriveBillingStatus } from "./billingStatus";
+import { pastikanShiftBerjalan } from "./jagaShift";
 import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { simpanSekali } from "@/lib/errors/unik";
+import { rsEndOfDay, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { Prisma } from "@/generated/prisma/client";
 import type { InvoiceEntity } from "@/lib/dal/billing/invoiceDal";
@@ -32,6 +35,7 @@ import type {
 } from "@/lib/schemas/billing/payment";
 
 const SUDAH_DIBATALKAN = "Pembayaran sudah dibatalkan sebelumnya";
+const TERCATAT_LALU_BATAL = "Pembayaran ini sudah tercatat lalu dibatalkan. Kirim sekali lagi bila uangnya memang diterima lagi.";
 
 // Audit trail — jejak immutable (billing.AuditLog). Ditulis dalam tx aksi; aktor server-resolved.
 interface AuditMeta { diff?: AuditDiffDTO[]; target?: AuditTargetDTO }
@@ -288,24 +292,38 @@ async function resolveInvoice(kunjunganId: string, kasirNama: string, actor: Act
   }
 }
 
-/** Catat pembayaran (Kasir). Refund → nominal negatif. Resolve-or-create invoice dulu. */
-async function recordPayment(kunjunganId: string, input: PaymentInput, actor: Actor): Promise<InvoiceStateDTO> {
-  const signed = input.kategori === "Refund" ? -Math.abs(input.nominal) : Math.abs(input.nominal);
-  await pastikanUangBolehBerubah(kunjunganId, signed);
+async function pembayaranTercatat(kunjunganId: string, permintaanId: string | undefined, actor: Actor): Promise<string | null> {
+  const payment = permintaanId ? await paymentDal.findById(permintaanId) : null;
+  if (!payment || payment.authorUserId !== actor.userId) return null;
+  const invoice = await invoiceDal.findByKunjungan(kunjunganId);
+  if (payment.invoiceId !== invoice?.id) return null;
+  if (payment.voided) throw Errors.conflict(TERCATAT_LALU_BATAL);
+  return payment.id;
+}
+
+async function catatPembayaran(
+  kunjunganId: string, input: PaymentInput, actor: Actor, permintaanId: string | undefined,
+): Promise<string> {
+  const isRefund = input.kategori === "Refund";
+  const nominal = isRefund ? -input.nominal : input.nominal;
+  const tagihan = input.kategori === "Pembayaran" ? (await getInvoiceState(kunjunganId)).grandTotal : undefined;
+  await pastikanUangBolehBerubah(kunjunganId, { perubahan: nominal, tagihan });
   const kasir = await resolveActorNama(actor);
   const invoice = await resolveInvoice(kunjunganId, kasir, actor);
 
-  await transaction(async (tx) => {
-    await pastikanUangBolehBerubah(kunjunganId, signed, tx);
+  return transaction(async (tx) => {
+    await pastikanUangBolehBerubah(kunjunganId, { perubahan: nominal, tagihan }, tx);
+    if (input.shiftId) await pastikanShiftBerjalan(input.shiftId, actor, tx);
     const { periode, yyyy, mm } = periodeNow();
     const seq = await billingCounterDal.nextSeq("KW", periode, tx);
     const noKwitansi = `KW/${yyyy}/${mm}/${pad5(seq)}`;
-    await paymentDal.create({
+    const payment = await paymentDal.create({
+      id: permintaanId,
       invoiceId: invoice.id,
       noKwitansi,
       metode: input.metode,
       kategori: input.kategori,
-      nominal: signed,
+      nominal,
       kasir,
       authorUserId: actor.userId,
       shiftId: input.shiftId ?? null,
@@ -315,30 +333,34 @@ async function recordPayment(kunjunganId: string, input: PaymentInput, actor: Ac
       bukti: input.bukti ?? null,
       catatan: input.catatan ?? null,
     }, tx);
-    const isRefund = input.kategori === "Refund";
     await writeAudit(tx, invoice.id, kunjunganId, actor, kasir, {
       action: isRefund ? "payment.refund" : "payment.add",
       summary: `${input.kategori} via ${input.metode}`,
-      amount: Math.abs(input.nominal),
+      amount: input.nominal,
       reason: isRefund ? (input.catatan ?? null) : null,
       noKwitansi,
       meta: { target: { type: "payment" } },
     });
+    return payment.id;
   });
+}
 
-  // Auto-finalisasi saat PELUNASAN: hanya kategori "Pembayaran" yang membuat sisa = 0
-  // (tagihan bertarif & masih Draft). Deposit/Refund/cicilan TIDAK memicu. Force = true agar
-  // item belum bertarif (Rp0) tak memblokir (pasien sudah lunas). Best-effort: kegagalan
-  // auto-finalisasi tak membatalkan pembayaran yang sudah tercatat.
-  const afterPay = await getInvoiceState(kunjunganId);
-  if (input.kategori === "Pembayaran" && afterPay.lifecycle === "Draft" && afterPay.subtotal > 0 && afterPay.sisa === 0) {
-    try {
-      return await finalizeInvoice(kunjunganId, { force: true }, actor);
-    } catch {
-      return afterPay;
-    }
+async function finalisasiBilaLunas(kunjunganId: string, actor: Actor): Promise<InvoiceStateDTO> {
+  const state = await getInvoiceState(kunjunganId);
+  if (state.lifecycle !== "Draft" || state.subtotal <= 0 || state.sisa > 0) return state;
+  try {
+    return await finalizeInvoice(kunjunganId, { force: true }, actor);
+  } catch {
+    return state;
   }
-  return afterPay;
+}
+
+async function recordPayment(
+  kunjunganId: string, input: PaymentInput, actor: Actor, permintaanId?: string,
+): Promise<InvoiceStateDTO> {
+  const tercatat = () => pembayaranTercatat(kunjunganId, permintaanId, actor);
+  if (!(await tercatat())) await simpanSekali(() => catatPembayaran(kunjunganId, input, actor, permintaanId), tercatat);
+  return input.kategori === "Pembayaran" ? finalisasiBilaLunas(kunjunganId, actor) : getInvoiceState(kunjunganId);
 }
 
 /** Set penyesuaian level-invoice (diskon/materai/PPN). Lazy-create invoice; guard subtotal + versi. */
@@ -394,7 +416,7 @@ async function voidPayment(
 
   const voidedBy = await resolveActorNama(actor);
   await transaction(async (tx) => {
-    await pastikanUangBolehBerubah(kunjunganId, -payment.nominal, tx);
+    await pastikanUangBolehBerubah(kunjunganId, { perubahan: -payment.nominal }, tx);
     const count = await paymentDal.voidGuarded(paymentId, invoice.id, { voidReason: alasan, voidedBy }, tx);
     if (count === 0) throw Errors.validation(SUDAH_DIBATALKAN);
     await writeAudit(tx, invoice.id, kunjunganId, actor, voidedBy, {
@@ -595,7 +617,11 @@ const METODE_KEYS = ["Tunai", "Transfer", "QRIS", "EDC", "Voucher"] as const;
 
 /** Ringkasan pembayaran (Dashboard Kasir) — per shift dan/atau tanggal. */
 async function paymentSummary(shiftId: string | undefined, date: string | undefined): Promise<PaymentSummaryDTO> {
-  const rows = await billingReadDal.aggregatePaymentSummary({ shiftId, date });
+  const rows = await billingReadDal.aggregatePaymentSummary({
+    shiftId,
+    dari: (date && rsStartOfDay(date)) || undefined,
+    sampai: (date && rsEndOfDay(date)) || undefined,
+  });
   const byMetode = { Tunai: 0, Transfer: 0, QRIS: 0, EDC: 0, Voucher: 0 };
   let totalMasuk = 0, totalRefund = 0, totalTransaksi = 0;
   for (const r of rows) {

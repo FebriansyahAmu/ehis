@@ -15,19 +15,24 @@ import { BookOpen, ClipboardList, MonitorSmartphone, Pill, RotateCw, ShieldAlert
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { useSession } from "@/contexts/SessionContext";
 import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
-import { listFarmasiResep, receiveFarmasiResep } from "@/lib/api/resep/resep";
-import { listFarmasiBmhp, receiveFarmasiBmhp, type BmhpOrderFarmasiDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
+import { receiveFarmasiResep } from "@/lib/api/resep/resep";
+import { receiveFarmasiBmhp, type BmhpOrderFarmasiDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
 import { useHariIni } from "@/components/antrean/shared/useHariIni";
+import { useBerkala } from "@/hooks/useBerkala";
+import { useMuatIngat } from "@/hooks/useMuatIngat";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import { jumlahTahap } from "@/lib/antrean/farmasi/antreanFarmasi";
 import { usePIOLogs } from "./pio/pioUi";
-import { hitungRingkasan, toResepItem, type ResepItem } from "./landing/farmasiLanding";
+import { hitungRingkasan, type ResepItem } from "./landing/farmasiLanding";
+import { INGATAN_FARMASI, muatFarmasi, resepBaru, type DataFarmasi } from "./landing/muatFarmasi";
 import { RingkasanFarmasi, type TujuanRingkasan } from "./landing/RingkasanFarmasi";
-import { WorklistResep, type PenandaResepSaring, type SaringTahap } from "./landing/WorklistResep";
+import { INGATAN_SARING, SARING_AWAL, type PenandaResep, type SaringResep, type SaringTahap } from "./landing/saringResep";
+import { WorklistResep } from "./landing/WorklistResep";
 import { WorklistBmhp } from "./landing/WorklistBmhp";
 import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
 import { useAntreanFarmasi } from "./antrean/useAntreanFarmasi";
@@ -39,27 +44,7 @@ import PIOPane from "./pio/PIOPane";
 type View = "resep" | "bmhp" | "antrean" | "narpsi" | "pio";
 const VIEWS: View[] = ["resep", "bmhp", "antrean", "narpsi", "pio"];
 
-interface Data {
-  resep: ResepItem[];
-  bmhp: BmhpOrderFarmasiDTO[];
-  galatBmhp: string | null;
-}
-
 const INTERVAL_MS = 60_000;
-const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
-
-async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<Data> {
-  const [resep, bmhp] = await Promise.allSettled([
-    listFarmasiResep({ aktif: "1" }, signal),
-    listFarmasiBmhp({ aktif: "1" }, signal),
-  ]);
-  if (resep.status === "rejected") throw resep.reason; // sumber utama
-  return {
-    resep: resep.value.map(toResepItem),
-    bmhp: bmhp.status === "fulfilled" ? bmhp.value : sebelumnya?.bmhp ?? [],
-    galatBmhp: bmhp.status === "rejected" ? pesanGalat(bmhp.reason) : null,
-  };
-}
 
 export default function FarmasiPageView({ hariIniServer }: { hariIniServer: string }) {
   const { can } = useSession();
@@ -73,22 +58,13 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
   const dipilih: View = VIEWS.includes(tabUrl as View) ? (tabUrl as View) : "resep";
   const view = dipilih === "antrean" && !lihatAntrean ? "resep" : dipilih;
 
-  const [data, setData] = useState<Data | null>(null);
-  const [galat, setGalat] = useState<string | null>(null);
-  const [memuat, setMemuat] = useState(true);
-  const [waktu, setWaktu] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-  const [tahap, setTahap] = useState<SaringTahap>("aktif");
-  const [penanda, setPenanda] = useState<ReadonlySet<PenandaResepSaring>>(() => new Set<PenandaResepSaring>());
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [umum, setUmum] = useState("");
+  const [saring, setSaring] = useNilaiIngat(INGATAN_SARING, "resep", SARING_AWAL);
+  const [jam, setJam] = useState(() => Date.now());
+  const [busyId, setBusyId] = useState<string | null>(null);
   const pioLogs = usePIOLogs();
   const pioPending = useMemo(() => pioLogs.filter((l) => l.status === "Pending").length, [pioLogs]);
 
-  const ctrlRef = useRef<AbortController | null>(null);
-  const dataRef = useRef<Data | null>(null);
-  const waktuRef = useRef(0);
-  const belumLalu = useRef<Set<string> | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const antrean = useAntreanFarmasi(useHariIni(hariIniServer), lihatAntrean);
   const nomorResep = useNomorResep(antrean);
@@ -102,55 +78,27 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [params, pathname, router]);
 
-  const muat = useCallback(async () => {
-    ctrlRef.current?.abort();
-    const ac = new AbortController();
-    ctrlRef.current = ac;
-    setMemuat(true);
-    try {
-      const d = await muatData(ac.signal, dataRef.current);
-      if (ac.signal.aborted) return;
-      const belum = d.resep.filter((it) => it.tahap === "belum");
-      if (belumLalu.current) {
-        const baru = belum.filter((it) => !belumLalu.current!.has(it.id));
-        if (baru.length > 0) {
-          const cito = baru.filter((it) => it.prioritas === "CITO").length;
-          const pesan = `${baru.length} order resep baru${cito ? ` · ${cito} CITO` : ""}`;
-          setUmum(pesan);
-          (cito ? toast.warning : toast.info)("Resep masuk", pesan);
-        }
-      }
-      belumLalu.current = new Set(belum.map((it) => it.id));
-      const t = Date.now();
-      waktuRef.current = t;
-      dataRef.current = d;
-      setData(d);
-      setWaktu(t);
-      setNow(t);
-      setGalat(null);
-    } catch (e) {
-      if (isAbort(e) || ac.signal.aborted) return;
-      setGalat(pesanGalat(e)); // data terakhir dipertahankan
-    } finally {
-      if (!ac.signal.aborted) setMemuat(false);
+  const ambil = useCallback(async (signal: AbortSignal, lama: DataFarmasi | null) => {
+    const kini = await muatFarmasi(signal, lama);
+    const baru = lama && !signal.aborted ? resepBaru(lama.resep, kini.resep) : [];
+    if (baru.length > 0) {
+      const cito = baru.filter((it) => it.prioritas === "CITO").length;
+      const pesan = `${baru.length} order resep baru${cito ? ` · ${cito} CITO` : ""}`;
+      setUmum(pesan);
+      (cito ? toast.warning : toast.info)("Resep masuk", pesan);
     }
+    return kini;
   }, []);
+  const { data, galat, memuat, muat } = useMuatIngat(INGATAN_FARMASI, "landing", ambil);
+  useBerkala(muat, INTERVAL_MS);
 
   useEffect(() => {
-    const t = setTimeout(() => { void muat(); }, 0);
-    const iv = setInterval(() => { if (document.visibilityState === "visible") void muat(); }, INTERVAL_MS);
-    const jam = setInterval(() => setNow(Date.now()), 30_000);
-    const onTerlihat = () => {
-      if (document.visibilityState === "visible" && waktuRef.current > 0 && Date.now() - waktuRef.current > INTERVAL_MS) void muat();
-    };
-    document.addEventListener("visibilitychange", onTerlihat);
-    return () => {
-      clearTimeout(t); clearInterval(iv); clearInterval(jam);
-      document.removeEventListener("visibilitychange", onTerlihat);
-      ctrlRef.current?.abort();
-    };
-  }, [muat]);
+    const berdetak = window.setInterval(() => setJam(Date.now()), 30_000);
+    return () => window.clearInterval(berdetak);
+  }, []);
 
+  const waktu = data?.pada ?? 0;
+  const now = Math.max(jam, waktu);
   const resep = useMemo(() => data?.resep ?? [], [data]);
   const bmhp = useMemo(() => data?.bmhp ?? [], [data]);
   const ringkasan = useMemo(() => hitungRingkasan(resep, now), [resep, now]);
@@ -190,10 +138,11 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
     }
   }
 
-  function bukaWorklist(tahapDipilih: SaringTahap, penandaDipilih: PenandaResepSaring[] = []) {
+  const ubahSaring = (perubahan: Partial<SaringResep>) => setSaring((s) => ({ ...s, halaman: 1, ...perubahan }));
+
+  function bukaWorklist(tahap: SaringTahap, penanda: PenandaResep[] = []) {
     setView("resep");
-    setTahap(tahapDipilih);
-    setPenanda(new Set(penandaDipilih));
+    ubahSaring({ tahap, penanda: new Set(penanda) });
     tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -308,10 +257,8 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
               <TabsContent value="resep">
                 <WorklistResep
                   items={resep}
-                  tahap={tahap}
-                  onTahap={setTahap}
-                  penanda={penanda}
-                  onPenanda={setPenanda}
+                  saring={saring}
+                  onSaring={ubahSaring}
                   now={now}
                   memuat={memuat}
                   aksi={aksi}

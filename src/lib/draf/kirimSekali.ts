@@ -26,6 +26,13 @@ function permintaanUntuk(kunci: string, sidik: string): Permintaan {
   return permintaan;
 }
 
+export function permintaanTertunda(kunci: string): string | null {
+  const permintaan = terkirim.get(kunci);
+  return permintaan?.berlakuSampai === Infinity ? permintaan.id : null;
+}
+
+export const lupakanPermintaan = (kunci: string): void => void terkirim.delete(kunci);
+
 export async function kirimSekali<T, H>(kunci: string, isi: T, kirim: (isi: T, idPermintaan: string) => Promise<H>): Promise<H> {
   const permintaan = permintaanUntuk(kunci, JSON.stringify(isi));
   try {

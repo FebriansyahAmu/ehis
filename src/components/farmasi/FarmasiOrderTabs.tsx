@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Pill, FileText, Activity, ShieldAlert, ClipboardList, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,17 +17,25 @@ import { DRAF_CPPT }      from "@/components/shared/medical-records/cppt/drafCpp
 import { TandaDrafTab }   from "@/components/shared/draf/TandaDrafTab";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 import type { RekonContext } from "@/components/shared/medical-records/rekonsiliasi/rekonsiliasiShared";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import { makeIngatan }   from "@/lib/ingatan/ingatan";
 import LayananFarmasiTab from "./tabs/LayananFarmasiTab";
+import { DRAF_SERAH }    from "./tabs/layananFarmasi/dispensing/isianSerah";
+import { DRAF_TELAAH }   from "./tabs/layananFarmasi/telaah/isianTelaah";
 import PTOPane           from "./tabs/PTOPane";
 import MESOPane          from "./tabs/MESOPane";
 import DRPPane           from "./tabs/DRPPane";
 
 // ── Tab definitions ───────────────────────────────────────
 
-interface TabDef { id: string; label: string; icon: LucideIcon; group: "workflow" | "klinis"; draf?: readonly AcuanDraf[] }
+type TabId = "layanan" | "cppt" | "rekonsiliasi" | "pto" | "meso" | "drp";
+
+interface TabDef { id: TabId; label: string; icon: LucideIcon; group: "workflow" | "klinis"; draf?: readonly AcuanDraf[] }
+
+const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
 
 const TABS: TabDef[] = [
-  { id: "layanan",      label: "Layanan Farmasi",      icon: Pill,           group: "workflow" },
+  { id: "layanan",      label: "Layanan Farmasi",      icon: Pill,           group: "workflow", draf: [DRAF_TELAAH, DRAF_SERAH] },
   { id: "cppt",         label: "CPPT Apoteker",         icon: FileText,       group: "workflow", draf: [DRAF_CPPT] },
   { id: "rekonsiliasi", label: "Rekonsiliasi Obat",     icon: ClipboardCheck, group: "workflow" },
   { id: "pto",          label: "Monitoring Terapi",     icon: Activity,       group: "klinis"  },
@@ -36,7 +43,7 @@ const TABS: TabDef[] = [
   { id: "drp",          label: "Masalah Terkait Obat",  icon: ClipboardList,  group: "klinis"  },
 ];
 
-type TabId = "layanan" | "cppt" | "rekonsiliasi" | "pto" | "meso" | "drp";
+const subjekDraf = (tab: TabId, order: FarmasiOrder): string => (tab === "layanan" ? order.id : order.kunjunganId ?? "");
 
 /** Konteks rekonsiliasi dari unit asal order (location yang meng-order obat). */
 function rekonContextFor(unit: FarmasiOrder["unit"]): RekonContext {
@@ -86,11 +93,13 @@ export interface FarmasiOrderCallbacks {
 export default function FarmasiOrderTabs({
   order,
   onOrderChange,
+  onGagal,
 }: {
   order: FarmasiOrder;
   onOrderChange: (o: FarmasiOrder) => void;
+  onGagal: () => void;
 }) {
-  const [active, setActive] = useState<TabId>("layanan");
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, order.id, "layanan");
 
   // Transisi status persist ke DB (medicalrecord.ResepOrder). Snapshot telaah/serah/lot
   // di-overlay client-side (fondasi: belum dipersist) agar tampil selama sesi. mapDbResepOrder
@@ -119,6 +128,7 @@ export default function FarmasiOrderTabs({
       return true;
     } catch (e) {
       toast.error("Gagal menyimpan telaah", e instanceof ApiError ? e.message : undefined);
+      onGagal();
       return false;
     }
   }
@@ -142,6 +152,7 @@ export default function FarmasiOrderTabs({
       return true;
     } catch (e) {
       toast.error("Gagal menyelesaikan dispensing", e instanceof ApiError ? e.message : undefined);
+      onGagal();
       return false;
     }
   }
@@ -166,11 +177,11 @@ export default function FarmasiOrderTabs({
       >
         <GroupSeparator label="Pelayanan Farmasi" />
         {TABS.filter((t) => t.group === "workflow").map((tab) => (
-          <NavItem key={tab.id} tab={tab} subjek={order.kunjunganId ?? ""} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
+          <NavItem key={tab.id} tab={tab} subjek={subjekDraf(tab.id, order)} active={active === tab.id} onClick={() => setActive(tab.id)} />
         ))}
         <GroupSeparator label="Klinis" />
         {TABS.filter((t) => t.group === "klinis").map((tab) => (
-          <NavItem key={tab.id} tab={tab} subjek={order.kunjunganId ?? ""} active={active === tab.id} onClick={() => setActive(tab.id as TabId)} />
+          <NavItem key={tab.id} tab={tab} subjek={subjekDraf(tab.id, order)} active={active === tab.id} onClick={() => setActive(tab.id)} />
         ))}
       </nav>
 

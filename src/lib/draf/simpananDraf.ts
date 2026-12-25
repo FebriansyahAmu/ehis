@@ -86,3 +86,6 @@ export const useDaftarDraf = (): readonly RingkasanDraf[] => useSyncExternalStor
 
 export const useAdaDraf = <T>(jenis: JenisDraf<T>, subjek: string): boolean =>
   useDaftarDraf().some((d) => d.kunci === jenis.kunci(subjek));
+
+export const useDrafSejenis = (jenis: readonly AcuanDraf[]): RingkasanDraf[] =>
+  useDaftarDraf().filter(({ kunci, subjek }) => jenis.some((j) => j.kunci(subjek) === kunci));

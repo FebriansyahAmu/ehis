@@ -4,9 +4,9 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Berjalan. Tahap 1–4 di `main`, tahap 5 di `feat/data-terakhir` |
+| Status | Berjalan. Tahap 1–5 di `main`, tahap 6a di `feat/tab-kerja-kasir-farmasi` |
 | Dibuat | 2026-12-25 |
-| Pengguna pertama | Petugas loket (modul Registrasi dan Antrean) |
+| Pengguna | Petugas loket (Registrasi dan Antrean), lalu kasir dan apoteker |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
 
 ## 1. Ringkasan
@@ -75,6 +75,15 @@ Hasil tahap 5 (2026-12-25), dengan cara yang sama:
 | Skrip tambahan (gzip) | 1,7 kB, dimuat belakangan dan hanya untuk petugas yang punya izin loket |
 | Memori sesudah 30 kali pindah tab | 6,5 MB menjadi 6,7 MB |
 
+Hasil tahap 6a (2026-12-25), dengan cara yang sama:
+
+| Ukuran | Hasil |
+|---|---|
+| Permintaan dari Kasir dan Farmasi yang tidak dibuka | 0 |
+| Kembali ke Kasir, rincian tagihan, daftar resep, dan resep pasien dengan server lambat 1,2 detik | Isi, saringan, dan isian langsung terlihat |
+| Skrip tambahan (gzip) | Bertambah 0,2 kB dari tahap 3 |
+| Memori sesudah 30 kali pindah tab | 6,5 MB menjadi 6,7 MB |
+
 ## 4. Pilihan rancangan
 
 | Cara | Kelebihan | Alasan tidak dipilih |
@@ -135,6 +144,15 @@ Tanda: `[x]` selesai, `[ ]` belum.
 
 - [x] **TK-F1** Tab Antrean menampilkan jumlah pasien yang menunggu di loket petugas, lewat satu permintaan ringan setiap 30 detik. Permintaannya berhenti saat jendela tidak terlihat, saat petugas tidak membuka loket, dan saat halaman Antrean list terbuka karena halaman itu memuat datanya sendiri.
 
+### G. Kasir dan farmasi (tahap 6a)
+
+- [x] **TK-H1** Kasir, Daftar Tagihan, dan rincian tagihan menampilkan data terakhir seketika. Kegagalan server disebutkan, bukan terlihat sebagai "belum buka shift" atau daftar kosong.
+- [x] **TK-H2** Isian pembayaran, pengembalian uang, deposit, dan tutup shift bertahan saat pindah tab, per tagihan dan per shift.
+- [x] **TK-H3** Pembayaran yang diulang sesudah sambungan putus tercatat satu kali. Kasir diberi tahu bila transaksinya ternyata sudah masuk.
+- [x] **TK-H4** Uang hanya diterima di shift yang masih buka dan milik kasir yang masuk. Pembayaran tidak bisa melebihi sisa tagihan.
+- [x] **TK-H5** Telaah resep dan penyiapan obat bertahan saat pindah tab. Bila resepnya sudah diproses orang lain, isiannya disebut dan bisa dibuang.
+- [x] **TK-H6** Tab resep menampilkan nama dan No. RM, sama dengan kepala halamannya. Paling banyak 4 tab klinis terbuka, dan tab yang punya isian tidak pernah ditutup otomatis.
+
 ## 6. Rancangan teknis
 
 | Bagian | Letak | Isi |
@@ -153,6 +171,15 @@ Tanda: `[x]` selesai, `[ ]` belum.
 | Akhir sesi | `src/lib/sesi/` | Pemuatan ulang, pemberitahuan antar tab browser, pembersihan `sessionStorage` |
 | Bilah | `src/components/layout/tab-kerja/` | Komponen shadcn dengan `Link` di dalamnya |
 
+Cara pembayaran bekerja:
+
+- Kasir menyetujui pembayaran di dialog. Yang dikirim adalah nominal dan metode yang tertulis di dialog itu, walaupun data tagihannya berubah di belakang.
+- Setiap pembayaran membawa nomor permintaan, dan server memakainya sebagai nomor baris. Kiriman ulang dengan nomor yang sama mengembalikan pembayaran yang sudah ada.
+- Nomor yang sama dipakai selama isinya sama dan jumlah yang sudah dibayar belum berubah. Cicilan kedua dengan nominal yang sama mendapat nomor baru.
+- Bila jawaban server hilang, dialog meminta kasir menekan tombolnya sekali lagi. Bila kasir menekan Kembali, tagihannya dimuat ulang. Pembayaran yang ternyata sudah masuk ditampilkan bersama kwitansinya, dan form bayarnya tidak tampil.
+- Mencatat uang dan menutup shift mengunci baris shift yang sama, jadi tidak ada uang yang masuk ke shift sesudah laporannya dihitung.
+- Nominal yang belum disentuh mengikuti sisa tagihan, saran deposit, atau kas yang diharapkan. Tombol Tutup Shift menunggu angka terbaru.
+
 Cara data terakhir bekerja:
 
 - Antrean list yang dibuka lagi menampilkan data terakhir, lalu memuat ulang seluruhnya sekali. Loket yang baru ditambah di Pengaturan dan nama pasien yang baru dibetulkan ikut terbawa. Tombol panggil tetap diperiksa versinya di server, jadi data lama tidak bisa memanggil pasien yang sudah dipanggil petugas lain.
@@ -169,7 +196,7 @@ Cara draf bekerja di setiap form:
 - Draf Update SEP hanya berlaku untuk nomor SEP yang sama. SEP yang dibatalkan atau diganti membuang drafnya.
 - Draf rekam medis di kunjungan yang sudah selesai tetap ditahan, karena kunjungan bisa dibuka kembali. Petugas bisa membuangnya dari catatan di atas halaman.
 
-Bilah dipasang di `ModuleLayout` dan di `src/app/ehis-registration/(fullpage)/layout.tsx`. Isinya berasal dari penyimpan di luar React, jadi pindah modul tidak menghapusnya dan perubahan tab tidak merender ulang isi halaman.
+Bilah dipasang di `ModuleLayout` dan di `src/components/layout/LayarPenuh.tsx`, yang dipakai halaman penuh Registrasi dan Farmasi. Isinya berasal dari penyimpan di luar React, jadi pindah modul tidak menghapusnya dan perubahan tab tidak merender ulang isi halaman.
 
 Pengenal tab:
 
@@ -177,6 +204,7 @@ Pengenal tab:
 |---|---|---|
 | Modul | `modul:antrian` | `/ehis-antrian/antrean?tanggal=…` |
 | Pasien | `pasien:<id di alamat>` | `/ehis-registration/pasien/<id>/kunjungan/<id>` |
+| Klinis | `klinis:<unit>/<id di alamat>` | `/ehis-care/farmasi/<id>` |
 
 ## 7. Keamanan dan privasi
 
@@ -197,7 +225,8 @@ Pengenal tab:
 | 4a | Draf untuk form loket, masuk lagi di tempat | C3, C4, D1–D5, D7, D8 |
 | 4b | Tujuh penyimpan draf lama dipindahkan, tanda per form, dan isian di kunjungan terkunci | D6, D9, D10 |
 | 5 | Data terakhir untuk Antrean list dan daftar pasien, jumlah menunggu | E1, F |
-| 6 | Kasir, farmasi, lalu rekam medis | Sesudah loket dinilai nyaman dan hasil ukur memenuhi batas |
+| 6a | Kasir dan farmasi | H |
+| 6b | Rekam medis IGD, rawat inap, rawat jalan, laboratorium, dan radiologi | TK-G34, TK-G40, TK-G41 |
 
 Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order salah pasien yang mirip antara 1 dan paling banyak 4 rekam medis terbuka. Penelitinya mengingatkan hasil itu belum meyakinkan, karena kebanyakan order dibuat saat hanya satu rekam medis terbuka. Tahap 6 wajib menampilkan nama dan No. RM di tab maupun di kepala halaman.
 
@@ -215,7 +244,7 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G8 | Menu "Profil Saya" dan "Pengaturan" di bilah atas tidak melakukan apa pun | Tombol mati | Belum |
 | TK-G9 | Logout yang gagal di server tidak diberitahukan | Petugas mengira sudah keluar, padahal sesinya masih hidup | Selesai, tahap 1 |
 | TK-G10 | Kasir menampilkan "belum buka shift" selama data shift masih dimuat | Kasir bisa mencoba membuka shift kedua | Selesai, tahap 2 |
-| TK-G11 | Kasir dan Daftar Tagihan diam saat server gagal: Kasir terlihat belum buka shift, Tagihan terlihat kosong | Petugas mengira tidak ada tagihan | Belum |
+| TK-G11 | Kasir dan Daftar Tagihan diam saat server gagal: Kasir terlihat belum buka shift, Tagihan terlihat kosong | Petugas mengira tidak ada tagihan | Selesai, tahap 6a |
 | TK-G12 | 16 halaman Master memuat data di server tanpa memeriksa izin menunya sendiri ([SG-20](SECURITY-GAP.md)) | Akun yang boleh membuka modul Master, misalnya Apoteker, bisa membaca daftar pengguna dan pegawai lewat alamat langsung | Selesai, tahap 2 |
 | TK-G13 | Halaman pasien dan kunjungan menampilkan "tidak ditemukan" saat server gagal | Petugas bisa mendaftarkan pasien yang sebenarnya sudah ada | Selesai, tahap 3 |
 | TK-G14 | Riwayat, tagihan, dan jadwal kontrol yang gagal dimuat terlihat kosong | Pasien tampak belum pernah berkunjung dan tidak punya tagihan | Selesai, tahap 3 |
@@ -238,21 +267,32 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G31 | Isian di kunjungan yang sudah selesai atau dibatalkan tidak bisa dilihat maupun dibuang, tetapi browser terus menahan penutupan halaman | Petugas tidak tahu isian mana yang ditahan | Selesai, tahap 4 |
 | TK-G32 | Selesaikan Kunjungan tidak memberi tahu bila masih ada isian rekam medis yang belum disimpan | Catatan tertinggal di kunjungan yang sudah terkunci, dan harus dibuka kembali untuk menyimpannya | Selesai, `fix/keabsahan-rekam-medis`. Batal Selesai rawat jalan langsung mengunci tanpa dialog, jadi belum memberi tahu |
 | TK-G33 | Tab rekam medis yang terkunci hanya diburamkan. Isiannya masih bisa dicapai dan diketik dengan keyboard | Petugas mengetik catatan yang pasti ditolak server | Selesai, `fix/keabsahan-rekam-medis` |
-| TK-G34 | Halaman rekam medis tidak punya bilah tab, dan tab EHIS Care kembali ke daftar pasien, bukan ke pasien yang sedang diisi | Klinisi mencari ulang pasiennya | Belum, tahap 6 |
+| TK-G34 | Halaman rekam medis tidak punya bilah tab, dan tab EHIS Care kembali ke daftar pasien, bukan ke pasien yang sedang diisi | Klinisi mencari ulang pasiennya | Selesai untuk farmasi, tahap 6a. Unit lain di tahap 6b |
 | TK-G35 | Server tidak mengenali penyimpanan yang dikirim ulang untuk CPPT, Pemeriksaan Fisik, dan Implementasi. Pindah tab saat penyimpanan masih berjalan juga menampilkan lagi isiannya sebagai belum disimpan | Catatan yang sama bisa tersimpan dua kali | Selesai, `fix/keabsahan-rekam-medis`. Form yang dibuka lagi saat penyimpanannya masih berjalan tetap bertanda belum disimpan, tetapi menyimpannya lagi dalam 10 detik tidak membuat catatan kedua |
 | TK-G36 | Data Kecelakaan dan perubahan catatan CPPT disimpan tanpa pemeriksaan versi | Petugas yang menyimpan terakhir menimpa perubahan petugas lain tanpa pemberitahuan. Untuk CPPT kini hanya mungkin dari dua layar akun yang sama, karena catatan hanya bisa diubah penulisnya | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G37 | Informed Consent: tanda tangan tetap berlaku saat tindakan, dokter, atau isi informasinya diubah sesudah ditandatangani. Hanya perubahan keputusan dan hubungan yang membatalkannya | Pasien tercatat menyetujui isi yang tidak dibacanya | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G38 | Kontrol pasca ranap: sesudah No. SEP yang diketik sendiri ditautkan, halaman yang dibuka ulang memilih rawat inap terakhir, bukan SEP yang tertaut | Memperbarui tautan bisa mengganti No. SEP-nya. Dialog konfirmasi masih menyebut nomornya | Selesai, `fix/keabsahan-rekam-medis` |
 | TK-G39 | Dua permintaan rujukan keluar yang tiba bersamaan sama-sama lolos pemeriksaan rujukan ganda, karena pemeriksaannya tidak mengunci kunjungan | Dua rujukan terbit di BPJS untuk pasien yang sama | Selesai, `fix/keabsahan-rekam-medis` |
-| TK-G40 | Form lain belum memakai penyimpan draf: Penunjang, koding dan konfigurasi E-Klaim, stok opname, penerimaan barang, dan ekspertise radiologi. Sebagian hanya bertahan selama halamannya terbuka | Isian hilang saat pindah halaman | Belum, tahap 6 |
-| TK-G41 | Halaman rekam medis memuat sesi petugas dari browser, bukan dari server | Satu permintaan tambahan, dan nama petugas di form terlambat muncul | Belum |
-
+| TK-G40 | Form lain belum memakai penyimpan draf: Penunjang, koding dan konfigurasi E-Klaim, stok opname, penerimaan barang, dan ekspertise radiologi. Sebagian hanya bertahan selama halamannya terbuka | Isian hilang saat pindah halaman | Belum, tahap 6b |
+| TK-G41 | Halaman rekam medis memuat sesi petugas dari browser, bukan dari server | Satu permintaan tambahan, dan nama petugas di form terlambat muncul | Selesai untuk farmasi, tahap 6a. Unit lain di tahap 6b |
 | TK-G42 | Pilihan SPRI di Terbitkan SEP mengambil SPRI seluruh rumah sakit (paling banyak 200), lalu menyaringnya di browser | SPRI pasien bisa tidak muncul bila daftarnya panjang, dan data SPRI pasien lain ikut terkirim | Selesai, tahap 5 |
 | TK-G43 | Cari NIK di daftar pasien yang gagal di server tampil sebagai "NIK belum terdaftar". Enter lalu membuka pendaftaran pasien baru, atau dasbor pasien dari pencarian sebelumnya | Pasien bisa terdaftar dua kali, atau petugas membuka pasien yang salah | Selesai, tahap 5 |
 | TK-G44 | Dialog rawat inap dari SPRI bisa terbuka sebelum data SPRI-nya selesai dimuat | Dokter, No. SPRI, dan diagnosa tidak terisi, dan unitnya tidak terkunci | Selesai, tahap 5 |
 | TK-G45 | Permintaan berkala di Antrean list dan halaman lain memperpanjang sesi tanpa ada yang bekerja ([SG-25](SECURITY-GAP.md)) | Komputer loket yang ditinggal tetap masuk sepanjang hari | Belum |
 | TK-G46 | Posisi gulir tidak diingat saat kembali ke tab | Petugas menggulir ulang di daftar yang panjang | Belum |
 | TK-G47 | Riwayat di dasbor pasien hanya memuat 50 kunjungan terakhir tanpa memberi tahu | Kunjungan lama pasien rutin terlihat tidak ada | Belum |
+| TK-G48 | Pembayaran yang diulang sesudah sambungan putus membuat kwitansi kedua | Uang pasien tercatat dua kali | Selesai, tahap 6a |
+| TK-G49 | Pembayaran diterima untuk shift yang sudah ditutup atau milik kasir lain, dan boleh melebihi sisa tagihan. Buka dan tutup shift yang gagal tidak memberi pesan | Laporan kas shift tidak cocok dengan uang di laci | Selesai, tahap 6a |
+| TK-G50 | "Hari ini" di Beranda Billing, Kasir, dan Daftar Tagihan memakai tanggal UTC | Sebelum jam 07.00 WIB, pendapatan hari ini masih berisi hari kemarin | Selesai, tahap 6a |
+| TK-G51 | Di komputer dengan tema Windows gelap, tulisan tanpa warna sendiri, termasuk label isian, tampil terang di atas putih | Label tidak terbaca di semua modul | Selesai, tahap 6a |
+| TK-G52 | Penyesuaian tagihan yang ditolak karena bentrok, lalu disimpan ulang, menghapus perubahan petugas lain | Materai atau diskon hilang tanpa disadari | Selesai, tahap 6a |
+| TK-G53 | Kasir, Deposit, dan Daftar Tagihan hanya mengenal 100 kunjungan terbaru, dan pencariannya menyaring yang 100 itu | Tagihan lama yang belum lunas tidak bisa ditemukan di kasir | Belum. Perlu pencarian di server |
+| TK-G54 | Farmasi: Monitoring Terapi, Pelaporan ESO, dan Masalah Terkait Obat tidak pernah tersimpan. Informasi Obat masih data contoh | Catatan apoteker hilang saat halaman ditutup | Belum |
+| TK-G55 | Penyerahan narkotika dan psikotropika tidak diwajibkan cek ganda oleh server, dan nama petugas keduanya teks bebas ([SG-26](SECURITY-GAP.md)) | Penyerahan bisa tercatat tanpa petugas kedua yang nyata | Belum |
+| TK-G56 | Tutup shift mengisi kas yang dihitung dengan jumlah yang diharapkan | Kasir bisa menutup shift tanpa menghitung | Belum. Disarankan kosong, lalu selisihnya baru terlihat sesudah diisi |
+| TK-G57 | Membatalkan kwitansi dari shift yang sudah ditutup tidak mengubah laporan kas shift itu | Laporan setoran berbeda dengan daftar pembayaran | Belum |
+| TK-G58 | Dua permintaan buka shift yang tiba bersamaan dari akun yang sama sama-sama diterima | Satu kasir punya dua shift buka | Belum |
+| TK-G59 | Tombol **Buat Tagihan** di Daftar Tagihan tidak melakukan apa pun | Tombol mati | Belum |
 
 Celah hak akses CPPT dan nama dokter penanda tangan sudah ditutup ([SG-22 dan SG-23](SECURITY-GAP.md)). Nama dokter yang masih teks bebas dicatat di SG-24.
 

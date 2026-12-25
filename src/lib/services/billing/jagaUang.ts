@@ -4,10 +4,15 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 
-export async function pastikanUangBolehBerubah(kunjunganId: string, perubahan: number, tx?: Tx): Promise<void> {
+interface Perubahan {
+  perubahan: number;
+  tagihan?: number;
+}
+
+export async function pastikanUangBolehBerubah(kunjunganId: string, { perubahan, tagihan }: Perubahan, tx?: Tx): Promise<void> {
   const status = await kunjunganDal.kunci(kunjunganId, tx);
   if (!status) throw Errors.notFound("Kunjungan tidak ditemukan");
   const diterima = await paymentDal.jumlahDiterima(kunjunganId, tx);
-  const galat = galatPerubahanUang({ kunjunganBatal: status === "Cancelled", diterima, perubahan });
+  const galat = galatPerubahanUang({ kunjunganBatal: status === "Cancelled", diterima, perubahan, tagihan });
   if (galat) throw Errors.forbiddenState(galat);
 }

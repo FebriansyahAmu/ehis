@@ -2,17 +2,22 @@
 
 import { motion } from "framer-motion";
 import { Wallet, Sparkles, LockOpen, Lock } from "lucide-react";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
+import { useAdaDraf } from "@/lib/draf/simpananDraf";
+import { DRAF_TUTUP } from "./modals/isianTutup";
 
 interface Props {
   timestamp: string;
-  hasOpenShift: boolean;
+  shiftId: string | undefined;
   onBukaShift: () => void;
   onTutupShift: () => void;
 }
 
 export default function KasirHero({
-  timestamp, hasOpenShift, onBukaShift, onTutupShift,
+  timestamp, shiftId, onBukaShift, onTutupShift,
 }: Props) {
+  const tutupTertahan = useAdaDraf(DRAF_TUTUP, shiftId ?? "");
+
   return (
     <motion.header
       initial={{ opacity: 0, y: -8 }}
@@ -48,7 +53,7 @@ export default function KasirHero({
             <Sparkles size={11} className="text-amber-500" />
             <span className="font-mono">{timestamp}</span>
           </span>
-          {hasOpenShift ? (
+          {shiftId ? (
             <button
               type="button"
               onClick={onTutupShift}
@@ -56,6 +61,7 @@ export default function KasirHero({
             >
               <Lock size={14} className="transition-transform duration-200 group-hover:rotate-12" />
               Tutup Shift
+              {tutupTertahan && <TandaDraf />}
             </button>
           ) : (
             <button

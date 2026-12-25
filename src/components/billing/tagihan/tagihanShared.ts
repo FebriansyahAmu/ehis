@@ -4,6 +4,7 @@ import {
   CircleDot, FileText, CheckCircle2, Clock, AlertTriangle,
   Send, ShieldCheck, XCircle, Undo2, Ban, Lock, PencilLine,
 } from "lucide-react";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Filter State ────────────────────────────────────────
 
@@ -48,19 +49,19 @@ export function defaultFilters(): TagihanFilterState {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localYmd(new Date());
 }
 
 export function shiftDays(iso: string, delta: number): string {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + delta);
-  return d.toISOString().slice(0, 10);
+  return localYmd(d);
 }
 
 export function firstOfMonthISO(): string {
   const d = new Date();
   d.setDate(1);
-  return d.toISOString().slice(0, 10);
+  return localYmd(d);
 }
 
 export function applyPeriodePreset(preset: PeriodePreset): { from: string; to: string } {

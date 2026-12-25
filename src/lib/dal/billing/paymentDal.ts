@@ -3,6 +3,7 @@
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreatePaymentData {
+  id?: string;
   invoiceId: string;
   noKwitansi: string;
   metode: string;

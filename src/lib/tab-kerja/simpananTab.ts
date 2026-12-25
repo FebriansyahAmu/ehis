@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { buangDrafTab, daftarDraf } from "@/lib/draf/simpananDraf";
 import {
-  bacaSimpanan, buangTab, catatAlamat, kenaliPasien, tulisSimpanan, type PasienTab, type TabKerja,
+  bacaSimpanan, buangTab, catatAlamat, kenaliPasien, namaiTab, tulisSimpanan, type PasienTab, type TabKerja,
 } from "./aturanTab";
 
 const KUNCI = "ehis.tab-kerja";
@@ -55,5 +55,7 @@ export function tutupTab(tab: TabKerja): void {
 }
 
 export const kenalkanPasien = (pasienId: string, pasien: PasienTab): void => ubah((t) => kenaliPasien(t, pasienId, pasien));
+
+export const kenalkanTab = (url: string, pasien: PasienTab): void => ubah((t) => namaiTab(t, url, pasien));
 
 export const useTabKerja = (): readonly TabKerja[] => useSyncExternalStore(langganan, ambil, () => KOSONG);

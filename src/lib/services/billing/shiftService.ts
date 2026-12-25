@@ -9,6 +9,7 @@ import * as setoranDal from "@/lib/dal/billing/setoranDal";
 import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { namaTampilPegawai, resolveActorNama } from "@/lib/services/actorName";
+import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { ShiftEntity } from "@/lib/dal/billing/shiftDal";
@@ -84,10 +85,10 @@ function toDTO(
 }
 
 /** Totals live per shift (Open) dari billing.payment non-void. */
-async function liveTotalsByShift(shiftIds: string[]) {
+async function liveTotalsByShift(shiftIds: string[], tx?: Tx) {
   const map = new Map<string, { byMetode: ShiftMetodeBreakdownDTO; trx: number; refund: number }>();
   if (shiftIds.length === 0) return map;
-  const rows = await billingReadDal.aggregatePaymentByShifts(shiftIds);
+  const rows = await billingReadDal.aggregatePaymentByShifts(shiftIds, tx);
   for (const r of rows) {
     let e = map.get(r.shiftId);
     if (!e) { e = { byMetode: emptyBreakdown(), trx: 0, refund: 0 }; map.set(r.shiftId, e); }
@@ -126,7 +127,8 @@ async function board(actor: Actor): Promise<ShiftBoardDTO> {
 
 /** Buka shift. Kasir operator di-resolve dari user role "Kasir" (anti-spoof). Owner = actor. */
 async function openShift(input: OpenShiftInput, actor: Actor): Promise<ShiftBoardDTO> {
-  // Counter tak boleh double-open.
+  const milikSaya = await shiftDal.findActiveByAuthor(actor.userId);
+  if (milikSaya) throw Errors.forbiddenState(`Shift Anda di ${milikSaya.counter} masih terbuka. Tutup dulu sebelum membuka shift baru`);
   const occupied = await shiftDal.findOpenByCounter(input.counter);
   if (occupied) throw Errors.validation("Counter ini sedang dipakai shift lain — pilih counter lain");
 
@@ -151,25 +153,23 @@ async function openShift(input: OpenShiftInput, actor: Actor): Promise<ShiftBoar
 async function closeShift(shiftId: string, input: CloseShiftInput, actor: Actor): Promise<ShiftBoardDTO> {
   const shift = await shiftDal.findById(shiftId);
   if (!shift) throw Errors.notFound("Shift tidak ditemukan");
-  if (shift.status !== "Open") throw Errors.validation("Shift sudah ditutup");
-
-  const liveMap = await liveTotalsByShift([shiftId]);
-  const t = liveMap.get(shiftId) ?? { byMetode: emptyBreakdown(), trx: 0, refund: 0 };
-  // Kas fisik diharapkan = saldo awal + tunai masuk − refund (asumsi refund tunai).
-  const expectedCash = shift.bukaSaldoAwal + t.byMetode.Tunai - t.refund;
-  const selisih = input.tutupSaldoAkhir - expectedCash;
   const supervisor = await resolveActorNama(actor);
 
-  const count = await shiftDal.closeGuarded(shiftId, {
-    tutupSaldoAkhir: input.tutupSaldoAkhir,
-    selisih,
-    tutupCatatan: input.tutupCatatan ?? null,
-    supervisor,
-    totalByMetode: t.byMetode,
-    totalTransaksi: t.trx,
-    totalRefund: t.refund,
+  await transaction(async (tx) => {
+    const terkini = await shiftDal.kunci(shiftId, tx);
+    if (terkini?.status !== "Open") throw Errors.forbiddenState("Shift sudah ditutup");
+    const total = (await liveTotalsByShift([shiftId], tx)).get(shiftId) ?? { byMetode: emptyBreakdown(), trx: 0, refund: 0 };
+    const kasSeharusnya = shift.bukaSaldoAwal + total.byMetode.Tunai - total.refund;
+    await shiftDal.closeGuarded(shiftId, {
+      tutupSaldoAkhir: input.tutupSaldoAkhir,
+      selisih: input.tutupSaldoAkhir - kasSeharusnya,
+      tutupCatatan: input.tutupCatatan ?? null,
+      supervisor,
+      totalByMetode: total.byMetode,
+      totalTransaksi: total.trx,
+      totalRefund: total.refund,
+    }, tx);
   });
-  if (count === 0) throw Errors.validation("Shift sudah ditutup sebelumnya");
 
   return board(actor);
 }

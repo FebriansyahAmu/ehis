@@ -17,7 +17,7 @@ export const PaymentInput = z.object({
   bukti: z.string().trim().max(300).optional(),
   catatan: z.string().trim().max(500).optional(),
   source: z.enum(["Quick", "Detail"]).optional(),
-  shiftId: z.string().trim().max(60).optional(),
+  shiftId: z.uuid().optional(),
 });
 export type PaymentInput = z.infer<typeof PaymentInput>;
 

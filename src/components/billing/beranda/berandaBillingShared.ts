@@ -82,10 +82,8 @@ export interface BillingStatsInput {
 }
 
 export function getBillingStats(input: BillingStatsInput): BillingStats {
-  // Catatan: "hari ini" = tanggal UTC, selaras dengan filter server `created_at::date` di
-  // ringkasan pembayaran (lihat TECH_DEBT — zona RS belum dipakai di kedua sisi).
-  const today = new Date().toISOString().slice(0, 10);
-  const todayRows = input.rows.filter((r) => r.tanggalISO.startsWith(today));
+  const today = localYmd(new Date());
+  const todayRows = input.rows.filter((r) => localYmd(r.tanggalISO) === today);
   // Tertunggak = ada sisa & bukan Draft (belum ada charge).
   const outstandingRows = input.rows.filter((r) => rowSisa(r) > 0 && r.status !== "Draft");
   // Tagihan penjamin = tertunggak milik penjamin (bukan Umum) → menunggu klaim/settle.

@@ -5,6 +5,7 @@ import { History, Printer, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtRupiah, METODE_CFG } from "../../invoice/invoiceShared";
 import type { ShiftPaymentLog } from "@/lib/billing/shiftPaymentsMock";
+import { localYmd } from "@/lib/time/localTime";
 
 interface Props {
   payments: ShiftPaymentLog[];
@@ -177,9 +178,7 @@ function formatJamRelatif(iso: string): string {
   if (diffMin < 1) return "Baru saja";
   if (diffMin < 60) return `${diffMin}m lalu`;
   // Tampilkan jam HH:MM jika hari ini, atau "dd MMM HH:MM" jika kemarin/lebih
-  const todayStr = now.toISOString().slice(0, 10);
-  const dStr = d.toISOString().slice(0, 10);
   const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  if (dStr === todayStr) return hhmm;
+  if (localYmd(d) === localYmd(now)) return hhmm;
   return `${d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })} · ${hhmm}`;
 }

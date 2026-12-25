@@ -9,18 +9,19 @@ import { useId, useState } from "react";
 import { Ban, Inbox } from "lucide-react";
 import { useSession } from "@/contexts/SessionContext";
 import {
-  TELAAH_GROUPS, initTelaahGroup, telaahGroupLulus,
-  type FarmasiOrder, type SubstitusiItem, type TelaahData, type TelaahGroupKey,
+  TELAAH_GROUPS, telaahGroupLulus,
+  type FarmasiOrder, type TelaahData, type TelaahGroupKey,
 } from "@/components/farmasi/farmasiShared";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { TahapBelumSiap } from "../layananShared";
 import ChecklistAspek, { idButir } from "./ChecklistAspek";
 import DaftarObatResep from "./DaftarObatResep";
-import KeputusanTelaah, { type HasilTelaah, type SyaratTelaah } from "./KeputusanTelaah";
-import { KonfirmasiLasa, SubstitusiGenerik, idLasa, type SubstitusiDraf } from "./LasaSubstitusi";
+import { DRAF_TELAAH, substitusiKosong, susunSubstitusi, telaahKosong } from "./isianTelaah";
+import KeputusanTelaah, { type SyaratTelaah } from "./KeputusanTelaah";
+import { KonfirmasiLasa, SubstitusiGenerik, idLasa } from "./LasaSubstitusi";
 import PeringatanTelaah from "./PeringatanTelaah";
 import TelaahTersimpan from "./TelaahTersimpan";
-
-type Jawaban = Record<TelaahGroupKey, Record<string, boolean>>;
 
 function fokus(id: string): void {
   requestAnimationFrame(() => document.getElementById(id)?.focus());
@@ -60,31 +61,23 @@ function FormTelaah({ order, onSubmit }: Props) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
 
-  const [answers, setAnswers] = useState<Jawaban>(() => ({
-    administrasi: initTelaahGroup("administrasi"),
-    farmasetik:   initTelaahGroup("farmasetik"),
-    klinis:       initTelaahGroup("klinis"),
-  }));
-  const [lasa, setLasa] = useState<Record<string, boolean>>({});
-  const [substitusi, setSubstitusi] = useState<Record<string, SubstitusiDraf | undefined>>({});
-  const [hasil, setHasil] = useState<HasilTelaah | null>(null);
-  const [alasan, setAlasan] = useState("");
-  const [catatan, setCatatan] = useState("");
+  const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_TELAAH, order.id, telaahKosong(order));
+  const { jawaban, lasa, substitusi, hasil, alasan, catatan } = isian;
   const [coba, setCoba] = useState(false);
   const [sibuk, setSibuk] = useState(false);
 
   const lasaItems = order.items.filter((i) => i.isLASA);
   const lulus = {
-    administrasi: telaahGroupLulus("administrasi", answers.administrasi),
-    farmasetik:   telaahGroupLulus("farmasetik", answers.farmasetik),
-    klinis:       telaahGroupLulus("klinis", answers.klinis),
+    administrasi: telaahGroupLulus("administrasi", jawaban.administrasi),
+    farmasetik:   telaahGroupLulus("farmasetik", jawaban.farmasetik),
+    klinis:       telaahGroupLulus("klinis", jawaban.klinis),
   };
   const lasaLengkap = lasaItems.every((i) => lasa[i.id]);
 
   /** id isian pertama yang belum lengkap (aspek berurutan, lalu LASA). */
   function kosongPertama(): string | null {
     for (const g of TELAAH_GROUPS) {
-      const it = g.items.find((x) => !answers[g.key][x.linkId]);
+      const it = g.items.find((x) => !jawaban[g.key][x.linkId]);
       if (it) return idButir(prefix, it.linkId);
     }
     const l = lasaItems.find((i) => !lasa[i.id]);
@@ -95,10 +88,10 @@ function FormTelaah({ order, onSubmit }: Props) {
     ...TELAAH_GROUPS.map((g) => ({
       key: g.key,
       label: g.label,
-      n: g.items.filter((it) => answers[g.key][it.linkId]).length,
+      n: g.items.filter((it) => jawaban[g.key][it.linkId]).length,
       total: g.items.length,
       onPilih: () => {
-        const it = g.items.find((x) => !answers[g.key][x.linkId]);
+        const it = g.items.find((x) => !jawaban[g.key][x.linkId]);
         if (it) fokus(idButir(prefix, it.linkId));
       },
     })),
@@ -116,9 +109,7 @@ function FormTelaah({ order, onSubmit }: Props) {
       : []),
   ];
 
-  const subKosong = new Set(
-    Object.entries(substitusi).filter(([, d]) => d && !d.namaGenerik.trim()).map(([id]) => id),
-  );
+  const subKosong = substitusiKosong(isian);
   const galatHasil = coba && !hasil;
   const galatAlasan = coba && hasil === "Dikembalikan" && !alasan.trim();
   const galatSyarat = coba && hasil === "Disetujui" && kosongPertama() !== null;
@@ -136,34 +127,40 @@ function FormTelaah({ order, onSubmit }: Props) {
       if (s) return fokus(`${prefix}-sub-${s}`);
     }
 
-    const sub: SubstitusiItem[] = hasil === "Disetujui"
-      ? Object.entries(substitusi).flatMap(([itemId, d]) => d?.namaGenerik.trim()
-          ? [{
-              itemId,
-              namaAsli: order.items.find((i) => i.id === itemId)?.namaObat ?? "",
-              namaGenerik: d.namaGenerik.trim(),
-              alasan: d.alasan.trim() || undefined,
-            }]
-          : [])
-      : [];
+    const sub = hasil === "Disetujui" ? susunSubstitusi(order, isian) : [];
 
     setSibuk(true);
-    await onSubmit(order.id, {
+    const tersimpan = await onSubmit(order.id, {
       checks: { administratif: lulus.administrasi, farmasetis: lulus.farmasetik, klinis: lulus.klinis },
-      answers,
+      answers: jawaban,
       catatan: catatan.trim() || undefined,
       alasanKembali: hasil === "Dikembalikan" ? alasan.trim() : undefined,
-      apoteker: "", // server mengisi nama akun login
+      apoteker: "",
       waktu: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
       result: hasil,
       substitusi: sub.length > 0 ? sub : undefined,
       lasaKonfirmasi: lasaItems.length > 0 ? lasaLengkap : undefined,
     });
+    if (tersimpan) tandaiTersimpan(isian);
     setSibuk(false);
   }
 
+  const centang = (aspek: TelaahGroupKey, isi: Record<string, boolean>) =>
+    atur((k) => ({ ...k, jawaban: { ...k.jawaban, [aspek]: { ...k.jawaban[aspek], ...isi } } }));
+
   return (
     <div className="@container space-y-4">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          judulBuang="Ulangi telaah dari awal?"
+          isian={[DRAF_TELAAH.nama]}
+          onUlang={() => {
+            mulaiDari(telaahKosong(order));
+            setCoba(false);
+          }}
+        />
+      )}
       <PeringatanTelaah order={order} />
       <DaftarObatResep order={order} />
 
@@ -174,10 +171,10 @@ function FormTelaah({ order, onSubmit }: Props) {
               key={g.key}
               prefix={prefix}
               grup={g}
-              answers={answers[g.key]}
+              answers={jawaban[g.key]}
               tandaiKurang={galatSyarat}
-              onToggle={(linkId, v) => setAnswers((p) => ({ ...p, [g.key]: { ...p[g.key], [linkId]: v } }))}
-              onSemua={(v) => setAnswers((p) => ({ ...p, [g.key]: Object.fromEntries(g.items.map((it) => [it.linkId, v])) }))}
+              onToggle={(linkId, v) => centang(g.key, { [linkId]: v })}
+              onSemua={(v) => centang(g.key, Object.fromEntries(g.items.map((it) => [it.linkId, v])))}
             />
           ))}
           <KonfirmasiLasa
@@ -185,14 +182,14 @@ function FormTelaah({ order, onSubmit }: Props) {
             items={lasaItems}
             value={lasa}
             tandaiKurang={galatSyarat}
-            onChange={(id, v) => setLasa((p) => ({ ...p, [id]: v }))}
+            onChange={(id, v) => atur((k) => ({ ...k, lasa: { ...k.lasa, [id]: v } }))}
           />
           <SubstitusiGenerik
             prefix={prefix}
             items={order.items}
             value={substitusi}
             galat={galatSub}
-            onChange={(id, v) => setSubstitusi((p) => ({ ...p, [id]: v }))}
+            onChange={(id, v) => atur((k) => ({ ...k, substitusi: { ...k.substitusi, [id]: v } }))}
           />
         </div>
 
@@ -200,11 +197,11 @@ function FormTelaah({ order, onSubmit }: Props) {
           prefix={prefix}
           syarat={syarat}
           hasil={hasil}
-          onHasil={setHasil}
+          onHasil={(v) => ubah({ hasil: v })}
           alasan={alasan}
-          onAlasan={setAlasan}
+          onAlasan={(v) => ubah({ alasan: v })}
           catatan={catatan}
-          onCatatan={setCatatan}
+          onCatatan={(v) => ubah({ catatan: v })}
           galatHasil={galatHasil}
           galatAlasan={galatAlasan}
           galatSyarat={galatSyarat}

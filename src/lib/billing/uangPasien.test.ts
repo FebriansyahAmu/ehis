@@ -16,6 +16,15 @@ describe("galatPerubahanUang", () => {
     expect(uang(0, -1)).not.toBeNull();
   });
 
+  it("pembayaran tidak boleh melebihi sisa tagihan", () => {
+    const bayar = (diterima: number, perubahan: number) =>
+      galatPerubahanUang({ kunjunganBatal: false, diterima, perubahan, tagihan: 500_000 });
+    expect(bayar(0, 500_000)).toBeNull();
+    expect(bayar(200_000, 300_000)).toBeNull();
+    expect(bayar(200_000, 300_001)).toContain("Rp300.000");
+    expect(bayar(500_000, 500_000)).toBe("Tagihan ini sudah lunas");
+  });
+
   it("kunjungan yang dibatalkan hanya menerima pengembalian", () => {
     expect(uang(0, 100_000, true)).toContain("sudah dibatalkan");
     expect(uang(100_000, -100_000, true)).toBeNull();

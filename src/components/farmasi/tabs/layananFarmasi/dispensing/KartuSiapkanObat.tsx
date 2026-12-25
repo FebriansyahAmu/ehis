@@ -7,11 +7,7 @@ import { CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { getLASAPair, type FarmasiOrder, type FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 import { BarisCentang, Info, PenandaObat, satuan } from "../layananShared";
-
-export interface CekObat { label: boolean; lasa: boolean; limaBenar: boolean }
-
-export const obatSiap = (it: FarmasiOrderItem, c: CekObat | undefined) =>
-  !!c && c.label && c.limaBenar && (!it.isLASA || c.lasa);
+import { obatSiap, type CekObat } from "./isianSerah";
 
 export const idCek = (prefix: string, itemId: string, k: keyof CekObat) => `${prefix}-${k}-${itemId}`;
 

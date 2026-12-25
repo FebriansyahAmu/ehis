@@ -2,9 +2,23 @@
 
 import { motion } from "framer-motion";
 import { LayoutDashboard, Zap, PiggyBank, type LucideIcon } from "lucide-react";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
+import { useDrafSejenis, type AcuanDraf } from "@/lib/draf/simpananDraf";
 import { cn } from "@/lib/utils";
+import { DRAF_BAYAR, DRAF_DEPOSIT, DRAF_REFUND } from "./pembayaran/isianPembayaran";
 
-export type KasirTabKey = "dashboard" | "quick" | "deposit";
+export const TAB_KASIR = ["dashboard", "quick", "deposit"] as const;
+export type KasirTabKey = (typeof TAB_KASIR)[number];
+
+const DRAF_TAB: Record<KasirTabKey, readonly AcuanDraf[]> = {
+  dashboard: [],
+  quick: [DRAF_BAYAR, DRAF_REFUND],
+  deposit: [DRAF_DEPOSIT],
+};
+
+function TandaTab({ tab }: { tab: KasirTabKey }) {
+  return useDrafSejenis(DRAF_TAB[tab]).length > 0 ? <TandaDraf /> : null;
+}
 
 interface TabDef {
   key: KasirTabKey;
@@ -58,6 +72,7 @@ export default function KasirTabs({ active, onChange, hasActiveShift, counts }: 
           >
             <Icon size={13} />
             <span>{tab.label}</span>
+            <TandaTab tab={tab.key} />
             {typeof count === "number" && count > 0 && (
               <span className={cn(
                 "ml-0.5 rounded-full px-1.5 py-0 font-mono text-[10px] font-semibold tabular-nums",
