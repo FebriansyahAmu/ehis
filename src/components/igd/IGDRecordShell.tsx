@@ -10,8 +10,8 @@
 import { useState } from "react";
 import { CheckCircle2, RotateCcw, Lock, PencilLine } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
-import type { KunjunganDTO } from "@/lib/api/kunjungan";
-import { PemilikDraf, sebutPasien } from "@/contexts/PemilikDraf";
+import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
+import type { KunjunganTerhubung } from "@/components/shared/rekam-medis/useRekamMedis";
 import PatientHeader from "./PatientHeader";
 import IGDRecordTabs from "./IGDRecordTabs";
 import SelesaikanDialog from "./selesai/SelesaikanDialog";
@@ -21,13 +21,12 @@ import { useSelesaiKunjungan } from "./selesai/useSelesaiKunjungan";
 
 export default function IGDRecordShell({
   patient,
-  initialKunjungan,
+  terhubung,
 }: {
   patient: IGDPatientDetail;
-  /** Dari resolver (sudah fetch) → hindari fetch ganda. Absen + UUID → self-fetch. */
-  initialKunjungan?: KunjunganDTO;
+  terhubung?: KunjunganTerhubung;
 }) {
-  const sk = useSelesaiKunjungan({ kunjunganId: patient.id, initialKunjungan });
+  const sk = useSelesaiKunjungan({ kunjunganId: patient.id, terhubung });
   const { life } = sk;
   const [dialog, setDialog] = useState<"selesai" | "kunci-ulang" | "batal" | null>(null);
   const [bukaPulang, setBukaPulang] = useState(0);
@@ -71,17 +70,15 @@ export default function IGDRecordShell({
   ) : null;
 
   return (
-    <div className="flex h-full flex-col">
+    <BingkaiRekamMedis patient={patient}>
       <PatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <PemilikDraf value={sebutPasien(patient)}>
-        <IGDRecordTabs
-          patient={patient}
-          locked={life.locked}
-          onComplete={sk.complete}
-          selesai={sk.selesai}
-          bukaPulang={bukaPulang}
-        />
-      </PemilikDraf>
+      <IGDRecordTabs
+        patient={patient}
+        locked={life.locked}
+        onComplete={sk.complete}
+        selesai={sk.selesai}
+        bukaPulang={bukaPulang}
+      />
 
       {dialog === "selesai" && (
         <SelesaikanDialog
@@ -113,6 +110,6 @@ export default function IGDRecordShell({
           onClose={tutup}
         />
       )}
-    </div>
+    </BingkaiRekamMedis>
   );
 }

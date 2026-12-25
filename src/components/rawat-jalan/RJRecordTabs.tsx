@@ -33,12 +33,19 @@ import KeperawatanTab   from "@/components/shared/medical-records/keperawatan/Ke
 import TerapiTab        from "@/components/shared/medical-records/terapi/TerapiTab";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import { tampakkan } from "@/components/shared/rekam-medis/tampakkan";
 import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
+import { DRAF_ORDER_BMHP } from "@/components/shared/medical-records/orderBmhp/isianOrderBmhp";
+import { DRAF_ORDER_LAB } from "@/components/shared/medical-records/orderLab/isianOrderLab";
+import { DRAF_ORDER_RAD } from "@/components/shared/medical-records/orderRad/isianOrderRad";
 import { DRAF_RUJUKAN_KELUAR } from "@/components/shared/medical-records/rujukanKeluar/rujukanKeluarShared";
+import { DRAF_RESEP } from "@/components/shared/resep/isianResep";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -60,17 +67,18 @@ const REKAM_MEDIS: TabDef[] = [
 const LAYANAN: TabDef[] = [
   { id: "rekonsiliasi", label: "Rekonsiliasi Obat", icon: Repeat,     done: true  },
   { id: "daftar-order", label: "Daftar Order",     icon: ListChecks,  done: true  },
-  { id: "resep",        label: "Resep & Obat",     icon: Pill,        done: true  },
-  { id: "order-bmhp",   label: "Order BMHP",       icon: Package,     done: true  },
-  { id: "order-lab",    label: "Order Lab",        icon: FlaskConical,done: true  },
-  { id: "order-rad",    label: "Order Radiologi",  icon: Radiation,   done: true  },
+  { id: "resep",        label: "Resep & Obat",     icon: Pill,        done: true, draf: [DRAF_RESEP] },
+  { id: "order-bmhp",   label: "Order BMHP",       icon: Package,     done: true, draf: [DRAF_ORDER_BMHP] },
+  { id: "order-lab",    label: "Order Lab",        icon: FlaskConical, done: true, draf: [DRAF_ORDER_LAB] },
+  { id: "order-rad",    label: "Order Radiologi",  icon: Radiation,   done: true, draf: [DRAF_ORDER_RAD] },
   { id: "surat",        label: "Surat & Dokumen",  icon: ScrollText,  done: true  },
   { id: "rujukan-keluar", label: "Rujukan Keluar", icon: Send,        done: true, draf: [DRAF_RUJUKAN_KELUAR] },
   { id: "disposisi",    label: "Disposisi",        icon: Navigation,  done: true  },
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
-const DRAF_IKUT_TERKUNCI = REKAM_MEDIS.flatMap((t) => t.draf ?? []);
+const TETAP_TERBUKA = new Set<string>(["surat", "rujukan-keluar", "disposisi"]);
+const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
 
 /** Tab yang tetap aktif saat terkunci → [label, keperluan] untuk banner. */
 const LOCK_EXEMPT_INFO: Record<string, [string, string]> = {
@@ -80,12 +88,15 @@ const LOCK_EXEMPT_INFO: Record<string, [string, string]> = {
 };
 type TabId = typeof ALL_TABS[number]["id"];
 
+const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
+
 // ── NavItem ───────────────────────────────────────────────
 
 function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string; active: boolean; onClick: () => void }) {
   const Icon = tab.icon;
   return (
     <button
+      ref={active ? tampakkan : undefined}
       onClick={onClick}
       className={cn(
         "mx-2 flex w-[calc(100%-16px)] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-all duration-150",
@@ -122,11 +133,11 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 // ── Main ──────────────────────────────────────────────────
 
 export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) {
-  const [active, setActive] = useState<TabId>("asesmen-awal");
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "asesmen-awal");
   const locked = !!patient.lockedAt;
   // Tab Disposisi, Rujukan Keluar & Surat/Dokumen DIKECUALIKAN dari kunci: rujukan/admisi/SPRI + penerbitan/cetak
   // surat dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGD/RI (kecuali Pasien Pulang).
-  const lockExempt = active === "disposisi" || active === "surat" || active === "rujukan-keluar";
+  const lockExempt = TETAP_TERBUKA.has(active);
   const lockHere = locked && !lockExempt;
   const [dibuang, setDibuang] = useState(0);
 
@@ -246,7 +257,7 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
             {active === "daftar-order" && <DaftarOrderTab patient={{ noRM: patient.noRM, name: patient.name, dpjp: patient.dokter, kunjunganId: patient.id }} />}
             {active === "resep"        && withIdentitas(<ResepTab
               showMAR={false}
-              patient={{ noRM: patient.noRM, name: patient.name, kunjunganId: patient.id, dpjp: patient.dokter, gender: patient.gender, riwayatAlergi: patient.riwayatAlergi }}
+              patient={{ noRM: patient.noRM, name: patient.name, kunjunganId: patient.id, dpjp: patient.dokter, unitLabel: "Rawat Jalan", gender: patient.gender, riwayatAlergi: patient.riwayatAlergi }}
             />)}
             {active === "order-bmhp" && withIdentitas(<BmhpOrderTab patient={{
               id:           patient.id,

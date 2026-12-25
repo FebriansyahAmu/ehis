@@ -7,9 +7,6 @@ import type { StokKlinisRow, StokKlinisStatus } from "@/lib/api/inventory/stock"
 
 export type { StokKlinisStatus };
 
-// Kunjungan terpersist (UUID) → submit ke DB; pasien demo (igd-*/ri-*/rj-*) → sukses lokal.
-export const KUNJUNGAN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Pasien minimal yang dipenuhi IGD/RI/RJ (lewat adapter di masing-masing tab registry). */
 export interface BmhpOrderPatient {
   /** kunjunganId — UUID bila terpersist; non-UUID (demo) → submit lokal. */
@@ -68,10 +65,6 @@ export interface BmhpDraftItem {
   jumlah: number;
   keterangan: string;
   harga?: number;
-}
-
-export function genBmhpItemId(): string {
-  return `bhp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
 }
 
 export function formatRp(n: number): string {

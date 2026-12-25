@@ -1,10 +1,5 @@
-// Lab Module — Types, Config, DB mapping, Workflow Overlay
 // Standard: ISO 15189:2022 · SNARS AP 5.9/5.11 · PMK 43/2013
 //
-// Order lab dibaca dari DB (medicalrecord.LabOrder via /lab/orders) — TANPA mock. Header + items
-// dari DB; progres workflow (sampel/hasil/validasi) = overlay client in-session (_labStore) sampai
-// endpoint persist hasil/sampel/validasi tersedia (follow-up). mapDbLabOrder = DTO → LabOrder;
-// applyWorkflowOverlay = tempel overlay sesi.
 
 import type { LabOrderWorklistDTO } from "@/lib/schemas/lab/labOrder";
 import type { LabResultDTO } from "@/lib/schemas/lab/labResult";
@@ -128,19 +123,7 @@ export interface LabOrder {
   timestamps:        LabTimestamps;
   diterima_oleh?:    string;
   analis?:           string;
-  validator?:        string;
-  catatanValidator?: string;
-}
-
-export interface LabWorkflowData {
-  status?:           LabStatus;
-  hasil?:            HasilItem[];
-  specimen?:         SpecimenInfo;
-  penolakan?:        PenolakanInfo;
-  criticalNotifs?:   CriticalNotif[];
-  timestamps?:       Partial<LabTimestamps>;
-  diterima_oleh?:    string;
-  analis?:           string;
+  catatanAnalis?:    string;
   validator?:        string;
   catatanValidator?: string;
 }
@@ -244,9 +227,9 @@ function toUnitAsal(u: string): UnitAsalLab {
   return (u === "IGD" || u === "Rawat Inap" || u === "Rawat Jalan" ? u : "Rawat Jalan") as UnitAsalLab;
 }
 
-/** DTO worklist Lab (medicalrecord.LabOrder) → LabOrder FE (hasil/specimen kosong = overlay sesi). */
 export function mapDbLabOrder(dto: LabOrderWorklistDTO): LabOrder {
   const dt = new Date(dto.createdAt);
+  const dirilis = dto.hasil?.validatedAt ?? undefined;
   return {
     id:           dto.id,
     noOrder:      dto.noOrder,
@@ -270,8 +253,16 @@ export function mapDbLabOrder(dto: LabOrderWorklistDTO): LabOrder {
       kategori:    toKategori(it.kategori),
       waktuTunggu: it.waktuTunggu ?? "—",
     })),
-    timestamps: { order: dto.createdAt, ...(dto.diterimaAt ? { terima: dto.diterimaAt } : {}) },
-    ...(dto.diterimaOleh ? { diterima_oleh: dto.diterimaOleh } : {}),
+    timestamps: {
+      order: dto.createdAt,
+      terima: dto.diterimaAt ?? undefined,
+      analisa: dto.hasil?.at,
+      validasi: dirilis,
+      rilis: dirilis,
+    },
+    diterima_oleh: dto.diterimaOleh ?? undefined,
+    analis: dto.hasil?.analis,
+    validator: dto.hasil?.validator ?? undefined,
   };
 }
 
@@ -354,32 +345,14 @@ export function dtoValueToHasil(v: LabResultDTO["values"][number]): HasilItem {
   };
 }
 
-// ── Workflow Overlay (in-session; BUKAN mock data — kosong saat awal) ──
-// Progres sampel/hasil/validasi belum punya endpoint persist → ditahan client per order id.
-
-const _labStore = new Map<string, LabWorkflowData>();
-
-export function updateLabWorkflow(id: string, data: LabWorkflowData): void {
-  const prev = _labStore.get(id) ?? {};
-  _labStore.set(id, {
-    ...prev,
-    ...data,
-    timestamps: { ...(prev.timestamps ?? {}), ...(data.timestamps ?? {}) },
-  });
-}
-
-/** Tempel overlay sesi pada order hasil mapDbLabOrder (status/hasil/specimen/timestamps terbaru). */
-export function applyWorkflowOverlay(base: LabOrder): LabOrder {
-  const overlay = _labStore.get(base.id);
-  if (!overlay) return base;
+export function pasangHasil(order: LabOrder, hasil: LabResultDTO | null): LabOrder {
+  if (!hasil) return order;
   return {
-    ...base,
-    ...overlay,
-    timestamps:     { ...base.timestamps, ...(overlay.timestamps ?? {}) },
-    specimen:       overlay.specimen  ?? base.specimen,
-    hasil:          overlay.hasil     ?? base.hasil,
-    penolakan:      overlay.penolakan ?? base.penolakan,
-    criticalNotifs: overlay.criticalNotifs ?? base.criticalNotifs,
+    ...order,
+    hasil: hasil.values.map(dtoValueToHasil),
+    catatanAnalis: hasil.catatan ?? undefined,
+    catatanValidator: hasil.catatanValidator ?? undefined,
+    criticalNotifs: hasil.criticalNotifs,
   };
 }
 

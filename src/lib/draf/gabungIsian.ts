@@ -7,6 +7,12 @@ export type KelompokMedan<T> = readonly (readonly (keyof T)[])[];
 
 export const pertahankanIsian = <T>({ isian }: IsianBerdasar<T>): T => isian;
 
+export function isiMedan<K extends string>(rekaman: Partial<Record<K, string>>, kunci: K, nilai: string): Partial<Record<K, string>> {
+  const semua = { ...rekaman, [kunci]: nilai };
+  if (!nilai) delete semua[kunci];
+  return semua;
+}
+
 const objek = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 export function samaIsi(a: unknown, b: unknown): boolean {

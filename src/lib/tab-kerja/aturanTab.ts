@@ -15,7 +15,7 @@ export interface TabKerja {
 }
 
 const PASIEN = /^\/ehis-registration\/pasien\/([^/]+)/;
-const KLINIS = /^\/ehis-care\/(farmasi)\/([^/]+)/;
+const KLINIS = /^\/ehis-care\/(igd|rawat-inap|rawat-jalan|farmasi|laboratorium|radiologi)\/(?!konsultasi\/)([^/]+)/;
 const MODUL = /^\/ehis-([a-z]+)(?:\/|$)/;
 
 const tanpaParam = (url: string): string => url.split(/[?#]/, 1)[0];
@@ -32,7 +32,9 @@ export function kunciAlamat(url: string): string | null {
   return modul ? `modul:${modul}` : null;
 }
 
-export const tabKlinis = (tab: TabKerja): boolean => tab.id.startsWith("klinis:");
+export const unitKlinis = (tab: TabKerja): string | null => /^klinis:([^/]+)\//.exec(tab.id)?.[1] ?? null;
+
+export const tabKlinis = (tab: TabKerja): boolean => unitKlinis(tab) !== null;
 
 const terakhirDibuka = (tabs: readonly TabKerja[]): TabKerja => tabs.reduce((a, b) => (b.dibuka > a.dibuka ? b : a));
 

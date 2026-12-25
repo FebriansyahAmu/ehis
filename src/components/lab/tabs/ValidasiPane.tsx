@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShieldCheck,
@@ -21,15 +21,16 @@ import {
   FLAG_CFG,
   KATEGORI_CFG,
   hasCriticalResult,
-  updateLabWorkflow,
-  dtoValueToHasil,
   hasilKey,
 } from "../labShared";
-import { getLabResult, validateLabResult, type LabResultDTO } from "@/lib/api/lab/labResult";
+import { validateLabResult } from "@/lib/api/lab/labResult";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { DRAF_VALIDASI, VALIDASI_KOSONG, bisaDivalidasi } from "./validasi/isianValidasi";
 
 interface Props {
   order: LabOrder;
-  onStatusChange: () => void;
+  onStatusChange: () => Promise<void>;
 }
 
 // ── Hasil Summary Row ─────────────────────────────────────
@@ -99,7 +100,7 @@ function HasilSummaryRow({
 export default function ValidasiPane({ order, onStatusChange }: Props) {
   const { session, can } = useSession();
   const isDone = order.status === "Selesai";
-  const canValidate = order.status === "Divalidasi";
+  const canValidate = bisaDivalidasi(order);
   const isRejected = order.status === "Ditolak";
   const canSign = can("ancillary.lab.validate", "update");
 
@@ -109,75 +110,46 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
   const noDoctors = !rosterLoading && doctors.length === 0;
   const bypass = !!session && (session.isSuperuser || session.isGlobal);
 
-  const [result, setResult] = useState<LabResultDTO | null>(null);
-  const [validatorSel, setValidatorSel] = useState(""); // pegawaiId dokter terpilih
-  const [catatan, setCatatan] = useState("");
+  const { isian, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(
+    DRAF_VALIDASI, order.id, VALIDASI_KOSONG, { terkunci: !canValidate },
+  );
+  const diriSendiri = doctors.find((d) => d.pegawaiId === session?.pegawaiId)?.pegawaiId;
+  const validatorSel = isian.validatorId ?? diriSendiri ?? "";
   const [confirm1, setConfirm1] = useState(isDone);
   const [confirm2, setConfirm2] = useState(isDone);
   const [saving, setSaving] = useState(false);
 
-  // Hasil: overlay sesi (baru entry) atau DB (fresh load).
-  const rows: HasilItem[] = (order.hasil?.length ? order.hasil : result?.values.map(dtoValueToHasil)) ?? [];
+  const rows: HasilItem[] = order.hasil ?? [];
   const noHasil = rows.length === 0;
 
   // Dokter terpilih + nama efektif (tersimpan saat final, else dari pilihan / fallback bypass).
   const selectedDoctor = doctors.find((d) => d.pegawaiId === validatorSel);
   const validatorName = isDone
-    ? (result?.validator || order.validator || "")
+    ? (order.validator ?? "")
     : (selectedDoctor?.namaTampil ?? (bypass ? session?.namaTampil ?? "" : ""));
-  const catatanFinal = result?.catatanValidator ?? order.catatanValidator ?? null;
-
-  const critNotifs = result?.criticalNotifs ?? order.criticalNotifs ?? [];
+  const critNotifs = order.criticalNotifs ?? [];
   const hasCritical = hasCriticalResult(rows);
   const allCriticalConfirmed = critNotifs.every((n) => n.confirmed);
   const canSubmit = confirm1 && confirm2 && canSign && (validatorSel.length > 0 || bypass);
 
-  useEffect(() => {
-    const ac = new AbortController();
-    (async () => {
-      try {
-        const res = await getLabResult(order.id, ac.signal);
-        if (!ac.signal.aborted) setResult(res);
-      } catch { /* diam */ }
-    })();
-    return () => ac.abort();
-  }, [order.id]);
-
-  // Pra-pilih: bila SpPK yang login termasuk dokter ter-assign Lab → pilih dirinya otomatis.
-  useEffect(() => {
-    if (isDone || validatorSel) return;
-    const me = doctors.find((d) => d.pegawaiId === session?.pegawaiId);
-    if (me) setValidatorSel(me.pegawaiId);
-  }, [doctors, session?.pegawaiId, isDone, validatorSel]);
-
-  function handleValidate() {
+  async function handleValidate() {
     if (!canSubmit) return;
     setSaving(true);
-    void (async () => {
-      try {
-        const saved = await validateLabResult(order.id, {
-          validatorPegawaiId: validatorSel || undefined,
-          validator: validatorName || undefined,
-          catatanValidator: catatan || undefined,
-        });
-        updateLabWorkflow(order.id, {
-          status: "Selesai",
-          validator: saved.validator ?? validatorName,
-          catatanValidator: catatan,
-          timestamps: {
-            validasi: new Date().toISOString().slice(0, 16),
-            rilis: new Date().toISOString().slice(0, 16),
-          },
-        });
-        // Billing = PROYEKSI order server-side (billingProjectionService) → tak perlu ingest client.
-        toast.success("Hasil tervalidasi & dirilis", `Validator: ${saved.validator ?? validatorName}`);
-        onStatusChange();
-      } catch (e) {
-        toast.error("Gagal memvalidasi hasil", e instanceof ApiError ? e.message : undefined);
-      } finally {
-        setSaving(false);
-      }
-    })();
+    try {
+      const saved = await validateLabResult(order.id, {
+        validatorPegawaiId: validatorSel || undefined,
+        validator: validatorName || undefined,
+        catatanValidator: isian.catatan.trim() || undefined,
+      });
+      tandaiTersimpan(isian);
+      toast.success("Hasil tervalidasi & dirilis", `Validator: ${saved.validator ?? validatorName}`);
+      await onStatusChange();
+    } catch (e) {
+      toast.error("Gagal memvalidasi hasil", e instanceof ApiError ? e.message : undefined);
+      if (e instanceof ApiError && e.status === 409) await onStatusChange();
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (isRejected || noHasil) {
@@ -296,13 +268,22 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
               animate={{ opacity: 1, y: 0 }}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             >
+              {lanjutan && (
+                <LanjutanDraf
+                  pada={lanjutan.pada}
+                  judulBuang="Mulai dari awal?"
+                  isian={["Validasi hasil"]}
+                  onUlang={() => mulaiDari(VALIDASI_KOSONG)}
+                />
+              )}
               <div>
-                <label className={labelCls}>
+                <label htmlFor="catatan-validator" className={labelCls}>
                   Catatan Klinis Validator (SpPK)
                 </label>
                 <textarea
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
+                  id="catatan-validator"
+                  value={isian.catatan}
+                  onChange={(e) => ubah({ catatan: e.target.value })}
                   rows={3}
                   placeholder="Interpretasi klinis, rekomendasi tindak lanjut…"
                   className={cn(inputCls, "resize-none")}
@@ -342,7 +323,7 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
                 <ValidatorPicker
                   doctors={doctors}
                   value={validatorSel}
-                  onChange={setValidatorSel}
+                  onChange={(validatorId) => ubah({ validatorId })}
                   disabled={!canSign || (noDoctors && !bypass)}
                   optional={bypass}
                 />
@@ -364,7 +345,7 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
               )}
 
               <button
-                onClick={handleValidate}
+                onClick={() => void handleValidate()}
                 disabled={!canSubmit || saving}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
               >
@@ -393,14 +374,14 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
                 <p className="text-[11px] text-emerald-700">
                   Validator: {validatorName || "—"}
                   {(() => {
-                    const t = result?.validatedAt ?? order.timestamps.rilis;
+                    const t = order.timestamps.rilis;
                     return t ? ` · ${new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}` : "";
                   })()}
                 </p>
               </div>
             </div>
 
-            {catatanFinal && (
+            {order.catatanValidator && (
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex items-start gap-2">
                   <FileText
@@ -412,7 +393,7 @@ export default function ValidasiPane({ order, onStatusChange }: Props) {
                       Catatan Validator
                     </p>
                     <p className="text-[12px] text-slate-700 leading-relaxed">
-                      {catatanFinal}
+                      {order.catatanValidator}
                     </p>
                   </div>
                 </div>

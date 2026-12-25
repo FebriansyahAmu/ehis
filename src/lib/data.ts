@@ -237,6 +237,7 @@ export interface ResepRIItem {
   rute:         string;
   aturanPakai:  string;
   kategori:     KategoriObat;
+  isHAM?:       boolean;
   keterangan?:  string;
   durasiHari:   number;
   /** Harga satuan (Rp) snapshot dari katalog Obat (absen = tak diketahui/obat manual). */

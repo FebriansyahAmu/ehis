@@ -5,6 +5,7 @@ import {
 
 const PASIEN = "/ehis-registration/pasien";
 const RESEP = "/ehis-care/farmasi";
+const CARE = "/ehis-care";
 const UUID = "3f0e8a52-6b1d-4c57-9d0e-1a2b3c4d5e6f";
 
 const buka = (...alamat: string[]): readonly TabKerja[] =>
@@ -29,6 +30,17 @@ describe("kunciAlamat", () => {
   it("memberi tiap resep tabnya sendiri, terpisah dari halaman farmasi", () => {
     expect(kunciAlamat(`${RESEP}/r1?tanpa-nomor=1`)).toBe("klinis:farmasi/r1");
     expect(kunciAlamat(`${RESEP}?tab=bmhp`)).toBe("modul:care");
+  });
+
+  it("memberi tiap kunjungan dan order penunjang tabnya sendiri", () => {
+    for (const unit of ["igd", "rawat-inap", "rawat-jalan", "laboratorium", "radiologi"]) {
+      expect(kunciAlamat(`${CARE}/${unit}/${UUID}`)).toBe(`klinis:${unit}/${UUID}`);
+      expect(kunciAlamat(`${CARE}/${unit}`)).toBe("modul:care");
+    }
+  });
+
+  it("menganggap jawaban konsultasi sebagai halaman modul Care", () => {
+    expect(kunciAlamat(`${CARE}/rawat-jalan/konsultasi/k1`)).toBe("modul:care");
   });
 
   it("menolak alamat di luar modul", () => {
@@ -76,6 +88,13 @@ describe("catatAlamat", () => {
       "modul:care", "klinis:farmasi/r2", "klinis:farmasi/r3", "klinis:farmasi/r4", "klinis:farmasi/r9",
     ]);
     expect(id(catatAlamat(penuh, `${RESEP}/r9`, 50, new Set(["klinis:farmasi/r1"])))).toContain("klinis:farmasi/r1");
+  });
+
+  it("menghitung semua unit dalam satu batas rekam medis", () => {
+    const unit = ["igd", "rawat-inap", "laboratorium", "radiologi"].map((u) => `${CARE}/${u}/k1`);
+    expect(id(catatAlamat(buka(...unit), `${RESEP}/r1`, 50))).toEqual([
+      "klinis:rawat-inap/k1", "klinis:laboratorium/k1", "klinis:radiologi/k1", "klinis:farmasi/r1",
+    ]);
   });
 
   it("mengabaikan alamat di luar modul", () => {

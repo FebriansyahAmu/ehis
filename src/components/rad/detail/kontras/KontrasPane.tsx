@@ -4,7 +4,7 @@
 // Dokumen order ini, tetapi reaksi milik pasien (terlihat di semua order). Semua tulis mengembalikan
 // keadaan terbaru dari server. Tetap terpasang saat pindah tab supaya isian tidak hilang.
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { History, Plus, ShieldAlert, Syringe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SENTUH } from "@/components/shared/landing/Segmen";
@@ -13,6 +13,7 @@ import type { KontrasDTO } from "@/lib/schemas/rad/kontras";
 import { cn } from "@/lib/ui/utils";
 import type { useRadRoster } from "../../useRadRoster";
 import { Kosong } from "../AkuisisiPane";
+import { DRAF_PEMBERIAN, DRAF_SKRINING } from "../isianRad";
 import { dibatalkan, sudahTerbit, type DetailRad } from "../radDetail";
 import { Bagian } from "./kontrasUi";
 import { Acuan, AlergiLain, RencanaKontras } from "./PanelAcuan";
@@ -30,9 +31,8 @@ interface Props {
   pegawaiId: string | null;
   atasNamaAkun: boolean;
   onData: (d: KontrasDTO) => void;
-  onKotor: (kotor: boolean) => void;
   onKeIdentitas: () => void;
-  onSegar: () => void;
+  onSegar: () => Promise<void>;
 }
 
 export function KontrasPane(p: Props) {
@@ -40,29 +40,25 @@ export function KontrasPane(p: Props) {
     return (
       <Kosong judul="Data kontras gagal dimuat" ikon={Syringe}>
         <p>Riwayat reaksi tidak bisa ditampilkan. Tanyakan langsung ke pasien sebelum memberi kontras.</p>
-        <Button size="xs" className={cn(SENTUH, "mt-2")} onClick={p.onSegar}>Muat ulang</Button>
+        <Button size="xs" className={cn(SENTUH, "mt-2")} onClick={() => void p.onSegar()}>Muat ulang</Button>
       </Kosong>
     );
   }
   return <Isi {...p} data={p.detail.kontras} />;
 }
 
-function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData, onKotor, onKeIdentitas }: Props & { data: KontrasDTO }) {
+function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData, onKeIdentitas }: Props & { data: KontrasDTO }) {
   const { order } = detail;
   const rencana = order.acuan.find((a) => a.kontras && golonganDari(a.kontras.jenis))?.kontras ?? null;
   const batal = dibatalkan(order.status);
   const tulis = !batal && ditugaskan;
   const { skrining } = data;
 
-  const [isiSkrining, setIsiSkrining] = useState(false);
-  const [isiPemberian, setIsiPemberian] = useState(false);
+  const [isiSkrining, setIsiSkrining] = useState(() => DRAF_SKRINING.baca(order.id) !== null);
+  const [isiPemberian, setIsiPemberian] = useState(() => DRAF_PEMBERIAN.baca(order.id) !== null);
   const [reaksi, setReaksi] = useState<AwalReaksi | null>(null);
   const [hapus, setHapus] = useState<SasaranHapus | null>(null);
-  const [kotorS, setKotorS] = useState(false);
-  const [kotorP, setKotorP] = useState(false);
-  useEffect(() => { onKotor(kotorS || kotorP); }, [kotorS, kotorP, onKotor]);
 
-  const tutupReaksi = useCallback(() => setReaksi(null), []);
   const golonganRencana = rencana ? golonganDari(rencana.jenis) : null;
   const catatRiwayat = () => setReaksi({ pemberian: null, golongan: skrining?.isian.golongan ?? golonganRencana, zat: null });
 
@@ -102,7 +98,7 @@ function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData
             {formSkrining ? (
               <FormSkrining
                 detail={detail} data={data} golonganRencana={golonganRencana} roster={roster} pegawaiId={pegawaiId} atasNamaAkun={atasNamaAkun} ditugaskan={ditugaskan}
-                onData={onData} onKotor={setKotorS} onRinci={catatRiwayat} onBatal={isiSkrining ? () => setIsiSkrining(false) : undefined}
+                onData={onData} onRinci={catatRiwayat} onTutup={isiSkrining ? () => setIsiSkrining(false) : undefined}
               />
             ) : skrining ? (
               <SkriningTersimpan detail={detail} s={skrining} basi={basi} onUlang={tulis ? () => setIsiSkrining(true) : undefined} />
@@ -128,7 +124,7 @@ function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData
               )}
               {isiPemberian && skrining && !alasanBelum ? (
                 <FormPemberian
-                  orderId={order.id} data={data} skrining={skrining} onData={onData} onKotor={setKotorP} onBatal={() => setIsiPemberian(false)}
+                  orderId={order.id} data={data} skrining={skrining} onData={onData} onTutup={() => setIsiPemberian(false)}
                   dosisBawaan={golonganRencana === skrining.isian.golongan ? (rencana?.dosisMl ?? null) : null}
                   ruteBawaan={golonganRencana === skrining.isian.golongan && rencana ? (RUTE_KATALOG[rencana.jenis] ?? "") : ""}
                 />
@@ -150,7 +146,7 @@ function Isi({ detail, data, roster, ditugaskan, pegawaiId, atasNamaAkun, onData
         </aside>
       </div>
 
-      <ReaksiDialog awal={reaksi} orderId={order.id} onData={onData} onTutup={tutupReaksi} />
+      <ReaksiDialog awal={reaksi} orderId={order.id} onData={onData} onTutup={() => setReaksi(null)} />
       <HapusDialog sasaran={hapus} orderId={order.id} onData={onData} onTutup={() => setHapus(null)} />
     </div>
   );

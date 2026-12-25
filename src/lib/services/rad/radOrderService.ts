@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/rad/radOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { radRoster, assertActorAssignedToRad } from "@/lib/services/rad/radAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { toAcuan } from "@/lib/services/rad/radAcuan";
 import { acsnScope, formatAcsn } from "@/lib/services/rad/acsn";
 import { transaction } from "@/lib/db/prisma";
@@ -130,6 +131,7 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     kunjunganId: string,
     input: RadOrderInput,
     actor: Actor,
+    permintaanId?: string,
   ): Promise<RadOrderDTO> {
     const k = await assertKunjungan(kunjunganId);
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 pemeriksaan");
@@ -137,7 +139,7 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
     const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
     // ACSN per pemeriksaan (1 ServiceRequest per item) — counter harian WIB, atomik bersama order.
-    const row = await transaction(async (tx) => {
+    const simpan = () => transaction(async (tx) => {
       const scope = acsnScope(new Date());
       const items: defaultDal.CreateRadItemData[] = [];
       for (const it of input.items) {
@@ -155,6 +157,7 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
         });
       }
       return dal.create({
+        id: permintaanId,
         kunjunganId,
         radKode: input.radKode ?? null,
         radNama: input.radNama,
@@ -168,7 +171,7 @@ export function makeRadOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
         items,
       }, tx);
     });
-    return toDTO(row);
+    return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }
 
   async function listForRad(query: RadWorklistQuery, _actor: Actor): Promise<RadOrderWorklistDTO[]> {

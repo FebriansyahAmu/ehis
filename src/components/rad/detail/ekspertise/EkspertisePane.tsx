@@ -6,20 +6,25 @@
 // Isian draf dipegang di sini: tidak hilang saat order dimuat ulang (mis. sesudah verifikasi/akuisisi)
 // atau berpindah tab. Penugasan & izin tetap ditegakkan server.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FileText, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { useSession } from "@/contexts/SessionContext";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { ApiError } from "@/lib/api/client";
 import { saveRadResult } from "@/lib/api/rad/radResult";
+import type { RadResultDTO } from "@/lib/schemas/rad/radResult";
 import { toast } from "@/lib/ui/toastStore";
 import { Langkah } from "@/components/shared/langkah/Langkah";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import type { useRadRoster } from "../../useRadRoster";
 import {
   bisaDitulis, daftarKritis, dibatalkan, drafAwal, drafSama, fmtWaktu, payloadEkspertise, sudahTerbit, syaratTerbit,
-  type DetailRad, type DrafEkspertise, type LaporKritis, type RiwayatRad, type Syarat,
+  type DetailRad, type LaporKritis, type RiwayatRad, type Syarat,
 } from "../radDetail";
+import { DRAF_EKSPERTISE } from "../isianRad";
 import { RingkasanRadOrder } from "../RingkasanRadOrder";
 import { ID_PENANDA_NAMA, LangkahIdentitas } from "./LangkahIdentitas";
 import { ID_ISIAN, LangkahEkspertise } from "./LangkahEkspertise";
@@ -29,15 +34,14 @@ import { TerbitkanDialog } from "./TerbitkanDialog";
 const jam = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 export function EkspertisePane({
-  detail, roster, ditugaskan, sebelumnya, onSegar, onKotor, onCetak, onBukaAkuisisi, onBukaKontras, onBukaRiwayat,
+  detail, roster, ditugaskan, sebelumnya, onSegar, onHasil, onCetak, onBukaAkuisisi, onBukaKontras, onBukaRiwayat,
 }: {
   detail: DetailRad;
   roster: ReturnType<typeof useRadRoster>;
   ditugaskan: boolean;
   sebelumnya: RiwayatRad;
-  onSegar: () => void;
-  /** Ada draf yang belum disimpan (penjaga keluar halaman). */
-  onKotor: (kotor: boolean) => void;
+  onSegar: () => Promise<void>;
+  onHasil: (hasil: RadResultDTO) => void;
   onCetak: () => void;
   onBukaAkuisisi: () => void;
   onBukaKontras: () => void;
@@ -49,9 +53,11 @@ export function EkspertisePane({
   const bolehTulis = memuatSesi || !session || can("ancillary.rad.expertise", "create");
   const bisaTulis = bisaDitulis(order.status) && bolehTulis && !hasilTertutup;
 
-  const [dasar, setDasar] = useState<DrafEkspertise>(() => drafAwal(order, hasil));
-  const [isi, setIsi] = useState<DrafEkspertise>(dasar);
-  const [tersimpan, setTersimpan] = useState<string | null>(hasil && !hasil.validatedAt ? hasil.createdAt : null);
+  const { isian: isi, berubah, lanjutan, ubah, gantiDasar, mulaiDari, tandaiTersimpan } = useIsianDraf(
+    DRAF_EKSPERTISE, order.id, drafAwal(order, hasil), { terkunci: !bisaTulis, sama: drafSama },
+  );
+  useSaatBerubah(hasil, () => gantiDasar(drafAwal(order, hasil)));
+  const tersimpan = hasil && !hasil.validatedAt ? hasil.createdAt : null;
   const [dicoba, setDicoba] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [sibuk, setSibuk] = useState(false);
@@ -67,9 +73,6 @@ export function EkspertisePane({
     ?? (roster.doctors.length === 0 && !roster.loading ? atasNamaAkun : null) ?? "";
 
   const syarat = syaratTerbit(draf, { terverifikasi: order.verifikasi !== null, adaPenandaTangan: radiolog !== "" });
-  const berubah = bisaTulis && !drafSama(isi, dasar);
-
-  useEffect(() => { onKotor(berubah); }, [berubah, onKotor]);
 
   function fokusSyarat(s: Syarat) {
     const el = document.getElementById(s.k === "identitas" ? ID_PENANDA_NAMA : ID_ISIAN[s.k]);
@@ -77,17 +80,21 @@ export function EkspertisePane({
     el?.scrollIntoView({ block: "center" });
   }
 
+  function catatTersimpan(baru: RadResultDTO) {
+    tandaiTersimpan(isi, drafAwal(order, baru));
+    onHasil(baru);
+  }
+
   async function simpanDraf() {
     if (sibuk) return;
     setSibuk(true);
     setGalat(null);
     try {
-      const r = await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: false }));
-      setDasar(isi);
-      setTersimpan(r.createdAt);
+      catatTersimpan(await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: false })));
       toast.success("Draf tersimpan", order.namaPasien);
     } catch (e) {
       setGalat(e instanceof ApiError ? e.message : "Draf gagal disimpan. Periksa koneksi lalu coba lagi.");
+      if (e instanceof ApiError && e.status === 409) await onSegar();
     } finally {
       setSibuk(false);
     }
@@ -106,13 +113,13 @@ export function EkspertisePane({
     setSibuk(true);
     setGalat(null);
     try {
-      await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: true, lapor }));
-      setDasar(isi);
+      catatTersimpan(await saveRadResult(order.id, payloadEkspertise(draf, { radiolog, terbit: true, lapor })));
       setDialog(false);
       toast.success("Laporan dirilis", `${order.namaPasien} · ${radiolog}`);
-      onSegar();
+      await onSegar();
     } catch (e) {
       setGalat(e instanceof ApiError ? e.message : "Laporan gagal dirilis. Periksa koneksi lalu coba lagi.");
+      if (e instanceof ApiError && e.status === 409) await onSegar();
     } finally {
       setSibuk(false);
     }
@@ -120,13 +127,24 @@ export function EkspertisePane({
 
   return (
     <div className="@container">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          dasarBerubah={lanjutan.dasarBerubah}
+          namaData="Laporan tersimpan"
+          judulBuang="Buang perubahan laporan?"
+          isian={["Laporan ekspertise"]}
+          onUlang={() => mulaiDari(drafAwal(order, hasil))}
+          className="mb-3"
+        />
+      )}
       <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_18rem]">
         <ol aria-label="Langkah ekspertise" className="flex min-w-0 flex-col gap-3">
           {!dibatalkan(order.status) && <LangkahIdentitas order={order} petugas={nama} ditugaskan={ditugaskan} onSegar={onSegar} />}
           {bisaTulis ? (
             <LangkahEkspertise
               draf={draf}
-              onUbah={(p) => setIsi((x) => ({ ...x, ...p }))}
+              onUbah={ubah}
               acuan={order.acuan}
               dokter={roster.doctors}
               memuatDokter={roster.loading}

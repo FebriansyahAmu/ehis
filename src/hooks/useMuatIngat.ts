@@ -17,9 +17,9 @@ export function useMuatIngat<T>(ingatan: Ingatan<T>, kunci: string, ambil: Ambil
   const { ganti, ...muatan } = useMuat(ambilLaluIngat, awal);
 
   const gantiLaluIngat = useCallback(
-    (nilai: T) => {
+    (nilai: T): boolean => {
       ingatan.simpan(kunci, nilai);
-      ganti(nilai);
+      return ganti(nilai);
     },
     [ingatan, kunci, ganti],
   );

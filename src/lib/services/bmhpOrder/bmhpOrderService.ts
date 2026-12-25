@@ -13,6 +13,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { dispenseService } from "@/lib/services/inventory/dispenseService";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
@@ -88,13 +89,15 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
     kunjunganId: string,
     input: BmhpOrderInput,
     actor: Actor,
+    permintaanId?: string,
   ): Promise<BmhpOrderDTO> {
     await assertKunjungan(kunjunganId);
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 BMHP");
     // Semua unit → "Menunggu" (masuk worklist Farmasi). Stok TIDAK keluar di sini — keluar saat
     // Depo menekan Terima (lihat receive). Konsisten: worklist = gerbang pengeluaran.
     const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
-    const row = await dal.create({
+    const simpan = () => dal.create({
+      id: permintaanId,
       kunjunganId,
       depoKode: input.depoKode ?? null,
       depoNama: input.depoNama,
@@ -116,7 +119,7 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
         harga: it.harga ?? null,
       })),
     });
-    return toDTO(row);
+    return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }
 
   /** Worklist Farmasi BMHP (lintas-kunjungan). Tanpa filter → order aktif (kecuali Dibatalkan).

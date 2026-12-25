@@ -1,35 +1,28 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Printer, FileText, FlaskConical, CheckCircle2, XCircle, Clock, X, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   type LabOrder, type HasilItem, FLAG_CFG, PRIORITAS_CFG, LAB_STATUS_CFG,
-  mapDbLabOrder, applyWorkflowOverlay, fmtTimestamp, dtoValueToHasil, hasilKey,
+  mapDbLabOrder, fmtTimestamp, hasilKey,
 } from "../labShared";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
 import TteQr, { tteSerial } from "@/components/shared/TteQr";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMuat } from "@/hooks/useMuat";
 import { listLabWorklist } from "@/lib/api/lab/labOrder";
-import { getLabResult, type LabResultDTO } from "@/lib/api/lab/labResult";
+import { useRsProfil } from "@/lib/master/rsProfilClient";
 
 interface Props { order: LabOrder }
 
 // ── Print Preview Modal ───────────────────────────────────
 
 function PrintPreviewModal({ order, onClose }: { order: LabOrder; onClose: () => void }) {
-  // Hasil RESMI dari DB (medicalrecord.LabResult) bila ada, fallback overlay sesi.
-  const [result, setResult] = useState<LabResultDTO | null>(null);
-  useEffect(() => {
-    const ac = new AbortController();
-    getLabResult(order.id, ac.signal)
-      .then((r) => { if (!ac.signal.aborted) setResult(r); })
-      .catch(() => { /* fallback ke overlay */ });
-    return () => ac.abort();
-  }, [order.id]);
-
+  const rs = useRsProfil();
   // HANYA parameter yang TERISI (punya nilai) yang dicetak.
-  const allRows: HasilItem[] = result?.values.map(dtoValueToHasil) ?? order.hasil ?? [];
-  const rows = allRows.filter((h) => (h.nilai ?? "").trim() !== "");
+  const rows = (order.hasil ?? []).filter((h) => (h.nilai ?? "").trim() !== "");
 
   const grouped = new Map<string, HasilItem[]>();
   for (const h of rows) {
@@ -38,11 +31,8 @@ function PrintPreviewModal({ order, onClose }: { order: LabOrder; onClose: () =>
     grouped.set(h.kategori, list);
   }
 
-  // Identitas penandatangan (DB diutamakan).
-  const analis = result?.analis ?? order.analis ?? "—";
-  const validator = result?.validator ?? order.validator ?? "";
-  const catatanValidator = result?.catatanValidator ?? order.catatanValidator ?? null;
-  const validatedAt = result?.validatedAt ?? order.timestamps.rilis ?? null;
+  const { analis = "—", validator = "", catatanValidator } = order;
+  const validatedAt = order.timestamps.rilis;
   const signed = !!validator;
   const serial = tteSerial(`${order.id}|${validatedAt ?? ""}`);
   const qrPayload = `EHIS-LAB|${order.noOrder}|RM:${order.noRM}|VALIDATOR:${validator}|${validatedAt ?? ""}|${serial}`;
@@ -111,7 +101,7 @@ function PrintPreviewModal({ order, onClose }: { order: LabOrder; onClose: () =>
             {/* Header */}
             <div className="text-center">
               <p className="text-[13px] font-extrabold text-slate-900">HASIL PEMERIKSAAN LABORATORIUM KLINIK</p>
-              <p className="text-[10px] text-slate-500">RS. Contoh Medika — Jl. Contoh No. 1, Jakarta</p>
+              <p className="text-[10px] text-slate-500">{[rs.nama, rs.alamat.jalan, rs.alamat.kota].filter(Boolean).join(", ")}</p>
             </div>
 
             <div className="border-t-2 border-slate-800" />
@@ -237,13 +227,11 @@ function PrintPreviewModal({ order, onClose }: { order: LabOrder; onClose: () =>
 
 // ── History Card ─────────────────────────────────────────
 
-function HistoryCard({ o, isCurrent }: { o: LabOrder; isCurrent: boolean }) {
+function HistoryCard({ o, kritis, isCurrent }: { o: LabOrder; kritis: number; isCurrent: boolean }) {
   const cfg    = LAB_STATUS_CFG[o.status];
   const priCfg = PRIORITAS_CFG[o.prioritas];
   const isDone = o.status === "Selesai";
   const isRej  = o.status === "Ditolak";
-  const criticalCount = o.hasil?.filter((h) => h.flag === "C" && h.nilai).length ?? 0;
-  const abnormalCount = o.hasil?.filter((h) => (h.flag === "H" || h.flag === "L") && h.nilai).length ?? 0;
 
   return (
     <div className={cn(
@@ -278,15 +266,10 @@ function HistoryCard({ o, isCurrent }: { o: LabOrder; isCurrent: boolean }) {
         ))}
       </div>
 
-      {isDone && o.hasil && (criticalCount > 0 || abnormalCount > 0) && (
-        <div className="mt-2 flex gap-2">
-          {criticalCount > 0 && (
-            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">{criticalCount} Kritis</span>
-          )}
-          {abnormalCount > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">{abnormalCount} Abnormal</span>
-          )}
-        </div>
+      {isDone && kritis > 0 && (
+        <p className="mt-2">
+          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">{kritis} Kritis</span>
+        </p>
       )}
 
       {isDone && (
@@ -328,18 +311,12 @@ function DocCard({ title, desc, available, onClick }: {
 // ── Main ──────────────────────────────────────────────────
 
 export default function RiwayatPane({ order }: Props) {
-  // Riwayat lintas-order pasien dari DB (medicalrecord.LabOrder, semua status by noRM).
-  const [allOrders, setAllOrders] = useState<LabOrder[]>([order]);
+  const { noRM } = order;
+  const { data: riwayat, galat, muat } = useMuat(
+    useCallback((signal: AbortSignal) => listLabWorklist({ noRM }, signal), [noRM]),
+  );
   const isDone      = order.status === "Selesai";
   const [showPreview, setShowPreview] = useState(false);
-
-  useEffect(() => {
-    const ac = new AbortController();
-    listLabWorklist({ noRM: order.noRM }, ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setAllOrders(rows.map((d) => applyWorkflowOverlay(mapDbLabOrder(d)))); })
-      .catch(() => { /* pertahankan order saat ini */ });
-    return () => ac.abort();
-  }, [order.noRM]);
 
   function handlePrint(type: string) {
     if (type === "Hasil Pemeriksaan") {
@@ -366,20 +343,30 @@ export default function RiwayatPane({ order }: Props) {
               <h3 className="text-sm font-bold text-slate-800">Riwayat Order Lab</h3>
               <p className="text-[11px] text-slate-400">{order.namaPasien} · {order.noRM}</p>
             </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-              {allOrders.length} order
-            </span>
+            {riwayat && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                {riwayat.length} order
+              </span>
+            )}
           </div>
 
-          {allOrders.length === 0 ? (
+          {galat && <GalatSederhana judul="Riwayat order gagal dimuat" pesan={galat} onUlang={() => void muat()} />}
+          {!riwayat && !galat && (
+            <div aria-busy="true" aria-label="Memuat riwayat order" className="space-y-2.5">
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+            </div>
+          )}
+          {riwayat?.length === 0 && (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 py-12 text-center">
               <FlaskConical size={24} className="text-slate-300" />
               <p className="text-sm text-slate-400">Belum ada riwayat</p>
             </div>
-          ) : (
+          )}
+          {riwayat && riwayat.length > 0 && (
             <div className="space-y-2.5">
-              {allOrders.map((o) => (
-                <HistoryCard key={o.id} o={o} isCurrent={o.id === order.id} />
+              {riwayat.map((o) => (
+                <HistoryCard key={o.id} o={mapDbLabOrder(o)} kritis={o.hasil?.kritis ?? 0} isCurrent={o.id === order.id} />
               ))}
             </div>
           )}

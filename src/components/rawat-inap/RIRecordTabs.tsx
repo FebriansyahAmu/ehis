@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSession } from "@/contexts/SessionContext";
+import { tampakkan } from "@/components/shared/rekam-medis/tampakkan";
 import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/shared/medical-records/IdentitasVerifikasiBanner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -50,8 +51,14 @@ import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
+import { DRAF_ORDER_BMHP } from "@/components/shared/medical-records/orderBmhp/isianOrderBmhp";
+import { DRAF_ORDER_LAB } from "@/components/shared/medical-records/orderLab/isianOrderLab";
+import { DRAF_ORDER_RAD } from "@/components/shared/medical-records/orderRad/isianOrderRad";
 import { DRAF_RUJUKAN_KELUAR } from "@/components/shared/medical-records/rujukanKeluar/rujukanKeluarShared";
+import { DRAF_RESEP } from "@/components/shared/resep/isianResep";
 import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { useNilaiIngat } from "@/hooks/useNilaiIngat";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -79,11 +86,11 @@ const REKAM_MEDIS: TabDef[] = [
 
 const LAYANAN: TabDef[] = [
   { id: "daftar-order", label: "Daftar Order",          icon: ListChecks,     done: true  },
-  { id: "resep",        label: "Resep & Obat",         icon: Pill,           done: true  },
-  { id: "order-bmhp",   label: "Order BMHP",           icon: Package,        done: true  },
+  { id: "resep",        label: "Resep & Obat",         icon: Pill,           done: true, draf: [DRAF_RESEP] },
+  { id: "order-bmhp",   label: "Order BMHP",           icon: Package,        done: true, draf: [DRAF_ORDER_BMHP] },
   { id: "mar",          label: "MAR",                  icon: ClipboardCheck, done: true  },
-  { id: "order-lab",    label: "Order Lab",            icon: FlaskConical,   done: true  },
-  { id: "order-rad",    label: "Order Radiologi",      icon: Radiation,      done: true  },
+  { id: "order-lab",    label: "Order Lab",            icon: FlaskConical,   done: true, draf: [DRAF_ORDER_LAB] },
+  { id: "order-rad",    label: "Order Radiologi",      icon: Radiation,      done: true, draf: [DRAF_ORDER_RAD] },
   { id: "konsultasi",   label: "Konsultasi",           icon: MessageSquare,  done: true  },
   { id: "mutasi",       label: "Mutasi",               icon: BedDouble,      done: true  },
   { id: "rujukan-keluar", label: "Rujukan Keluar",     icon: Send,           done: true, draf: [DRAF_RUJUKAN_KELUAR] },
@@ -93,8 +100,11 @@ const LAYANAN: TabDef[] = [
 ];
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
-const DRAF_IKUT_TERKUNCI = REKAM_MEDIS.flatMap((t) => t.draf ?? []);
+const TETAP_TERBUKA = new Set<string>(["rujukan-keluar", "pasien-pulang"]);
+const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
+
+const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
 
 // ── NavItem ───────────────────────────────────────────────
 
@@ -102,6 +112,7 @@ function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string
   const Icon = tab.icon;
   return (
     <button
+      ref={active ? tampakkan : undefined}
       onClick={onClick}
       className={cn(
         "mx-2 flex w-[calc(100%-16px)] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-all duration-150",
@@ -141,11 +152,11 @@ export default function RIRecordTabs({
   selesai?: SelesaiInfo;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
-  const [active, setActive] = useState<TabId>("asesmen-awal");
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "asesmen-awal");
   const { session } = useSession();
   // Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
   // administrasi kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
-  const lockHere = locked && active !== "pasien-pulang" && active !== "rujukan-keluar";
+  const lockHere = locked && !TETAP_TERBUKA.has(active);
   const [dibuang, setDibuang] = useState(0);
 
   const visibleRM   = REKAM_MEDIS.filter((t) => !t.showFor || t.showFor.includes(patient.kelas));
@@ -202,6 +213,7 @@ export default function RIRecordTabs({
           return (
             <button
               key={tab.id}
+              ref={active === tab.id ? tampakkan : undefined}
               onClick={() => setActive(tab.id)}
               className={cn(
                 "my-1.5 flex shrink-0 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all duration-150",
@@ -320,6 +332,7 @@ export default function RIRecordTabs({
               name:          patient.name,
               kunjunganId:   patient.id,
               dpjp:          patient.dpjp,
+              unitLabel:     "Rawat Inap",
               gender:        patient.gender,
               riwayatAlergi: patient.riwayatAlergi,
               resepRI:       patient.resepRI ? { items: patient.resepRI.items, mar: patient.resepRI.mar } : undefined,

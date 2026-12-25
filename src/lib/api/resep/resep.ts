@@ -25,9 +25,9 @@ export async function listResep(kunjunganId: string, signal?: AbortSignal): Prom
 export async function createResep(
   kunjunganId: string,
   input: ResepOrderBody,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<ResepOrderDTO> {
-  const { data } = await api.post<ResepOrderDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<ResepOrderDTO>(base(kunjunganId), input, { idempotencyKey });
   emitRecordChange(kunjunganId, "order"); // header Total Tagihan re-akumulasi
   return data;
 }

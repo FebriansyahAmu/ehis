@@ -16,9 +16,11 @@ export function useMuat<T>(ambil: Ambil<T>, awal: T | null = null) {
     setData(nilai);
   }, []);
 
-  const ganti = useCallback((nilai: T) => {
+  const ganti = useCallback((nilai: T): boolean => {
+    const memutus = berjalan.current !== null;
     berjalan.current?.abort();
     pasang(nilai);
+    return memutus;
   }, [pasang]);
 
   const muat = useCallback(async () => {

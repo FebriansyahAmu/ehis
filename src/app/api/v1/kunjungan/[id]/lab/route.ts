@@ -5,6 +5,7 @@
 // ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { LabOrderInput } from "@/lib/schemas/lab/labOrder";
 import { labOrderService } from "@/lib/services/lab/labOrderService";
@@ -21,8 +22,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: LabOrderInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await labOrderService.create(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await labOrderService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: `Order ${body.items.length} pemeriksaan dikirim ke ${body.labNama}`,
     }),

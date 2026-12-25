@@ -18,7 +18,7 @@ export default function ProsesSampelPane({
   order, onStatusChange, onBukaValidasi,
 }: {
   order: LabOrder;
-  onStatusChange: () => void;
+  onStatusChange: () => Promise<void>;
   onBukaValidasi: () => void;
 }) {
   const { session } = useSession();
@@ -30,7 +30,7 @@ export default function ProsesSampelPane({
     <div className="@container">
       <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_17rem]">
         <ol aria-label="Langkah proses sampel" className="flex min-w-0 flex-col gap-3">
-          <LangkahPenerimaan order={order} penerima={nama} bolehTerima={ditugaskan} onDiterima={onStatusChange} />
+          <LangkahPenerimaan order={order} penerima={nama} bolehTerima={ditugaskan} onDiterima={() => void onStatusChange()} />
           <LangkahHasil
             key={`${order.id}:${order.status}`}
             order={order}

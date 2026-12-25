@@ -6,3 +6,7 @@ export function uuidBaru(): string {
   const heksa = Array.from(bita, (b) => b.toString(16).padStart(2, "0")).join("");
   return [heksa.slice(0, 8), heksa.slice(8, 12), heksa.slice(12, 16), heksa.slice(16, 20), heksa.slice(20)].join("-");
 }
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export const adalahUuid = (nilai: string): boolean => UUID.test(nilai);

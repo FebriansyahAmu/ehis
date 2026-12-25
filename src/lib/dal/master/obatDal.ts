@@ -79,6 +79,11 @@ export function findKfaByIds(ids: string[], tx?: Tx) {
   return db(tx).obat.findMany({ where: { id: { in: ids }, ...ALIVE }, select: { id: true, kfa: true } });
 }
 
+export async function kodeRisikoTinggi(kode: string[], tx?: Tx): Promise<Set<string>> {
+  const obat = await db(tx).obat.findMany({ where: { kode: { in: kode }, isHAM: true, ...ALIVE }, select: { kode: true } });
+  return new Set(obat.map((o) => o.kode));
+}
+
 export function update(id: string, data: ObatPatch, tx?: Tx) {
   return db(tx).obat.update({ where: { id }, data });
 }

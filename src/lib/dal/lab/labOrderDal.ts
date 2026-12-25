@@ -13,6 +13,7 @@ export interface CreateLabItemData {
 }
 
 export interface CreateLabOrderData {
+  id?: string;
   kunjunganId: string;
   labKode?: string | null;
   labNama: string;

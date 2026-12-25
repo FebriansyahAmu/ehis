@@ -4,20 +4,25 @@
 // observasi 30 menit. Zat yang pernah memicu reaksi diberi tanda dan wajib beralasan; zat pengganti yang
 // disarankan diberi tanda. Aturan yang sama ditegakkan server.
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Check, Clock, Plus, Save, Siren, Trash2, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { TombolBatal } from "@/components/shared/draf/TombolBatal";
 import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { catatPemberianKontras, tandaiTanpaReaksi } from "@/lib/api/rad/kontras";
+import { pertahankanIsian } from "@/lib/draf/gabungIsian";
 import { peringatanZat } from "@/lib/radiologi/kontras/aturanKontras";
 import { RUTE, zatDari, zatGolongan, zatPengganti, type Rute } from "@/lib/radiologi/kontras/katalogKontras";
 import type { KontrasDTO, PemberianKontrasDTO, SkriningKontrasDTO } from "@/lib/schemas/rad/kontras";
 import { localInputToIso, toLocalInputValue } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
+import { DRAF_PEMBERIAN, isianPemberian } from "../isianRad";
 import { bacaAngka, fmtWaktu } from "../radDetail";
 import { useKini } from "../useKini";
 import { fokus, Galat, GalatKirim, ISIAN, LABEL, LENCANA, PilihSatu, useKirim } from "./kontrasUi";
@@ -76,35 +81,31 @@ export function DaftarPemberian({ orderId, daftar, tulis, onData, onReaksi, onHa
   );
 }
 
-export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan, onData, onKotor, onBatal }: {
+export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan, onData, onTutup }: {
   orderId: string;
   data: KontrasDTO;
   skrining: SkriningKontrasDTO;
   dosisBawaan: number | null;
   ruteBawaan: Rute | "";
   onData: (d: KontrasDTO) => void;
-  onKotor: (k: boolean) => void;
-  onBatal: () => void;
+  onTutup: () => void;
 }) {
   const uid = useId();
-  const [zat, setZat] = useState("");
-  const [dosis, setDosis] = useState(dosisBawaan ? String(dosisBawaan) : "");
-  const [konsentrasi, setKonsentrasi] = useState("");
-  const [rute, setRute] = useState<Rute | "">(ruteBawaan);
-  const [batch, setBatch] = useState("");
-  const [waktu, setWaktu] = useState(() => toLocalInputValue(new Date().toISOString()));
-  const [alasan, setAlasan] = useState("");
+  const kosong = isianPemberian(dosisBawaan, ruteBawaan);
+  const { isian, berubah, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_PEMBERIAN, orderId, kosong, { pasang: pertahankanIsian });
+  const { dosis, konsentrasi, rute, batch, alasan } = isian;
+  const kini = useKini();
+  const waktu = isian.waktu ?? toLocalInputValue(new Date(kini).toISOString());
   const [dicoba, setDicoba] = useState(false);
   const { sibuk, galat, kirim } = useKirim(onData);
-  const kotor = !!(zat || konsentrasi || batch || alasan);
-  useEffect(() => { onKotor(kotor); return () => onKotor(false); }, [kotor, onKotor]);
 
   const { golongan, ginjal } = skrining.isian;
+  const pilihan = [...zatGolongan(golongan), ...(golongan === "Oral" ? [] : zatGolongan("Oral"))];
+  const zat = pilihan.some((z) => z.kode === isian.zat) ? isian.zat : "";
   const pemicu = [...new Set(data.reaksi.filter((r) => r.golongan === golongan && r.jenis === "Hipersensitivitas").map((r) => r.zat))];
   const disarankan = pemicu.length ? new Set(zatPengganti(golongan, pemicu).map((z) => z.kode)) : new Set<string>();
   const ginjalRendah = ginjal === "aki" || ginjal === "dialisis" || (skrining.egfr !== null && skrining.egfr < 30);
   const awas = zat ? peringatanZat(zat, data.reaksi, ginjalRendah) : null;
-  const pilihan = [...zatGolongan(golongan), ...(golongan === "Oral" ? [] : zatGolongan("Oral"))];
   const nDosis = bacaAngka(dosis);
 
   const salah = [
@@ -123,9 +124,14 @@ export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan
     if (salah[0]) { fokus(`${uid}-${salah[0].k}`); return; }
     const ok = await kirim(() => catatPemberianKontras(orderId, {
       zat, dosisMl: nDosis!, rute: rute as Rute, konsentrasi, noBatch: batch, alasanZat: awas ? alasan : undefined,
-      diberikanAt: localInputToIso(waktu) ?? waktu,
+      diberikanAt: isian.waktu === null ? new Date().toISOString() : localInputToIso(waktu) ?? waktu,
     }), "Pemberian kontras tercatat", `${zatDari(zat)?.nama}. Amati pasien minimal 30 menit.`);
-    if (ok) onBatal();
+    if (ok) { tandaiTersimpan(isian); onTutup(); }
+  }
+
+  function batal() {
+    mulaiDari(kosong);
+    onTutup();
   }
 
   const teks = (k: string, label: string, nilai: string, set: (v: string) => void, opsi: { contoh?: string; angka?: boolean; maks?: number }) => (
@@ -138,8 +144,16 @@ export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan
 
   return (
     <form onSubmit={simpan} noValidate className="@container flex flex-col gap-3.5 rounded-lg bg-slate-50/70 p-3 ring-1 ring-slate-200 ring-inset">
+      {lanjutan && (
+        <LanjutanDraf
+          pada={lanjutan.pada}
+          judulBuang="Mulai dari awal?"
+          isian={["Pemberian kontras"]}
+          onUlang={() => mulaiDari(kosong)}
+        />
+      )}
       <PilihSatu
-        id={`${uid}-zat`} legenda="Zat kontras" nilai={zat} onUbah={setZat} galat={galatDi("zat")}
+        id={`${uid}-zat`} legenda="Zat kontras" nilai={zat} onUbah={(v) => ubah({ zat: v })} galat={galatDi("zat")}
         ket={zat ? `Merek: ${zatDari(zat)?.merek}` : "Cocokkan dengan nama pada botol."}
         opsi={pilihan.map((z) => ({
           v: z.kode, label: z.nama,
@@ -149,23 +163,23 @@ export function FormPemberian({ orderId, data, skrining, dosisBawaan, ruteBawaan
       {awas && (
         <div className={cn("flex flex-col gap-2 rounded-lg px-3 py-2.5 ring-1 ring-inset", awas.wajibAlasan ? "bg-rose-50 ring-rose-300" : "bg-amber-50 ring-amber-300")}>
           <p role="status" className="flex items-start gap-1.5 text-xs text-slate-900"><TriangleAlert aria-hidden="true" className={cn("mt-px size-3.5 shrink-0", awas.wajibAlasan ? "text-rose-600" : "text-amber-600")} />{awas.pesan}</p>
-          {teks("alasan", awas.wajibAlasan ? "Alasan tetap memakai zat ini" : "Alasan (opsional)", alasan, setAlasan, { maks: 300 })}
+          {teks("alasan", awas.wajibAlasan ? "Alasan tetap memakai zat ini" : "Alasan (opsional)", alasan, (v) => ubah({ alasan: v }), { maks: 300 })}
         </div>
       )}
       <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-4">
-        {teks("dosis", "Volume (mL)", dosis, setDosis, { angka: true, contoh: "mis. 90" })}
-        {teks("konsentrasi", "Konsentrasi", konsentrasi, setKonsentrasi, { maks: 40, contoh: golongan === "Iodium" ? "mis. 350 mgI/mL" : undefined })}
-        {teks("batch", "No. batch", batch, setBatch, { maks: 60 })}
+        {teks("dosis", "Volume (mL)", dosis, (v) => ubah({ dosis: v }), { angka: true, contoh: "mis. 90" })}
+        {teks("konsentrasi", "Konsentrasi", konsentrasi, (v) => ubah({ konsentrasi: v }), { maks: 40, contoh: golongan === "Iodium" ? "mis. 350 mgI/mL" : undefined })}
+        {teks("batch", "No. batch", batch, (v) => ubah({ batch: v }), { maks: 60 })}
         <div className="min-w-0">
           <label htmlFor={`${uid}-waktu`} className={LABEL}>Waktu pemberian</label>
-          <DateTimePicker id={`${uid}-waktu`} value={waktu} onChange={setWaktu} placeholder="Pilih waktu" />
+          <DateTimePicker id={`${uid}-waktu`} value={waktu} onChange={(v) => ubah({ waktu: v })} placeholder="Pilih waktu" />
           {galatDi("waktu") && <Galat id={`${uid}-waktu-g`}>{galatDi("waktu")}</Galat>}
         </div>
       </div>
-      <PilihSatu id={`${uid}-rute`} legenda="Jalur" nilai={rute} onUbah={setRute} galat={galatDi("rute")} opsi={RUTE.map((r) => ({ v: r, label: r }))} />
+      <PilihSatu id={`${uid}-rute`} legenda="Jalur" nilai={rute} onUbah={(v) => ubah({ rute: v })} galat={galatDi("rute")} opsi={RUTE.map((r) => ({ v: r, label: r }))} />
       <GalatKirim>{galat}</GalatKirim>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="xs" className={cn(SENTUH, "bg-white")} disabled={sibuk} onClick={onBatal}>Batal</Button>
+        <TombolBatal berubah={berubah} isian="Pemberian kontras" disabled={sibuk} onBatal={batal} />
         <Button type="submit" size="xs" className={SENTUH} disabled={sibuk}>{sibuk ? <Spinner className="size-3" /> : <Save aria-hidden="true" />}Simpan pemberian</Button>
       </div>
     </form>

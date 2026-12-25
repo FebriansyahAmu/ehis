@@ -11,6 +11,7 @@ export interface ResepPatient {
   /** ID kunjungan (UUID bila terpersist) — dipakai menarik alergi nyata dari rekam medis. */
   kunjunganId?:   string;
   dpjp:           string;
+  unitLabel?:     string;
   /** No. kontak DPJP penulis resep. "-" / kosong → ditampilkan sebagai "-". */
   dpjpKontak?:    string;
   /** Jenis kelamin — menentukan tampil-tidaknya status kehamilan & menyusui. */
@@ -122,10 +123,6 @@ export const DECISION_CONFIG: Record<DecisionRekonsiliasi, { cls: string; dot: s
 };
 
 // ── Helpers ──────────────────────────────────────────────
-
-export function genResepId(): string {
-  return `rx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-}
 
 // ── DB obat ter-formularium (obat-tersedia) → ObatCatalog (sumber pencarian resep) ──
 // `obat-tersedia` hanya mengembalikan obat AKTIF yang sudah masuk formularium ≥1 ruangan

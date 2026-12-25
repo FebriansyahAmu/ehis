@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/lab/labOrderDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { labRoster, assertActorAssignedToLab } from "@/lib/services/lab/labAssignment";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { Errors } from "@/lib/errors/appError";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
@@ -109,13 +110,15 @@ export function makeLabOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
     kunjunganId: string,
     input: LabOrderInput,
     actor: Actor,
+    permintaanId?: string,
   ): Promise<LabOrderDTO> {
     const k = await assertKunjungan(kunjunganId);
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 pemeriksaan");
     // RJ/Poli → langsung worklist (resepsi = antrean fisik). IGD/RI → "Menunggu" (perlu diterima Lab dulu).
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
     const penulis = input.penulis?.trim() || (await resolveActorNama(actor));
-    const row = await dal.create({
+    const simpan = () => dal.create({
+      id: permintaanId,
       kunjunganId,
       labKode: input.labKode ?? null,
       labNama: input.labNama,
@@ -135,7 +138,7 @@ export function makeLabOrderService(deps: { dal?: Dal; clock?: Clock } = {}) {
         harga: it.harga ?? null,
       })),
     });
-    return toDTO(row);
+    return toDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
   }
 
   async function listForLab(query: LabWorklistQuery, _actor: Actor): Promise<LabOrderWorklistDTO[]> {

@@ -164,13 +164,19 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
     ? dbHasDiagnosa
     : (patient.diagnosa ?? []).some((d) => !!d.kodeIcd10?.trim());
 
+  function kabarkanGagal(judul: string, e: unknown) {
+    const ditolak = e instanceof ApiError ? e : null;
+    toast.error(judul, ditolak?.message);
+    if (ditolak?.status === 409) onCompleted?.();
+  }
+
   async function handleComplete(disposisi: DisposisiInput, waktuSelesai: string) {
     try {
       const kunjungan = await transitionKunjungan(patient.id, "complete", patient.version, { waktuSelesai, disposisi });
       toast.success("Kunjungan diselesaikan", arahanSelesai(kunjungan));
       onCompleted?.();
     } catch (e) {
-      toast.error("Gagal menyelesaikan kunjungan", e instanceof ApiError ? e.message : undefined);
+      kabarkanGagal("Gagal menyelesaikan kunjungan", e);
       throw e; // dialog tetap terbuka
     }
   }
@@ -191,7 +197,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
       );
       onCompleted?.();
     } catch (e) {
-      toast.error("Gagal membatalkan penyelesaian", e instanceof ApiError ? e.message : undefined);
+      kabarkanGagal("Gagal membatalkan penyelesaian", e);
       throw e; // dialog tetap terbuka
     }
   }
@@ -208,7 +214,7 @@ function FinalizeControl({ patient, selesaiJam, onCompleted }: {
       toast.success("Kunjungan diselesaikan kembali", "Disposisi dipertahankan · rekam medis terkunci");
       onCompleted?.();
     } catch (e) {
-      toast.error("Gagal menyelesaikan kunjungan", e instanceof ApiError ? e.message : undefined);
+      kabarkanGagal("Gagal menyelesaikan kunjungan", e);
     }
   }
 

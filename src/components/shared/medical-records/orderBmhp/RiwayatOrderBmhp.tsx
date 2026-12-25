@@ -10,8 +10,9 @@ import { Package, RefreshCw, Loader2, ChevronDown, Clock, Copy, Ban, Zap } from 
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { listBmhpOrders, cancelBmhpOrder, type BmhpOrderDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
+import { adalahUuid } from "@/lib/core/uuid";
 import {
-  KUNJUNGAN_UUID_RE, bmhpOrderBucket, bmhpOrderStatusCfg, bmhpOrderRowBg, formatRp,
+  bmhpOrderBucket, bmhpOrderStatusCfg, bmhpOrderRowBg, formatRp,
   type BmhpOrderBucket,
 } from "./bmhpOrderShared";
 
@@ -37,10 +38,9 @@ export default function RiwayatOrderBmhp({
   onCopy?: (order: BmhpOrderDTO) => void;
   /** Boleh membatalkan order (clinical.tindakan:update). Default false → tombol Batalkan disembunyikan. */
   canWrite?: boolean;
-  /** Naikkan untuk memaksa refetch (mis. pasca-kirim order). */
   refreshKey?: number;
 }) {
-  const isPersisted = KUNJUNGAN_UUID_RE.test(kunjunganId);
+  const isPersisted = adalahUuid(kunjunganId);
   const [orders, setOrders] = useState<BmhpOrderDTO[]>([]);
   const [loading, setLoading] = useState(isPersisted);
   const [busy, setBusy] = useState(false);

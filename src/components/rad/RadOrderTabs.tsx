@@ -8,7 +8,10 @@ import {
   Camera, FileText,
   History, Radiation, Monitor, Syringe, type LucideIcon,
 } from "lucide-react";
+import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
+import type { AcuanDraf } from "@/lib/draf/simpananDraf";
 import { cn } from "@/lib/utils";
+import { DRAF_AKUISISI, DRAF_EKSPERTISE, DRAF_PEMBERIAN, DRAF_SKRINING } from "./detail/isianRad";
 import { STATUS_RAD, statusTampil, sudahTerbit, type DetailRad, type TabRad } from "./detail/radDetail";
 
 // ── Tab definitions ───────────────────────────────────────
@@ -19,13 +22,14 @@ interface TabDef {
   icon:  LucideIcon;
   step?: number;
   group: "workflow" | "klinis" | "dokumen";
+  draf?: readonly AcuanDraf[];
 }
 
 const TABS: TabDef[] = [
-  { id: "laporan",  label: "Verifikasi & Expertise", icon: FileText, step: 1, group: "workflow" },
-  { id: "akuisisi", label: "Akuisisi & Dosis",       icon: Camera,   step: 2, group: "workflow" },
+  { id: "laporan",  label: "Verifikasi & Expertise", icon: FileText, step: 1, group: "workflow", draf: [DRAF_EKSPERTISE] },
+  { id: "akuisisi", label: "Akuisisi & Dosis",       icon: Camera,   step: 2, group: "workflow", draf: [DRAF_AKUISISI] },
   { id: "citra",    label: "Image Viewer",           icon: Monitor,           group: "klinis"   },
-  { id: "kontras",  label: "Alergi Kontras",         icon: Syringe,           group: "klinis"   },
+  { id: "kontras",  label: "Alergi Kontras",         icon: Syringe,           group: "klinis",   draf: [DRAF_SKRINING, DRAF_PEMBERIAN] },
   { id: "riwayat",  label: "Riwayat & Cetak",        icon: History,           group: "dokumen"  },
 ];
 
@@ -35,8 +39,8 @@ const DOKUMEN  = TABS.filter((t) => t.group === "dokumen");
 
 // ── Nav Item ──────────────────────────────────────────────
 
-function NavItem({ tab, active, onClick, isCompleted, kotor }: {
-  tab: TabDef; active: boolean; onClick: () => void; isCompleted: boolean; kotor: boolean;
+function NavItem({ tab, subjek, active, onClick, isCompleted }: {
+  tab: TabDef; subjek: string; active: boolean; onClick: () => void; isCompleted: boolean;
 }) {
   const Icon = tab.icon;
   const isCurrent = tab.step === 1 && !isCompleted; // langkah wajib yang belum tuntas
@@ -57,7 +61,7 @@ function NavItem({ tab, active, onClick, isCompleted, kotor }: {
     >
       <Icon size={13} className="shrink-0" />
       <span className="flex-1 truncate">{tab.label}</span>
-      {kotor && <span title="Belum disimpan" className="size-1.5 shrink-0 rounded-full bg-amber-400"><span className="sr-only">belum disimpan</span></span>}
+      <TandaDrafTab draf={tab.draf} subjek={subjek} />
 
       {tab.step && (
         <span className={cn(
@@ -89,12 +93,10 @@ function NavDivider({ label }: { label: string }) {
 
 // ── Main ──────────────────────────────────────────────────
 
-export default function RadOrderTabs({ detail, active, onTab, kotor, refIsi, children }: {
+export default function RadOrderTabs({ detail, active, onTab, refIsi, children }: {
   detail: DetailRad;
   active: TabRad;
   onTab: (t: TabRad) => void;
-  /** Tab dengan isian belum disimpan. */
-  kotor: readonly TabRad[];
   /** Kotak gulir area isi. */
   refIsi: Ref<HTMLElement>;
   children: ReactNode;
@@ -102,7 +104,7 @@ export default function RadOrderTabs({ detail, active, onTab, kotor, refIsi, chi
   const status = STATUS_RAD[statusTampil(detail.order.status)];
   const selesai = (id: TabRad) => (id === "laporan" ? sudahTerbit(detail.order.status) : id === "akuisisi" && detail.akuisisi !== null);
   const butir = (tab: TabDef) => (
-    <NavItem key={tab.id} tab={tab} active={active === tab.id} onClick={() => onTab(tab.id)} isCompleted={selesai(tab.id)} kotor={kotor.includes(tab.id)} />
+    <NavItem key={tab.id} tab={tab} subjek={detail.order.id} active={active === tab.id} onClick={() => onTab(tab.id)} isCompleted={selesai(tab.id)} />
   );
 
   return (
@@ -130,6 +132,7 @@ export default function RadOrderTabs({ detail, active, onTab, kotor, refIsi, chi
             >
               <Icon size={13} />
               {tab.label}
+              <TandaDrafTab draf={tab.draf} subjek={detail.order.id} />
             </button>
           );
         })}

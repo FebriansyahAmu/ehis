@@ -1,97 +1,34 @@
-// Resolver rekam medis IGD (pola RJRecordResolver). Halaman /ehis-care/igd/:id
-// memuat detail dari mock bila ada; bila id = UUID (kunjungan DB hasil pendaftaran),
-// fetch GET /kunjungan/:id + GET /patients/:id lalu bangun IGDPatientDetail (klinis
-// kosong — schema klinis belum ada). DPJP di-resolve dari master Dokter (dpjpId →
-// namaTampil). notFound hanya SETELAH fetch selesai gagal.
-
 "use client";
 
-import { useEffect, useState } from "react";
-import { notFound } from "next/navigation";
-import type { IGDPatientDetail } from "@/lib/data";
-import { getKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
-import { getPatient } from "@/lib/api/patients";
+import { LayarRekamMedis, type AsalRekamMedis } from "@/components/shared/rekam-medis/LayarRekamMedis";
+import { sumberRekamMedis, useRekamMedis } from "@/components/shared/rekam-medis/useRekamMedis";
 import { getDokter } from "@/lib/api/dokter";
+import { getPatient } from "@/lib/api/patients";
 import { dtoToIGDPatientDetail } from "./igdDetailApi";
 import IGDRecordShell from "./IGDRecordShell";
-import RecordGateScreen from "@/components/shared/RecordGateScreen";
-import { useRecordVersion } from "@/lib/realtime/recordBus";
-import { LayarMemuat } from "@/components/layout/LayarMemuat";
 
-// id kunjungan DB = UUID; id demo/mock = "igd-1"/… → hanya UUID yang di-fetch ke API.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ASAL: AsalRekamMedis = {
+  href: "/ehis-care/igd",
+  label: "Ke Board IGD",
+  belumDiterima: ["Registered"],
+  petunjuk: 'Terima pasien melalui board IGD (tombol "Terima" dan pilih bed), lalu rekam medis dapat dibuka.',
+};
+
+const SUMBER = sumberRekamMedis("IGD", async (kunjungan, signal) => {
+  const [pasien, dpjp] = await Promise.all([
+    getPatient(kunjungan.pasien.id, signal),
+    kunjungan.dpjpId ? getDokter(kunjungan.dpjpId, signal).catch(() => null) : null,
+  ]);
+  return dtoToIGDPatientDetail(kunjungan, pasien, { dpjpNama: dpjp?.namaTampil });
+});
 
 export default function IGDRecordResolver({ id }: { id: string }) {
-  const [patient, setPatient] = useState<IGDPatientDetail | null>(null);
-  const [kunjungan, setKunjungan] = useState<KunjunganDTO | null>(null);
-  const [state, setState] = useState<"loading" | "done">("loading");
-  const lokasiVer = useRecordVersion(UUID_RE.test(id) ? id : undefined, "lokasi");
+  const rekam = useRekamMedis(SUMBER, id);
+  const { gantiKunjungan, muat } = rekam;
 
-  // Fetch SEKALI per id. Guard set-state via !aborted (StrictMode-safe).
-  useEffect(() => {
-    if (!UUID_RE.test(id)) { setState("done"); return; } // non-UUID & tak ada di mock → notFound.
-    const ac = new AbortController();
-    setState("loading");
-    (async () => {
-      try {
-        const k = await getKunjungan(id, ac.signal);
-        if (ac.signal.aborted) return;
-        // Hanya kunjungan IGD yang dibuka di modul ini.
-        if (k.unit !== "IGD") { setPatient(null); return; }
-        const p = await getPatient(k.pasien.id, ac.signal);
-        if (ac.signal.aborted) return;
-        // Resolve nama DPJP (dpjpId = Dokter.id). Gagal/tak ada → "—".
-        let dpjpNama: string | undefined;
-        if (k.dpjpId) {
-          try {
-            const d = await getDokter(k.dpjpId, ac.signal);
-            dpjpNama = d.namaTampil;
-          } catch { /* abaikan — fallback "—" */ }
-        }
-        if (ac.signal.aborted) return;
-        setKunjungan(k);
-        setPatient(dtoToIGDPatientDetail(k, p, { dpjpNama }));
-      } catch {
-        if (!ac.signal.aborted) setPatient(null);
-      } finally {
-        if (!ac.signal.aborted) setState("done");
-      }
-    })();
-    return () => ac.abort();
-    // lokasiVer: mutasi ruangan/bed selesai → muat ulang header.
-  }, [id, lokasiVer]);
-
-  if (!patient) {
-    if (state !== "done") return <LayarMemuat label="Memuat rekam medis" />;
-    notFound();
-  }
-
-  // Gate akses: order IGD yang BELUM diterima (Registered) / sudah dibatalkan → rekam medis
-  // tidak boleh dibuka. Pengisian klinis dimulai setelah "Terima Pasien" (pilih bed) di board IGD.
-  if (kunjungan?.status === "Registered") {
-    return (
-      <RecordGateScreen
-        variant="belum-diterima"
-        nama={patient.name}
-        noRm={patient.noRM}
-        hint='Terima pasien melalui board IGD (tombol "Terima" + pilih bed), lalu rekam medis dapat dibuka.'
-        backHref="/ehis-care/igd"
-        backLabel="Ke Board IGD"
-      />
-    );
-  }
-  if (kunjungan?.status === "Cancelled") {
-    return (
-      <RecordGateScreen
-        variant="dibatalkan"
-        kunjunganId={kunjungan.id}
-        nama={patient.name}
-        noRm={patient.noRM}
-        backHref="/ehis-care/igd"
-        backLabel="Ke Board IGD"
-      />
-    );
-  }
-
-  return <IGDRecordShell patient={patient} initialKunjungan={kunjungan ?? undefined} />;
+  return (
+    <LayarRekamMedis rekam={rekam} asal={ASAL}>
+      {({ patient, kunjungan }) => <IGDRecordShell patient={patient} terhubung={{ kunjungan, gantiKunjungan, muat }} />}
+    </LayarRekamMedis>
+  );
 }
