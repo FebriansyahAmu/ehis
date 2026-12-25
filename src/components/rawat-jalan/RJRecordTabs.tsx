@@ -216,8 +216,8 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
           />
         )}
         <div
-          className={cn(lockHere && "pointer-events-none select-none opacity-50 blur-[1.5px]")}
-          aria-hidden={lockHere || undefined}
+          inert={lockHere}
+          className={cn(lockHere && "opacity-50 blur-[1.5px]")}
         >
         <AnimatePresence mode="wait">
           <motion.div

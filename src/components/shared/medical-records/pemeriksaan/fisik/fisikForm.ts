@@ -5,13 +5,16 @@ import {
   SISTEM_BY_KEY, periksaIsian,
   type Gizi, type HasilSistem, type Kesadaran, type Ku, type GalatFisik,
 } from "@/lib/pemeriksaan/fisik/katalogFisik";
+import type { DokterKunjunganDTO } from "@/lib/api/dokterKunjungan/dokterKunjungan";
 import type { PemeriksaanFisikDTO, PemeriksaanFisikInput } from "@/lib/api/pemeriksaan/pemeriksaanFisik";
 import { samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
 
+export type PilihanDokter = Pick<DokterKunjunganDTO, "pegawaiId" | "nama">;
+
 export interface FormFisik {
   waktu: string; // "YYYY-MM-DDTHH:mm" jam dinding RS (DateTimePicker)
-  dokter: string;
+  dokter: PilihanDokter | null;
   ku: Ku;
   kesadaran: Kesadaran;
   gizi: Gizi;
@@ -27,7 +30,7 @@ export function sekarangLokal(): string {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
 
-export function formKosong(dokter = ""): FormFisik {
+export function formKosong(dokter: PilihanDokter | null): FormFisik {
   return {
     waktu: sekarangLokal(),
     dokter,
@@ -44,7 +47,12 @@ export function formKosong(dokter = ""): FormFisik {
 export const DRAF_FISIK = jenisDraf<IsianBerdasar<FormFisik>>("pemeriksaan-fisik", "Pemeriksaan fisik");
 
 export const samaFisik = (a: FormFisik, b: FormFisik): boolean =>
-  samaIsi({ ...a, waktu: "", dokter: "" }, { ...b, waktu: "", dokter: "" });
+  samaIsi({ ...a, waktu: "", dokter: null }, { ...b, waktu: "", dokter: null });
+
+export const pasangFisik = ({ isian }: IsianBerdasar<FormFisik>, terbaru: FormFisik): FormFisik => ({
+  ...isian,
+  dokter: isian.dokter ?? terbaru.dokter,
+});
 
 /** Salin hanya sistem ABNORMAL pemeriksaan terakhir — untuk dinilai ulang, bukan disalin utuh. */
 export function salinAbnormal(form: FormFisik, dto: PemeriksaanFisikDTO): FormFisik {
@@ -57,6 +65,7 @@ export function salinAbnormal(form: FormFisik, dto: PemeriksaanFisikDTO): FormFi
 
 export function galatForm(f: FormFisik): GalatFisik[] {
   const g = periksaIsian(f.sistem);
+  if (!f.dokter) g.unshift({ kunci: "dokter", pesan: "Pilih dokter pemeriksa" });
   if (!f.waktu) g.unshift({ kunci: "waktu", pesan: "Isi waktu pemeriksaan" });
   return g;
 }
@@ -70,7 +79,7 @@ function lokalKeIso(lokal: string): string | undefined {
 export function keInput(f: FormFisik): PemeriksaanFisikInput {
   return {
     waktuPemeriksaan: lokalKeIso(f.waktu),
-    dokterPemeriksa: f.dokter || undefined,
+    dokterPemeriksaId: f.dokter?.pegawaiId ?? "",
     ku: f.ku,
     kesadaran: f.kesadaran,
     gizi: f.gizi,

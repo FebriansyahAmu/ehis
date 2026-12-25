@@ -21,8 +21,8 @@ export async function getPemeriksaanFisik(
 
 /** POST — tambah 1 pemeriksaan fisik (append-only). */
 export async function createPemeriksaanFisik(
-  kunjunganId: string, input: PemeriksaanFisikInput, signal?: AbortSignal,
+  kunjunganId: string, input: PemeriksaanFisikInput, idempotencyKey?: string,
 ): Promise<PemeriksaanFisikDTO> {
-  const { data } = await api.post<PemeriksaanFisikDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<PemeriksaanFisikDTO>(base(kunjunganId), input, { idempotencyKey });
   return data;
 }

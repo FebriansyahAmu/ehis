@@ -1,13 +1,10 @@
 "use client";
 
-// Seksi 1 — Tindakan & pemberi informasi. Tindakan dicari dari katalog yang ter-assign ruangan
-// (boleh nama sendiri bila di luar katalog); dokter pelaksana dari roster dokter ruangan (boleh nama
-// lain). Pemberi informasi bawaan = dokter pelaksana (PMK 290/2008: dokter yang merawat / anggota tim).
-
 import { useCallback } from "react";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import type { DaftarDokter } from "@/components/shared/dokter/useDokterKunjungan";
 import { PilihReferensi } from "@/components/shared/medical-records/rujukanKeluar/PilihReferensi";
 import type { TindakanTersediaDTO } from "@/lib/api/master/tindakanTersedia";
 import type { FieldIc } from "@/lib/informed-consent/aturanIc";
@@ -20,7 +17,7 @@ export interface SeksiTindakanProps {
   ubah: (patch: Partial<IsianIc>, field?: FieldIc) => void;
   galat: Partial<Record<FieldIc, string>>;
   katalog: TindakanTersediaDTO[];
-  dokter: string[];
+  dokter: DaftarDokter;
 }
 
 const label = (k: string) => k.replace(/_/g, " ");
@@ -34,13 +31,9 @@ export function SeksiTindakan({ idDasar, isian, ubah, galat, katalog, dokter }: 
       .map((t) => ({ kode: t.kode, nama: t.nama }));
   }, [katalog]);
 
-  const muatDokter = useCallback(async (q: string) => {
-    const kata = q.toLowerCase();
-    return dokter.filter((d) => !kata || d.toLowerCase().includes(kata)).map((d) => ({ kode: "", nama: d }));
-  }, [dokter]);
-
   const gTindakan = galat.tindakan;
   const gDokter = galat.dokter;
+  const gPemberi = galat.pemberi;
   const kategori = isian.tindakan.kategori;
 
   return (
@@ -80,19 +73,15 @@ export function SeksiTindakan({ idDasar, isian, ubah, galat, katalog, dokter }: 
 
         <Bidang
           label="Dokter pelaksana" wajib htmlFor={idField(idDasar, "dokter")}
-          petunjuk={dokter.length ? "Dokter yang ditugaskan di ruangan ini." : "Belum ada dokter ditugaskan di ruangan — ketik nama dokter."}
           galat={<Galat id={idGalat(idDasar, "dokter")} pesan={gDokter} />}
         >
-          <PilihReferensi
+          <PilihDokter
             id={idField(idDasar, "dokter")}
-            value={isian.dokterPelaksana ? { kode: "", nama: isian.dokterPelaksana } : null}
-            onChange={(v) => ubah({ dokterPelaksana: v?.nama ?? "" }, "dokter")}
-            muat={muatDokter}
-            kunciMuat={String(dokter.length)}
-            bebas
-            placeholder="Pilih dokter…"
-            cariPlaceholder="Cari nama dokter…"
-            invalid={!!gDokter}
+            daftar={dokter}
+            pegawaiId={isian.dokterPelaksanaId}
+            nama={isian.dokterPelaksana}
+            onPilih={(d) => ubah({ dokterPelaksana: d.nama, dokterPelaksanaId: d.pegawaiId }, "dokter")}
+            salah={!!gDokter}
             describedBy={gDokter ? idGalat(idDasar, "dokter") : undefined}
           />
         </Bidang>
@@ -110,13 +99,19 @@ export function SeksiTindakan({ idDasar, isian, ubah, galat, katalog, dokter }: 
           />
         </div>
         {!isian.pemberiSama && (
-          <Bidang label="Nama pemberi informasi" htmlFor={`${idDasar}-pemberi`} petunjuk="Dokter lain dalam tim yang menjelaskan kepada pasien/keluarga.">
-            <Input
-              id={`${idDasar}-pemberi`}
-              value={isian.pemberiInformasi}
-              onChange={(e) => ubah({ pemberiInformasi: e.target.value })}
-              placeholder="dr. …"
-              className="h-8 bg-white text-xs"
+          <Bidang
+            label="Pemberi informasi" wajib htmlFor={idField(idDasar, "pemberi")}
+            petunjuk="Dokter lain dalam tim yang menjelaskan kepada pasien atau keluarga."
+            galat={<Galat id={idGalat(idDasar, "pemberi")} pesan={gPemberi} />}
+          >
+            <PilihDokter
+              id={idField(idDasar, "pemberi")}
+              daftar={dokter}
+              pegawaiId={isian.pemberiInformasiId}
+              nama={isian.pemberiInformasi}
+              onPilih={(d) => ubah({ pemberiInformasi: d.nama, pemberiInformasiId: d.pegawaiId }, "pemberi")}
+              salah={!!gPemberi}
+              describedBy={gPemberi ? idGalat(idDasar, "pemberi") : undefined}
             />
           </Bidang>
         )}

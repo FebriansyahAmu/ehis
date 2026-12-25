@@ -13,7 +13,7 @@ interface Butir { label: string; ket?: string; field: FieldIc[] }
 
 const DAFTAR: { grup: string; butir: Butir[] }[] = [
   { grup: "Tindakan", butir: [
-    { label: "Tindakan & dokter pelaksana", field: ["tindakan", "dokter"] },
+    { label: "Tindakan & dokter", field: ["tindakan", "dokter", "pemberi"] },
   ] },
   { grup: "Penjelasan (UU 17/2023 Ps. 293)", butir: [
     { label: "Diagnosis", ket: "a", field: ["informasi.diagnosis"] },
@@ -34,9 +34,10 @@ const DAFTAR: { grup: string; butir: Butir[] }[] = [
   ] },
 ];
 
-export function PanelKelengkapan({ isian, galat, onFokus, onPratinjau, onSimpan, sibuk, persisted }: {
+export function PanelKelengkapan({ isian, galat, ulangTtd, onFokus, onPratinjau, onSimpan, sibuk, persisted }: {
   isian: IsianIc;
   galat: Partial<Record<FieldIc, string>>;
+  ulangTtd: number;
   onFokus: (f: FieldIc) => void;
   onPratinjau: () => void;
   onSimpan: () => void;
@@ -91,6 +92,11 @@ export function PanelKelengkapan({ isian, galat, onFokus, onPratinjau, onSimpan,
         Tanda tangan di layar: <span className="font-medium tabular-nums text-slate-900">{ttd}/3</span>
         {ttd < 3 && <span className="text-slate-500"> · sisanya di cetakan</span>}
       </p>
+      {ulangTtd > 0 && (
+        <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950">
+          <span className="tabular-nums">{ulangTtd}</span> tanda tangan perlu diulang karena isi formulir berubah.
+        </p>
+      )}
 
       <div className="flex flex-wrap justify-end gap-1.5 border-t border-slate-100 pt-3">
         <Button type="button" variant="outline" size="xs" onClick={onPratinjau}>

@@ -6,6 +6,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 
 export interface CreateInformedConsentData {
+  id?: string;
   kunjunganId: string;
   noFormulir: string;
   tindakanId?: string | null;
@@ -25,6 +26,9 @@ export interface CreateInformedConsentData {
   saksi1?: string | null;
   saksi2?: string | null;
   namaDokter: string;
+  dokterPegawaiId: string;
+  pemberiPegawaiId: string | null;
+  sidikIsi: string;
   signatureMethod?: string | null;
   signatureData?: string | null;
   signedAt?: Date | null;
@@ -49,6 +53,10 @@ export function list(kunjunganId: string, tx?: Tx) {
     omit: OMIT_BERAT,
     orderBy: { createdAt: "desc" },
   });
+}
+
+export function findRingkas(id: string, tx?: Tx) {
+  return db(tx).informedConsent.findUnique({ where: { id }, omit: OMIT_BERAT });
 }
 
 export function findById(id: string, tx?: Tx) {

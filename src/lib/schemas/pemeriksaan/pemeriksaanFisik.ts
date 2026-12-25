@@ -28,7 +28,7 @@ export const HasilSistemSchema = z.object({
 // ── Create (POST /kunjungan/:id/pemeriksaan-fisik) ─────────────────────────────
 export const PemeriksaanFisikInput = z.object({
   waktuPemeriksaan: z.string().optional(), // ISO; default now() di Service
-  dokterPemeriksa: optStr,                   // dari roster ruangan
+  dokterPemeriksaId: z.uuid("Pilih dokter pemeriksa"),
   ku: KuEnum,
   kesadaran: KesadaranEnum,
   gizi: GiziEnum,

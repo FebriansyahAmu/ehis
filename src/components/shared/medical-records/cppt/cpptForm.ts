@@ -42,11 +42,10 @@ export const dtoToEntry = (d: CpptEntryDTO): CPPTEntry => ({ ...d });
  * Payload API. Mode "update": bagian naratif yang dikosongkan dikirim "" (bukan undefined) — server
  * menggabung `input ?? lama`, jadi undefined berarti "biarkan isi lama" dan bagian tak bisa dihapus.
  */
-export function buildPayload(form: CPPTForm, perluVerifikasi: boolean, mode: "create" | "update" = "create"): CpptItemInput {
+export function buildPayload(form: CPPTForm, mode: "create" | "update" = "create"): CpptItemInput {
   const isTbak = form.jenis === "TBAK";
   const t = (v: string) => (mode === "update" ? v.trim() : v.trim() || undefined);
   return {
-    profesi: form.profesi,
     jenisCatatan: form.jenis,
     subjektif: isTbak ? undefined : t(form.subjektif),
     objektif: isTbak ? undefined : t(form.objektif),
@@ -58,7 +57,6 @@ export function buildPayload(form: CPPTForm, perluVerifikasi: boolean, mode: "cr
     tbakTulis: isTbak ? form.tbakTulis : undefined,
     tbakBaca: isTbak ? form.tbakBaca : undefined,
     tbakKonfirmasi: isTbak ? form.tbakKonfirmasi : undefined,
-    perluVerifikasi,
   };
 }
 
@@ -89,22 +87,6 @@ export function validateForm(f: CPPTForm, needPenulis: boolean): CpptErrors {
     e.narasi = "Isi minimal satu bagian catatan.";
   }
   return e;
-}
-
-// ── Profesi default dari role login ──
-
-const ROLE_PROFESI: [RegExp, CPPTProfesi][] = [
-  [/dokter/i, "Dokter"],
-  [/perawat/i, "Perawat"],
-  [/bidan/i, "Bidan"],
-  [/apoteker|farmasi/i, "Apoteker"],
-  [/gizi|nutrisi/i, "Gizi"],
-  [/fisio/i, "Fisioterapi"],
-];
-
-export function profesiFromRoles(roles: readonly string[]): CPPTProfesi | null {
-  for (const [re, p] of ROLE_PROFESI) if (roles.some((r) => re.test(r))) return p;
-  return null;
 }
 
 // ── Templat ──

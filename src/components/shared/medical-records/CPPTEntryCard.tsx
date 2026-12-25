@@ -1,14 +1,10 @@
 "use client";
 
-// Kartu satu catatan CPPT di riwayat. Garis aksen kiri = jenis (SOAP/SBAR/TBAK); kartu yang baru
-// disimpan disorot sebentar. Verifikasi DPJP:
-//   mode DB    → verifikator = akun login (server) → cukup konfirmasi "Verifikasi sebagai <nama>".
-//   mode demo  → ketik nama verifikator.
 // TBAK yang belum diverifikasi > 1×24 jam ditandai merah (SKP 2).
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, BadgeCheck, Check, Clock, Copy, Flag, Pencil, Phone, Trash2, X } from "lucide-react";
+import { AlertCircle, BadgeCheck, Check, Clock, Copy, Flag, History, Pencil, Phone, Trash2, X } from "lucide-react";
 import type { CPPTEntry, CPPTJenis } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
 import {
@@ -73,7 +69,7 @@ function TbakBody({ entry }: { entry: CPPTEntry }) {
 
 const ICON_BTN = cn(
   "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 m-tiny font-medium text-slate-600 transition",
-  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600",
+  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600",
 );
 
 export interface EntryCardProps {
@@ -86,8 +82,11 @@ export interface EntryCardProps {
   onVerify: (id: string, verifiedBy: string, verifiedAt: string) => void;
   onFlag: (id: string) => void;
   onDelete: (e: CPPTEntry) => void;
+  onRiwayat: (e: CPPTEntry) => void;
   canEdit: boolean;
   canDelete: boolean;
+  canFlag: boolean;
+  canVerify: boolean;
   requiresVerification: boolean;
   /** Mode DB: nama akun login yang akan tercatat sebagai verifikator. null = mode demo (ketik nama). */
   serverVerifier: string | null | undefined;
@@ -95,7 +94,7 @@ export interface EntryCardProps {
 }
 
 export default function CPPTEntryCard({
-  entry, isEditing, flash, onCopy, onEdit, onVerify, onFlag, onDelete, canEdit, canDelete, requiresVerification, serverVerifier, delay = 0,
+  entry, isEditing, flash, onCopy, onEdit, onVerify, onFlag, onDelete, onRiwayat, canEdit, canDelete, canFlag, canVerify, requiresVerification, serverVerifier, delay = 0,
 }: EntryCardProps) {
   const [verifying, setVerifying] = useState(false);
   const [verifyName, setVerifyName] = useState("");
@@ -158,21 +157,34 @@ export default function CPPTEntryCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onFlag(entry.id)}
-            aria-pressed={isFlagged}
-            aria-label="Tandai tindak lanjut"
-            title={isFlagged ? "Hapus tanda tindak lanjut" : "Tandai tindak lanjut"}
-            className={cn(ICON_BTN, "w-8 px-0", isFlagged ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100" : "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600")}
-          >
-            <Flag className={cn("size-3.5", isFlagged && "fill-rose-500")} aria-hidden="true" />
-          </button>
+          {!!entry.jumlahPerubahan && (
+            <button
+              type="button"
+              onClick={() => onRiwayat(entry)}
+              title="Lihat isi sebelum diubah"
+              className={cn(ICON_BTN, "hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700")}
+            >
+              <History className="size-3.5" aria-hidden="true" />
+              Diubah {entry.jumlahPerubahan} kali
+            </button>
+          )}
+          {canFlag && (
+            <button
+              type="button"
+              onClick={() => onFlag(entry.id)}
+              aria-pressed={isFlagged}
+              aria-label="Tandai tindak lanjut"
+              title={isFlagged ? "Hapus tanda tindak lanjut" : "Tandai tindak lanjut"}
+              className={cn(ICON_BTN, "w-8 px-0", isFlagged ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100" : "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600")}
+            >
+              <Flag className={cn("size-3.5", isFlagged && "fill-rose-500")} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onCopy(entry)}
             title="Salin isi ke form catatan baru"
-            className={cn(ICON_BTN, "hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700")}
+            className={cn(ICON_BTN, "hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700")}
           >
             <Copy className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Salin</span>
@@ -215,7 +227,6 @@ export default function CPPTEntryCard({
         )}
       </div>
 
-      {/* ── Verifikasi DPJP ── */}
       {showVerify && (
         <div
           className={cn(
@@ -228,7 +239,7 @@ export default function CPPTEntryCard({
           {entry.verified ? (
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 m-xs text-emerald-800">
               <BadgeCheck className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              Diverifikasi DPJP oleh <strong className="font-semibold">{entry.verifiedBy}</strong>
+              Diverifikasi oleh <strong className="font-semibold">{entry.verifiedBy}</strong>
               {entry.verifiedAt && <span className="text-emerald-700">· {entry.verifiedAt}</span>}
             </p>
           ) : (
@@ -240,13 +251,13 @@ export default function CPPTEntryCard({
                 )}
               >
                 {overdue ? <Clock className="size-3" aria-hidden="true" /> : <AlertCircle className="size-3" aria-hidden="true" />}
-                {overdue ? "Lewat 1×24 jam — belum diverifikasi DPJP" : "Menunggu verifikasi DPJP"}
+                {overdue ? "Lewat 1×24 jam, belum diverifikasi dokter" : "Menunggu verifikasi dokter"}
               </span>
-              {!verifying && (
+              {canVerify && !verifying && (
                 <button
                   type="button"
                   onClick={() => setVerifying(true)}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 m-tiny font-semibold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-600"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 m-tiny font-semibold text-sky-700 transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
                   <BadgeCheck className="size-3.5" aria-hidden="true" /> Verifikasi
                 </button>
@@ -279,13 +290,13 @@ export default function CPPTEntryCard({
                       }}
                       aria-label="Nama dokter verifikator"
                       placeholder="Nama dokter verifikator"
-                      className="h-8 min-w-40 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-indigo-500/15"
+                      className="h-8 min-w-40 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sky-500/15"
                     />
                   )}
                   <button
                     type="button"
                     onClick={confirmVerify}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 m-xs font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-700 px-3 m-xs font-semibold text-white transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <BadgeCheck className="size-3.5" aria-hidden="true" /> Konfirmasi
                   </button>

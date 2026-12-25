@@ -57,6 +57,7 @@ export const UpsertKecelakaanInput = z.object({
   // Status klaim
   statusKlaim:        StatusKlaim.default("belum"),
   nomorKlaim:         z.string().trim().max(80).default(""),
+  expectedVersion:    z.number().int().min(0).nullable(),
 });
 export type UpsertKecelakaanInput = z.infer<typeof UpsertKecelakaanInput>;
 
@@ -96,6 +97,7 @@ export interface KecelakaanDTO {
   noSepSuplesi:       string;
   statusKlaim:        "belum" | "proses" | "selesai" | "ditolak";
   nomorKlaim:         string;
+  version:            number;
   updatedAt:          string; // ISO — audit
 }
 

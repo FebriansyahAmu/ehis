@@ -187,7 +187,7 @@ export default function FarmasiOrderTabs({
             className="flex-1 p-4 md:p-6"
           >
             {active === "layanan" && <LayananFarmasiTab order={order} callbacks={callbacks} />}
-            {active === "cppt"    && <CPPTTab initialEntries={[]} showDate kunjunganId={order.kunjunganId} defaultProfesi="Apoteker" />}
+            {active === "cppt"    && <CPPTTab initialEntries={[]} showDate kunjunganId={order.kunjunganId} defaultProfesi="Apoteker" requiresVerification={order.unit !== "Rawat Jalan"} />}
             {active === "rekonsiliasi" && (
               <RekonsiliasTab
                 patient={{ id: order.kunjunganId, noRM: order.noRM, name: order.namaPasien }}

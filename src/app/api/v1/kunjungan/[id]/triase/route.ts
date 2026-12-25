@@ -18,6 +18,7 @@ export const GET = route({
 export const POST = route({
   resource: "clinical.igd",
   action: "create",
+  sebelumDiterima: true,
   params: IdParam,
   body: TriaseInput,
   handler: async ({ params, body, actor }) =>

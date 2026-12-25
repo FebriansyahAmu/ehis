@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { pesanGalat } from "@/components/shared/GalatMuat";
-import { ApiError } from "@/lib/api/client";
+import { berkode } from "@/lib/api/galat";
 
 const BATAS_TUNGGU = 15_000;
 
@@ -10,8 +10,6 @@ export interface Galat {
 }
 
 export type AksiPermintaan = { type: "mulai" } | { type: "gagal"; galat: Galat };
-
-export const berkode = (e: unknown, kode: string): boolean => e instanceof ApiError && e.code === kode;
 
 export const galatDari = (e: unknown): Galat => ({ pesan: pesanGalat(e), takDitemukan: berkode(e, "NOT_FOUND") });
 

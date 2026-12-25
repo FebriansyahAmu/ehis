@@ -11,7 +11,8 @@ import {
 import type { IdentitasPasienInput } from "@/lib/schemas/antrean/anjungan";
 import type { CaraBayar } from "@/lib/schemas/antrean/nilai";
 import { AWAL, bukaPasien, bukaTiket, reducer, terbit, type Aksi } from "./apmState";
-import { berkode, galatDari, usePermintaan } from "./usePermintaan";
+import { berkode } from "@/lib/api/galat";
+import { galatDari, usePermintaan } from "./usePermintaan";
 
 export function useAnjungan() {
   const [s, terapkan] = useReducer(reducer, AWAL);

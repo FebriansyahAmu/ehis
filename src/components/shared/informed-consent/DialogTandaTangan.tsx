@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import SignatureDrawPane from "./SignatureDrawPane";
 import WebcamCapturePane from "./WebcamCapturePane";
-import type { PeranTtd, TtdIc } from "./icForm";
+import type { GambarTtd, PeranTtd } from "./icForm";
 
 const JUDUL: Record<PeranTtd, string> = {
   penanda: "Tanda tangan pemberi persetujuan",
@@ -28,7 +28,7 @@ export function DialogTandaTangan({ peran, onOpenChange, nama, pernyataan, onSim
   nama: string;
   /** Teks yang harus dipahami sebelum TTD (khusus pemberi persetujuan). */
   pernyataan?: string;
-  onSimpan: (peran: PeranTtd, ttd: TtdIc) => void;
+  onSimpan: (peran: PeranTtd, ttd: GambarTtd) => void;
 }) {
   return (
     <Dialog open={!!peran} onOpenChange={onOpenChange}>
@@ -42,11 +42,11 @@ export function DialogTandaTangan({ peran, onOpenChange, nama, pernyataan, onSim
 }
 
 function IsiDialog({ peran, nama, pernyataan, onSimpan }: {
-  peran: PeranTtd; nama: string; pernyataan?: string; onSimpan: (peran: PeranTtd, ttd: TtdIc) => void;
+  peran: PeranTtd; nama: string; pernyataan?: string; onSimpan: (peran: PeranTtd, ttd: GambarTtd) => void;
 }) {
   const butuhKonfirmasi = peran === "penanda" && !!pernyataan;
   const [paham, setPaham] = useState(!butuhKonfirmasi);
-  const [metode, setMetode] = useState<TtdIc["metode"]>("draw");
+  const [metode, setMetode] = useState<GambarTtd["metode"]>("draw");
 
   return (
     <>
@@ -70,7 +70,7 @@ function IsiDialog({ peran, nama, pernyataan, onSimpan }: {
       )}
 
       <div aria-disabled={!paham} className={paham ? undefined : "pointer-events-none opacity-40"} inert={!paham || undefined}>
-        <Tabs value={metode} onValueChange={(v) => setMetode(v as TtdIc["metode"])}>
+        <Tabs value={metode} onValueChange={(v) => setMetode(v as GambarTtd["metode"])}>
           <TabsList className="h-7">
             <TabsTrigger value="draw" className="h-6 gap-1 px-2 text-xs"><PenLine aria-hidden className="size-3" /> Gambar di layar</TabsTrigger>
             <TabsTrigger value="webcam" className="h-6 gap-1 px-2 text-xs"><Camera aria-hidden className="size-3" /> Foto TTD di kertas</TabsTrigger>

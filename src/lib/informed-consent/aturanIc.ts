@@ -74,6 +74,7 @@ export const BUTIR_BY_KODE = Object.fromEntries(BUTIR_INFORMASI.map((b) => [b.ko
 export interface IsianDiperiksa {
   tindakanNama: string;
   dokterPelaksana: string;
+  pemberiInformasi: string | null;
   informasi: { kode: KodeButir; isi: string; dipahami: boolean }[];
   penandaHubungan: string;
   penandaNama: string;
@@ -87,7 +88,7 @@ export interface IsianDiperiksa {
 }
 
 export type FieldIc =
-  | "tindakan" | "dokter" | `informasi.${KodeButir}` | "penanda.hubungan" | "penanda.nama"
+  | "tindakan" | "dokter" | "pemberi" | `informasi.${KodeButir}` | "penanda.hubungan" | "penanda.nama"
   | "penerjemah" | "keputusan" | "saksiPetugas" | "waktu";
 
 /**
@@ -98,6 +99,7 @@ export function periksaIc(i: IsianDiperiksa, sekarangRs?: string): Partial<Recor
   const g: Partial<Record<FieldIc, string>> = {};
   if (i.tindakanNama.trim().length < 3) g.tindakan = "Tindakan wajib diisi.";
   if (!i.dokterPelaksana.trim()) g.dokter = "Dokter pelaksana wajib dipilih.";
+  if (i.pemberiInformasi !== null && !i.pemberiInformasi.trim()) g.pemberi = "Pilih dokter yang memberi informasi.";
 
   const peta = new Map(i.informasi.map((b) => [b.kode, b]));
   for (const b of BUTIR_INFORMASI) {

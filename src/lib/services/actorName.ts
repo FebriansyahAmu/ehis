@@ -17,8 +17,17 @@ export function namaTampilPegawai(p: {
   return `${depan}${p.namaLengkap}${belakang}`;
 }
 
+export interface Pencatat {
+  nama: string;
+  profesi: string | null;
+}
+
+export async function muatPencatat(actor: Actor): Promise<Pencatat> {
+  const p = actor.pegawaiId ? await pegawaiDal.findById(actor.pegawaiId) : null;
+  return p ? { nama: namaTampilPegawai(p), profesi: p.profesi } : { nama: "—", profesi: null };
+}
+
 /** Pencatat = pegawai dari actor. Fallback "—" bila tak ditemukan (mis. dev actor). */
 export async function resolveActorNama(actor: Actor): Promise<string> {
-  const p = actor.pegawaiId ? await pegawaiDal.findById(actor.pegawaiId) : null;
-  return p ? namaTampilPegawai(p) : "—";
+  return (await muatPencatat(actor)).nama;
 }

@@ -122,6 +122,7 @@ function toDTO(e: Entity): KecelakaanDTO {
     noSepSuplesi:       e.noSepSuplesi ?? "",
     statusKlaim:        (e.statusKlaim as KecelakaanDTO["statusKlaim"]) || "belum",
     nomorKlaim:         e.nomorKlaim ?? "",
+    version:            e.version,
     updatedAt:          e.updatedAt.toISOString(),
   };
 }
@@ -136,11 +137,14 @@ export function makeKecelakaanService(deps: { dal?: typeof kecelakaanDal } = {})
     return row ? toDTO(row) : null;
   }
 
-  /** Simpan/ganti data kecelakaan (last-write-wins). Ditolak untuk kunjungan Cancelled. */
   async function upsert(kunjunganId: string, input: UpsertKecelakaanInput, actor: Actor): Promise<KecelakaanDTO> {
     const k = await loadKunjunganInScope(kunjunganId, actor);
     if (k.status === "Cancelled") throw Errors.validation("Kunjungan dibatalkan — data kecelakaan tidak dapat diubah");
-    const row = await dal.upsertByKunjungan(kunjunganId, toData(input));
+    const { expectedVersion } = input;
+    const row = expectedVersion === null
+      ? await dal.buat(kunjunganId, toData(input))
+      : await dal.perbarui(kunjunganId, expectedVersion, toData(input));
+    if (!row) throw Errors.conflictVersion("Data kecelakaan baru saja disimpan petugas lain");
     return toDTO(row);
   }
 

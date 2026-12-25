@@ -332,8 +332,9 @@ export interface CPPTEntry {
   tbakBaca?: boolean;        // langkah 2: dibacakan ulang (read-back)
   tbakKonfirmasi?: boolean;  // langkah 3: dikonfirmasi pemberi instruksi
 
-  // Pemilik catatan (mode DB) — hapus hanya oleh pembuat / Admin (guard di Service).
   authorUserId?: string;
+  version?: number;
+  jumlahPerubahan?: number;
 }
 
 export interface IGDTindakanItem {

@@ -251,7 +251,10 @@ export default function ICCetakTemplate({ detail }: { detail: InformedConsentDet
           <br />
           Rekam medis elektronik {rs.nama} · dicatat oleh {detail.petugas}.
         </p>
-        <p className="shrink-0 tabular-nums">{detail.noFormulir}</p>
+        <p className="shrink-0 text-right tabular-nums">
+          {detail.noFormulir}
+          {detail.sidik && <><br />Sidik isi {detail.sidik.slice(0, 16)}</>}
+        </p>
       </div>
     </div>
   );

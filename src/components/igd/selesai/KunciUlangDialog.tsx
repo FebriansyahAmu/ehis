@@ -10,11 +10,13 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { PeringatanDraf } from "@/components/shared/draf/PeringatanDraf";
 import RingkasanDisposisi from "./RingkasanDisposisi";
 import type { DisposisiDTO } from "./selesaiShared";
 
 export default function KunciUlangDialog({
   patientName,
+  kunjunganId,
   disposisi,
   selesaiAt,
   onSubmit,
@@ -22,6 +24,7 @@ export default function KunciUlangDialog({
   onGantiData,
 }: {
   patientName: string;
+  kunjunganId: string;
   disposisi: DisposisiDTO | null;
   selesaiAt: string | null;
   onSubmit: () => Promise<void>;
@@ -78,6 +81,8 @@ export default function KunciUlangDialog({
           )}
           {" "}— isian baru menggantikan data ini.
         </p>
+
+        <PeringatanDraf subjek={kunjunganId} />
 
         <DialogFooter className="border-t border-slate-100 pt-3">
           <Button variant="outline" size="xs" onClick={onClose} disabled={saving}>

@@ -1,18 +1,14 @@
 // API CPPT (browser) — tab CPPT, per-item. Tipe DI-REUSE dari schema server.
-// Endpoint: /api/v1/kunjungan/:id/cppt                  (GET daftar · POST catatan)
-//           /api/v1/kunjungan/:id/cppt/:itemId           (PATCH koreksi isi · DELETE soft-delete)
-//           /api/v1/kunjungan/:id/cppt/:itemId/verify     (POST co-sign DPJP)
-//           /api/v1/kunjungan/:id/cppt/:itemId/flag        (PATCH tindak lanjut)
-
 import { api } from "@/lib/api/client";
 import type {
   CpptItemInput,
   CpptItemUpdate,
   CpptEntryDTO,
+  CpptRiwayatDTO,
   CpptDTO,
 } from "@/lib/schemas/cppt/cppt";
 
-export type { CpptItemInput, CpptItemUpdate, CpptEntryDTO, CpptDTO };
+export type { CpptItemInput, CpptItemUpdate, CpptEntryDTO, CpptRiwayatDTO, CpptDTO };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/cppt`;
 const item = (k: string, id: string) => `${base(k)}/${encodeURIComponent(id)}`;
@@ -25,9 +21,14 @@ export async function getCppt(kunjunganId: string, signal?: AbortSignal): Promis
 export async function addCppt(
   kunjunganId: string,
   input: CpptItemInput,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<CpptEntryDTO> {
-  const { data } = await api.post<CpptEntryDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<CpptEntryDTO>(base(kunjunganId), input, { idempotencyKey });
+  return data;
+}
+
+export async function getRiwayatCppt(kunjunganId: string, itemId: string, signal?: AbortSignal): Promise<CpptRiwayatDTO[]> {
+  const { data } = await api.get<CpptRiwayatDTO[]>(`${item(kunjunganId, itemId)}/riwayat`, { signal });
   return data;
 }
 
@@ -42,15 +43,8 @@ export async function updateCppt(
   return data;
 }
 
-/** Co-sign DPJP — verifikator & waktu ditetapkan server dari actor. */
-export async function verifyCppt(
-  kunjunganId: string,
-  itemId: string,
-  signal?: AbortSignal,
-): Promise<CpptEntryDTO> {
-  const { data } = await api.post<CpptEntryDTO>(`${item(kunjunganId, itemId)}/verify`, undefined, {
-    signal,
-  });
+export async function verifyCppt(kunjunganId: string, itemId: string, expectedVersion: number): Promise<CpptEntryDTO> {
+  const { data } = await api.post<CpptEntryDTO>(`${item(kunjunganId, itemId)}/verify`, { expectedVersion });
   return data;
 }
 

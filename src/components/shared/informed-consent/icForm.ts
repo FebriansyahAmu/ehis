@@ -7,6 +7,7 @@ import {
 } from "@/lib/informed-consent/aturanIc";
 import { samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
+import type { DokterKunjunganDTO } from "@/lib/api/dokterKunjungan/dokterKunjungan";
 import type {
   InformedConsentDetailDTO, InformedConsentInput,
 } from "@/lib/schemas/informedConsent/informedConsent";
@@ -23,14 +24,17 @@ export interface ICPatient {
   tanggalLahir?: string;
 }
 
-export interface TtdIc { metode: "draw" | "webcam"; data: string }
+export interface GambarTtd { metode: "draw" | "webcam"; data: string }
+export interface TtdIc extends GambarTtd { sidik: string }
 export type PeranTtd = "penanda" | "dokter" | "saksi";
 
 export interface IsianIc {
   tindakan: { id?: string; nama: string; kategori?: string };
   dokterPelaksana: string;
+  dokterPelaksanaId: string;
   pemberiSama: boolean;
   pemberiInformasi: string;
+  pemberiInformasiId: string;
   informasi: Record<KodeButir, { isi: string; dipahami: boolean }>;
   pertanyaanPasien: string;
   penandaHubungan: string;
@@ -55,13 +59,25 @@ export const DRAF_IC = jenisDraf<IsianBerdasar<IsianIc>>("informed-consent", "Pe
 
 export const samaIc = (a: IsianIc, b: IsianIc): boolean => samaIsi({ ...a, waktu: "" }, { ...b, waktu: "" });
 
+export type BawaanIc = Pick<IsianIc, "saksiPetugas" | "dokterPelaksana" | "dokterPelaksanaId">;
+
+export const bawaanIc = (saksiPetugas: string, dpjp?: DokterKunjunganDTO): BawaanIc => ({
+  saksiPetugas,
+  dokterPelaksana: dpjp?.nama ?? "",
+  dokterPelaksanaId: dpjp?.pegawaiId ?? "",
+});
+
 export const pasangIc = ({ isian }: IsianBerdasar<IsianIc>, terbaru: IsianIc): IsianIc => ({
   ...isian,
   saksiPetugas: isian.saksiPetugas || terbaru.saksiPetugas,
+  ...(!isian.dokterPelaksanaId && {
+    dokterPelaksana: terbaru.dokterPelaksana,
+    dokterPelaksanaId: terbaru.dokterPelaksanaId,
+  }),
 });
 
 export const URUTAN_FIELD: FieldIc[] = [
-  "tindakan", "dokter",
+  "tindakan", "dokter", "pemberi",
   ...BUTIR_INFORMASI.map((b) => `informasi.${b.kode}` as const),
   "penanda.hubungan", "penanda.nama", "penerjemah", "keputusan", "saksiPetugas", "waktu",
 ];
@@ -72,15 +88,16 @@ export function jamSekarang(): string {
   return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}T${pad(n.getHours())}:${pad(n.getMinutes())}`;
 }
 
-export function isianAwal(p: ICPatient, saksiPetugas: string): IsianIc {
+export function isianAwal(bawaan: BawaanIc): IsianIc {
   const informasi = Object.fromEntries(
     BUTIR_INFORMASI.map((b) => [b.kode, { isi: "", dipahami: false }]),
   ) as IsianIc["informasi"];
   return {
     tindakan: { nama: "" },
-    dokterPelaksana: p.dpjp ?? "",
+    ...bawaan,
     pemberiSama: true,
     pemberiInformasi: "",
+    pemberiInformasiId: "",
     informasi,
     pertanyaanPasien: "",
     penandaHubungan: HUBUNGAN_SENDIRI,
@@ -94,7 +111,6 @@ export function isianAwal(p: ICPatient, saksiPetugas: string): IsianIc {
     penerjemahBahasa: "",
     keputusan: "",
     alasanTolak: "",
-    saksiPetugas,
     saksiPasien: "",
     waktu: jamSekarang(),
     ttd: {},
@@ -104,7 +120,8 @@ export function isianAwal(p: ICPatient, saksiPetugas: string): IsianIc {
 export function untukPeriksa(i: IsianIc): IsianDiperiksa {
   return {
     tindakanNama: i.tindakan.nama,
-    dokterPelaksana: i.dokterPelaksana,
+    dokterPelaksana: i.dokterPelaksanaId && i.dokterPelaksana,
+    pemberiInformasi: i.pemberiSama ? null : i.pemberiInformasi,
     informasi: BUTIR_INFORMASI.map((b) => ({ kode: b.kode, ...i.informasi[b.kode] })),
     penandaHubungan: i.penandaHubungan,
     penandaNama: i.penandaNama,
@@ -125,8 +142,8 @@ export function keInput(i: IsianIc): InformedConsentInput {
   const sendiri = i.penandaHubungan === HUBUNGAN_SENDIRI;
   return {
     tindakan: { id: i.tindakan.id, nama: i.tindakan.nama.trim(), kategori: i.tindakan.kategori },
-    dokterPelaksana: i.dokterPelaksana.trim(),
-    pemberiInformasi: i.pemberiSama ? undefined : kosongJadiUndef(i.pemberiInformasi),
+    dokterPelaksanaId: i.dokterPelaksanaId,
+    pemberiInformasiId: i.pemberiSama ? undefined : i.pemberiInformasiId,
     informasi: BUTIR_INFORMASI
       .map((b) => ({ kode: b.kode, isi: i.informasi[b.kode].isi.trim(), dipahami: i.informasi[b.kode].dipahami }))
       .filter((b) => b.isi),
@@ -181,7 +198,7 @@ export function draftDetail(i: IsianIc, p: ICPatient, petugas: string): Informed
     saksi1: input.saksiPetugas || null,
     saksi2: input.saksiPasien ?? null,
     namaDokter: i.dokterPelaksana,
-    pemberiInformasi: input.pemberiInformasi ?? null,
+    pemberiInformasi: i.pemberiSama ? null : i.pemberiInformasi,
     signatureMethod: i.ttd.penanda?.metode ?? null,
     hasSignature: !!i.ttd.penanda,
     signedAt: null,
@@ -191,6 +208,8 @@ export function draftDetail(i: IsianIc, p: ICPatient, petugas: string): Informed
     signatureData: i.ttd.penanda?.data ?? null,
     ttdDokter: i.ttd.dokter?.data ?? null,
     ttdSaksi: i.ttd.saksi?.data ?? null,
+    sidik: null,
+    isiUtuh: true,
     pasien: { nama: p.name, noRm: p.noRM, tanggalLahir: p.tanggalLahir ?? null, jenisKelamin: p.gender ?? null },
   };
 }

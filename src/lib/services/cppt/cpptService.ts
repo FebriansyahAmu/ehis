@@ -1,258 +1,157 @@
-// cpptService — tab CPPT (catatan perkembangan terintegrasi per kunjungan).
-// Daftar per-item lintas profesi. Penulis/verifikator = user login (actor→pegawai),
-// BUKAN free-text. Mengedit isi catatan membatalkan co-sign sebelumnya (verified reset).
-// needsVerify = tab requiresVerification (RI) ATAU jenis TBAK (SKP 2, wajib co-sign DPJP).
-// RBAC `clinical.cppt` di Route; ABAC unit-scope menyusul (TODO-CLINICAL keputusan #4).
-
 import * as defaultDal from "@/lib/dal/cppt/cpptDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { resolveActorNama } from "@/lib/services/actorName";
+import { transaction } from "@/lib/db/prisma";
+import { muatPencatat, resolveActorNama } from "@/lib/services/actorName";
 import { systemClock, type Clock } from "@/lib/core/clock";
+import { bisaVerifikasi, profesiPenulis, wajibVerifikasi } from "@/lib/cppt/aturanCppt";
 import { ditulisOleh } from "@/lib/cppt/penulisCatatan";
 import { Errors } from "@/lib/errors/appError";
+import { simpanSekali } from "@/lib/errors/unik";
 import type { Actor } from "@/lib/auth/actor";
-import type { Tx } from "@/lib/db/prisma";
-import type {
-  CpptItemInput,
-  CpptItemUpdate,
-  CpptEntryDTO,
-  CpptDTO,
-  CpptProfesi,
-  CpptJenis,
-  TbakMetode,
-} from "@/lib/schemas/cppt/cppt";
 import type { CpptEntity } from "@/lib/dal/cppt/cpptDal";
+import type {
+  CpptDTO, CpptEntryDTO, CpptItemInput, CpptItemUpdate, CpptRiwayatDTO, CpptVerifikasiInput,
+} from "@/lib/schemas/cppt/cppt";
+import { keEntryDTO, keRiwayatDTO } from "./cpptMapper";
+import { bacaIsi, isiSama, kolomIsi, pasangPerubahanIsi, pastikanLengkap } from "./isiCatatan";
 
-type Dal = typeof defaultDal;
+const SUDAH_BERUBAH = "Catatan ini sudah berubah sejak dibuka. Muat ulang, lalu periksa lagi.";
 
-const TZ = "Asia/Jakarta";
-const MONTHS_ID = [
-  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-];
-
-function jakartaParts(d: Date) {
-  const p = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TZ, hourCycle: "h23",
-    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(d);
-  const get = (t: string) => p.find((x) => x.type === t)?.value ?? "";
-  return { y: get("year"), mo: get("month"), d: get("day"), h: get("hour"), mi: get("minute") };
-}
-
-function fmtVerifiedAt(d: Date): string {
-  const { y, mo, d: day, h, mi } = jakartaParts(d);
-  return `${parseInt(day, 10)} ${MONTHS_ID[parseInt(mo, 10) - 1]} ${y}, ${h}:${mi}`;
-}
-
-// Sumber isi catatan (input add / merge update) — semua opsional.
-interface ContentSrc {
-  subjektif?: string;
-  objektif?: string;
-  asesmen?: string;
-  planning?: string;
-  instruksi?: string;
-  tbakPemberi?: string;
-  tbakMetode?: TbakMetode;
-  tbakTulis?: boolean;
-  tbakBaca?: boolean;
-  tbakKonfirmasi?: boolean;
-}
-
-// Kolom isi sesuai jenis: TBAK pakai instruksi + Tulis-Baca-Konfirmasi (narasi S/O/A/P
-// dikosongkan); SOAP/SBAR pakai narasi (field TBAK dikosongkan). instruksi dipakai
-// SOAP (langkah I) & TBAK.
-function contentColumns(jenis: CpptJenis, s: ContentSrc) {
-  const isTbak = jenis === "TBAK";
-  return {
-    subjektif: isTbak ? null : s.subjektif ?? null,
-    objektif: isTbak ? null : s.objektif ?? null,
-    asesmen: isTbak ? null : s.asesmen ?? null,
-    planning: isTbak ? null : s.planning ?? null,
-    instruksi: s.instruksi ?? null,
-    tbakPemberi: isTbak ? s.tbakPemberi ?? null : null,
-    tbakMetode: isTbak ? s.tbakMetode ?? null : null,
-    tbakTulis: isTbak ? s.tbakTulis ?? false : null,
-    tbakBaca: isTbak ? s.tbakBaca ?? false : null,
-    tbakKonfirmasi: isTbak ? s.tbakKonfirmasi ?? false : null,
-  };
-}
-
-function assertContentValid(jenis: CpptJenis, s: ContentSrc) {
-  if (jenis === "TBAK") {
-    const lengkap = s.tbakPemberi && s.instruksi && s.tbakTulis && s.tbakBaca && s.tbakKonfirmasi;
-    if (!lengkap) {
-      throw Errors.validation(
-        "TBAK wajib: pemberi instruksi, isi instruksi, dan ketiga langkah Tulis–Baca–Konfirmasi",
-      );
-    }
-    return;
-  }
-  const adaNarasi = !!(s.subjektif || s.objektif || s.asesmen || s.planning || s.instruksi);
-  if (!adaNarasi) throw Errors.validation("Catatan tidak boleh kosong");
-}
-
-const needsVerify = (jenis: CpptJenis, perluVerifikasi: boolean) =>
-  perluVerifikasi || jenis === "TBAK";
-
-function toDTO(c: CpptEntity): CpptEntryDTO {
-  const { y, mo, d, h, mi } = jakartaParts(c.waktuCatatan);
-  return {
-    id: c.id,
-    waktu: `${h}:${mi}`,
-    tanggal: `${y}-${mo}-${d}`,
-    profesi: c.profesi as CpptProfesi,
-    penulis: c.penulis,
-    jenisCatatan: c.jenisCatatan as CpptJenis,
-    subjektif: c.subjektif ?? undefined,
-    objektif: c.objektif ?? undefined,
-    asesmen: c.asesmen ?? undefined,
-    planning: c.planning ?? undefined,
-    instruksi: c.instruksi ?? undefined,
-    tbakPemberi: c.tbakPemberi ?? undefined,
-    tbakMetode: (c.tbakMetode as TbakMetode | null) ?? undefined,
-    tbakTulis: c.tbakTulis ?? undefined,
-    tbakBaca: c.tbakBaca ?? undefined,
-    tbakKonfirmasi: c.tbakKonfirmasi ?? undefined,
-    verified: c.verified ?? undefined,
-    verifiedBy: c.verifiedBy ?? undefined,
-    verifiedAt: c.verifiedAt ? fmtVerifiedAt(c.verifiedAt) : undefined,
-    flagged: c.flagged,
-    authorUserId: c.authorUserId ?? undefined,
-  };
-}
-
-export function makeCpptService(deps: { clock?: Clock; dal?: Dal } = {}) {
+export function makeCpptService(deps: { clock?: Clock; dal?: typeof defaultDal } = {}) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
 
-  async function assertKunjungan(kunjunganId: string) {
-    const k = await kunjunganDal.findById(kunjunganId);
-    if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return k;
+  async function muatKunjungan(kunjunganId: string) {
+    const kunjungan = await kunjunganDal.findById(kunjunganId);
+    if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
+    return kunjungan;
   }
 
-  async function assertMilikKunjungan(kunjunganId: string, itemId: string, tx?: Tx) {
-    const item = await dal.findById(itemId, tx);
-    if (!item || item.kunjunganId !== kunjunganId || item.deletedAt) {
-      throw Errors.notFound("Catatan CPPT tidak ditemukan");
-    }
-    return item;
+  async function cariCatatan(kunjunganId: string, itemId: string): Promise<CpptEntity | null> {
+    const catatan = await dal.findById(itemId);
+    return catatan && catatan.kunjunganId === kunjunganId && !catatan.deletedAt ? catatan : null;
+  }
+
+  async function muatCatatan(kunjunganId: string, itemId: string): Promise<CpptEntity> {
+    const catatan = await cariCatatan(kunjunganId, itemId);
+    if (!catatan) throw Errors.notFound("Catatan CPPT tidak ditemukan");
+    return catatan;
   }
 
   async function muatCatatanSendiri(kunjunganId: string, itemId: string, actor: Actor, aksi: "mengubah" | "menghapus") {
-    await assertKunjungan(kunjunganId);
-    const item = await assertMilikKunjungan(kunjunganId, itemId);
-    if (!ditulisOleh(item, actor.userId)) {
+    const catatan = await muatCatatan(kunjunganId, itemId);
+    if (!ditulisOleh(catatan, actor.userId)) {
       throw Errors.forbidden(`Hanya penulisnya yang dapat ${aksi} catatan ini`);
     }
-    return item;
+    return catatan;
   }
 
-  async function reload(itemId: string): Promise<CpptEntryDTO> {
-    const fresh = await dal.findById(itemId);
-    if (!fresh) throw Errors.internal("Gagal memuat catatan CPPT");
-    return toDTO(fresh);
+  const muatUlang = async (kunjunganId: string, itemId: string): Promise<CpptEntryDTO> =>
+    keEntryDTO(await muatCatatan(kunjunganId, itemId));
+
+  async function get(kunjunganId: string): Promise<CpptDTO> {
+    await muatKunjungan(kunjunganId);
+    const catatan = await dal.list(kunjunganId);
+    return { kunjunganId, entries: catatan.map(keEntryDTO) };
   }
 
-  async function get(kunjunganId: string, _actor: Actor): Promise<CpptDTO> {
-    await assertKunjungan(kunjunganId);
-    const rows = await dal.list(kunjunganId);
-    return { kunjunganId, entries: rows.map(toDTO) };
+  async function riwayat(kunjunganId: string, itemId: string): Promise<CpptRiwayatDTO[]> {
+    await muatCatatan(kunjunganId, itemId);
+    return (await dal.listRiwayat(itemId)).map(keRiwayatDTO);
   }
 
-  async function add(
-    kunjunganId: string,
-    input: CpptItemInput,
-    actor: Actor,
-  ): Promise<CpptEntryDTO> {
-    await assertKunjungan(kunjunganId);
-    assertContentValid(input.jenisCatatan, input);
+  async function add(kunjunganId: string, isi: CpptItemInput, actor: Actor, permintaanId?: string): Promise<CpptEntryDTO> {
+    const { unit } = await muatKunjungan(kunjunganId);
+    pastikanLengkap(isi);
+    const pencatat = await muatPencatat(actor);
 
-    const penulis = await resolveActorNama(actor);
-    const nv = needsVerify(input.jenisCatatan, input.perluVerifikasi);
-
-    const row = await dal.create({
-      kunjunganId,
-      profesi: input.profesi,
-      penulis,
-      jenisCatatan: input.jenisCatatan,
-      ...contentColumns(input.jenisCatatan, input),
-      verified: nv ? false : null,
-      flagged: false,
-      waktuCatatan: clock.now(),
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
-    });
-    return toDTO(row);
+    const catatan = await simpanSekali(
+      () => dal.create({
+        id: permintaanId,
+        kunjunganId,
+        profesi: profesiPenulis(pencatat.profesi, actor.roles),
+        penulis: pencatat.nama,
+        ...kolomIsi(isi),
+        verified: wajibVerifikasi(unit, isi.jenisCatatan) ? false : null,
+        flagged: false,
+        waktuCatatan: clock.now(),
+        authorUserId: actor.userId,
+        authorPegawaiId: actor.pegawaiId,
+      }),
+      async () => {
+        const tersimpan = permintaanId ? await cariCatatan(kunjunganId, permintaanId) : null;
+        return tersimpan && ditulisOleh(tersimpan, actor.userId) ? tersimpan : null;
+      },
+    );
+    return keEntryDTO(catatan);
   }
 
   async function update(
     kunjunganId: string,
     itemId: string,
-    input: CpptItemUpdate,
+    { expectedVersion, ...perubahan }: CpptItemUpdate,
     actor: Actor,
   ): Promise<CpptEntryDTO> {
-    const existing = await muatCatatanSendiri(kunjunganId, itemId, actor, "mengubah");
+    const { unit } = await muatKunjungan(kunjunganId);
+    const lama = await muatCatatanSendiri(kunjunganId, itemId, actor, "mengubah");
+    if (lama.version !== expectedVersion) throw Errors.conflictVersion(SUDAH_BERUBAH);
 
-    const jenis = input.jenisCatatan ?? (existing.jenisCatatan as CpptJenis);
-    const merged: ContentSrc = {
-      subjektif: input.subjektif ?? existing.subjektif ?? undefined,
-      objektif: input.objektif ?? existing.objektif ?? undefined,
-      asesmen: input.asesmen ?? existing.asesmen ?? undefined,
-      planning: input.planning ?? existing.planning ?? undefined,
-      instruksi: input.instruksi ?? existing.instruksi ?? undefined,
-      tbakPemberi: input.tbakPemberi ?? existing.tbakPemberi ?? undefined,
-      tbakMetode: input.tbakMetode ?? (existing.tbakMetode as TbakMetode | null) ?? undefined,
-      tbakTulis: input.tbakTulis ?? existing.tbakTulis ?? undefined,
-      tbakBaca: input.tbakBaca ?? existing.tbakBaca ?? undefined,
-      tbakKonfirmasi: input.tbakKonfirmasi ?? existing.tbakKonfirmasi ?? undefined,
-    };
-    assertContentValid(jenis, merged);
+    const isiLama = bacaIsi(lama);
+    const isi = pasangPerubahanIsi(isiLama, perubahan);
+    pastikanLengkap(isi);
+    const kolom = kolomIsi(isi);
+    if (isiSama(kolom, kolomIsi(isiLama))) return keEntryDTO(lama);
 
-    const perlu = input.perluVerifikasi ?? existing.verified !== null;
-    const nv = needsVerify(jenis, perlu);
-
-    await dal.update(itemId, {
-      profesi: input.profesi ?? existing.profesi,
-      jenisCatatan: jenis,
-      ...contentColumns(jenis, merged),
-      verified: nv ? false : null, // edit membatalkan co-sign sebelumnya
-      verifiedBy: null,
-      verifiedAt: null,
+    const perluVerifikasi = lama.verified !== null || wajibVerifikasi(unit, isi.jenisCatatan);
+    const diubahNama = await resolveActorNama(actor);
+    await transaction(async (tx) => {
+      const terpasang = await dal.ubahBilaVersi(itemId, expectedVersion, {
+        ...kolom,
+        verified: perluVerifikasi ? false : null,
+        verifiedBy: null,
+        verifiedByUserId: null,
+        verifiedAt: null,
+      }, tx);
+      if (!terpasang) throw Errors.conflictVersion(SUDAH_BERUBAH);
+      await dal.catatRiwayat({
+        cpptId: itemId,
+        versi: lama.version,
+        isi: isiLama,
+        verifiedBy: lama.verifiedBy,
+        verifiedAt: lama.verifiedAt,
+        diubahOleh: actor.userId,
+        diubahNama,
+        diubahPada: clock.now(),
+      }, tx);
     });
-    return reload(itemId);
+    return muatUlang(kunjunganId, itemId);
   }
 
   async function verify(
     kunjunganId: string,
     itemId: string,
+    { expectedVersion }: CpptVerifikasiInput,
     actor: Actor,
   ): Promise<CpptEntryDTO> {
-    await assertKunjungan(kunjunganId);
-    const existing = await assertMilikKunjungan(kunjunganId, itemId);
-    if (existing.verified === null) {
-      throw Errors.validation("Catatan ini tidak memerlukan verifikasi DPJP");
-    }
+    if (!bisaVerifikasi(actor.roles)) throw Errors.forbidden("Verifikasi catatan hanya oleh dokter");
+    const catatan = await muatCatatan(kunjunganId, itemId);
+    if (catatan.verified === null) throw Errors.validation("Catatan ini tidak memerlukan verifikasi dokter");
+    if (catatan.verified) throw Errors.conflict(`Catatan ini sudah diverifikasi oleh ${catatan.verifiedBy ?? "dokter lain"}`);
 
-    await dal.update(itemId, {
+    const terpasang = await dal.ubahBilaVersi(itemId, expectedVersion, {
       verified: true,
       verifiedBy: await resolveActorNama(actor),
+      verifiedByUserId: actor.userId,
       verifiedAt: clock.now(),
     });
-    return reload(itemId);
+    if (!terpasang) throw Errors.conflictVersion(SUDAH_BERUBAH);
+    return muatUlang(kunjunganId, itemId);
   }
 
-  async function flag(
-    kunjunganId: string,
-    itemId: string,
-    flagged: boolean,
-    _actor: Actor,
-  ): Promise<CpptEntryDTO> {
-    await assertKunjungan(kunjunganId);
-    await assertMilikKunjungan(kunjunganId, itemId);
-    await dal.update(itemId, { flagged });
-    return reload(itemId);
+  async function flag(kunjunganId: string, itemId: string, flagged: boolean): Promise<CpptEntryDTO> {
+    await muatCatatan(kunjunganId, itemId);
+    await dal.tandai(itemId, flagged);
+    return muatUlang(kunjunganId, itemId);
   }
 
   async function remove(kunjunganId: string, itemId: string, actor: Actor): Promise<void> {
@@ -260,7 +159,7 @@ export function makeCpptService(deps: { clock?: Clock; dal?: Dal } = {}) {
     await dal.softDelete(itemId);
   }
 
-  return { get, add, update, verify, flag, remove };
+  return { get, riwayat, add, update, verify, flag, remove };
 }
 
 export const cpptService = makeCpptService();

@@ -4,6 +4,7 @@
 // RBAC: clinical.consent (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam } from "@/lib/schemas/kunjungan";
 import { InformedConsentInput } from "@/lib/schemas/informedConsent/informedConsent";
 import { informedConsentService } from "@/lib/services/informedConsent/informedConsentService";
@@ -20,8 +21,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: InformedConsentInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await informedConsentService.add(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await informedConsentService.add(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: body.keputusan === "menolak"
         ? `Penolakan ${body.tindakan.nama} dicatat`

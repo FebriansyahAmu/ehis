@@ -5,6 +5,7 @@
 // RBAC: clinical.pemeriksaan (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
 import { route, reply } from "@/lib/http/route";
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { IdParam, PemeriksaanFisikInput, PemeriksaanFisikQuery } from "@/lib/schemas/pemeriksaan/pemeriksaanFisik";
 import { pemeriksaanFisikService } from "@/lib/services/pemeriksaan/pemeriksaanFisikService";
 
@@ -22,8 +23,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: PemeriksaanFisikInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await pemeriksaanFisikService.add(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await pemeriksaanFisikService.add(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: "Pemeriksaan fisik tersimpan",
     }),

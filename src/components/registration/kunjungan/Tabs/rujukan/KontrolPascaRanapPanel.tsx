@@ -61,8 +61,8 @@ export function KontrolPascaRanapPanel({
 
   const list = data.status === "ok" ? data.list : [];
   const otomatis = data.status === "ok" ? pilihanOtomatis(list, terpilih) : "";
-  const terbaca = bacaKontrol(isian, list, otomatis, dxUtama);
-  const { pilihan, ranap, noSep, diagnosa } = terbaca;
+  const terbaca = bacaKontrol(isian, list, otomatis, terpilih, dxUtama);
+  const { pilihan, ranap, manual, noSep, diagnosa } = terbaca;
   const idRanap = ranap?.id;
   const perluDxUtama = patientId !== null && idRanap !== undefined && !(idRanap in dxUtama);
 
@@ -255,7 +255,7 @@ export function KontrolPascaRanapPanel({
             <Input
               ref={manualRef}
               id={`${id}-manual`}
-              value={isian.manual}
+              value={manual}
               onChange={(e) => {
                 ubah({ manual: e.target.value.replace(/\s+/g, "").toUpperCase() });
                 if (galat.sep) setGalat((g) => ({ ...g, sep: undefined }));

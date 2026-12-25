@@ -10,8 +10,8 @@ export const PATCH = route({
   action: "update",
   params: CpptItemParam,
   body: CpptFlagInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await cpptService.flag(params.id, params.itemId, body.flagged, actor), {
+  handler: async ({ params, body }) =>
+    reply(await cpptService.flag(params.id, params.itemId, body.flagged), {
       message: body.flagged ? "Ditandai tindak lanjut" : "Penanda dihapus",
     }),
 });

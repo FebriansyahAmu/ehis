@@ -10,7 +10,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, FlaskConical, History, MapPin, Stethoscope, User } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/ui/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
@@ -18,8 +17,9 @@ import { ApiError } from "@/lib/api/client";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { DateTimePicker } from "@/components/shared/inputs";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
-import { pertahankanIsian } from "@/lib/draf/gabungIsian";
-import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
 import { listObservasi, type ObservationDTO } from "@/lib/api/observation";
 import {
   getPemeriksaanFisik, createPemeriksaanFisik, type PemeriksaanFisikDTO,
@@ -27,7 +27,7 @@ import {
 import type { KonteksPasien } from "@/lib/pemeriksaan/penunjang";
 import { PenunjangPane } from "./penunjang/PenunjangPane";
 import {
-  DRAF_FISIK, formKosong, galatForm, keInput, salinAbnormal, samaFisik,
+  DRAF_FISIK, formKosong, galatForm, keInput, pasangFisik, salinAbnormal, samaFisik,
 } from "./fisik/fisikForm";
 import { FormPemeriksaan } from "./fisik/FormPemeriksaan";
 import { PanelSamping } from "./fisik/PanelSamping";
@@ -46,7 +46,6 @@ const SUB: { v: Sub; label: string; Icon: IconComponent }[] = [
 
 export interface PemeriksaanFisikTabProps {
   kunjunganId: string;
-  /** DPJP header unit — pilihan dokter bila roster ruangan kosong. */
   dokterFallback?: string;
   unit: "IGD" | "RawatInap" | "RawatJalan";
   umur?: number;
@@ -60,41 +59,38 @@ function targetGalat(kunci: string): HTMLElement | null {
     return document.getElementById(`sistem-${k}-uraian`) ?? document.getElementById(`sistem-${k}`);
   }
   if (kunci === "sistem") return document.getElementById("sistem-kulit") ?? document.getElementById("pf-sistem");
-  return document.getElementById("pf-meta");
+  return document.getElementById(kunci === "dokter" ? "pf-dokter" : "pf-meta");
 }
 
 export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit, umur, jenisKelamin }: PemeriksaanFisikTabProps) {
   const { session, can } = useSession();
   const isPersisted = UUID_RE.test(kunjunganId);
   const bisaUbah = !isPersisted || can("clinical.pemeriksaan", "create");
-  const dpjp = dokterFallback && dokterFallback !== "—" ? dokterFallback : "";
+  const dokter = useDokterKunjungan(isPersisted ? kunjunganId : null, dokterFallback === "—" ? "" : dokterFallback);
+  const dpjp = dokter.data?.find((d) => d.dpjp) ?? null;
   const pencatat = session?.namaTampil ?? "";
 
   const [sub, setSub] = useState<Sub>("fisik");
   const [dikunjungi, setDikunjungi] = useState<Set<Sub>>(() => new Set<Sub>(["fisik"]));
-  const { isian: form, berubah, lanjutan, atur: setForm, mulaiDari } = useIsianDraf(
-    DRAF_FISIK, kunjunganId, formKosong(dpjp), { sama: samaFisik, pasang: pertahankanIsian },
+  const { isian: form, dasar, berubah, lanjutan, atur: setForm, gantiDasar, mulaiDari } = useIsianDraf(
+    DRAF_FISIK, kunjunganId, formKosong(dpjp), { sama: samaFisik, pasang: pasangFisik },
   );
+  if (dpjp && !dasar.dokter) gantiDasar({ ...dasar, dokter: dpjp });
   const [tampilGalat, setTampilGalat] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [versi, setVersi] = useState(0);
   const [terakhir, setTerakhir] = useState<PemeriksaanFisikDTO | null>(null);
   const [jumlah, setJumlah] = useState(0);
   const [demo, setDemo] = useState<PemeriksaanFisikDTO[]>([]);
-  const [roster, setRoster] = useState<string[]>([]);
   const [ttv, setTtv] = useState<{ row: ObservationDTO | null; siap: boolean }>({ row: null, siap: !isPersisted });
 
   const galatList = useMemo(() => (tampilGalat ? galatForm(form) : []), [tampilGalat, form]);
   const galatMap = useMemo(() => Object.fromEntries(galatList.map((g) => [g.kunci, g.pesan])), [galatList]);
   const konteks = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
 
-  // Roster dokter + TTV terakhir (sekali per kunjungan).
   useEffect(() => {
     if (!isPersisted) return;
     const ac = new AbortController();
-    listPetugasKunjungan(kunjunganId, "Dokter", ac.signal)
-      .then((items) => setRoster(items.map((p) => p.namaTampil)))
-      .catch(() => { /* tanpa izin / roster kosong → pakai DPJP header */ });
     listObservasi(kunjunganId, ac.signal)
       .then((rows) => {
         const row = [...rows].sort((a, b) => b.waktuObservasi.localeCompare(a.waktuObservasi))[0] ?? null;
@@ -113,13 +109,6 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
       .catch((e) => { if (!ac.signal.aborted) toast.error("Gagal memuat pemeriksaan fisik", e instanceof ApiError ? e.message : undefined); });
     return () => ac.abort();
   }, [isPersisted, kunjunganId, versi]);
-
-  const opsiDokter = useMemo(() => {
-    const s = new Set(roster);
-    if (dpjp) s.add(dpjp);
-    if (form.dokter) s.add(form.dokter);
-    return [...s].sort((a, b) => a.localeCompare(b, "id"));
-  }, [roster, dpjp, form.dokter]);
 
   function lompat(kunci: string) {
     const el = targetGalat(kunci);
@@ -143,13 +132,13 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
     try {
       let dto: PemeriksaanFisikDTO;
       if (isPersisted) {
-        dto = await createPemeriksaanFisik(kunjunganId, input);
+        dto = await kirimSekali(DRAF_FISIK.kunci(kunjunganId), input, (isi, id) => createPemeriksaanFisik(kunjunganId, isi, id));
         toast.success("Pemeriksaan fisik tersimpan");
       } else {
         const now = new Date().toISOString();
         dto = {
           id: `demo-${Date.now()}`, kunjunganId, unit, noKunjungan: "Demo", waktuPemeriksaan: input.waktuPemeriksaan ?? now,
-          dokter: form.dokter, perawat: pencatat, ku: form.ku, kesadaran: form.kesadaran, gizi: form.gizi,
+          dokter: form.dokter?.nama ?? "", perawat: pencatat, ku: form.ku, kesadaran: form.kesadaran, gizi: form.gizi,
           orientasi: form.orientasi, catatanGeneralis: form.catatanGeneralis, sistem: form.sistem,
           temuanAbnormal: [], temuanLain: [], catatanUmum: form.kesimpulan, createdAt: now,
         };
@@ -169,7 +158,7 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
   }
 
   function kosongkan() {
-    mulaiDari(formKosong(form.dokter || dpjp));
+    mulaiDari(formKosong(form.dokter ?? dpjp));
     setTampilGalat(false);
   }
 
@@ -217,16 +206,16 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="pf-dokter" className="text-xs font-medium text-slate-600">Dokter pemeriksa</Label>
-                  <Select value={form.dokter || undefined} onValueChange={(d) => setForm((f) => ({ ...f, dokter: d }))}>
-                    <SelectTrigger id="pf-dokter" size="sm" className="w-full text-xs">
-                      <SelectValue placeholder="Pilih dokter ruangan" />
-                    </SelectTrigger>
-                    <SelectContent data-accent="sky">
-                      {opsiDokter.length === 0
-                        ? <div className="px-2 py-1.5 text-xs text-slate-500">Belum ada dokter ditugaskan di ruangan ini</div>
-                        : opsiDokter.map((d) => <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <PilihDokter
+                    id="pf-dokter"
+                    daftar={dokter}
+                    pegawaiId={form.dokter?.pegawaiId ?? ""}
+                    nama={form.dokter?.nama ?? ""}
+                    onPilih={({ pegawaiId, nama }) => setForm((f) => ({ ...f, dokter: { pegawaiId, nama } }))}
+                    salah={!!galatMap.dokter}
+                    describedBy={galatMap.dokter ? "pf-dokter-galat" : undefined}
+                  />
+                  {galatMap.dokter && <p id="pf-dokter-galat" className="text-[11px] text-rose-700">{galatMap.dokter}</p>}
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-slate-600">Dicatat oleh</p>

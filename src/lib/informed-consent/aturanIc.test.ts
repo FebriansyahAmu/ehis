@@ -5,6 +5,7 @@ function lengkap(): IsianDiperiksa {
   return {
     tindakanNama: "Pemasangan kateter vena sentral",
     dokterPelaksana: "dr. Andi, Sp.An",
+    pemberiInformasi: null,
     informasi: BUTIR_INFORMASI.filter((b) => b.wajib).map((b) => ({ kode: b.kode, isi: `Isi ${b.label}`, dipahami: true })),
     penandaHubungan: HUBUNGAN_SENDIRI,
     penandaNama: "",
@@ -30,6 +31,11 @@ describe("periksaIc", () => {
     const i = lengkap();
     i.informasi = [...i.informasi, { kode: "biaya", isi: "BPJS", dipahami: false }];
     expect(periksaIc(i)["informasi.biaya"]).toMatch(/dipahami/);
+  });
+
+  it("dokter lain yang memberi informasi wajib dipilih", () => {
+    expect(periksaIc({ ...lengkap(), pemberiInformasi: "" }).pemberi).toBeDefined();
+    expect(periksaIc({ ...lengkap(), pemberiInformasi: "dr. Sari" }).pemberi).toBeUndefined();
   });
 
   it("wali wajib nama; pasien sendiri tidak", () => {

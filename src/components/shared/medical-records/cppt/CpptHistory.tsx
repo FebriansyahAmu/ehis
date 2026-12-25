@@ -14,7 +14,6 @@ import { PROFESI_LIST, dayLabel } from "../cpptShared";
 
 const SEMUA = "Semua profesi";
 
-/** Catatan yang masih menunggu co-sign DPJP. */
 export function pendingVerification(e: CPPTEntry, serverMode: boolean, requiresVerification: boolean): boolean {
   if (e.verified) return false;
   if (serverMode) return e.verified === false;
@@ -39,7 +38,7 @@ function Toggle({ on, onClick, icon: Icon, label, count, tone }: {
       aria-pressed={on}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 m-xs font-medium transition",
-        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600",
         on ? t.on : cn("border-slate-200 bg-white text-slate-600", t.hover),
       )}
     >
@@ -52,7 +51,7 @@ function Toggle({ on, onClick, icon: Icon, label, count, tone }: {
   );
 }
 
-export type AksiCatatan = "update" | "delete";
+export type AksiCatatan = "update" | "delete" | "tandai" | "verifikasi";
 
 export interface CpptHistoryProps {
   entries: CPPTEntry[];
@@ -71,6 +70,7 @@ export interface CpptHistoryProps {
   onVerify: (id: string, verifiedBy: string, verifiedAt: string) => void;
   onFlag: (id: string) => void;
   onDelete: (e: CPPTEntry) => void;
+  onRiwayat: (e: CPPTEntry) => void;
 }
 
 export function CpptHistory(p: CpptHistoryProps) {
@@ -156,7 +156,7 @@ export function CpptHistory(p: CpptHistoryProps) {
             placeholder="Cari isi catatan atau penulis…"
             autoComplete="off"
             enterKeyHint="search"
-            className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-base text-slate-900 transition placeholder:text-slate-400 hover:border-slate-400 focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-indigo-500/15 sm:h-9 sm:text-sm"
+            className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-base text-slate-900 transition placeholder:text-slate-400 hover:border-slate-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sky-500/15 sm:h-9 sm:text-sm"
           />
         </div>
         <div className="sm:w-44">
@@ -197,7 +197,7 @@ export function CpptHistory(p: CpptHistoryProps) {
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
-            <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
               <NotebookPen className="size-5" />
             </span>
             {p.entries.length === 0 ? (
@@ -208,7 +208,7 @@ export function CpptHistory(p: CpptHistoryProps) {
             ) : (
               <div>
                 <p className="m-sm font-semibold text-slate-800">Tidak ada catatan yang cocok</p>
-                <button type="button" onClick={resetFilters} className="mt-1 m-xs font-semibold text-indigo-700 underline-offset-2 hover:underline">
+                <button type="button" onClick={resetFilters} className="mt-1 m-xs font-semibold text-sky-700 underline-offset-2 hover:underline">
                   Reset filter
                 </button>
               </div>
@@ -236,8 +236,11 @@ export function CpptHistory(p: CpptHistoryProps) {
                   onVerify={p.onVerify}
                   onFlag={p.onFlag}
                   onDelete={p.onDelete}
+                  onRiwayat={p.onRiwayat}
                   canEdit={p.bolehKelola(e, "update")}
                   canDelete={p.bolehKelola(e, "delete")}
+                  canFlag={p.bolehKelola(e, "tandai")}
+                  canVerify={p.bolehKelola(e, "verifikasi")}
                   requiresVerification={p.requiresVerification}
                   serverVerifier={p.serverVerifier}
                   delay={Math.min(i * 0.03, 0.18)}

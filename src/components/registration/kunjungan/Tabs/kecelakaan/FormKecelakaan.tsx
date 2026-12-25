@@ -8,7 +8,8 @@ import { SENTUH } from "@/components/registration/pasien-baru/pasienBaruShared";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
-import { saveKecelakaan } from "@/lib/api/kecelakaan";
+import { berkode, pesanServer } from "@/lib/api/galat";
+import { getKecelakaan, saveKecelakaan } from "@/lib/api/kecelakaan";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
 import type { KecelakaanDTO } from "@/lib/schemas/kecelakaan/kecelakaan";
 import { toast } from "@/lib/ui/toastStore";
@@ -30,6 +31,8 @@ import {
   type JenisKecelakaan,
 } from "./kecelakaanTypes";
 
+const SUDAH_DIUBAH =
+  "Petugas lain baru saja menyimpan data ini. Data terbaru sudah dipasang dan perubahan Anda tetap ada. Periksa dulu, lalu simpan lagi.";
 const BUANG = { judul: "Buang perubahan data kecelakaan?", isian: [DRAF_KECELAKAAN.nama] };
 
 const waktuSimpan = (iso: string) =>
@@ -53,7 +56,7 @@ export function FormKecelakaan({
   const id = useId();
   const can = useCan();
   const terkunci = alasanTerkunci(kunjungan, !tersimpanDiServer || can("registration.kunjungan", "update"));
-  const { isian: draft, dasar, berubah, lanjutan, atur, mulaiDari, tandaiTersimpan } = useIsianDraf(
+  const { isian: draft, dasar, berubah, lanjutan, atur, gantiDasar, mulaiDari, tandaiTersimpan } = useIsianDraf(
     DRAF_KECELAKAAN,
     kunjungan.id,
     tersimpan ? dtoToDraft(tersimpan) : BLANK_DRAFT,
@@ -72,6 +75,22 @@ export function FormKecelakaan({
     setGalat(null);
   }
 
+  function tandaiBerhasil(data: KecelakaanDTO) {
+    tandaiTersimpan(draft, dtoToDraft(data));
+    onTersimpan(data);
+    toast.success("Data kecelakaan tersimpan", `Kunjungan ${kunjungan.noKunjungan}`);
+  }
+
+  async function pasangTerbaru() {
+    const terbaru = await getKecelakaan(kunjungan.id);
+    if (terbaru && samaDraft(draft, dtoToDraft(terbaru))) return tandaiBerhasil(terbaru);
+    if (terbaru) {
+      gantiDasar(dtoToDraft(terbaru));
+      onTersimpan(terbaru);
+    }
+    setGalat(SUDAH_DIUBAH);
+  }
+
   async function simpan(e: FormEvent) {
     e.preventDefault();
     if (sibuk || !berubah) return;
@@ -83,12 +102,11 @@ export function FormKecelakaan({
     }
     setSibuk(true);
     try {
-      const { data } = await saveKecelakaan(kunjungan.id, draft);
-      tandaiTersimpan(draft, dtoToDraft(data));
-      onTersimpan(data);
-      toast.success("Data kecelakaan tersimpan", `Kunjungan ${kunjungan.noKunjungan}`);
+      const { data } = await saveKecelakaan(kunjungan.id, { ...draft, expectedVersion: tersimpan?.version ?? null });
+      tandaiBerhasil(data);
     } catch (err) {
-      setGalat(err instanceof Error && err.message ? err.message : "Gagal menyimpan data kecelakaan.");
+      if (berkode(err, "CONFLICT_VERSION")) await pasangTerbaru().catch((e) => setGalat(pesanServer(e)));
+      else setGalat(pesanServer(err));
     } finally {
       setSibuk(false);
     }

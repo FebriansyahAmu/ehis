@@ -10,3 +10,13 @@ export async function tolakKembar<T>(aksi: Promise<T>, pesan: string): Promise<T
     throw melanggarUnik(e) ? Errors.conflict(pesan) : e;
   }
 }
+
+export async function simpanSekali<T>(simpan: () => Promise<T>, yangTersimpan: () => Promise<T | null>): Promise<T> {
+  try {
+    return await simpan();
+  } catch (e) {
+    const tersimpan = melanggarUnik(e) ? await yangTersimpan() : null;
+    if (!tersimpan) throw e;
+    return tersimpan;
+  }
+}

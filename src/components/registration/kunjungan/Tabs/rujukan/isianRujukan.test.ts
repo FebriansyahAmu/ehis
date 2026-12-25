@@ -49,6 +49,14 @@ describe("pilihanOtomatis", () => {
     expect(pilihanOtomatis([], null)).toBe(PILIHAN_MANUAL);
     expect(pilihanOtomatis([list[0]], null)).toBe("");
   });
+
+  it("membuka lagi No. SEP yang diketik dan sudah tertaut, sampai petugas menggantinya", () => {
+    expect(pilihanOtomatis(list, "0301R0010126V000999")).toBe(PILIHAN_MANUAL);
+    const baca = (isian: object) => bacaKontrol({ ...KONTROL_KOSONG, ...isian }, list, PILIHAN_MANUAL, "0301R0010126V000999", {}).noSep;
+    expect(baca({})).toBe("0301R0010126V000999");
+    expect(baca({ manual: "" })).toBe("");
+    expect(baca({ pilihan: "B" })).toBe(list[1].noSep);
+  });
 });
 
 describe("bacaKontrol", () => {
@@ -56,19 +64,19 @@ describe("bacaKontrol", () => {
 
   it("mengikutkan diagnosa ke episode yang dipilih selama petugas belum memilih sendiri", () => {
     const utama = { A: DX_UTAMA_A, B: null };
-    expect(bacaKontrol(KONTROL_KOSONG, list, "A", utama).diagnosa).toEqual(DX_UTAMA_A);
-    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: "B" }, list, "A", utama).diagnosa).toEqual(DX_B);
-    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: PILIHAN_MANUAL }, list, "A", utama).diagnosa).toBeNull();
+    expect(bacaKontrol(KONTROL_KOSONG, list, "A", null, utama).diagnosa).toEqual(DX_UTAMA_A);
+    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: "B" }, list, "A", null, utama).diagnosa).toEqual(DX_B);
+    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: PILIHAN_MANUAL }, list, "A", null, utama).diagnosa).toBeNull();
   });
 
   it("mempertahankan diagnosa pilihan petugas, termasuk yang dikosongkan", () => {
-    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: "B", diagnosa: DX_A }, list, "A", {}).diagnosa).toEqual(DX_A);
-    expect(bacaKontrol({ ...KONTROL_KOSONG, diagnosa: null }, list, "A", {}).diagnosa).toBeNull();
+    expect(bacaKontrol({ ...KONTROL_KOSONG, pilihan: "B", diagnosa: DX_A }, list, "A", null, {}).diagnosa).toEqual(DX_A);
+    expect(bacaKontrol({ ...KONTROL_KOSONG, diagnosa: null }, list, "A", null, {}).diagnosa).toBeNull();
   });
 });
 
 describe("galatKontrol", () => {
-  const baca = (sebagian: object, otomatis = PILIHAN_MANUAL) => galatKontrol(bacaKontrol({ ...KONTROL_KOSONG, ...sebagian }, [], otomatis, {}));
+  const baca = (sebagian: object, otomatis = PILIHAN_MANUAL) => galatKontrol(bacaKontrol({ ...KONTROL_KOSONG, ...sebagian }, [], otomatis, null, {}));
 
   it("memeriksa No. SEP yang diketik dan diagnosa", () => {
     expect(baca({})).toEqual({ sep: "Isi No. SEP rawat inap.", dx: "Pilih diagnosa kontrol (ICD-10)." });

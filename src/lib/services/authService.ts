@@ -72,6 +72,7 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
       pegawaiId: u.pegawaiId,
       username: u.username,
       namaTampil: namaTampil(u.pegawai),
+      profesi: u.pegawai.profesi,
       roles: roleKeys,
       isGlobal,
       isSuperuser: hasSuperuserRole(roleKeys),

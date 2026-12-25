@@ -27,9 +27,8 @@ export function dayLabel(iso: string): string {
   return fmtDate(iso);
 }
 
-// Warna profesi — tanpa ungu (Apoteker = teal).
 export const PROFESI_CLS: Record<CPPTProfesi, string> = {
-  Dokter:      "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
+  Dokter:      "bg-blue-50 text-blue-800 ring-1 ring-blue-200",
   Perawat:     "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
   Bidan:       "bg-pink-50 text-pink-700 ring-1 ring-pink-200",
   Apoteker:    "bg-teal-50 text-teal-700 ring-1 ring-teal-200",
@@ -61,10 +60,10 @@ export const CPPT_JENIS_META: Record<
   SOAP: {
     label: "SOAP",
     ket: "Catatan perkembangan rutin",
-    chip: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
-    active: "border-indigo-500 bg-indigo-50/80 text-indigo-900",
-    dot: "bg-indigo-500",
-    bar: "bg-indigo-400",
+    chip: "bg-teal-50 text-teal-700 ring-1 ring-teal-200",
+    active: "border-teal-500 bg-teal-50/80 text-teal-900",
+    dot: "bg-teal-500",
+    bar: "bg-teal-400",
   },
   SBAR: {
     label: "SBAR",

@@ -169,7 +169,7 @@ export function makeKonsultasiService(deps: { dal?: Dal } = {}) {
   async function jawab(id: string, input: KonsultasiJawabInput, actor: Actor): Promise<KonsultasiWorklistDTO> {
     const item = await dal.findById(id);
     if (!item) throw Errors.notFound("Konsultasi tidak ditemukan");
-    const konsultan = input.konsultan?.trim() || (await resolveActorNama(actor));
+    const konsultan = await resolveActorNama(actor);
 
     await transaction(async (tx) => {
       const n = await dal.jawab(id, {

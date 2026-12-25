@@ -16,6 +16,7 @@ import { cn } from "@/lib/ui/utils";
 import { Input } from "@/components/ui/input";
 import PilihTanggal from "@/components/rawat-inap/pasienPulang/suratKontrol/PilihTanggal";
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
+import { PeringatanDraf } from "@/components/shared/draf/PeringatanDraf";
 import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeWarning";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import { galatWaktuSelesai } from "@/lib/kunjungan/waktuSelesai";
@@ -236,6 +237,7 @@ export default function SelesaikanDialog({
 
         {/* Peringatan non-blokir: keluhan utama belum berkode (SatuSehat) — FG-93 */}
         {kunjunganId && <KeluhanKodeWarning kunjunganId={kunjunganId} />}
+        {kunjunganId && <PeringatanDraf subjek={kunjunganId} />}
 
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
