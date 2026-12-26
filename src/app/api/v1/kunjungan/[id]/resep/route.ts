@@ -21,9 +21,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: ResepOrderInput,
-  handler: async ({ params, body, actor, idempotencyKey }) =>
-    reply(await resepService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
-      status: 201,
-      message: `Resep ${body.items.length} obat dikirim ke ${body.depoNama}`,
-    }),
+  handler: async ({ params, body, actor, idempotencyKey }) => {
+    const order = await resepService.create(params.id, body, actor, idPermintaan(idempotencyKey));
+    return reply(order, { status: 201, message: `Resep ${order.items.length} obat dikirim ke ${order.depoNama}` });
+  },
 });

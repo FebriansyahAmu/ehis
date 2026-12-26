@@ -94,13 +94,6 @@ export const RUTE_OPTIONS = [
   "IM", "SC", "Inhalasi", "Topikal", "Rektal", "NGT",
 ] as const;
 
-export const DEPO_OPTIONS = [
-  "Depo Rawat Inap",
-  "Depo IGD",
-  "Apotek Rawat Jalan",
-  "Apotek 24 Jam",
-] as const;
-
 // ── Badge / style configs ────────────────────────────────
 
 export const KATEGORI_BADGE: Record<KategoriObat, string> = {

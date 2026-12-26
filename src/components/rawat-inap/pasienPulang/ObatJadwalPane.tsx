@@ -232,7 +232,6 @@ function ObatPulangSection({
     try {
       const isi: ResepOrderBody = {
         depoKode: tujuan.kode,
-        depoNama: tujuan.nama,
         prioritas: "Rutin",
         isObatPulang: true,
         catatan: "Obat pulang (discharge) — disiapkan untuk dibawa pulang pasien",

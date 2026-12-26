@@ -25,6 +25,10 @@ type AcuanObat = Awaited<ReturnType<typeof acuanObatService.peta>>;
 
 const kunciStok = (depoKode: string | null, obatId: string | undefined) => `${depoKode ?? ""}|${obatId ?? ""}`;
 
+const tanggalBatch = (kedaluwarsa: Date | null): string | null => kedaluwarsa?.toISOString().slice(0, 10) ?? null;
+
+const identitasBatch = ({ batchNo, kedaluwarsa }: { batchNo: string; kedaluwarsa: string | null }) => ({ batchNo, kedaluwarsa });
+
 const tulisBatch = ({ batchNo, kedaluwarsa, jumlah }: { batchNo: string; kedaluwarsa: string | null; jumlah: number }) => ({ batchNo, kedaluwarsa, jumlah });
 
 export const kurangTroli = (t: Troli) =>
@@ -112,15 +116,17 @@ export function makeIsiTroliService({ dal = defaultDal, clock = systemClock }: {
         return {
           ...dasar(t), jumlah, dariObatPasien, stok: persediaan?.jumlah ?? null,
           saranBatch: bagiFefo(persediaan?.batch ?? [], jumlah, hariIni()).bagian.map(tulisBatch),
+          batchStok: (persediaan?.tercatat ?? []).map(identitasBatch),
         };
       }),
       berlebih: lebih.map((t): TroliBerlebihDTO => {
         const { jumlah, kePasien } = lebihTroli(t);
         const { asal, sudahMasuk } = batchDariDepo(penggantian, t);
+        const kembali = asal.length === 0 ? [] : bagiKembali(asal, jumlah, sudahMasuk);
         return {
           ...dasar(t), jumlah, kePasien,
-          saranBatch: asal.length === 0 ? [] : bagiKembali(asal, jumlah, sudahMasuk)
-            .map(({ kedaluwarsa, ...b }) => tulisBatch({ ...b, kedaluwarsa: kedaluwarsa?.toISOString().slice(0, 10) ?? null })),
+          saranBatch: kembali.map((b) => tulisBatch({ ...b, kedaluwarsa: tanggalBatch(b.kedaluwarsa) })),
+          batchStok: asal.map((b) => ({ batchNo: b.batchNo, kedaluwarsa: tanggalBatch(b.kedaluwarsa) })),
           pemakaiLain: pemakaiLain(t, semua),
         };
       }),

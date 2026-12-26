@@ -12,14 +12,16 @@ import {
   CheckCircle2, AlertCircle, Loader2, Zap, ShieldCheck, Phone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Select } from "@/components/shared/inputs/Select";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { listBmhpTersedia } from "@/lib/api/master/bmhpTersedia";
 import { createBmhpOrder, type BmhpOrderDTO } from "@/lib/api/bmhpOrder/bmhpOrder";
 import { listStokKlinis, type StokKlinisRow } from "@/lib/api/inventory/stock";
 import { adalahUuid } from "@/lib/core/uuid";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { PilihDepo } from "@/components/shared/resep/PilihDepo";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
+import { useMuat } from "@/hooks/useMuat";
 import { KeadaanOrder } from "../order/KeadaanOrder";
 import { taksirOrder } from "../order/taksiranOrder";
 import { useFormOrder } from "../order/useFormOrder";
@@ -32,6 +34,8 @@ import {
 import RiwayatOrderBmhp from "./RiwayatOrderBmhp";
 
 const PRIORITAS = ["Rutin", "Segera", "CITO"] as const;
+const KATALOG_KOSONG: BmhpCatalog[] = [];
+const katalogBmhp = async (signal: AbortSignal) => (await listBmhpTersedia({}, signal)).map(bmhpTersediaToCatalog);
 
 // ── Search BMHP ───────────────────────────────────────────
 
@@ -201,27 +205,17 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
   const { items, catatan, prioritas } = order.isian;
   const depo = useDepoFarmasi(order.isian.depo, patient.unitLabel);
   const [terkirim, setTerkirim] = useState<{ jumlah: number; depo: string } | null>(null);
-  const [katalog, setKatalog] = useState<BmhpCatalog[]>([]);
-  const [katalogLoading, setKatalogLoading] = useState(true);
+  const muatanKatalog = useMuat(katalogBmhp);
+  const katalog = muatanKatalog.data ?? KATALOG_KOSONG;
 
   const pemohon = session?.namaTampil?.trim() || patient.dpjp;
   const dpjpKontak = patient.dpjpKontak?.trim() || "-";
-
-  // Katalog BMHP = BMHP ter-assign ke depo Farmasi (Ketersediaan Farmasi · sub BMHP), kode BHP-… saja.
-  useEffect(() => {
-    const ac = new AbortController();
-    listBmhpTersedia({}, ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setKatalog(rows.map(bmhpTersediaToCatalog)); })
-      .catch(() => {})
-      .finally(() => { if (!ac.signal.aborted) setKatalogLoading(false); });
-    return () => ac.abort();
-  }, []);
 
   const { harga: hargaBaris, total } = taksirOrder(items, katalog, (it) => it.bmhpId);
 
   // Overlay stok ADVISORY: saldo BMHP di depo terpilih (tidak memfilter/menggagalkan order).
   // Penjaga stok sesungguhnya ada di dispensing Farmasi (movement OUT anti-negatif).
-  const depoId = depo.id;
+  const depoId = depo.tujuan?.id ?? null;
   const [stokDepo, setStokDepo] = useState<{ depoId: string; map: Map<string, StokKlinisRow> } | null>(null);
   useEffect(() => {
     if (!depoId) return;
@@ -249,11 +243,12 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
 
   const submitOrder = () => {
     if (items.length === 0 || !canOrder) return;
-    const selesai = () => setTerkirim({ jumlah: items.length, depo: depo.nama });
+    const tujuan = depo.wajib();
+    if (!tujuan) return;
+    const selesai = () => setTerkirim({ jumlah: items.length, depo: tujuan.nama });
     if (adalahUuid(patient.id)) {
       const isi = bodyOrderBmhp(order.isian, {
-        depoKode: depo.kode,
-        depoNama: depo.nama,
+        depoKode: tujuan.kode,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim(isi, (body, id) => createBmhpOrder(patient.id, body, id), selesai);
@@ -291,6 +286,8 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
   return (
     <div className="flex flex-col gap-4">
       <KeadaanOrder nama="Order BMHP" order={order} />
+      <GalatMuatan sebutan="Daftar depo farmasi" adaData={depo.adaData} galat={depo.galat} onUlang={() => void depo.muat()} />
+      <GalatMuatan sebutan="Daftar BMHP" adaData={!!muatanKatalog.data} galat={muatanKatalog.galat} onUlang={() => void muatanKatalog.muat()} />
 
       {/* Header */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -330,7 +327,7 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
             </span>
             <div>
               <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Depo Farmasi</p>
-              <Select value={depo.nama} onChange={(nama) => order.ubah({ depo: nama })} options={depo.pilihan} className="h-7 min-w-40 py-0" />
+              <PilihDepo depo={depo} onPilih={(nama) => order.ubah({ depo: nama })} />
             </div>
           </div>
 
@@ -360,10 +357,10 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
             <div className="flex flex-col gap-3">
               <div>
                 <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cari BMHP <span className="text-rose-400">*</span></p>
-                <BmhpSearch onSelect={addItem} catalog={katalogStok} loading={katalogLoading} />
+                <BmhpSearch onSelect={addItem} catalog={katalogStok} loading={!muatanKatalog.data && muatanKatalog.memuat} />
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  {katalogLoading
-                    ? "Memuat ketersediaan dari depo Farmasi…"
+                  {!muatanKatalog.data
+                    ? muatanKatalog.memuat ? "Memuat ketersediaan dari depo Farmasi…" : "Daftar BMHP belum dimuat."
                     : katalog.length === 0
                       ? "Belum ada BMHP yang di-assign ke depo Farmasi (Mapping Hub → Ketersediaan Farmasi · BMHP)."
                       : `${katalog.length} BMHP tersedia di depo Farmasi. Klik hasil untuk menambah.`}
@@ -467,8 +464,8 @@ export default function BmhpOrderTab({ patient }: { patient: BmhpOrderPatient })
             "Tambahkan BMHP ke daftar order terlebih dahulu"
           ) : (
             <>
-              <span className="font-semibold text-slate-700">{items.length} item</span> siap diorder ke{" "}
-              <span className="font-semibold text-slate-700">{depo.nama}</span>
+              <span className="font-semibold text-slate-700">{items.length} item</span>{" "}
+              {depo.tujuan ? <>siap diorder ke <span className="font-semibold text-slate-700">{depo.tujuan.nama}</span></> : "menunggu depo farmasi dipilih"}
             </>
           )}
         </p>

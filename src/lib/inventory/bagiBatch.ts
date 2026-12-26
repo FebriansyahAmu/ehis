@@ -18,7 +18,7 @@ export interface BagianBatch {
   jumlah: number;
 }
 
-const BATCH_SISTEM = /^(adj-|ed-|umum$)/i;
+const BATCH_SISTEM = /^(adj-|opn-|ed-|umum$)/i;
 
 export const batchKemasan = ({ batchNo, kedaluwarsa }: Pick<BatchStok, "batchNo" | "kedaluwarsa">): boolean =>
   !!kedaluwarsa && !BATCH_SISTEM.test(batchNo);
@@ -63,6 +63,26 @@ export const batchStokLewat = (
   stok: readonly BatchStok[], tertulis: readonly BatchTertulis[], hariIni: string,
 ): BatchStok | undefined =>
   stok.find((b) => lewatKedaluwarsa(b.kedaluwarsa, hariIni) && tertulis.some((t) => kunci(t.batchNo) === kunci(b.batchNo)));
+
+type IdentitasBatch = Pick<BatchStok, "batchNo" | "kedaluwarsa">;
+
+export type BedaBatch = IdentitasBatch;
+
+const bulan = (kedaluwarsa: string): string => kedaluwarsa.slice(0, 7);
+
+const cariBatch = (stok: readonly IdentitasBatch[], batchNo: string): IdentitasBatch[] => stok.filter((b) => kunci(b.batchNo) === kunci(batchNo));
+
+export function bedaTanggal(stok: readonly IdentitasBatch[], { batchNo, kedaluwarsa }: IdentitasBatch): BedaBatch | null {
+  const tercatat = cariBatch(stok, batchNo).filter((b) => b.kedaluwarsa);
+  if (!kedaluwarsa || tercatat.some((b) => b.kedaluwarsa && bulan(b.kedaluwarsa) === bulan(kedaluwarsa))) return null;
+  return tercatat[0] ?? null;
+}
+
+export function bedaBatch(stok: readonly IdentitasBatch[], tertulis: IdentitasBatch): BedaBatch | null {
+  const batchNo = tertulis.batchNo.trim();
+  if (!batchNo || !tertulis.kedaluwarsa || !stok.some(batchKemasan)) return null;
+  return cariBatch(stok, batchNo).length > 0 ? bedaTanggal(stok, tertulis) : { batchNo, kedaluwarsa: null };
+}
 
 export function galatBatch(tertulis: readonly BatchTertulis[], jumlah: number, hariIni: string | null): string | null {
   if (tertulis.some((b) => !b.batchNo.trim() || !b.kedaluwarsa)) return "Isi nomor batch dan tanggal kedaluwarsanya";

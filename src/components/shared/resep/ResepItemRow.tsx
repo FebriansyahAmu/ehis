@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pill, Pencil, Trash2, X, Check, AlertCircle, AlertTriangle, PowerOff } from "lucide-react";
 import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,12 @@ interface Props {
   onEdit:         (updated: ResepRIItem) => void;
   onToggleAktif:  () => void;
   alergiHit?:     AlergiObatRef | null;
+  peringatan?:    ReactNode;
 }
 
 const INPUT_CLS = "h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200";
 
-export default function ResepItemRow({ item, index, onRemove, onEdit, onToggleAktif, alergiHit }: Props) {
+export default function ResepItemRow({ item, index, onRemove, onEdit, onToggleAktif, alergiHit, peringatan }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft,   setDraft]   = useState({ ...item });
 
@@ -98,6 +99,7 @@ export default function ResepItemRow({ item, index, onRemove, onEdit, onToggleAk
               )}
             </p>
           )}
+          {!editing && peringatan}
           {!editing && alergiHit && item.aktif && (
             <p className="mt-1 flex items-start gap-1 text-[10px] font-medium text-rose-700">
               <AlertTriangle size={10} className="mt-0.5 shrink-0" />

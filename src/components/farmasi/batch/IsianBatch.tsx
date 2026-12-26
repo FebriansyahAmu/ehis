@@ -2,19 +2,22 @@ import { Plus, Trash2 } from "lucide-react";
 import { InputAngka, MEDAN_INPUT } from "@/components/inventory/barang/InputAngka";
 import InputTanggal from "@/components/inventory/pengiriman/InputTanggal";
 import { SENTUH } from "@/components/shared/landing/Segmen";
+import { PeringatanBatch } from "@/components/shared/batch/PeringatanBatch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { bedaBatch, type BedaBatch } from "@/lib/inventory/bagiBatch";
 import { cn } from "@/lib/ui/utils";
 import { barisBaru, type BarisBatch } from "./barisBatch";
 
 export const idBatch = (id: string) => `${id}-0-no`;
 
-export function IsianBatch({ id, namaObat, satuan, perlu, baris, onUbah, galat }: {
+export function IsianBatch({ id, namaObat, satuan, perlu, baris, stok, onUbah, galat }: {
   id: string;
   namaObat: string;
   satuan: string;
   perlu: number;
   baris: BarisBatch[];
+  stok: readonly BedaBatch[];
   onUbah: (baris: BarisBatch[]) => void;
   galat: string | null;
 }) {
@@ -68,6 +71,7 @@ export function IsianBatch({ id, namaObat, satuan, perlu, baris, onUbah, galat }
                 <Trash2 aria-hidden="true" />
               </Button>
             )}
+            <PeringatanBatch beda={bedaBatch(stok, b)} className="@md:col-span-full" />
           </li>
         ))}
       </ul>

@@ -10,6 +10,7 @@ const palsu = vi.hoisted(() => ({
   createInstruksi: vi.fn(),
   transition: vi.fn(),
   itemDiberikan: vi.fn(),
+  depo: vi.fn(),
   acuan: vi.fn(),
   kebijakan: vi.fn(),
 }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) =
 vi.mock("@/lib/dal/resep/resepDal", () => palsu);
 vi.mock("@/lib/dal/mar/marDal", () => ({ itemDiberikan: palsu.itemDiberikan }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: async () => ({ id: "k-1", unit: "RawatInap" }), kunci: async () => {} }));
+vi.mock("@/lib/dal/ruanganDal", () => ({ findLokasiAktif: palsu.depo }));
 vi.mock("@/lib/dal/master/rsProfilDal", () => ({ obatBerhentiOtomatis: palsu.kebijakan }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "dr. Sari" }));
 vi.mock("@/lib/services/tarif/katalogOrderService", () => ({ katalogOrderService: { obat: async () => () => null } }));
@@ -46,6 +48,7 @@ const layanan = makeResepService({ clock: { now: () => KINI } });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  palsu.depo.mockResolvedValue({ kode: "DEPO-RI", nama: "Depo RI" });
   palsu.acuan.mockResolvedValue(new Map());
   palsu.cancel.mockResolvedValue(1);
   palsu.create.mockImplementation(async (d: object) => d);
@@ -73,10 +76,25 @@ describe("membatalkan resep", () => {
   });
 });
 
+const pesan = (ubahan: object = {}) => layanan.create("k-1", ResepOrderInput.parse({
+  depoKode: "DEPO-RI", items: [{ kodeObat: "OB-1", namaObat: "Amlodipin", jumlah: 5 }], ...ubahan,
+}), DOKTER);
+
+describe("depo tujuan", () => {
+  it("nama depo diambil dari data ruangan, bukan dari kiriman", async () => {
+    await pesan({ isObatPulang: true, depoNama: "Depo Karangan" });
+    expect(palsu.depo).toHaveBeenCalledWith("DEPO-RI", "Farmasi");
+    expect(palsu.create.mock.calls[0][0]).toMatchObject({ depoKode: "DEPO-RI", depoNama: "Depo RI" });
+  });
+
+  it("depo yang tidak ada atau tidak aktif ditolak sebelum resep disimpan", async () => {
+    palsu.depo.mockResolvedValue(null);
+    await expect(pesan({ isObatPulang: true })).rejects.toThrow("tidak ada atau sedang tidak aktif");
+    expect(palsu.create).not.toHaveBeenCalled();
+  });
+});
+
 describe("obat yang sama masih berjalan", () => {
-  const pesan = (ubahan: object = {}) => layanan.create("k-1", ResepOrderInput.parse({
-    depoNama: "Depo RI", items: [{ kodeObat: "OB-1", namaObat: "Amlodipin", jumlah: 5 }], ...ubahan,
-  }), DOKTER);
 
   it("ditanyakan dulu, dan jawabannya menyebut obat yang mana", async () => {
     const galat = await pesan().catch((e: unknown) => e);

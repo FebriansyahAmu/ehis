@@ -22,7 +22,7 @@ export function useBatchBerpendamping(
   };
 }
 
-export function BatchBerpendamping({ uid, troli: { resepItemId, namaObat, satuan }, perlu, jaga, diperiksa }: {
+export function BatchBerpendamping({ uid, troli: { resepItemId, namaObat, satuan, batchStok }, perlu, jaga, diperiksa }: {
   uid: string;
   troli: Troli;
   perlu: number;
@@ -34,7 +34,7 @@ export function BatchBerpendamping({ uid, troli: { resepItemId, namaObat, satuan
     <>
       <IsianBatch
         id={`${uid}-batch`} namaObat={namaObat} satuan={satuan} perlu={perlu}
-        baris={jaga.baris} onUbah={jaga.setBaris} galat={diperiksa ? jaga.galatBatch : null}
+        baris={jaga.baris} stok={batchStok} onUbah={jaga.setBaris} galat={diperiksa ? jaga.galatBatch : null}
       />
       <KonfirmasiPetugasKedua
         id={`${uid}-petugas`}

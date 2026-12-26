@@ -4,7 +4,8 @@ import * as defaultDal from "@/lib/dal/alergi/alergiPasienDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
-import type { AlergiPasienDTO } from "@/lib/schemas/resep/resep";
+import type { AlergiPasienDTO, RiwayatObatPasienDTO } from "@/lib/schemas/resep/resep";
+import { riwayatEfekService } from "@/lib/services/farmasi/riwayatEfekService";
 import { muatKamusObat } from "./kamusObat";
 
 interface AlergiTertulis extends AlergiObatRef {
@@ -57,7 +58,7 @@ export const toAlergiPasienDTO = ({ daftar, dinyatakanTidakAda }: AlergiPasien):
 });
 
 export function makeAlergiPasienService(
-  { dal = defaultDal, muatKamus = muatKamusObat }: { dal?: typeof defaultDal; muatKamus?: typeof muatKamusObat } = {},
+  { dal = defaultDal, muatKamus = muatKamusObat, efek = riwayatEfekService }: { dal?: typeof defaultDal; muatKamus?: typeof muatKamusObat; efek?: typeof riwayatEfekService } = {},
 ) {
   async function muat(patientId: string, tx?: Tx): Promise<AlergiPasien> {
     const [asesmen, pendaftaran, nka] = await Promise.all([
@@ -79,10 +80,11 @@ export function makeAlergiPasienService(
     return { daftar, dinyatakanTidakAda: nka && daftar.length === 0 };
   }
 
-  async function untukKunjungan(kunjunganId: string): Promise<AlergiPasienDTO> {
+  async function untukKunjungan(kunjunganId: string): Promise<RiwayatObatPasienDTO> {
     const kunjungan = await kunjunganDal.findById(kunjunganId);
     if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return toAlergiPasienDTO(await muat(kunjungan.patientId));
+    const [alergi, efekSamping] = await Promise.all([muat(kunjungan.patientId), efek.obatDicurigai(kunjungan.patientId)]);
+    return { ...toAlergiPasienDTO(alergi), efekSamping };
   }
 
   return { muat, untukKunjungan };

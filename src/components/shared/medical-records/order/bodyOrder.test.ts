@@ -50,7 +50,7 @@ describe("order BMHP", () => {
   it("barang yang sama menambah jumlah", () => {
     const items = tambahBmhp(tambahBmhp([], kasa), kasa);
     expect(items).toMatchObject([{ kode: "BHP-1", jumlah: 2 }]);
-    expect(bodyOrderBmhp({ ...ORDER_BMHP_KOSONG, items }, { depoNama: "Depo" }).items).toMatchObject([{ jumlah: 2, keterangan: undefined }]);
+    expect(bodyOrderBmhp({ ...ORDER_BMHP_KOSONG, items }, { depoKode: "DEPO" }).items).toMatchObject([{ jumlah: 2, keterangan: undefined }]);
   });
 
   it("depo yang dipilih bertahan untuk order berikutnya", () => {
@@ -62,7 +62,7 @@ describe("resep", () => {
   it("tanda risiko tinggi ikut terkirim", () => {
     const items = [barisResep(morfin), barisResep({ ...morfin, namaObat: "Parasetamol", isHAM: false })];
     expect(obatRisikoTinggi(items).map((b) => b.namaObat)).toEqual(["Morfin"]);
-    const body = bodyResep({ ...resepKosong(morfin), items }, { depoNama: "Depo" });
+    const body = bodyResep({ ...resepKosong(morfin), items }, { depoKode: "DEPO" });
     expect(body.items.map((b) => b.isHAM)).toEqual([true, false]);
     expect(body.items[0]).toMatchObject({ aturanPakai: undefined, durasiHari: 1 });
   });

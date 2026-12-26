@@ -23,6 +23,7 @@ import {
   aksesRekamMedisService,
   clientIp,
   domainFromPath,
+  type AksesDaftar,
   type AksesSubject,
 } from "@/lib/services/audit/aksesRekamMedisService";
 
@@ -120,6 +121,7 @@ interface RouteConfig<B, Q, P, R> {
    *  Tulis SESUDAH `handler` di objek konfigurasi: TypeScript menyimpulkan tipe hasil `R` dari kiri
    *  ke kanan, jadi bila `aksesLog` di depan, parameter `data` bertipe `unknown` (galat tsc di CI). */
   aksesLog?: (data: Unreply<R>, params: P) => (AksesSubject & { domain?: string }) | null;
+  aksesDaftar?: (data: Unreply<R>) => AksesDaftar;
   handler: (args: HandlerArgs<B, Q, P>) => Promise<R> | R;
 }
 
@@ -195,6 +197,8 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
           const d = (subj as { domain?: string }).domain ?? domain;
           after(() => aksesRekamMedisService.recordRead({ actor, ...subj, domain: d, outcome: "allowed", ip }));
         }
+        const daftar = config.aksesDaftar?.(data);
+        if (daftar) after(() => aksesRekamMedisService.recordDaftar({ actor, ...daftar, ip }));
       }
 
       if (result instanceof Response) return result;

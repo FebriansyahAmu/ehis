@@ -12,7 +12,7 @@ const bukti = (nomor: string): BuktiPetugasDTO => ({
 });
 
 const obat = (ubahan: Partial<FarmasiOrderItem>): FarmasiOrderItem =>
-  ({ isLASA: false, kategori: "Reguler", jumlah: 10, sudahDiganti: 0, alergi: [], saranBatch: [], ...ubahan }) as FarmasiOrderItem;
+  ({ isLASA: false, kategori: "Reguler", jumlah: 10, sudahDiganti: 0, alergi: [], efekSamping: [], saranBatch: [], batchStok: [], ...ubahan }) as FarmasiOrderItem;
 
 const MORFIN = obat({
   id: "m", namaObat: "Morfin", kategori: "Narkotika", jumlah: 3, sudahDiganti: 1,

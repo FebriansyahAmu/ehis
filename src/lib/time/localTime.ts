@@ -24,8 +24,13 @@ const KALENDER = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "shor
 
 export const tanggalKalender = (ymd: string): string => KALENDER.format(new Date(`${ymd.slice(0, 10)}T00:00Z`));
 
-export const waktuSingkat = (iso: string): string =>
-  new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const tanggalInstan = (iso: string): string => tanggalKalender(localYmd(iso));
+
+export function waktuSingkat(iso: string): string {
+  const waktu = new Date(iso);
+  const tahun = waktu.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return waktu.toLocaleString("id-ID", { day: "numeric", month: "short", year: tahun, hour: "2-digit", minute: "2-digit" });
+}
 
 export function waktuBerzona(iso: string | null | undefined): string {
   const nilai = tanggalJam(iso);

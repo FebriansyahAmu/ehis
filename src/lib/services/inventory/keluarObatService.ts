@@ -25,6 +25,7 @@ export interface RujukanStok {
 export interface StokObat {
   jumlah: number;
   batch: BatchStok[];
+  tercatat: BatchStok[];
 }
 
 export type Tempat = { kode: string | null } | { id: string };
@@ -80,11 +81,13 @@ export function makeKeluarObatService({ clock = systemClock }: { clock?: Clock }
 
   async function stokDepo(depoKode: string | null, obatIds: readonly string[]): Promise<Map<string, StokObat>> {
     const unik = [...new Set(obatIds)];
-    const stok = new Map<string, StokObat>(unik.map((id) => [id, { jumlah: 0, batch: [] }]));
+    const stok = new Map<string, StokObat>(unik.map((id) => [id, { jumlah: 0, batch: [], tercatat: [] }]));
     if (!depoKode || unik.length === 0) return stok;
     for (const { obatId, ...batch } of await batchDal.listBatchObat(unik, depoKode)) {
       const milik = stok.get(obatId);
-      if (!milik || lewatKedaluwarsa(batch.kedaluwarsa, hariIni())) continue;
+      if (!milik) continue;
+      milik.tercatat.push(batch);
+      if (lewatKedaluwarsa(batch.kedaluwarsa, hariIni())) continue;
       milik.jumlah += batch.jumlah;
       milik.batch.push(batch);
     }

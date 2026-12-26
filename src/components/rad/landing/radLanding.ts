@@ -8,6 +8,7 @@
 // TAT_TARGET_MENIT yang sama dengan kepala halaman detail order.
 
 import { namaPengirim } from "@/lib/order/namaPengirim";
+import { labelModalitas, MODALITAS_LABEL } from "@/lib/radiologi/modalitas";
 import type { RadOrderWorklistDTO } from "@/lib/schemas/rad/radOrder";
 import { TAT_TARGET_MENIT, type UnitAsalRad } from "../radShared";
 
@@ -50,17 +51,6 @@ const TARGET: Record<PrioritasRad, number> = {
   Rutin: TAT_TARGET_MENIT.Rutin,
 };
 
-/** Modalitas = method FHIR/DICOM pada item order. Urutan = urutan tampil di deret alat. */
-const MODALITAS_LABEL: Record<string, string> = {
-  XR: "X-Ray",
-  US: "USG",
-  CT: "CT Scan",
-  MR: "MRI",
-  MG: "Mammografi",
-  RF: "Fluoroskopi",
-  DXA: "Densitometri",
-  NM: "Kedokteran nuklir",
-};
 const MODALITAS_URUT = Object.keys(MODALITAS_LABEL);
 /** Kode untuk item tanpa modalitas yang dikenal (order manual lama). */
 export const MODALITAS_LAIN = "LN";
@@ -69,7 +59,7 @@ export function kodeModalitas(m: string): string {
   const k = m.trim().toUpperCase();
   return k in MODALITAS_LABEL ? k : MODALITAS_LAIN;
 }
-export const labelModalitas = (kode: string): string => MODALITAS_LABEL[kode] ?? "Lainnya";
+export { labelModalitas };
 
 // ── Item ────────────────────────────────────────────────────────────────────
 

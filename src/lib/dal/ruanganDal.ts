@@ -97,6 +97,13 @@ export function listLocationsByType(locationType: LocationType, tx?: Tx) {
   });
 }
 
+export function findLokasiAktif(kode: string, locationType: LocationType, tx?: Tx) {
+  return db(tx).location.findFirst({
+    where: { kode, locationType, deletedAt: null, active: true },
+    select: { kode: true, nama: true },
+  });
+}
+
 // ── Reads detail ───────────────────────────────────────────────────────────────
 export function findOrg(id: string, tx?: Tx) {
   return db(tx).organization.findFirst({ where: { id, deletedAt: null } });

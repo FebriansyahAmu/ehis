@@ -22,8 +22,7 @@ export type BmhpItemInput = z.infer<typeof BmhpItemInput>;
 
 // ── Order input (POST /kunjungan/:id/bmhp) ────────────────────────────────────
 export const BmhpOrderInput = z.object({
-  depoKode: optStr,                         // Location.kode kategori Farmasi (opsional)
-  depoNama: z.string().trim().min(1, "Depo Farmasi wajib").max(120),
+  depoKode: z.string().trim().min(1, "Pilih depo farmasi tujuan").max(60),
   catatan: optStr,
   prioritas: PrioritasBmhpEnum.default("Rutin"),
   penulisKontak: optStr,

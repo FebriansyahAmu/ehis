@@ -1,6 +1,6 @@
 import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
-import type { CatatanKlinisBody, CatatanKlinisDTO, FarmasiKlinisDTO, LanjutanKlinisBody } from "@/lib/schemas/farmasi/klinis";
+import type { CatatanKlinisBody, CatatanKlinisDTO, FarmasiKlinisDTO, HasilPemantauanDTO, LanjutanKlinisBody } from "@/lib/schemas/farmasi/klinis";
 
 const alamat = (resepId: string, ...lagi: string[]) => ["/farmasi/resep", resepId, "klinis", ...lagi].map((s, i) => (i === 0 ? s : encodeURIComponent(s))).join("/");
 
@@ -11,6 +11,11 @@ function kabari(kunjunganId: string): void {
 
 export async function getFarmasiKlinis(resepId: string, signal?: AbortSignal): Promise<FarmasiKlinisDTO> {
   const { data } = await api.get<FarmasiKlinisDTO>(alamat(resepId), { signal });
+  return data;
+}
+
+export async function getHasilPemantauan(resepId: string, catatanId: string, signal?: AbortSignal): Promise<HasilPemantauanDTO> {
+  const { data } = await api.get<HasilPemantauanDTO>(alamat(resepId, catatanId, "hasil-terakhir"), { signal });
   return data;
 }
 

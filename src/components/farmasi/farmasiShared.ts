@@ -39,9 +39,11 @@ export interface FarmasiOrderItem {
   dosisGinjal:   string | null;
   stok:          number | null;
   alergi:        ResepItemFarmasiDTO["alergi"];
+  efekSamping:   ResepItemFarmasiDTO["efekSamping"];
   sudahDiganti:  number;
   sisaTroli:     number;
   saranBatch:    ResepItemFarmasiDTO["saranBatch"];
+  batchStok:     ResepItemFarmasiDTO["batchStok"];
 }
 
 export interface ObatDihentikan {
@@ -303,9 +305,11 @@ const toItem = (it: ResepItemFarmasiDTO): FarmasiOrderItem => ({
   dosisGinjal:   it.acuan?.dosisGinjal ?? null,
   stok:          it.stok,
   alergi:        it.alergi,
+  efekSamping:   it.efekSamping,
   sudahDiganti:  it.sudahDiganti,
   sisaTroli:     it.sisaTroli,
   saranBatch:    it.saranBatch,
+  batchStok:     it.batchStok,
 });
 
 const obatDihentikan = ({ items }: ResepOrderFarmasiDTO): ObatDihentikan[] =>

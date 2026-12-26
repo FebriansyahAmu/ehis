@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertCircle, AlertTriangle, Check, Pencil, Pill, Trash2, X } from "lucide-react";
 import { Select } from "@/components/shared/inputs/Select";
 import type { BarisResep } from "@/components/shared/resep/isianResep";
@@ -13,12 +13,14 @@ export function BarisObat({
   onRemove,
   onEdit,
   alergiHit,
+  peringatan,
 }: {
   item: BarisResep;
   index: number;
   onRemove: () => void;
   onEdit: (updated: BarisResep) => void;
   alergiHit?: AlergiObatRef | null;
+  peringatan?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ ...item });
@@ -100,6 +102,7 @@ export function BarisObat({
               )}
             </p>
           )}
+          {!editing && peringatan}
           {!editing && alergiHit && (
             <p className="mt-1 flex items-start gap-1 text-[10px] font-medium text-rose-700">
               <AlertTriangle size={10} className="mt-0.5 shrink-0" />

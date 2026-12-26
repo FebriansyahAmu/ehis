@@ -74,6 +74,9 @@ Sebelum branch `fix/security-p1` masuk `main`: **jangan deploy** ke lingkungan y
 | SG-32 | 🟡 menunggu tinjauan | **Penguncian akun bisa dilewati dengan banyak percobaan bersamaan** — [periksaSandi](../src/lib/services/auth/periksaSandi.ts) menghitung penguncian dari jumlah gagal yang dibaca sebelum kata sandi diperiksa. Percobaan yang datang bersamaan sama-sama membaca angka lama. | A07 · API4 · ASVS 5.0 V6 | Hitung percobaan di database sebelum kata sandinya diperiksa, seperti `mulaiPercobaan` di [pinDal](../src/lib/dal/pin/pinDal.ts), ditambah batas per alamat IP (SG P2). |
 | SG-33 | 🟡 menunggu tinjauan | **Kata sandi awal tidak wajib diganti** — `mustChangePassword` tersimpan saat akun dibuat, tetapi tidak diperiksa saat masuk dan belum ada layar ganti kata sandi. | A07 · ASVS 5.0 V6 | Layar Ganti kata sandi di menu akun, dan arahkan ke sana sesudah masuk selama tandanya masih aktif. |
 
+| SG-34 | ✅ 2026-12-27 · `feat/keselamatan-order-obat` | **Nama depo resep dan BMHP diterima dari browser** — server menyimpan nama depo apa adanya, juga bila deponya tidak ada. Resepnya tidak pernah muncul di Farmasi. | A08 Data Integrity · API3 | Browser hanya mengirim kode depo. Server mencari lokasi farmasi yang aktif dan menulis namanya ([depoOrder](../src/lib/services/order/depoOrder.ts)). |
+| SG-35 | 🟡 menunggu tinjauan | **Daftar yang memuat banyak pasien tidak tercatat di Jejak akses** — Register narkotika dan psikotropika serta worklist Farmasi, Lab, dan Radiologi menampilkan nama dan No. RM tanpa jejak per pasien. Lacak batch sudah tercatat. | A09 · PMK 24/2022 | Pasang opsi `aksesDaftar` di `route()` (satu perintah untuk semua kunjungan di daftar, [aksesRekamMedisService](../src/lib/services/audit/aksesRekamMedisService.ts)), dimulai dari Register N/P. Worklist yang dimuat ulang tiap menit perlu diputuskan dulu. |
+
 ## Injeksi & kode
 
 | ID | Status | Gap | Referensi | Cara tutup |

@@ -30,9 +30,10 @@ interface Props<J extends JenisCatatan> {
   draf: AcuanDraf;
   form: (alat: AlatForm<J>) => ReactNode;
   kartu: (catatan: CatatanDTO<J>, alat: AlatKartu) => ReactNode;
+  tambahan?: (data: FarmasiKlinisDTO) => ReactNode;
 }
 
-export function PaneKlinis<J extends JenisCatatan>({ resepId, jenis, judul, keterangan, tombol, kosong, tersimpan, draf, form, kartu }: Props<J>) {
+export function PaneKlinis<J extends JenisCatatan>({ resepId, jenis, judul, keterangan, tombol, kosong, tersimpan, draf, form, kartu, tambahan }: Props<J>) {
   const { can } = useSession();
   const { data, galat, muat, buat, lanjutkan, hapus, hapusLanjutan } = useFarmasiKlinis(resepId);
   const [dibuka, setDibuka] = useState<boolean | null>(null);
@@ -86,6 +87,7 @@ export function PaneKlinis<J extends JenisCatatan>({ resepId, jenis, judul, kete
       {data && mencatat && form({ data, onSimpan: simpan, onTutup: () => setDibuka(false) })}
       {data && daftar.length === 0 && !mencatat && <p className="rounded-xl bg-white px-4 py-8 text-center text-xs text-slate-600 ring-1 ring-slate-200">{kosong}</p>}
       {daftar.length > 0 && <ul className="space-y-3">{daftar.map((c) => kartu(c, alatKartu(c.id)))}</ul>}
+      {data && tambahan?.(data)}
     </section>
   );
 }

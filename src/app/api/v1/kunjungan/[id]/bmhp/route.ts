@@ -22,9 +22,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: BmhpOrderInput,
-  handler: async ({ params, body, actor, idempotencyKey }) =>
-    reply(await bmhpOrderService.create(params.id, body, actor, idPermintaan(idempotencyKey)), {
-      status: 201,
-      message: `Order ${body.items.length} BMHP dikirim ke ${body.depoNama}`,
-    }),
+  handler: async ({ params, body, actor, idempotencyKey }) => {
+    const order = await bmhpOrderService.create(params.id, body, actor, idPermintaan(idempotencyKey));
+    return reply(order, { status: 201, message: `Order ${order.items.length} BMHP dikirim ke ${order.depoNama}` });
+  },
 });

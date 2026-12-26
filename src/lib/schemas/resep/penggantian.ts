@@ -36,6 +36,7 @@ interface BarisTroliDTO {
   depo: string;
   jumlah: number;
   saranBatch: SaranBatch[];
+  batchStok: Omit<SaranBatch, "jumlah">[];
 }
 
 export interface TroliPerluDigantiDTO extends BarisTroliDTO {

@@ -12,7 +12,9 @@ import {
 } from "@/components/shared/resep/resepShared";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type IsianObat } from "@/components/shared/resep/isianResep";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
+import { DaftarEfekSamping, PeringatanEfekSamping } from "@/components/shared/resep/RiwayatEfekSamping";
 import { useAlergiObat } from "@/components/shared/resep/useAlergiObat";
+import { PilihDepo } from "@/components/shared/resep/PilihDepo";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
 import { useFormResep } from "@/components/shared/resep/useFormResep";
 import { useKatalogObat } from "@/components/shared/resep/useKatalogObat";
@@ -99,7 +101,7 @@ export default function ResepPasienTab({
 
   // Overlay stok ADVISORY: saldo Obat di depo terpilih (tidak memfilter/menggagalkan peresepan).
   // Penjaga stok sesungguhnya ada di dispensing Farmasi (movement OUT anti-negatif).
-  const depoId = depo.id;
+  const depoId = depo.tujuan?.id ?? null;
   const [stokDepo, setStokDepo] = useState<{ depoId: string; map: Map<string, StokKlinisRow> } | null>(null);
   useEffect(() => {
     if (!depoId) return;
@@ -130,7 +132,7 @@ export default function ResepPasienTab({
   const copyAllFromHistory = (asal: RiwayatResepItem[]) => order.tambahBaris(...asal.map((b) => barisResep(b, b.id)));
 
   const buildCetakData = (
-    asal: Pick<ResepCetakData, "noResep" | "tanggal" | "dokter" | "tte">,
+    asal: Pick<ResepCetakData, "noResep" | "tanggal" | "dokter" | "depo" | "tte">,
   ): ResepCetakData => ({
     ...asal,
     pasien: {
@@ -141,7 +143,6 @@ export default function ResepPasienTab({
       unit: "IGD",
     },
     dokterKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
-    depo: depo.nama,
     catatan: catatan || undefined,
     kondisi: { ginjal: kondisi.ginjal, kehamilan: kondisi.kehamilan, menyusui: kondisi.menyusui },
     items: items.map((it) => ({
@@ -157,10 +158,11 @@ export default function ResepPasienTab({
   });
 
   const kirimResep = () => {
+    const tujuan = depo.wajib();
+    if (!tujuan) return;
     if (adalahUuid(patient.id)) {
       const isi = bodyResep(order.isian, {
-        depoKode: depo.kode,
-        depoNama: depo.nama,
+        depoKode: tujuan.kode,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim(isi, (body, id) => createResep(patient.id, body, id), (dto) =>
@@ -168,6 +170,7 @@ export default function ResepPasienTab({
           noResep: `RES-${dto.id.slice(0, 8).toUpperCase()}`,
           tanggal: dto.createdAt,
           dokter: dto.penulis,
+          depo: dto.depoNama,
           tte: tteResep(dto),
         })),
       );
@@ -179,13 +182,14 @@ export default function ResepPasienTab({
       noResep: `RES-${token.slice(-8)}`,
       tanggal: kini,
       dokter: penulis,
+      depo: tujuan.nama,
       tte: { token, signedBy: penulis, signedAt: kini },
     }));
     order.bersihkan();
   };
 
   const handleOrder = () => {
-    if (items.length === 0 || !canOrder || !order.siapDikirim()) return;
+    if (items.length === 0 || !canOrder || !order.siapDikirim() || !depo.wajib()) return;
     if (obatRisikoTinggi(items).length > 0) setPeriksaHam(true);
     else kirimResep();
   };
@@ -268,7 +272,8 @@ export default function ResepPasienTab({
         />
       )}
       <KeadaanOrder nama="Resep" order={order} />
-      <GalatMuatan sebutan="Alergi pasien" adaData={alergi.daftar.length > 0} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Alergi dan efek samping obat pasien" adaData={alergi.adaData} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Daftar depo farmasi" adaData={depo.adaData} galat={depo.galat} onUlang={() => void depo.muat()} />
       <GalatMuatan sebutan="Daftar obat" adaData={muatanKatalog.adaData} galat={muatanKatalog.galat} onUlang={() => void muatanKatalog.muat()} />
       {/* ── Prescriber info header ── */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -322,12 +327,7 @@ export default function ResepPasienTab({
               <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 Depo Farmasi
               </p>
-              <Select
-                value={depo.nama}
-                onChange={(nama) => order.ubah({ depo: nama })}
-                options={depo.pilihan}
-                className="h-7 min-w-40 py-0"
-              />
+              <PilihDepo depo={depo} onPilih={(nama) => order.ubah({ depo: nama })} />
             </div>
           </div>
 
@@ -362,6 +362,7 @@ export default function ResepPasienTab({
 
             <div className="flex flex-col gap-3">
               <AlergiObatBanner daftar={alergi.daftar} />
+              <DaftarEfekSamping riwayat={alergi.efekSamping} />
 
               <Field label="Cari Obat" required>
                 <ObatSearch
@@ -406,6 +407,7 @@ export default function ResepPasienTab({
               )}
 
               {formAlergiHit && <AlergiMatchWarning allergen={formAlergiHit.allergen} reactions={formAlergiHit.reactions} />}
+              <PeringatanEfekSamping namaObat={form.namaObat} riwayat={alergi.efekSamping} />
 
               <Field label="Dosis Sekali Minum">
                 <input
@@ -536,6 +538,7 @@ export default function ResepPasienTab({
                       onRemove={() => order.hapusBaris(item.id)}
                       onEdit={order.ubahBaris}
                       alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)}
+                      peringatan={<PeringatanEfekSamping namaObat={item.namaObat} riwayat={alergi.efekSamping} />}
                     />
                   ))}
                 </div>
@@ -579,8 +582,7 @@ export default function ResepPasienTab({
               <span className="font-semibold text-slate-700">
                 {items.length} item
               </span>{" "}
-              siap diorder ke{" "}
-              <span className="font-semibold text-slate-700">{depo.nama}</span>
+              {depo.tujuan ? <>siap diorder ke <span className="font-semibold text-slate-700">{depo.tujuan.nama}</span></> : "menunggu depo farmasi dipilih"}
             </>
           )}
         </p>

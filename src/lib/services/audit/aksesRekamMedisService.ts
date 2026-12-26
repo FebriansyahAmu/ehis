@@ -42,6 +42,11 @@ export interface AksesSubject {
   unit?: string | null;
 }
 
+export interface AksesDaftar {
+  kunjunganIds: string[];
+  domain: string;
+}
+
 export interface RecordReadInput extends AksesSubject {
   actor: Actor;
   /** Bagian yang dibuka, mis. "cppt". */
@@ -49,6 +54,11 @@ export interface RecordReadInput extends AksesSubject {
   outcome: AksesOutcome;
   ip: string | null;
   at?: Date;
+}
+
+export interface RecordDaftarInput extends AksesDaftar {
+  actor: Actor;
+  ip: string | null;
 }
 
 type Dal = typeof defaultDal;
@@ -150,6 +160,26 @@ export function makeAksesRekamMedisService(dal: Dal = defaultDal) {
     }
   }
 
+  async function recordDaftar({ actor, kunjunganIds, domain, ip }: RecordDaftarInput): Promise<void> {
+    if (kunjunganIds.length === 0) return;
+    const at = new Date();
+    try {
+      await dal.upsertKunjungan(kunjunganIds, {
+        userId: actor.userId,
+        pegawaiId: actor.pegawaiId || null,
+        roles: actor.roles,
+        careUnits: actor.careUnits,
+        jalurLuarUnit: jalurAkses(actor, null),
+        domains: [domain],
+        ipHash: hashIp(ip),
+        bucketStart: bucketStart(at),
+        at,
+      });
+    } catch (e) {
+      console.error("[akses-rm] gagal mencatat akses daftar:", (e as Error).message);
+    }
+  }
+
   async function recordAuditView(actor: Actor, patientId: string | null, domain: string, ip: string | null) {
     const at = new Date();
     try {
@@ -225,7 +255,7 @@ export function makeAksesRekamMedisService(dal: Dal = defaultDal) {
     return rows.map((r) => ({ id: r.id, nama: r.nama_lengkap, nip: r.nip }));
   }
 
-  return { recordRead, list, searchPegawai };
+  return { recordRead, recordDaftar, list, searchPegawai };
 }
 
 export const aksesRekamMedisService = makeAksesRekamMedisService();

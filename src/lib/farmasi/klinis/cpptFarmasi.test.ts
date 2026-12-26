@@ -28,10 +28,17 @@ describe("cpptFarmasi", () => {
   it("hasil pemantauan hanya ditulis bila ada rekomendasi", () => {
     const rencana = { tujuan: "kalium normal", parameter: [{ id: "p1", nama: "Kalium", satuan: "mmol/L", bawah: 3.5, atas: 5, frekuensi: "Harian" }] };
     const hasil = { jenis: "Hasil", waktu: "", nilai: [{ parameter: "p1", nilai: "5,8" }], penilaian: "Belum tercapai", rekomendasi: undefined } as const;
-    expect(cpptHasil(rencana, obat, { ...hasil, nilai: [...hasil.nilai] })).toBeNull();
-    expect(cpptHasil(rencana, obat, { ...hasil, nilai: [...hasil.nilai], rekomendasi: "Hentikan KCl" })).toMatchObject({
+    expect(cpptHasil(rencana, obat, { ...hasil, nilai: [...hasil.nilai] }, () => "")).toBeNull();
+    expect(cpptHasil(rencana, obat, { ...hasil, nilai: [...hasil.nilai], rekomendasi: "Hentikan KCl" }, () => "")).toMatchObject({
       objektif: "Kalium 5,8 mmol/L (di atas target)",
       planning: "Hentikan KCl",
     });
+  });
+
+  it("nilai dari Lab menyebut asal dan waktu sampelnya", () => {
+    const rencana = { tujuan: "kalium normal", parameter: [{ id: "p1", nama: "Kalium", satuan: "mmol/L", bawah: 3.5, atas: 5, frekuensi: "Harian" }] };
+    const nilai = [{ parameter: "p1", nilai: "4,1", asal: "Lab" as const, diperiksa: "2026-12-26T22:10:00.000Z" }];
+    const isi = cpptHasil(rencana, obat, { jenis: "Hasil", waktu: "", nilai, penilaian: "Tercapai", rekomendasi: "Teruskan" }, (iso) => iso.slice(0, 10));
+    expect(isi?.objektif).toBe("Kalium 4,1 mmol/L, Lab 2026-12-26");
   });
 });
