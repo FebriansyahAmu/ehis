@@ -2,6 +2,8 @@
 // Petugas RS memakai perangkat berzona RS, jadi lokal = zona RS. Jangan `iso.slice(0, 10)`:
 // itu tanggal UTC dan mundur sehari untuk jam 00:00–06:59 WIB (07:59 WITA, 08:59 WIT).
 
+import { labelPerangkat } from "./labelZona";
+
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const SETENGAH_HARI_MS = 12 * 3_600_000;
 
@@ -11,6 +13,16 @@ export function toLocalInputValue(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${localYmd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export const tanggalJam = (iso: string | null | undefined): string => toLocalInputValue(iso).replace("T", " ");
+
+export const jamLokal = (input: string | Date): string =>
+  toLocalInputValue(input instanceof Date ? input.toISOString() : input).slice(11);
+
+export function waktuBerzona(iso: string | null | undefined): string {
+  const nilai = tanggalJam(iso);
+  return nilai && `${nilai} ${labelPerangkat(new Date(iso!))}`;
 }
 
 /**

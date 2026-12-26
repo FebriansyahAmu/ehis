@@ -13,6 +13,7 @@ import {
   type MonitoringTipe,
   PTO_STATUS_CFG, TIPE_CLS, getPTOForItems, calcPTOStatus, getParamsForDrug,
 } from "@/components/farmasi/pto/ptoShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Props ────────────────────────────────────────────────
 
@@ -137,7 +138,7 @@ interface ObsForm { nilai: string; tanggal: string; catatan: string; rekomendasi
 function AddObsForm({
   param, onSave, onCancel,
 }: { param: PTOParameter; onSave: (o: Omit<PTOObservasi, "id">) => void; onCancel: () => void }) {
-  const today = new Date().toISOString().split("T")[0];
+  const today = localYmd(new Date());
   const [form, setForm] = useState<ObsForm>({ nilai: "", tanggal: today, catatan: "", rekomendasi: "", apoteker: "" });
 
   const nilaiNum = parseFloat(form.nilai);

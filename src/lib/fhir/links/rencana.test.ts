@@ -1,12 +1,11 @@
 // Test murni link rencana & pulang S4c (docs/fhir-mapping L15 · L22 · L23 · L25) — kode verbatim playbook.
 import { describe, expect, it } from "vitest";
-import { TOPIK_EDUKASI_TEMPLATE } from "@/components/rawat-inap/discharge/dischargeShared";
+import { TOPIK_EDUKASI } from "@/lib/discharge/katalogDischarge";
 import { compositionSectionsOf } from "../adapters/composition";
 import { toFhirCarePlan, toFhirEdukasi, toFhirGoal, toFhirTindakLanjut } from "../adapters/rencana";
 import { CAREPLAN_CATEGORY, CAREPLAN_DISCHARGE, EDUKASI_TOPIK, GOAL_STATUS, LOKASI_TINDAK_LANJUT, TINDAK_LANJUT } from "../conceptMap";
 import {
   edukasiKodeOf, kriteriaPemulanganIssue, rencanaLocalId, rencanaPemulanganTeks, rujukanDetailOf, rujukanKodeOf, spriIssue,
-  tanggalWib,
 } from "./rencana";
 import { LINK_BY_ID } from "./registry";
 
@@ -16,7 +15,7 @@ const dokter = { ihsId: "D1", nama: "dr. A" };
 
 describe("L15 edukasi → Procedure", () => {
   it("peta topik mencakup tepat semua template topik FE", () => {
-    expect(Object.keys(EDUKASI_TOPIK).sort()).toEqual(TOPIK_EDUKASI_TEMPLATE.map((t) => t.id).sort());
+    expect(Object.keys(EDUKASI_TOPIK).sort()).toEqual(TOPIK_EDUKASI.map((t) => t.id).sort());
   });
   it("topik berkode → SNOMED; tanpa padanan → ditahan", () => {
     expect(edukasiKodeOf({ id: "E1", topikId: "edu-01", topik: "Diagnosis" })).toMatchObject({ ok: true, coding: { code: "84635008" } });
@@ -136,9 +135,6 @@ describe("Composition — section baru S4c (urutan contoh resmi RI)", () => {
 });
 
 describe("util & registry S4c", () => {
-  it("tanggal WIB", () => {
-    expect(tanggalWib(new Date("2026-01-01T18:00:00Z"))).toBe("2026-01-02");
-  });
   it("L15 · L22 · L23 · L25 aktif", () => {
     expect([LINK_BY_ID.L15, LINK_BY_ID.L22, LINK_BY_ID.L23, LINK_BY_ID.L25].map((l) => l.status)).toEqual(["aktif", "aktif", "aktif", "aktif"]);
   });

@@ -10,6 +10,7 @@ import * as asesmenKatalogDal from "@/lib/dal/master/asesmenKatalogDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as pegawaiDal from "@/lib/dal/pegawaiDal";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   AnamnesisInput, AnamnesisDTO, SumberAnamnesis, SosialData, SpiritualData,
@@ -23,13 +24,6 @@ type NonNullEntity = NonNullable<AnamnesisEntity>;
 const UNIT_LABEL: Record<string, string> = {
   IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap",
 };
-
-function jakartaDate(d: Date): string {
-  const p = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(d);
-  return p; // en-CA → YYYY-MM-DD
-}
 
 /** Nama tampil pegawai (gelar depan + nama + gelar belakang) — mirror authService. */
 function namaTampil(p: { gelarDepan: string | null; namaLengkap: string; gelarBelakang: string | null }): string {
@@ -149,7 +143,7 @@ export function makeAnamnesisService(deps: { dal?: Dal } = {}) {
         unit: k.unit,
         unitLabel: UNIT_LABEL[k.unit] ?? k.unit,
         poli: k.poli ?? null,
-        tanggal: jakartaDate(a.createdAt),
+        tanggal: rsDayKey(a.createdAt),
         isCurrent: k.id === kunjunganId,
         pemeriksa: a.pemeriksa,
         keluhanUtama: a.keluhanUtama,

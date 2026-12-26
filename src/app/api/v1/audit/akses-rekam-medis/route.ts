@@ -1,5 +1,5 @@
 // REST: GET /api/v1/audit/akses-rekam-medis — Jejak Akses rekam medis (PRD Kepatuhan E5 · FR-5.1).
-// Cari per pasien (?noRm=) ATAU per pegawai (?pegawaiId=), opsional ?dari=&sampai= (YYYY-MM-DD, WIB),
+// Cari per pasien (?noRm=) ATAU per pegawai (?pegawaiId=), opsional ?dari=&sampai= (YYYY-MM-DD),
 // keyset ?cursor=. RBAC audit.akses:read (Unit RM / DPO / Admin). Membuka log ikut dicatat.
 
 import { route } from "@/lib/http/route";

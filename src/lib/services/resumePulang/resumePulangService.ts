@@ -10,6 +10,7 @@ import * as defaultDal from "@/lib/dal/resumePulang/resumePulangDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsKodeHari } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { ResumePulangEntity } from "@/lib/dal/resumePulang/resumePulangDal";
 import {
@@ -39,8 +40,7 @@ function toDTO(e: ResumePulangEntity): ResumePulangDTO {
 
 /** Serial TTE resume pulang (di-encode jadi QR di cetakan). Format: TTE-RSP-<YYMMDD>-<8 heks>. */
 function makeTteToken(now: Date): string {
-  const ymd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  return `TTE-RSP-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  return `TTE-RSP-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function makeResumePulangService(deps: { dal?: Dal } = {}) {

@@ -30,6 +30,7 @@ Sebelum branch `fix/security-p1` masuk `main`: **jangan deploy** ke lingkungan y
 |---|---|---|
 | `TRUSTED_ORIGINS` | kosong | Origin tambahan yang boleh memanggil API, dipisah koma (mis. `https://ehis.rs.id`). Biasanya tak perlu: origin = host aplikasi sudah otomatis dipercaya. |
 | `HSTS_MAX_AGE` | `300` | Detik. Dibaca saat `next build`. Naikkan ke `31536000` setelah domain dan semua subdomainnya dipastikan HTTPS. |
+| `RS_TIMEZONE` | `Asia/Jakarta` | Zona waktu rumah sakit: `Asia/Jakarta` (WIB), `Asia/Makassar` (WITA), `Asia/Jayapura` (WIT). Menentukan tanggal dan jam rekam medis, shift, SEP, nomor dokumen, dan jejak akses. Dibaca saat server menyala. |
 | `AUTH_ENFORCE` | — | Di production penegakan auth selalu aktif; set `true` agar eksplisit (server memberi peringatan bila tidak). |
 
 **Reverse proxy:** teruskan `Host` asli atau set `X-Forwarded-Host`. Lewat HTTP biasa (bukan HTTPS/localhost) browser tidak mengirim `Sec-Fetch-Site`, sehingga penjaga Origin membandingkan `Origin` dengan host. Bila proxy menulis ulang host tanpa `X-Forwarded-Host`, request mutasi akan ditolak 403 (atasi dengan header itu atau `TRUSTED_ORIGINS`).

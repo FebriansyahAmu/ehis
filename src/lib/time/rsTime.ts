@@ -9,6 +9,8 @@
 //     bukan getter UTC.
 // Indonesia tanpa DST → offset tetap; konversi tetap memakai 2 lintasan agar benar untuk zona ber-DST.
 
+import { labelZona } from "./labelZona";
+
 const DEFAULT_TZ = "Asia/Jakarta";
 let cached: string | null = null;
 
@@ -52,6 +54,30 @@ export function rsDayKey(d: Date, tz: string = rsTimeZone()): string {
 export function rsJamDinding(d: Date, tz: string = rsTimeZone()): string {
   const { hour, minute } = rsParts(d, tz);
   return `${rsDayKey(d, tz)}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+export function rsJam(d: Date, tz: string = rsTimeZone()): string {
+  return rsJamDinding(d, tz).slice(11);
+}
+
+export function rsTanggal(d: Date, tz: string = rsTimeZone()): string {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: tz, day: "2-digit", month: "short", year: "numeric" }).format(d);
+}
+
+export function rsKodeHari(d: Date, tz: string = rsTimeZone()): string {
+  return rsDayKey(d, tz).slice(2).replaceAll("-", "");
+}
+
+export function rsKodeBulan(d: Date, tz: string = rsTimeZone()): string {
+  return rsKodeHari(d, tz).slice(0, 4);
+}
+
+export function rsMenitDariUtc(d: Date = new Date(), tz: string = rsTimeZone()): number {
+  return Math.round(offsetMs(d.getTime(), tz) / 60_000);
+}
+
+export function rsLabelZona(d: Date = new Date(), tz: string = rsTimeZone()): string {
+  return labelZona(rsMenitDariUtc(d, tz));
 }
 
 function offsetMs(at: number, tz: string): number {

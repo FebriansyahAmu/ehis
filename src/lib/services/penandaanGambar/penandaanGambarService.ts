@@ -1,6 +1,6 @@
 // penandaanGambarService — tab Penandaan Gambar (status lokalis / body-diagram). Daftar hidup:
 // list · add (titik pin / coretan area) · remove (soft-delete, lepas tanda). TANPA edit (koreksi =
-// hapus + baris baru). pemeriksa = input override ATAU nama actor. createdAt → "HH:mm" (Asia/Jakarta).
+// hapus + baris baru). pemeriksa = input override ATAU nama actor. createdAt → "HH:mm".
 // RBAC di Route: clinical.pemeriksaan (read/create/delete). ABAC careUnit di route() choke-point
 // (clinical.* + params.id). Selaras penandaanAnatomiService.
 
@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/penandaanGambar/penandaanGambarDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsJam } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { PenandaanGambarEntity } from "@/lib/dal/penandaanGambar/penandaanGambarDal";
 import { type PenandaanGambarInput, type PenandaanGambarDTO } from "@/lib/schemas/penandaanGambar/penandaanGambar";
@@ -15,7 +16,6 @@ import { type PenandaanGambarInput, type PenandaanGambarDTO } from "@/lib/schema
 type Dal = typeof defaultDal;
 type Point = { x: number; y: number };
 
-const TIME_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
 
 // JSONB → titik (defensif: kolom Json bisa apa saja)
 function toPoints(v: unknown): Point[] {
@@ -39,7 +39,7 @@ function toDTO(e: PenandaanGambarEntity): PenandaanGambarDTO {
     deskripsi: e.deskripsi,
     severitas: e.severitas as PenandaanGambarDTO["severitas"],
     pemeriksa: e.pemeriksa,
-    createdAt: TIME_FMT.format(e.createdAt),
+    createdAt: rsJam(e.createdAt),
   };
 }
 

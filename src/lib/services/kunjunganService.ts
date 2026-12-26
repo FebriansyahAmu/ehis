@@ -372,7 +372,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         }
       : {
           asalRujukan: "2" as const,
-          tglRujukan: k.waktuKunjungan.toISOString().slice(0, 10),
+          tglRujukan: rsDayKey(k.waktuKunjungan),
           ppkRujukan: input.sep?.ppkPelayanan,
         };
 

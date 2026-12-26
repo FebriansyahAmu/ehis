@@ -36,11 +36,6 @@ export function edukasiKodeOf(e: { id: string; topikId: string; topik: string })
   };
 }
 
-/** Tanggal WIB (YYYY-MM-DD) suatu instant. */
-export function tanggalWib(d: Date): string {
-  return new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
-}
-
 // ── L23 rencana pemulangan ──────────────────────────────────
 
 export interface DischargeAsesmenRow {

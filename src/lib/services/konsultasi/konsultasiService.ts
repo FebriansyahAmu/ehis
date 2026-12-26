@@ -11,6 +11,7 @@ import * as cpptDal from "@/lib/dal/cppt/cpptDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey, rsJam } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { KonsultasiEntity } from "@/lib/dal/konsultasi/konsultasiDal";
 import {
@@ -29,16 +30,15 @@ function asStatus(v: string): KonsultasiStatus {
   return v === "Diterima" || v === "Dijawab" || v === "Selesai" || v === "Ditolak" ? v : "Terkirim";
 }
 
-const hhmm = (d: Date | null) => (d ? d.toISOString().slice(11, 16) : undefined);
+const hhmm = (d: Date | null) => (d ? rsJam(d) : undefined);
 
 function toDTO(e: KonsultasiEntity): KonsultasiDTO {
-  const iso = e.createdAt.toISOString();
   return {
     id: e.id,
     kunjunganId: e.kunjunganId,
     noRM: e.kunjungan.pasien.noRm,
-    tanggalRequest: iso.slice(0, 10),
-    waktuRequest: iso.slice(11, 16),
+    tanggalRequest: rsDayKey(e.createdAt),
+    waktuRequest: rsJam(e.createdAt),
     urgency: asUrgency(e.urgency),
     smfId: e.smfId,
     smfNama: e.smfNama,

@@ -37,6 +37,7 @@ import { getAsesmenRingkasan } from "@/lib/api/asesmenMedis/ringkasan";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { waktuBerzona } from "@/lib/time/localTime";
 
 // ── Shared compact primitives ─────────────────────────────
 
@@ -430,7 +431,7 @@ function AnamnesisPane({
           )}
           {!error && savedAt && (
             <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-700">
-              <Check size={13} className="shrink-0" /> Tersimpan · {savedAt.slice(0, 16).replace("T", " ")} WIB
+              <Check size={13} className="shrink-0" /> Tersimpan · {waktuBerzona(savedAt)}
             </div>
           )}
           {!isPersisted && !error && (
@@ -484,7 +485,7 @@ function SaveRwyFooter({
       )}
       {!error && savedAt && (
         <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-700">
-          <Check size={13} className="shrink-0" /> Tersimpan · {savedAt.slice(0, 16).replace("T", " ")} WIB
+          <Check size={13} className="shrink-0" /> Tersimpan · {waktuBerzona(savedAt)}
         </div>
       )}
       {!isPersisted && !error && (

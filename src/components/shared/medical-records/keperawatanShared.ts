@@ -1,4 +1,5 @@
 import type { StatusLuaran, ShiftType, AsuhanKeperawatanEntry } from "@/lib/data";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Form state (omit server-generated / readonly fields) ──
 
@@ -50,7 +51,7 @@ export function emptyForm(): AsuhanFormState {
     selama:       "pasien dirawat",
     kriteriaHasil: [""],
     intervensi:   { observasi: [""], terapeutik: [""], edukasi: [""], kolaborasi: [""] },
-    tanggalInput: new Date().toISOString().split("T")[0],
+    tanggalInput: localYmd(new Date()),
     perawat:      "",
     statusLuaran: "Dipantau",
   };

@@ -366,10 +366,11 @@ export const EDUKASI = {
 const sct = (code: string, display: string): Coding => ({ system: SCT, code, display });
 
 export type EdukasiTopikId =
-  | "edu-01" | "edu-02" | "edu-03" | "edu-04" | "edu-05" | "edu-06" | "edu-07" | "edu-08" | "edu-09" | "edu-10" | "edu-11" | "edu-12";
+  | "edu-01" | "edu-02" | "edu-03" | "edu-04" | "edu-05" | "edu-06" | "edu-07" | "edu-08" | "edu-09" | "edu-10" | "edu-11" | "edu-12"
+  | "edu-13" | "edu-14" | "edu-15";
 
 /**
- * L15 — topik edukasi pemulangan (template FE `TOPIK_EDUKASI_TEMPLATE`) → SNOMED topik (daftar 7 kode playbook RJ
+ * L15 — topik edukasi pemulangan → SNOMED topik (daftar 7 kode playbook RJ
  * Tabel 25 / RI Tabel 26). `null` = tidak ada padanan pasti di daftar playbook → edukasi ditahan (FG-122; tetapkan
  * klinis sebelum diisi — jangan karang kode).
  */
@@ -386,6 +387,9 @@ export const EDUKASI_TOPIK: Record<EdukasiTopikId, Coding | null> = {
   "edu-10": null, // Pemantauan kondisi di rumah
   "edu-11": null, // Edukasi keluarga/caregiver
   "edu-12": null, // Modifikasi gaya hidup
+  "edu-13": sct("712651001", "Education about pain"),
+  "edu-14": sct("698608004", "Hand washing education"),
+  "edu-15": null,
 };
 
 /** L25 — rencana tindak lanjut (playbook RJ Tabel 28/30). */

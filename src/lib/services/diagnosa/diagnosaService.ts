@@ -12,6 +12,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   DiagnosaItemInput,
@@ -35,12 +36,6 @@ const UNIT_LABEL: Record<string, string> = {
 };
 // Urutan tampil tipe diagnosa (Utama dulu).
 const TIPE_SORT: DiagnosaTipe[] = ["Utama", "Sekunder", "Komplikasi", "Komorbid"];
-
-function jakartaDate(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(d); // en-CA → YYYY-MM-DD
-}
 
 /** Kolom kode_sistem → vocab DTO (NULL/lainnya = WHO). */
 const sistemDto = (v: string | null): KodeSistem => (v === "IM" ? "IM" : "WHO");
@@ -148,7 +143,7 @@ export function makeDiagnosaService(deps: { dal?: Dal } = {}) {
         unit: k.unit,
         unitLabel: UNIT_LABEL[k.unit] ?? k.unit,
         poli: k.poli ?? null,
-        tanggal: jakartaDate(tanggal),
+        tanggal: rsDayKey(tanggal),
         diagnosa: sorted.map((d) => ({
           kodeIcd10: d.kodeIcd10,
           namaDiagnosis: d.namaDiagnosis,

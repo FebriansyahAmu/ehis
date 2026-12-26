@@ -9,6 +9,7 @@ import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { ReceiptEntity, GRStatus } from "@/lib/dal/inventory/receiptDal";
 import type {
@@ -105,7 +106,7 @@ export function makeReceiptService() {
       const noDokumen = await nextDocNo("GRN", tx);
       const header = {
         noDokumen,
-        tanggal: input.tanggal ? new Date(input.tanggal) : new Date(),
+        tanggal: new Date(input.tanggal ?? rsDayKey(new Date())),
         vendorId: input.vendorId,
         noSuratJalan: input.noSuratJalan ?? null,
         noPo: input.noPo ?? null,

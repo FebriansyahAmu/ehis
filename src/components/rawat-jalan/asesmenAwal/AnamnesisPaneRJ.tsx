@@ -15,6 +15,7 @@ import { getAnamnesis, saveAnamnesis } from "@/lib/api/asesmenMedis/anamnesis";
 import type { SumberAnamnesis } from "@/lib/schemas/asesmenMedis/anamnesis";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
+import { waktuBerzona } from "@/lib/time/localTime";
 
 // id kunjungan DB = UUID; id demo/seed ("rj-1") → tak tersimpan ke DB.
 const ANAMNESIS_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -259,7 +260,7 @@ export default function AnamnesisPaneRJ({ patient, onComplete }: Props) {
           )}
           {!error && savedAt && (
             <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-700">
-              <Check size={13} className="shrink-0" /> Tersimpan · {savedAt.slice(0, 16).replace("T", " ")} WIB
+              <Check size={13} className="shrink-0" /> Tersimpan · {waktuBerzona(savedAt)}
             </div>
           )}
           {!isPersisted && !error && (

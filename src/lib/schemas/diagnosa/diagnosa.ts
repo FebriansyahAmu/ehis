@@ -107,7 +107,7 @@ export interface DiagnosaSebelumnyaEpisodeDTO {
   unit: string; // IGD | RawatJalan | RawatInap
   unitLabel: string;
   poli: string | null;
-  tanggal: string; // YYYY-MM-DD (WIB) — saat diagnosa terakhir dicatat di kunjungan itu
+  tanggal: string;
   diagnosa: DiagnosaSebelumnyaItemDTO[]; // Utama dulu
 }
 

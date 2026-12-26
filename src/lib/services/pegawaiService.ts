@@ -7,6 +7,8 @@ import * as defaultDal from "@/lib/dal/pegawaiDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
+import { usiaTahun } from "@/lib/pasien/usia";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   CreatePegawaiInput,
@@ -54,12 +56,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
   const SPESIALIS_PROFESI = "Dokter Spesialis";
 
   function umur(tgl: Date | null): number | null {
-    if (!tgl) return null;
-    const now = clock.now();
-    let age = now.getUTCFullYear() - tgl.getUTCFullYear();
-    const m = now.getUTCMonth() - tgl.getUTCMonth();
-    if (m < 0 || (m === 0 && now.getUTCDate() < tgl.getUTCDate())) age--;
-    return Math.max(0, age);
+    return usiaTahun(tgl?.toISOString(), rsDayKey(clock.now()));
   }
 
   // ── DTO mapping (mask PII; entity Prisma TIDAK bocor) ─────────────────────---

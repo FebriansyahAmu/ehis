@@ -8,6 +8,7 @@ import { type BpjsData, type SepDraft, BLANK_DRAFT, SLIDE_VARIANTS } from "./sep
 import { SEPStepper } from "./SepShared";
 import { SEPCardStep1 } from "./BpjsSearch";
 import { SepStep2, SepStep3, SepStep4 } from "./SepSteps";
+import { localYmd } from "@/lib/time/localTime";
 
 // ─── InlineSEPCard ────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ export function InlineSEPCard({ data, kunjungan, onClose }: {
       ...BLANK_DRAFT,
       noKartu: data.noKartu, namaPeserta: data.nama,
       klsRawatHak: klsMap[data.kelas] ?? "2", jenisPeserta: data.jenis,
-      tglSep: new Date().toISOString().slice(0, 10),
+      tglSep: localYmd(new Date()),
     };
   });
 

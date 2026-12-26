@@ -1,5 +1,5 @@
 // Zod input + DTO — Penilaian Status Klinis (tab Penilaian, sub-menu Status). Append-only
-// (read/create). DTO mirror field StatusPanel + tanggal/waktu derive dari createdAt (TZ Asia/Jakarta).
+// (read/create). DTO mirror field StatusPanel + tanggal/waktu derive dari createdAt.
 // Input OPTIONAL murni; normalisasi/default di Service.
 
 import { z } from "zod";
@@ -22,6 +22,6 @@ export interface PenilaianStatusDTO {
   kesadaran: string;
   catatan: string;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta) — tampilan riwayat
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

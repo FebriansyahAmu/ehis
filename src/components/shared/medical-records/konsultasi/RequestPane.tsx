@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import { Search, ChevronDown, X, Send, AlertCircle, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { jamLokal, localYmd } from "@/lib/time/localTime";
 import { listKonsultanTersedia, type KonsultanDTO } from "@/lib/api/konsultasi/konsultasi";
 import {
   SMF_LIST, SMF_SP_TOKEN, matchSpesialistik,
@@ -109,12 +110,12 @@ export default function RequestPane({ noRM, dokterPeminta, onSubmit, onCancel }:
 
   function handleSubmit() {
     if (!validate() || !selectedSmf) return;
-    const nowIso = new Date().toISOString();
+    const kini = new Date();
     const item: KonsultasiItem = {
       id:              `kons-${Date.now()}`,
       noRM,
-      tanggalRequest:  nowIso.slice(0, 10),
-      waktuRequest:    nowIso.slice(11, 16),
+      tanggalRequest:  localYmd(kini),
+      waktuRequest:    jamLokal(kini),
       urgency,
       smfId:           selectedSmf.id,
       smfNama:         selectedSmf.nama,

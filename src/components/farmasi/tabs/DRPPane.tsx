@@ -10,6 +10,7 @@ import {
   PROBLEM_CATALOG, CAUSE_CATALOG, INTERVENSI_CATALOG, OUTCOME_CATALOG, DOMAIN_CFG,
   getDRPForRM,
 } from "@/components/farmasi/drp/drpShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Props ─────────────────────────────────────────────────
 
@@ -155,7 +156,7 @@ function NewDRPForm({ noRM, obatList, onSave, onCancel }: {
     onSave({
       id: `drp-local-${Date.now()}`, noRM,
       resepItemId: form.resepItemId || undefined,
-      tanggal: new Date().toISOString().split("T")[0],
+      tanggal: localYmd(new Date()),
       problemCode: form.problemCode, causeCode: form.causeCode,
       deskripsi: form.deskripsi,
       intervensiCode: form.intervensiCode,

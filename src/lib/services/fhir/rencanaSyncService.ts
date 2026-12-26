@@ -17,8 +17,9 @@ import {
 } from "@/lib/fhir/conceptMap";
 import {
   edukasiKodeOf, kriteriaPemulanganIssue, rencanaLocalId as lid, rencanaPemulanganTeks, rujukanDetailOf, rujukanKodeOf,
-  spriIssue, tanggalWib,
+  spriIssue,
 } from "@/lib/fhir/links/rencana";
+import { rsDayKey } from "@/lib/time/rsTime";
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import * as clinicalSrc from "@/lib/dal/fhir/clinicalSourceDal";
 import type { UpsertResult } from "./resourceUpsert";
@@ -97,7 +98,7 @@ export async function syncRencana(
         : m.status === "Teratasi" ? "completed"
         : st?.lifecycle ?? "active";
       const ihs = await submit("Goal", g.id, toFhirGoal(
-        { ...g, lifecycle, achievement: st?.achievement, statusDate: tanggalWib(g.waktu) },
+        { ...g, lifecycle, achievement: st?.achievement, statusDate: rsDayKey(g.waktu) },
         refs,
         { expressedBy: pracOf(g.authorPegawaiId), addresses },
       ), deleted);
@@ -155,7 +156,7 @@ export async function syncRencana(
       continue;
     }
     // EHIS mencatat TANGGAL sesi; jam = saat dicatat bila di hari yang sama, selain itu tanggal saja.
-    const waktu = tanggalWib(e.createdAt) === e.tanggal ? toFhirDateTime(e.createdAt) : e.tanggal;
+    const waktu = rsDayKey(e.createdAt) === e.tanggal ? toFhirDateTime(e.createdAt) : e.tanggal;
     const ihs = await submit("Procedure", e.id, toFhirEdukasi(
       {
         topik: k.coding, waktu, deleted,

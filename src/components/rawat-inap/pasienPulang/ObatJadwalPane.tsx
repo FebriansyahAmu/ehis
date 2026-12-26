@@ -28,6 +28,7 @@ import type { RawatInapPatientDetail } from "@/lib/data";
 import {
   type ObatPulangItem, type PasienPulangData,
 } from "./pasienPulangShared";
+import { tanggalJam } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -538,7 +539,7 @@ function ObatPulangSection({
                 </p>
                 <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
                   <p className="flex items-center gap-1 text-[10px] text-slate-400">
-                    <Clock size={9} /> {o.createdAt.slice(0, 10)} {o.createdAt.slice(11, 16)} · {o.items.length} item · {o.penulis}
+                    <Clock size={9} /> {tanggalJam(o.createdAt)} · {o.items.length} item · {o.penulis}
                   </p>
                   {o.bisaDibatalkan && (
                     confirmCancelId === o.id ? (

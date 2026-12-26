@@ -1,7 +1,7 @@
 // penilaianSkalaService — tab Penilaian, sub-menu Asesmen Risiko (generik, master-driven).
 // Append-only: list (riwayat) + add (baris baru). Skor & interpretasi DIHITUNG di FE/master
 // (single source) → BE menyimpan snapshot apa adanya (skalaKode/nama + jawaban + skor + interpretasi).
-// pemeriksa = input override ATAU nama actor. tanggal/waktu derive dari createdAt (TZ Asia/Jakarta).
+// pemeriksa = input override ATAU nama actor. tanggal/waktu derive dari createdAt.
 // RBAC di Route: clinical.penilaian (read/create). ABAC careUnit di route() choke-point.
 // Selaras penilaianStatusService.
 
@@ -9,6 +9,7 @@ import * as defaultDal from "@/lib/dal/penilaian/penilaianSkalaDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { PenilaianSkalaEntity } from "@/lib/dal/penilaian/penilaianSkalaDal";
 import {
@@ -17,7 +18,6 @@ import {
 
 type Dal = typeof defaultDal;
 
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
 
 // ── JSONB → tipe DTO (defensif: kolom Json bisa apa saja) ──────────────────────
 function s(v: unknown): string { return typeof v === "string" ? v : ""; }
@@ -44,7 +44,7 @@ function toDTO(e: PenilaianSkalaEntity): PenilaianSkalaDTO {
     jawaban: toJawaban(e.jawaban),
     catatan: e.catatan,
     pemeriksa: e.pemeriksa,
-    tanggal: DATE_FMT.format(e.createdAt),
+    tanggal: rsTanggal(e.createdAt),
     waktu: e.createdAt.toISOString(),
   };
 }

@@ -10,6 +10,7 @@ import {
   type OutcomeESO, type TindakanDiambil,
   SEVERITAS_CFG, KAUSALITAS_CFG, getMESOForRM,
 } from "@/components/farmasi/meso/mesoShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Props ─────────────────────────────────────────────────
 
@@ -112,7 +113,7 @@ type NewForm = {
 };
 
 const EMPTY_FORM: NewForm = {
-  namaObatTerduga: "", tanggalMulai: new Date().toISOString().split("T")[0],
+  namaObatTerduga: "", tanggalMulai: localYmd(new Date()),
   deskripsiESO: "", severitas: "Ringan", kausalitas: "Kemungkinan",
   outcome: "Belum Sembuh", tindakan: "Obat dilanjutkan",
   tindakanLain: "", apoteker: "", dikirimBPOM: false,
@@ -140,7 +141,7 @@ function NewReportForm({ noRM, obatList, onSave, onCancel }: {
     onSave({
       id: `meso-local-${Date.now()}`, noRM,
       namaObatTerduga: form.namaObatTerduga,
-      tanggalMulai: form.tanggalMulai, tanggalLaporan: new Date().toISOString().split("T")[0],
+      tanggalMulai: form.tanggalMulai, tanggalLaporan: localYmd(new Date()),
       deskripsiESO: form.deskripsiESO,
       severitas: form.severitas, kausalitas: form.kausalitas,
       outcome: form.outcome, tindakan: form.tindakan,

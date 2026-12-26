@@ -2,12 +2,13 @@
 // CRUD: add/edit/verify(co-sign)/hapus(soft) + evaluasi shift (tabel anak AsuhanEvaluasi, append).
 // Perawat = input override ATAU nama actor. RBAC di Route: clinical.keperawatan (read/create/update/
 // delete). ABAC careUnit di route() choke-point (clinical.* + params.id). Blok pengkajian/intervensi
-// = JSONB; evaluasi = baris anak (waktu timestamptz → tanggal/jam display, TZ Asia/Jakarta).
+// = JSONB; evaluasi = baris anak (waktu timestamptz → tanggal/jam display).
 
 import * as defaultDal from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsJam, rsParts, rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { AsuhanEntity, UpdateAsuhanData } from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import {
@@ -49,22 +50,16 @@ function toIntervensi(v: unknown) {
   };
 }
 
-// ── Evaluasi shift: waktu (timestamptz) → tanggal/jam tampilan (TZ Asia/Jakarta) ──
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
-const TIME_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
-function jakartaHour(d: Date): number {
-  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(d)) % 24;
-}
 function deriveShift(d: Date): ShiftDTO {
-  const h = jakartaHour(d);
+  const h = rsParts(d).hour;
   return h >= 6 && h < 14 ? "Pagi" : h >= 14 && h < 21 ? "Siang" : "Malam";
 }
 function asShift(v: string): ShiftDTO { return v === "Siang" || v === "Malam" ? v : "Pagi"; }
 function mapEvaluasi(rows: EvaluasiRow[]): EvaluasiShiftDTO[] {
   return rows.map((r) => ({
     id: r.id,
-    tanggal: DATE_FMT.format(r.waktu),
-    jam: TIME_FMT.format(r.waktu),
+    tanggal: rsTanggal(r.waktu),
+    jam: rsJam(r.waktu),
     shift: asShift(r.shift),
     subjektif: r.subjektif ?? "",
     objektif: r.objektif,

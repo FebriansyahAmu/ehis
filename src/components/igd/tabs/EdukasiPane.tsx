@@ -16,6 +16,7 @@ import { getEdukasiEmergencyList, recordEdukasiEmergency, deleteEdukasiEmergency
 import { getEdukasiEol, saveEdukasiEol, addEolMeeting, deleteEolMeeting, type EdukasiEolPlanDTO, type EdukasiEolMeetingDTO } from "@/lib/api/asesmenMedis/edukasiEol";
 import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
+import { jamLokal, localYmd, waktuBerzona } from "@/lib/time/localTime";
 
 // id kunjungan DB = UUID; id demo/mock ("igd-1") tak tersimpan ke DB.
 const EDU_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -224,7 +225,7 @@ function dtoToPKEntry(d: EdukasiPasienDTO): EduPKEntry {
     d.penerima === "Pasien"
       ? "Pasien"
       : `${d.penerima}: ${d.namaPenerima ?? ""}${d.hubungan ? ` (${d.hubungan})` : ""}`;
-  const waktu = `${d.tanggal ?? d.createdAt.slice(0, 10)} ${d.jam ?? d.createdAt.slice(11, 16)}`;
+  const waktu = `${d.tanggal ?? localYmd(d.createdAt)} ${d.jam ?? jamLokal(d.createdAt)}`;
   return {
     id: d.id, waktu, penerima,
     topik: d.topik, media: d.media, metode: d.metode ?? "",
@@ -248,7 +249,7 @@ function PasienKeluargaPane({ kunjunganId, recordedBy }: { kunjunganId?: string;
     pemahaman:         "" as Pemahaman | "",
     rencanaTindakLanjut: "",
     petugas:           isPersisted ? (recordedBy ?? "") : "",
-    tanggal:           new Date().toISOString().split("T")[0],
+    tanggal:           localYmd(new Date()),
     waktu:             new Date().toTimeString().slice(0, 5),
     catatan:           "",
   });
@@ -1084,7 +1085,7 @@ function EndOfLifePane({ kunjunganId, recordedBy }: { kunjunganId?: string; reco
     setForm((p) => ({ ...p, [k]: v }));
 
   const [meetings, setMeetings] = useState<FamilyMeeting[]>([]);
-  const [mForm, setMForm] = useState({ tanggal: new Date().toISOString().split("T")[0], peserta: "", topik: "", keputusan: "" });
+  const [mForm, setMForm] = useState({ tanggal: localYmd(new Date()), peserta: "", topik: "", keputusan: "" });
   const setMF = <K extends keyof typeof mForm>(k: K, v: string) =>
     setMForm((p) => ({ ...p, [k]: v }));
 
@@ -1161,7 +1162,7 @@ function EndOfLifePane({ kunjunganId, recordedBy }: { kunjunganId?: string; reco
     if (!mForm.peserta.trim() || !mForm.topik.trim() || addingMeeting) return;
     if (!isPersisted) {
       setMeetings((p) => [{ id: `fm-${Date.now()}`, ...mForm }, ...p]);
-      setMForm({ tanggal: new Date().toISOString().split("T")[0], peserta: "", topik: "", keputusan: "" });
+      setMForm({ tanggal: localYmd(new Date()), peserta: "", topik: "", keputusan: "" });
       return;
     }
     setAddingMeeting(true); setError(null);
@@ -1173,7 +1174,7 @@ function EndOfLifePane({ kunjunganId, recordedBy }: { kunjunganId?: string; reco
         keputusan: mForm.keputusan.trim() || undefined,
       });
       setMeetings((p) => [dtoToEolMeeting(dto), ...p]);
-      setMForm({ tanggal: new Date().toISOString().split("T")[0], peserta: "", topik: "", keputusan: "" });
+      setMForm({ tanggal: localYmd(new Date()), peserta: "", topik: "", keputusan: "" });
       toast.success("Catatan pertemuan tersimpan", "Tercatat ke rekam medis.");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Gagal menyimpan catatan pertemuan.");
@@ -1509,7 +1510,7 @@ function EndOfLifePane({ kunjunganId, recordedBy }: { kunjunganId?: string; reco
             <p className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
               <User size={12} className="text-slate-400" />
               Dicatat oleh <span className="font-semibold text-slate-700">{recordedBy ?? "—"}</span>
-              · tersimpan {savedPlanAt.slice(0, 16).replace("T", " ")}
+              · tersimpan {waktuBerzona(savedPlanAt)}
             </p>
           )}
           <button

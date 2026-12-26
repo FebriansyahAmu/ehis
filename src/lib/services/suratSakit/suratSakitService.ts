@@ -10,6 +10,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsKodeHari } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import type { SuratSakitEntity } from "@/lib/dal/suratSakit/suratSakitDal";
@@ -51,8 +52,7 @@ function addRestDays(tglMulai: string, lamaHari: number): string {
 
 /** Serial TTE surat sakit (di-encode jadi QR di cetakan). Format: TTE-SKS-<YYMMDD>-<8 heks>. */
 function makeTteToken(now: Date): string {
-  const ymd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  return `TTE-SKS-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  return `TTE-SKS-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function makeSuratSakitService(deps: { dal?: Dal } = {}) {

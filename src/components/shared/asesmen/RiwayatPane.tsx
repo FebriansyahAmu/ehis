@@ -27,6 +27,7 @@ import { dtoToRiwayatObat, emptyRiwayatObat, riwayatObatToInput, type RiwayatOba
 import {
   getRiwayatSebelumnya, type RiwayatDomainKey, type RiwayatSebelumnyaDTO,
 } from "@/lib/api/asesmenMedis/riwayatSebelumnya";
+import { waktuBerzona } from "@/lib/time/localTime";
 
 // id kunjungan DB = UUID; id demo/mock → tak tersimpan ke DB.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -131,7 +132,7 @@ function SaveBtn({ onSave, state, persisted }: { onSave: () => void; state: Save
       )}
       {!state.error && state.savedAt && (
         <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-700">
-          <Check size={13} className="shrink-0" /> Tersimpan · {state.savedAt.slice(0, 16).replace("T", " ")} WIB
+          <Check size={13} className="shrink-0" /> Tersimpan · {waktuBerzona(state.savedAt)}
         </div>
       )}
       {!persisted && !state.error && (

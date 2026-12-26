@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Clock, Lock } from "lucide-react";
 import { getServerActor } from "@/lib/auth/actor";
+import { rsJam, rsLabelZona, rsTimeZone } from "@/lib/time/rsTime";
 import { navItemVisible, navScopeFrom, type Can } from "@/lib/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -10,17 +11,14 @@ import { KPIS, SERVICE_GROUPS, SERVICES } from "@/components/care/beranda/careBe
 
 export const metadata: Metadata = { title: "Pelayanan Medis" };
 
-const TZ = "Asia/Jakarta";
-
 export default async function EhisCareHubPage() {
   const nowDate = new Date();
-  const now = nowDate.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
   const today = nowDate.toLocaleDateString("id-ID", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: TZ,
+    timeZone: rsTimeZone(),
   });
 
   // ── Filter kartu layanan per assignment user (selaras sidebar careNav) ──
@@ -55,7 +53,7 @@ export default async function EhisCareHubPage() {
             <Clock className="size-3.5" aria-hidden="true" />
             Ringkasan per{" "}
             <time dateTime={nowDate.toISOString()} className="font-semibold tabular-nums text-slate-700">
-              {now} WIB
+              {rsJam(nowDate)} {rsLabelZona(nowDate)}
             </time>
           </span>
         </div>

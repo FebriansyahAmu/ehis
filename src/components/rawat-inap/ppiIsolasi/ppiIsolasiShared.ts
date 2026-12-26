@@ -7,6 +7,7 @@
 // punya skema warna sendiri.
 
 import { getCurrentShift, type ShiftKey } from "@/lib/master/rsProfilStore";
+import { localYmd } from "@/lib/time/localTime";
 
 export type IsolasiTipe = "Contact" | "Droplet" | "Airborne";
 export type BundleTipe  = "VAP" | "CAUTI" | "CLABSI";
@@ -153,7 +154,7 @@ export interface DailyRecord {
 // ── Helpers ─────────────────────────────────────────────────
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localYmd(new Date());
 }
 
 export function fmtTgl(iso: string): string {
@@ -179,7 +180,7 @@ export function completionPct(checks: Record<string, boolean>): number {
 function past(daysAgo: number): string {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
+  return localYmd(d);
 }
 
 export const BUNDLE_HISTORY_MOCK: Record<BundleTipe, DailyRecord[]> = {

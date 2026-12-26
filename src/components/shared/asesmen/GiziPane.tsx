@@ -13,6 +13,7 @@ import {
 import { getGiziList, recordGizi, type AsesmenGiziDTO } from "@/lib/api/asesmenMedis/asesmenGizi";
 import { ApiError } from "@/lib/api/client";
 import { DatePicker } from "@/components/shared/inputs/DatePicker";
+import { localYmd } from "@/lib/time/localTime";
 
 // id kunjungan DB = UUID; id demo/mock ("igd-1") tak tersimpan ke DB.
 const GIZI_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +23,7 @@ function dtoToGiziEntry(d: AsesmenGiziDTO): GiziHistoryEntry {
   return {
     id: d.id,
     savedAt: d.savedAt,
-    tanggal: d.tanggal ?? d.savedAt.slice(0, 10),
+    tanggal: d.tanggal ?? localYmd(d.savedAt),
     petugas: d.petugas,
     scores: { bmi: d.scores.bmi as GiziScore, bb: d.scores.bb as GiziScore, akut: d.scores.akut as GiziScore },
     total: d.total,
@@ -425,7 +426,7 @@ export default function GiziPane({ noRM, kunjunganId, recordedBy, onComplete }: 
     const entry: GiziHistoryEntry = {
       id:       `gizi-${now.getTime()}`,
       savedAt:  now.toISOString().slice(0, 19),
-      tanggal:  tanggal || now.toISOString().slice(0, 10),
+      tanggal:  tanggal || localYmd(now),
       petugas:  petugas.trim(),
       scores:   { ...scores },
       total,

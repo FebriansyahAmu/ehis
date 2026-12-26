@@ -14,7 +14,7 @@ export interface RiwayatEpisodeDTO {
   unit: string; // IGD | RawatJalan | RawatInap
   unitLabel: string;
   poli: string | null;
-  tanggal: string; // YYYY-MM-DD (WIB) — saat asesmen dicatat
+  tanggal: string;
   isCurrent: boolean; // = kunjungan yang sedang dibuka
   pemeriksa: string;
   summary: string; // ringkasan domain-spesifik (mis. "DM, Hipertensi" / "3 obat" / "G2P1A0")

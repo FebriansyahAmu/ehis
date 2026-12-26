@@ -13,6 +13,7 @@ import {
   type KonselingMetode, type PenerimaMateri, type TingkatPemahaman,
   getDrugInfo, PEMAHAMAN_CFG, getKonselingForRM,
 } from "./konseling/konselingShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Props ─────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ function AssessmentForm({ items, noRM, onSave }: {
     if (!valid) return;
     onSave({
       id: `kon-${Date.now()}`, noRM,
-      tanggal: new Date().toISOString().split("T")[0],
+      tanggal: localYmd(new Date()),
       metode: form.metode, penerimaMateri: form.penerima,
       bahasa: form.bahasa, durasiMenit: parseInt(form.durasiMenit) || 15,
       pemahaman: form.pemahaman, obat: items,
@@ -411,7 +412,7 @@ export default function KonselingTab({ patient }: Props) {
                 {!showForm && (
                   <div className="mt-3 flex items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/40 px-4 py-3">
                     <Info size={12} className="shrink-0 text-sky-500" />
-                    <p className="text-xs text-sky-700">Centang obat di kiri, lalu klik "Mulai Konseling" untuk mendokumentasikan sesi ini</p>
+                    <p className="text-xs text-sky-700">Centang obat di kiri, lalu klik &ldquo;Mulai Konseling&rdquo; untuk mendokumentasikan sesi ini</p>
                   </div>
                 )}
               </motion.div>

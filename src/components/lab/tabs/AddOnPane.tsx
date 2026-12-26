@@ -7,6 +7,7 @@ import { uuidBaru } from "@/lib/core/uuid";
 import { cn } from "@/lib/utils";
 import { BelumTersambung } from "../BelumTersambung";
 import { type LabOrder, type LabOrderItem, type KategoriLab, KATEGORI_CFG } from "../labShared";
+import { localYmd } from "@/lib/time/localTime";
 
 interface Props { order: LabOrder }
 
@@ -81,7 +82,7 @@ const VALIDITY_HOURS: Record<KategoriLab, number> = {
 
 function getSpecimenAgeHours(waktuTerima?: string): number | null {
   if (!waktuTerima) return null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localYmd(new Date());
   const ts = new Date(`${today}T${waktuTerima}`);
   return (Date.now() - ts.getTime()) / 3_600_000;
 }

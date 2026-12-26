@@ -36,6 +36,7 @@ import {
   type AlasanKembalian,
   type StatusPengembalian,
 } from "./pengembalianShared";
+import { localYmd } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -535,7 +536,7 @@ export default function PengembalianPane({ noRM, kunjunganId }: { noRM: string; 
       await createPengembalian(kunjunganId, {
         resepOrderId: order.id,
         noResepRef: order.tteToken ?? `RESEP-${order.id.slice(0, 8).toUpperCase()}`,
-        tanggal: new Date().toISOString().slice(0, 10),
+        tanggal: localYmd(new Date()),
         catatan: "",
         items: order.items.map((it) => ({
           resepItemId: it.id,

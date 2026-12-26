@@ -3,6 +3,7 @@ import { ALLERGY_MOCK, type AllergySeverity } from "@/components/shared/asesmen/
 import { namaObatResep } from "@/lib/resep/namaObat";
 import type { ObatTersediaDTO } from "@/lib/schemas/master/obatTersedia";
 import type { StokKlinisRow, StokKlinisStatus } from "@/lib/api/inventory/stock";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Shared patient interface (minimal — RI, IGD, RJ all satisfy) ──
 
@@ -234,7 +235,7 @@ export function resepOrderRowBg(status: string): string {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localYmd(new Date());
 }
 
 export function fmtTanggalRI(iso: string): string {

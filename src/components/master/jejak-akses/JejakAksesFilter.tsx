@@ -1,7 +1,7 @@
 "use client";
 
 // Form pencarian Jejak Akses: mode (per pasien / per pegawai) · No. RM atau pencarian pegawai ·
-// rentang tanggal (WIB). Form native: Enter mengirim; label terlihat untuk setiap isian.
+// rentang tanggal. Form native: Enter mengirim; label terlihat untuk setiap isian.
 
 import { useEffect, useId, useState } from "react";
 import { Search, UserRound } from "lucide-react";

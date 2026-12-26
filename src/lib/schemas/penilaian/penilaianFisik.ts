@@ -1,6 +1,6 @@
 // Zod input + DTO — Penilaian Fisik (tab Penilaian, sub-menu Fisik). Append-only time-series
 // (read/create); riwayat ditampilkan di panel kanan. DTO mirror field FisikPanel + tanggal/waktu
-// derive dari createdAt (TZ Asia/Jakarta di Service). Input OPTIONAL murni; normalisasi/default di Service.
+// derive dari createdAt di Service. Input OPTIONAL murni; normalisasi/default di Service.
 
 import { z } from "zod";
 
@@ -26,6 +26,6 @@ export interface PenilaianFisikDTO {
   gizi: string;
   mobilitas: string;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta) — tampilan riwayat
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

@@ -12,6 +12,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
 import { isAncillaryActor, unitScopeBypassed } from "@/lib/auth/careUnit";
 import { Errors } from "@/lib/errors/appError";
+import { rsStartOfDay } from "@/lib/time/rsTime";
 import * as defaultDal from "@/lib/dal/audit/aksesRekamMedisDal";
 import type {
   AksesJalur,
@@ -26,8 +27,14 @@ import type {
 
 /** Jendela dedup: akses berulang ke subjek yang sama dalam 15 menit = 1 baris. */
 export const BUCKET_MS = 15 * 60 * 1000;
-/** Tanggal filter ditafsirkan dalam WIB. */
-const ZONA = "+07:00";
+const HARI_MS = 24 * 60 * 60 * 1000;
+
+function awalHari(tanggal: string | undefined): Date | undefined {
+  if (!tanggal) return undefined;
+  const awal = rsStartOfDay(tanggal);
+  if (!awal) throw Errors.validation("Rentang tanggal tidak valid");
+  return awal;
+}
 
 export interface AksesSubject {
   kunjunganId?: string | null;
@@ -179,10 +186,9 @@ export function makeAksesRekamMedisService(dal: Dal = defaultDal) {
       subjek = { jenis: "pegawai", id: pg.id, nama: pg.nama_lengkap, nip: pg.nip };
     }
 
-    const dari = q.dari ? new Date(`${q.dari}T00:00:00.000${ZONA}`) : undefined;
-    const sampai = q.sampai
-      ? new Date(new Date(`${q.sampai}T00:00:00.000${ZONA}`).getTime() + 24 * 60 * 60 * 1000)
-      : undefined;
+    const dari = awalHari(q.dari);
+    const hariTerakhir = awalHari(q.sampai);
+    const sampai = hariTerakhir && new Date(hariTerakhir.getTime() + HARI_MS);
     if (dari && sampai && dari >= sampai) throw Errors.validation("Rentang tanggal tidak valid");
 
     const rows = await dal.list({

@@ -22,6 +22,7 @@
 
 import type { InsertSEPPayload } from "@/lib/bpjs/vClaimSEP";
 import type { InsertSepConnectorResult } from "@/lib/schemas/bpjs/sepInsert";
+import { rsDayKey } from "@/lib/time/rsTime";
 
 /**
  * Kartu BPJS demo yang disetel "tidak aktif" agar operator bisa menguji jalur penolakan
@@ -32,17 +33,6 @@ const KARTU_NONAKTIF_DEMO = new Set<string>(["0009876543210"]);
 const digits = (s: string): string => s.replace(/\D/g, "");
 
 const DAY_MS = 86_400_000;
-// Zona klinis: Asia/Jakarta (WIB, UTC+7). `tglSep` = tanggal kalender WIB (dari input operator /
-// waktuKunjungan). "Hari ini" harus dihitung di WIB juga agar SEP same-day tidak salah tolak pada
-// 00:00–07:00 WIB (= hari UTC sebelumnya). Zona tunggal — WITA/WIT = fase later (lihat combineDateTime).
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-/** Epoch UTC-midnight dari tanggal kalender WIB milik sebuah instant (buang komponen jam). */
-function wibDateMidnight(d: Date): number {
-  const w = new Date(d.getTime() + WIB_OFFSET_MS);
-  return Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate());
-}
-
 /** Parse "yyyy-MM-dd" → epoch UTC-midnight; `NaN` bila tak valid. */
 function ymdToUtcMidnight(ymd: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
@@ -115,7 +105,7 @@ export function insertSepMock(payload: InsertSEPPayload, now: Date): InsertSepCo
   //    dihitung (hari kerja). Lebih dari 3 hari kerja → tolak.
   const tglSepUtc = ymdToUtcMidnight(payload.tglSep);
   if (!Number.isNaN(tglSepUtc)) {
-    const nowUtc = wibDateMidnight(now);
+    const nowUtc = ymdToUtcMidnight(rsDayKey(now));
     if (payload.jnsPelayanan === "2") {
       if (tglSepUtc !== nowUtc) {
         return {

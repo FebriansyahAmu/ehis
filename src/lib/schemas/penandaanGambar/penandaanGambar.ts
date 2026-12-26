@@ -45,5 +45,5 @@ export interface PenandaanGambarDTO {
   deskripsi: string;
   severitas: "Normal" | "Ringan" | "Sedang" | "Berat" | "Trauma";
   pemeriksa: string;
-  createdAt: string; // "HH:mm" (id-ID, Asia/Jakarta) — mirror Anotasi.createdAt
+  createdAt: string;
 }

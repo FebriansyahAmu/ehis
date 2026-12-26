@@ -1,13 +1,14 @@
 // penilaianKompositService — tab Penilaian, sub-menu Jantung / Kanker (asesmen spesifik-penyakit).
 // Append-only: list (riwayat, filter jenis) + add (baris baru). `data` = snapshot JSONB utuh
 // (narasi+vocab+klasifikasi master). pemeriksa = input override ATAU nama actor. tanggal/waktu
-// derive dari createdAt (TZ Asia/Jakarta). RBAC di Route: clinical.penilaian (read/create).
+// derive dari createdAt. RBAC di Route: clinical.penilaian (read/create).
 // Selaras penilaianSkalaService.
 
 import * as defaultDal from "@/lib/dal/penilaian/penilaianKompositDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { PenilaianKompositEntity } from "@/lib/dal/penilaian/penilaianKompositDal";
 import {
@@ -16,7 +17,6 @@ import {
 
 type Dal = typeof defaultDal;
 
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
 
 function toData(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -29,7 +29,7 @@ function toDTO(e: PenilaianKompositEntity): PenilaianKompositDTO {
     ringkasan: e.ringkasan,
     data: toData(e.data),
     pemeriksa: e.pemeriksa,
-    tanggal: DATE_FMT.format(e.createdAt),
+    tanggal: rsTanggal(e.createdAt),
     waktu: e.createdAt.toISOString(),
   };
 }

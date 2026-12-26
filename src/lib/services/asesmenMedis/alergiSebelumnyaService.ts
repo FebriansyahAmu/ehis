@@ -6,6 +6,7 @@
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as alergiDal from "@/lib/dal/asesmenMedis/asesmenAlergiDal";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   AlergiSebelumnyaDTO, AlergiSebelumnyaItemDTO,
@@ -17,12 +18,6 @@ import type {
 const UNIT_LABEL: Record<string, string> = {
   IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap",
 };
-
-function jakartaDate(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(d);
-}
 
 interface KunjunganMeta { noKunjungan: string; unit: string; unitLabel: string }
 
@@ -61,7 +56,7 @@ export function makeAlergiSebelumnyaService() {
         noKunjungan: m.noKunjungan,
         unit: m.unit,
         unitLabel: m.unitLabel,
-        tanggal: jakartaDate(r.createdAt),
+        tanggal: rsDayKey(r.createdAt),
         pemeriksa: r.pemeriksa,
         category: r.category as AlergiKategori,
         allergen: r.allergen,

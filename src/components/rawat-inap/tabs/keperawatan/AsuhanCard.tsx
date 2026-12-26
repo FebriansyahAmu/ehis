@@ -10,6 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { AsuhanKeperawatanEntry, EvaluasiShift, StatusLuaran, ShiftType } from "@/lib/data";
 import { STATUS_LUARAN_CONFIG, SHIFT_CONFIG } from "@/components/shared/medical-records/keperawatanShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Evaluasi form (inline) ─────────────────────────────────
 
@@ -30,7 +31,7 @@ function emptyEval(): EvaluasiFormState {
   const h = now.getHours();
   const defaultShift: ShiftType = h >= 6 && h < 14 ? "Pagi" : h >= 14 && h < 21 ? "Siang" : "Malam";
   return {
-    tanggal:      now.toISOString().split("T")[0],
+    tanggal:      localYmd(now),
     jam:          now.toTimeString().slice(0, 5),
     shift:        defaultShift,
     subjektif:    "",

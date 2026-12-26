@@ -9,6 +9,7 @@ import {
   type FormField, SURAT_CONFIG, COLOR_MAP,
   genSuratId, genNomorSurat,
 } from "./suratDokumenShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -117,7 +118,7 @@ export default function SuratFormPane({ jenis, patient, onSubmit }: Props) {
       id:            genSuratId(),
       jenis,
       nomorSurat:    genNomorSurat(jenis),
-      tanggalBuat:   new Date().toISOString().slice(0, 10),
+      tanggalBuat:   localYmd(new Date()),
       data:          { ...values },
       dokterPembuat: patient.dokter,
     };
