@@ -49,7 +49,7 @@ export const Errors = {
   forbidden: (msg = "Akses ditolak") => new AppError("FORBIDDEN", msg),
   /** Resource tak ada ATAU di luar scope (hide existence → anti-IDOR, FLOWS §6). */
   notFound: (msg = "Data tidak ditemukan") => new AppError("NOT_FOUND", msg),
-  conflict: (msg = "Data sudah ada") => new AppError("CONFLICT", msg),
+  conflict: (msg = "Data sudah ada", details?: unknown) => new AppError("CONFLICT", msg, details),
   conflictVersion: (msg = "Data telah diubah pihak lain, muat ulang") =>
     new AppError("CONFLICT_VERSION", msg),
   forbiddenState: (msg = "Transisi status tidak diperbolehkan") => new AppError("FORBIDDEN_STATE", msg),

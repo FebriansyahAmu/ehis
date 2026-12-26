@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Ban, Plus } from "lucide-react";
+import { Ban, PhoneCall, Plus } from "lucide-react";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import type { MarEntryDTO, MarObatDTO } from "@/lib/api/mar/mar";
@@ -14,7 +14,7 @@ const KELOMPOK: { id: Kelompok; label: string }[] = [
   { id: "tanpaJam", label: "Kontinu, titrasi, atau tanpa jam tetap" },
   { id: "prn", label: "Bila perlu (PRN)" },
   { id: "belumSerah", label: "Belum diserahkan Farmasi" },
-  { id: "berakhir", label: "Dihentikan atau dikembalikan" },
+  { id: "berakhir", label: "Sudah berhenti atau dikembalikan" },
 ];
 
 function kelompokObat(obat: MarObatDTO, dinas: Dinas): Kelompok {
@@ -33,7 +33,10 @@ interface Props {
   halangan: string | null;
   lewat: boolean;
   onPilih: Pilih;
+  onInstruksi?: (obat: MarObatDTO) => void;
 }
+
+const bisaDiinstruksi = ({ akhir }: MarObatDTO): boolean => !akhir || akhir.sebab === "LewatDurasi";
 
 const jamTampil = (e: MarEntryDTO) => e.waktuPemberian ?? e.jadwal;
 
@@ -89,10 +92,11 @@ function KosongAtauCatat({ obat, jadwal, berakhir, halangan, lewat, onPilih }: P
   );
 }
 
-function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, onPilih }: Omit<Props, "obat"> & { obat: MarObatDTO; kolom: string[] }) {
+function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, onPilih, onInstruksi }: Omit<Props, "obat"> & { obat: MarObatDTO; kolom: string[] }) {
   const jam = jamShift(obat.signa, dinas.shift);
   const terjadwal = jadwalObat(obat.signa).jenis === "terjadwal";
   const petugas = [...new Set(entri.flatMap((e) => e.perawat ?? []))];
+  const petugasKedua = [...new Set(entri.flatMap((e) => e.perawat2 ?? []))];
   const sel = { obat, halangan, lewat, onPilih };
   return (
     <tr className="align-middle hover:bg-slate-50/60">
@@ -105,6 +109,14 @@ function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, on
         {keteranganObat(obat, { dinas, kini, ganda }).map(({ teks, awas }) => (
           <span key={teks} className={cn("block max-w-72 text-[11px]/relaxed", awas ? "font-medium text-amber-800" : "text-slate-700")}>{teks}</span>
         ))}
+        {onInstruksi && bisaDiinstruksi(obat) && (
+          <Button
+            type="button" variant="ghost" size="xs" onClick={() => onInstruksi(obat)} aria-label={`Catat instruksi dokter untuk ${obat.namaObat}`}
+            className={cn(SENTUH, "-ml-2 text-[11px] font-normal text-slate-700")}
+          >
+            <PhoneCall aria-hidden="true" />Instruksi dokter
+          </Button>
+        )}
       </th>
       {terjadwal ? kolom.map((slot) => {
         const tercatat = entri.find((e) => e.jadwal === slot);
@@ -127,7 +139,10 @@ function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, on
         </td>
       )}
       {terjadwal && kolom.length === 0 && <td className="px-2 py-2 text-center text-[11px] text-muted-foreground">Tidak ada jadwal di shift ini</td>}
-      <td className="py-2 pr-3 pl-2 text-[11px] text-slate-600">{petugas.join(", ") || "—"}</td>
+      <td className="py-2 pr-3 pl-2 text-[11px] text-slate-600">
+        {petugas.join(", ") || "—"}
+        {petugasKedua.length > 0 && <span className="block">bersama {petugasKedua.join(", ")}</span>}
+      </td>
     </tr>
   );
 }

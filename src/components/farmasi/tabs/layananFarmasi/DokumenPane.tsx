@@ -6,10 +6,12 @@
 import { useMemo, useState } from "react";
 import { BookOpen, FileText, Printer, Receipt, Tag, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getPatientInfo, type FarmasiOrder } from "@/components/farmasi/farmasiShared";
+import type { FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import ResepCetakModal from "@/components/shared/resep/ResepCetakModal";
 import type { ResepCetakData } from "@/components/shared/resep/ResepCetakTemplate";
 import { tteResep } from "@/components/shared/resep/resepShared";
+import { labelUsia } from "@/lib/pasien/usia";
+import { localYmd } from "@/lib/time/localTime";
 import { EtiketCetakModal, LabelCetakModal } from "./labelEtiketCetak";
 import { Info } from "./layananShared";
 
@@ -20,7 +22,6 @@ function toIso(tanggal: string): string {
 
 /** FarmasiOrder → ResepCetakData (template A4). */
 function buildResepCetakData(order: FarmasiOrder): ResepCetakData {
-  const patient = getPatientInfo(order.noRM);
   const tanggalIso = order.tteSignedAt ?? toIso(order.tanggal);
   return {
     noResep: order.noOrder,
@@ -28,8 +29,8 @@ function buildResepCetakData(order: FarmasiOrder): ResepCetakData {
     pasien: {
       nama: order.namaPasien,
       noRM: order.noRM,
-      usia: patient?.usia,
-      jenisKelamin: patient?.jenisKelamin,
+      usia: labelUsia(order.tanggalLahir, localYmd(tanggalIso)) ?? undefined,
+      jenisKelamin: order.jenisKelamin ?? undefined,
       unit: order.unit,
     },
     dokter: order.dokterPeminta,
@@ -64,10 +65,8 @@ const DOCS: { kind: DocKind; ikon: LucideIcon; judul: string; ket: (o: FarmasiOr
 ];
 
 export default function DokumenPane({ order }: { order: FarmasiOrder }) {
-  const patient = getPatientInfo(order.noRM);
   const [cetak, setCetak] = useState<DocKind | null>(null);
   const cetakData = useMemo(() => buildResepCetakData(order), [order]);
-  const ruang = patient?.ruangan ? `${patient.ruangan}${patient.noBed ? ` · ${patient.noBed}` : ""}` : null;
 
   return (
     <div className="@container space-y-4">
@@ -75,7 +74,7 @@ export default function DokumenPane({ order }: { order: FarmasiOrder }) {
         <Info label="Pasien">{order.namaPasien}<span className="block text-[11px] font-normal text-slate-500 tabular-nums">{order.noRM}</span></Info>
         <Info label="No. resep"><span className="tabular-nums">{order.noOrder}</span></Info>
         <Info label="Tanggal"><span className="tabular-nums">{order.tanggal} · {order.jam}</span></Info>
-        <Info label="Asal">{order.unit}{ruang ? ` · ${ruang}` : ""}</Info>
+        <Info label="Asal">{[order.unit, order.kondisi?.ruangan].filter(Boolean).join(" · ")}</Info>
       </dl>
 
       <section aria-labelledby="dok-judul" className="rounded-xl border border-slate-200 bg-white">

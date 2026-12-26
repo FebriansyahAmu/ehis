@@ -3,7 +3,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/ui/utils";
 
-export function PilihanMar<T extends string>({ judul, opsi, nilai, onUbah, galat, ket, kolom = "grid-cols-2" }: {
+export function PilihanIsian<T extends string>({ judul, opsi, nilai, onUbah, galat, ket, kolom = "grid-cols-2" }: {
   judul: string;
   opsi: readonly { nilai: T; label: string }[];
   nilai: T | null;

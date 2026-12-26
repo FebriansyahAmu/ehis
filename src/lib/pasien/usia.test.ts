@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { usiaTahun } from "./usia";
+import { labelUsia, usiaTahun } from "./usia";
+
+describe("label usia", () => {
+  const usia = (lahir: string | null) => labelUsia(lahir, "2026-12-26");
+
+  it("memakai satuan yang cukup rinci untuk menghitung dosis anak", () => {
+    expect(usia("1971-03-02")).toBe("55 th");
+    expect(usia("2024-09-26")).toBe("2 th 3 bln");
+    expect(usia("2024-12-26")).toBe("2 th");
+    expect(usia("2026-04-10")).toBe("8 bln");
+    expect(usia("2026-12-14")).toBe("12 hari");
+  });
+
+  it("kosong bila tanggal lahirnya tidak ada", () => {
+    expect(usia(null)).toBeNull();
+  });
+});
 
 describe("usia tahun", () => {
   it("bertambah tepat pada hari ulang tahun", () => {

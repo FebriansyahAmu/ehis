@@ -1,101 +1,121 @@
-// pengembalianDal — Prisma murni medicalrecord.PengembalianObat (+ item nested). Read filter
-// deletedAt: null (terbaru dulu). Transisi status guarded via updateMany (count 0 = konflik).
-// Tanpa aturan bisnis. Terima `tx?`. Selaras resepDal.
-
 import { db, type Tx } from "@/lib/db/prisma";
 
-export interface CreatePengembalianItemData {
-  resepItemId?: string | null;
+export interface CreateItemData {
+  resepItemId: string;
   namaObat: string;
   satuan: string;
   isHAM: boolean;
   isNarPsi: boolean;
   jumlahDispensasi: number;
-  jumlahDiberikan: number;
   jumlahKembalikan: number;
   kondisi: string;
   alasan: string;
 }
 
 export interface CreatePengembalianData {
+  id?: string;
   kunjunganId: string;
-  resepOrderId?: string | null;
-  noResepRef: string;
   tanggal: string;
   catatan: string;
   perawatPenyerah: string;
-  authorUserId?: string | null;
-  authorPegawaiId?: string | null;
-  items: CreatePengembalianItemData[];
+  authorUserId: string;
+  authorPegawaiId: string | null;
+  items: CreateItemData[];
 }
 
-const withItems = { items: { orderBy: { createdAt: "asc" as const } } };
+const denganItem = { items: { orderBy: { createdAt: "asc" as const } } };
+
+const denganPasien = {
+  ...denganItem,
+  kunjungan: { select: { noKunjungan: true, ruanganId: true, pasien: { select: { noRm: true, nama: true } } } },
+};
+
+const MENUNGGU = { status: "Draft", deletedAt: null };
 
 export type PengembalianEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
+export type PengembalianMasukEntity = Awaited<ReturnType<typeof listMenunggu>>[number];
 
 export function list(kunjunganId: string, tx?: Tx) {
   return db(tx).pengembalianObat.findMany({
     where: { kunjunganId, deletedAt: null },
-    include: withItems,
+    include: denganItem,
     orderBy: { createdAt: "desc" },
   });
 }
 
+export function listMenunggu(tx?: Tx) {
+  return db(tx).pengembalianObat.findMany({ where: MENUNGGU, include: denganPasien, orderBy: { createdAt: "asc" }, take: 200 });
+}
+
 export function findById(id: string, tx?: Tx) {
-  return db(tx).pengembalianObat.findUnique({ where: { id }, include: withItems });
+  return db(tx).pengembalianObat.findFirst({ where: { id, deletedAt: null }, include: denganItem });
 }
 
-export function create(data: CreatePengembalianData, tx?: Tx) {
-  const { items, ...header } = data;
-  return db(tx).pengembalianObat.create({
-    data: { ...header, items: { create: items } },
-    include: withItems,
+export function create({ items, ...kepala }: CreatePengembalianData, tx?: Tx) {
+  return db(tx).pengembalianObat.create({ data: { ...kepala, items: { create: items } }, include: denganItem });
+}
+
+export async function jumlahMasukStok(resepItemIds: string[], tx?: Tx): Promise<Map<string, number>> {
+  const baris = await db(tx).pengembalianObatItem.groupBy({
+    by: ["resepItemId"],
+    where: { resepItemId: { in: resepItemIds }, dikreditkan: true, pengembalian: { deletedAt: null } },
+    _sum: { jumlahDiterima: true },
+  });
+  return new Map(baris.flatMap((b) => (b.resepItemId ? [[b.resepItemId, b._sum.jumlahDiterima ?? 0] as const] : [])));
+}
+
+export interface PenerimaanData {
+  apotekerPenerima: string;
+  apotekerUserId: string;
+  verifiedAt: Date;
+  saksi: string | null;
+  saksiPegawaiId: string | null;
+  saksiBukti: string | null;
+}
+
+export async function terima(id: string, data: PenerimaanData, tx: Tx): Promise<number> {
+  const { count } = await tx.pengembalianObat.updateMany({ where: { id, ...MENUNGGU }, data: { status: "Diverifikasi", ...data } });
+  return count;
+}
+
+export function terimaItem(id: string, data: { jumlahDiterima: number; kondisiDiterima: string; dikreditkan: boolean }, tx: Tx) {
+  return tx.pengembalianObatItem.update({ where: { id }, data });
+}
+
+export async function batalkan(id: string, tx?: Tx): Promise<number> {
+  const { count } = await db(tx).pengembalianObat.updateMany({ where: { id, ...MENUNGGU }, data: { deletedAt: new Date() } });
+  return count;
+}
+
+export function listObatDiserahkan(kunjunganId: string, tx?: Tx) {
+  return db(tx).resepItem.findMany({
+    where: { order: { kunjunganId, deletedAt: null, status: "Selesai" }, hentiSebelumSerah: false },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      kodeObat: true,
+      namaObat: true,
+      kategori: true,
+      isHAM: true,
+      jumlah: true,
+      order: {
+        select: { updatedAt: true, dispensings: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } },
+      },
+    },
   });
 }
 
-/** Update header draft — guarded status Draft (count 0 = sudah terkunci/berubah). */
-export async function updateDraftHeader(
-  id: string,
-  data: { tanggal?: string; catatan?: string },
-  tx?: Tx,
-): Promise<number> {
-  const r = await db(tx).pengembalianObat.updateMany({
-    where: { id, status: "Draft", deletedAt: null },
-    data,
-  });
-  return r.count;
-}
-
-/** Replace-all items (koreksi Draft) — hapus lama + tulis baru. Panggil dalam tx Service. */
-export async function replaceItems(
-  pengembalianId: string,
-  items: CreatePengembalianItemData[],
-  tx?: Tx,
-): Promise<void> {
-  await db(tx).pengembalianObatItem.deleteMany({ where: { pengembalianId } });
-  await db(tx).pengembalianObatItem.createMany({
-    data: items.map((i) => ({ ...i, pengembalianId })),
+export function listAsalObat(resepItemIds: string[], tx?: Tx) {
+  return db(tx).resepItem.findMany({
+    where: { id: { in: resepItemIds } },
+    select: { id: true, kodeObat: true, resepOrderId: true, order: { select: { depoKode: true } } },
   });
 }
 
-/** Verifikasi (stamp sekali) — guarded Draft → Diverifikasi. */
-export async function verify(
-  id: string,
-  apotekerPenerima: string,
-  tx?: Tx,
-): Promise<number> {
-  const r = await db(tx).pengembalianObat.updateMany({
-    where: { id, status: "Draft", deletedAt: null },
-    data: { status: "Diverifikasi", apotekerPenerima, verifiedAt: new Date() },
+export function listBatchDiserahkan(resepItemIds: string[], tx?: Tx) {
+  return db(tx).resepDispensingBatch.findMany({
+    where: { resepItemId: { in: resepItemIds } },
+    orderBy: { createdAt: "asc" },
+    select: { resepItemId: true, batchNo: true, kedaluwarsa: true, jumlah: true },
   });
-  return r.count;
-}
-
-/** Soft-delete (Draft saja — dokumen terverifikasi tidak boleh hilang). */
-export async function softDeleteDraft(id: string, tx?: Tx): Promise<number> {
-  const r = await db(tx).pengembalianObat.updateMany({
-    where: { id, status: "Draft", deletedAt: null },
-    data: { deletedAt: new Date() },
-  });
-  return r.count;
 }

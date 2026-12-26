@@ -6,14 +6,23 @@ const palsu = vi.hoisted(() => ({
   listEntries: vi.fn(),
   entriTerakhir: vi.fn(),
   createEntry: vi.fn(),
-  petugas: vi.fn(),
+  findKiriman: vi.fn(),
+  terima: vi.fn(),
+  acuan: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.kunjungan, kunci: async () => {} }));
 vi.mock("@/lib/dal/mar/marDal", () => palsu);
 vi.mock("@/lib/dal/resep/resepDal", () => ({ listUntukMar: palsu.resep }));
-vi.mock("@/lib/dal/petugasKedua/petugasKeduaDal", () => ({ findAktif: palsu.petugas, listAktif: vi.fn() }));
-vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina", namaTampilPegawai: (p: { nama: string }) => p.nama }));
+vi.mock("@/lib/dal/master/rsProfilDal", () => ({ obatBerhentiOtomatis: async () => null }));
+vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina" }));
+vi.mock("@/lib/services/obat/acuanObatService", () => ({ acuanObatService: { peta: palsu.acuan } }));
+vi.mock("@/lib/services/petugasKedua/petugasKeduaService", () => ({
+  listPetugasKedua: vi.fn(),
+  VERIFIKATOR_OBAT: {},
+  petugasKeduaService: { konfirmasi: vi.fn(), terima: palsu.terima },
+  petugasKeduaWajib: (_syarat: object, keperluan: string) => new Error(`wajib mengonfirmasi ${keperluan}`),
+}));
 
 import type { Actor } from "@/lib/auth/actor";
 import type { MarEntryInput } from "@/lib/schemas/mar/mar";
@@ -24,7 +33,7 @@ const pukul = (jam: string) => parseClientDateTime(`2026-12-26T${jam}`) as Date;
 const PERAWAT = { userId: "u-1", pegawaiId: "p-1" } as unknown as Actor;
 const obat = (ubahan: object = {}) => ({
   id: "i-1", kodeObat: "OB-1", namaObat: "Furosemid", dosis: "20 mg", rute: "IV", signa: "3×1", isHAM: false, durasiHari: 3,
-  dihentikanAt: null, dihentikanOleh: null, alasanHenti: null, catatanHenti: null, ...ubahan,
+  kategori: "Reguler", instruksi: [], dihentikanAt: null, dihentikanOleh: null, alasanHenti: null, catatanHenti: null, ...ubahan,
 });
 const resep = (ubahan: object = {}, item: object = {}) => ({
   id: "r-1", status: "Selesai", createdAt: pukul("06:00"), updatedAt: pukul("07:00"), telaahs: [], dispensings: [{ createdAt: pukul("07:00") }],
@@ -44,44 +53,94 @@ beforeEach(() => {
   palsu.entriTerakhir.mockResolvedValue(null);
   palsu.listEntries.mockResolvedValue([]);
   palsu.createEntry.mockImplementation(async (d: object) => d);
-  palsu.petugas.mockImplementation(async (id: string) => (id === "p-2" ? { id, nama: "Ns. Dewi" } : null));
+  palsu.acuan.mockResolvedValue(new Map([["OB-1", { satuan: "Ampul", kelompok: "Kardiovaskular" }]]));
+  palsu.terima.mockResolvedValue({ pegawaiId: "p-2", nama: "Ns. Dewi", profesi: "Perawat", bukti: "b-1" });
 });
 
 describe("obat yang belum diserahkan Farmasi", () => {
   it("wajib menyebut asal obatnya, dan asalnya tersimpan", async () => {
     palsu.resep.mockResolvedValue([resep({ status: "Diterima", dispensings: [] })]);
     await expect(catat()).rejects.toThrow("belum diserahkan Farmasi");
-    await catat({ sumberObat: "TroliEmergensi" });
-    expect(tersimpan()).toMatchObject({ sumberObat: "TroliEmergensi", status: "Diberikan" });
+    await expect(catat({ sumberObat: "TroliEmergensi" })).rejects.toThrow("Isi berapa ampul");
+    await catat({ sumberObat: "TroliEmergensi", jumlah: 2 });
+    expect(tersimpan()).toMatchObject({ sumberObat: "TroliEmergensi", status: "Diberikan", jumlah: 2 });
   });
 
   it("tidak ditanya bila sudah diserahkan atau obatnya tidak diberikan", async () => {
     palsu.resep.mockResolvedValue([resep()]);
-    await catat();
-    expect(tersimpan()).toMatchObject({ sumberObat: null });
+    await catat({ jumlah: 2 });
+    expect(tersimpan()).toMatchObject({ sumberObat: null, jumlah: null });
 
     palsu.resep.mockResolvedValue([resep({ status: "Diterima", dispensings: [] })]);
     await expect(catat({ status: "TidakTersedia", waktuPemberian: undefined })).resolves.toMatchObject({ status: "TidakTersedia" });
   });
 });
 
-describe("verifikator kedua obat High Alert", () => {
+describe("petugas kedua obat High Alert", () => {
   beforeEach(() => palsu.resep.mockResolvedValue([resep({}, { isHAM: true })]));
 
-  it("wajib dipilih, harus orang lain, dan harus petugas aktif", async () => {
-    await expect(catat()).rejects.toThrow("wajib dipilih");
-    await expect(catat({ verifikatorId: "p-1" })).rejects.toThrow("orang yang berbeda");
-    await expect(catat({ verifikatorId: "p-9" })).rejects.toThrow("tidak ada di daftar petugas aktif");
+  it("wajib mengonfirmasi, dan buktinya hanya untuk dosis ini", async () => {
+    await expect(catat()).rejects.toThrow("wajib mengonfirmasi pemberian obat High Alert");
     expect(palsu.createEntry).not.toHaveBeenCalled();
-  });
-
-  it("namanya diambil server dari data pegawai", async () => {
-    await catat({ verifikatorId: "p-2" });
-    expect(tersimpan()).toMatchObject({ perawat: "Ns. Rina", perawat2: "Ns. Dewi", perawat2PegawaiId: "p-2" });
+    await catat({ buktiPetugas: "bukti" });
+    expect(palsu.terima.mock.calls[0]).toMatchObject(["bukti", {}, "mar|k-1|i-1|2026-12-26|Pagi|08:00", PERAWAT]);
+    expect(tersimpan()).toMatchObject({ perawat: "Ns. Rina", perawat2: "Ns. Dewi", perawat2PegawaiId: "p-2", perawat2Bukti: "b-1" });
   });
 
   it("tidak diperlukan bila obatnya ditunda", async () => {
     await expect(catat({ status: "Ditunda", waktuPemberian: undefined })).resolves.toMatchObject({ status: "Ditunda" });
+  });
+});
+
+describe("sisa narkotika", () => {
+  const dibuang = { jenis: "Dibuang", jumlah: 0.5, satuan: "ampul", cara: "SaluranAir" } as const;
+  beforeEach(() => palsu.resep.mockResolvedValue([resep({}, { kategori: "Narkotika" })]));
+
+  it("pemberian wajib menyebut habis atau ada sisa, sisanya wajib disaksikan", async () => {
+    await expect(catat()).rejects.toThrow("habis terpakai atau ada sisa");
+    await expect(catat({ sisa: { jenis: "Habis" } })).resolves.toMatchObject({ sisa: { jenis: "Habis" } });
+    await expect(catat({ sisa: dibuang })).rejects.toThrow("wajib mengonfirmasi pembuangan sisa obat");
+    await catat({ sisa: dibuang, buktiPetugas: "bukti" });
+    expect(palsu.createEntry.mock.lastCall?.[0]).toMatchObject({
+      sisa: "Dibuang", sisaJumlah: 0.5, sisaSatuan: "ampul", sisaCara: "SaluranAir", perawat2: "Ns. Dewi",
+    });
+  });
+
+  it("obat yang sudah disiapkan tetapi batal diberikan juga dicatat", async () => {
+    const batal = { status: "Ditolak", waktuPemberian: undefined, catatan: "Pasien menolak" } as const;
+    await expect(catat({ ...batal, sisa: { ...dibuang, jumlah: 1 }, buktiPetugas: "bukti" })).resolves.toMatchObject({ status: "Ditolak", sisa: { jumlah: 1 } });
+    await expect(catat({ ...batal, sisa: { jenis: "Habis" } })).rejects.toThrow("tidak bisa dicatat habis");
+  });
+
+  it("obat biasa tidak menyimpan sisa", async () => {
+    palsu.resep.mockResolvedValue([resep()]);
+    await catat({ sisa: { jenis: "Habis" } });
+    expect(tersimpan()).toMatchObject({ sisa: null });
+  });
+});
+
+describe("obat yang melewati durasinya", () => {
+  const dipesan = new Date(pukul("06:00").getTime() - 3 * 86_400_000);
+  const antibiotik = () => palsu.acuan.mockResolvedValue(new Map([["OB-1", { satuan: "Vial", kelompok: "Antibiotik" }]]));
+
+  it("antibiotik berhenti sendiri, pemberian sesudahnya wajib disertai kejadiannya", async () => {
+    antibiotik();
+    palsu.resep.mockResolvedValue([resep({ createdAt: dipesan })]);
+    const { items } = await layanan.get("k-1", PERAWAT);
+    expect(items[0].akhir).toEqual({ pada: rsJamDinding(pukul("06:00")), sebab: "LewatDurasi" });
+    await expect(catat()).rejects.toThrow("berakhir pukul 06:00");
+    await expect(catat({ catatan: "Diminta dokter jaga" })).resolves.toMatchObject({ status: "Diberikan" });
+  });
+
+  it("berjalan lagi sesudah dilanjutkan dokter, dan obat golongan lain hanya diperingatkan", async () => {
+    antibiotik();
+    const lanjut = { id: "ins-1", jenis: "Lanjut", sumber: "Langsung", dokter: "dr. Sari", pencatat: "dr. Sari", createdAt: pukul("07:00"), berlakuSampai: pukul("23:00") };
+    palsu.resep.mockResolvedValue([resep({ createdAt: dipesan }, { instruksi: [lanjut] })]);
+    expect((await layanan.get("k-1", PERAWAT)).items[0]).toMatchObject({ akhir: undefined, batas: { otomatis: true, sampai: rsJamDinding(pukul("23:00")) } });
+
+    palsu.acuan.mockResolvedValue(new Map());
+    palsu.resep.mockResolvedValue([resep({ createdAt: dipesan })]);
+    expect((await layanan.get("k-1", PERAWAT)).items[0]).toMatchObject({ akhir: undefined, batas: { otomatis: false } });
   });
 });
 
@@ -133,10 +192,11 @@ describe("obat yang berakhir", () => {
 describe("catatan yang sudah ada", () => {
   it("kiriman ulang dijawab dengan catatan yang sama, catatan lain harus disebut", async () => {
     palsu.resep.mockResolvedValue([resep()]);
-    palsu.entriTerakhir.mockResolvedValue({ ...PAGI, id: "m-1", perawat: "Ns. Rina" });
+    palsu.findKiriman.mockResolvedValue({ ...PAGI, id: "m-1", perawat: "Ns. Rina", authorUserId: "u-1" });
     await expect(catat()).resolves.toMatchObject({ id: "m-1" });
     expect(palsu.createEntry).not.toHaveBeenCalled();
 
+    palsu.findKiriman.mockResolvedValue(null);
     palsu.entriTerakhir.mockResolvedValue({ ...PAGI, id: "m-0", perawat: "Ns. Dewi" });
     await expect(catat()).rejects.toThrow("sudah dicatat oleh Ns. Dewi");
     await catat({ menggantikan: "m-0" });

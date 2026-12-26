@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { transaction } from "@/lib/db/prisma";
 import * as defaultAuthDal from "@/lib/dal/authDal";
 import { verifyPassword, hashPassword } from "@/lib/crypto/password";
+import { periksaSandi } from "@/lib/services/auth/periksaSandi";
 import { issueAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { generateRefreshToken, hashRefreshToken, refreshExpiry } from "@/lib/auth/tokens";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
@@ -16,8 +17,6 @@ import { Errors } from "@/lib/errors/appError";
 import type { LoginInput, ChangePasswordInput, SessionDTO } from "@/lib/schemas/auth";
 import type { AuthUserEntity } from "@/lib/dal/authDal";
 
-const MAX_FAILED = 5; // §7 brute-force
-const LOCK_MINUTES = 15;
 const JEDA_ROTASI_MS = 30_000;
 
 export interface SessionContext {
@@ -113,17 +112,10 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     const u = await dal.findByUsername(input.username);
     // Pesan generik (anti user-enumeration). verifyPassword tetap dijalankan? user null → tolak.
     if (!u) throw Errors.unauthenticated("Username atau password salah");
-    if (u.lockedUntil && u.lockedUntil > at) {
-      throw Errors.unauthenticated("Akun terkunci sementara karena percobaan gagal. Coba lagi nanti.");
-    }
-    if (u.status !== "Active") throw Errors.forbidden("Akun tidak aktif. Hubungi administrator.");
-
-    if (!verifyPassword(input.password, u.passwordHash)) {
-      const willLock = u.failedLoginCount + 1 >= MAX_FAILED;
-      const lockedUntil = willLock ? new Date(at.getTime() + LOCK_MINUTES * 60_000) : null;
-      await dal.incFailedLogin(u.id, lockedUntil);
-      throw Errors.unauthenticated("Username atau password salah");
-    }
+    const hasil = await periksaSandi(u, input.password, at, dal);
+    if (hasil === "terkunci") throw Errors.unauthenticated("Akun terkunci sementara karena percobaan gagal. Coba lagi nanti.");
+    if (hasil === "nonaktif") throw Errors.forbidden("Akun tidak aktif. Hubungi administrator.");
+    if (hasil === "salah") throw Errors.unauthenticated("Username atau password salah");
 
     const { token } = await transaction(async (tx) => {
       await dal.resetFailedLogin(u.id, ctx.ip ?? null, at, tx);

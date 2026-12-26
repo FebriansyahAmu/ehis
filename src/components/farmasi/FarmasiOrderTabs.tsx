@@ -5,8 +5,7 @@ import { Pill, FileText, Activity, ShieldAlert, ClipboardList, ClipboardCheck, t
 import { cn } from "@/lib/utils";
 import {
   mapDbResepOrder,
-  type FarmasiOrder, type TelaahData,
-  type FarmasiOrderItem, type SerahTerima, type CatatanFarmasi,
+  type FarmasiOrder, type TelaahIsi, type CatatanFarmasi,
 } from "./farmasiShared";
 import { telaahFarmasiResep, dispensingFarmasiResep, type FarmasiDispensingBody, type FarmasiTelaahBody } from "@/lib/api/resep/resep";
 import { toast } from "@/lib/ui/toastStore";
@@ -84,8 +83,8 @@ function GroupSeparator({ label }: { label: string }) {
 
 export interface FarmasiOrderCallbacks {
   /** Resolve true bila tersimpan (galat sudah ditampilkan lewat toast). */
-  onTelaahSubmit:     (orderId: string, data: TelaahData) => Promise<boolean>;
-  onDispensasiSubmit: (orderId: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) => Promise<boolean>;
+  onTelaahSubmit:     (orderId: string, data: TelaahIsi) => Promise<boolean>;
+  onDispensasiSubmit: (orderId: string, isi: FarmasiDispensingBody) => Promise<boolean>;
   onCatatanAdd:       (orderId: string, catatan: CatatanFarmasi) => void;
 }
 
@@ -104,7 +103,7 @@ export default function FarmasiOrderTabs({
   useKirimanTersimpan({ draf: DRAF_TELAAH, subjek: order.id, nama: "Telaah" }, (id) => id === order.telaah?.id);
   useKirimanTersimpan({ draf: DRAF_SERAH, subjek: order.id, nama: "Penyerahan obat" }, (id) => id === order.serahTerima?.id);
 
-  async function handleTelaahSubmit(id: string, data: TelaahData): Promise<boolean> {
+  async function handleTelaahSubmit(id: string, data: TelaahIsi): Promise<boolean> {
     try {
       const body: FarmasiTelaahBody = {
         result:            data.result,
@@ -116,11 +115,12 @@ export default function FarmasiOrderTabs({
         lulusKlinis:       data.checks.klinis,
         substitusi:        data.substitusi,
         lasaKonfirmasi:    data.lasaKonfirmasi,
+        alasanAlergi:      data.alasanAlergi,
       };
       const dto = await kirimPasti(DRAF_TELAAH.kunci(id), body, (isi, idPermintaan) => telaahFarmasiResep(id, isi, idPermintaan));
       onOrderChange({ ...mapDbResepOrder(dto), catatan: order.catatan }); // telaah ikut dari DTO
       if (data.result === "Disetujui") {
-        toast.success("Resep ditelaah", "Siap dispensasi & serah");
+        toast.success("Resep ditelaah", "Obat bisa disiapkan");
       } else {
         toast.success("Resep dikembalikan", "Dikembalikan ke DPJP");
       }
@@ -132,17 +132,9 @@ export default function FarmasiOrderTabs({
     }
   }
 
-  async function handleDispensasiSubmit(id: string, items: FarmasiOrderItem[], serahTerima: SerahTerima): Promise<boolean> {
+  async function handleDispensasiSubmit(id: string, serah: FarmasiDispensingBody): Promise<boolean> {
     try {
-      const body: FarmasiDispensingBody = {
-        itemIds:           items.map((i) => i.id),
-        edukasi:           serahTerima.edukasi,
-        semuaLabelDicetak: serahTerima.semuaLabelDicetak,
-        lasaKonfirmasi:    serahTerima.lasaKonfirmasi,
-        petugas2NarId:     serahTerima.petugas2Id,
-        narDoubleCheck:    serahTerima.narDoubleCheck,
-      };
-      const dto  = await kirimPasti(DRAF_SERAH.kunci(id), body, (isi, idPermintaan) => dispensingFarmasiResep(id, isi, idPermintaan));
+      const dto = await kirimPasti(DRAF_SERAH.kunci(id), serah, (isi, idPermintaan) => dispensingFarmasiResep(id, isi, idPermintaan));
       onOrderChange({ ...mapDbResepOrder(dto), catatan: order.catatan });
       toast.success("Obat diserahkan", `${dto.noOrder} selesai`);
       return true;

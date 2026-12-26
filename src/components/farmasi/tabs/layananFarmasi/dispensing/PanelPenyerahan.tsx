@@ -1,9 +1,5 @@
 "use client";
 
-// Panel penyerahan (lengket di wadah lebar): syarat yang bisa diklik → fokus ke isian kurang,
-// apoteker = akun login, tombol Serahkan. Penyerahan mengurangi stok depo & menutup resep, jadi
-// dikonfirmasi lewat dialog berisi daftar obat sebelum dikirim.
-
 import { Loader2, PackageCheck, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,13 +13,12 @@ export interface SyaratSerah {
   label: string;
   ok: boolean;
   keterangan?: string;
-  /** Tidak memblokir penyerahan. */
   opsional?: boolean;
   onPilih?: () => void;
 }
 
 export default function PanelPenyerahan({
-  prefix, order, syarat, galat, apoteker, edukasiKurang,
+  prefix, order, syarat, galat, apoteker, penerima, edukasiKurang,
   konfirmasi, onKonfirmasi, sibuk, onSerahkan, onKirim,
 }: {
   prefix: string;
@@ -31,13 +26,12 @@ export default function PanelPenyerahan({
   syarat: SyaratSerah[];
   galat: boolean;
   apoteker: string;
+  penerima: string;
   edukasiKurang: boolean;
   konfirmasi: boolean;
   onKonfirmasi: (v: boolean) => void;
   sibuk: boolean;
-  /** Validasi → buka dialog konfirmasi. */
   onSerahkan: () => void;
-  /** Kirim sesudah dikonfirmasi. */
   onKirim: () => void;
 }) {
   const lengkap = syarat.every((s) => s.ok || s.opsional);
@@ -60,7 +54,7 @@ export default function PanelPenyerahan({
         )}
         {lengkap && edukasiKurang && (
           <p className="rounded-md bg-sky-50 px-2 py-1.5 text-[11px] text-sky-900">
-            Edukasi belum semua dicatat — lengkapi bila sudah disampaikan.
+            Edukasi belum semua dicatat. Lengkapi bila sudah disampaikan.
           </p>
         )}
         <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -77,10 +71,10 @@ export default function PanelPenyerahan({
           <DialogHeader>
             <DialogTitle className="text-base">Serahkan {order.items.length} obat?</DialogTitle>
             <DialogDescription className="text-xs">
-              Stok depo berkurang dan resep {order.noOrder} ditandai diserahkan kepada {order.namaPasien}.
+              Untuk {order.namaPasien}, diterima oleh {penerima}. Stok depo berkurang dan resep {order.noOrder} selesai.
             </DialogDescription>
           </DialogHeader>
-          <ul className="max-h-60 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2">
+          <ul className="relative max-h-60 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2">
             {order.items.map((it) => (
               <li key={it.id} className="flex items-start justify-between gap-2 rounded-md px-2 py-1">
                 <span className="min-w-0">

@@ -1,11 +1,13 @@
 import type {
-  ResepDispensingEntity, ResepOrderEntity, ResepOrderFarmasiEntity, ResepTelaahEntity,
+  InstruksiEntity, ResepDispensingEntity, ResepOrderEntity, ResepOrderFarmasiEntity, ResepTelaahEntity,
 } from "@/lib/dal/resep/resepDal";
 import { labelHenti } from "@/lib/resep/henti";
 import { statusBisaDibatalkan } from "@/lib/resep/pembatalan";
+import { penerimaBoleh, type JenisPenerima } from "@/lib/resep/penerima";
+import type { PenilaiBatas } from "@/lib/services/obat/batasObatService";
 import type {
-  HentiObatDTO, ResepDispensingDTO, ResepItemDTO, ResepOrderDTO, ResepOrderFarmasiDTO, ResepTelaahDTO,
-  TelaahAnswers, TelaahSubstitusiItem,
+  AlergiDitelaahDTO, AlergiPasienDTO, HentiObatDTO, InstruksiObatDTO, KondisiPasienDTO, ResepDispensingDTO, ResepItemDTO, ResepItemFarmasiDTO, ResepOrderDTO,
+  ResepOrderFarmasiDTO, ResepTelaahDTO, TelaahAnswers, TelaahSubstitusiItem,
 } from "@/lib/schemas/resep/resep";
 
 type ItemEntity = ResepOrderEntity["items"][number];
@@ -23,7 +25,25 @@ function toHentiDTO(i: ItemEntity): HentiObatDTO | null {
   };
 }
 
-function toItemDTO(i: ItemEntity, diberikan?: ReadonlySet<string>): ResepItemDTO {
+export const toInstruksiDTO = (i: InstruksiEntity): InstruksiObatDTO => ({
+  id: i.id,
+  jenis: i.jenis as InstruksiObatDTO["jenis"],
+  berlakuSampai: i.berlakuSampai?.toISOString() ?? null,
+  sumber: i.sumber,
+  dokter: i.dokter,
+  dokterPegawaiId: i.dokterPegawaiId,
+  pencatat: i.pencatat,
+  pada: i.createdAt.toISOString(),
+  dikonfirmasi: i.dikonfirmasiAt?.toISOString() ?? null,
+});
+
+export interface PelengkapKlinis {
+  diberikan?: ReadonlySet<string>;
+  batas?: PenilaiBatas;
+}
+
+function toItemDTO(i: ItemEntity, dipesan: Date, { diberikan, batas }: PelengkapKlinis = {}): ResepItemDTO {
+  const berakhir = batas?.(i, dipesan);
   return {
     id: i.id,
     kodeObat: i.kodeObat,
@@ -42,10 +62,12 @@ function toItemDTO(i: ItemEntity, diberikan?: ReadonlySet<string>): ResepItemDTO
     harga: i.harga,
     henti: toHentiDTO(i),
     diberikan: diberikan?.has(i.id),
+    batas: berakhir ? { sampai: berakhir.sampai.toISOString(), otomatis: berakhir.otomatis } : null,
+    instruksi: i.instruksi.map(toInstruksiDTO),
   };
 }
 
-export function toResepDTO(o: ResepOrderEntity, diberikan?: ReadonlySet<string>): ResepOrderDTO {
+export function toResepDTO(o: ResepOrderEntity, pelengkap?: PelengkapKlinis): ResepOrderDTO {
   return {
     id: o.id,
     kunjunganId: o.kunjunganId,
@@ -64,7 +86,7 @@ export function toResepDTO(o: ResepOrderEntity, diberikan?: ReadonlySet<string>)
     tteToken: o.tteToken,
     tteSignedBy: o.tteSignedBy,
     tteSignedAt: o.tteSignedAt?.toISOString() ?? null,
-    items: o.items.map((i) => toItemDTO(i, diberikan)),
+    items: o.items.map((i) => toItemDTO(i, o.createdAt, pelengkap)),
     createdAt: o.createdAt.toISOString(),
   };
 }
@@ -82,6 +104,8 @@ function toTelaahDTO(t: ResepTelaahEntity): ResepTelaahDTO {
     substitusi: t.substitusi as unknown as TelaahSubstitusiItem[] | null,
     justifikasiNonFormularium: t.justifikasiNonFormularium as unknown as Record<string, string> | null,
     lasaKonfirmasi: t.lasaKonfirmasi,
+    alergi: (t.alergi as unknown as AlergiDitelaahDTO[] | null) ?? [],
+    alasanAlergi: t.alasanAlergi,
     apoteker: t.apoteker,
     createdAt: t.createdAt.toISOString(),
   };
@@ -94,20 +118,44 @@ function toDispensingDTO(d: ResepDispensingEntity): ResepDispensingDTO {
     semuaLabelDicetak: d.semuaLabelDicetak,
     lasaKonfirmasi: d.lasaKonfirmasi,
     petugas2Nar: d.petugas2Nar,
+    petugas2Profesi: d.petugas2NarProfesi,
     narDoubleCheck: d.narDoubleCheck,
+    penerima: d.penerimaJenis && d.penerimaNama
+      ? { jenis: d.penerimaJenis as JenisPenerima, nama: d.penerimaNama, hubungan: d.penerimaHubungan }
+      : null,
+    batch: d.batch.map((b) => ({
+      itemId: b.resepItemId,
+      batchNo: b.batchNo,
+      kedaluwarsa: b.kedaluwarsa?.toISOString().slice(0, 10) ?? null,
+      jumlah: b.jumlah,
+    })),
     apoteker: d.apoteker,
     createdAt: d.createdAt.toISOString(),
   };
 }
 
-export function toResepFarmasiDTO(o: ResepOrderFarmasiEntity): ResepOrderFarmasiDTO {
+export type PelengkapItem = Omit<ResepItemFarmasiDTO, keyof ResepItemDTO>;
+
+export interface PelengkapFarmasi {
+  item: (item: ItemEntity) => PelengkapItem;
+  alergi?: AlergiPasienDTO;
+  kondisi?: KondisiPasienDTO;
+}
+
+export function toResepFarmasiDTO(o: ResepOrderFarmasiEntity, { item, alergi, kondisi }: PelengkapFarmasi): ResepOrderFarmasiDTO {
   const [telaah] = o.telaahs;
   const [dispensing] = o.dispensings;
   return {
     ...toResepDTO(o),
+    items: o.items.map((i) => ({ ...toItemDTO(i, o.createdAt), ...item(i) })),
+    alergi: alergi ?? null,
+    jenisPenerima: penerimaBoleh({ unit: o.kunjungan.unit, isObatPulang: o.isObatPulang }),
     noOrder: o.kunjungan.noKunjungan,
     noRM: o.kunjungan.pasien.noRm,
     namaPasien: o.kunjungan.pasien.nama,
+    tanggalLahir: o.kunjungan.pasien.tanggalLahir?.toISOString().slice(0, 10) ?? null,
+    jenisKelamin: o.kunjungan.pasien.gender,
+    kondisi: kondisi ?? null,
     unit: UNIT_FE_LABEL[o.kunjungan.unit] ?? o.kunjungan.unit,
     telaah: telaah ? toTelaahDTO(telaah) : null,
     dispensing: dispensing ? toDispensingDTO(dispensing) : null,

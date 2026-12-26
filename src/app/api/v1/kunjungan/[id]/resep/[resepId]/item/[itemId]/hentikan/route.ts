@@ -1,6 +1,6 @@
 import { reply, route } from "@/lib/http/route";
 import { HentiObatInput, HentiObatParams } from "@/lib/schemas/resep/resep";
-import { hentiObatService } from "@/lib/services/resep/hentiObatService";
+import { instruksiObatService } from "@/lib/services/resep/instruksiObatService";
 
 export const POST = route({
   resource: "clinical.resep",
@@ -8,5 +8,5 @@ export const POST = route({
   params: HentiObatParams,
   body: HentiObatInput,
   handler: async ({ params, body, actor }) =>
-    reply(await hentiObatService.hentikan(params, body, actor), { message: "Obat dihentikan" }),
+    reply(await instruksiObatService.hentikan(params, body, actor), { message: "Obat dihentikan" }),
 });

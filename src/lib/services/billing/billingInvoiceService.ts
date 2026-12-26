@@ -450,6 +450,7 @@ async function voidPayment(
 async function finalizeInvoice(
   kunjunganId: string, input: InvoiceFinalizeInput, actor: Actor,
 ): Promise<InvoiceStateDTO> {
+  const sebelum = await invoiceDal.findByKunjungan(kunjunganId);
   const proj = await billingProjectionService.projectByKunjungan(kunjunganId); // 404 guard + baris snapshot
   if (proj.subtotal <= 0) throw Errors.validation("Tidak ada tagihan untuk difinalisasi");
   if (proj.untariffedCount > 0 && !input.force) {
@@ -468,7 +469,7 @@ async function finalizeInvoice(
     const count = await invoiceDal.setFinal(
       invoice.id,
       { finalizedBy: nama, finalizedByUserId: actor.userId, totalFinal: totalTagihan(subtotal, penyesuaian) },
-      input.expectedVersion,
+      input.expectedVersion ?? sebelum?.version,
       tx,
     );
     if (count === 0) throw Errors.conflictVersion("Invoice telah diubah — muat ulang lalu coba lagi");

@@ -1,9 +1,3 @@
-// Register Narkotika & Psikotropika — laporan bulanan (kartu stok + rekap format SIPNAP).
-// UU 35/2009 · UU 5/1997 · PMK 3/2015. Sumber tunggal: katalog master.Obat (golongan N/P) +
-// ledger inventory.StockMovement + saldo inventory.StockBalance. Baris Keluar dari dispensing
-// resep (refType RESEP_DISPENSING) membawa identitas pasien · dokter · apoteker.
-// GET /api/v1/farmasi/register-np?bulan=YYYY-MM&lokasiId=
-
 import { z } from "zod";
 
 export const RegisterNarPsiQuery = z.object({
@@ -24,6 +18,24 @@ export interface RegisterNpResepDTO {
   apoteker: string | null;
   petugas2: string | null;
   doubleCheck: boolean | null;
+  penerima: string | null;
+}
+
+export interface RegisterNpBatchDTO {
+  batchNo: string;
+  kedaluwarsa: string | null;
+}
+
+export interface RegisterNpSisaDTO {
+  id: string;
+  waktu: string;
+  noRM: string;
+  namaPasien: string;
+  jumlah: number | null;
+  satuan: string | null;
+  cara: string | null;
+  petugas: string;
+  saksi: string | null;
 }
 
 export interface RegisterNpMutasiDTO {
@@ -40,6 +52,7 @@ export interface RegisterNpMutasiDTO {
   lokasiTujuan: string | null;
   petugas: string;
   alasan: string | null;
+  batch: RegisterNpBatchDTO[];
   /** Pembalikan dispensing (resep dibatalkan sesudah diserahkan). */
   pembalikan: boolean;
   resep: RegisterNpResepDTO | null;
@@ -68,6 +81,7 @@ export interface RegisterNpObatDTO {
   /** Jumlah keluar untuk resep pasien (bagian dari `keluar`). */
   keluarResep: number;
   mutasi: RegisterNpMutasiDTO[];
+  sisaDibuang: RegisterNpSisaDTO[];
 }
 
 export interface RegisterNarPsiDTO {

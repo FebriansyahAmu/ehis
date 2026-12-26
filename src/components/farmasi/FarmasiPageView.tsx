@@ -32,6 +32,7 @@ import { hitungRingkasan, type ResepItem } from "./landing/farmasiLanding";
 import { INGATAN_FARMASI, muatFarmasi, resepBaru, type DataFarmasi } from "./landing/muatFarmasi";
 import { RingkasanFarmasi, type TujuanRingkasan } from "./landing/RingkasanFarmasi";
 import { INGATAN_SARING, SARING_AWAL, type PenandaResep, type SaringResep, type SaringTahap } from "./landing/saringResep";
+import { TindakLanjut } from "./landing/tindakLanjut/TindakLanjut";
 import { WorklistResep } from "./landing/WorklistResep";
 import { WorklistBmhp } from "./landing/WorklistBmhp";
 import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
@@ -226,6 +227,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
         {!gagalTotal && (
           <>
             <RingkasanFarmasi siap={siap} r={ringkasan} onPilih={pilihRingkasan} />
+            {can("ancillary.farmasi.serah", "read") && <TindakLanjut bisaUbah={bolehKeluarkan} />}
 
             <Tabs ref={tabsRef} value={view} onValueChange={(v) => setView(v as View)} className="scroll-mt-4 gap-3">
               {/* Tab bergulir (tidak membungkus baris); garis bawah tab aktif di bottom-0 agar tak terpotong. */}

@@ -202,7 +202,7 @@ function EtiketCard({ order, item, thermal }: { order: FarmasiOrder; item: Farma
       <p className="mt-1.5 text-[11px] text-slate-700">
         <span className="font-bold">{item.namaObat}</span>
         {item.dosis ? ` · ${item.dosis}` : ""}
-        <span className="text-slate-400"> · {item.jumlah} {item.satuanObat ?? "Tab"}</span>
+        <span className="text-slate-400"> · {item.jumlah} {item.satuanObat}</span>
       </p>
 
       <div className="mt-2 flex items-center justify-between border-t border-dashed border-slate-300 pt-1.5">
@@ -252,7 +252,7 @@ function LabelCard({ order, item }: { order: FarmasiOrder; item: FarmasiOrderIte
         <p className="text-[11px] font-bold text-slate-800">
           {item.namaObat}{item.dosis ? <span className="font-normal text-slate-500"> · {item.dosis}</span> : null}
         </p>
-        <p className="shrink-0 text-[11px] font-bold tabular-nums text-slate-800">{item.jumlah} {item.satuanObat ?? "Tab"}</p>
+        <p className="shrink-0 text-[11px] font-bold tabular-nums text-slate-800">{item.jumlah} {item.satuanObat}</p>
       </div>
 
       <div className="mt-2 flex items-center justify-between gap-2">

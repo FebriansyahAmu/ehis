@@ -265,7 +265,7 @@ export default function PasienPulangTab({
                 <ObatJadwalPane data={data} onChange={setData} patient={patient} />
               )}
               {activeTab === "pengembalian" && (
-                <PengembalianPane noRM={patient.noRM} kunjunganId={patient.id} />
+                <PengembalianPane kunjunganId={patient.id} />
               )}
               {activeTab === "surat" && (
                 <SuratPane data={data} onChange={setData} patient={patient} />

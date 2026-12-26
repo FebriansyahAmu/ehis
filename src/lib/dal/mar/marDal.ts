@@ -18,7 +18,13 @@ export interface CreateMarEntryData extends DosisMar {
   perawat: string;
   perawat2: string;
   perawat2PegawaiId: string | null;
+  perawat2Bukti: string | null;
   sumberObat: string | null;
+  jumlah: number | null;
+  sisa: string | null;
+  sisaJumlah: number | null;
+  sisaSatuan: string | null;
+  sisaCara: string | null;
   catatan: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
@@ -39,6 +45,10 @@ export function entriTerakhir({ kunjunganId, resepItemId, tanggal, shift, jadwal
     where: { kunjunganId, resepItemId, tanggal, shift, jadwal },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
+  return db(tx).marEntry.findFirst({ where: { id, kunjunganId } });
 }
 
 export async function itemDiberikan(kunjunganId: string, tx?: Tx): Promise<Set<string>> {

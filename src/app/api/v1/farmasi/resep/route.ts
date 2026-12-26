@@ -5,12 +5,12 @@
 
 import { route, reply } from "@/lib/http/route";
 import { FarmasiResepQuery } from "@/lib/schemas/resep/resep";
-import { resepService } from "@/lib/services/resep/resepService";
+import { rincianFarmasiService } from "@/lib/services/resep/rincianFarmasiService";
 
 export const GET = route({
   resource: "ancillary.farmasi.telaah",
   action: "read",
   scopeKunjungan: false,
   query: FarmasiResepQuery,
-  handler: async ({ query, actor }) => reply(await resepService.listForFarmasi(query, actor)),
+  handler: async ({ query, actor }) => reply(await rincianFarmasiService.daftar(query, actor)),
 });

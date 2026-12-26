@@ -163,7 +163,7 @@ export function makeRsProfilService(deps: { dal?: Dal; syncRoot?: typeof syncRoo
     });
   }
 
-  return { get, save, saveLogo, removeLogo };
+  return { get, save, saveLogo, removeLogo, ensureRow };
 }
 
 export const rsProfilService = makeRsProfilService();

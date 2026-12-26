@@ -1,23 +1,29 @@
 import { useCallback, useId, useState } from "react";
 import { Ban, ShieldAlert } from "lucide-react";
+import { InputAngka } from "@/components/inventory/barang/InputAngka";
 import { DialogIsian, type HasilSimpan } from "@/components/shared/DialogIsian";
 import { pesanGalat } from "@/components/shared/GalatMuat";
 import { Medan } from "@/components/shared/Medan";
-import { PilihPetugasKedua } from "@/components/shared/petugas/PilihPetugasKedua";
+import { KonfirmasiPetugasKedua } from "@/components/shared/petugas/KonfirmasiPetugasKedua";
+import { PilihanIsian } from "@/components/shared/PilihanIsian";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useBuktiPetugas } from "@/hooks/useBuktiPetugas";
 import type { MarEntryDTO, MarEntryInput, MarObatDTO } from "@/lib/api/mar/mar";
 import {
-  dosisBerakhir, galatBerakhir, galatWaktu, peringatanWaktu, perluSumber, rentangShift, waktuNyata, type Dinas,
+  dosisBerakhir, galatBerakhir, galatWaktu, kunciDosis, peringatanWaktu, perluSumber, rentangShift, waktuNyata, type Dinas,
 } from "@/lib/mar/jadwalMar";
+import { galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah } from "@/lib/mar/sisaObat";
 import { LABEL_SUMBER, SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { MarStatus } from "@/lib/schemas/mar/mar";
+import { fokusIsian } from "@/lib/ui/fokusIsian";
 import { cn } from "@/lib/ui/utils";
-import { muatVerifikator, STATUS_MAR, tulisAkhir, tulisWaktu } from "./marShared";
-import { PilihanMar } from "./PilihanMar";
+import { galatBuang, sisaAwal, toSisa } from "./isianSisa";
+import { IsianSisaObat } from "./IsianSisaObat";
+import { konfirmasiVerifikator, muatVerifikator, STATUS_MAR, tulisAkhir, tulisWaktu } from "./marShared";
 
 const OPSI_STATUS = MarStatus.options.map((nilai) => ({ nilai, label: STATUS_MAR[nilai].label }));
-const GALAT_URUT = ["status", "jam", "sumber", "verifikator", "catatan"] as const;
+const GALAT_URUT = ["status", "jam", "sisa", "buang", "cara", "sumber", "jumlah", "petugas", "catatan"] as const;
 const OPSI_SUMBER = SUMBER_OBAT.map((nilai) => ({ nilai, label: LABEL_SUMBER[nilai] }));
 
 export interface SasaranCatat {
@@ -39,51 +45,59 @@ export function DialogCatatMar({
   onTutup: () => void;
 }) {
   const uid = useId();
-  const jamKini = kini.slice(11);
+  const [jamBuka] = useState(() => kini.slice(11));
   const [status, setStatus] = useState<MarStatus>(entri?.status ?? "Diberikan");
-  const [waktu, setWaktu] = useState(entri?.waktuPemberian ?? (kini <= rentangShift(dinas).akhir ? jamKini : jadwal ?? ""));
+  const [waktu, setWaktu] = useState(entri?.waktuPemberian ?? (kini <= rentangShift(dinas).akhir ? jamBuka : jadwal ?? ""));
   const [sumber, setSumber] = useState((entri?.sumberObat ?? null) as SumberObat | null);
-  const [verifikatorId, setVerifikatorId] = useState(entri?.perawat2Id ?? "");
+  const [jumlah, setJumlah] = useState(String(entri?.jumlah ?? 1));
+  const [sisa, setSisa] = useState(() => sisaAwal(entri?.sisa));
   const [catatan, setCatatan] = useState(entri?.catatan ?? "");
   const [diperiksa, setDiperiksa] = useState(false);
   const ambilVerifikator = useCallback((signal: AbortSignal) => muatVerifikator(kunjunganId, signal), [kunjunganId]);
 
   const diberikan = status === "Diberikan";
+  const dosis = { ...dinas, resepItemId: obat.id, jadwal: jadwal ?? (diberikan ? waktu : jamBuka) };
+  const { bukti, catat: catatBukti } = useBuktiPetugas(kunciDosis(dosis));
+  const terpakai = { status, sisa: obat.narkotika ? toSisa(sisa, diberikan) : undefined };
+  const tanpaSerah = obatTerpakai(terpakai) && !!waktu && perluSumber(obat, dinas, diberikan ? waktu : dosis.jadwal);
   const pemberian = {
-    ...dinas,
-    jadwal: jadwal ?? (diberikan ? waktu : jamKini),
-    status,
+    ...dosis,
+    ...terpakai,
     waktuPemberian: diberikan ? waktu : undefined,
+    sumberObat: tanpaSerah && sumber ? sumber : undefined,
     catatan: catatan.trim() || undefined,
     menggantikan: entri?.id,
   };
-  const tanpaSerah = diberikan && !!waktu && perluSumber(obat, dinas, waktu);
-  const perluVerifikator = obat.isHAM && diberikan;
+  const pakaiJumlah = perluJumlah(pemberian);
+  const isian: MarEntryInput = { ...pemberian, jumlah: pakaiJumlah && Number(jumlah) > 0 ? Number(jumlah) : undefined };
+  const keperluan = keperluanPetugasKedua(isian, obat);
   const peringatan = waktu && peringatanWaktu(dinas, waktu, obat);
 
-  const galatAkhir = galatBerakhir(pemberian, obat);
-  const terlanjur = diberikan && galatBerakhir({ ...pemberian, catatan: undefined }, obat) !== null;
-  const galatJam = diberikan ? galatWaktu(dinas, waktu, kini) : null;
-  const galatStatus = diberikan ? null : galatAkhir;
-  const galatCatatan = diberikan ? galatAkhir : null;
-  const galatSumber = tanpaSerah && !sumber ? "Pilih dari mana obatnya diambil" : null;
-  const galatVerifikator = perluVerifikator && !verifikatorId ? "Pilih verifikator kedua" : null;
-  const galat = { status: galatStatus, jam: galatJam, sumber: galatSumber, verifikator: galatVerifikator, catatan: galatCatatan };
+  const galatAkhir = galatBerakhir(isian, obat);
+  const terlanjur = diberikan && galatBerakhir({ ...isian, catatan: undefined }, obat) !== null;
+  const pemakaian = galatPemakaian(isian, obat);
+  const buang = galatBuang(sisa);
+  const galat: Record<(typeof GALAT_URUT)[number], string | null> = {
+    status: diberikan ? null : galatAkhir,
+    jam: diberikan ? galatWaktu(dinas, waktu, kini) : null,
+    sumber: tanpaSerah && !sumber ? "Pilih dari mana obatnya diambil" : null,
+    jumlah: pemakaian.jumlah,
+    sisa: pemakaian.sisa,
+    buang: obat.narkotika ? buang.jumlah : null,
+    cara: obat.narkotika ? buang.cara : null,
+    petugas: keperluan && !bukti ? "Petugas kedua belum mengonfirmasi" : null,
+    catatan: (diberikan ? galatAkhir : null) ?? pemakaian.catatan,
+  };
+  const tampil = (medan: keyof typeof galat) => (diperiksa ? galat[medan] : null);
 
   function simpan(): HasilSimpan {
     setDiperiksa(true);
     const kurang = GALAT_URUT.find((medan) => galat[medan]);
     if (kurang) {
-      const bagian = document.getElementById(`${uid}-${kurang}`);
-      (bagian?.querySelector<HTMLElement>('[role="radio"]') ?? bagian)?.focus();
+      fokusIsian(`${uid}-${kurang}`);
       return null;
     }
-    return onCatat({
-      ...pemberian,
-      resepItemId: obat.id,
-      sumberObat: tanpaSerah && sumber ? sumber : undefined,
-      verifikatorId: perluVerifikator ? verifikatorId : undefined,
-    }).then(() => null, pesanGalat);
+    return onCatat({ ...isian, buktiPetugas: keperluan ? bukti?.bukti : undefined }).then(() => null, pesanGalat);
   }
 
   return (
@@ -105,13 +119,13 @@ export function DialogCatatMar({
         </p>
       )}
       <div id={`${uid}-status`}>
-        <PilihanMar judul="Status pemberian" opsi={OPSI_STATUS} nilai={status} onUbah={setStatus} galat={diperiksa ? galatStatus : null} />
+        <PilihanIsian judul="Status pemberian" opsi={OPSI_STATUS} nilai={status} onUbah={setStatus} galat={tampil("status")} />
       </div>
       {diberikan && (
         <Medan
           id={`${uid}-jam`}
           label="Jam pemberian"
-          galat={diperiksa ? galatJam : null}
+          galat={tampil("jam")}
           ket={waktu && (
             <span className={cn("tabular-nums", peringatan && "font-medium text-amber-800")}>
               Tercatat {tulisWaktu(waktuNyata(dinas, waktu))}{peringatan && `, ${peringatan}`}
@@ -123,44 +137,66 @@ export function DialogCatatMar({
           )}
         </Medan>
       )}
+      {obat.narkotika && (
+        <IsianSisaObat
+          id={uid}
+          nilai={sisa}
+          onUbah={setSisa}
+          diberikan={diberikan}
+          satuanObat={obat.satuan}
+          galatJenis={tampil("sisa")}
+          galat={{ jumlah: tampil("buang"), cara: tampil("cara") }}
+        />
+      )}
       {tanpaSerah && (
         <div id={`${uid}-sumber`}>
-          <PilihanMar
+          <PilihanIsian
             judul="Obat diambil dari"
             opsi={OPSI_SUMBER}
             nilai={sumber}
             onUbah={setSumber}
-            galat={diperiksa ? galatSumber : null}
+            galat={tampil("sumber")}
             ket="Pada jam itu Farmasi belum menyerahkan obat ini"
             kolom="grid-cols-1 sm:grid-cols-3"
           />
         </div>
       )}
-      {perluVerifikator && (
-        <>
-          <p className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
-            <ShieldAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              <strong className="font-semibold">Obat High Alert, dicek dua orang.</strong> Masing-masing memeriksa sendiri pasien, obat, hitungan
-              dosis, rute, dan kecepatan pompa, lalu mencocokkan hasilnya.
-            </span>
-          </p>
-          <PilihPetugasKedua
-            id={`${uid}-verifikator`}
-            label="Verifikator kedua"
-            ket="Petugas lain yang ikut memeriksa obatnya"
-            kosong="Belum ada petugas lain yang terdaftar aktif"
-            galat={diperiksa ? galatVerifikator : null}
-            nilai={verifikatorId}
-            ambil={ambilVerifikator}
-            onPilih={setVerifikatorId}
-          />
-        </>
+      {pakaiJumlah && (
+        <Medan
+          id={`${uid}-jumlah`}
+          label={`Jumlah yang diambil (${obat.satuan})`}
+          galat={tampil("jumlah")}
+          ket="Farmasi mengisi kembali troli dan tagihan dihitung dari jumlah ini"
+        >
+          {(atribut) => <div className="w-36"><InputAngka {...atribut} label="jumlah yang diambil" min={1} value={jumlah} onChange={setJumlah} /></div>}
+        </Medan>
+      )}
+      {obat.isHAM && diberikan && (
+        <p className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
+          <ShieldAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <strong className="font-semibold">Obat High Alert, dicek dua orang.</strong> Masing-masing memeriksa sendiri pasien, obat, hitungan
+            dosis, rute, dan kecepatan pompa, lalu mencocokkan hasilnya.
+          </span>
+        </p>
+      )}
+      {keperluan && (
+        <KonfirmasiPetugasKedua
+          id={`${uid}-petugas`}
+          label="Petugas kedua"
+          ket={`Untuk ${keperluan}`}
+          kosong="Belum ada petugas lain yang punya akun aktif"
+          galat={tampil("petugas")}
+          ambil={ambilVerifikator}
+          konfirmasi={(input) => konfirmasiVerifikator(kunjunganId, { ...input, ...dosis })}
+          bukti={bukti}
+          onBukti={catatBukti}
+        />
       )}
       <Medan
         id={`${uid}-catatan`}
         label={terlanjur ? "Catatan kejadian" : diberikan ? "Catatan (opsional)" : "Alasan (opsional)"}
-        galat={diperiksa ? galatCatatan : null}
+        galat={tampil("catatan")}
       >
         {(atribut) => (
           <Textarea {...atribut} rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} className="min-h-14 text-xs md:text-xs" />

@@ -127,9 +127,10 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
   const k = await kunjunganDal.findById(kunjunganId);
   if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
 
-  const [tindakan, resep, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
+  const [tindakan, resep, obatDitagih, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
     tindakanDal.list(kunjunganId),
     resepDal.listByKunjungan(kunjunganId),
+    billingReadDal.petaObatDitagih(kunjunganId),
     labDal.listByKunjungan(kunjunganId),
     radDal.listByKunjungan(kunjunganId),
     bmhpDal.listByKunjungan(kunjunganId),
@@ -164,9 +165,9 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
 
   // ── Resep (obat) → 1 charge per item baris ──
   for (const o of resep) {
-    if (!isLive(o.status)) continue;
     for (const it of o.items) {
-      if (it.hentiSebelumSerah) continue;
+      const jumlah = obatDitagih.get(it.id);
+      if (!jumlah) continue;
       items.push({
         id: `resep-${it.id}`,
         tanggalISO: iso(o.createdAt),
@@ -174,7 +175,7 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
         sourceModul: "Farmasi",
         sourceRef: `resep:${o.id}:${it.id}`,
         kategori: "Obat & BMHP",
-        qty: it.jumlah,
+        qty: jumlah,
         satuan: "pcs",
         hargaSatuan: it.harga ?? 0,
         coverage,

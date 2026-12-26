@@ -60,6 +60,15 @@ export function upsert(data: RsProfilData, tx?: Tx) {
   });
 }
 
+export async function obatBerhentiOtomatis(tx?: Tx): Promise<string[] | null> {
+  const profil = await db(tx).rsProfil.findUnique({ where: { id: RS_PROFIL_ID }, select: { obatBerhentiOtomatis: true } });
+  return profil?.obatBerhentiOtomatis ?? null;
+}
+
+export function simpanObatBerhentiOtomatis(kelompok: string[], updatedBy: string | null, tx?: Tx) {
+  return db(tx).rsProfil.update({ where: { id: RS_PROFIL_ID }, data: { obatBerhentiOtomatis: kelompok, updatedBy } });
+}
+
 /** Set/clear logo (data URI atau null). Asumsi baris sudah ada. */
 export function updateLogo(dataUrl: string | null, updatedBy: string | null, tx?: Tx) {
   return db(tx).rsProfil.update({

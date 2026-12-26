@@ -8,7 +8,7 @@ import { RS_PROFIL_INITIAL } from "@/lib/master/rsProfilStore";
 import type { RSProfil } from "@/lib/master/rsProfilStore";
 import { setRsProfilCache, dtoToFull } from "@/lib/master/rsProfilClient";
 import { getRsProfil, saveRsProfil, uploadRsLogo, removeRsLogo } from "@/lib/api/master/profilRs";
-import { getSectionCfg } from "./profilRsShared";
+import { getSectionCfg, TERSIMPAN_SENDIRI } from "./profilRsShared";
 import type { SectionKey } from "./profilRsShared";
 import ProfilRsSidebar from "./ProfilRsSidebar";
 import IdentitasSection  from "./sections/IdentitasSection";
@@ -17,6 +17,7 @@ import AkreditasiSection from "./sections/AkreditasiSection";
 import ShiftSection      from "./sections/ShiftSection";
 import LogoSection       from "./sections/LogoSection";
 import KopSuratSection   from "./sections/KopSuratSection";
+import KebijakanObatSection from "./sections/KebijakanObatSection";
 
 // ── Skeleton ─────────────────────────────────────────────
 
@@ -269,10 +270,10 @@ export default function ProfilRsPage() {
                         />
                       )}
                       {section === "kop"         && <KopSuratSection    {...sectionProps} />}
+                      {section === "obat"        && <KebijakanObatSection />}
                     </div>
 
-                    {/* Footer actions — logo persist seketika, tak butuh Simpan/Batal teks */}
-                    {section !== "logo" && (
+                    {!TERSIMPAN_SENDIRI.has(section) && (
                       <div className="shrink-0 flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/50 px-5 py-3">
                         <button
                           onClick={handleCancel}

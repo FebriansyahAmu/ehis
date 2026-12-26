@@ -35,6 +35,11 @@ export async function kunciDraft(id: string, tx: Tx): Promise<InvoiceDraft | nul
   return baris ?? null;
 }
 
+export async function tandaiBerubah(kunjunganId: string, tx: Tx): Promise<boolean> {
+  await tx.invoice.updateMany({ where: { kunjunganId, status: "Draft" }, data: { version: { increment: 1 } } });
+  return (await tx.invoice.count({ where: { kunjunganId, status: "Final" } })) === 0;
+}
+
 export interface AdjustmentData {
   diskonInvoice: number;
   materai: number;

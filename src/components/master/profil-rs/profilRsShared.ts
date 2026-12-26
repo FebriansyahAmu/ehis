@@ -1,6 +1,6 @@
-import { Building2, MapPin, ShieldCheck, Clock, FileText, ImagePlus, type LucideIcon } from "lucide-react";
+import { Building2, MapPin, ShieldCheck, Clock, FileText, ImagePlus, Pill, type LucideIcon } from "lucide-react";
 
-export type SectionKey = "identitas" | "alamat" | "akreditasi" | "shift" | "logo" | "kop";
+export type SectionKey = "identitas" | "alamat" | "akreditasi" | "shift" | "logo" | "kop" | "obat";
 
 export interface SectionConfig {
   key:    SectionKey;
@@ -53,7 +53,16 @@ export const SECTION_REGISTRY: readonly SectionConfig[] = [
     icon:   FileText,
     accent: { bg: "bg-violet-50",  text: "text-violet-700",  ring: "ring-violet-200"  },
   },
+  {
+    key:    "obat",
+    label:  "Kebijakan Obat",
+    desc:   "Kelompok obat yang berhenti sendiri di akhir durasinya",
+    icon:   Pill,
+    accent: { bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-200" },
+  },
 ] as const;
+
+export const TERSIMPAN_SENDIRI: ReadonlySet<SectionKey> = new Set(["logo", "obat"]);
 
 export function getSectionCfg(key: SectionKey): SectionConfig {
   return SECTION_REGISTRY.find((s) => s.key === key)!;

@@ -36,6 +36,8 @@ model RsProfil {
   // ── Logo (data URI base64) — ikut tercetak di KOP semua surat ──
   logoDataUrl String? @map("logo_data_url")
 
+  obatBerhentiOtomatis String[] @default(["Antibiotik", "Narkotika", "Psikotropika"]) @map("obat_berhenti_otomatis")
+
   // ── Meta ──
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   updatedBy String?  @map("updated_by")

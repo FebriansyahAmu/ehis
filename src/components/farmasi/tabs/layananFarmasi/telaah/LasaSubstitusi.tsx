@@ -1,8 +1,5 @@
 "use client";
 
-// Konfirmasi LASA (wajib bila ada obat look-alike sound-alike) dan substitusi generik (opsional).
-// Substitusi dicatat per obat: nama generik pengganti + alasan; perlu persetujuan dokter.
-
 import { useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
@@ -10,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getLASAPair, type FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
-import { BarisCentang, Kemajuan } from "../layananShared";
+import type { FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
+import { BarisCentang, Kemajuan, TeksLasa } from "../layananShared";
 import type { SubstitusiDraf } from "./isianTelaah";
 
 export const idLasa = (prefix: string, itemId: string) => `${prefix}-lasa-${itemId}`;
@@ -35,22 +32,18 @@ export function KonfirmasiLasa({
         <Kemajuan n={n} total={items.length} />
       </div>
       <div className="grid gap-0.5 p-2">
-        {items.map((it) => {
-          const pasangan = getLASAPair(it.namaObat);
-          return (
-            <BarisCentang
-              key={it.id}
-              id={idLasa(prefix, it.id)}
-              checked={!!value[it.id]}
-              onChange={(v) => onChange(it.id, v)}
-              invalid={tandaiKurang}
-              keterangan="Bandingkan nama, kekuatan & kemasan dengan obat yang mirip."
-            >
-              <span className="font-semibold">{it.namaObat}</span>
-              {pasangan ? <> bukan tertukar dengan <span className="font-semibold">{pasangan}</span></> : " sudah dicek ulang"}
-            </BarisCentang>
-          );
-        })}
+        {items.map((it) => (
+          <BarisCentang
+            key={it.id}
+            id={idLasa(prefix, it.id)}
+            checked={!!value[it.id]}
+            onChange={(v) => onChange(it.id, v)}
+            invalid={tandaiKurang}
+            keterangan="Bandingkan nama, kekuatan, dan kemasannya dengan obat yang mirip."
+          >
+            <TeksLasa item={it} />
+          </BarisCentang>
+        ))}
       </div>
     </fieldset>
   );

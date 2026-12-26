@@ -28,8 +28,8 @@ export const dipakaiPasien = (
 ): boolean => !!diberikan || (resepBerlaku(statusResep) && !henti?.sebelumSerah);
 
 export function halanganHenti({ unit, isObatPulang, status }: { unit: string; isObatPulang: boolean; status: string }): string | null {
-  if (unit !== "RawatInap") return "Hanya obat rawat inap yang dihentikan di sini";
-  if (isObatPulang) return "Obat pulang tidak dihentikan di sini. Batalkan resepnya bila tidak jadi dibawa pulang";
+  if (unit !== "RawatInap") return "Hanya obat rawat inap yang dihentikan atau dilanjutkan di sini";
+  if (isObatPulang) return "Obat pulang tidak dihentikan atau dilanjutkan di sini. Batalkan resepnya bila tidak jadi dibawa pulang";
   return resepBerlaku(status) ? null : "Resep obat ini sudah tidak berlaku";
 }
 

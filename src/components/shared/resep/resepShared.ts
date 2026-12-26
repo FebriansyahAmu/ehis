@@ -1,5 +1,6 @@
 import type { KategoriObat, DecisionRekonsiliasi, ResepRIItem } from "@/lib/data";
-import { ALLERGY_MOCK, type AllergySeverity } from "@/components/shared/asesmen/asesmenShared";
+import { ALLERGY_MOCK } from "@/components/shared/asesmen/asesmenShared";
+import { mergeAlergiRefs, type AlergiObatRef } from "@/lib/alergi/cocokAlergi";
 import { kategoriGolongan } from "@/lib/obat/golongan";
 import { namaObatResep } from "@/lib/resep/namaObat";
 import type { ObatTersediaDTO } from "@/lib/schemas/master/obatTersedia";
@@ -283,97 +284,12 @@ export const KONDISI_KLINIS_DEFAULT: KondisiKlinis = {
   kehamilan: "Tidak Diketahui",
 };
 
-// ── Deteksi alergi obat dari anamnesis ────────────────────
-// Sumber utama = asesmen alergi terstruktur (ALLERGY_MOCK kategori "Obat");
-// fallback = teks bebas `riwayatAlergi`. Pencocokan sadar-golongan (mis. Penisilin → Amoxicillin).
-
-const FAMILY_SYNONYMS: Record<string, string[]> = {
-  penisilin:  ["penicillin", "amoxicillin", "amoksisilin", "ampicillin", "ampisilin", "cloxacillin", "kloksasilin"],
-  penicillin: ["penicillin", "amoxicillin", "amoksisilin", "ampicillin", "ampisilin", "cloxacillin", "kloksasilin"],
-  sulfa:      ["sulfa", "sulfametoksazol", "cotrimoxazole", "kotrimoksazol"],
-  nsaid:      ["aspirin", "ibuprofen", "ketorolac", "diclofenac", "diklofenak", "asam mefenamat", "piroksikam", "meloxicam", "natrium diklofenak"],
-  aspirin:    ["aspirin", "asetosal", "acetylsalicylic"],
-};
-
 const NEGATIF_RE = /tidak ada|tidak diketahui|belum diketahui|tidak ada riwayat|disangkal|\(-\)/i;
 
-/** Daftar alergen obat pasien (terstruktur + teks bebas, ter-dedupe). Kosong = tak ada alergi obat tercatat. */
-export function getAlergiObat(noRM: string, riwayatAlergiText?: string): string[] {
-  const structured = (ALLERGY_MOCK[noRM] ?? [])
+export function getAlergiObatRefs(noRM: string, riwayatAlergi = ""): AlergiObatRef[] {
+  const terstruktur = (ALLERGY_MOCK[noRM] ?? [])
     .filter((a) => a.category === "Obat")
-    .map((a) => a.allergen.trim());
-
-  const list = [...structured];
-  if (riwayatAlergiText && riwayatAlergiText.trim() && !NEGATIF_RE.test(riwayatAlergiText)) {
-    list.push(riwayatAlergiText.trim());
-  }
-  return [...new Set(list.filter(Boolean))];
-}
-
-/** Kembalikan alergen yang cocok dengan nama obat, atau null. Sadar-golongan + cocok dua arah. */
-export function matchAlergiObat(namaObat: string, allergens: string[]): string | null {
-  const drug = namaObat.toLowerCase();
-  for (const a of allergens) {
-    const cleaned = a.toLowerCase().replace(/\(.*?\)/g, " ").trim(); // buang keterangan dalam kurung
-    if (!cleaned) continue;
-    const token = cleaned.split(/[\s,/]+/)[0];
-    if (token.length >= 4 && drug.includes(token)) return a;
-    const fam = FAMILY_SYNONYMS[token];
-    if (fam && fam.some((f) => drug.includes(f))) return a;
-  }
-  return null;
-}
-
-// ── Referensi alergi obat lengkap (allergen + efek/reaksi) untuk decision-support resep ──
-
-export interface AlergiObatRef {
-  allergen: string;
-  reactions: string[]; // efek/reaksi tercatat (mis. Anafilaksis, Urtikaria)
-  severity?: AllergySeverity;
-  bzaKode?: string;    // kode BZA bila allergen ditaut dari Katalog Obat → pencocokan presisi
-}
-
-/** Daftar referensi alergi obat (terstruktur + teks bebas). Membawa efek/reaksi & kode BZA. */
-export function getAlergiObatRefs(noRM: string, riwayatAlergiText?: string): AlergiObatRef[] {
-  const refs: AlergiObatRef[] = (ALLERGY_MOCK[noRM] ?? [])
-    .filter((a) => a.category === "Obat")
-    .map((a) => ({ allergen: a.allergen.trim(), reactions: a.reactions, severity: a.severity, bzaKode: a.bzaKode }));
-
-  if (riwayatAlergiText && riwayatAlergiText.trim() && !NEGATIF_RE.test(riwayatAlergiText)) {
-    const txt = riwayatAlergiText.trim();
-    if (!refs.some((r) => r.allergen.toLowerCase() === txt.toLowerCase())) {
-      refs.push({ allergen: txt, reactions: [] });
-    }
-  }
-  return refs;
-}
-
-/** Gabungkan referensi alergi (mis. dari DB + teks bebas/mock), dedupe per allergen (case-insensitive). */
-export function mergeAlergiRefs(...lists: AlergiObatRef[][]): AlergiObatRef[] {
-  const seen = new Set<string>();
-  const out: AlergiObatRef[] = [];
-  for (const list of lists) {
-    for (const r of list) {
-      const key = r.allergen.trim().toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      out.push(r);
-    }
-  }
-  return out;
-}
-
-/** Cocokkan obat dengan referensi alergi — kembalikan ref yang cocok (untuk tampilkan efek), atau null.
- *  Prioritas: kode BZA (presisi) → nama/golongan. `bzaKodes` = BZA obat yang diresepkan (bila tersedia). */
-export function matchAlergiObatRef(
-  namaObat: string,
-  refs: AlergiObatRef[],
-  bzaKodes?: string[],
-): AlergiObatRef | null {
-  if (bzaKodes && bzaKodes.length) {
-    const byBza = refs.find((r) => r.bzaKode && bzaKodes.includes(r.bzaKode));
-    if (byBza) return byBza;
-  }
-  const matched = matchAlergiObat(namaObat, refs.map((r) => r.allergen));
-  return matched ? refs.find((r) => r.allergen === matched) ?? null : null;
+    .map(({ allergen, reactions, severity, bzaKode }) => ({ allergen: allergen.trim(), reactions, severity, bzaKode }));
+  const catatan = NEGATIF_RE.test(riwayatAlergi) ? [] : riwayatAlergi.split("\n");
+  return mergeAlergiRefs(terstruktur, catatan.map((allergen) => ({ allergen: allergen.trim(), reactions: [] })));
 }

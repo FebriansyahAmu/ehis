@@ -1,36 +1,28 @@
 "use client";
 
-// Telaah resep (PMK 72/2016 — administratif · farmasetis · klinis). Alur: peringatan keselamatan →
-// resep yang ditelaah → centang kajian per aspek (+ konfirmasi LASA, substitusi opsional) → panel
-// keputusan. Validasi saat Simpan: galat ditampilkan di tempatnya & fokus dipindah ke isian pertama
-// yang kurang; galat hilang sendiri begitu diperbaiki. Kontrak `onSubmit` tetap (TelaahData).
-
 import { useId, useState } from "react";
 import { Ban, Inbox } from "lucide-react";
 import { useSession } from "@/contexts/SessionContext";
 import {
   TELAAH_GROUPS, telaahGroupLulus,
-  type FarmasiOrder, type TelaahData, type TelaahGroupKey,
+  type FarmasiOrder, type TelaahIsi, type TelaahGroupKey,
 } from "@/components/farmasi/farmasiShared";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { fokusIsian } from "@/lib/ui/fokusIsian";
 import { TahapBelumSiap } from "../layananShared";
+import { AlasanAlergi } from "./AlasanAlergi";
 import ChecklistAspek, { idButir } from "./ChecklistAspek";
 import DaftarObatResep from "./DaftarObatResep";
-import { DRAF_TELAAH, substitusiKosong, susunSubstitusi, telaahKosong } from "./isianTelaah";
+import { DRAF_TELAAH, alergiDiResep, butirDinilai, butirTerkunci, substitusiKosong, susunSubstitusi, telaahKosong } from "./isianTelaah";
 import KeputusanTelaah, { type SyaratTelaah } from "./KeputusanTelaah";
 import { KonfirmasiLasa, SubstitusiGenerik, idLasa } from "./LasaSubstitusi";
 import PeringatanTelaah from "./PeringatanTelaah";
 import TelaahTersimpan from "./TelaahTersimpan";
 
-function fokus(id: string): void {
-  requestAnimationFrame(() => document.getElementById(id)?.focus());
-}
-
 interface Props {
   order: FarmasiOrder;
-  /** true = tersimpan. */
-  onSubmit: (orderId: string, data: TelaahData) => Promise<boolean>;
+  onSubmit: (orderId: string, data: TelaahIsi) => Promise<boolean>;
 }
 
 export default function TelaahPane({ order, onSubmit }: Props) {
@@ -60,86 +52,69 @@ export default function TelaahPane({ order, onSubmit }: Props) {
 function FormTelaah({ order, onSubmit }: Props) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
-
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_TELAAH, order.id, telaahKosong(order));
-  const { jawaban, lasa, substitusi, hasil, alasan, catatan } = isian;
+  const { jawaban, lasa, substitusi, hasil, alasan, alasanAlergi, catatan } = isian;
   const [coba, setCoba] = useState(false);
   const [sibuk, setSibuk] = useState(false);
 
   const lasaItems = order.items.filter((i) => i.isLASA);
-  const lulus = {
-    administrasi: telaahGroupLulus("administrasi", jawaban.administrasi),
-    farmasetik:   telaahGroupLulus("farmasetik", jawaban.farmasetik),
-    klinis:       telaahGroupLulus("klinis", jawaban.klinis),
-  };
-  const lasaLengkap = lasaItems.every((i) => lasa[i.id]);
+  const alergi = alergiDiResep(order);
+  const terkunci = butirTerkunci(order);
+  const idAlasanAlergi = `${prefix}-alasan-alergi`;
 
-  /** id isian pertama yang belum lengkap (aspek berurutan, lalu LASA). */
-  function kosongPertama(): string | null {
-    for (const g of TELAAH_GROUPS) {
-      const it = g.items.find((x) => !jawaban[g.key][x.linkId]);
-      if (it) return idButir(prefix, it.linkId);
-    }
-    const l = lasaItems.find((i) => !lasa[i.id]);
-    return l ? idLasa(prefix, l.id) : null;
-  }
-
-  const syarat: SyaratTelaah[] = [
-    ...TELAAH_GROUPS.map((g) => ({
-      key: g.key,
-      label: g.label,
-      n: g.items.filter((it) => jawaban[g.key][it.linkId]).length,
-      total: g.items.length,
-      onPilih: () => {
-        const it = g.items.find((x) => !jawaban[g.key][x.linkId]);
-        if (it) fokus(idButir(prefix, it.linkId));
-      },
+  const kelompok = [
+    ...TELAAH_GROUPS.map(({ key, label }) => ({
+      key,
+      label,
+      butir: butirDinilai(key, terkunci).map(({ linkId }) => ({ id: idButir(prefix, linkId), terisi: !!jawaban[key][linkId] })),
     })),
-    ...(lasaItems.length > 0
-      ? [{
-          key: "lasa",
-          label: "Konfirmasi LASA",
-          n: lasaItems.filter((i) => lasa[i.id]).length,
-          total: lasaItems.length,
-          onPilih: () => {
-            const l = lasaItems.find((i) => !lasa[i.id]);
-            if (l) fokus(idLasa(prefix, l.id));
-          },
-        }]
-      : []),
-  ];
-
+    { key: "lasa", label: "Konfirmasi LASA", butir: lasaItems.map(({ id }) => ({ id: idLasa(prefix, id), terisi: !!lasa[id] })) },
+  ].filter(({ butir }) => butir.length > 0);
+  const butirKosong = kelompok.flatMap(({ butir }) => butir).find((b) => !b.terisi)?.id;
+  const syarat: SyaratTelaah[] = kelompok.map(({ key, label, butir }) => ({
+    key,
+    label,
+    n: butir.filter((b) => b.terisi).length,
+    total: butir.length,
+    onPilih: () => {
+      const kosong = butir.find((b) => !b.terisi);
+      if (kosong) fokusIsian(kosong.id);
+    },
+  }));
   const subKosong = substitusiKosong(isian);
-  const galatHasil = coba && !hasil;
-  const galatAlasan = coba && hasil === "Dikembalikan" && !alasan.trim();
-  const galatSyarat = coba && hasil === "Disetujui" && kosongPertama() !== null;
-  const galatSub = coba && hasil === "Disetujui" ? subKosong : new Set<string>();
+  const setuju = hasil === "Disetujui";
+  const kurangAlasanAlergi = setuju && alergi.length > 0 && !alasanAlergi.trim();
+  const kurangAlasan = hasil === "Dikembalikan" && !alasan.trim();
+
+  function isianKurang(): string | undefined {
+    if (!hasil) return `${prefix}-hasil-Disetujui`;
+    if (kurangAlasan) return `${prefix}-alasan`;
+    if (!setuju) return undefined;
+    const [sub] = subKosong;
+    return butirKosong ?? (sub ? `${prefix}-sub-${sub}` : undefined) ?? (kurangAlasanAlergi ? idAlasanAlergi : undefined);
+  }
 
   async function simpan() {
     if (sibuk) return;
     setCoba(true);
-    if (!hasil) return fokus(`${prefix}-hasil-Disetujui`);
-    if (hasil === "Dikembalikan" && !alasan.trim()) return fokus(`${prefix}-alasan`);
-    if (hasil === "Disetujui") {
-      const k = kosongPertama();
-      if (k) return fokus(k);
-      const s = [...subKosong][0];
-      if (s) return fokus(`${prefix}-sub-${s}`);
-    }
-
-    const sub = hasil === "Disetujui" ? susunSubstitusi(order, isian) : [];
+    const kurang = isianKurang();
+    if (kurang || !hasil) return kurang && fokusIsian(kurang);
+    const sub = setuju ? susunSubstitusi(order, isian) : [];
 
     setSibuk(true);
     const tersimpan = await onSubmit(order.id, {
-      checks: { administratif: lulus.administrasi, farmasetis: lulus.farmasetik, klinis: lulus.klinis },
+      checks: {
+        administratif: telaahGroupLulus("administrasi", jawaban.administrasi),
+        farmasetis: telaahGroupLulus("farmasetik", jawaban.farmasetik),
+        klinis: telaahGroupLulus("klinis", jawaban.klinis),
+      },
       answers: jawaban,
       catatan: catatan.trim() || undefined,
-      alasanKembali: hasil === "Dikembalikan" ? alasan.trim() : undefined,
-      apoteker: "",
-      waktu: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+      alasanKembali: setuju ? undefined : alasan.trim(),
       result: hasil,
       substitusi: sub.length > 0 ? sub : undefined,
-      lasaKonfirmasi: lasaItems.length > 0 ? lasaLengkap : undefined,
+      lasaKonfirmasi: lasaItems.length > 0 ? lasaItems.every((i) => lasa[i.id]) : undefined,
+      alasanAlergi: setuju && alergi.length > 0 ? alasanAlergi.trim() : undefined,
     });
     if (tersimpan) tandaiTersimpan(isian);
     setSibuk(false);
@@ -172,23 +147,23 @@ function FormTelaah({ order, onSubmit }: Props) {
               prefix={prefix}
               grup={g}
               answers={jawaban[g.key]}
-              tandaiKurang={galatSyarat}
-              onToggle={(linkId, v) => centang(g.key, { [linkId]: v })}
-              onSemua={(v) => centang(g.key, Object.fromEntries(g.items.map((it) => [it.linkId, v])))}
+              terkunci={terkunci}
+              tandaiKurang={coba && setuju}
+              onUbah={(isi) => centang(g.key, isi)}
             />
           ))}
           <KonfirmasiLasa
             prefix={prefix}
             items={lasaItems}
             value={lasa}
-            tandaiKurang={galatSyarat}
+            tandaiKurang={coba && setuju}
             onChange={(id, v) => atur((k) => ({ ...k, lasa: { ...k.lasa, [id]: v } }))}
           />
           <SubstitusiGenerik
             prefix={prefix}
             items={order.items}
             value={substitusi}
-            galat={galatSub}
+            galat={coba && setuju ? subKosong : new Set()}
             onChange={(id, v) => atur((k) => ({ ...k, substitusi: { ...k.substitusi, [id]: v } }))}
           />
         </div>
@@ -202,9 +177,18 @@ function FormTelaah({ order, onSubmit }: Props) {
           onAlasan={(v) => ubah({ alasan: v })}
           catatan={catatan}
           onCatatan={(v) => ubah({ catatan: v })}
-          galatHasil={galatHasil}
-          galatAlasan={galatAlasan}
-          galatSyarat={galatSyarat}
+          alasanAlergi={alergi.length > 0 && (
+            <AlasanAlergi
+              id={idAlasanAlergi}
+              cocok={alergi}
+              nilai={alasanAlergi}
+              onUbah={(v) => ubah({ alasanAlergi: v })}
+              galat={coba && kurangAlasanAlergi}
+            />
+          )}
+          galatHasil={coba && !hasil}
+          galatAlasan={coba && kurangAlasan}
+          galatSyarat={coba && setuju && !!butirKosong}
           apoteker={apoteker}
           sibuk={sibuk}
           onSimpan={() => void simpan()}

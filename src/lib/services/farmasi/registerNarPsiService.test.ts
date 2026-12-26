@@ -13,7 +13,7 @@ const DEPO = "00000000-0000-0000-0000-0000000000d1";
 const GUDANG = "00000000-0000-0000-0000-0000000000d2";
 const RESEP = "00000000-0000-0000-0000-0000000000r1";
 
-type Gerak = { id: string; jenis: string; qty: number; from: string | null; to: string | null; at: string; refType?: string; refId?: string };
+type Gerak = { id: string; jenis: string; qty: number; from: string | null; to: string | null; at: string; refType?: string; refId?: string; batch?: { batchNo: string; expiryDate: Date | null } };
 
 function dalPalsu(gerak: Gerak[], saldo: { loc: string; qty: number; rop?: number }[]) {
   return {
@@ -27,15 +27,22 @@ function dalPalsu(gerak: Gerak[], saldo: { loc: string; qty: number; rop?: numbe
         .map((g) => ({
           id: g.id, itemId: OBAT, jenis: g.jenis, qty: g.qty, fromLocationId: g.from, toLocationId: g.to,
           refType: g.refType ?? null, refNo: null, refId: g.refId ?? null, alasan: null, petugas: "Apt. A",
-          createdAt: new Date(g.at),
+          createdAt: new Date(g.at), batch: g.batch ?? null,
         }))
         .filter((m) => m.createdAt >= sejak),
     findLocationNames: async (ids: string[]) => ids.map((id) => ({ id, nama: id === DEPO ? "Depo IGD" : "Gudang" })),
     listResepIdentitas: async (ids: string[]) => ids.map((id) => ({
       id, penulis: "dr. B",
       kunjungan: { pasien: { noRm: "26010001", nama: "Pasien Uji" } },
-      dispensings: [{ apoteker: "Apt. A", petugas2Nar: null, narDoubleCheck: null }],
+      dispensings: [{
+        apoteker: "Apt. A", petugas2Nar: null, narDoubleCheck: null, penerimaNama: "Ns. C",
+        batch: [{ resepItemId: "i1", batchNo: "MRF-77", kedaluwarsa: new Date("2027-05-31") }, { resepItemId: "i2", batchNo: "LAIN", kedaluwarsa: null }],
+      }],
+      items: [{ id: "i1", kodeObat: "OBT-1" }, { id: "i2", kodeObat: "OBT-2" }],
     })),
+    listSisaDibuang: async () => [
+      { id: "s1", waktu: new Date("2026-11-10T04:00:00Z"), kodeObat: "OBT-1", noRM: "26010001", namaPasien: "Pasien Uji", jumlah: 0.5, satuan: "ampul", cara: "SaluranAir", petugas: "Ns. C", saksi: "Ns. D" },
+    ],
   } as unknown as typeof DalNS;
 }
 
@@ -75,6 +82,29 @@ describe("registerNarPsiService.laporan", () => {
     expect(o.masuk).toBe(30);
     expect(o.akhir).toBe(25);
     expect(o.mutasi.map((m) => m.id)).toEqual(["2", "3", "4"]);
+  });
+
+  it("batch yang diserahkan, penerima, dan sisa yang dibuang ikut di register", async () => {
+    const ledger = { batchNo: "ADJ-2026-06-20", expiryDate: null };
+    const svc = makeRegisterNarPsiService({ dal: dalPalsu([{ ...GERAK[2], batch: ledger }], []), now });
+    const o = (await svc.laporan({ bulan: "2026-11" })).obat[0];
+    expect(o.mutasi[0].batch).toEqual([{ batchNo: "MRF-77", kedaluwarsa: "2027-05-31" }]);
+    expect(o.mutasi[0].resep?.penerima).toBe("Ns. C");
+    expect(o.sisaDibuang).toMatchObject([{ jumlah: 0.5, saksi: "Ns. D" }]);
+  });
+
+  it("pengganti troli dan obat yang kembali tetap menyebut pasiennya, batch kemasan diambil dari stok", async () => {
+    const batch = { batchNo: "MRF-80", expiryDate: new Date("2027-01-31") };
+    const svc = makeRegisterNarPsiService({
+      dal: dalPalsu([
+        { ...GERAK[2], refType: "PENGGANTIAN_OBAT", batch },
+        { id: "6", jenis: "IN", qty: 1, from: null, to: DEPO, at: "2026-11-12T03:00:00Z", refType: "RESEP_RETUR", refId: RESEP, batch },
+      ], []),
+      now,
+    });
+    const o = (await svc.laporan({ bulan: "2026-11" })).obat[0];
+    expect(o.keluarResep).toBe(4);
+    expect(o.mutasi.map((m) => [m.resep?.namaPasien, m.batch[0].batchNo])).toEqual([["Pasien Uji", "MRF-80"], ["Pasien Uji", "MRF-80"]]);
   });
 
   it("menolak bulan yang belum berjalan", async () => {

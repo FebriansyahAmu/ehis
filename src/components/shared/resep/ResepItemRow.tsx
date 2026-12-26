@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Pill, Pencil, Trash2, X, Check, AlertCircle, AlertTriangle, PowerOff } from "lucide-react";
 import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
-import { HAM_BADGE, KATEGORI_BADGE, SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS, type AlergiObatRef } from "./resepShared";
+import type { AlergiObatRef } from "@/lib/alergi/cocokAlergi";
+import { HAM_BADGE, KATEGORI_BADGE, SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS } from "./resepShared";
 import { Select } from "@/components/shared/inputs/Select";
 
 interface Props {

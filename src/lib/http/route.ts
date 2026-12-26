@@ -112,10 +112,6 @@ interface RouteConfig<B, Q, P, R> {
    *  → ditolak (404) bila di luar unit kerja actor. Default ON untuk resource `clinical.*`
    *  (semua endpoint rekam medis = /kunjungan/[id]/…). Set `false` utk mematikan. */
   scopeKunjungan?: boolean;
-  /** Kecualikan dari LOCK rekam medis (kunjungan Selesai). HANYA untuk dokumen
-   *  administrasi kepulangan yang memang dikerjakan PASCA-pulang (tab Pasien Pulang):
-   *  resume medik (PMK 269 — dilengkapi ≤1×24 jam setelah pulang), jadwal kontrol,
-   *  pengembalian obat. Data klinis inti (CPPT/TTV/diagnosa/…) TIDAK boleh pakai ini. */
   allowWhenLocked?: boolean;
   sebelumDiterima?: boolean;
   /** Log akses BACA rekam medis (PRD E5 · FR-5.1). GET ber-scopeKunjungan dicatat OTOMATIS.

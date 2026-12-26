@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus, Pill, User, AlertCircle, X, ChevronDown, ChevronRight,
@@ -10,23 +10,25 @@ import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
   SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS,
-  KATEGORI_BADGE, todayISO, fmtTanggalRI, type ObatCatalog, type ResepPatient,
-  getAlergiObatRefs, matchAlergiObatRef, mergeAlergiRefs, type AlergiObatRef,
-  obatTersediaToCatalog,
+  KATEGORI_BADGE, todayISO, fmtTanggalRI, type ResepPatient,
 } from "@/components/shared/resep/resepShared";
 import ObatSearch   from "@/components/shared/resep/ObatSearch";
 import ResepItemRow from "@/components/shared/resep/ResepItemRow";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type BarisResep, type IsianObat } from "@/components/shared/resep/isianResep";
+import { DialogObatGanda } from "@/components/shared/resep/DialogObatGanda";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
+import { useAlergiObat } from "@/components/shared/resep/useAlergiObat";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
 import { useFormResep } from "@/components/shared/resep/useFormResep";
+import { useKatalogObat } from "@/components/shared/resep/useKatalogObat";
+import { useObatGanda, type PilihanObatGanda } from "@/components/shared/resep/useObatGanda";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { Select } from "@/components/shared/inputs/Select";
 import {
   KondisiKlinisPanel, AlergiObatBanner, AlergiMatchWarning,
 } from "@/components/shared/resep/ResepKlinisPanel";
-import { getAlergi } from "@/lib/api/asesmenMedis/asesmenAlergi";
+import { matchAlergiObatRef } from "@/lib/alergi/cocokAlergi";
 import { createResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
-import { listObatTersedia } from "@/lib/api/master/obatTersedia";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { adalahUuid } from "@/lib/core/uuid";
@@ -262,8 +264,9 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const depo = useDepoFarmasi(order.isian.depo, patient.unitLabel);
   const resep = useResepKunjungan(patient.kunjunganId ?? "", order.versiRiwayat);
   const [periksaHam,     setPeriksaHam]     = useState(false);
-  const [dbAlergiRefs,   setDbAlergiRefs]    = useState<AlergiObatRef[]>([]);
-  const [obatKatalog,    setObatKatalog]     = useState<ObatCatalog[]>([]);
+  const obatGanda = useObatGanda();
+  const katalog = useKatalogObat(patient.kunjunganId ?? "");
+  const alergi = useAlergiObat({ kunjunganId: patient.kunjunganId ?? "", noRM: patient.noRM, catatan: patient.riwayatAlergi });
 
   // Batalkan order = DPJP penulis (server gate clinical.resep:update); superuser tetap lolos.
   const { session, can } = useSession();
@@ -274,39 +277,8 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const riwayatGroups = buildGroups(items);
   const stoppedItems  = items.filter((i) => !i.aktif);
 
-  // Tarik alergi NYATA pasien dari rekam medis (Asesmen Medis → Alergi) bila kunjungan terpersist.
-  useEffect(() => {
-    const kid = patient.kunjunganId;
-    if (!kid || !adalahUuid(kid)) return;
-    const ac = new AbortController();
-    getAlergi(kid, ac.signal)
-      .then((dto) => {
-        if (ac.signal.aborted) return;
-        setDbAlergiRefs(
-          dto.items
-            .filter((it) => it.category === "Obat")
-            .map((it) => ({ allergen: it.allergen, reactions: it.reactions, severity: it.severity, bzaKode: it.bzaKode ?? undefined })),
-        );
-      })
-      .catch(() => {});
-    return () => ac.abort();
-  }, [patient.kunjunganId]);
-
-  // Katalog cari-obat = obat ter-formularium DB (obat-tersedia). Kosong → ObatSearch fallback ke
-  // OBAT_CATALOG mock. Obat tampil HANYA bila Aktif & masuk formularium (Mapping Hub → Formularium).
-  useEffect(() => {
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setObatKatalog(rows.map(obatTersediaToCatalog)); })
-      .catch(() => {});
-    return () => ac.abort();
-  }, []);
-
-  // Referensi alergi obat = DB (rekam medis) ⊕ teks bebas/mock anamnesis. DPJP kontak → "-".
-  const alergiRefs    = mergeAlergiRefs(dbAlergiRefs, getAlergiObatRefs(patient.noRM, patient.riwayatAlergi));
-  const alergiObat    = alergiRefs.map((r) => r.allergen);
   const dpjpKontak    = patient.dpjpKontak?.trim() || "-";
-  const formAlergiHit = form.namaObat ? matchAlergiObatRef(form.namaObat, alergiRefs) : null;
+  const formAlergiHit = form.namaObat ? matchAlergiObatRef(form.namaObat, alergi.daftar) : null;
 
   const keItemRI = (baris: BarisResep): ResepRIItem => ({
     ...baris,
@@ -327,7 +299,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
     toast.success("Disalin ke resep", [`${salinan.length} obat dari ${o.depoNama}`, berhenti && `${berhenti} obat yang dihentikan tidak ikut`].filter(Boolean).join(". "));
   }
 
-  function kirimResep() {
+  function kirimResep(ganda: PilihanObatGanda[] = []) {
     const terkirim = draftItems.map(keItemRI);
     const selesai = () => {
       onSend(terkirim);
@@ -340,7 +312,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         depoNama: depo.nama,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
-      void order.kirim(isi, (body, id) => createResep(kid, body, id), selesai);
+      void order.kirim({ ...isi, ganda }, (body, id) => obatGanda.periksa(createResep(kid, body, id), ganda), selesai);
       return;
     }
     order.bersihkan();
@@ -364,7 +336,10 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
           onBatal={() => setPeriksaHam(false)}
         />
       )}
+      {obatGanda.ganda && <DialogObatGanda ganda={obatGanda.ganda} onKirim={kirimResep} onTutup={obatGanda.tutup} />}
       <KeadaanOrder nama="Resep" order={order} />
+      <GalatMuatan sebutan="Alergi pasien" adaData={alergi.daftar.length > 0} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Daftar obat" adaData={katalog.adaData} galat={katalog.galat} onUlang={() => void katalog.muat()} />
       {patient.unitLabel === "Rawat Inap" && (
         <ObatBerjalan kunjunganId={patient.kunjunganId ?? ""} resep={resep} bisaHentikan={canCancelOrder} />
       )}
@@ -412,15 +387,15 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
           <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-semibold text-slate-700">Tambah Order Obat</p>
 
-            <AlergiObatBanner allergens={alergiObat} />
+            <AlergiObatBanner allergens={alergi.daftar.map((a) => a.allergen)} />
 
             <div>
               <Label required>Cari Obat</Label>
               <ObatSearch
                 value={form.namaObat}
                 onSelect={order.pilihObat}
-                catalog={obatKatalog.length ? obatKatalog : undefined}
-                showStock={obatKatalog.length === 0}
+                catalog={katalog.katalog}
+                showStock={katalog.contoh}
               />
             </div>
 
@@ -567,7 +542,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                       onRemove={() => order.hapusBaris(item.id)}
                       onEdit={order.ubahBaris}
                       onToggleAktif={() => {}}
-                      alergiHit={matchAlergiObatRef(item.namaObat, alergiRefs)} />
+                      alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)} />
                   ))}
                 </div>
               )}
@@ -586,7 +561,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                       onRemove={() => {}}
                       onEdit={() => {}}
                       onToggleAktif={() => onToggleAktif(item.id)}
-                      alergiHit={matchAlergiObatRef(item.namaObat, alergiRefs)} />
+                      alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)} />
                   ))}
                 </div>
               </div>

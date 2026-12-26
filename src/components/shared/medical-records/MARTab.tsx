@@ -8,16 +8,21 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/contexts/SessionContext";
-import type { MarEntryInput } from "@/lib/api/mar/mar";
+import { useCan } from "@/components/auth/Can";
+import { catatInstruksiObat, type MarEntryInput, type MarObatDTO } from "@/lib/api/mar/mar";
+import { adalahUuid } from "@/lib/core/uuid";
 import type { RawatInapPatientDetail } from "@/lib/data";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import {
   dinasPada, halanganCatat, jamWajib, menitDari, rentangShift, sebelumResep, sesudahBerakhir, SHIFT_MAR, type Dinas,
 } from "@/lib/mar/jadwalMar";
 import { kodeGanda } from "@/lib/resep/obatBerjalan";
+import type { InstruksiObatInput } from "@/lib/schemas/resep/resep";
 import { tambahHari } from "@/lib/sep/pulangSep";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { DialogCatatMar, type SasaranCatat } from "./mar/DialogCatatMar";
+import { DialogInstruksi } from "./mar/DialogInstruksi";
 import { obatContoh, tulisAkhir, tulisHari, tulisWaktu } from "./mar/marShared";
 import { TabelMar } from "./mar/TabelMar";
 import { useMar } from "./mar/useMar";
@@ -41,6 +46,8 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
   const { data, galat, memuat, muat, catat, kini } = useMar(patient.id, (patient.resepRI?.items ?? []).filter((i) => i.aktif).map(obatContoh));
   const [pilihan, setPilihan] = useState<Dinas | null>(null);
   const [sasaran, setSasaran] = useState<SasaranCatat | null>(null);
+  const [diinstruksi, setDiinstruksi] = useState<MarObatDTO | null>(null);
+  const bisaInstruksi = useCan()("clinical.keperawatan", "create") && adalahUuid(patient.id);
 
   const berjalan = dinasPada(kini);
   const dinas = pilihan ?? berjalan;
@@ -68,6 +75,12 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
   async function simpan(isian: MarEntryInput) {
     await catat(isian);
     toast.success("Pemberian obat dicatat", sasaran?.obat.namaObat);
+  }
+
+  async function catatInstruksi(isian: InstruksiObatInput) {
+    await kirimSekali(`instruksi-obat:${isian.resepItemId}`, isian, (isi, id) => catatInstruksiObat(patient.id, isi, id));
+    toast.success(isian.jenis === "Henti" ? "Obat dihentikan" : `Dilanjutkan ${isian.hari} hari`, diinstruksi?.namaObat);
+    await muat();
   }
 
   return (
@@ -135,6 +148,7 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
           <TabelMar
             obat={obat} entri={entri} dinas={dinas} kini={kini} ganda={ganda} halangan={halangan} lewat={kini > akhir}
             onPilih={(o, jadwal, e) => buka({ obat: o, dinas, jadwal, entri: e })}
+            onInstruksi={bisaInstruksi && sedangDinas ? setDiinstruksi : undefined}
           />
           {halangan && <p className="text-[11px] text-muted-foreground">{halangan}.</p>}
         </>
@@ -159,6 +173,9 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
           kunjunganId={patient.id} sasaran={sasaran} obat={semuaObat.find((o) => o.id === sasaran.obat.id) ?? sasaran.obat} kini={kini} perawat={session?.namaTampil ?? "Perawat"}
           onCatat={simpan} onTutup={() => setSasaran(null)}
         />
+      )}
+      {diinstruksi && (
+        <DialogInstruksi kunjunganId={patient.id} obat={diinstruksi} onCatat={catatInstruksi} onTutup={() => setDiinstruksi(null)} />
       )}
     </div>
   );

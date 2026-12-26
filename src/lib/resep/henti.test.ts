@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { kategoriGolongan, narkotikaPsikotropika } from "@/lib/obat/golongan";
 import { dipakaiPasien, halanganHenti, labelHenti } from "./henti";
-import { hariKe, kodeGanda, lewatDurasi } from "./obatBerjalan";
+import { batasDurasi, berhentiOtomatis, BERHENTI_BAWAAN, hariKe, kodeGanda, perpanjang, tahapDurasi } from "./obatBerjalan";
 
 const HARI = 1440;
+const SEHARI_MS = HARI * 60_000;
 
 describe("menghentikan obat", () => {
   const rawat = { unit: "RawatInap", isObatPulang: false, status: "Selesai" };
@@ -44,10 +45,32 @@ describe("obat yang dipakai pasien", () => {
 });
 
 describe("obat berjalan", () => {
-  it("lewat durasi sesudah hari terakhirnya selesai", () => {
-    expect(lewatDurasi(3 * HARI - 1, 3)).toBe(false);
-    expect(lewatDurasi(3 * HARI, 3)).toBe(true);
-    expect(lewatDurasi(90 * HARI, 0)).toBe(false);
+  const dipesan = new Date("2026-12-20T01:00:00Z");
+  const sesudah = (hari: number) => new Date(dipesan.getTime() + hari * SEHARI_MS);
+
+  it("batasnya hari terakhir durasi, atau perpanjangan terakhir dari dokter", () => {
+    expect(batasDurasi(dipesan, 3)).toEqual(sesudah(3));
+    expect(batasDurasi(dipesan, 3, sesudah(7))).toEqual(sesudah(7));
+    expect(batasDurasi(dipesan, 0)).toBeNull();
+    expect(perpanjang(sesudah(3), 2, sesudah(1))).toEqual(sesudah(5));
+    expect(perpanjang(sesudah(3), 2, sesudah(6))).toEqual(sesudah(8));
+  });
+
+  it("diberi tahu sehari sebelum batasnya, lalu lewat", () => {
+    const batas = sesudah(3).toISOString();
+    const tahap = (hari: number) => tahapDurasi(batas, sesudah(hari).getTime());
+    expect([tahap(1.9), tahap(2), tahap(3)]).toEqual(["berjalan", "segera", "lewat"]);
+    expect(tahapDurasi(null, Date.now())).toBe("berjalan");
+  });
+
+  it("kebijakan bawaan menghentikan antibiotik, narkotika, dan psikotropika", () => {
+    const berhenti = (kategori: string, kelompok?: string, isHAM = false) => berhentiOtomatis({ kategori, kelompok, isHAM }, BERHENTI_BAWAAN);
+    expect([berhenti("Reguler", "Antibiotik"), berhenti("Narkotika"), berhenti("Psikotropika")]).toEqual([true, true, true]);
+    expect([berhenti("Reguler", "Kardiovaskular"), berhenti("Reguler", undefined, true)]).toEqual([false, false]);
+    expect(berhentiOtomatis({ kategori: "Reguler", isHAM: true }, ["HighAlert"])).toBe(true);
+  });
+
+  it("hari pertama dihitung sebagai hari ke-1", () => {
     expect([hariKe(-5), hariKe(0), hariKe(HARI - 1), hariKe(HARI)]).toEqual([1, 1, 1, 2]);
   });
 

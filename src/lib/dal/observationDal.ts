@@ -39,6 +39,14 @@ export function create(data: CreateObservationData, tx?: Tx) {
 }
 
 // ── Read: time-series satu kunjungan (terbaru dulu, dibatasi LIST_LIMIT) ───────
+export function beratTerakhir(kunjunganId: string, tx?: Tx) {
+  return db(tx).observation.findFirst({
+    where: { kunjunganId, beratBadan: { gt: 0 } },
+    orderBy: [{ waktuObservasi: "desc" }, { createdAt: "desc" }],
+    select: { beratBadan: true, waktuObservasi: true },
+  });
+}
+
 export function listByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).observation.findMany({
     where: { kunjunganId },

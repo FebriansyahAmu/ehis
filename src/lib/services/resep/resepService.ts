@@ -7,49 +7,32 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as marDal from "@/lib/dal/mar/marDal";
 import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import { resolveActorNama } from "@/lib/services/actorName";
-import {
-  listPetugasKedua, pastikanPetugasKedua, PENDAMPING_NARKOTIKA, petugasKeduaWajib, type PetugasKedua,
-} from "@/lib/services/petugasKedua/petugasKeduaService";
-import type { PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
-import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
-import { dispenseService } from "@/lib/services/inventory/dispenseService";
-import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
+import { muatPenilaiBatas, penilaiBatas } from "@/lib/services/obat/batasObatService";
+import { acuanObatService } from "@/lib/services/obat/acuanObatService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import { transaction } from "@/lib/db/prisma";
-import { rsDayKey, rsKodeHari, rsStartOfDay } from "@/lib/time/rsTime";
+import { transaction, type Tx } from "@/lib/db/prisma";
+import { rsKodeHari } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
-import { kategoriGolongan, narkotikaPsikotropika } from "@/lib/obat/golongan";
+import { kategoriGolongan } from "@/lib/obat/golongan";
 import { resepBerlaku } from "@/lib/resep/henti";
+import { belumDipilih, obatMasihBerjalan } from "@/lib/resep/obatGanda";
 import { statusBisaDibatalkan } from "@/lib/resep/pembatalan";
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  ResepOrderInput, ResepOrderDTO, ResepOrderFarmasiDTO, FarmasiResepQuery, FarmasiTelaahInput, FarmasiDispensingInput,
+  ObatGandaDTO, ResepOrderInput, ResepOrderDTO,
 } from "@/lib/schemas/resep/resep";
-import type { CreateResepOrderData, ResepOrderEntity } from "@/lib/dal/resep/resepDal";
-import { toResepDTO, toResepFarmasiDTO } from "./resepDto";
+import type { CreateResepOrderData } from "@/lib/dal/resep/resepDal";
+import { hentikanDalam } from "./hentiObat";
+import { toResepDTO } from "./resepDto";
 
 type Dal = typeof defaultDal;
 
 /** Serial TTE (di-encode jadi barcode di resep). Format: TTE-<YYMMDD>-<8 heks>. Mock always-success. */
 function makeTteToken(now: Date): string {
   return `TTE-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
-}
-
-type ObatResep = ResepOrderEntity["items"][number];
-
-function pastikanObatSama(berlaku: ObatResep[], itemIds: string[]): void {
-  const diperiksa = new Set(itemIds);
-  if (berlaku.length === diperiksa.size && berlaku.every((i) => diperiksa.has(i.id))) return;
-  throw Errors.conflict("Dokter baru saja mengubah obat di resep ini. Periksa lagi daftar obatnya sebelum diserahkan");
-}
-
-function pastikanCekGanda(berlaku: ObatResep[], selesai: boolean | undefined, pendamping: PetugasKedua | null): void {
-  if (!berlaku.some((i) => narkotikaPsikotropika(i.kategori))) return;
-  if (!pendamping) throw petugasKeduaWajib(PENDAMPING_NARKOTIKA, "penyerahan narkotika dan psikotropika");
-  if (!selesai) throw Errors.validation("Cek ganda narkotika dan psikotropika belum dinyatakan selesai");
 }
 
 export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
@@ -63,9 +46,45 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
   }
 
   async function list(kunjunganId: string, _actor: Actor): Promise<ResepOrderDTO[]> {
-    await assertKunjungan(kunjunganId);
+    const { unit } = await assertKunjungan(kunjunganId);
     const [rows, diberikan] = await Promise.all([dal.listByKunjungan(kunjunganId), marDal.itemDiberikan(kunjunganId)]);
-    return rows.map((o) => toResepDTO(o, diberikan));
+    const batas = unit === "RawatInap" ? await penilaiBatas(rows.flatMap((o) => o.items.map((i) => i.kodeObat))) : undefined;
+    return rows.map((o) => toResepDTO(o, { diberikan, batas }));
+  }
+
+  async function selesaikanGanda(
+    tx: Tx, { kunjunganId, id, penulis }: CreateResepOrderData, { items, ganda }: ResepOrderInput, actor: Actor,
+  ): Promise<void> {
+    if (ganda.some((g) => g.pilihan === "Ganti") && !bisaMenandatangani(actor)) {
+      throw Errors.forbidden("Obat yang masih berjalan hanya bisa diganti oleh dokter");
+    }
+    await kunjunganDal.kunci(kunjunganId, tx);
+    const kodeBaru = items.map((i) => i.kodeObat);
+    const [resep, acuan] = await Promise.all([dal.listByKunjungan(kunjunganId, tx), acuanObatService.peta(kodeBaru, tx)]);
+    const nilaiBatas = await muatPenilaiBatas(acuan, tx);
+    const kini = clock.now();
+    const berjalan = obatMasihBerjalan(resep.filter((o) => o.id !== id), kodeBaru).filter(({ order, item }) => {
+      const batas = nilaiBatas(item, order.createdAt);
+      return !batas?.otomatis || batas.sampai > kini;
+    });
+    const perluDipilih = belumDipilih(berjalan, ganda);
+    if (perluDipilih.length > 0) {
+      const daftar: ObatGandaDTO[] = perluDipilih.map(({ order, item }) => ({
+        itemId: item.id,
+        namaObat: item.namaObat,
+        dosis: item.dosis,
+        signa: item.signa,
+        dipesan: order.createdAt.toISOString(),
+        penulis: order.penulis,
+      }));
+      throw Errors.conflict(`${daftar[0].namaObat} masih berjalan dari resep sebelumnya. Pilih apakah yang lama diganti atau keduanya dipakai`, { ganda: daftar });
+    }
+    const pemberi = { sumber: "Langsung", dokter: penulis, dokterPegawaiId: actor.pegawaiId, pencatat: penulis } as const;
+    for (const { order, item } of berjalan.filter((b) => ganda.some((g) => g.itemId === b.item.id && g.pilihan === "Ganti"))) {
+      const terkunci = await dal.kunci(order.id, kunjunganId, tx);
+      const obat = terkunci?.items.find((i) => i.id === item.id);
+      if (terkunci && obat) await hentikanDalam(tx, terkunci, obat, { alasan: "GantiObat" }, pemberi, actor, kini);
+    }
   }
 
   async function create(
@@ -124,149 +143,12 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
       }),
     };
     const simpan = () => transaction(async (tx) => {
+      if (k.unit === "RawatInap" && !input.isObatPulang) await selesaikanGanda(tx, data, input, actor);
       const order = await dal.create(data, tx);
       await antreanKunjunganService.ikutiResep(kunjunganId, actor, tx);
       return order;
     });
     return toResepDTO(await simpanOrder(simpan, dal.findById, { permintaanId, kunjunganId, actor }));
-  }
-
-  async function listForFarmasi(
-    query: FarmasiResepQuery,
-    _actor: Actor,
-  ): Promise<ResepOrderFarmasiDTO[]> {
-    const selesaiSejak = query.aktif ? rsStartOfDay(rsDayKey(clock.now())) ?? undefined : undefined;
-    const rows = await dal.listForFarmasi({ depoKode: query.depoKode, status: query.status, noRM: query.noRM, selesaiSejak });
-    return rows.map(toResepFarmasiDTO);
-  }
-
-  /** Detail satu order utk halaman Farmasi (telaah/dispensing). Lintas-kunjungan. */
-  async function getFarmasiOne(resepId: string, _actor: Actor): Promise<ResepOrderFarmasiDTO> {
-    const row = await dal.findByIdWithKunjungan(resepId);
-    if (!row) throw Errors.notFound("Order resep tidak ditemukan");
-    return toResepFarmasiDTO(row);
-  }
-
-  async function listPendamping(resepId: string, actor: Actor): Promise<PetugasPilihanDTO[]> {
-    const order = await dal.findById(resepId);
-    if (!order || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
-    return listPetugasKedua(PENDAMPING_NARKOTIKA, actor, { kode: order.depoKode });
-  }
-
-  async function freshFarmasi(resepId: string): Promise<ResepOrderFarmasiDTO> {
-    const row = await dal.findByIdWithKunjungan(resepId);
-    if (!row) throw Errors.notFound("Order resep tidak ditemukan");
-    return toResepFarmasiDTO(row);
-  }
-
-  /** Telaah / pengkajian resep (Apoteker, PMK 72/2016 · QuestionnaireResponse-ready):
-   *  "Diterima" → "Ditelaah" (Disetujui) | "Dikembalikan" (ditolak). Persist snapshot telaah
-   *  (answers + lulus per-aspek + keputusan) + transisi status ATOMIK (1 transaksi). Guard status. */
-  async function catatTelaah(
-    resepId: string, input: FarmasiTelaahInput, actor: Actor, permintaanId: string | undefined,
-  ): Promise<ResepOrderFarmasiDTO> {
-    const order = await dal.findById(resepId);
-    if (!order || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
-    if (order.status !== "Diterima") throw Errors.conflict("Telaah hanya untuk order yang sudah diterima Farmasi");
-    if (input.result === "Dikembalikan" && !input.alasanKembali) {
-      throw Errors.validation("Alasan pengembalian wajib diisi");
-    }
-    const apoteker = await resolveActorNama(actor);
-    const to = input.result === "Disetujui" ? "Ditelaah" : "Dikembalikan";
-    await transaction(async (tx) => {
-      const n = await dal.transition(resepId, ["Diterima"], to, tx);
-      if (n === 0) throw Errors.conflict("Status order berubah — muat ulang");
-      await dal.createTelaah({
-        id: permintaanId,
-        resepOrderId: resepId,
-        kunjunganId: order.kunjunganId,
-        hasil: input.result,
-        alasanKembali: input.alasanKembali ?? null,
-        catatan: input.catatan ?? null,
-        lulusAdministrasi: input.lulusAdministrasi,
-        lulusFarmasetik: input.lulusFarmasetik,
-        lulusKlinis: input.lulusKlinis,
-        answers: input.answers,
-        substitusi: input.substitusi ?? null,
-        justifikasiNonFormularium: input.justifikasiNonFormularium ?? null,
-        lasaKonfirmasi: input.lasaKonfirmasi ?? null,
-        apoteker,
-        authorUserId: actor.userId,
-        authorPegawaiId: actor.pegawaiId,
-      }, tx);
-      await antreanKunjunganService.ikutiResep(order.kunjunganId, actor, tx);
-    });
-    return freshFarmasi(resepId);
-  }
-
-  async function telaah(
-    resepId: string, input: FarmasiTelaahInput, actor: Actor, permintaanId?: string,
-  ): Promise<ResepOrderFarmasiDTO> {
-    return simpanKiriman(
-      () => catatTelaah(resepId, input, actor, permintaanId),
-      async () => (await kirimanMilik(permintaanId, actor, (id) => dal.findKirimanTelaah(id, resepId))) && freshFarmasi(resepId),
-    );
-  }
-
-  /** Dispensing & serah (Apoteker, SNARS PKPO 5/6 · MedicationDispense-ready):
-   *  "Ditelaah" → "Selesai" (obat disiapkan + diserahkan). Persist snapshot dispensing
-   *  (edukasi + label + double-check NAR/PSI + apoteker) + transisi status ATOMIK. Guard status. */
-  async function catatDispensing(
-    resepId: string, input: FarmasiDispensingInput, actor: Actor, permintaanId: string | undefined,
-  ): Promise<ResepOrderFarmasiDTO> {
-    const order = await dal.findById(resepId);
-    if (!order || order.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
-    if (order.status !== "Ditelaah") throw Errors.conflict("Dispensing hanya untuk order yang sudah ditelaah & disetujui");
-    const [apoteker, pendamping] = await Promise.all([
-      resolveActorNama(actor),
-      input.petugas2NarId ? pastikanPetugasKedua(input.petugas2NarId, PENDAMPING_NARKOTIKA, actor) : null,
-    ]);
-    const diserahkan = await transaction(async (tx) => {
-      const n = await dal.transition(resepId, ["Ditelaah"], "Selesai", tx);
-      if (n === 0) throw Errors.conflict("Status order berubah — muat ulang");
-      const berlaku = ((await dal.findById(resepId, tx))?.items ?? []).filter((i) => !i.dihentikanAt);
-      pastikanObatSama(berlaku, input.itemIds);
-      pastikanCekGanda(berlaku, input.narDoubleCheck, pendamping);
-      await dal.createDispensing({
-        id: permintaanId,
-        resepOrderId: resepId,
-        kunjunganId: order.kunjunganId,
-        edukasi: input.edukasi,
-        semuaLabelDicetak: input.semuaLabelDicetak,
-        lasaKonfirmasi: input.lasaKonfirmasi ?? null,
-        petugas2Nar: pendamping?.nama ?? null,
-        petugas2NarPegawaiId: pendamping?.pegawaiId ?? null,
-        narDoubleCheck: input.narDoubleCheck ?? null,
-        apoteker,
-        authorUserId: actor.userId,
-        authorPegawaiId: actor.pegawaiId,
-      }, tx);
-      // SatuSehat (FH5/R4): MedicationRequest+Dispense ikut job sinkron kunjungan (outbox).
-      await fhirOutbox.enqueueEncounterSync(order.kunjunganId, "dispense", tx);
-      await antreanKunjunganService.ikutiResep(order.kunjunganId, actor, tx);
-      return berlaku;
-    });
-    // Pengeluaran stok (OUT) dari depo atas obat yang diserahkan — best-effort, NON-BLOCKING (dispensing
-    // sudah commit; stok kurang/tak ada tak menggagalkannya). Obat di-resolve by kode, lokasi by depoKode.
-    await dispenseService.dispenseOut({
-      locationKode: order.depoKode,
-      lines: diserahkan.map((it) => ({ itemJenis: "Obat" as const, kode: it.kodeObat, qty: it.jumlah })),
-      refType: "RESEP_DISPENSING",
-      refNo: resepId,
-      refId: resepId,
-      petugas: apoteker,
-      actorId: actor.userId,
-    });
-    return freshFarmasi(resepId);
-  }
-
-  async function dispensing(
-    resepId: string, input: FarmasiDispensingInput, actor: Actor, permintaanId?: string,
-  ): Promise<ResepOrderFarmasiDTO> {
-    return simpanKiriman(
-      () => catatDispensing(resepId, input, actor, permintaanId),
-      async () => (await kirimanMilik(permintaanId, actor, (id) => dal.findKirimanDispensing(id, resepId))) && freshFarmasi(resepId),
-    );
   }
 
   /** Terima order (Farmasi) — non-Poli "Menunggu" → "Diterima" → masuk worklist. Lintas-kunjungan
@@ -303,7 +185,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return toResepDTO(fresh!);
   }
 
-  return { list, create, listForFarmasi, getFarmasiOne, listPendamping, receive, telaah, dispensing, cancel };
+  return { list, create, receive, cancel };
 }
 
 export const resepService = makeResepService();

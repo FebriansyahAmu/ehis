@@ -2,7 +2,8 @@ import { useState } from "react";
 import { AlertCircle, AlertTriangle, Check, Pencil, Pill, Trash2, X } from "lucide-react";
 import { Select } from "@/components/shared/inputs/Select";
 import type { BarisResep } from "@/components/shared/resep/isianResep";
-import { ATURAN_WAKTU, HAM_BADGE, KATEGORI_BADGE, RUTE_OPTIONS, SIGNA_OPTIONS, type AlergiObatRef } from "@/components/shared/resep/resepShared";
+import { ATURAN_WAKTU, HAM_BADGE, KATEGORI_BADGE, RUTE_OPTIONS, SIGNA_OPTIONS } from "@/components/shared/resep/resepShared";
+import type { AlergiObatRef } from "@/lib/alergi/cocokAlergi";
 import { cn } from "@/lib/utils";
 import { INPUT_CLS } from "./Medan";
 

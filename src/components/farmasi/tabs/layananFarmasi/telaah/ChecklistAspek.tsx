@@ -1,31 +1,25 @@
-"use client";
-
-// Satu aspek pengkajian resep (PMK 72/2016: administratif · farmasetis · klinis) sebagai
-// fieldset + legend. Tiap butir = kotak centang berlabel; "Centang semua" untuk aspek yang memang
-// lengkap. Butir yang terisi dari e-resep ditandai agar apoteker tahu asalnya.
-
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { TelaahGroup } from "@/components/farmasi/farmasiShared";
 import { BarisCentang, Kemajuan } from "../layananShared";
+import { butirDinilai, type ButirTerkunci } from "./isianTelaah";
 
 export const idButir = (prefix: string, linkId: string) => `${prefix}-${linkId}`;
 
 export default function ChecklistAspek({
-  prefix, grup, answers, onToggle, onSemua, tandaiKurang,
+  prefix, grup, answers, terkunci, onUbah, tandaiKurang,
 }: {
   prefix: string;
   grup: TelaahGroup;
   answers: Record<string, boolean>;
-  onToggle: (linkId: string, v: boolean) => void;
-  onSemua: (v: boolean) => void;
-  /** Sesudah percobaan simpan gagal → butir kosong disorot. */
+  terkunci: ButirTerkunci;
+  onUbah: (isi: Record<string, boolean>) => void;
   tandaiKurang: boolean;
 }) {
-  const n = grup.items.filter((it) => answers[it.linkId]).length;
-  const total = grup.items.length;
-  const lengkap = n === total;
+  const dinilai = butirDinilai(grup.key, terkunci);
+  const n = dinilai.filter((it) => answers[it.linkId]).length;
+  const lengkap = n === dinilai.length;
 
   return (
     <fieldset className="rounded-xl border border-slate-200 bg-white">
@@ -35,24 +29,32 @@ export default function ChecklistAspek({
           {lengkap && <CheckCircle2 className="size-4 text-emerald-600" />}
           {grup.label}
         </p>
-        <Kemajuan n={n} total={total} />
-        <Button type="button" size="xs" variant="ghost" className="text-slate-600" onClick={() => onSemua(!lengkap)}>
+        <Kemajuan n={n} total={dinilai.length} />
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="text-slate-600"
+          onClick={() => onUbah(Object.fromEntries(dinilai.map((it) => [it.linkId, !lengkap])))}
+        >
           {lengkap ? "Kosongkan" : "Centang semua"}
         </Button>
       </div>
       <div className="grid gap-0.5 p-2">
-        {grup.items.map((it) => (
+        {grup.items.map(({ linkId, text, prefill }) => (
           <BarisCentang
-            key={it.linkId}
-            id={idButir(prefix, it.linkId)}
-            checked={!!answers[it.linkId]}
-            onChange={(v) => onToggle(it.linkId, v)}
+            key={linkId}
+            id={idButir(prefix, linkId)}
+            checked={!!answers[linkId]}
+            onChange={(v) => onUbah({ [linkId]: v })}
             invalid={tandaiKurang}
+            disabled={!!terkunci[linkId]}
+            keterangan={terkunci[linkId]}
           >
-            {it.text}
-            {it.prefill && (
-              <Badge className="ml-1.5 h-4 rounded px-1 align-middle text-[9px] font-medium text-slate-500 ring-1 ring-slate-200 ring-inset bg-white">
-                dari e-resep
+            {text}
+            {prefill && answers[linkId] && (
+              <Badge className="ml-1.5 h-4 rounded bg-white px-1 align-middle text-[10px] font-medium text-slate-600 ring-1 ring-slate-200 ring-inset">
+                dari resep
               </Badge>
             )}
           </BarisCentang>

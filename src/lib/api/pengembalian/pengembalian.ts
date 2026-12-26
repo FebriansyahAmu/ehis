@@ -1,56 +1,42 @@
-// API Pengembalian Obat (browser) — tab Pasien Pulang RI, sub Kembalian Obat. Tipe DI-REUSE
-// dari schema server. Endpoint: /api/v1/kunjungan/:id/pengembalian
-//   GET list · POST create Draft · PATCH /:itemId koreksi · POST /:itemId/verify (Apoteker)
-//   DELETE /:itemId hapus Draft.
-
 import { api } from "@/lib/api/client";
+import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import type {
-  PengembalianCreateInput, PengembalianUpdateInput, PengembalianDTO,
+  PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
 } from "@/lib/schemas/pengembalian/pengembalian";
 
-export type { PengembalianCreateInput, PengembalianUpdateInput, PengembalianDTO };
+const milik = (kunjunganId: string) => `/kunjungan/${encodeURIComponent(kunjunganId)}/pengembalian`;
+const masuk = (id: string) => `/farmasi/pengembalian/${encodeURIComponent(id)}`;
 
-const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/pengembalian`;
-
-/** GET — dokumen pengembalian aktif per kunjungan (terbaru dulu). */
-export async function listPengembalian(
-  kunjunganId: string, signal?: AbortSignal,
-): Promise<PengembalianDTO[]> {
-  const { data } = await api.get<PengembalianDTO[]>(base(kunjunganId), { signal });
+export async function getPengembalian(kunjunganId: string, signal?: AbortSignal): Promise<PengembalianKunjunganDTO> {
+  const { data } = await api.get<PengembalianKunjunganDTO>(milik(kunjunganId), { signal });
   return data;
 }
 
-/** POST — buat dokumen Draft (perawat penyerah = user login). */
-export async function createPengembalian(
-  kunjunganId: string, input: PengembalianCreateInput, signal?: AbortSignal,
-): Promise<PengembalianDTO> {
-  const { data } = await api.post<PengembalianDTO>(base(kunjunganId), input, { signal });
+export async function buatPengembalian(kunjunganId: string, input: PengembalianInput, idempotencyKey: string): Promise<PengembalianDTO> {
+  const { data } = await api.post<PengembalianDTO>(milik(kunjunganId), input, { idempotencyKey });
   return data;
 }
 
-/** PATCH — koreksi Draft (replace-all items + catatan/tanggal). */
-export async function updatePengembalian(
-  kunjunganId: string, itemId: string, input: PengembalianUpdateInput, signal?: AbortSignal,
-): Promise<PengembalianDTO> {
-  const { data } = await api.patch<PengembalianDTO>(
-    `${base(kunjunganId)}/${encodeURIComponent(itemId)}`, input, { signal },
-  );
+export async function batalkanPengembalian(kunjunganId: string, id: string): Promise<void> {
+  await api.del(`${milik(kunjunganId)}/${encodeURIComponent(id)}`);
+}
+
+export async function listPengembalianMasuk(signal?: AbortSignal, tanpaPulihSesi = false): Promise<PengembalianMasukDTO[]> {
+  const { data } = await api.get<PengembalianMasukDTO[]>("/farmasi/pengembalian", { signal, tanpaPulihSesi });
   return data;
 }
 
-/** POST — verifikasi penerimaan (HANYA Apoteker; ditegakkan server). */
-export async function verifyPengembalian(
-  kunjunganId: string, itemId: string, signal?: AbortSignal,
-): Promise<PengembalianDTO> {
-  const { data } = await api.post<PengembalianDTO>(
-    `${base(kunjunganId)}/${encodeURIComponent(itemId)}/verify`, {}, { signal },
-  );
+export async function listSaksiPengembalian(id: string, signal?: AbortSignal): Promise<PetugasPilihanDTO[]> {
+  const { data } = await api.get<PetugasPilihanDTO[]>(`${masuk(id)}/saksi`, { signal });
   return data;
 }
 
-/** DELETE — hapus dokumen Draft (soft-delete). */
-export async function deletePengembalian(
-  kunjunganId: string, itemId: string, signal?: AbortSignal,
-): Promise<void> {
-  await api.del(`${base(kunjunganId)}/${encodeURIComponent(itemId)}`, { signal });
+export async function konfirmasiSaksiPengembalian(id: string, input: KonfirmasiPetugasInput): Promise<BuktiPetugasDTO> {
+  const { data } = await api.post<BuktiPetugasDTO>(`${masuk(id)}/saksi`, input);
+  return data;
+}
+
+export async function periksaPengembalian(id: string, input: PeriksaPengembalianInput): Promise<PengembalianDTO> {
+  const { data } = await api.post<PengembalianDTO>(`${masuk(id)}/periksa`, input);
+  return data;
 }

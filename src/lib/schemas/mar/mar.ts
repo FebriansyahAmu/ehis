@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { SHIFT_MAR } from "@/lib/mar/jadwalMar";
+import { CARA_BUANG } from "@/lib/mar/sisaObat";
 import { SUMBER_OBAT } from "@/lib/mar/sumberObat";
+import { BuktiPetugas, KonfirmasiPetugasInput } from "@/lib/schemas/petugas/petugasPilihan";
+import type { BatasObatDTO, InstruksiObatDTO } from "@/lib/schemas/resep/resep";
 
 export const MarShift = z.enum(SHIFT_MAR);
 export type MarShift = z.infer<typeof MarShift>;
@@ -10,16 +13,36 @@ export type MarStatus = z.infer<typeof MarStatus>;
 
 const Jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Jam harus HH:mm");
 
-export const MarEntryInput = z.object({
+const Dosis = {
   resepItemId: z.string().uuid("resepItemId harus UUID"),
   tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD"),
   shift: MarShift,
   jadwal: Jam,
+};
+
+export const SisaObatInput = z.discriminatedUnion("jenis", [
+  z.object({ jenis: z.literal("Habis") }),
+  z.object({
+    jenis: z.literal("Dibuang"),
+    jumlah: z.number({ message: "Isi jumlah yang dibuang" }).positive("Isi jumlah yang dibuang").max(9999),
+    satuan: z.string().trim().min(1, "Isi satuannya").max(20),
+    cara: z.enum(CARA_BUANG, { message: "Pilih cara membuangnya" }),
+  }),
+]);
+export type SisaObatInput = z.infer<typeof SisaObatInput>;
+
+export const KonfirmasiDosisInput = KonfirmasiPetugasInput.extend(Dosis);
+export type KonfirmasiDosisInput = z.infer<typeof KonfirmasiDosisInput>;
+
+export const MarEntryInput = z.object({
+  ...Dosis,
   status: MarStatus,
   waktuPemberian: Jam.optional(),
   sumberObat: z.enum(SUMBER_OBAT).optional(),
+  jumlah: z.number({ message: "Isi jumlah yang diambil" }).int("Isi jumlah dalam angka bulat").min(1, "Isi jumlah yang diambil").max(999).optional(),
+  sisa: SisaObatInput.optional(),
   menggantikan: z.string().uuid().optional(),
-  verifikatorId: z.string().uuid("Verifikator kedua tidak valid").optional(),
+  buktiPetugas: BuktiPetugas.optional(),
   catatan: z.string().trim().max(1000).optional().transform((v) => v || undefined),
 });
 export type MarEntryInput = z.infer<typeof MarEntryInput>;
@@ -28,7 +51,7 @@ export const IdParam = z.object({ id: z.string().uuid() });
 
 export interface AkhirObatDTO {
   pada: string;
-  sebab: "Dihentikan" | "Dikembalikan" | "Dibatalkan";
+  sebab: "Dihentikan" | "Dikembalikan" | "Dibatalkan" | "LewatDurasi";
   oleh?: string;
   alasan?: string;
 }
@@ -40,12 +63,16 @@ export interface MarObatDTO {
   dosis: string;
   rute: string;
   signa: string;
+  satuan: string;
   isHAM: boolean;
+  narkotika: boolean;
   durasiHari: number;
   dipesan: string;
   statusResep: string;
   diserahkan?: string;
+  batas?: BatasObatDTO;
   akhir?: AkhirObatDTO;
+  instruksi: InstruksiObatDTO[];
 }
 
 export interface MarEntryDTO {
@@ -59,7 +86,8 @@ export interface MarEntryDTO {
   sumberObat?: string;
   perawat?: string;
   perawat2?: string;
-  perawat2Id?: string;
+  jumlah?: number;
+  sisa?: SisaObatInput;
   catatan?: string;
 }
 

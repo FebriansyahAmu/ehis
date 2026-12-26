@@ -1,6 +1,6 @@
 import { db, type Tx } from "@/lib/db/prisma";
 
-const NAMA = { id: true, namaLengkap: true, gelarDepan: true, gelarBelakang: true } as const;
+const NAMA = { id: true, namaLengkap: true, gelarDepan: true, gelarBelakang: true, profesi: true } as const;
 
 const aktif = (profesi: readonly string[]) => ({ deletedAt: null, isActive: true, profesi: { in: [...profesi] } });
 
@@ -10,7 +10,6 @@ export function listAktif(profesi: readonly string[], tx?: Tx) {
     orderBy: { namaLengkap: "asc" },
     select: {
       ...NAMA,
-      profesi: true,
       penugasanRuangan: { select: { location: { select: { id: true, kode: true } } } },
     },
   });

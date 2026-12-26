@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useBerkala } from "@/hooks/useBerkala";
 import { useMuat } from "@/hooks/useMuat";
+import { useSaat } from "@/hooks/useSaat";
 import { addMarEntry, getMar, type MarEntryDTO, type MarEntryInput, type MarObatDTO } from "@/lib/api/mar/mar";
 import { adalahUuid } from "@/lib/core/uuid";
 import { ditolakServer, kirimSekali } from "@/lib/draf/kirimSekali";
 import { kunciDosis, menitDari } from "@/lib/mar/jadwalMar";
 import { toLocalInputValue } from "@/lib/time/localTime";
-import { obatHam } from "./marShared";
 
-const DETAK_MS = 30_000;
 const SEGARKAN_MS = 60_000;
 
 interface DataMar {
@@ -20,21 +19,12 @@ interface DataMar {
 const jamPerangkat = (saat: number, selisihMenit = 0): string =>
   toLocalInputValue(new Date(saat + selisihMenit * 60_000).toISOString());
 
-function useSaat(): number {
-  const [saat, setSaat] = useState(() => Date.now());
-  useEffect(() => {
-    const detak = window.setInterval(() => setSaat(Date.now()), DETAK_MS);
-    return () => window.clearInterval(detak);
-  }, []);
-  return saat;
-}
-
 export function useMar(kunjunganId: string, contoh: MarObatDTO[]) {
   const nyata = adalahUuid(kunjunganId);
   const ambil = useCallback(async (signal: AbortSignal, _: DataMar | null, latar: boolean): Promise<DataMar> => {
     const { items, entries, kini } = await getMar(kunjunganId, signal, latar);
     return {
-      obat: items.map((o) => ({ ...o, isHAM: o.isHAM || obatHam(o.namaObat) })),
+      obat: items,
       entri: entries,
       selisihMenit: menitDari(kini) - menitDari(jamPerangkat(Date.now())),
     };
@@ -55,7 +45,7 @@ export function useMar(kunjunganId: string, contoh: MarObatDTO[]) {
   }
 
   async function catat(isian: MarEntryInput): Promise<void> {
-    const entri = nyata ? await kirim(isian) : { ...isian, id: kunciDosis(isian), perawat2Id: isian.verifikatorId };
+    const entri = nyata ? await kirim(isian) : { ...isian, id: kunciDosis(isian) };
     const lama = terkini.current;
     if (!lama) return;
     const kunci = kunciDosis(entri);

@@ -12,7 +12,7 @@ export const ACCESS_TTL_SEC = 30 * 60; // 30 menit (Keputusan §10 #2)
 const ALG = "HS256";
 
 let cachedSecret: Uint8Array | null = null;
-function secret(): Uint8Array {
+export function secret(): Uint8Array {
   if (cachedSecret) return cachedSecret;
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 32) {

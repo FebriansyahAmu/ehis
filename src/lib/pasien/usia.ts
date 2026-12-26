@@ -14,5 +14,13 @@ export function hitungUmur(tanggalLahir: string | null | undefined, hariIni: str
   return { tahun: Math.floor(bulan / 12), bulan, hari };
 }
 
+export function labelUsia(tanggalLahir: string | null | undefined, hariIni: string): string | null {
+  const umur = hitungUmur(tanggalLahir, hariIni);
+  if (!umur) return null;
+  if (umur.tahun >= 5) return `${umur.tahun} th`;
+  if (umur.tahun >= 1) return [`${umur.tahun} th`, umur.bulan % 12 > 0 && `${umur.bulan % 12} bln`].filter(Boolean).join(" ");
+  return umur.bulan >= 1 ? `${umur.bulan} bln` : `${Math.floor(umur.hari)} hari`;
+}
+
 export const usiaTahun = (tanggalLahir: string | null | undefined, hariIni: string): number | null =>
   hitungUmur(tanggalLahir, hariIni)?.tahun ?? null;
