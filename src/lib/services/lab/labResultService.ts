@@ -26,7 +26,7 @@ type ValueEntity = LabResultEntity["values"][number];
 // Status order yang boleh entry hasil → transisi ke Divalidasi.
 const ENTRY_STATES = ["Diterima", "Sampel Diterima", "Dianalisa"] as const;
 
-function toValueDTO(v: ValueEntity): LabValueDTO {
+export function toValueDTO(v: ValueEntity): LabValueDTO {
   return {
     id: v.id,
     rowKey: v.rowKey,

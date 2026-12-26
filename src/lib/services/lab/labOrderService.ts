@@ -14,7 +14,7 @@ import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   LabOrderInput, LabOrderDTO, LabOrderItemDTO, LabOrderWorklistDTO, LabWorklistQuery, LabPetugasDTO,
-  LabHasilRingkasDTO,
+  LabHasilRingkasDTO, JenisOrderLab,
 } from "@/lib/schemas/lab/labOrder";
 import type { LabOrderEntity, LabOrderWorklistEntity } from "@/lib/dal/lab/labOrderDal";
 
@@ -33,7 +33,7 @@ function toItemDTO(i: ItemEntity): LabOrderItemDTO {
   };
 }
 
-function toDTO(o: LabOrderEntity): LabOrderDTO {
+export function toDTO(o: LabOrderEntity): LabOrderDTO {
   return {
     id: o.id,
     kunjunganId: o.kunjunganId,
@@ -48,6 +48,9 @@ function toDTO(o: LabOrderEntity): LabOrderDTO {
     createdAt: o.createdAt.toISOString(),
     diterimaAt: o.diterimaAt ? o.diterimaAt.toISOString() : null,
     diterimaOleh: o.diterimaOleh ?? null,
+    jenis: o.jenis as JenisOrderLab,
+    tambahanDariId: o.tambahanDariId,
+    peminta: o.peminta,
   };
 }
 

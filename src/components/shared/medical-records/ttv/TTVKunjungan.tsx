@@ -8,9 +8,11 @@ import { useSession } from "@/contexts/SessionContext";
 import { useMuat } from "@/hooks/useMuat";
 import { listObservasi, recordObservasi } from "@/lib/api/observation";
 import { adalahUuid } from "@/lib/core/uuid";
-import type { IGDVitalSigns, RIShift, RITTVRecord, StatusKesadaran, TriageLevel } from "@/lib/data";
+import type { IGDVitalSigns, RITTVRecord, StatusKesadaran, TriageLevel } from "@/lib/data";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type { ObservationDTO } from "@/lib/schemas/observation";
+import { ATURAN_BAWAAN, shiftPada } from "@/lib/shift/jamShift";
 import { tanggalUntukJam } from "@/lib/time/localTime";
 
 interface Props {
@@ -20,14 +22,8 @@ interface Props {
   hideShift?: boolean;
 }
 
-function shiftDariJam(jam: string): RIShift {
-  const h = Number(jam.slice(0, 2));
-  if (h >= 7 && h < 14) return "Pagi";
-  return h >= 14 && h < 21 ? "Siang" : "Malam";
-}
-
 const catatan = ({ id, tanggal, jam, shift, perawat, vitalSigns, statusKesadaran }: ObservationDTO): RITTVRecord => ({
-  id, tanggal, jam, shift: shift ?? shiftDariJam(jam), perawat, vitalSigns, statusKesadaran,
+  id, tanggal, jam, shift: shift ?? shiftPada(ATURAN_BAWAAN, jam), perawat, vitalSigns, statusKesadaran,
 });
 
 export function TTVKunjungan({ kunjunganId, contoh, triage, hideShift }: Props) {
@@ -51,14 +47,12 @@ export function TTVKunjungan({ kunjunganId, contoh, triage, hideShift }: Props) 
     );
   }
 
-  const simpan = async ({ vitalSigns, statusKesadaran, shift, perawat, isIGDMode, jam }: TTVSavePayload): Promise<RITTVRecord> => {
-    const dto = await recordObservasi(kunjunganId, {
+  const simpan = async ({ vitalSigns, statusKesadaran, isIGDMode, jam }: TTVSavePayload): Promise<RITTVRecord> => {
+    const dto = await kirimSekali(`ttv:${kunjunganId}`, {
       ...vitalSigns,
       statusKesadaran,
-      shift: isIGDMode || hideShift ? undefined : shift,
-      perawat,
       waktuObservasi: isIGDMode && jam ? `${tanggalUntukJam(jam)}T${jam}` : undefined,
-    });
+    }, (isi, id) => recordObservasi(kunjunganId, isi, id));
     emitRecordChange(kunjunganId, "observation");
     return catatan(dto);
   };

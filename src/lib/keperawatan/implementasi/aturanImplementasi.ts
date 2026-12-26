@@ -34,8 +34,6 @@ export type AlasanTidak = (typeof ALASAN_TIDAK)[number];
 export const SIFAT_TINDAKAN = ["Mandiri", "Kolaborasi", "Delegasi"] as const;
 export type SifatTindakan = (typeof SIFAT_TINDAKAN)[number];
 
-export type Shift = "Pagi" | "Siang" | "Malam";
-
 export const LABEL_STATUS: Record<StatusPelaksanaan, string> = {
   Dilakukan: "Dilakukan",
   Ditunda: "Ditunda",
@@ -81,11 +79,6 @@ export function sifatBawaan(kategori: KategoriTindakan): SifatTindakan {
   return kategori === "Kolaborasi" ? "Kolaborasi" : "Mandiri";
 }
 
-/** Shift jaga dari jam lokal RS (0–23) — sama dengan evaluasi shift. */
-export function shiftDariJam(jam: number): Shift {
-  return jam >= 6 && jam < 14 ? "Pagi" : jam >= 14 && jam < 21 ? "Siang" : "Malam";
-}
-
 export interface ImplementasiItemDraft {
   kategori: KategoriTindakan;
   tindakan: string;
@@ -95,6 +88,7 @@ export interface ImplementasiItemDraft {
   alasanCatatan?: string;
   sifat?: SifatTindakan;
   pemberiInstruksi?: string;
+  pemberiInstruksiId?: string;
 }
 
 export type GalatItem = Partial<Record<"tindakan" | "respon" | "alasan" | "alasanCatatan" | "pemberiInstruksi", string>>;
@@ -103,7 +97,6 @@ export type GalatItem = Partial<Record<"tindakan" | "respon" | "alasan" | "alasa
  * Validasi satu tindakan. Mengembalikan galat per isian (kosong = sah).
  *   - Dilakukan → respon pasien wajib (ANA: jangan mencatat tindakan tanpa responnya).
  *   - Ditunda / Tidak dilakukan → alasan wajib; "Lainnya" wajib keterangan.
- *   - Delegasi → nama pemberi instruksi (dokter) wajib.
  */
 export function validasiItem(it: ImplementasiItemDraft): GalatItem {
   const g: GalatItem = {};
@@ -124,7 +117,7 @@ export function validasiItem(it: ImplementasiItemDraft): GalatItem {
   if ((it.alasanCatatan ?? "").trim().length > BATAS.alasanCatatan) g.alasanCatatan = `Maksimal ${BATAS.alasanCatatan} karakter`;
 
   const pemberi = (it.pemberiInstruksi ?? "").trim();
-  if (it.sifat === "Delegasi" && !pemberi) g.pemberiInstruksi = "Tulis nama dokter pemberi instruksi";
+  if (it.sifat === "Delegasi" && !it.pemberiInstruksiId) g.pemberiInstruksi = "Pilih dokter pemberi instruksi";
   if (pemberi.length > BATAS.pemberiInstruksi) g.pemberiInstruksi = `Maksimal ${BATAS.pemberiInstruksi} karakter`;
   return g;
 }

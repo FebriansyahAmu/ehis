@@ -10,7 +10,7 @@ const parameter = (rujukan: LabRujukanDTO[], ubahan: Partial<LabParameterDTO> = 
 
 const tes = (parameters: LabParameterDTO[]): LabTestDTO => ({
   id: "dl", kode: "DL", nama: "Darah lengkap", kategori: "Hematologi", spesimenSnomed: null,
-  status: "Aktif", loincCode: null, loincDisplay: null, parameters,
+  poct: false, batasTambahanJam: null, status: "Aktif", loincCode: null, loincDisplay: null, parameters,
 });
 
 const PESANAN = [{ id: "item-1", labTestId: "dl", kode: "DL-lama", nama: "Darah lengkap", kategori: "Hematologi" }];

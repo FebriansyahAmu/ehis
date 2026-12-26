@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { SHIFT_MAR } from "@/lib/mar/jadwalMar";
 import { CARA_BUANG } from "@/lib/mar/sisaObat";
 import { SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { BuktiPetugas, KonfirmasiPetugasInput } from "@/lib/schemas/petugas/petugasPilihan";
 import type { BatasObatDTO, InstruksiObatDTO } from "@/lib/schemas/resep/resep";
+import { SHIFT, type AturanShift } from "@/lib/shift/jamShift";
 
-export const MarShift = z.enum(SHIFT_MAR);
+export const MarShift = z.enum(SHIFT);
 export type MarShift = z.infer<typeof MarShift>;
 
 export const MarStatus = z.enum(["Diberikan", "Ditunda", "Ditolak", "TidakTersedia"]);
@@ -116,6 +116,7 @@ export interface MarEntryDTO {
 
 export interface MarDTO {
   kini: string;
+  aturanShift: AturanShift;
   items: MarObatDTO[];
   entries: MarEntryDTO[];
 }

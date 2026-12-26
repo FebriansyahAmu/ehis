@@ -52,7 +52,7 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
     "penilaian_komposit",
   ),
   keperawatan: [
-    ...tetap("mar_entry", "intake_output_target"),
+    ...tetap("mar_entry", "intake_output_target", "iwl_manual"),
     ...bisaDihapus(
       "asuhan_keperawatan",
       "asuhan_implementasi",
@@ -64,7 +64,7 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
   gizi: [...tetap("gizi_instruksi", "gizi_asuhan"), ...bisaDihapus("gizi_asupan")],
   tindakan: bisaDihapus("tindakan_medis", "informed_consent", "terapi", "terapi_catatan", "ventilasi"),
   konsultasi: bisaDihapus("konsultasi"),
-  resep: [...order("resep_order"), ...tetap("rekonsiliasi"), ...bisaDihapus("pengembalian_obat")],
+  resep: [...order("resep_order"), ...tetap("rekonsiliasi"), ...bisaDihapus("pengembalian_obat", "farmasi_klinis")],
   bmhp: order("bmhp_order"),
   lab: order("lab_order"),
   rad: order("rad_order"),

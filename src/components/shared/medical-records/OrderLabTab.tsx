@@ -27,6 +27,7 @@ import { useFormOrder } from "./order/useFormOrder";
 import { ACTIVE_ORDERS_MOCK, RIWAYAT_LAB_MOCK } from "./orderLab/orderLabMock";
 import RiwayatLabSection from "./orderLab/OrderLabHistory";
 import RiwayatOrderLab from "./orderLab/RiwayatOrderLab";
+import { PoctPanel } from "./poct/PoctPanel";
 
 // ── Normalized patient interface ──────────────────────────
 
@@ -321,6 +322,7 @@ export default function OrderLabTab({ patient }: { patient: OrderLabPatient }) {
   return (
     <div className="flex flex-col gap-4">
       <KeadaanOrder nama="Order Lab" order={order} />
+      {kunjunganId && <PoctPanel kunjunganId={kunjunganId} dokter={patient.doctor} />}
 
       {/* ── Header info ── */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">

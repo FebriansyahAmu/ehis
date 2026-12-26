@@ -54,6 +54,17 @@ describe("telaah resep", () => {
     });
   });
 
+  it("butir tanpa alergi tidak pernah tersimpan lulus selama obatnya cocok dengan alergi", async () => {
+    const answers = { klinis: { "klin-rotd": true, "klin-duplikasi": true } };
+    await telaah({ answers, alasanAlergi: "Dokter setuju" });
+    expect(tersimpan()).toMatchObject({ lulusKlinis: false, answers: { klinis: { "klin-rotd": false, "klin-duplikasi": true } } });
+
+    palsu.createTelaah.mockClear();
+    palsu.alergi.mockResolvedValue({ daftar: [], dinyatakanTidakAda: true });
+    await telaah({ answers });
+    expect(tersimpan()).toMatchObject({ lulusKlinis: true, answers: { klinis: { "klin-rotd": true } }, alergi: null });
+  });
+
   it("resep bisa dikembalikan tanpa alasan alergi, tetapi wajib alasan pengembalian", async () => {
     await expect(telaah({ result: "Dikembalikan" })).rejects.toThrow("Alasan pengembalian wajib diisi");
     await telaah({ result: "Dikembalikan", alasanKembali: "Pasien alergi penisilin" });

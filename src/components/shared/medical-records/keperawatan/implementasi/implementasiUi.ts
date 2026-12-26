@@ -1,10 +1,8 @@
 // Konfigurasi tampilan sub-tab Implementasi (warna kategori OTEK & status) + helper waktu lokal.
 // Warna: Observasi sky · Terapeutik emerald · Edukasi amber · Kolaborasi teal (tanpa ungu/indigo).
 
-import type {
-  KategoriTindakan, Shift, StatusPelaksanaan,
-} from "@/lib/keperawatan/implementasi/aturanImplementasi";
-import { shiftDariJam } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import type { KategoriTindakan, StatusPelaksanaan } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import type { Shift } from "@/lib/shift/jamShift";
 import type { AsuhanKeperawatanEntry } from "@/lib/data";
 
 export const KATEGORI_UI: Record<KategoriTindakan, { label: string; dot: string; text: string; chip: string }> = {
@@ -62,25 +60,6 @@ export function labelHari(key: string): string {
   if (key === kemarin) return "Kemarin";
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
-
-/**
- * Jendela shift berjalan [mulai, selesai) dalam waktu lokal. Shift Malam melewati tengah malam:
- * 21.00–06.00 → bila sekarang 02.00, mulainya kemarin 21.00.
- */
-export function jendelaShift(now = new Date()): { shift: Shift; mulai: Date; selesai: Date } {
-  const shift = shiftDariJam(now.getHours());
-  const at = (hariGeser: number, jam: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + hariGeser);
-    d.setHours(jam, 0, 0, 0);
-    return d;
-  };
-  if (shift === "Pagi") return { shift, mulai: at(0, 6), selesai: at(0, 14) };
-  if (shift === "Siang") return { shift, mulai: at(0, 14), selesai: at(0, 21) };
-  return now.getHours() >= 21
-    ? { shift, mulai: at(0, 21), selesai: at(1, 6) }
-    : { shift, mulai: at(-1, 21), selesai: at(0, 6) };
 }
 
 /** Rencana tindakan SIKI satu asuhan, per kategori OTEK (baris kosong dibuang). */

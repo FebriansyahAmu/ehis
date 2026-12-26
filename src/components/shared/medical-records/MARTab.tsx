@@ -13,12 +13,11 @@ import { catatInstruksiObat, type MarEntryInput, type MarObatDTO } from "@/lib/a
 import { adalahUuid } from "@/lib/core/uuid";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import { kirimSekali } from "@/lib/draf/kirimSekali";
-import {
-  dinasPada, halanganCatat, jamWajib, menitDari, rentangShift, sebelumResep, sesudahBerakhir, SHIFT_MAR, type Dinas,
-} from "@/lib/mar/jadwalMar";
+import { menitDari } from "@/lib/mar/jadwalMar";
 import { kodeGanda } from "@/lib/resep/obatBerjalan";
 import type { InstruksiObatInput } from "@/lib/schemas/resep/resep";
 import { tambahHari } from "@/lib/sep/pulangSep";
+import { SHIFT, type Dinas } from "@/lib/shift/jamShift";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { DialogCatatMar, type SasaranCatat } from "./mar/DialogCatatMar";
@@ -41,29 +40,32 @@ function Angka({ label, nilai, dari, nada }: { label: string; nilai: number; dar
   );
 }
 
+const samaDinas = (a: Dinas, b: Dinas): boolean => a.tanggal === b.tanggal && a.shift === b.shift;
+
 export default function MARTab({ patient }: { patient: RawatInapPatientDetail }) {
   const { session } = useSession();
-  const { data, galat, memuat, muat, catat, kini } = useMar(patient.id, (patient.resepRI?.items ?? []).filter((i) => i.aktif).map(obatContoh));
+  const { data, galat, memuat, muat, catat, jadwal, kini } = useMar(patient.id, (patient.resepRI?.items ?? []).filter((i) => i.aktif).map(obatContoh));
   const [pilihan, setPilihan] = useState<Dinas | null>(null);
   const [sasaran, setSasaran] = useState<SasaranCatat | null>(null);
   const [diinstruksi, setDiinstruksi] = useState<MarObatDTO | null>(null);
   const bisaInstruksi = useCan()("clinical.keperawatan", "create") && adalahUuid(patient.id);
 
-  const berjalan = dinasPada(kini);
+  const berjalan = jadwal.dinasPada(kini);
   const dinas = pilihan ?? berjalan;
-  const sedangDinas = dinas.tanggal === berjalan.tanggal && dinas.shift === berjalan.shift;
-  const { mulai, akhir } = rentangShift(dinas);
-  const halangan = halanganCatat(dinas, kini);
+  const sedangDinas = samaDinas(dinas, berjalan);
+  const { mulai, akhir } = jadwal.rentangShift(dinas);
+  const halangan = jadwal.halanganCatat(dinas, kini);
 
   const semuaObat = data?.obat ?? [];
-  const entri = (data?.entri ?? []).filter((e) => e.tanggal === dinas.tanggal && e.shift === dinas.shift);
-  const obat = semuaObat.filter((o) => (!sebelumResep(o, dinas) && !sesudahBerakhir(o, dinas)) || entri.some((e) => e.resepItemId === o.id));
+  const signa = new Map(semuaObat.map((o) => [o.id, o.signa]));
+  const entri = (data?.entri ?? []).filter((e) => samaDinas(jadwal.dinasCatatan(e, signa.get(e.resepItemId)), dinas));
+  const obat = semuaObat.filter((o) => (!jadwal.sebelumResep(o, dinas) && !jadwal.sesudahBerakhir(o, dinas)) || entri.some((e) => e.resepItemId === o.id));
   const baruBerakhir = sedangDinas
     ? semuaObat.filter((o) => o.akhir && !obat.includes(o) && menitDari(kini) - menitDari(o.akhir.pada) <= MENIT_SEHARI)
     : [];
   const ganda = kodeGanda(semuaObat.filter((o) => !o.akhir));
-  const dosis = obat.flatMap((o) => jamWajib(o, dinas).map((jadwal) => ({ ...o, jadwal })));
-  const belum = dosis.filter((d) => !entri.some((e) => e.resepItemId === d.id && e.jadwal === d.jadwal));
+  const dosis = obat.flatMap((o) => jadwal.jamWajib(o, dinas).map((jam) => ({ ...o, jam })));
+  const belum = dosis.filter((d) => !entri.some((e) => e.resepItemId === d.id && e.jadwal === d.jam));
   const diberikan = entri.filter((e) => e.status === "Diberikan").length;
   const hamBelum = sedangDinas ? belum.filter((d) => d.isHAM).length : 0;
 
@@ -115,7 +117,7 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
           label="Shift"
           value={dinas.shift}
           onChange={(shift) => setPilihan({ tanggal: dinas.tanggal, shift })}
-          opsi={SHIFT_MAR.map((s) => ({ value: s, label: s }))}
+          opsi={SHIFT.map((s) => ({ value: s, label: s }))}
         />
       </div>
 
@@ -146,8 +148,8 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
             <Angka label="Dosis terjadwal belum dicatat" nilai={belum.length} dari={dosis.length} nada={sedangDinas ? "awas" : undefined} />
           </dl>
           <TabelMar
-            obat={obat} entri={entri} dinas={dinas} kini={kini} ganda={ganda} halangan={halangan} lewat={kini > akhir}
-            onPilih={(o, jadwal, e) => buka({ obat: o, dinas, jadwal, entri: e })}
+            obat={obat} entri={entri} dinas={dinas} jadwal={jadwal} kini={kini} ganda={ganda} halangan={halangan} lewat={kini > akhir}
+            onPilih={(o, jam, e) => buka({ obat: o, dinas, jadwal: jam, entri: e })}
             onInstruksi={bisaInstruksi && sedangDinas ? setDiinstruksi : undefined}
           />
           {halangan && <p className="text-[11px] text-muted-foreground">{halangan}.</p>}
@@ -170,7 +172,8 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
 
       {sasaran && (
         <DialogCatatMar
-          kunjunganId={patient.id} sasaran={sasaran} obat={semuaObat.find((o) => o.id === sasaran.obat.id) ?? sasaran.obat} kini={kini} perawat={session?.namaTampil ?? "Perawat"}
+          kunjunganId={patient.id} sasaran={sasaran} obat={semuaObat.find((o) => o.id === sasaran.obat.id) ?? sasaran.obat}
+          aturan={jadwal} kini={kini} perawat={session?.namaTampil ?? "Perawat"}
           onCatat={simpan} onTutup={() => setSasaran(null)}
         />
       )}

@@ -15,12 +15,16 @@ import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
 import { DateTimePicker } from "@/components/shared/inputs";
+import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
+import { useAturanShift } from "@/hooks/useAturanShift";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { pertahankanIsian, samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { adalahUuid } from "@/lib/core/uuid";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
+import { shiftPada } from "@/lib/shift/jamShift";
 import { localInputToIso } from "@/lib/time/localTime";
 import {
-  KATEGORI_TINDAKAN, shiftDariJam, sifatBawaan, validasiItem,
+  KATEGORI_TINDAKAN, sifatBawaan, validasiItem,
   type GalatItem, type KategoriTindakan,
 } from "@/lib/keperawatan/implementasi/aturanImplementasi";
 import type { ImplementasiItemInput } from "@/lib/api/keperawatan/implementasi";
@@ -71,6 +75,7 @@ interface Props {
 export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fokus, petugas, onSimpan, onBukaRencana }: Props) {
   const uid = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const aturanShift = useAturanShift();
   const { isian: draft, lanjutan, atur, mulaiDari } = useIsianDraf(
     DRAF_IMPLEMENTASI, kunjunganId, drafKosong(), { sama: samaTindakan, pasang: pertahankanIsian },
   );
@@ -97,6 +102,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
     atur((d) => ({ ...d, asuhanId: terpilih?.id ?? d.asuhanId, items: perbarui(d.items) }));
 
   // Permintaan fokus dari luar → pilih diagnosa (penyesuaian saat render, bukan efek).
+  const daftarDokter = useDokterKunjungan(adalahUuid(kunjunganId) ? kunjunganId : null);
   const [fokusN, setFokusN] = useState(fokus?.n ?? 0);
   if (fokus && fokus.n !== fokusN) {
     setFokusN(fokus.n);
@@ -178,6 +184,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
         alasanCatatan: it.status === "Dilakukan" ? undefined : it.alasanCatatan?.trim() || undefined,
         sifat: it.sifat,
         pemberiInstruksi: it.sifat === "Mandiri" ? undefined : it.pemberiInstruksi?.trim() || undefined,
+        pemberiInstruksiId: it.sifat === "Delegasi" ? it.pemberiInstruksiId : undefined,
       })),
     });
     setSibuk(false);
@@ -205,11 +212,8 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
     );
   }
 
-  const shiftWaktu = (() => {
-    const v = draft.waktuDiubah ? draft.waktu : sekarangLokal();
-    const jam = Number(v.slice(11, 13));
-    return Number.isFinite(jam) ? shiftDariJam(jam) : null;
-  })();
+  const jamWaktu = (draft.waktuDiubah ? draft.waktu : sekarangLokal()).slice(11, 16);
+  const shiftWaktu = jamWaktu ? shiftPada(aturanShift, jamWaktu) : null;
   const nDilakukan = draft.items.filter((i) => i.status === "Dilakukan").length;
   const nLain = draft.items.length - nDilakukan;
   const itemLain = draft.items.filter((i) => !i.dariRencana);
@@ -301,7 +305,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
                         return (
                           <li key={t}>
                             {it ? (
-                              <TindakanItem item={it} idBase={`${uid}-${it.key}`} galat={galat?.items[it.key]}
+                              <TindakanItem item={it} daftarDokter={daftarDokter} idBase={`${uid}-${it.key}`} galat={galat?.items[it.key]}
                                 onChange={(p) => ubahItem(it.key, p)} onLepas={() => lepas(it.key)} />
                             ) : (
                               <label className="relative flex min-h-8 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1.5 text-xs text-slate-700 hover:bg-white has-focus-visible:ring-2 has-focus-visible:ring-teal-500/50">
@@ -321,7 +325,7 @@ export default function CatatImplementasi({ kunjunganId, asuhan, hitungShift, fo
                 <section aria-label="Tindakan di luar rencana" className="flex flex-col gap-1">
                   <h4 className="px-1 text-[11px] font-semibold text-slate-600">Di luar rencana</h4>
                   {itemLain.map((it) => (
-                    <TindakanItem key={it.key} item={it} idBase={`${uid}-${it.key}`} galat={galat?.items[it.key]}
+                    <TindakanItem key={it.key} item={it} daftarDokter={daftarDokter} idBase={`${uid}-${it.key}`} galat={galat?.items[it.key]}
                       onChange={(p) => ubahItem(it.key, p)} onLepas={() => lepas(it.key)} />
                   ))}
                 </section>

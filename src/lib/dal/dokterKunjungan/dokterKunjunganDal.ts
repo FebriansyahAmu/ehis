@@ -18,6 +18,10 @@ export function listAktif(tx?: Tx) {
   });
 }
 
+export function findDpjp(dokterId: string, tx?: Tx) {
+  return db(tx).pegawai.findFirst({ where: { dokter: { id: dokterId } }, select: NAMA });
+}
+
 export function findAktif(pegawaiId: string, tx?: Tx) {
   return db(tx).pegawai.findFirst({ where: { ...DOKTER_AKTIF, id: pegawaiId }, select: NAMA });
 }

@@ -72,6 +72,8 @@ function toDTO(e: LabTestEntity): LabTestDTO {
     spesimenSnomed: e.spesimenSnomed ?? null,
     metode: e.metode ?? undefined,
     waktuTunggu: e.waktuTunggu ?? undefined,
+    poct: e.poct,
+    batasTambahanJam: e.batasTambahanJam,
     keterangan: e.keterangan ?? undefined,
     status: e.active ? "Aktif" : "NonAktif",
     loincCode: e.loincCode,
@@ -130,6 +132,8 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
     return rows.map(toDTO);
   }
 
+  const listPoct = async (): Promise<LabTestDTO[]> => (await dal.listPoct()).map(toDTO);
+
   /** Tambah 1 tes + parameter. */
   async function create(input: CreateLabTestInput, _actor: Actor): Promise<LabTestDTO> {
     const data: CreateLabTestData = {
@@ -140,6 +144,8 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
       spesimenSnomed: input.spesimenSnomed ?? null,
       metode: input.metode ?? null,
       waktuTunggu: input.waktuTunggu ?? null,
+      poct: input.poct,
+      batasTambahanJam: input.batasTambahanJam ?? null,
       keterangan: input.keterangan ?? null,
       active: input.status ? input.status === "Aktif" : true,
       loincCode: input.loincCode ?? null,
@@ -162,6 +168,8 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
     if (input.spesimenSnomed !== undefined) patch.spesimenSnomed = input.spesimenSnomed;
     if (input.metode !== undefined) patch.metode = input.metode;
     if (input.waktuTunggu !== undefined) patch.waktuTunggu = input.waktuTunggu;
+    if (input.poct !== undefined) patch.poct = input.poct;
+    if (input.batasTambahanJam !== undefined) patch.batasTambahanJam = input.batasTambahanJam;
     if (input.keterangan !== undefined) patch.keterangan = input.keterangan;
     if (input.status !== undefined) patch.active = input.status === "Aktif";
     if (input.loincCode !== undefined) {
@@ -182,7 +190,7 @@ export function makeLabTestService(deps: { dal?: Dal } = {}) {
     if (count === 0) throw Errors.notFound("Tes laboratorium tidak ditemukan");
   }
 
-  return { list, getByIds, create, update, remove };
+  return { list, getByIds, listPoct, create, update, remove };
 }
 
 export const labTestService = makeLabTestService();

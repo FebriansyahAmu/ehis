@@ -18,8 +18,7 @@ interface Props {
   index:    number;
   onChange: (updated: ObatEntry) => void;
   onRemove: () => void;
-  /** Katalog obat (obat ter-formularium per unit). Absen → ObatSearch pakai mock default. */
-  catalog?: ObatCatalog[];
+  catalog: readonly ObatCatalog[] | null;
 }
 
 // ── Component ──────────────────────────────────────────────
@@ -34,7 +33,7 @@ export default function ObatEntryRow({ entry, index, onChange, onRemove, catalog
     onChange({
       ...entry,
       namaObat: obat.nama,
-      dosis:    entry.dosis || `${obat.dosis} ${obat.satuan}`,
+      dosis:    entry.dosis || obat.dosis,
       isHAM:    obat.isHAM ?? false,
     });
   }
@@ -64,10 +63,7 @@ export default function ObatEntryRow({ entry, index, onChange, onRemove, catalog
             value={entry.namaObat}
             onSelect={selectFromCatalog}
             onChange={(text) => set("namaObat", text)}
-            placeholder="Cari nama obat..."
-            inputCls="w-full border-b border-slate-200 bg-transparent py-1 pl-7 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-indigo-400"
             catalog={catalog}
-            showStock={catalog === undefined}
           />
           <AnimatePresence>
             {entry.isHAM && (

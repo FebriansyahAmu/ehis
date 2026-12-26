@@ -6,10 +6,9 @@ import { AlertTriangle, Home, Info, ClipboardList, History } from "lucide-react"
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
-import type { KategoriObat } from "@/lib/data";
-import type { ObatCatalog } from "@/components/shared/resep/resepShared";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { useKatalogObat } from "@/components/shared/resep/useKatalogObat";
 import { ApiError } from "@/lib/api/client";
-import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
 import {
   getRekonsiliasi, addRekonsiliasi, type RekonsiliasiDTO,
 } from "@/lib/api/rekonsiliasi/rekonsiliasi";
@@ -21,22 +20,6 @@ import RekonSection from "./rekonsiliasi/RekonSection";
 import RekonHistory from "./rekonsiliasi/RekonHistory";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Obat ter-formularium (DB) → bentuk ObatCatalog yang dipakai ObatSearch. Golongan → KategoriObat.
-function toObatCatalog(o: ObatTersediaDTO): ObatCatalog {
-  const g = o.golongan ?? "";
-  const kategori: KategoriObat =
-    g.startsWith("Narkotika") ? "Narkotika" : g.startsWith("Psikotropika") ? "Psikotropika" : "Reguler";
-  return {
-    kode: o.kode,
-    nama: o.namaGenerik,
-    dosis: o.kekuatan,
-    satuan: "",
-    stok: 0, // formularium tak melacak stok → ObatSearch sembunyikan badge stok (showStock=false)
-    kategori,
-    isHAM: o.isHAM,
-  };
-}
 
 // ISO (UTC) → "YYYY-MM-DDTHH:mm" waktu lokal (kontrak DateTimePicker / datetime-local).
 function isoToLocalInput(iso: string): string {
@@ -170,20 +153,7 @@ export default function RekonsiliasTab({ patient, context }: Props) {
     return () => ac.abort();
   }, [isPersisted, kunjunganId]);
 
-  // Katalog obat = obat ter-formularium (Mapping Hub → Formularium), gate clinical.resep.
-  // undefined = belum termuat / tak ber-hak → ObatSearch fallback ke mock (degradasi anggun).
-  // Per-unit scoping (?ruanganKode=) forward-ready; ruangan pasien IGD masih mock → ambil semua.
-  const [catalog, setCatalog] = useState<ObatCatalog[] | undefined>(undefined);
-  useEffect(() => {
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal)
-      .then((items) => setCatalog(items.map(toObatCatalog)))
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        // 403 (tanpa hak) / belum login → biarkan undefined (fallback mock).
-      });
-    return () => ac.abort();
-  }, []);
+  const { katalog, adaData, galat, muat } = useKatalogObat(kunjunganId ?? "");
 
   async function handleSave(fase: RekonPhase) {
     const data = dataMap[fase];
@@ -259,7 +229,7 @@ export default function RekonsiliasTab({ patient, context }: Props) {
                 </p>
               </div>
 
-              {/* Sections */}
+              <GalatMuatan sebutan="Daftar obat" adaData={adaData} galat={galat} onUlang={() => void muat()} />
               {phases.map((phase, idx) => (
                 <div key={phase.id} className={cn(idx > 0 && "border-t border-slate-100")}>
                   <RekonSection
@@ -269,7 +239,7 @@ export default function RekonsiliasTab({ patient, context }: Props) {
                     isOpen={open === phase.id}
                     onToggle={() => setOpen((prev) => (prev === phase.id ? null : phase.id))}
                     petugasLogin={session?.namaTampil}
-                    catalog={catalog}
+                    catalog={katalog}
                     onSimpan={() => handleSave(phase.id)}
                     saving={savingFase === phase.id}
                   />

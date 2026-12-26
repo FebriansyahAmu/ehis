@@ -8,46 +8,27 @@
 
 import * as defaultDal from "@/lib/dal/observationDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import * as pegawaiDal from "@/lib/dal/pegawaiDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { parseClientDateTime, rsDayKey, rsParts } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
+import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
+import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
 import type { ObservationInput, ObservationDTO, RIShift, StatusKesadaran } from "@/lib/schemas/observation";
 import type { ObservationEntity } from "@/lib/dal/observationDal";
 
 type Dal = typeof defaultDal;
+
+const TOLERANSI_MS = 5 * 60_000;
 
 /** datetime-local ("YYYY-MM-DDTHH:mm" = jam dinding RS) atau ISO ber-offset → instan nyata. */
 function parseWaktu(raw: string | undefined, now: Date): Date {
   if (!raw) return now;
   const d = parseClientDateTime(raw);
   if (!d) throw Errors.validation("Waktu observasi tidak valid");
+  if (d.getTime() > now.getTime() + TOLERANSI_MS) throw Errors.validation("Jam pengukuran belum lewat");
   return d;
-}
-
-/** Turunkan shift dari jam lokal RS bila tak dikirim — mirror timeToShift FE. */
-function deriveShift(waktu: Date): RIShift {
-  const h = rsParts(waktu).hour;
-  if (h >= 7 && h < 14) return "Pagi";
-  if (h >= 14 && h < 21) return "Siang";
-  return "Malam";
-}
-
-/** Nama tampil pegawai (gelar depan + nama + gelar belakang) — mirror authService. */
-function namaTampil(p: { gelarDepan: string | null; namaLengkap: string; gelarBelakang: string | null }): string {
-  const depan = p.gelarDepan ? `${p.gelarDepan} ` : "";
-  const belakang = p.gelarBelakang ? `, ${p.gelarBelakang}` : "";
-  return `${depan}${p.namaLengkap}${belakang}`;
-}
-
-/** Pencatat = pegawai dari actor (user login terverifikasi), BUKAN free-text. Fallback ke
- *  `input.perawat`/"—" hanya bila pegawai tak ditemukan (mis. dev actor) — integritas
- *  medico-legal: nama pencatat selalu = penulis terotentikasi pada login nyata. */
-async function resolvePerawat(actor: Actor, fallback?: string): Promise<string> {
-  const p = actor.pegawaiId ? await pegawaiDal.findById(actor.pegawaiId) : null;
-  if (p) return namaTampil(p);
-  return fallback?.trim() || "—";
 }
 
 function toDTO(o: ObservationEntity): ObservationDTO {
@@ -92,13 +73,15 @@ export function makeObservationService(deps: { clock?: Clock; dal?: Dal } = {}) 
     return k;
   }
 
-  /** Catat satu pengukuran TTV (append baris baru). */
-  async function record(kunjunganId: string, input: ObservationInput, actor: Actor): Promise<ObservationDTO> {
+  async function catat(
+    kunjunganId: string, input: ObservationInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<ObservationEntity> {
     await assertKunjungan(kunjunganId);
     const waktuObservasi = parseWaktu(input.waktuObservasi, clock.now());
-    const perawat = await resolvePerawat(actor, input.perawat);
+    const [perawat, aturan] = await Promise.all([resolveActorNama(actor), muatAturanShift()]);
 
-    const row = await dal.create({
+    return dal.create({
+      id: permintaanId,
       kunjunganId,
       tdSistolik: input.tdSistolik,
       tdDiastolik: input.tdDiastolik,
@@ -113,14 +96,21 @@ export function makeObservationService(deps: { clock?: Clock; dal?: Dal } = {}) 
       beratBadan: input.beratBadan ?? null,
       tinggiBadan: input.tinggiBadan ?? null,
       statusKesadaran: input.statusKesadaran,
-      shift: input.shift ?? deriveShift(waktuObservasi),
+      shift: dinasSaat(aturan, waktuObservasi).shift,
       perawat,
       waktuObservasi,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
     });
+  }
 
-    return toDTO(row);
+  async function record(
+    kunjunganId: string, input: ObservationInput, actor: Actor, permintaanId?: string,
+  ): Promise<ObservationDTO> {
+    return toDTO(await simpanKiriman(
+      () => catat(kunjunganId, input, actor, permintaanId),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, kunjunganId)),
+    ));
   }
 
   /** Seluruh time-series TTV kunjungan (terbaru dulu; [] bila belum ada). */

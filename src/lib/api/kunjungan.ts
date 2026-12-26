@@ -167,6 +167,24 @@ export const MAKS_KUNJUNGAN = BATAS_HALAMAN.limit * BATAS_HALAMAN.maks;
 export const kumpulkanKunjungan = (saring: Omit<ListKunjunganParams, "cursor" | "limit">, signal?: AbortSignal) =>
   kumpulkanHalaman((halaman) => listKunjungan({ ...saring, ...halaman }, signal), BATAS_HALAMAN);
 
+const gabungKunjungan = (utama: KunjunganListItemDTO[], tambahan: KunjunganListItemDTO[]): KunjunganListItemDTO[] => {
+  const ada = new Set(utama.map((k) => k.id));
+  return [...utama, ...tambahan.filter((k) => !ada.has(k.id))];
+};
+
+export async function muatWorklistUnit(unit: "IGD" | "RawatInap", signal?: AbortSignal) {
+  const [aktif, hariIni, terbaru] = await Promise.all([
+    kumpulkanKunjungan({ unit }, signal),
+    kumpulkanKunjungan({ unit, status: "Completed", hari: "ini" }, signal),
+    listKunjungan({ unit, status: "Completed", limit: BATAS_HALAMAN.limit }, signal),
+  ]);
+  return {
+    aktif: aktif.items,
+    selesai: gabungKunjungan(hariIni.items, terbaru.items),
+    terpotong: aktif.cursor !== null || hariIni.cursor !== null,
+  };
+}
+
 export async function listRjBelumSelesai(signal?: AbortSignal): Promise<BelumSelesai> {
   const { items, cursor } = await kumpulkanKunjungan({ unit: "RawatJalan", hari: "sebelumnya" }, signal);
   return { daftar: items, lebih: cursor !== null };

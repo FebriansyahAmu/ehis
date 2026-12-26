@@ -21,6 +21,7 @@ import { loadKunjunganInScope } from "@/lib/services/clinicalScope";
 import {
   ALASAN_TAHAP, STATUS_SELESAI, statusPulangDariDisposisi, tahapPulang, type StatusPulangKode,
 } from "@/lib/sep/pulangSep";
+import type { KematianDTO } from "@/lib/schemas/disposisi/kematian";
 import type { PulangSepDTO, UpdateTglPulangInput } from "@/lib/schemas/sep/tglPulang";
 
 const isBpjs = (t: string): boolean => t === "BPJS_Non_PBI" || t === "BPJS_PBI";
@@ -50,6 +51,8 @@ function tglMeninggalSaran(d: Disposisi): string | null {
   const m = d.meninggalWaktu?.match(/^\d{4}-\d{2}-\d{2}/);
   return m ? m[0] : rsDayKey(d.waktuKeluar);
 }
+
+const noSuratTercatat = (d: Disposisi): string | null => (d?.kematian as KematianDTO | null | undefined)?.noSurat || null;
 
 function bangunDTO(k: Kunjungan, d: Disposisi, now: Date): PulangSepDTO {
   const selesai = (STATUS_SELESAI as readonly string[]).includes(k.status) && !!k.selesaiAt;
@@ -106,6 +109,7 @@ function bangunDTO(k: Kunjungan, d: Disposisi, now: Date): PulangSepDTO {
       tglPulang: tglKeluar,
       statusPulang: statusPulangDariDisposisi(d?.jenis),
       tglMeninggal: tglMeninggalSaran(d),
+      noSuratMeninggal: noSuratTercatat(d),
     },
     tahap,
     alasan: tahap === "siap" ? null : ALASAN_TAHAP[tahap],
@@ -223,7 +227,7 @@ export function makeTglPulangService(deps: { clock?: { now: () => Date } } = {})
         return { status: "dilewati", pesan: null };
       }
       await kirimInti(k, d, {
-        noSuratMeninggal: k.sep.noSuratMeninggal ?? "",
+        noSuratMeninggal: k.sep.noSuratMeninggal ?? dto.saran.noSuratMeninggal ?? "",
         tglMeninggal: ymd(k.sep.tglMeninggal) ?? "",
         noLpManual: k.sep.noLpManual ?? "",
       }, k.sep.version, actor);

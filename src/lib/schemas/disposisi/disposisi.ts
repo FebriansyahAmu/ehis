@@ -4,6 +4,7 @@
 // waktuSelesai lifecycle (single moment). TTV keluar TIDAK di sini (single-source Observation).
 
 import { z } from "zod";
+import { KematianInput, type KematianDTO } from "@/lib/schemas/disposisi/kematian";
 
 export const DisposisiJenis = z.enum(["Pulang", "Rawat_Inap", "Rujuk", "Meninggal", "APS"]);
 export type DisposisiJenis = z.infer<typeof DisposisiJenis>;
@@ -48,15 +49,14 @@ export type CreateSpriInput = z.infer<typeof CreateSpriInput>;
 export const DisposisiInput = z
   .object({
     jenis: DisposisiJenis,
-    dokter: z.string().trim().optional(), // default nama actor di Service
+    dokterId: z.string().uuid().optional(),
     kondisiUmum: z.string().trim().min(1, "Kondisi umum wajib").max(120),
     diagnosaKeluar: z.array(z.string().trim().min(1)).max(50).optional(),
     instruksi: z.string().max(4000).optional(),
     // blok per-jenis (opsional)
     rujukTujuan: z.string().max(300).optional(),
     rujukAlasan: z.string().max(2000).optional(),
-    meninggalWaktu: z.string().max(60).optional(),
-    meninggalSebab: z.string().max(2000).optional(),
+    kematian: KematianInput.optional(),
     apsAlasan: z.string().max(2000).optional(),
     rawatInapRuangan: z.string().max(200).optional(),
     rawatInapKelas: z.string().max(60).optional(),
@@ -66,12 +66,11 @@ export const DisposisiInput = z
     edukasiRisiko: z.string().max(2000).optional(),         // APS
     penandatangan: z.string().max(160).optional(),          // APS
     hubunganPenandatangan: z.string().max(80).optional(),   // APS
-    // SPRI (wajib saat Rawat_Inap) → ditulis ke encounter.Spri atomik di complete
     spri: SpriInput.optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.jenis === "Rawat_Inap" && !v.spri) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["spri"], message: "Data SPRI wajib untuk Rawat Inap" });
+    if (v.jenis === "Meninggal" && !v.kematian) {
+      ctx.addIssue({ code: "custom", path: ["kematian"], message: "Lengkapi data kematian" });
     }
   });
 export type DisposisiInput = z.infer<typeof DisposisiInput>;
@@ -141,13 +140,13 @@ export interface DisposisiDTO {
   jenis: "Pulang" | "Rawat_Inap" | "Rujuk" | "Meninggal" | "APS";
   waktuKeluar: string; // ISO
   dokter: string;
+  dokterId?: string;
   kondisiUmum: string;
   diagnosaKeluar: string[];
   instruksi: string;
   rujukTujuan?: string;
   rujukAlasan?: string;
-  meninggalWaktu?: string;
-  meninggalSebab?: string;
+  kematian?: KematianDTO;
   apsAlasan?: string;
   rawatInapRuangan?: string;
   rawatInapKelas?: string;

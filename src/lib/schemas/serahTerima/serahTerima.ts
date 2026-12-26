@@ -18,16 +18,8 @@ export const SerahTerimaInput = z.object({
   background: z.string().trim().min(1, "Background wajib").max(5000),
   assessment: z.string().trim().min(1, "Assessment wajib").max(5000),
   recommendation: z.string().trim().min(1, "Recommendation wajib").max(5000),
-  perawatKeluar: z.string().trim().optional(), // default nama actor di Service
 });
 export type SerahTerimaInput = z.infer<typeof SerahTerimaInput>;
-
-// ── Receive / "Terima" (PATCH /kunjungan/:id/serah-terima/:itemId) ─────────────
-//  Penerima = nama actor (sesi login perawat masuk); jamTerima distempel Service (WIB).
-export const ReceiveInput = z.object({
-  perawatMasuk: z.string().trim().optional(), // default nama actor di Service
-});
-export type ReceiveInput = z.infer<typeof ReceiveInput>;
 
 export const IdParam = z.object({ id: z.string().uuid() });
 export const ItemParam = z.object({ id: z.string().uuid(), itemId: z.string().uuid() });

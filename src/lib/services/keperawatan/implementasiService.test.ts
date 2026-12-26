@@ -7,7 +7,10 @@ const dal = vi.hoisted(() => ({ createMany: vi.fn(), findById: vi.fn(), listByKu
 vi.mock("@/lib/dal/keperawatan/implementasiDal", () => dal);
 vi.mock("@/lib/dal/keperawatan/asuhanKeperawatanDal", () => ({ findById: async (id: string) => ({ id, kunjunganId: "k1", deletedAt: null }) }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: async () => ({ id: "k1", dilayaniAt: new Date(0), waktuKunjungan: new Date(0) }) }));
+vi.mock("@/lib/dal/master/rsProfilDal", () => ({ jamShift: async () => null }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina" }));
+
+vi.mock("@/lib/services/dokterKunjungan/dokterKunjunganService", () => ({ pastikanDokter: async (pegawaiId: string) => ({ pegawaiId, nama: "dr. Sari" }) }));
 
 import { implementasiService } from "./implementasiService";
 
@@ -28,6 +31,18 @@ describe("mencatat satu sesi implementasi", () => {
     expect(baris.map((b) => b.sesiId)).toEqual([ID, ID]);
     expect(baris[0].id).toBe(ID);
     expect(baris[1].id).not.toBe(ID);
+  });
+
+  it.each([
+    ["Delegasi", { pemberiInstruksi: "dr. Sari", pemberiInstruksiId: ID }],
+    ["Kolaborasi", { pemberiInstruksi: "ahli gizi", pemberiInstruksiId: null }],
+    ["Mandiri", { pemberiInstruksi: null, pemberiInstruksiId: null }],
+  ])("pemberi instruksi untuk tindakan %s", async (sifat, tersimpan) => {
+    const isi = CatatImplementasiInput.parse({
+      asuhanId: ID, items: [{ ...tindakan("Pasang infus"), sifat, pemberiInstruksi: "ahli gizi", pemberiInstruksiId: ID }],
+    });
+    await implementasiService.catat("k1", isi, rina, ID);
+    expect(dal.createMany.mock.calls[0][0][0]).toMatchObject(tersimpan);
   });
 
   it("permintaan yang dikirim ulang tidak mencatat sesi kedua", async () => {

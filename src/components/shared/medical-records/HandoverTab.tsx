@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft,
@@ -14,7 +14,11 @@ import {
 import { cn } from "@/lib/utils";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
-import { ApiError } from "@/lib/api/client";
+import { pesanGalat } from "@/components/shared/GalatMuat";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { useAturanShift } from "@/hooks/useAturanShift";
+import { useMuat } from "@/hooks/useMuat";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import {
   SHIFTS,
   SHIFT_CONFIG,
@@ -51,22 +55,18 @@ export default function HandoverTab({ patient }: Props) {
   const [date, setDate]           = useState(today);
   const [activeShift, setShift]   = useState<Shift>("Pagi");
   const [showForm, setShowForm]   = useState(false);
-  const [entries, setEntries]     = useState<HandoverEntry[]>(
-    () => (UUID_RE.test(patient.id) ? [] : HANDOVER_MOCK[patient.noRM] ?? []),
+  const aturanShift               = useAturanShift();
+  const { noRM }                  = patient;
+  const ambil = useCallback(
+    async (signal: AbortSignal, lama: HandoverEntry[] | null): Promise<HandoverEntry[]> =>
+      isPersisted ? getSerahTerima(kunjunganId, signal) : lama ?? HANDOVER_MOCK[noRM] ?? [],
+    [isPersisted, kunjunganId, noRM],
   );
-
-  // Muat serah terima tersimpan (kunjungan UUID).
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    getSerahTerima(kunjunganId, ac.signal)
-      .then(setEntries)
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat serah terima", e instanceof ApiError ? e.message : undefined);
-      });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
+  const { data, terkini, galat, muat, ganti } = useMuat(ambil);
+  const entries = data ?? [];
+  const setEntries = (ubah: (lama: HandoverEntry[]) => HandoverEntry[]) => {
+    if (ganti(ubah(terkini.current ?? []))) void muat();
+  };
 
   const isToday    = date === today;
   const dayEntries = entries.filter((e) => e.tanggal === date);
@@ -87,7 +87,7 @@ export default function HandoverTab({ patient }: Props) {
   ) => {
     if (isPersisted) {
       try {
-        const dto = await createSerahTerima(kunjunganId, {
+        const dto = await kirimSekali(`serah-terima:${kunjunganId}`, {
           tanggal: data.tanggal,
           shift: data.shift,
           jamSerahTerima: data.jamSerahTerima,
@@ -95,13 +95,12 @@ export default function HandoverTab({ patient }: Props) {
           background: data.background,
           assessment: data.assessment,
           recommendation: data.recommendation,
-          perawatKeluar: data.perawatKeluar || undefined,
-        });
-        setEntries((prev) => [...prev, dto]);
+        }, (isi, id) => createSerahTerima(kunjunganId, isi, id));
+        setEntries((prev) => [...prev.filter((e) => e.id !== dto.id), dto]);
         setShowForm(false);
         toast.success("Serah terima tersimpan");
       } catch (e) {
-        toast.error("Gagal menyimpan serah terima", e instanceof ApiError ? e.message : undefined);
+        toast.error("Gagal menyimpan serah terima", pesanGalat(e));
       }
       return;
     }
@@ -118,7 +117,7 @@ export default function HandoverTab({ patient }: Props) {
         setEntries((prev) => prev.map((e) => (e.id === id ? dto : e)));
         toast.success("Serah terima diterima");
       } catch (e) {
-        toast.error("Gagal menerima serah terima", e instanceof ApiError ? e.message : undefined);
+        toast.error("Gagal menerima serah terima", pesanGalat(e));
       }
       return;
     }
@@ -140,6 +139,7 @@ export default function HandoverTab({ patient }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
+      <GalatMuatan sebutan="Serah terima" adaData={!!data} galat={galat} onUlang={() => void muat()} />
 
       {/* ── Patient context strip ── */}
       <div className="rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50 to-white px-4 py-3 shadow-xs">
@@ -250,7 +250,7 @@ export default function HandoverTab({ patient }: Props) {
                   active ? "text-white/70" : "text-slate-400",
                 )}
               >
-                {cfg.jam}
+                {aturanShift[shift]}
               </span>
 
               {/* Done dot badge */}
@@ -263,7 +263,7 @@ export default function HandoverTab({ patient }: Props) {
       </div>
 
       {/* ── Content: card / form / pending CTA ── */}
-      <AnimatePresence mode="wait">
+      {data && <AnimatePresence mode="wait">
         {shiftEntry ? (
           <motion.div
             key={`card-${activeShift}-${date}`}
@@ -285,6 +285,7 @@ export default function HandoverTab({ patient }: Props) {
           >
             <HandoverForm
               shift={activeShift}
+              jamMulai={aturanShift[activeShift]}
               perawatKeluar={perawatKeluar}
               date={date}
               onSubmit={handleSubmit}
@@ -323,7 +324,7 @@ export default function HandoverTab({ patient }: Props) {
             </button>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>}
 
       {/* ── Daily summary chips ── */}
       <AnimatePresence>

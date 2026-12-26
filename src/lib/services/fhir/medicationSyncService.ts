@@ -22,6 +22,8 @@ import { addSectionRef } from "@/lib/fhir/adapters/composition";
 import { diagnosaUtamaOf } from "@/lib/fhir/links/diagnosa";
 import { doseOf, marLocalId, marRencanaOf, marSlotsOf } from "@/lib/fhir/links/mar";
 import { q0007ItemsOf } from "@/lib/fhir/links/telaah";
+import { buatJadwalMar } from "@/lib/mar/jadwalMar";
+import { muatAturanShift } from "@/lib/services/shift/shiftService";
 import * as resourceMapDal from "@/lib/dal/fhir/resourceMapDal";
 import * as src from "@/lib/dal/fhir/medicationSourceDal";
 import * as clinicalSrc from "@/lib/dal/fhir/clinicalSourceDal";
@@ -60,12 +62,14 @@ export async function syncMedication(
     ].filter((x): x is string => !!x),
   )];
 
-  const [obat, depos, pracMaps, names] = await Promise.all([
+  const [aturanShift, obat, depos, pracMaps, names] = await Promise.all([
+    muatAturanShift(),
     src.listObatByKode(kodes),
     src.listLocationByKode(depoKodes),
     resourceMapDal.findManyByLocal(ctx.env, "Practitioner", pegawaiIds),
     clinicalSrc.listPegawaiNama(pegawaiIds),
   ]);
+  const jadwal = buatJadwalMar(aturanShift);
   const obatByKode = new Map(obat.map((o) => [o.kode, o]));
   const nameOf = new Map(names.map((p) => [p.id, [p.gelarDepan, p.namaLengkap, p.gelarBelakang].filter(Boolean).join(" ")]));
   const prac = new Map<string, Ref>(pracMaps.map((m) => [m.localId, { ihsId: m.ihsId, nama: nameOf.get(m.localId) ?? "" }]));
@@ -138,7 +142,7 @@ export async function syncMedication(
       // ── L21 Pemberian obat (MAR) — 1 MedicationAdministration per slot, Medication contained ──
       for (const slot of slotMar) {
         const localId = marLocalId(slot);
-        const rencana = marRencanaOf(slot);
+        const rencana = marRencanaOf(slot, jadwal);
         if (rencana.aksi === "tahan") {
           if (!deleted) out.issues.push(rencana.issue);
           continue;

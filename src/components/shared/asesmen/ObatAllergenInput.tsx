@@ -2,8 +2,10 @@
 
 import { useId, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { Medan } from "@/components/shared/Medan";
 import { PilihDaftar } from "@/components/shared/PilihDaftar";
+import { useObatTersedia } from "@/components/shared/resep/useObatTersedia";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -21,13 +23,13 @@ function cariObat(obatList: readonly ObatTersediaDTO[], teks: string): ObatTerse
   return obatList.filter((o) => [o.namaGenerik, o.namaDagang, o.kode].some((n) => n.toLowerCase().includes(cari))).slice(0, SARAN_MAKS);
 }
 
-export default function ObatAllergenInput({ value, zatAktif, obatList, onChange }: {
+export default function ObatAllergenInput({ value, zatAktif, onChange }: {
   value: string;
   zatAktif: readonly string[];
-  obatList: ObatTersediaDTO[];
   onChange: (allergen: string, zatAktif: string[]) => void;
 }) {
   const id = useId();
+  const { obat: obatList, adaData, galat, muat } = useObatTersedia();
   const [buka, setBuka] = useState(false);
   const saran = buka ? cariObat(obatList, value) : [];
   const kamus = useMemo(
@@ -95,6 +97,8 @@ export default function ObatAllergenInput({ value, zatAktif, obatList, onChange 
           ))}
         </CommandList>
       </Command>
+
+      <GalatMuatan sebutan="Daftar obat untuk mengenali zat aktif" adaData={adaData} galat={galat} onUlang={() => void muat()} />
 
       {perluZat && (
         <div className="rounded-lg bg-amber-50 p-2.5">

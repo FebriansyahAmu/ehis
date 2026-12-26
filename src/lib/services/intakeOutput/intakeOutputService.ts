@@ -1,137 +1,127 @@
-// intakeOutputService — Balance Cairan (tab Intake/Output, rekam medis shared, dominan RI).
-// Entri = append-only time-series (add/soft-delete); target = latest-wins (set penuh). Pencatat/
-// updatedBy = nama actor (user login). RBAC clinical.rekammedis di Route; ABAC careUnit di route()
-// choke-point. waktu = timestamptz (wall-clock UTC, selaras observationService); shift diturunkan
-// dari waktu bila tak dikirim.
-
+import type { Actor } from "@/lib/auth/actor";
+import type { IwlManual } from "@/lib/cairan/balans";
 import * as defaultDal from "@/lib/dal/intakeOutput/intakeOutputDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { resolveActorNama } from "@/lib/services/actorName";
-import { parseClientDateTime, rsDayKey, rsParts } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
-import type { Actor } from "@/lib/auth/actor";
-import type { EntryEntity, TargetEntity } from "@/lib/dal/intakeOutput/intakeOutputDal";
-import {
-  type IOEntryInput, type IOTargetInput,
-  type IntakeOutputDTO, type IOEntryDTO, type IOTargetDTO,
-  type IOTipe, type IOShift, type IOKategori,
+import { galatWaktu } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import type {
+  IOEntryDTO, IOEntryInput, IOKategori, IOTargetDTO, IOTargetInput, IOTipe, IntakeOutputDTO, IwlManualInput,
 } from "@/lib/schemas/intakeOutput/intakeOutput";
+import { resolveActorNama } from "@/lib/services/actorName";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
+import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
+import type { AturanShift } from "@/lib/shift/jamShift";
+import { parseClientDateTime, rsJam, rsJamDinding } from "@/lib/time/rsTime";
 
 type Dal = typeof defaultDal;
 
-/** datetime-local ("YYYY-MM-DDTHH:mm" = jam dinding RS) / ISO ber-offset → instan nyata. */
-function parseWaktu(raw: string | undefined, now: Date): Date {
-  if (!raw) return now;
-  const d = parseClientDateTime(raw);
-  if (!d) throw Errors.validation("Waktu entri tidak valid");
-  return d;
-}
+const entriDTO = (e: defaultDal.EntryEntity, aturan: AturanShift): IOEntryDTO => ({
+  id: e.id,
+  pada: e.waktu.toISOString(),
+  waktu: rsJam(e.waktu),
+  ...dinasSaat(aturan, e.waktu),
+  tipe: e.tipe as IOTipe,
+  kategori: e.kategori as IOKategori,
+  subKategori: e.subKategori,
+  volume: e.volume,
+  catatan: e.catatan,
+  pencatat: e.pencatat,
+});
 
-/** Shift dari jam lokal RS — mirror detectShift FE. */
-function deriveShift(waktu: Date): IOShift {
-  const h = rsParts(waktu).hour;
-  if (h >= 7 && h < 14) return "Pagi";
-  if (h >= 14 && h < 21) return "Siang";
-  return "Malam";
-}
+const targetDTO = (t: defaultDal.TargetEntity): IOTargetDTO => ({
+  restriksiIntake: t.restriksiIntake,
+  targetBalance: t.targetBalance,
+  catatan: t.catatan,
+  updatedBy: t.updatedBy,
+  updatedAt: t.createdAt.toISOString(),
+});
 
-function asShift(v: string): IOShift { return v === "Siang" || v === "Malam" ? v : "Pagi"; }
+const penulis = (actor: Actor) => ({ authorUserId: actor.userId, authorPegawaiId: actor.pegawaiId });
 
-function toEntryDTO(e: EntryEntity): IOEntryDTO {
-  const p = rsParts(e.waktu);
-  return {
-    id: e.id,
-    waktu: `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`, // HH:MM jam RS
-    tanggal: rsDayKey(e.waktu), // YYYY-MM-DD kalender RS
-    shift: asShift(e.shift),
-    tipe: e.tipe as IOTipe,
-    kategori: e.kategori as IOKategori,
-    subKategori: e.subKategori || undefined,
-    volume: e.volume,
-    catatan: e.catatan || undefined,
-  };
-}
+const iwlDTO = ({ tanggal, volume, pencatat }: defaultDal.IwlEntity): IwlManual => ({ tanggal, volume, pencatat });
 
-function toTargetDTO(t: TargetEntity): IOTargetDTO {
-  return {
-    restriksiIntake: t.restriksiIntake ?? undefined,
-    targetBalance: t.targetBalance ?? undefined,
-    catatan: t.catatan || undefined,
-    updatedBy: t.updatedBy || undefined,
-    updatedAt: t.createdAt.toISOString(),
-  };
-}
-
-export function makeIntakeOutputService(deps: { dal?: Dal } = {}) {
+export function makeIntakeOutputService(deps: { dal?: Dal; kini?: () => Date } = {}) {
   const dal = deps.dal ?? defaultDal;
+  const kini = deps.kini ?? (() => new Date());
 
-  async function assertKunjungan(kunjunganId: string) {
+  async function wajibKunjungan(kunjunganId: string) {
     const k = await kunjunganDal.findById(kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return k;
+    return { ...k, mulai: k.dilayaniAt ?? k.waktuKunjungan };
   }
 
-  /** Agregat: seluruh entri + target terkini. */
-  async function get(kunjunganId: string, _actor: Actor): Promise<IntakeOutputDTO> {
-    await assertKunjungan(kunjunganId);
-    const [entries, target] = await Promise.all([
-      dal.listEntries(kunjunganId),
-      dal.latestTarget(kunjunganId),
+  async function get(kunjunganId: string): Promise<IntakeOutputDTO> {
+    const kunjungan = await wajibKunjungan(kunjunganId);
+    const [aturan, entries, target, iwl] = await Promise.all([
+      muatAturanShift(), dal.listEntries(kunjunganId), dal.latestTarget(kunjunganId), dal.listIwl(kunjunganId),
     ]);
     return {
-      entries: entries.map(toEntryDTO),
-      target: target ? toTargetDTO(target) : null,
+      entries: entries.map((e) => entriDTO(e, aturan)),
+      target: target && targetDTO(target),
+      iwlManual: iwl.map(iwlDTO),
+      aturanShift: aturan,
+      masa: { mulai: rsJamDinding(kunjungan.mulai), akhir: kunjungan.selesaiAt && rsJamDinding(kunjungan.selesaiAt) },
     };
   }
 
-  /** Tambah 1 entri cairan (append). */
-  async function addEntry(kunjunganId: string, input: IOEntryInput, actor: Actor): Promise<IOEntryDTO> {
-    await assertKunjungan(kunjunganId);
-    const waktu = parseWaktu(input.waktu, new Date());
-    const pencatat = input.pencatat?.trim() || (await resolveActorNama(actor));
-    const row = await dal.createEntry({
-      kunjunganId,
-      tipe: input.tipe,
-      kategori: input.kategori,
-      subKategori: input.subKategori?.trim() ?? "",
-      volume: input.volume,
-      shift: input.shift ?? deriveShift(waktu),
-      catatan: input.catatan?.trim() ?? "",
-      waktu,
-      pencatat,
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
-    });
-    return toEntryDTO(row);
+  async function addEntry(kunjunganId: string, input: IOEntryInput, actor: Actor, permintaanId?: string): Promise<IOEntryDTO> {
+    const [kunjungan, aturan] = await Promise.all([wajibKunjungan(kunjunganId), muatAturanShift()]);
+    const waktu = parseClientDateTime(input.waktu);
+    if (!waktu) throw Errors.validation("Jam pencatatan tidak valid");
+    const galat = galatWaktu(waktu, kini(), kunjungan.mulai);
+    if (galat) throw Errors.validation(galat);
+    const baris = await simpanKiriman(
+      async () => dal.createEntry({
+        id: permintaanId,
+        kunjunganId,
+        tipe: input.tipe,
+        kategori: input.kategori,
+        subKategori: input.subKategori ?? "",
+        volume: input.volume,
+        shift: dinasSaat(aturan, waktu).shift,
+        catatan: input.catatan ?? "",
+        waktu,
+        pencatat: await resolveActorNama(actor),
+        ...penulis(actor),
+      }),
+      async () => tolakTerhapus(await kirimanMilik(permintaanId, actor, (id) => dal.entriKiriman(id, kunjunganId)), "Catatan cairan"),
+    );
+    return entriDTO(baris, aturan);
   }
 
-  /** Soft-delete 1 entri (entered-in-error). */
-  async function removeEntry(kunjunganId: string, itemId: string, _actor: Actor): Promise<void> {
-    await assertKunjungan(kunjunganId);
+  async function removeEntry(kunjunganId: string, itemId: string): Promise<void> {
     const item = await dal.findEntryById(itemId);
-    if (!item || item.kunjunganId !== kunjunganId || item.deletedAt) {
-      throw Errors.notFound("Entri intake/output tidak ditemukan");
-    }
+    if (!item || item.kunjunganId !== kunjunganId || item.deletedAt) throw Errors.notFound("Catatan cairan tidak ditemukan");
     await dal.softDeleteEntry(itemId);
   }
 
-  /** Set target DPJP (latest-wins: baris baru). Field absen → null (bersihkan). */
-  async function setTarget(kunjunganId: string, input: IOTargetInput, actor: Actor): Promise<IOTargetDTO> {
-    await assertKunjungan(kunjunganId);
-    const updatedBy = input.updatedBy?.trim() || (await resolveActorNama(actor));
-    const row = await dal.createTarget({
-      kunjunganId,
-      restriksiIntake: input.restriksiIntake ?? null,
-      targetBalance: input.targetBalance ?? null,
-      catatan: input.catatan?.trim() ?? "",
-      updatedBy,
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
-    });
-    return toTargetDTO(row);
+  async function setTarget(kunjunganId: string, input: IOTargetInput, actor: Actor, permintaanId?: string): Promise<IOTargetDTO> {
+    await wajibKunjungan(kunjunganId);
+    return targetDTO(await simpanKiriman(
+      async () => dal.createTarget({
+        id: permintaanId,
+        kunjunganId,
+        restriksiIntake: input.restriksiIntake,
+        targetBalance: input.targetBalance,
+        catatan: input.catatan ?? "",
+        updatedBy: await resolveActorNama(actor),
+        ...penulis(actor),
+      }),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.targetKiriman(id, kunjunganId)),
+    ));
   }
 
-  return { get, addEntry, removeEntry, setTarget };
+  async function setIwl(kunjunganId: string, input: IwlManualInput, actor: Actor, permintaanId?: string): Promise<IwlManual> {
+    const [kunjungan, aturan] = await Promise.all([wajibKunjungan(kunjunganId), muatAturanShift()]);
+    const awal = dinasSaat(aturan, kunjungan.mulai).tanggal;
+    if (input.tanggal < awal || input.tanggal > dinasSaat(aturan, kini()).tanggal) throw Errors.validation("Tanggal IWL di luar masa rawat");
+    return iwlDTO(await simpanKiriman(
+      async () => dal.createIwl({ id: permintaanId, kunjunganId, ...input, pencatat: await resolveActorNama(actor), ...penulis(actor) }),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.iwlKiriman(id, kunjunganId)),
+    ));
+  }
+
+  return { get, addEntry, removeEntry, setTarget, setIwl };
 }
 
 export const intakeOutputService = makeIntakeOutputService();

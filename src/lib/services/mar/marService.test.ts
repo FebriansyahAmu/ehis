@@ -4,7 +4,8 @@ const palsu = vi.hoisted(() => ({
   kunjungan: vi.fn(),
   resep: vi.fn(),
   listEntries: vi.fn(),
-  entriTerakhir: vi.fn(),
+  listDosis: vi.fn(),
+  jamShift: vi.fn(),
   createEntry: vi.fn(),
   findKiriman: vi.fn(),
   terima: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) =
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.kunjungan, kunci: async () => {} }));
 vi.mock("@/lib/dal/mar/marDal", () => palsu);
 vi.mock("@/lib/dal/resep/resepDal", () => ({ listUntukMar: palsu.resep }));
-vi.mock("@/lib/dal/master/rsProfilDal", () => ({ obatBerhentiOtomatis: async () => null }));
+vi.mock("@/lib/dal/master/rsProfilDal", () => ({ obatBerhentiOtomatis: async () => null, jamShift: palsu.jamShift }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina" }));
 vi.mock("@/lib/services/obat/acuanObatService", () => ({ acuanObatService: { peta: palsu.acuan } }));
 vi.mock("./stokRuanganService", () => ({ stokRuanganService: { daftar: vi.fn(), pilih: palsu.tempat, sesuaikan: palsu.sesuaikan } }));
@@ -46,6 +47,8 @@ const PAGI: MarEntryInput = {
   resepItemId: "i-1", tanggal: "2026-12-26", shift: "Pagi", jadwal: "08:00", status: "Diberikan", waktuPemberian: "08:05",
 };
 
+const CATATAN_DEWI = { ...PAGI, id: "m-0", perawat: "Ns. Dewi", batch: [] };
+
 const layanan = makeMarService({ clock: { now: () => pukul("10:00") } });
 const catat = (ubahan: Partial<MarEntryInput> = {}) => layanan.addEntry("k-1", { ...PAGI, ...ubahan }, PERAWAT, "m-1");
 const tersimpan = () => palsu.createEntry.mock.calls[0]?.[0];
@@ -53,7 +56,7 @@ const tersimpan = () => palsu.createEntry.mock.calls[0]?.[0];
 beforeEach(() => {
   vi.resetAllMocks();
   palsu.kunjungan.mockResolvedValue({ id: "k-1", ruanganId: "ruang-1" });
-  palsu.entriTerakhir.mockResolvedValue(null);
+  palsu.listDosis.mockResolvedValue([]);
   palsu.listEntries.mockResolvedValue([]);
   palsu.createEntry.mockImplementation(async (d: object) => ({ ...d, batch: [] }));
   palsu.tempat.mockResolvedValue(null);
@@ -172,7 +175,7 @@ describe("obat yang berakhir", () => {
     palsu.resep.mockResolvedValue([resep({}, { ...henti, dihentikanAt: pukul("07:50") })]);
     const ditunda = { status: "Ditunda", waktuPemberian: undefined } as const;
     await expect(catat(ditunda)).rejects.toThrow("tidak perlu dicatat");
-    palsu.entriTerakhir.mockResolvedValue({ ...PAGI, id: "m-0", perawat: "Ns. Dewi" });
+    palsu.listDosis.mockResolvedValue([CATATAN_DEWI]);
     await expect(catat(ditunda)).rejects.toThrow("sudah dicatat oleh Ns. Dewi");
     await expect(catat({ ...ditunda, menggantikan: "m-0" })).resolves.toMatchObject({ status: "Ditunda" });
   });
@@ -211,9 +214,20 @@ describe("catatan yang sudah ada", () => {
     expect(palsu.createEntry).not.toHaveBeenCalled();
 
     palsu.findKiriman.mockResolvedValue(null);
-    palsu.entriTerakhir.mockResolvedValue({ ...PAGI, id: "m-0", perawat: "Ns. Dewi" });
+    palsu.listDosis.mockResolvedValue([CATATAN_DEWI]);
     await expect(catat()).rejects.toThrow("sudah dicatat oleh Ns. Dewi");
     await catat({ menggantikan: "m-0" });
     expect(palsu.createEntry).toHaveBeenCalledOnce();
+  });
+
+  it("jam shift yang diubah tidak membuat dosis yang sama dicatat dua kali", async () => {
+    const siang = makeMarService({ clock: { now: () => pukul("15:00") } });
+    const dosis = { ...PAGI, shift: "Siang", jadwal: "14:00", waktuPemberian: "14:10" } as const;
+    palsu.jamShift.mockResolvedValue({ Pagi: { mulai: "07:00" }, Siang: { mulai: "14:00" }, Malam: { mulai: "21:00" } });
+    palsu.resep.mockResolvedValue([resep({}, { signa: "5×1" })]);
+    palsu.listDosis.mockResolvedValue([{ ...CATATAN_DEWI, tanggal: "2026-12-25", shift: "Malam", jadwal: "14:00" }, { ...CATATAN_DEWI, jadwal: "14:00" }]);
+    await expect(siang.addEntry("k-1", dosis, PERAWAT, "m-1")).rejects.toThrow("sudah dicatat oleh Ns. Dewi");
+    await siang.addEntry("k-1", { ...dosis, menggantikan: "m-0" }, PERAWAT, "m-1");
+    expect(tersimpan()).toMatchObject({ tanggal: "2026-12-26", shift: "Pagi", jadwal: "14:00" });
   });
 });

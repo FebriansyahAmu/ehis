@@ -251,7 +251,7 @@ export default function RiwayatOrderLab({
   async function refetch(signal?: AbortSignal) {
     try {
       const rows = await listLabOrders(kunjunganId, signal);
-      if (!signal?.aborted) setOrders(rows);
+      if (!signal?.aborted) setOrders(rows.filter((o) => o.jenis !== "POCT"));
     } catch {
       /* diam — panel advisory, kegagalan tak menghalangi order */
     } finally {
@@ -369,6 +369,9 @@ export default function RiwayatOrderLab({
                           <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">CITO</span>
                         )}
                         <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", cfg.badge)}>{cfg.label}</span>
+                        {o.jenis === "Tambahan" && (
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-800 ring-1 ring-sky-200 ring-inset">Tambahan, diminta {o.peminta}</span>
+                        )}
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
                         <span className="inline-flex items-center gap-1"><Clock size={10} /> {fmtWaktu(o.createdAt)}</span>

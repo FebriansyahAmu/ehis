@@ -84,8 +84,7 @@ export type InstruksiTerapi = InstruksiCairan | InstruksiOksigen | InstruksiTran
 const Umum = {
   indikasi: Wajib("Indikasi", BATAS.indikasi),
   sumber: z.enum(SUMBER_INSTRUKSI),
-  /** Nama dokter pemberi instruksi — wajib bila sumber Lisan/Telepon (dicatat perawat). */
-  dokterInstruksi: Teks(BATAS.nama).optional(),
+  dokterInstruksiId: z.string().uuid().optional(),
   /** Jam instruksi (dinding RS) — kosong = jam simpan. */
   waktu: Teks(40).optional(),
 };
@@ -205,7 +204,7 @@ export const AkhiriTerapiInput = z
     status: z.enum(["Selesai", "Dihentikan"]),
     alasan: Teks(BATAS.alasan).optional(),
     sumber: z.enum(SUMBER_INSTRUKSI).optional(),
-    dokterInstruksi: Teks(BATAS.nama).optional(),
+    dokterInstruksiId: z.string().uuid().optional(),
     waktu: Teks(40).optional(),
     expectedVersion: z.number().int().min(0),
   })

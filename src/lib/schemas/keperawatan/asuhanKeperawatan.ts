@@ -11,7 +11,6 @@ export const StatusLuaranEnum = z.enum([
 ]);
 export type StatusLuaranDTO = z.infer<typeof StatusLuaranEnum>;
 
-export const ShiftEnum = z.enum(["Pagi", "Siang", "Malam"]);
 export const TujuanUnitEnum = z.enum(["Jam", "Hari"]);
 
 const optStr = z.string().trim().optional(); // string | undefined (input = output)
@@ -30,14 +29,11 @@ export const IntervensiSchema = z.object({
   kolaborasi: strArr,
 });
 // Evaluasi shift — input tambah 1 catatan evaluasi (tabel anak AsuhanEvaluasi).
-// waktu = ISO (DateTimePicker global; default now di Service); shift default derive dari waktu.
 export const EvaluasiInput = z.object({
   waktu: z.string().optional(),
-  shift: ShiftEnum.optional(),
   subjektif: optStr,
   objektif: z.string().trim().min(1, "Objektif wajib").max(2000),
   statusLuaran: StatusLuaranEnum,
-  perawat: optStr, // default nama actor di Service
 });
 export type EvaluasiInput = z.infer<typeof EvaluasiInput>;
 
@@ -56,7 +52,6 @@ export const AsuhanKeperawatanInput = z.object({
   statusLuaran: StatusLuaranEnum.optional(),
   intervensi: IntervensiSchema.optional(),
   tanggalInput: z.string().optional(), // ISO; default now() di Service
-  perawat: optStr,                      // default nama actor di Service
 });
 export type AsuhanKeperawatanInput = z.infer<typeof AsuhanKeperawatanInput>;
 
@@ -75,10 +70,7 @@ export const AsuhanKeperawatanUpdate = z.object({
   statusLuaran: StatusLuaranEnum.optional(),
   intervensi: IntervensiSchema.optional(),
   tanggalInput: z.string().optional(),
-  perawat: optStr,
-  // Verifikasi (co-sign). verifiedAt di-set Service saat verified→true.
   verified: z.boolean().optional(),
-  verifiedBy: optStr,
   aktif: z.boolean().optional(),
 });
 export type AsuhanKeperawatanUpdate = z.infer<typeof AsuhanKeperawatanUpdate>;

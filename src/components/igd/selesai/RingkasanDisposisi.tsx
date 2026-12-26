@@ -23,6 +23,15 @@ export default function RingkasanDisposisi({
     { label: "Kondisi umum", nilai: disposisi.kondisiUmum || "—" },
     { label: "Dokter", nilai: disposisi.dokter || "—" },
   ];
+  const { kematian } = disposisi;
+  if (kematian) {
+    baris.push(
+      { label: "Penyebab langsung", nilai: kematian.sebabLangsung },
+      { label: "Dinyatakan meninggal oleh", nilai: kematian.pemeriksa.nama },
+      { label: "Jenis kematian", nilai: kematian.jenis },
+      { label: "Penerima jenazah", nilai: `${kematian.penerima.nama} (${kematian.penerima.hubungan})` },
+    );
+  }
 
   return (
     <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-2 text-xs", className)}>

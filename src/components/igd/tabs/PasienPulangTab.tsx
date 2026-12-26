@@ -7,12 +7,13 @@ import {
 } from "lucide-react";
 import type { DisposisiInput, SpriInput } from "@/lib/schemas/disposisi/disposisi";
 import { nowInputValue } from "@/components/shared/inputs/DateTimePicker";
+import { useSaat } from "@/hooks/useSaat";
 import { galatWaktuSelesai } from "@/lib/kunjungan/waktuSelesai";
 import { toLocalInputValue } from "@/lib/time/localTime";
 import { waktuKeluarTercatat, type SelesaiInfo } from "@/components/igd/selesai/selesaiShared";
 import RingkasanPulang from "./pasienPulang/RingkasanPulang";
 import DisposisiTercatat, { type ModeTercatat } from "./pasienPulang/DisposisiTercatat";
-import { Select, DateTimePicker } from "@/components/shared/inputs";
+import { DateTimePicker } from "@/components/shared/inputs";
 import { listPetugasKunjungan, type PetugasDTO } from "@/lib/api/penugasanRuangan";
 import IcdSearch, { type IcdSearchAccent } from "@/components/shared/medical-records/diagnosa/IcdSearch";
 import { ICD10 } from "@/components/shared/medical-records/diagnosaShared";
@@ -46,7 +47,10 @@ const KONDISI_DEFAULT: Record<StatusPulang, string> = {
 import SPRIPanel         from "./pasienPulang/SPRIPanel";
 import SembuhPanel       from "./pasienPulang/SembuhPanel";
 import APSPanel          from "./pasienPulang/APSPanel";
-import MeninggalPanel    from "./pasienPulang/MeninggalPanel";
+import { FormKematian } from "./pasienPulang/FormKematian";
+import { isianKematianAwal, periksaKematian } from "./pasienPulang/isianKematian";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
 import { PeringatanDraf } from "@/components/shared/draf/PeringatanDraf";
 import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeWarning";
 
@@ -92,7 +96,12 @@ export default function PasienPulangTab({
 
   // Core left-column state
   const [statusPulang, setStatusPulang]     = useState<StatusPulang | null>(null);
-  const [dokterPulang, setDokterPulang]     = useState(patient.doctor);
+  const daftarDokter = useDokterKunjungan(isPersisted ? kunjunganId : null, patient.doctor);
+  const [dokterDipilih, setDokterDipilih] = useState<{ pegawaiId: string; nama: string } | null>(null);
+  const dokterPulang = dokterDipilih ?? daftarDokter.data?.find((d) => d.dpjp) ?? null;
+  const [kematian, setKematian] = useState(() => isianKematianAwal(undefined, { nama: patient.namaKeluarga, hubungan: patient.hubunganKeluarga, telepon: patient.noHp }));
+  const [dicoba, setDicoba] = useState(false);
+  const saat = useSaat();
   const [waktuPulang, setWaktuPulang]       = useState(() => nowInputValue()); // "YYYY-MM-DDTHH:mm"
   const [saving, setSaving]                 = useState(false);
   const [diagnosaKeluar, setDiagnosaKeluar] = useState<string[]>(
@@ -125,7 +134,8 @@ export default function PasienPulangTab({
     setTerisiDari(kunciIsi);
     const s = statusDariDisposisi(tercatat.jenis, tercatat.kondisiUmum);
     if (s !== "Rawat_Inap" && !excludeStatus?.includes(s)) setStatusPulang(s);
-    if (tercatat.dokter) setDokterPulang(tercatat.dokter);
+    if (tercatat.dokterId) setDokterDipilih({ pegawaiId: tercatat.dokterId, nama: tercatat.dokter });
+    if (tercatat.kematian) setKematian(isianKematianAwal(tercatat.kematian));
     setCatatanUmum(tercatat.catatan ?? "");
     if (modeTercatat === "koreksi") setWaktuPulang(toLocalInputValue(waktuKeluarTercatat(tercatat, selesai?.selesaiAt)));
     if (tercatat.diagnosaKeluar.length > 0) {
@@ -148,26 +158,23 @@ export default function PasienPulangTab({
     return () => ac.abort();
   }, [isPersisted, kunjunganId]);
 
-  // Opsi dokter pemulang = roster + DPJP header (patient.doctor) + nilai terpilih.
   const dokterOptions = useMemo(() => {
     const set = new Set(dokterRoster.map((p) => p.namaTampil));
     if (patient.doctor && patient.doctor !== "—") set.add(patient.doctor);
-    if (dokterPulang) set.add(dokterPulang);
     return [...set].sort((a, b) => a.localeCompare(b, "id"));
-  }, [dokterRoster, patient.doctor, dokterPulang]);
+  }, [dokterRoster, patient.doctor]);
 
   // Data + konfirmasi dari sub-panel per-status (di-emit via onChange → disertakan saat complete).
   const [spriForm, setSpriForm]           = useState<SpriInput | null>(null);
   const [sembuhData, setSembuhData]       = useState({ instruksi: "", obatPulang: "" });
   const [apsData, setApsData]             = useState({ alasan: "", edukasi: "", penandatangan: "", hubungan: "" });
   const [apsConfirmed, setApsConfirmed]   = useState(false);
-  const [matiConfirmed, setMatiConfirmed] = useState(false);
 
   const handleStatusChange = (s: StatusPulang) => {
     setStatusPulang(s);
     setSpriForm(null);
     setApsConfirmed(false);
-    setMatiConfirmed(false);
+    setDicoba(false);
   };
 
   const toggleDiagnosa = (id: string) =>
@@ -192,26 +199,36 @@ export default function PasienPulangTab({
 
   const galatWaktu =
     waktuPulang && statusPulang
-      ? galatWaktuSelesai(waktuPulang, toLocalInputValue(selesai?.diterimaAt), STATUS_TO_JENIS[statusPulang])
+      ? galatWaktuSelesai(waktuPulang, {
+          diterima: toLocalInputValue(selesai?.diterimaAt),
+          kini: toLocalInputValue(new Date(saat + 60_000).toISOString()),
+          disposisi: STATUS_TO_JENIS[statusPulang],
+        })
       : null;
 
   const canSubmit =
     statusPulang !== null &&
     waktuPulang !== "" &&
     galatWaktu === null &&
-    (statusPulang !== "Meninggal"  || matiConfirmed) &&
+    dokterPulang !== null &&
     (statusPulang !== "APS"        || apsConfirmed) &&
     (statusPulang !== "Rawat_Inap" || spriForm !== null);
 
   // Submit → Selesaikan Kunjungan (persist + kunci) bila onComplete ada; selain itu demo lokal.
   async function handleSubmit() {
     if (!canSubmit || saving) return;
+    const hasilKematian = statusPulang === "Meninggal" ? periksaKematian(kematian) : null;
+    if (hasilKematian && "galat" in hasilKematian) {
+      setDicoba(true);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("#data-kematian :is(input, textarea, button)[aria-invalid=true], #data-kematian [aria-invalid=true] button")?.focus());
+      return;
+    }
     if (!onComplete) { setSubmitted(true); return; }
     const isSembuhMembaik = statusPulang === "Sembuh" || statusPulang === "Membaik";
     const isAps = statusPulang === "APS";
     const disposisi: DisposisiInput = {
       jenis: STATUS_TO_JENIS[statusPulang!],
-      dokter: dokterPulang.trim() || undefined,
+      dokterId: dokterPulang?.pegawaiId,
       kondisiUmum: KONDISI_DEFAULT[statusPulang!],
       diagnosaKeluar: diagnosaLabels,
       // instruksi pulang: dari panel Sembuh/Membaik bila ada; selain itu catatan penutup.
@@ -224,7 +241,7 @@ export default function PasienPulangTab({
       edukasiRisiko: isAps ? (apsData.edukasi.trim() || undefined) : undefined,
       penandatangan: isAps ? (apsData.penandatangan.trim() || undefined) : undefined,
       hubunganPenandatangan: isAps ? (apsData.hubungan.trim() || undefined) : undefined,
-      // Rawat Inap → SPRI (server menerbitkan No. Referensi atomik)
+      kematian: hasilKematian?.data,
       spri: statusPulang === "Rawat_Inap" ? (spriForm ?? undefined) : undefined,
     };
     try {
@@ -262,7 +279,7 @@ export default function PasienPulangTab({
             <span className="font-semibold text-slate-700">{def.label}</span>
           </p>
           <p className="mt-0.5 text-[11px] text-slate-400">
-            Dicatat oleh: {dokterPulang} · {waktuLabel}
+            Dokter: {dokterPulang?.nama} · {waktuLabel}
           </p>
           {statusPulang === "Rawat_Inap" && (
             <p className="mx-auto mt-3 max-w-sm rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] leading-snug text-violet-700">
@@ -420,14 +437,13 @@ export default function PasienPulangTab({
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <SectionHeader icon={Clock} title="Waktu & Penanggung Jawab" />
             <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-              <Field label="Dokter Pemulang (DPJP)" required hint="Dipilih dari dokter yang ditugaskan ke ruangan ini.">
-                <Select
-                  value={dokterPulang}
-                  onChange={setDokterPulang}
-                  options={dokterOptions}
-                  icon={Stethoscope}
-                  searchable
-                  placeholder="— Pilih dokter penanggung jawab —"
+              <Field label="Dokter penanggung jawab" required>
+                <PilihDokter
+                  id="dokter-pulang"
+                  daftar={daftarDokter}
+                  pegawaiId={dokterPulang?.pegawaiId ?? ""}
+                  nama={dokterPulang?.nama ?? ""}
+                  onPilih={({ pegawaiId, nama }) => setDokterDipilih({ pegawaiId, nama })}
                 />
               </Field>
               <Field
@@ -586,7 +602,9 @@ export default function PasienPulangTab({
               <APSPanel onConfirmedChange={setApsConfirmed} onChange={setApsData} />
             )}
             {statusPulang === "Meninggal" && (
-              <MeninggalPanel patient={patient} onConfirmedChange={setMatiConfirmed} />
+              <div id="data-kematian">
+                <FormKematian isian={kematian} onUbah={setKematian} dokter={daftarDokter} tampilGalat={dicoba} />
+              </div>
             )}
           </div>
         ) : null}
@@ -598,7 +616,7 @@ export default function PasienPulangTab({
           patient={patient}
           statusPulang={statusPulang}
           statusLabel={STATUS_OPTIONS.find((s) => s.id === statusPulang)?.label ?? statusPulang}
-          dokter={dokterPulang}
+          dokter={dokterPulang?.nama ?? ""}
           waktuLabel={waktuLabel}
           diagnosaLabels={diagnosaLabels}
           catatan={catatanUmum}

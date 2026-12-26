@@ -26,7 +26,8 @@ import { makeBedAllocationService } from "@/lib/services/bedAllocationService";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { hariIni } from "@/lib/antrean/aturan/tanggal";
-import { parseClientDateTime, rsDayKey, rsParts } from "@/lib/time/rsTime";
+import { parseClientDateTime, rsDayKey, rsJamDinding, rsParts } from "@/lib/time/rsTime";
+import { dataDisposisi } from "@/lib/services/disposisi/dataDisposisi";
 import { decryptPii, encryptPii, hashPii } from "@/lib/crypto/pii";
 import { halanganDaftar, kelengkapanPasien } from "@/lib/pasien/kelengkapan";
 import { Errors } from "@/lib/errors/appError";
@@ -617,21 +618,24 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         if (opts.disposisi) {
           // ── Penyelesaian DENGAN disposisi baru (pertama / "perbaikan menyeluruh") ──
           const disp = opts.disposisi;
-          const waktuKeluar = bacaWaktuSelesai(opts.waktuSelesai, k.dilayaniAt, disp.jenis) ?? clock.now();
+          const { dokter, kematian } = await dataDisposisi(k, disp, actor, tx);
+          const waktuKeluar = bacaWaktuSelesai(opts.waktuSelesai, { diterima: k.dilayaniAt, kini: clock.now(), disposisi: disp.jenis }) ?? clock.now();
           const waktuSelesai = palingAwalDiterima(waktuKeluar, k.dilayaniAt);
           const pemeriksa = await resolveActorNama(actor);
           await disposisiDal.create({
             kunjunganId: id,
             jenis: disp.jenis,
             waktuKeluar,
-            dokter: disp.dokter?.trim() || pemeriksa,
+            dokter: dokter?.nama ?? "",
+            dokterPegawaiId: dokter?.pegawaiId ?? null,
             kondisiUmum: disp.kondisiUmum.trim(),
             diagnosaKeluar: (disp.diagnosaKeluar ?? []).map((s) => s.trim()).filter(Boolean),
             instruksi: disp.instruksi?.trim() ?? "",
             rujukTujuan: disp.rujukTujuan?.trim() || null,
             rujukAlasan: disp.rujukAlasan?.trim() || null,
-            meninggalWaktu: disp.meninggalWaktu?.trim() || null,
-            meninggalSebab: disp.meninggalSebab?.trim() || null,
+            meninggalWaktu: kematian ? rsJamDinding(waktuKeluar) : null,
+            meninggalSebab: kematian?.sebabLangsung ?? null,
+            kematian,
             apsAlasan: disp.apsAlasan?.trim() || null,
             rawatInapRuangan: disp.rawatInapRuangan?.trim() || null,
             rawatInapKelas: disp.rawatInapKelas?.trim() || null,
@@ -696,7 +700,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           // Disposisi terakhir TETAP berlaku, tgl keluar DIPERTAHANKAN → cukup kunci ulang
           // (langsung, tanpa form). Wajib pernah didisposisikan sebelumnya.
           if (!k.disposisi) throw Errors.validation("Disposisi wajib saat menyelesaikan kunjungan");
-          const waktuSelesai = bacaWaktuSelesai(opts.waktuSelesai, k.dilayaniAt) ?? k.selesaiAt ?? clock.now();
+          const waktuSelesai = bacaWaktuSelesai(opts.waktuSelesai, { diterima: k.dilayaniAt, kini: clock.now() }) ?? k.selesaiAt ?? clock.now();
           patch.selesaiAt = waktuSelesai;
           if (!k.selesaiPertamaAt) patch.selesaiPertamaAt = waktuSelesai;
           patch.lockedAt = clock.now();

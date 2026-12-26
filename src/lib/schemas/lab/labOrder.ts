@@ -8,6 +8,8 @@ const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined)
 
 export const PrioritasLabEnum = z.enum(["CITO", "Segera", "Rutin"]);
 
+export type JenisOrderLab = "Laboratorium" | "Tambahan" | "POCT";
+
 // ── Item input ───────────────────────────────────────────────────────────────
 export const LabItemInput = z.object({
   labTestId: z.string().uuid().optional(),    // katalog master.LabTest (null = ad-hoc/manual)
@@ -89,6 +91,9 @@ export interface LabOrderDTO {
   /** Stamp aksi "Terima" Lab (ISO) — null bila belum / order RJ (langsung Diterima saat order). */
   diterimaAt: string | null;
   diterimaOleh: string | null;
+  jenis: JenisOrderLab;
+  tambahanDariId: string | null;
+  peminta: string | null;
 }
 
 /** Roster petugas Lab (SDM Assignment ke Location Laboratorium) — cek penerima/analis

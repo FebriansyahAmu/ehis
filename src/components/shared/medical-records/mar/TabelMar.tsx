@@ -3,7 +3,8 @@ import { Ban, PhoneCall, Plus } from "lucide-react";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import type { MarEntryDTO, MarObatDTO } from "@/lib/api/mar/mar";
-import { dosisBerakhir, jadwalObat, jamShift, urutJam, waktuNyata, type Dinas, type JenisJadwal } from "@/lib/mar/jadwalMar";
+import { jadwalObat, type JadwalMar, type JenisJadwal } from "@/lib/mar/jadwalMar";
+import type { Dinas } from "@/lib/shift/jamShift";
 import { cn } from "@/lib/ui/utils";
 import { berakhirDiShift, keteranganObat, STATUS_MAR, tulisTanggal } from "./marShared";
 
@@ -17,8 +18,8 @@ const KELOMPOK: { id: Kelompok; label: string }[] = [
   { id: "berakhir", label: "Sudah berhenti atau dikembalikan" },
 ];
 
-function kelompokObat(obat: MarObatDTO, dinas: Dinas): Kelompok {
-  if (berakhirDiShift(obat, dinas)) return "berakhir";
+function kelompokObat(obat: MarObatDTO, sampai: string): Kelompok {
+  if (berakhirDiShift(obat, sampai)) return "berakhir";
   return obat.diserahkan === undefined ? "belumSerah" : jadwalObat(obat.signa).jenis;
 }
 
@@ -28,6 +29,7 @@ interface Props {
   obat: MarObatDTO[];
   entri: MarEntryDTO[];
   dinas: Dinas;
+  jadwal: JadwalMar;
   kini: string;
   ganda: ReadonlySet<string>;
   halangan: string | null;
@@ -92,8 +94,11 @@ function KosongAtauCatat({ obat, jadwal, berakhir, halangan, lewat, onPilih }: P
   );
 }
 
-function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, onPilih, onInstruksi }: Omit<Props, "obat"> & { obat: MarObatDTO; kolom: string[] }) {
-  const jam = jamShift(obat.signa, dinas.shift);
+function BarisObat({
+  obat, entri, kolom, dinas, jadwal, kini, ganda, halangan, lewat, onPilih, onInstruksi,
+}: Omit<Props, "obat"> & { obat: MarObatDTO; kolom: string[] }) {
+  const jam = jadwal.jamShift(obat.signa, dinas.shift);
+  const sampai = jadwal.rentangShift(dinas).akhir;
   const terjadwal = jadwalObat(obat.signa).jenis === "terjadwal";
   const petugas = [...new Set(entri.flatMap((e) => e.perawat ?? []))];
   const petugasKedua = [...new Set(entri.flatMap((e) => e.perawat2 ?? []))];
@@ -106,7 +111,7 @@ function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, on
           {obat.isHAM && <span className="rounded bg-rose-600 px-1 text-[10px] font-semibold text-white">HAM</span>}
         </span>
         <span className="block text-[11px] text-muted-foreground">{[obat.dosis, obat.rute, obat.signa].filter(Boolean).join(" · ")}</span>
-        {keteranganObat(obat, { dinas, kini, ganda }).map(({ teks, awas }) => (
+        {keteranganObat(obat, { sampai, kini, ganda }).map(({ teks, awas }) => (
           <span key={teks} className={cn("block max-w-72 text-[11px]/relaxed", awas ? "font-medium text-amber-800" : "text-slate-700")}>{teks}</span>
         ))}
         {onInstruksi && bisaDiinstruksi(obat) && (
@@ -123,18 +128,18 @@ function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, on
         return (
           <td key={slot} className="px-2 py-2 text-center">
             {tercatat ? <TandaEntri obat={obat} entri={tercatat} bisaUbah={!halangan && jam.includes(slot)} onPilih={onPilih} />
-              : jam.includes(slot) ? <KosongAtauCatat {...sel} jadwal={slot} berakhir={dosisBerakhir(obat, dinas, slot)} />
+              : jam.includes(slot) ? <KosongAtauCatat {...sel} jadwal={slot} berakhir={jadwal.dosisBerakhir(obat, dinas, slot)} />
               : <span aria-hidden="true" className="text-slate-300">–</span>}
           </td>
         );
       }) : (
         <td colSpan={Math.max(kolom.length, 1)} className="px-2 py-2">
           <span className="flex flex-wrap items-center justify-center gap-1.5">
-            {urutJam(dinas.shift, entri.map((e) => e.jadwal)).map((j) => {
+            {jadwal.urutJam(dinas.shift, entri.map((e) => e.jadwal)).map((j) => {
               const tercatat = entri.find((e) => e.jadwal === j);
               return tercatat && <TandaEntri key={j} obat={obat} entri={tercatat} bisaUbah={!halangan} onPilih={onPilih} />;
             })}
-            {(!halangan || entri.length === 0) && <KosongAtauCatat {...sel} jadwal={null} berakhir={berakhirDiShift(obat, dinas)} />}
+            {(!halangan || entri.length === 0) && <KosongAtauCatat {...sel} jadwal={null} berakhir={berakhirDiShift(obat, sampai)} />}
           </span>
         </td>
       )}
@@ -148,9 +153,10 @@ function BarisObat({ obat, entri, kolom, dinas, kini, ganda, halangan, lewat, on
 }
 
 export function TabelMar(props: Props) {
-  const { obat, entri, dinas } = props;
-  const kolom = urutJam(dinas.shift, obat.flatMap((o) => [
-    ...jamShift(o.signa, dinas.shift),
+  const { obat, entri, dinas, jadwal } = props;
+  const sampai = jadwal.rentangShift(dinas).akhir;
+  const kolom = jadwal.urutJam(dinas.shift, obat.flatMap((o) => [
+    ...jadwal.jamShift(o.signa, dinas.shift),
     ...(jadwalObat(o.signa).jenis === "terjadwal" ? entri.filter((e) => e.resepItemId === o.id).map((e) => e.jadwal) : []),
   ]));
   const lebar = Math.max(kolom.length, 1) + 2;
@@ -165,7 +171,7 @@ export function TabelMar(props: Props) {
             <th scope="col" className="py-2 pr-3 pl-3 font-medium">Obat</th>
             {kolom.length === 0 && <th scope="col" className="px-2 py-2 text-center font-medium">Pemberian</th>}
             {kolom.map((slot) => {
-              const tanggal = waktuNyata(dinas, slot).slice(0, 10);
+              const tanggal = jadwal.waktuNyata(dinas, slot).slice(0, 10);
               return (
                 <th key={slot} scope="col" className="px-2 py-2 text-center font-semibold text-slate-900 tabular-nums">
                   {slot}
@@ -178,7 +184,7 @@ export function TabelMar(props: Props) {
         </thead>
         <tbody className="divide-y divide-slate-100">
           {KELOMPOK.map(({ id, label }) => {
-            const anggota = obat.filter((o) => kelompokObat(o, dinas) === id);
+            const anggota = obat.filter((o) => kelompokObat(o, sampai) === id);
             return anggota.length > 0 && (
               <Fragment key={id}>
                 <tr className="bg-slate-50">

@@ -2,6 +2,7 @@
 // deletedAt: null. Tanpa aturan bisnis. Terima `tx?`. Selaras resepDal.
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { JenisOrderLab } from "@/lib/schemas/lab/labOrder";
 
 export interface CreateLabItemData {
   labTestId?: string | null;
@@ -24,6 +25,15 @@ export interface CreateLabOrderData {
   penulisKontak?: string | null;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
+  jenis?: JenisOrderLab;
+  tambahanDariId?: string;
+  pemintaId?: string;
+  peminta?: string;
+  caraMinta?: string;
+  alat?: string;
+  diterimaAt?: Date;
+  diterimaOleh?: string | null;
+  diterimaOlehPegawaiId?: string | null;
   items: CreateLabItemData[];
 }
 
@@ -40,6 +50,14 @@ export function create(data: CreateLabOrderData, tx?: Tx) {
 export function listByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).labOrder.findMany({
     where: { kunjunganId, deletedAt: null },
+    include: withItems,
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+export function listTambahan(tambahanDariId: string, tx?: Tx) {
+  return db(tx).labOrder.findMany({
+    where: { tambahanDariId, deletedAt: null },
     include: withItems,
     orderBy: { createdAt: "desc" },
   });
@@ -89,6 +107,7 @@ export function listForLab(
   return db(tx).labOrder.findMany({
     where: {
       deletedAt: null,
+      jenis: { not: "POCT" },
       // Worklist berjalan: belum selesai (kapan pun) ATAU berakhir sejak awal hari ini.
       ...(filter.selesaiSejak && !filter.status && !filter.noRM
         ? { OR: [{ status: { in: STATUS_BERJALAN } }, { updatedAt: { gte: filter.selesaiSejak } }] }

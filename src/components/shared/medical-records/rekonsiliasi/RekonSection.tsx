@@ -22,7 +22,7 @@ interface Props {
   /** Nama petugas dari sesi login → field Petugas jadi chip read-only (bukan input bebas). */
   petugasLogin?: string;
   /** Katalog obat ter-formularium per unit (obat-tersedia). Absen → ObatSearch pakai mock. */
-  catalog?: ObatCatalog[];
+  catalog: readonly ObatCatalog[] | null;
   /** Simpan snapshot fase ini (POST). Absen → tombol tetap tampil tapi non-persist. */
   onSimpan?: () => void;
   /** Sedang menyimpan snapshot fase ini. */

@@ -6,6 +6,7 @@
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreateSerahTerimaData {
+  id?: string;
   kunjunganId: string;
   tanggal: string;
   shift: string;
@@ -39,6 +40,14 @@ export function list(kunjunganId: string, tx?: Tx) {
 
 export function findById(id: string, tx?: Tx) {
   return db(tx).serahTerima.findUnique({ where: { id } });
+}
+
+export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
+  return db(tx).serahTerima.findFirst({ where: { id, kunjunganId } });
+}
+
+export function findShift(kunjunganId: string, tanggal: string, shift: string, tx?: Tx) {
+  return db(tx).serahTerima.findFirst({ where: { kunjunganId, tanggal, shift, deletedAt: null } });
 }
 
 export function create(data: CreateSerahTerimaData, tx?: Tx) {

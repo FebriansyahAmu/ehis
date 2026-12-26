@@ -18,7 +18,7 @@ import { cn } from "@/lib/ui/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
-import { listKunjungan, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { listRuanganByType } from "@/lib/api/ruangan";
 import { listDokter } from "@/lib/api/dokter";
 import { listActiveBedAllocations, type BedAllocationDTO } from "@/lib/api/bedAllocation";
@@ -48,27 +48,23 @@ interface Data {
   galatPra: string | null;
 }
 
-const BATAS = 50;
 const INTERVAL_MS = 60_000;
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
 async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<Data> {
   const kini = Date.now();
-  const [aktif, selesai, ruang, alok, praHari, praKemarin] = await Promise.allSettled([
-    listKunjungan({ unit: "IGD", status: "Registered,Queued,InService", limit: BATAS }, signal),
-    listKunjungan({ unit: "IGD", status: "Completed", limit: BATAS }, signal),
+  const [worklist, ruang, alok, praHari, praKemarin] = await Promise.allSettled([
+    muatWorklistUnit("IGD", signal),
     listRuanganByType("IGD", signal),
     listActiveBedAllocations("IGD", signal),
     // Hari ini + kemarin (lewat tengah malam) → disaring 24 jam terakhir.
     listTriaseBelumTertaut(localYmd(new Date(kini)), signal),
     listTriaseBelumTertaut(localYmd(new Date(kini - 86_400_000)), signal),
   ]);
-  if (aktif.status === "rejected") throw aktif.reason; // sumber utama
-  const sudah = new Set(aktif.value.items.map((k) => k.id));
-  const tambahan = selesai.status === "fulfilled" ? selesai.value.items.filter((k) => !sudah.has(k.id)) : [];
+  if (worklist.status === "rejected") throw worklist.reason;
   return {
-    kunjungan: [...aktif.value.items, ...tambahan],
-    terpotong: aktif.value.cursor !== null,
+    kunjungan: [...worklist.value.aktif, ...worklist.value.selesai],
+    terpotong: worklist.value.terpotong,
     rooms: ruang.status === "fulfilled" ? ruang.value : sebelumnya?.rooms ?? null,
     galatRuang: ruang.status === "rejected" ? pesanGalat(ruang.reason) : null,
     alokasi: alok.status === "fulfilled" ? alok.value : sebelumnya?.alokasi ?? [],
@@ -339,7 +335,7 @@ export default function IGDPageView() {
               </TabsList>
 
               {data?.terpotong && aktifView !== "ruangan" && (
-                <p className="text-[11px] text-amber-800">Menampilkan {BATAS} kunjungan aktif pertama — sebagian pasien mungkin belum terlihat.</p>
+                <p className="text-[11px] text-amber-800">Hanya {MAKS_KUNJUNGAN} kunjungan terbaru yang dimuat. Sebagian pasien mungkin belum terlihat.</p>
               )}
 
               <TabsContent value="order" className="flex flex-col gap-3">

@@ -21,12 +21,12 @@ import ProsesSampelPane from "./tabs/proses/ProsesSampelPane";
 import ValidasiPane   from "./tabs/ValidasiPane";
 import RiwayatPane    from "./tabs/RiwayatPane";
 import { TrenPane } from "./tabs/tren/TrenPane";
-import POCTPane       from "./tabs/POCTPane";
-import AddOnPane      from "./tabs/AddOnPane";
+import { PoctPane } from "./tabs/poct/PoctPane";
+import { TambahanPane } from "./tabs/tambahan/TambahanPane";
 
 // ── Tab definitions ───────────────────────────────────────
 
-type TabId = "proses" | "validasi" | "trend" | "poct" | "addon" | "riwayat";
+type TabId = "proses" | "validasi" | "trend" | "poct" | "tambahan" | "riwayat";
 
 interface TabDef {
   id:    TabId;
@@ -45,8 +45,8 @@ const TABS: TabDef[] = [
   { id: "proses",     label: "Penerimaan & hasil", icon: FlaskConical, step: 1, group: "workflow", draf: [DRAF_HASIL] },
   { id: "validasi",   label: "Validasi",    icon: Award,        step: 2, group: "workflow", draf: [DRAF_VALIDASI] },
   { id: "trend",      label: "Tren hasil",            icon: TrendingUp,            group: "klinis"   },
-  { id: "poct",       label: "POCT Bedside",          icon: Activity,              group: "klinis"   },
-  { id: "addon",      label: "Add-on Test",           icon: PlusCircle,            group: "klinis"   },
+  { id: "poct",       label: "POCT di ruangan",       icon: Activity,              group: "klinis"   },
+  { id: "tambahan",   label: "Pemeriksaan tambahan",  icon: PlusCircle,            group: "klinis"   },
   { id: "riwayat",    label: "Riwayat & Cetak",       icon: History,               group: "dokumen"  },
 ];
 
@@ -254,8 +254,8 @@ export default function LabOrderTabs({ order, onRefresh }: { order: LabOrder; on
             {active === "proses"     && <ProsesSampelPane order={order} onStatusChange={onRefresh} onBukaValidasi={() => setActive("validasi")} />}
             {active === "validasi"   && <ValidasiPane    order={order} onStatusChange={onRefresh} />}
             {active === "trend"      && <TrenPane labOrderId={order.id} />}
-            {active === "poct"       && <POCTPane        order={order} />}
-            {active === "addon"      && <AddOnPane       order={order} />}
+            {active === "poct"       && <PoctPane labOrderId={order.id} />}
+            {active === "tambahan"   && <TambahanPane labOrderId={order.id} />}
             {active === "riwayat"    && <RiwayatPane     order={order} />}
           </motion.div>
         </AnimatePresence>

@@ -14,6 +14,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { Select } from "@/components/shared/inputs";
 import { recordObservasi, type ObservationDTO } from "@/lib/api/observation";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
 import { StatusKesadaran } from "@/lib/schemas/observation";
 
 const STALE_JAM = 6;
@@ -84,7 +85,7 @@ export default function TtvPulangQuickRecord({ kunjunganId, obsCount, lastObsAt,
     if (!requiredFilled || saving) return;
     setSaving(true);
     try {
-      const dto = await recordObservasi(kunjunganId, {
+      const dto = await kirimSekali(`ttv:${kunjunganId}`, {
         tdSistolik: Number(f.tdSistolik),
         tdDiastolik: Number(f.tdDiastolik),
         nadi: Number(f.nadi),
@@ -98,10 +99,8 @@ export default function TtvPulangQuickRecord({ kunjunganId, obsCount, lastObsAt,
         statusKesadaran: f.statusKesadaran as StatusKesadaran,
         beratBadan: undefined,
         tinggiBadan: undefined,
-        shift: undefined,
-        perawat: undefined,        // pencatat diturunkan server dari sesi login
-        waktuObservasi: undefined, // kosong → server pakai now()
-      });
+        waktuObservasi: undefined,
+      }, (isi, id) => recordObservasi(kunjunganId, isi, id));
       toast.success("TTV tercatat", "Tersimpan ke tab TTV (Observation) sebagai pengukuran terbaru");
       setShowForm(false);
       setF(p => ({ ...p, tdSistolik: "", tdDiastolik: "", nadi: "", respirasi: "", suhu: "", spo2: "" }));

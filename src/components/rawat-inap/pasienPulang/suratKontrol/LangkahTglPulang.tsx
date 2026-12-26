@@ -36,7 +36,7 @@ export default function LangkahTglPulang({
   const meninggal = saran.statusPulang === "4";
   const kll = !!sep?.kll;
 
-  const [noSurat, setNoSurat] = useState(sep?.noSuratMeninggal ?? "");
+  const [noSurat, setNoSurat] = useState(sep?.noSuratMeninggal ?? saran.noSuratMeninggal ?? "");
   const [tglMeninggal, setTglMeninggal] = useState(sep?.tglMeninggal ?? saran.tglMeninggal ?? "");
   const [noLp, setNoLp] = useState(sep?.noLpManual ?? sep?.noLp ?? "");
   const [galat, setGalat] = useState<Galat>({});

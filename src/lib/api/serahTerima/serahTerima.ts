@@ -3,9 +3,9 @@
 // /:itemId (PATCH "Terima" · DELETE soft).
 
 import { api } from "@/lib/api/client";
-import type { SerahTerimaInput, ReceiveInput, SerahTerimaDTO } from "@/lib/schemas/serahTerima/serahTerima";
+import type { SerahTerimaInput, SerahTerimaDTO } from "@/lib/schemas/serahTerima/serahTerima";
 
-export type { SerahTerimaInput, ReceiveInput, SerahTerimaDTO };
+export type { SerahTerimaInput, SerahTerimaDTO };
 
 const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/serah-terima`;
 
@@ -17,19 +17,17 @@ export async function getSerahTerima(kunjunganId: string, signal?: AbortSignal):
 
 /** POST — perawat keluar menyusun SBAR (entry baru = belum diterima). */
 export async function createSerahTerima(
-  kunjunganId: string, input: SerahTerimaInput, signal?: AbortSignal,
+  kunjunganId: string, input: SerahTerimaInput, idempotencyKey?: string,
 ): Promise<SerahTerimaDTO> {
-  const { data } = await api.post<SerahTerimaDTO>(base(kunjunganId), input, { signal });
+  const { data } = await api.post<SerahTerimaDTO>(base(kunjunganId), input, { idempotencyKey });
   return data;
 }
 
 /** PATCH — perawat masuk "Terima" (stamp penerima + jam). */
 export async function receiveSerahTerima(
-  kunjunganId: string, itemId: string, input: ReceiveInput = {}, signal?: AbortSignal,
+  kunjunganId: string, itemId: string,
 ): Promise<SerahTerimaDTO> {
-  const { data } = await api.patch<SerahTerimaDTO>(
-    `${base(kunjunganId)}/${encodeURIComponent(itemId)}`, input, { signal },
-  );
+  const { data } = await api.patch<SerahTerimaDTO>(`${base(kunjunganId)}/${encodeURIComponent(itemId)}`, {});
   return data;
 }
 

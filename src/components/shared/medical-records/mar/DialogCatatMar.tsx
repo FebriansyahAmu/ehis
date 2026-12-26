@@ -10,12 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useBuktiPetugas } from "@/hooks/useBuktiPetugas";
 import type { MarEntryDTO, MarEntryInput, MarObatDTO } from "@/lib/api/mar/mar";
-import {
-  dosisBerakhir, galatBerakhir, galatWaktu, kunciDosis, peringatanWaktu, perluSumber, rentangShift, waktuNyata, type Dinas,
-} from "@/lib/mar/jadwalMar";
+import { kunciDosis, type JadwalMar } from "@/lib/mar/jadwalMar";
 import { batchLewat, dariRuangan, galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah } from "@/lib/mar/sisaObat";
 import { LABEL_SUMBER, SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { MarStatus } from "@/lib/schemas/mar/mar";
+import type { Dinas } from "@/lib/shift/jamShift";
 import { fokusIsian } from "@/lib/ui/fokusIsian";
 import { cn } from "@/lib/ui/utils";
 import { galatBuang, sisaAwal, toSisa } from "./isianSisa";
@@ -37,17 +36,19 @@ export interface SasaranCatat {
 }
 
 export function DialogCatatMar({
-  kunjunganId, sasaran: { dinas, jadwal, entri }, obat, kini, perawat, onCatat, onTutup,
+  kunjunganId, sasaran: { dinas, jadwal, entri }, obat, aturan, kini, perawat, onCatat, onTutup,
 }: {
   kunjunganId: string;
   sasaran: SasaranCatat;
   obat: MarObatDTO;
+  aturan: JadwalMar;
   kini: string;
   perawat: string;
   onCatat: (isian: MarEntryInput) => Promise<void>;
   onTutup: () => void;
 }) {
   const uid = useId();
+  const { dosisBerakhir, galatBerakhir, galatWaktu, peringatanWaktu, perluSumber, rentangShift, waktuNyata } = aturan;
   const [jamBuka] = useState(() => kini.slice(11));
   const [status, setStatus] = useState<MarStatus>(entri?.status ?? "Diberikan");
   const [waktu, setWaktu] = useState(entri?.waktuPemberian ?? (kini <= rentangShift(dinas).akhir ? jamBuka : jadwal ?? ""));

@@ -1,19 +1,16 @@
 // serahTerimaService — tab Serah Terima Shift (handover keperawatan SBAR, closed-loop).
-// list · add (perawat keluar menyusun) · receive ("Terima": stamp penerima + jam, sekali) ·
-// remove (soft-delete). perawatKeluar/perawatMasuk = input override ATAU nama actor. jamTerima
-// distempel Service (WIB "HH:mm"). RBAC di Route: clinical.keperawatan (read/create/update/delete).
-// ABAC careUnit di route() choke-point (clinical.* + params.id). Selaras asuhanKeperawatanService.
 
 import * as defaultDal from "@/lib/dal/serahTerima/serahTerimaDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { rsJam } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { SerahTerimaEntity } from "@/lib/dal/serahTerima/serahTerimaDal";
 import {
   type SerahTerimaInput,
-  type ReceiveInput,
   type SerahTerimaDTO,
 } from "@/lib/schemas/serahTerima/serahTerima";
 
@@ -59,38 +56,51 @@ export function makeSerahTerimaService(deps: { dal?: Dal } = {}) {
     return rows.map(toDTO);
   }
 
-  // POST — perawat keluar menyusun catatan SBAR (entry baru = belum diterima).
-  async function add(
-    kunjunganId: string, input: SerahTerimaInput, actor: Actor,
-  ): Promise<SerahTerimaDTO> {
+  async function catat(
+    kunjunganId: string, input: SerahTerimaInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<SerahTerimaEntity> {
     await assertKunjungan(kunjunganId);
-    const perawatKeluar = input.perawatKeluar?.trim() || (await resolveActorNama(actor));
-    const row = await dal.create({
-      kunjunganId,
-      tanggal: input.tanggal,
-      shift: input.shift,
-      jamSerahTerima: input.jamSerahTerima,
-      situation: input.situation.trim(),
-      background: input.background.trim(),
-      assessment: input.assessment.trim(),
-      recommendation: input.recommendation.trim(),
-      perawatKeluar,
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
+    const perawatKeluar = await resolveActorNama(actor);
+    return transaction(async (tx) => {
+      await kunjunganDal.kunci(kunjunganId, tx);
+      const lain = await dal.findShift(kunjunganId, input.tanggal, input.shift, tx);
+      if (lain) throw Errors.conflict(`Serah terima shift ${input.shift} sudah diisi oleh ${lain.perawatKeluar}`);
+      return dal.create({
+        id: permintaanId,
+        kunjunganId,
+        tanggal: input.tanggal,
+        shift: input.shift,
+        jamSerahTerima: input.jamSerahTerima,
+        situation: input.situation.trim(),
+        background: input.background.trim(),
+        assessment: input.assessment.trim(),
+        recommendation: input.recommendation.trim(),
+        perawatKeluar,
+        authorUserId: actor.userId,
+        authorPegawaiId: actor.pegawaiId,
+      }, tx);
     });
-    return toDTO(row);
+  }
+
+  async function add(
+    kunjunganId: string, input: SerahTerimaInput, actor: Actor, permintaanId?: string,
+  ): Promise<SerahTerimaDTO> {
+    return toDTO(await simpanKiriman(
+      () => catat(kunjunganId, input, actor, permintaanId),
+      async () => tolakTerhapus(await kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, kunjunganId)), "Serah terima"),
+    ));
   }
 
   // PATCH — perawat masuk "Terima": stamp penerima + jam (sekali; double-terima ditolak).
   async function receive(
-    kunjunganId: string, itemId: string, input: ReceiveInput, actor: Actor,
+    kunjunganId: string, itemId: string, actor: Actor,
   ): Promise<SerahTerimaDTO> {
     await assertKunjungan(kunjunganId);
     const existing = await assertMilik(kunjunganId, itemId);
     if (existing.perawatMasuk.trim() !== "") {
       throw Errors.forbiddenState("Serah terima sudah diterima");
     }
-    const perawatMasuk = input.perawatMasuk?.trim() || (await resolveActorNama(actor));
+    const perawatMasuk = await resolveActorNama(actor);
     const now = new Date();
     const count = await dal.receive(itemId, {
       perawatMasuk,

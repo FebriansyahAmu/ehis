@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { cn } from "@/lib/ui/utils";
 import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
-import { listKunjungan, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { getTree } from "@/lib/api/ruangan";
 import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
 import { listDokter } from "@/lib/api/dokter";
@@ -33,6 +33,7 @@ interface Data {
   kunjungan: KunjunganListItemDTO[];
   patients: RawatInapPatient[]; // census: aktif + selesai terkini (bisa disaring)
   aktifCount: number;
+  terpotong: boolean;
   orders: RIOrder[];
   bedItems: BedItem[];
   jumlahBangsal: number;
@@ -44,9 +45,8 @@ const ID_ORDER = "order-masuk-ri";
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
 async function muatData(signal?: AbortSignal): Promise<Data> {
-  const [worklist, completedWl, tree, allocs, dokter] = await Promise.all([
-    listKunjungan({ unit: "RawatInap", limit: 50 }, signal),
-    listKunjungan({ unit: "RawatInap", status: "Completed", limit: 30 }, signal).catch(() => ({ items: [], cursor: null })),
+  const [worklist, tree, allocs, dokter] = await Promise.all([
+    muatWorklistUnit("RawatInap", signal),
     getTree(signal),
     listActiveBedAllocations(undefined, signal),
     listDokter({ status: "Aktif", limit: 200 }, signal).catch(() => ({ items: [] })),
@@ -54,17 +54,18 @@ async function muatData(signal?: AbortSignal): Promise<Data> {
   const rooms = riRoomsFromTree(tree);
   const L = buildLookups(rooms, allocs, dokter.items);
   // Order masuk = belum diterima bangsal (Registered). Census aktif = sudah diterima (InService/Queued).
-  const orders = worklist.items.filter((k) => k.status === "Registered").map((k) => toOrder(k, L));
-  const aktif = worklist.items.filter((k) => k.status !== "Registered").map((k) => toPatient(k, L));
-  const selesai = completedWl.items.map((k) => toPatient(k, L));
+  const orders = worklist.aktif.filter((k) => k.status === "Registered").map((k) => toOrder(k, L));
+  const aktif = worklist.aktif.filter((k) => k.status !== "Registered").map((k) => toPatient(k, L));
+  const selesai = worklist.selesai.map((k) => toPatient(k, L));
   return {
-    kunjungan: worklist.items,
+    kunjungan: worklist.aktif,
+    terpotong: worklist.terpotong,
     patients: [...aktif, ...selesai],
     aktifCount: aktif.length,
     orders,
     bedItems: buildBedItems(rooms, new Map(allocs.map((a) => [a.bedId, a]))),
     jumlahBangsal: rooms.length,
-    masukHariIni: [...worklist.items, ...completedWl.items].filter((k) => k.status !== "Registered" && isToday(k.waktuKunjungan)).length,
+    masukHariIni: [...worklist.aktif, ...worklist.selesai].filter((k) => k.status !== "Registered" && isToday(k.waktuKunjungan)).length,
   };
 }
 
@@ -219,6 +220,9 @@ export function RawatInapPageView() {
                 </p>
               )}
             </div>
+            {data?.terpotong && (
+              <p className="mb-2 text-[11px] text-amber-800">Hanya {MAKS_KUNJUNGAN} kunjungan terbaru yang dimuat. Sebagian pasien mungkin belum terlihat.</p>
+            )}
             {siap ? (
               <RIBoard patients={data.patients} status={status} onStatus={setStatus} />
             ) : (

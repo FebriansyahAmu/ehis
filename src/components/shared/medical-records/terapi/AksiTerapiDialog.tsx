@@ -6,18 +6,21 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import type { DaftarDokter } from "@/components/shared/dokter/useDokterKunjungan";
+import type { DokterKunjunganDTO } from "@/lib/api/dokterKunjungan/dokterKunjungan";
 import { BATAS, type SumberInstruksi } from "@/lib/terapi/katalogTerapi";
 import type { AkhiriTerapiInput, TerapiDTO } from "@/lib/api/terapi/terapi";
 import { Chip, GrupChip, Isian, SENTUH, ringkasInstruksi } from "./terapiUi";
 
 export function AkhiriDialog({
-  t, isDokter, busy, galatServer, onClose, onSubmit,
+  t, isDokter, daftarDokter, busy, galatServer, onClose, onSubmit,
 }: {
   t: TerapiDTO;
   isDokter: boolean;
+  daftarDokter: DaftarDokter;
   busy: boolean;
   galatServer: string | null;
   onClose: () => void;
@@ -27,14 +30,14 @@ export function AkhiriDialog({
   const [status, setStatus] = useState<"Selesai" | "Dihentikan">("Selesai");
   const [alasan, setAlasan] = useState("");
   const [sumber, setSumber] = useState<SumberInstruksi>("Lisan");
-  const [dokter, setDokter] = useState("");
+  const [dokter, setDokter] = useState<DokterKunjunganDTO | null>(null);
   const [galat, setGalat] = useState<Record<string, string>>({});
   const henti = status === "Dihentikan";
 
   const simpan = () => {
     const g: Record<string, string> = {};
     if (henti && alasan.trim().length < BATAS.alasanMin) g.alasan = `Alasan minimal ${BATAS.alasanMin} karakter`;
-    if (henti && !isDokter && dokter.trim().length < 3) g.dokter = "Nama dokter wajib diisi";
+    if (henti && !isDokter && !dokter) g.dokter = "Pilih dokter pemberi instruksi";
     setGalat(g);
     if (Object.keys(g).length) {
       requestAnimationFrame(() => document.getElementById(g.alasan ? `${id}-alasan` : `${id}-dokter`)?.focus());
@@ -44,7 +47,7 @@ export function AkhiriDialog({
       status,
       alasan: alasan.trim() || undefined,
       sumber: henti ? (isDokter ? "Langsung" : sumber) : undefined,
-      dokterInstruksi: henti && !isDokter ? dokter.trim() : undefined,
+      dokterInstruksiId: henti && !isDokter ? dokter?.pegawaiId : undefined,
       expectedVersion: t.version,
     });
   };
@@ -75,7 +78,10 @@ export function AkhiriDialog({
                 </RadioGroup>
               </GrupChip>
               <Isian id={`${id}-dokter`} label="Dokter pemberi instruksi" wajib galat={galat.dokter}>
-                {(a) => <Input {...a} value={dokter} maxLength={BATAS.nama} autoComplete="off" onChange={(e) => setDokter(e.target.value)} className="h-8 text-sm" />}
+                {(a) => (
+                  <PilihDokter id={a.id} daftar={daftarDokter} pegawaiId={dokter?.pegawaiId ?? ""} nama={dokter?.nama ?? ""}
+                    salah={a["aria-invalid"]} describedBy={a["aria-describedby"]} onPilih={setDokter} />
+                )}
               </Isian>
             </>
           )}

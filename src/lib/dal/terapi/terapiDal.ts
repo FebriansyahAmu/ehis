@@ -38,6 +38,7 @@ export interface CreateTerapiData {
   indikasi: string;
   sumber: string;
   dokterInstruksi: string;
+  dokterInstruksiId: string | null;
   instruksiAt: Date;
   ditulisOleh: string;
   ditulisByUserId: string | null;

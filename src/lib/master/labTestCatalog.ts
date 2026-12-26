@@ -130,6 +130,8 @@ export interface LabTestRecord {
   spesimenSnomed?: string;     // kode SNOMED jenis spesimen (SPESIMEN_SNOMED) — FHIR Specimen.type; kosong = belum dipetakan
   metode?: string;             // metode utama tes
   waktuTunggu?: string;        // TAT, mis. "60 mnt"
+  poct?: boolean;
+  batasTambahanJam?: number | null;
   keterangan?: string;
   status: LabTestStatus;
   loincCode?: string;          // LOINC tes/panel (FHIR SatuSehat ServiceRequest/DiagnosticReport)

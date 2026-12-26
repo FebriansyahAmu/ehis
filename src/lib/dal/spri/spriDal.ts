@@ -51,6 +51,11 @@ export function findByNoReferensi(noReferensi: string, tx?: Tx) {
   });
 }
 
+export async function pernahTerbit(kunjunganId: string, tx?: Tx): Promise<boolean> {
+  const spri = await db(tx).spri.findFirst({ where: { kunjunganId, deletedAt: null, status: { not: "Batal" } }, select: { id: true } });
+  return spri !== null;
+}
+
 export function listByPatientId(patientId: string, status?: readonly string[]) {
   return db().spri.findMany({
     where: { deletedAt: null, kunjungan: { patientId }, ...(status ? { status: { in: [...status] } } : {}) },

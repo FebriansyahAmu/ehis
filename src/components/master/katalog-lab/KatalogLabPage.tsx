@@ -33,6 +33,8 @@ function dtoToRecord(d: LabTestDTO): LabTestRecord {
     spesimenSnomed: d.spesimenSnomed ?? "",
     metode: d.metode ?? "",
     waktuTunggu: d.waktuTunggu ?? "",
+    poct: d.poct,
+    batasTambahanJam: d.batasTambahanJam,
     keterangan: d.keterangan ?? "",
     status: d.status,
     loincCode: d.loincCode ?? "",
@@ -67,6 +69,8 @@ function draftToInput(d: LabTestRecord) {
     spesimenSnomed: d.spesimenSnomed?.trim() || null,
     metode: d.metode || undefined,
     waktuTunggu: d.waktuTunggu || undefined,
+    poct: d.poct ?? false,
+    batasTambahanJam: d.batasTambahanJam ?? null,
     keterangan: d.keterangan || undefined,
     status: d.status,
     // null = kosongkan (field LOINC boleh dihapus kembali).

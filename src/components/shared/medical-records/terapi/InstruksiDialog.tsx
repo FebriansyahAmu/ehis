@@ -8,10 +8,12 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import type { DaftarDokter } from "@/components/shared/dokter/useDokterKunjungan";
+import type { DokterKunjunganDTO } from "@/lib/api/dokterKunjungan/dokterKunjungan";
 import { BATAS, type JenisTerapi, type SumberInstruksi } from "@/lib/terapi/katalogTerapi";
 import { parseInstruksi, type GalatIsian } from "@/lib/schemas/terapi/terapi";
 import type { BuatTerapiInput } from "@/lib/api/terapi/terapi";
@@ -31,10 +33,11 @@ const KET: Record<JenisTerapi, string> = {
 };
 
 export function InstruksiDialog({
-  jenis, isDokter, namaLogin, busy, galatServer, onClose, onSubmit,
+  jenis, isDokter, daftarDokter, namaLogin, busy, galatServer, onClose, onSubmit,
 }: {
   jenis: JenisTerapi;
   isDokter: boolean;
+  daftarDokter: DaftarDokter;
   namaLogin: string;
   busy: boolean;
   galatServer: string | null;
@@ -47,7 +50,7 @@ export function InstruksiDialog({
   const [indikasi, setIndikasi] = useState("");
   const [waktu, setWaktu] = useState("");
   const [sumber, setSumber] = useState<SumberInstruksi>(isDokter ? "Langsung" : "Lisan");
-  const [dokter, setDokter] = useState("");
+  const [dokter, setDokter] = useState<DokterKunjunganDTO | null>(null);
   const [galat, setGalat] = useState<GalatIsian>({});
   const ui = JENIS_UI[jenis];
 
@@ -61,7 +64,7 @@ export function InstruksiDialog({
     const r = parseInstruksi(jenis, bangunInstruksi(jenis, f));
     if (!r.ok) Object.assign(g, r.galat);
     if (indikasi.trim().length === 0) g.indikasi = "Indikasi wajib diisi";
-    if (sumber !== "Langsung" && dokter.trim().length < 3) g.dokterInstruksi = "Nama dokter pemberi instruksi wajib diisi";
+    if (sumber !== "Langsung" && !dokter) g.dokterInstruksiId = "Pilih dokter pemberi instruksi";
     setGalat(g);
     if (Object.keys(g).length > 0 || !r.ok) return fokusGalat(root.current);
     onSubmit({
@@ -69,7 +72,7 @@ export function InstruksiDialog({
       instruksi: r.data,
       indikasi: indikasi.trim(),
       sumber,
-      dokterInstruksi: sumber === "Langsung" ? undefined : dokter.trim(),
+      dokterInstruksiId: sumber === "Langsung" ? undefined : dokter?.pegawaiId,
       waktu: waktu || undefined,
     } as BuatTerapiInput);
   };
@@ -131,11 +134,11 @@ export function InstruksiDialog({
             </div>
             {!isDokter && (
               <>
-                <Isian id={`${id}-dokter`} label="Dokter pemberi instruksi" wajib galat={galat.dokterInstruksi}>
+                <Isian id={`${id}-dokter`} label="Dokter pemberi instruksi" wajib galat={galat.dokterInstruksiId}>
                   {(a) => (
-                    <Input {...a} value={dokter} maxLength={BATAS.nama} autoComplete="off"
-                      onChange={(e) => { setDokter(e.target.value); if (galat.dokterInstruksi) setGalat((g) => tanpa(g, "dokterInstruksi")); }}
-                      className="h-8 text-sm" />
+                    <PilihDokter id={a.id} daftar={daftarDokter} pegawaiId={dokter?.pegawaiId ?? ""} nama={dokter?.nama ?? ""}
+                      salah={a["aria-invalid"]} describedBy={a["aria-describedby"]}
+                      onPilih={(d) => { setDokter(d); setGalat((g) => tanpa(g, "dokterInstruksiId")); }} />
                   )}
                 </Isian>
                 <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-900 ring-1 ring-inset ring-amber-200">

@@ -45,9 +45,9 @@ export function listEntries(kunjunganId: string, tx?: Tx) {
   });
 }
 
-export function entriTerakhir({ kunjunganId, resepItemId, tanggal, shift, jadwal }: DosisMar, tx?: Tx) {
-  return db(tx).marEntry.findFirst({
-    where: { kunjunganId, resepItemId, tanggal, shift, jadwal },
+export function listDosis({ kunjunganId, resepItemId, jadwal }: Pick<DosisMar, "kunjunganId" | "resepItemId" | "jadwal">, tanggal: string[], tx?: Tx) {
+  return db(tx).marEntry.findMany({
+    where: { kunjunganId, resepItemId, jadwal, tanggal: { in: tanggal } },
     include: denganBatch,
     orderBy: { createdAt: "desc" },
   });

@@ -14,7 +14,7 @@ import { TahapBelumSiap } from "../layananShared";
 import { AlasanAlergi } from "./AlasanAlergi";
 import ChecklistAspek, { idButir } from "./ChecklistAspek";
 import DaftarObatResep from "./DaftarObatResep";
-import { DRAF_TELAAH, alergiDiResep, butirDinilai, butirTerkunci, substitusiKosong, susunSubstitusi, telaahKosong } from "./isianTelaah";
+import { DRAF_TELAAH, alergiDiResep, butirDinilai, butirTerkunci, jawabanBerlaku, substitusiKosong, susunSubstitusi, telaahKosong } from "./isianTelaah";
 import KeputusanTelaah, { type SyaratTelaah } from "./KeputusanTelaah";
 import { KonfirmasiLasa, SubstitusiGenerik, idLasa } from "./LasaSubstitusi";
 import PeringatanTelaah from "./PeringatanTelaah";
@@ -53,7 +53,8 @@ function FormTelaah({ order, onSubmit }: Props) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_TELAAH, order.id, telaahKosong(order));
-  const { jawaban, lasa, substitusi, hasil, alasan, alasanAlergi, catatan } = isian;
+  const { lasa, substitusi, hasil, alasan, alasanAlergi, catatan } = isian;
+  const jawaban = jawabanBerlaku(order, isian.jawaban);
   const [coba, setCoba] = useState(false);
   const [sibuk, setSibuk] = useState(false);
 

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import type { LabTestRecord } from "@/lib/master/labTestCatalog";
 import { LAB_KATEGORI_ORDER } from "../katalogLabShared";
 import { LoincField } from "@/components/master/shared";
+import PemakaianLab from "./PemakaianLab";
 import SpesimenSnomedField from "./SpesimenSnomedField";
 
 const inputCls =
@@ -98,6 +99,8 @@ export default function LabIdentitasTab({ draft, onPatch }: Props) {
           />
         </Field>
       </div>
+
+      <PemakaianLab draft={draft} onPatch={onPatch} />
 
       {/* Metode */}
       <Field label="Metode Pemeriksaan" hint="Metode utama tes (boleh di-override per parameter)">

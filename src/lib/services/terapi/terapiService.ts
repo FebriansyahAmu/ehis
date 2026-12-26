@@ -18,6 +18,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import * as defaultDal from "@/lib/dal/terapi/terapiDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { BATAS, galatGolongan, type GolAbo, type KomponenDarah, type Rhesus, type SumberInstruksi } from "@/lib/terapi/katalogTerapi";
@@ -89,11 +90,7 @@ function jam(raw: string | undefined, label: string, kunjunganMulai: Date): Date
   return d;
 }
 
-/** Pemberi instruksi: dokter = akun login; selain dokter wajib TBAK ber-nama dokter. */
-async function pemberiInstruksi(
-  actor: Actor,
-  input: { sumber?: SumberInstruksi; dokterInstruksi?: string },
-): Promise<{ sumber: SumberInstruksi; dokter: string; penulis: string }> {
+async function pemberiInstruksi(actor: Actor, input: { sumber?: SumberInstruksi; dokterInstruksiId?: string }) {
   const penulis = await resolveActorNama(actor);
   const sumber = input.sumber ?? "Langsung";
   if (sumber === "Langsung") {
@@ -102,11 +99,12 @@ async function pemberiInstruksi(
         fields: { sumber: "Pilih Lisan atau Telepon" },
       });
     }
-    return { sumber, dokter: penulis, penulis };
+    return { sumber, dokter: { pegawaiId: actor.pegawaiId, nama: penulis }, penulis };
   }
-  const dokter = input.dokterInstruksi?.trim() ?? "";
-  if (dokter.length < 3) throw Errors.validation("Nama dokter pemberi instruksi wajib diisi", { fields: { dokterInstruksi: "Wajib diisi" } });
-  return { sumber, dokter, penulis };
+  if (!input.dokterInstruksiId) {
+    throw Errors.validation("Pilih dokter pemberi instruksi", { fields: { dokterInstruksiId: "Pilih dokter" } });
+  }
+  return { sumber, dokter: await pastikanDokter(input.dokterInstruksiId, "Dokter pemberi instruksi", "dokterInstruksiId"), penulis };
 }
 
 export function makeTerapiService(deps: { dal?: Dal } = {}) {
@@ -141,7 +139,8 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
       instruksi: input.instruksi,
       indikasi: input.indikasi.trim(),
       sumber: p.sumber,
-      dokterInstruksi: p.dokter,
+      dokterInstruksi: p.dokter.nama,
+      dokterInstruksiId: p.dokter.pegawaiId,
       instruksiAt: waktu,
       ditulisOleh: p.penulis,
       ditulisByUserId: actor.userId || null,
@@ -227,7 +226,7 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
     let oleh = await resolveActorNama(actor);
     if (input.status === "Dihentikan") {
       const p = await pemberiInstruksi(actor, input);
-      if (p.sumber !== "Langsung") oleh = `${p.penulis} (instruksi ${p.sumber.toLowerCase()} ${p.dokter})`;
+      if (p.sumber !== "Langsung") oleh = `${p.penulis} (instruksi ${p.sumber.toLowerCase()} ${p.dokter.nama})`;
     }
     const n = await dal.akhiri(t.id, input.expectedVersion, {
       status: input.status,

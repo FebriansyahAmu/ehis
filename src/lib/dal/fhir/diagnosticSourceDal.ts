@@ -6,7 +6,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 
 export function listLab(kunjunganId: string, tx?: Tx) {
   return db(tx).labOrder.findMany({
-    where: { kunjunganId },
+    where: { kunjunganId, jenis: { not: "POCT" } },
     orderBy: { createdAt: "asc" },
     select: {
       id: true, prioritas: true, status: true, authorPegawaiId: true, catatan: true, createdAt: true, deletedAt: true,

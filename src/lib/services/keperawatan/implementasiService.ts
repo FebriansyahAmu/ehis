@@ -8,17 +8,20 @@ import * as defaultDal from "@/lib/dal/keperawatan/implementasiDal";
 import * as asuhanDal from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { Errors } from "@/lib/errors/appError";
 import { simpanSekali } from "@/lib/errors/unik";
 import type { Actor } from "@/lib/auth/actor";
-import { parseClientDateTime, rsParts } from "@/lib/time/rsTime";
+import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
+import type { Shift } from "@/lib/shift/jamShift";
+import { parseClientDateTime } from "@/lib/time/rsTime";
 import {
-  galatWaktu, shiftDariJam, sifatBawaan, validasiItem,
-  type AlasanTidak, type KategoriTindakan, type Shift, type SifatTindakan, type StatusPelaksanaan,
+  galatWaktu, sifatBawaan, validasiItem,
+  type AlasanTidak, type KategoriTindakan, type SifatTindakan, type StatusPelaksanaan,
 } from "@/lib/keperawatan/implementasi/aturanImplementasi";
 import type { ImplementasiEntity } from "@/lib/dal/keperawatan/implementasiDal";
 import type {
-  CatatImplementasiInput, HapusImplementasiInput, ImplementasiDTO,
+  CatatImplementasiInput, HapusImplementasiInput, ImplementasiDTO, ImplementasiItemInput,
 } from "@/lib/schemas/keperawatan/implementasi";
 
 type Dal = typeof defaultDal;
@@ -47,6 +50,14 @@ function toDTO(r: ImplementasiEntity, actor: Actor): ImplementasiDTO {
 }
 
 const kosong = (v?: string) => (v && v.trim() ? v.trim() : null);
+
+async function pemberiInstruksi({ sifat, pemberiInstruksi: nama, pemberiInstruksiId }: ImplementasiItemInput, urut: number) {
+  if (sifat === "Delegasi" && pemberiInstruksiId) {
+    const dokter = await pastikanDokter(pemberiInstruksiId, "Dokter pemberi instruksi", `items.${urut}.pemberiInstruksi`);
+    return { pemberiInstruksi: dokter.nama, pemberiInstruksiId: dokter.pegawaiId };
+  }
+  return { pemberiInstruksi: sifat === "Kolaborasi" ? kosong(nama) : null, pemberiInstruksiId: null };
+}
 
 export function makeImplementasiService(deps: { dal?: Dal } = {}) {
   const dal = deps.dal ?? defaultDal;
@@ -91,10 +102,10 @@ export function makeImplementasiService(deps: { dal?: Dal } = {}) {
       throw Errors.validation("Lengkapi isian implementasi", { fields: galat });
     }
 
-    const perawat = await resolveActorNama(actor);
+    const [perawat, aturan] = await Promise.all([resolveActorNama(actor), muatAturanShift()]);
     const sesiId = permintaanId ?? randomUUID();
-    const shift = shiftDariJam(rsParts(waktu).hour);
-    const baris = input.items.map((it, urut) => {
+    const { shift } = dinasSaat(aturan, waktu);
+    const baris = await Promise.all(input.items.map(async (it, urut) => {
       const dilakukan = it.status === "Dilakukan";
       const sifat = it.sifat ?? sifatBawaan(it.kategori);
       return {
@@ -110,14 +121,14 @@ export function makeImplementasiService(deps: { dal?: Dal } = {}) {
         alasan: dilakukan ? null : (it.alasan ?? null),
         alasanCatatan: dilakukan ? null : kosong(it.alasanCatatan),
         sifat,
-        pemberiInstruksi: sifat === "Mandiri" ? null : kosong(it.pemberiInstruksi),
+        ...await pemberiInstruksi({ ...it, sifat }, urut),
         waktu,
         shift,
         perawat,
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
       };
-    });
+    }));
     await simpanSekali(() => dal.createMany(baris), () => sudahTercatat(kunjunganId, sesiId, actor));
     return list(kunjunganId, actor);
   }
