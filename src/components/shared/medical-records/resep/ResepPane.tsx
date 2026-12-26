@@ -17,13 +17,14 @@ import ResepItemRow from "@/components/shared/resep/ResepItemRow";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type BarisResep, type IsianObat } from "@/components/shared/resep/isianResep";
 import { DialogObatGanda } from "@/components/shared/resep/DialogObatGanda";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
+import { DaftarEfekSamping, PeringatanEfekSamping } from "@/components/shared/resep/RiwayatEfekSamping";
 import { useAlergiObat } from "@/components/shared/resep/useAlergiObat";
+import { PilihDepo } from "@/components/shared/resep/PilihDepo";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
 import { useFormResep } from "@/components/shared/resep/useFormResep";
 import { useKatalogObat } from "@/components/shared/resep/useKatalogObat";
 import { useObatGanda, type PilihanObatGanda } from "@/components/shared/resep/useObatGanda";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
-import { Select } from "@/components/shared/inputs/Select";
 import {
   KondisiKlinisPanel, AlergiObatBanner, AlergiMatchWarning,
 } from "@/components/shared/resep/ResepKlinisPanel";
@@ -300,16 +301,17 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   }
 
   function kirimResep(ganda: PilihanObatGanda[] = []) {
+    const tujuan = depo.wajib();
+    if (!tujuan) return;
     const terkirim = draftItems.map(keItemRI);
     const selesai = () => {
       onSend(terkirim);
-      toast.success("Resep dikirim ke Farmasi", `${terkirim.length} obat ke ${depo.nama}`);
+      toast.success("Resep dikirim ke Farmasi", `${terkirim.length} obat ke ${tujuan.nama}`);
     };
     const kid = patient.kunjunganId;
     if (kid && adalahUuid(kid)) {
       const isi = bodyResep(order.isian, {
-        depoKode: depo.kode,
-        depoNama: depo.nama,
+        depoKode: tujuan.kode,
         penulisKontak: dpjpKontak === "-" ? undefined : dpjpKontak,
       });
       void order.kirim({ ...isi, ganda }, (body, id) => obatGanda.periksa(createResep(kid, body, id), ganda), selesai);
@@ -320,7 +322,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   }
 
   function handleSend() {
-    if (draftItems.length === 0 || !canOrder || !order.siapDikirim()) return;
+    if (draftItems.length === 0 || !canOrder || !order.siapDikirim() || !depo.wajib()) return;
     if (obatRisikoTinggi(draftItems).length > 0) setPeriksaHam(true);
     else kirimResep();
   }
@@ -338,7 +340,8 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
       )}
       {obatGanda.ganda && <DialogObatGanda ganda={obatGanda.ganda} onKirim={kirimResep} onTutup={obatGanda.tutup} />}
       <KeadaanOrder nama="Resep" order={order} />
-      <GalatMuatan sebutan="Alergi pasien" adaData={alergi.daftar.length > 0} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Alergi dan efek samping obat pasien" adaData={alergi.adaData} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Daftar depo farmasi" adaData={depo.adaData} galat={depo.galat} onUlang={() => void depo.muat()} />
       <GalatMuatan sebutan="Daftar obat" adaData={katalog.adaData} galat={katalog.galat} onUlang={() => void katalog.muat()} />
       {patient.unitLabel === "Rawat Inap" && (
         <ObatBerjalan kunjunganId={patient.kunjunganId ?? ""} resep={resep} bisaHentikan={canCancelOrder} />
@@ -364,7 +367,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         <div className="flex items-center gap-2">
           <div>
             <p className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Depo Farmasi</p>
-            <Select value={depo.nama} onChange={(nama) => order.ubah({ depo: nama })} options={depo.pilihan} className="h-7 min-w-40 py-0" />
+            <PilihDepo depo={depo} onPilih={(nama) => order.ubah({ depo: nama })} />
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
@@ -388,6 +391,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
             <p className="text-xs font-semibold text-slate-700">Tambah Order Obat</p>
 
             <AlergiObatBanner daftar={alergi.daftar} />
+            <DaftarEfekSamping riwayat={alergi.efekSamping} />
 
             <div>
               <Label required>Cari Obat</Label>
@@ -421,6 +425,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
             </AnimatePresence>
 
             {formAlergiHit && <AlergiMatchWarning allergen={formAlergiHit.allergen} reactions={formAlergiHit.reactions} />}
+            <PeringatanEfekSamping namaObat={form.namaObat} riwayat={alergi.efekSamping} />
 
             <div>
               <Label>Dosis Sekali Minum</Label>
@@ -541,7 +546,8 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                       onRemove={() => order.hapusBaris(item.id)}
                       onEdit={order.ubahBaris}
                       onToggleAktif={() => {}}
-                      alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)} />
+                      alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)}
+                      peringatan={<PeringatanEfekSamping namaObat={item.namaObat} riwayat={alergi.efekSamping} />} />
                   ))}
                 </div>
               )}

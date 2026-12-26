@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Activity, Send } from "lucide-react";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
-import { lanjutanJenis } from "@/lib/farmasi/klinis/aturan";
+import { kausalitasTerakhir, lanjutanJenis } from "@/lib/farmasi/klinis/aturan";
 import { KAUSALITAS, type Kausalitas } from "@/lib/farmasi/klinis/katalog";
 import { hitungNaranjo } from "@/lib/farmasi/klinis/naranjo";
 import type { CatatanDTO, LanjutanDTO } from "@/lib/schemas/farmasi/klinis";
@@ -25,13 +25,13 @@ function tampilLanjutan({ data }: LanjutanDTO) {
   );
 }
 
-export function KartuEfekSamping({ catatan, alat }: { catatan: CatatanDTO<"EfekSamping">; alat: AlatKartu }) {
+export function KartuEfekSamping({ catatan, alat, kunjungan }: { catatan: CatatanDTO<"EfekSamping">; alat: AlatKartu; kunjungan?: string }) {
   const [dialog, setDialog] = useState<"perkembangan" | "pelaporan" | null>(null);
   const { isi, obat } = catatan;
   const judul = isi.gejala.join(", ");
   const perkembangan = lanjutanJenis(catatan, "Perkembangan");
   const dilaporkan = lanjutanJenis(catatan, "Pelaporan").length > 0;
-  const kausalitas = perkembangan.findLast((p) => p.data.kausalitas)?.data.kausalitas ?? isi.kausalitas;
+  const kausalitas = kausalitasTerakhir(catatan);
   const naranjo = hitungNaranjo(isi.naranjo);
   const tutup = () => setDialog(null);
 
@@ -63,6 +63,7 @@ export function KartuEfekSamping({ catatan, alat }: { catatan: CatatanDTO<"EfekS
     >
       <BarisData
         butir={[
+          !!kunjungan && { label: "Kunjungan", isi: kunjungan },
           { label: "Obat dicurigai", isi: obat.map((o) => o.nama).join(", ") },
           { label: "Mulai muncul", isi: waktuSingkat(isi.waktu) },
           isi.serius.length > 0 && { label: "Akibat serius", isi: isi.serius.join(", ") },

@@ -15,7 +15,7 @@ export function PemantauanPane({ resepId }: { resepId: string }) {
       tersimpan="Pemantauan dimulai"
       draf={DRAF_PEMANTAUAN}
       form={(alat) => <FormPemantauan {...alat} />}
-      kartu={(catatan, alat) => <KartuPemantauan key={catatan.id} catatan={catatan} alat={alat} />}
+      kartu={(catatan, alat) => <KartuPemantauan key={catatan.id} resepId={resepId} catatan={catatan} alat={alat} />}
     />
   );
 }

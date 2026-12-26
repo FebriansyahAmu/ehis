@@ -77,7 +77,7 @@ export const obatRisikoTinggi = (items: readonly BarisResep[]): BarisResep[] => 
 
 export const bodyResep = (
   { items, catatan, kondisi }: IsianResep,
-  tujuan: Pick<ResepOrderBody, "depoKode" | "depoNama" | "penulisKontak">,
+  tujuan: Pick<ResepOrderBody, "depoKode" | "penulisKontak">,
 ): ResepOrderBody => ({
   ...tujuan,
   catatan: catatan || undefined,

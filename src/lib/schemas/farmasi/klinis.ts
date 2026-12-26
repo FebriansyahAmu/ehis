@@ -135,12 +135,35 @@ export interface IsiCatatan {
   Masalah: Omit<InputUntuk<"Masalah">, "jenis" | "obat"> & { dokter: string };
 }
 
+export type AsalHasil = "Lab" | "POCT" | "Tanda vital";
+
+export interface NilaiPantau {
+  parameter: string;
+  nilai: string;
+  asal?: AsalHasil;
+  diperiksa?: string;
+}
+
+export interface HasilTerakhirDTO {
+  parameter: string;
+  nilai: string;
+  asal: AsalHasil;
+  nama: string;
+  satuan: string;
+  waktu: string;
+  satuanSama: boolean;
+}
+
+export type IsiLanjutan =
+  | Exclude<LanjutanKlinisInput, { jenis: "Hasil" }>
+  | (Omit<Extract<LanjutanKlinisInput, { jenis: "Hasil" }>, "nilai"> & { nilai: NilaiPantau[] });
+
 export interface LanjutanDTO {
   id: string;
   waktu: string;
   oleh: string;
   milikSaya: boolean;
-  data: LanjutanKlinisInput;
+  data: IsiLanjutan;
 }
 
 export interface CatatanDTO<J extends JenisCatatan = JenisCatatan> {
@@ -156,9 +179,30 @@ export interface CatatanDTO<J extends JenisCatatan = JenisCatatan> {
 
 export type CatatanKlinisDTO = { [J in JenisCatatan]: CatatanDTO<J> }[JenisCatatan];
 
+export interface HasilPemantauanDTO {
+  kunjunganId: string;
+  datang: string;
+  hasil: HasilTerakhirDTO[];
+}
+
+export interface EfekSampingObatDTO {
+  id: string;
+  obat: string;
+  zatAktif: string[];
+  namaZat: string[];
+  gejala: string[];
+  serius: boolean;
+  waktu: string;
+}
+
+export interface EfekSampingLamaDTO extends CatatanDTO<"EfekSamping"> {
+  kunjungan: { noKunjungan: string; unit: string; waktu: string };
+}
+
 export interface FarmasiKlinisDTO {
   kunjunganId: string;
   catatan: CatatanKlinisDTO[];
+  efekLama: EfekSampingLamaDTO[];
   obat: { resepItemId: string; nama: string }[];
   dokter: DokterKunjunganDTO[];
   halangan: Record<JenisCatatan, string | null>;

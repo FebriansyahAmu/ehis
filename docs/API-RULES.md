@@ -47,6 +47,8 @@ assertAllowedOrigin(req)  →  getActor(req)  →  assertCan(actor, resource, ac
         →  catch → handleError(e) → envelope gagal + HTTP status
 ```
 
+**Log akses rekam medis:** GET dengan `scopeKunjungan` tercatat sendiri. GET lain yang menampilkan data satu pasien memakai `aksesLog`, dan daftar berisi banyak pasien memakai `aksesDaftar` (contoh: [farmasi/batch/pasien](../src/app/api/v1/farmasi/batch/pasien/route.ts)). Keduanya ditulis sesudah `handler`.
+
 Konsekuensi: **Route file = deklaratif, tanpa `try/catch`, tanpa parsing manual, tanpa if-else domain.**
 
 **Handler mentah** (tanpa `route()`, mis. auth login/refresh/logout yang perlu mengatur cookie) **WAJIB** memanggil `assertAllowedOrigin(req)` dari [originGuard.ts](../src/lib/http/originGuard.ts) di baris pertama `try`, dan `getActor(req)` bila endpoint bukan untuk tamu. Proxy tidak menjaga `/api` — jangan andalkan proxy untuk keamanan endpoint.

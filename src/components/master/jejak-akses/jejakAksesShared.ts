@@ -41,6 +41,7 @@ const DOMAIN_LABEL: Record<string, string> = {
   lab: "Laboratorium",
   rad: "Radiologi",
   farmasi: "Farmasi",
+  "lacak-batch": "Daftar pasien per batch",
   triase: "Triase",
   "asuhan-keperawatan": "Keperawatan",
   "resume-medik": "Resume medik",

@@ -5,11 +5,13 @@
 
 import { z } from "zod";
 import type { DasarCocok } from "@/lib/alergi/cocokAlergi";
+import type { EfekCocok } from "@/lib/farmasi/klinis/riwayatEfek";
 import type { FungsiGinjal } from "@/lib/ginjal/fungsiGinjal";
 import { KATEGORI_OBAT } from "@/lib/obat/golongan";
 import { ALASAN_HENTI } from "@/lib/resep/henti";
 import { PILIHAN_GANDA } from "@/lib/resep/obatGanda";
 import type { JenisPenerima } from "@/lib/resep/penerima";
+import type { EfekSampingObatDTO } from "@/lib/schemas/farmasi/klinis";
 import type { FungsiGinjalPasienDTO } from "@/lib/schemas/ginjal/fungsiGinjal";
 import { BuktiPetugas } from "@/lib/schemas/petugas/petugasPilihan";
 
@@ -38,8 +40,7 @@ export type ResepItemInput = z.infer<typeof ResepItemInput>;
 
 // ── Order input (POST /kunjungan/:id/resep) ───────────────────────────────────
 export const ResepOrderInput = z.object({
-  depoKode: optStr,                         // Location.kode kategori Farmasi (opsional)
-  depoNama: z.string().trim().min(1, "Depo Farmasi wajib").max(120),
+  depoKode: z.string().trim().min(1, "Pilih depo farmasi tujuan").max(60),
   catatan: optStr,
   kondisiGinjal: optStr,
   kondisiMenyusui: optStr,
@@ -327,10 +328,12 @@ export interface AcuanObatDTO {
 export interface ResepItemFarmasiDTO extends ResepItemDTO {
   acuan: AcuanObatDTO | null;
   alergi: { allergen: string; dasar: DasarCocok }[];
+  efekSamping: EfekCocok[];
   stok: number | null;
   sudahDiganti: number;
   sisaTroli: number;
   saranBatch: Omit<BatchObatDTO, "itemId">[];
+  batchStok: Pick<BatchObatDTO, "batchNo" | "kedaluwarsa">[];
 }
 
 export interface AlergiPasienDTO {
@@ -339,6 +342,10 @@ export interface AlergiPasienDTO {
     zatAktif: string[]; namaZat: string[]; dikenali: boolean;
   }[];
   dinyatakanTidakAda: boolean;
+}
+
+export interface RiwayatObatPasienDTO extends AlergiPasienDTO {
+  efekSamping: EfekSampingObatDTO[];
 }
 
 export interface KondisiPasienDTO extends FungsiGinjalPasienDTO {

@@ -11,6 +11,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { depoOrder } from "@/lib/services/order/depoOrder";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { keluarBmhpService } from "@/lib/services/inventory/keluarBmhpService";
@@ -94,7 +95,8 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
     if (input.items.length === 0) throw Errors.validation("Order minimal berisi 1 BMHP");
     // Semua unit → "Menunggu" (masuk worklist Farmasi). Stok TIDAK keluar di sini — keluar saat
     // Depo menekan Terima (lihat receive). Konsisten: worklist = gerbang pengeluaran.
-    const [penulis, barang] = await Promise.all([
+    const [depo, penulis, barang] = await Promise.all([
+      depoOrder(input.depoKode),
       resolveActorNama(actor),
       katalogOrderService.bmhp(input.items.map((it) => it.bmhpId)),
     ]);
@@ -114,8 +116,7 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
     const simpan = () => dal.create({
       id: permintaanId,
       kunjunganId,
-      depoKode: input.depoKode ?? null,
-      depoNama: input.depoNama,
+      ...depo,
       catatan: input.catatan ?? null,
       prioritas: input.prioritas,
       status: "Menunggu",

@@ -5,6 +5,7 @@ import { makeAlergiPasienService } from "./alergiPasienService";
 
 vi.mock("@/lib/dal/alergi/alergiPasienDal", () => ({}));
 vi.mock("@/lib/dal/alergi/kamusObatDal", () => ({ listObatBernama: vi.fn() }));
+vi.mock("@/lib/dal/farmasi/klinisDal", () => ({}));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: vi.fn() }));
 
 const dal = { listAlergi: vi.fn(), listAlergiPendaftaran: vi.fn(), pernahDinyatakanTanpaAlergi: vi.fn() };

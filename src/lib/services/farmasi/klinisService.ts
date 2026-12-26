@@ -10,40 +10,33 @@ import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { galatWaktu, halanganCatat, lanjutanJenis, type PalingAwal } from "@/lib/farmasi/klinis/aturan";
 import { cpptEfekSamping, cpptHasil, cpptMasalah, type IsiCppt } from "@/lib/farmasi/klinis/cpptFarmasi";
+import { sebutAsal } from "@/lib/farmasi/klinis/hasilTerakhir";
 import { JENIS_CATATAN, LANJUTAN_UNTUK, type JenisCatatan } from "@/lib/farmasi/klinis/katalog";
 import type {
-  CatatanKlinisDTO, CatatanKlinisInput, FarmasiKlinisDTO, HapusKlinisInput, IsiCatatan, LanjutanKlinisInput, ObatTerkait,
+  CatatanKlinisDTO, CatatanKlinisInput, FarmasiKlinisDTO, HapusKlinisInput, HasilPemantauanDTO, IsiCatatan, IsiLanjutan, LanjutanKlinisInput, ObatTerkait,
 } from "@/lib/schemas/farmasi/klinis";
 import { muatPencatat } from "@/lib/services/actorName";
 import { listDokterKunjungan, pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { parseClientDateTime, rsJam, rsTanggal } from "@/lib/time/rsTime";
+import { hasilPantauService } from "./hasilPantauService";
+import { toCatatanDTO } from "./klinisDto";
+import { riwayatEfekService } from "./riwayatEfekService";
 
 type Kunjungan = NonNullable<kunjunganDal.KunjunganEntity>;
 type ObatKunjungan = FarmasiKlinisDTO["obat"][number];
 
 const json = (isi: object) => isi as Prisma.InputJsonObject;
+const sebutWaktu = (waktu: Date | string): string => `${rsTanggal(new Date(waktu))} ${rsJam(new Date(waktu))}`;
 
-function toDTO(c: defaultDal.CatatanEntity, actor: Actor): CatatanKlinisDTO {
-  return {
-    id: c.id,
-    jenis: c.jenis,
-    obat: c.obat,
-    isi: c.isi,
-    oleh: c.oleh,
-    milikSaya: c.authorUserId === actor.userId,
-    pada: c.createdAt.toISOString(),
-    lanjutan: c.lanjutan.map((l) => ({
-      id: l.id,
-      waktu: l.waktu.toISOString(),
-      oleh: l.oleh,
-      milikSaya: l.authorUserId === actor.userId,
-      data: { jenis: l.jenis, waktu: l.waktu.toISOString(), ...(l.isi as object) },
-    })),
-  } as unknown as CatatanKlinisDTO;
+interface Pilihan {
+  dal?: typeof defaultDal;
+  pantau?: typeof hasilPantauService;
+  riwayat?: typeof riwayatEfekService;
+  kini?: () => Date;
 }
 
-export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }: { dal?: typeof defaultDal; kini?: () => Date } = {}) {
+export function makeKlinisService({ dal = defaultDal, pantau = hasilPantauService, riwayat = riwayatEfekService, kini = () => new Date() }: Pilihan = {}) {
   async function konteks(resepId: string): Promise<Kunjungan> {
     const resep = await resepDal.findById(resepId);
     if (!resep || resep.deletedAt) throw Errors.notFound("Order resep tidak ditemukan");
@@ -65,14 +58,16 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
 
   async function muat(resepId: string, actor: Actor): Promise<FarmasiKlinisDTO> {
     const kunjungan = await konteks(resepId);
-    const [catatan, obat, dokter] = await Promise.all([
+    const [catatan, efekLama, obat, dokter] = await Promise.all([
       dal.listByKunjungan(kunjungan.id),
+      riwayat.kunjunganLain(kunjungan.patientId, kunjungan.id),
       obatKunjungan(kunjungan.id),
       listDokterKunjungan(kunjungan.id),
     ]);
     return {
       kunjunganId: kunjungan.id,
-      catatan: catatan.map((c) => toDTO(c, actor)),
+      catatan: catatan.map((c) => toCatatanDTO(c, actor.userId)),
+      efekLama,
       obat: [...new Map(obat.map((o) => [o.nama, o])).values()],
       dokter,
       halangan: Object.fromEntries(JENIS_CATATAN.map((j) => [j, halanganCatat(j, kunjungan)])) as Record<JenisCatatan, string | null>,
@@ -117,8 +112,7 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
     if (jenis === "Masalah") return cpptMasalah(isi as IsiCatatan["Masalah"], obat);
     if (jenis === "Pemantauan") return null;
     const efek = isi as IsiCatatan["EfekSamping"];
-    const waktu = new Date(efek.waktu);
-    return cpptEfekSamping(efek, obat, `${rsTanggal(waktu)} ${rsJam(waktu)}`);
+    return cpptEfekSamping(efek, obat, sebutWaktu(efek.waktu));
   }
 
   async function tulisCppt({ id, unit }: Kunjungan, isi: IsiCppt | null, pencatat: Awaited<ReturnType<typeof muatPencatat>>, actor: Actor, tx: Tx): Promise<string | null> {
@@ -191,7 +185,7 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
       () => simpan(kunjungan, input, actor, permintaanId),
       async () => tolakTerhapus(await kirimanMilik(permintaanId, actor, (id) => dal.cari(id, kunjungan.id)), "Catatan"),
     );
-    return toDTO(catatan, actor);
+    return toCatatanDTO(catatan, actor.userId);
   }
 
   function palingAwal({ waktuKunjungan }: Kunjungan, catatan: defaultDal.CatatanEntity): PalingAwal {
@@ -205,7 +199,7 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
     if (!LANJUTAN_UNTUK[jenis].includes(input.jenis)) throw Errors.validation("Tindak lanjut ini tidak berlaku untuk catatan ini");
     const halangan = jenis === "Pemantauan" ? halanganCatat(jenis, kunjungan) : null;
     if (halangan) throw Errors.conflict(halangan);
-    if (lanjutanJenis(toDTO(catatan, actor), "Selesai").length > 0) throw Errors.conflict("Pemantauan ini sudah diakhiri. Muat ulang daftarnya");
+    if (lanjutanJenis(toCatatanDTO(catatan, actor.userId), "Selesai").length > 0) throw Errors.conflict("Pemantauan ini sudah diakhiri. Muat ulang daftarnya");
     if (input.jenis !== "Hasil") return;
     const { parameter } = catatan.isi as unknown as IsiCatatan["Pemantauan"];
     const dikenal = new Set(parameter.map((p) => p.id));
@@ -213,17 +207,32 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
     if (ditulis.some((id) => !dikenal.has(id)) || new Set(ditulis).size < ditulis.length) throw Errors.validation("Ada nilai yang bukan parameter pemantauan ini");
   }
 
+  const hasilUntuk = (kunjungan: Kunjungan, { isi }: defaultDal.CatatanEntity) => pantau.muat(kunjungan, (isi as unknown as IsiCatatan["Pemantauan"]).parameter);
+
+  async function hasilTerbaru(resepId: string, catatanId: string): Promise<HasilPemantauanDTO> {
+    const kunjungan = await konteks(resepId);
+    const catatan = await wajibCatatan(catatanId, kunjungan.id);
+    if (catatan.jenis !== "Pemantauan") throw Errors.validation("Catatan ini bukan pemantauan terapi");
+    return { kunjunganId: kunjungan.id, datang: kunjungan.waktuKunjungan.toISOString(), hasil: await hasilUntuk(kunjungan, catatan) };
+  }
+
+  async function denganAsal(kunjungan: Kunjungan, catatan: defaultDal.CatatanEntity, input: LanjutanKlinisInput, waktu: Date): Promise<IsiLanjutan> {
+    if (input.jenis !== "Hasil" || catatan.jenis !== "Pemantauan") return input;
+    return { ...input, nilai: sebutAsal(input.nilai, await hasilUntuk(kunjungan, catatan), waktu) };
+  }
+
   async function simpanLanjutan(kunjungan: Kunjungan, catatanId: string, input: LanjutanKlinisInput, actor: Actor, id: string | undefined): Promise<void> {
-    const pencatat = await muatPencatat(actor);
+    const awal = await wajibCatatan(catatanId, kunjungan.id);
+    const waktu = bacaWaktu(input.waktu, palingAwal(kunjungan, awal));
+    const [pencatat, isian] = await Promise.all([muatPencatat(actor), denganAsal(kunjungan, awal, input, waktu)]);
     await transaction(async (tx) => {
       await dal.kunci(catatanId, tx);
       const catatan = await wajibCatatan(catatanId, kunjungan.id, tx);
       periksaLanjutan(kunjungan, catatan, input, actor);
-      const waktu = bacaWaktu(input.waktu, palingAwal(kunjungan, catatan));
-      const cppt = input.jenis === "Hasil"
-        ? cpptHasil(catatan.isi as unknown as IsiCatatan["Pemantauan"], catatan.obat as unknown as ObatTerkait[], input)
+      const cppt = isian.jenis === "Hasil"
+        ? cpptHasil(catatan.isi as unknown as IsiCatatan["Pemantauan"], catatan.obat as unknown as ObatTerkait[], isian, sebutWaktu)
         : null;
-      const { jenis, waktu: _waktu, ...isi } = input;
+      const { jenis, waktu: _waktu, ...isi } = isian;
       await dal.buatLanjutan({
         id,
         catatanId,
@@ -248,7 +257,7 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
       },
       async () => !!tolakTerhapus(await kirimanMilik(permintaanId, actor, (id) => dal.cariLanjutan(id, catatanId)), "Tindak lanjut") || null,
     );
-    return toDTO(await wajibCatatan(catatanId, kunjungan.id), actor);
+    return toCatatanDTO(await wajibCatatan(catatanId, kunjungan.id), actor.userId);
   }
 
   async function penghapusan({ alasan }: HapusKlinisInput, actor: Actor): Promise<defaultDal.Penghapusan> {
@@ -284,10 +293,10 @@ export function makeKlinisService({ dal = defaultDal, kini = () => new Date() }:
       if ((await dal.hapusLanjutan(lanjutanId, jejak, tx)) === 0) throw Errors.conflict("Tindak lanjut ini sudah dihapus");
       if (lanjutan.cpptId) await cpptDal.softDelete(lanjutan.cpptId, tx);
     });
-    return toDTO(await wajibCatatan(catatanId, kunjungan.id), actor);
+    return toCatatanDTO(await wajibCatatan(catatanId, kunjungan.id), actor.userId);
   }
 
-  return { muat, buat, lanjut, hapus, hapusLanjutan };
+  return { muat, hasilTerbaru, buat, lanjut, hapus, hapusLanjutan };
 }
 
 export const klinisService = makeKlinisService();

@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ListChecks, LayoutList, Search, X, Loader2 } from "lucide-react";
+import { ListChecks, LayoutList, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMuat } from "@/hooks/useMuat";
+import { adalahUuid } from "@/lib/core/uuid";
 import { toast } from "@/lib/ui/toastStore";
 import { listResep, cancelResep } from "@/lib/api/resep/resep";
 import { listLabOrders, cancelLabOrder } from "@/lib/api/lab/labOrder";
@@ -21,8 +25,6 @@ import { OrderRow } from "./daftarOrder/OrderRow";
 import { ActiveBanner, StatCard } from "./daftarOrder/OrderStats";
 import { OrderCostSummary } from "./daftarOrder/OrderCostSummary";
 import { ConfirmCancelDialog } from "./daftarOrder/CancelDialog";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ── Animations ────────────────────────────────────────────
 
@@ -80,39 +82,34 @@ function EmptyState({ filter, query }: { filter: FilterValue; query: string }) {
 // ── Main component ────────────────────────────────────────
 
 export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatient }) {
-  const kunjunganId = patient.kunjunganId;
-  const isPersisted = !!kunjunganId && UUID_RE.test(kunjunganId);
-
-  const [orders, setOrders]               = useState<Order[]>(isPersisted ? [] : ORDERS_MOCK[patient.noRM] ?? []);
-  const [loading, setLoading]             = useState(isPersisted);
+  const { noRM, kunjunganId = "" } = patient;
+  const isPersisted = adalahUuid(kunjunganId);
   const [filter, setFilter]               = useState<FilterValue>("Semua");
   const [query, setQuery]                 = useState("");
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
 
-  // Ambil order Resep + Lab + BMHP + Radiologi dari DB (kunjungan UUID). Gabung + urut terbaru.
-  const load = useCallback(async (signal?: AbortSignal) => {
-    if (!isPersisted || !kunjunganId) return;
-    try {
-      const [resep, lab, bmhp, rad] = await Promise.all([
-        listResep(kunjunganId, signal),
-        listLabOrders(kunjunganId, signal),
-        listBmhpOrders(kunjunganId, signal),
-        listRadOrders(kunjunganId, signal),
-      ]);
-      if (!signal?.aborted) setOrders(mergeDbOrders(resep, lab, bmhp, rad));
-    } catch {
-      /* diam — pertahankan daftar yang ada */
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [isPersisted, kunjunganId]);
-
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    void load(ac.signal);
-    return () => ac.abort();
-  }, [isPersisted, load]);
+  const ambil = useCallback(async (signal: AbortSignal): Promise<Order[]> => {
+    if (!isPersisted) return ORDERS_MOCK[noRM] ?? [];
+    const [resep, lab, bmhp, rad] = await Promise.all([
+      listResep(kunjunganId, signal),
+      listLabOrders(kunjunganId, signal),
+      listBmhpOrders(kunjunganId, signal),
+      listRadOrders(kunjunganId, signal),
+    ]);
+    return mergeDbOrders(resep, lab, bmhp, rad);
+  }, [isPersisted, kunjunganId, noRM]);
+  const { data, galat, memuat, muat, ganti } = useMuat(ambil);
+  if (!data) {
+    return memuat ? (
+      <div role="status" aria-label="Memuat daftar order" className="flex flex-col gap-3">
+        <Skeleton className="h-20" />
+        <Skeleton className="h-40" />
+      </div>
+    ) : (
+      <GalatMuatan sebutan="Daftar order" adaData={false} galat={galat} onUlang={() => void muat()} />
+    );
+  }
+  const orders = data;
 
   function handleRequestCancel(id: string, noOrder: string, type: OrderType, itemCount: number) {
     setConfirmTarget({ id, noOrder, type, itemCount });
@@ -123,8 +120,7 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
     const target = confirmTarget;
     setConfirmTarget(null);
 
-    // Order DB → batalkan via API (hanya saat Menunggu) + refetch.
-    if (isPersisted && kunjunganId) {
+    if (isPersisted) {
       try {
         if (target.type === "Resep") await cancelResep(kunjunganId, target.id);
         else if (target.type === "Lab") await cancelLabOrder(kunjunganId, target.id);
@@ -132,17 +128,14 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
         else if (target.type === "Radiologi") await cancelRadOrder(kunjunganId, target.id);
         else return;
         toast.success("Order dibatalkan", target.noOrder);
-        await load();
+        await muat();
       } catch (e) {
         toast.error("Gagal membatalkan order", e instanceof Error ? e.message : undefined);
       }
       return;
     }
 
-    // Pasien demo (mock) → update lokal.
-    setOrders((prev) =>
-      prev.map((o) => (o.id === target.id ? { ...o, status: "Dibatalkan" as OrderStatus } : o)),
-    );
+    ganti(orders.map((o) => (o.id === target.id ? { ...o, status: "Dibatalkan" as OrderStatus } : o)));
     toast.success("Order dibatalkan", target.noOrder);
   }
 
@@ -157,6 +150,7 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
 
   return (
     <div className="flex flex-col gap-4">
+      <GalatMuatan sebutan="Daftar order" adaData galat={galat} onUlang={() => void muat()} />
 
       {/* Active orders banner */}
       <ActiveBanner count={activeCount} />
@@ -238,11 +232,7 @@ export default function DaftarOrderTab({ patient }: { patient: DaftarOrderPatien
 
       {/* Order list grouped by date — with stagger animation */}
       <AnimatePresence mode="wait">
-        {loading ? (
-          <div key="loading" className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 py-14 text-slate-400">
-            <Loader2 size={16} className="animate-spin" /> <span className="text-xs">Memuat order…</span>
-          </div>
-        ) : filtered.length === 0 ? (
+        {filtered.length === 0 ? (
           <EmptyState key="empty" filter={filter} query={query} />
         ) : (
           <motion.div

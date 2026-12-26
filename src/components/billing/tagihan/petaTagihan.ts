@@ -2,6 +2,9 @@ import type { BadgeTone } from "@/components/bpjs/shared/badge";
 import type { StatusBayar } from "@/lib/billing/hitungTagihan";
 import type { PenjaminTagihan } from "@/lib/billing/saringanTagihan";
 import type { KelasFilter, PenjaminTipe, UnitFilter } from "./tagihanShared";
+import { labelUnit } from "@/lib/kunjungan/labelUnit";
+
+export { labelUnit };
 
 const UNIT: Record<string, UnitFilter> = { IGD: "IGD", RawatInap: "RI", RawatJalan: "RJ" };
 
@@ -36,10 +39,8 @@ export const STATUS_BAYAR: Record<StatusBayar, { label: string; nada: BadgeTone 
 const LABEL_KELAS: Record<string, string> = {
   VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3", ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
 };
-const LABEL_UNIT: Record<string, string> = { IGD: "IGD", RawatInap: "Rawat inap", RawatJalan: "Rawat jalan" };
 
 export const labelKelas = (kelas: string): string => LABEL_KELAS[kelas] ?? kelas;
-export const labelUnit = (unit: string): string => LABEL_UNIT[unit] ?? unit;
 export const tempatRawat = ({ unit, kelas }: { unit: string; kelas: string | null }): string =>
   [labelUnit(unit), unit === "RawatInap" && kelas && labelKelas(kelas)].filter(Boolean).join(" · ");
 

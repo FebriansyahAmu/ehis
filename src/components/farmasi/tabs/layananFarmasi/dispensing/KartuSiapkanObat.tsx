@@ -84,6 +84,7 @@ export default function KartuSiapkanObat({ prefix, order, item, cek, onCek, tand
             satuan={satuan(item)}
             perlu={perluKeluar(item)}
             baris={batch.baris}
+            stok={item.batchStok}
             onUbah={batch.onUbah}
             galat={batch.galat}
           />

@@ -4,15 +4,19 @@ import { CatatanKlinisInput, LanjutanKlinisInput } from "@/lib/schemas/farmasi/k
 
 const m = vi.hoisted(() => ({
   dal: {
-    listByKunjungan: vi.fn(), cari: vi.fn(), kunci: vi.fn(), buat: vi.fn(), hapus: vi.fn(), cariLanjutan: vi.fn(), buatLanjutan: vi.fn(), hapusLanjutan: vi.fn(),
+    listByKunjungan: vi.fn(), listEfekPasien: vi.fn(), cari: vi.fn(), kunci: vi.fn(), buat: vi.fn(), hapus: vi.fn(), cariLanjutan: vi.fn(), buatLanjutan: vi.fn(), hapusLanjutan: vi.fn(),
   },
   cppt: { create: vi.fn(), softDelete: vi.fn() },
   alergi: { createItem: vi.fn(), getHeader: vi.fn(), upsertHeader: vi.fn(), softDeleteItem: vi.fn() },
   kunjungan: vi.fn(),
+  lab: vi.fn(),
+  vital: vi.fn(),
 }));
 
 vi.mock("@/lib/db/prisma", () => ({ transaction: async (jalan: (tx: object) => unknown) => jalan({}) }));
 vi.mock("@/lib/dal/farmasi/klinisDal", () => m.dal);
+vi.mock("@/lib/dal/alergi/kamusObatDal", () => ({ listObatBernama: async () => [] }));
+vi.mock("@/lib/dal/farmasi/hasilPantauDal", () => ({ listHasilLab: m.lab, vitalTerakhir: m.vital, spesimenTes: async () => new Map() }));
 vi.mock("@/lib/dal/cppt/cpptDal", () => m.cppt);
 vi.mock("@/lib/dal/asesmenMedis/asesmenAlergiDal", () => m.alergi);
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: m.kunjungan }));
@@ -66,6 +70,35 @@ beforeEach(() => {
   m.dal.buat.mockResolvedValue({ id: "c1" });
   m.dal.cari.mockResolvedValue(baris("EfekSamping", { waktu: "2026-12-26T01:00:00.000Z" }));
   m.dal.hapusLanjutan.mockResolvedValue(1);
+  m.lab.mockResolvedValue([]);
+  m.vital.mockResolvedValue(null);
+});
+
+describe("hasil terakhir pasien", () => {
+  const SAMPEL = new Date("2026-12-26T01:00:00.000Z");
+  const order = (nilai: string, perubahan: object = {}) => ({
+    jenis: "Laboratorium", createdAt: SAMPEL, diterimaAt: null, results: [{ values: [{ nama: "Kalium (K)", satuan: "mEq/L", nilai, kategori: "Kimia Klinik", labTestId: null }] }], ...perubahan,
+  });
+
+  beforeEach(() => m.dal.cari.mockResolvedValue(baris("Pemantauan", PANTAU)));
+
+  it("order tanpa hasil sah dilewati, POCT disebut asalnya", async () => {
+    m.lab.mockResolvedValue([order("6.1", { results: [] })]);
+    expect((await layanan.hasilTerbaru("r1", "c1")).hasil).toEqual([]);
+    m.lab.mockResolvedValue([order("5.8", { jenis: "POCT" })]);
+    expect((await layanan.hasilTerbaru("r1", "c1")).hasil).toMatchObject([{ parameter: "p1", asal: "POCT", nilai: "5.8", satuanSama: true }]);
+  });
+
+  it("asal nilai ditentukan server saat disimpan", async () => {
+    m.lab.mockResolvedValue([order("5.8")]);
+    await layanan.lanjut("r1", "c1", hasil(), sari);
+    expect(m.dal.buatLanjutan.mock.calls[0][0].isi.nilai).toEqual([{ parameter: "p1", nilai: "5,8", asal: "Lab", diperiksa: SAMPEL.toISOString() }]);
+  });
+
+  it("catatan selain pemantauan ditolak", async () => {
+    m.dal.cari.mockResolvedValue(baris("EfekSamping", { waktu: SAMPEL.toISOString() }));
+    await expect(layanan.hasilTerbaru("r1", "c1")).rejects.toThrow("bukan pemantauan");
+  });
 });
 
 describe("mencatat", () => {

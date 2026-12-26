@@ -29,6 +29,7 @@ import { cn } from "@/lib/ui/utils";
 import { angka, rp } from "../beranda/berandaShared";
 import { InputAngka, MEDAN_INPUT } from "../barang/InputAngka";
 import KonfirmasiDialog from "../opname/KonfirmasiDialog";
+import { CocokkanBatch } from "./CocokkanBatch";
 import InputTanggal from "./InputTanggal";
 import KatalogBarang, { kunciBarang } from "./KatalogBarang";
 import PilihLokasi from "./PilihLokasi";
@@ -471,6 +472,7 @@ function KartuBaris({
             }}
           />
         </div>
+        {b.batch.trim() && b.ed && <CocokkanBatch item={b.item} batchNo={b.batch} kedaluwarsa={b.ed} />}
         {subtotal > 0 && (
           <p className="text-right text-[11px] text-muted-foreground tabular-nums">
             Subtotal <span className="font-semibold text-foreground">{rp(subtotal)}</span>

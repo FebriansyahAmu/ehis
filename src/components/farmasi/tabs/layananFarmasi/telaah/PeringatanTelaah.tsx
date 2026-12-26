@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Droplets, PackageX, ShieldAlert, ShieldCheck, ShieldQuestion, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Droplets, PackageX, ShieldAlert, ShieldCheck, ShieldQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { Badge } from "@/components/ui/badge";
 import type { FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import { RincianGinjal } from "@/components/shared/ginjal/RingkasanGinjal";
 import { perluSesuaikanDosis } from "@/lib/ginjal/fungsiGinjal";
 import type { AlergiPasienDTO } from "@/lib/schemas/resep/resep";
+import { tanggalInstan } from "@/lib/time/localTime";
 import { alergiDiResep, type AlergiObatResep } from "./isianTelaah";
 
 type Nada = "bahaya" | "perhatian" | "tenang";
@@ -98,6 +99,24 @@ function PeringatanAlergi({ alergi, cocok }: { alergi: AlergiPasienDTO | null; c
   );
 }
 
+function PeringatanEfek({ items }: Pick<FarmasiOrder, "items">) {
+  const cocok = items.flatMap(({ id, namaObat, efekSamping }) => efekSamping.map((e) => ({ ...e, itemId: id, namaObat })));
+  if (cocok.length === 0) return null;
+  return (
+    <Kotak nada={cocok.some((c) => c.efek.serius) ? "bahaya" : "perhatian"} ikon={TriangleAlert} judul="Pernah menimbulkan efek samping">
+      <ul className="space-y-0.5">
+        {cocok.map(({ itemId, namaObat, efek, dasar }) => (
+          <li key={`${itemId}-${efek.id}-${efek.obat}`}>
+            <span className="font-semibold">{namaObat}</span>: {efek.gejala.join(", ")} sesudah {efek.obat}{dasar === "golongan" && " (satu golongan)"},{" "}
+            <time dateTime={efek.waktu} className="tabular-nums">{tanggalInstan(efek.waktu)}</time>{efek.serius && ", serius"}
+          </li>
+        ))}
+      </ul>
+      <p>Bicarakan dengan dokter penulis apakah obatnya perlu diganti atau dipantau.</p>
+    </Kotak>
+  );
+}
+
 function PeringatanGinjal({ items, kondisi }: Pick<FarmasiOrder, "items" | "kondisi">) {
   const ginjal = kondisi?.ginjal ?? null;
   const beracuan = items.filter((i) => i.dosisGinjal);
@@ -131,6 +150,7 @@ export default function PeringatanTelaah({ order }: { order: FarmasiOrder }) {
   return (
     <div className="grid gap-3 @3xl:grid-cols-2">
       <PeringatanAlergi alergi={order.alergi} cocok={alergiDiResep(order)} />
+      <PeringatanEfek items={order.items} />
       <PeringatanGinjal items={order.items} kondisi={order.kondisi} />
       {ham.length > 0 && (
         <Kotak nada="perhatian" ikon={AlertTriangle} judul={`${ham.length} obat High Alert`}>

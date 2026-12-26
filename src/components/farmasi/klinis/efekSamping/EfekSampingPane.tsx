@@ -1,6 +1,7 @@
 import { PaneKlinis } from "../PaneKlinis";
 import { FormEfekSamping } from "./FormEfekSamping";
 import { DRAF_EFEK } from "./isianEfek";
+import { EfekSampingLama } from "./EfekSampingLama";
 import { KartuEfekSamping } from "./KartuEfekSamping";
 
 export function EfekSampingPane({ resepId }: { resepId: string }) {
@@ -16,6 +17,7 @@ export function EfekSampingPane({ resepId }: { resepId: string }) {
       draf={DRAF_EFEK}
       form={(alat) => <FormEfekSamping {...alat} />}
       kartu={(catatan, alat) => <KartuEfekSamping key={catatan.id} catatan={catatan} alat={alat} />}
+      tambahan={({ efekLama }) => <EfekSampingLama daftar={efekLama} />}
     />
   );
 }

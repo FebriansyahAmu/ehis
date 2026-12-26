@@ -1,9 +1,11 @@
 import InputTanggal from "@/components/inventory/pengiriman/InputTanggal";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { Medan } from "@/components/shared/Medan";
+import { PeringatanBatch } from "@/components/shared/batch/PeringatanBatch";
 import { PilihanIsian } from "@/components/shared/PilihanIsian";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { bedaTanggal } from "@/lib/inventory/bagiBatch";
 import type { MarEntryDTO } from "@/lib/schemas/mar/mar";
 import { BATCH_LAIN, opsiBatch, TIDAK_TERDAFTAR, type GalatTempat, type IsianTempat, type PilihanTempat } from "./isianTempat";
 
@@ -76,6 +78,7 @@ export function IsianTempatObat({ id, isian, pilihan, onUbah, dijaga, satuan, ta
             id={`${id}-kedaluwarsa`} label="Kedaluwarsa (opsional)" petunjuk="06/2027 atau 30/06/2027" bolehBulan
             value={isian.kedaluwarsaLain} onChange={(kedaluwarsaLain) => onUbah({ ...isian, kedaluwarsaLain })}
           />
+          <PeringatanBatch beda={bedaTanggal(terpilih.batch, { batchNo: isian.batchLain, kedaluwarsa: isian.kedaluwarsaLain })} className="sm:col-span-2" />
         </div>
       )}
     </>

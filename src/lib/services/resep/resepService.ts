@@ -7,6 +7,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as marDal from "@/lib/dal/mar/marDal";
 import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { depoOrder } from "@/lib/services/order/depoOrder";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
 import { muatPenilaiBatas, penilaiBatas } from "@/lib/services/obat/batasObatService";
@@ -97,7 +98,8 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     if (input.items.length === 0) throw Errors.validation("Resep minimal berisi 1 obat");
     // RJ/Poli → langsung worklist (resepsi = antrean fisik). IGD/RI → "Menunggu" (perlu diterima Farmasi dulu).
     const statusAwal = k.unit === "RawatJalan" ? "Diterima" : "Menunggu";
-    const [penulis, obat] = await Promise.all([
+    const [depo, penulis, obat] = await Promise.all([
+      depoOrder(input.depoKode),
       resolveActorNama(actor),
       katalogOrderService.obat(input.items.map((it) => it.kodeObat)),
     ]);
@@ -108,8 +110,7 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
     const data: CreateResepOrderData = {
       id: permintaanId,
       kunjunganId,
-      depoKode: input.depoKode ?? null,
-      depoNama: input.depoNama,
+      ...depo,
       catatan: input.catatan ?? null,
       kondisiGinjal: input.kondisiGinjal ?? null,
       kondisiMenyusui: input.kondisiMenyusui ?? null,

@@ -28,6 +28,17 @@ export function listByKunjungan(kunjunganId: string) {
   });
 }
 
+const EFEK_DIBACA = 50;
+
+export function listEfekPasien(patientId: string) {
+  return db().farmasiKlinis.findMany({
+    where: { jenis: "EfekSamping", deletedAt: null, kunjungan: { patientId, deletedAt: null, status: { not: "Cancelled" } } },
+    include: { ...denganLanjutan, kunjungan: { select: { noKunjungan: true, unit: true, waktuKunjungan: true } } },
+    orderBy: { createdAt: "desc" },
+    take: EFEK_DIBACA,
+  });
+}
+
 export function cari(id: string, kunjunganId: string, tx?: Tx) {
   return db(tx).farmasiKlinis.findFirst({ where: { id, kunjunganId }, include: denganLanjutan });
 }

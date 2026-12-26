@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bagiFefo, batchKemasan, batchStokLewat, galatBatch, pasangBatch, type BatchStok } from "./bagiBatch";
+import { bagiFefo, batchKemasan, batchStokLewat, bedaBatch, bedaTanggal, galatBatch, pasangBatch, type BatchStok } from "./bagiBatch";
 
 const HARI_INI = "2026-12-28";
 const stok: BatchStok[] = [
@@ -24,6 +24,27 @@ describe("bagiFefo", () => {
     const { bagian, kurang } = bagiFefo(stok, 20, HARI_INI);
     expect(bagian.reduce((n, b) => n + b.jumlah, 0)).toBe(15);
     expect(kurang).toBe(5);
+  });
+});
+
+describe("batch yang diketik dibandingkan dengan stok", () => {
+  it("tahun yang salah ketik diberi tahu, beda hari di bulan yang sama tidak", () => {
+    expect(bedaBatch(stok, { batchNo: " m-01 ", kedaluwarsa: "2028-02-28" })).toMatchObject({ batchNo: "M-01", kedaluwarsa: "2027-02-01" });
+    expect(bedaBatch(stok, { batchNo: "M-01", kedaluwarsa: "2027-02-28" })).toBeNull();
+    expect(bedaBatch(stok, { batchNo: "M-01", kedaluwarsa: "" })).toBeNull();
+  });
+
+  it("nomor yang tidak ada di stok diberi tahu, kecuali stoknya memang tanpa nomor kemasan", () => {
+    expect(bedaBatch(stok, { batchNo: "M-O1", kedaluwarsa: "2027-02-01" })).toEqual({ batchNo: "M-O1", kedaluwarsa: null });
+    expect(bedaBatch(stok, { batchNo: "M-0", kedaluwarsa: "" })).toBeNull();
+    expect(bedaBatch([stok[3]], { batchNo: "M-01", kedaluwarsa: "2027-02-01" })).toBeNull();
+    expect(bedaBatch(stok, { batchNo: "  ", kedaluwarsa: "2027-02-01" })).toBeNull();
+  });
+
+  it("cukup cocok dengan salah satu lokasi", () => {
+    const duaLokasi = [{ batchNo: "M-01", kedaluwarsa: "2028-02-01" }, { batchNo: "M-01", kedaluwarsa: "2027-02-01" }];
+    expect(bedaTanggal(duaLokasi, { batchNo: "M-01", kedaluwarsa: "2027-02-28" })).toBeNull();
+    expect(bedaTanggal(duaLokasi, { batchNo: "BARU", kedaluwarsa: "2027-02-28" })).toBeNull();
   });
 });
 

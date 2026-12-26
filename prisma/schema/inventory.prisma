@@ -124,6 +124,7 @@ model StockMovement {
   @@index([toLocationId])
   @@index([refType, refNo])
   @@index([createdAt, id]) // riwayat terbaru + cursor
+  @@index([batchId])
   @@map("stock_movement")
   @@schema("inventory")
 }

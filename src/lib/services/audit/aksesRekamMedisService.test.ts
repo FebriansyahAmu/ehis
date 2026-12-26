@@ -32,6 +32,7 @@ function actor(over: Partial<Actor> = {}): Actor {
 function fakeDal(over: Partial<typeof DalNS> = {}) {
   return {
     upsert: vi.fn(async () => 1),
+    upsertKunjungan: vi.fn(async () => 1),
     findKunjunganSubject: vi.fn(async () => ({ patient_id: "pasien-1", unit: "RawatInap" })),
     findPasienByNoRm: vi.fn(async () => ({ id: "pasien-1", no_rm: "26110001", nama: "BUDI" })),
     findPegawai: vi.fn(async () => null),
@@ -109,6 +110,29 @@ describe("recordRead", () => {
         actor: actor(), patientId: "p", domain: "x", outcome: "allowed", ip: null,
       }),
     ).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe("recordDaftar", () => {
+  const catat = (dal: ReturnType<typeof fakeDal>, kunjunganIds: string[]) =>
+    makeAksesRekamMedisService(dal).recordDaftar({ actor: actor(), kunjunganIds, domain: "lacak-batch", ip: "10.0.0.9" });
+
+  it("satu perintah untuk semua pasien di daftar", async () => {
+    const dal = fakeDal();
+    await catat(dal, ["kunj-1", "kunj-2"]);
+    expect(dal.upsertKunjungan).toHaveBeenCalledExactlyOnceWith(["kunj-1", "kunj-2"], expect.objectContaining({
+      careUnits: ["IGD"], jalurLuarUnit: jalurAkses(actor(), null), domains: ["lacak-batch"], ipHash: hashIp("10.0.0.9"),
+    }));
+  });
+
+  it("daftar kosong tidak ditulis, dan kegagalan tidak menggagalkan halaman", async () => {
+    const dal = fakeDal({ upsertKunjungan: vi.fn(async () => { throw new Error("db down"); }) as never });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await catat(dal, []);
+    expect(dal.upsertKunjungan).not.toHaveBeenCalled();
+    await expect(catat(dal, ["kunj-1"])).resolves.toBeUndefined();
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });

@@ -47,7 +47,7 @@ export const salinOrderBmhp = (lama: readonly BmhpDraftItem[], order: BmhpOrderD
 
 export const bodyOrderBmhp = (
   { items, catatan, prioritas }: IsianOrderBmhp,
-  tujuan: Pick<BmhpOrderBody, "depoKode" | "depoNama" | "penulisKontak">,
+  tujuan: Pick<BmhpOrderBody, "depoKode" | "penulisKontak">,
 ): BmhpOrderBody => ({
   ...tujuan,
   catatan: catatan || undefined,

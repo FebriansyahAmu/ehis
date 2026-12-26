@@ -1,17 +1,9 @@
 "use client";
 
-// Landing Farmasi (DB-driven) — orkestrator: ringkasan · tab Worklist resep | Worklist BMHP | Antrean
-// | Register N/P | PIO. Sumber: GET /farmasi/resep?aktif=1 & /farmasi/bmhp?aktif=1 (order berjalan +
-// yang selesai hari ini, zona RS). Galat muat: data terakhir yang berhasil TETAP tampil. Muat ulang
-// lewat tombol, sesudah aksi, tiap 60 dtk selama tab terlihat, dan saat tab kembali terlihat. Order
-// resep baru diumumkan (toast + live region); order CITO baru = peringatan. Tab aktif disimpan di URL
-// (?tab=) agar kembali dari ruang kerja order tetap di tab yang sama.
-// Komponen shadcn: Tabs · Button · Tooltip.
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, ClipboardList, MonitorSmartphone, Pill, RotateCw, ShieldAlert, Syringe, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, ClipboardList, MonitorSmartphone, PackageSearch, Pill, RotateCw, ShieldAlert, Syringe, Users, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -39,11 +31,12 @@ import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
 import { useAntreanFarmasi } from "./antrean/useAntreanFarmasi";
 import { useNomorResep } from "./antrean/useNomorResep";
 import { useTahanTelaah } from "./antrean/useTahanTelaah";
+import LacakBatchPane from "./lacakBatch/LacakBatchPane";
 import RegisterNarPsiPane from "./narPsi/RegisterNarPsiPane";
 import PIOPane from "./pio/PIOPane";
 
-type View = "resep" | "bmhp" | "antrean" | "narpsi" | "pio";
-const VIEWS: View[] = ["resep", "bmhp", "antrean", "narpsi", "pio"];
+type View = "resep" | "bmhp" | "antrean" | "batch" | "narpsi" | "pio";
+const VIEWS: View[] = ["resep", "bmhp", "antrean", "batch", "narpsi", "pio"];
 
 const INTERVAL_MS = 60_000;
 
@@ -170,6 +163,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
           sorot: siapDipanggil > 0 ? ("amber" as const) : null,
         }]
       : []),
+    { key: "batch", label: "Lacak batch", ikon: PackageSearch, n: null, sorot: null },
     { key: "narpsi", label: "Register N/P", ikon: ShieldAlert, n: null, sorot: null },
     { key: "pio", label: "Informasi obat", ikon: BookOpen, n: pioPending || null, sorot: pioPending > 0 ? "amber" : null },
   ];
@@ -284,6 +278,9 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
                   sekarang={now}
                   onTanpaNomor={() => bukaWorklist("aktif", ["tanpaNomor"])}
                 />
+              </TabsContent>
+              <TabsContent value="batch">
+                <LacakBatchPane />
               </TabsContent>
               <TabsContent value="narpsi">
                 <RegisterNarPsiPane />

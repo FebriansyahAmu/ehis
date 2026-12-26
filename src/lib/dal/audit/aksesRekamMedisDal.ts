@@ -22,6 +22,19 @@ export interface AksesUpsert {
   at: Date;
 }
 
+export interface AksesDaftarUpsert extends Pick<AksesUpsert, "userId" | "pegawaiId" | "roles" | "domains" | "ipHash" | "bucketStart" | "at"> {
+  careUnits: string[];
+  jalurLuarUnit: string;
+}
+
+const SUDAH_TERCATAT = Prisma.sql`
+    ON CONFLICT ("user_id","subject_key","bucket_start","outcome") DO UPDATE SET
+      "last_at" = GREATEST("akses_rekam_medis"."last_at", EXCLUDED."last_at"),
+      "hit_count" = "akses_rekam_medis"."hit_count" + 1,
+      "domains" = ARRAY(
+        SELECT DISTINCT d FROM unnest("akses_rekam_medis"."domains" || EXCLUDED."domains") AS d ORDER BY d
+      )`;
+
 /** Insert, atau perbarui baris di jendela yang sama (last_at maju · hit_count+1 · domains ∪). */
 export function upsert(e: AksesUpsert) {
   return db().$executeRaw`
@@ -32,12 +45,20 @@ export function upsert(e: AksesUpsert) {
       (${e.id}::uuid, ${e.userId}::uuid, ${e.pegawaiId}::uuid, ${e.roles}::text[], ${e.patientId}::uuid,
        ${e.kunjunganId}::uuid, ${e.subjectKey}, ${e.unit}, ${e.jalur}, ${e.domains}::text[], ${e.outcome},
        ${e.ipHash}, ${e.bucketStart}, ${e.at}, ${e.at})
-    ON CONFLICT ("user_id","subject_key","bucket_start","outcome") DO UPDATE SET
-      "last_at" = GREATEST("akses_rekam_medis"."last_at", EXCLUDED."last_at"),
-      "hit_count" = "akses_rekam_medis"."hit_count" + 1,
-      "domains" = ARRAY(
-        SELECT DISTINCT d FROM unnest("akses_rekam_medis"."domains" || EXCLUDED."domains") AS d ORDER BY d
-      )
+    ${SUDAH_TERCATAT}
+  `;
+}
+
+export function upsertKunjungan(kunjunganIds: readonly string[], e: AksesDaftarUpsert) {
+  return db().$executeRaw`
+    INSERT INTO "auth"."akses_rekam_medis"
+      ("id","user_id","pegawai_id","roles","patient_id","kunjungan_id","subject_key","unit","jalur",
+       "domains","outcome","ip_hash","bucket_start","first_at","last_at")
+    SELECT gen_random_uuid(), ${e.userId}::uuid, ${e.pegawaiId}::uuid, ${e.roles}::text[], k."patient_id", k."id", k."id"::text, k."unit"::text,
+      CASE WHEN k."unit"::text = ANY(${e.careUnits}::text[]) THEN 'unit' ELSE ${e.jalurLuarUnit} END,
+      ${e.domains}::text[], 'allowed', ${e.ipHash}, ${e.bucketStart}, ${e.at}, ${e.at}
+    FROM "encounter"."kunjungan" k WHERE k."id" = ANY(${[...kunjunganIds]}::uuid[])
+    ${SUDAH_TERCATAT}
   `;
 }
 

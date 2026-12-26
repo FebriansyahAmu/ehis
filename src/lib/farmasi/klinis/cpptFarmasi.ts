@@ -1,4 +1,4 @@
-import type { IsiCatatan, LanjutanKlinisInput, ObatTerkait } from "@/lib/schemas/farmasi/klinis";
+import type { IsiCatatan, IsiLanjutan, ObatTerkait } from "@/lib/schemas/farmasi/klinis";
 import { posisiNilai } from "./aturan";
 import { KAUSALITAS } from "./katalog";
 
@@ -39,14 +39,18 @@ export function cpptEfekSamping(isi: IsiCatatan["EfekSamping"], obat: readonly O
 }
 
 export function cpptHasil(
-  { tujuan, parameter }: IsiCatatan["Pemantauan"], obat: readonly ObatTerkait[], { nilai, penilaian, rekomendasi }: Extract<LanjutanKlinisInput, { jenis: "Hasil" }>,
+  { tujuan, parameter }: IsiCatatan["Pemantauan"], obat: readonly ObatTerkait[], { nilai, penilaian, rekomendasi }: Extract<IsiLanjutan, { jenis: "Hasil" }>,
+  sebutWaktu: (iso: string) => string,
 ): IsiCppt | null {
   if (!rekomendasi) return null;
-  const tulis = nilai.flatMap(({ parameter: id, nilai: angka }) => {
+  const tulis = nilai.flatMap(({ parameter: id, nilai: angka, asal, diperiksa }) => {
     const p = parameter.find((x) => x.id === id);
     if (!p) return [];
     const posisi = posisiNilai(angka, p);
-    return [`${p.nama} ${angka}${p.satuan ? ` ${p.satuan}` : ""}${posisi && posisi !== "dalam target" ? ` (${posisi} target)` : ""}`];
+    return [[
+      `${p.nama} ${angka}${p.satuan ? ` ${p.satuan}` : ""}${posisi && posisi !== "dalam target" ? ` (${posisi} target)` : ""}`,
+      asal && diperiksa && `${asal} ${sebutWaktu(diperiksa)}`,
+    ].filter(Boolean).join(", ")];
   });
   return {
     subjektif: null,

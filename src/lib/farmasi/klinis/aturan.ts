@@ -1,7 +1,7 @@
 import { rentangHasil } from "@/lib/lab/angkaHasil";
 import { alasanTolakTulis, type KeadaanKunjungan } from "@/lib/kunjungan/tulisRekamMedis";
-import type { CatatanDTO, CatatanKlinisDTO, LanjutanKlinisInput, ParameterPantau } from "@/lib/schemas/farmasi/klinis";
-import type { JenisCatatan, JenisLanjutan } from "./katalog";
+import type { CatatanDTO, CatatanKlinisDTO, IsiLanjutan, ParameterPantau } from "@/lib/schemas/farmasi/klinis";
+import type { JenisCatatan, JenisLanjutan, Kausalitas } from "./katalog";
 
 const MENIT_MS = 60_000;
 const TOLERANSI_MS = 5 * MENIT_MS;
@@ -25,11 +25,14 @@ export function tulisTarget({ bawah, atas, satuan }: Pick<ParameterPantau, "bawa
   return rentang ? [rentang, satuan].filter(Boolean).join(" ") : "Tanpa batas angka";
 }
 
-type Lanjutan<J extends JenisLanjutan> = CatatanDTO["lanjutan"][number] & { data: Extract<LanjutanKlinisInput, { jenis: J }> };
+type Lanjutan<J extends JenisLanjutan> = CatatanDTO["lanjutan"][number] & { data: Extract<IsiLanjutan, { jenis: J }> };
 
 export function lanjutanJenis<J extends JenisLanjutan>({ lanjutan }: Pick<CatatanDTO, "lanjutan">, jenis: J): Lanjutan<J>[] {
   return lanjutan.filter((l): l is Lanjutan<J> => l.data.jenis === jenis);
 }
+
+export const kausalitasTerakhir = (efek: Pick<CatatanDTO<"EfekSamping">, "isi" | "lanjutan">): Kausalitas | null =>
+  lanjutanJenis(efek, "Perkembangan").findLast((p) => p.data.kausalitas)?.data.kausalitas ?? efek.isi.kausalitas;
 
 export function perluTindakLanjut(catatan: CatatanKlinisDTO): boolean {
   switch (catatan.jenis) {

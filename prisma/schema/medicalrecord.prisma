@@ -1134,6 +1134,7 @@ model ResepDispensingBatch {
   @@index([dispensingId])
   @@index([resepItemId])
   @@index([batchNo])
+  @@index([batchId])
   @@map("resep_dispensing_batch")
   @@schema("medicalrecord")
 }
@@ -2855,6 +2856,7 @@ model MarEntryBatch {
 
   @@index([marEntryId])
   @@index([batchNo])
+  @@index([batchId])
   @@map("mar_entry_batch")
   @@schema("medicalrecord")
 }
