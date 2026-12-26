@@ -1,14 +1,19 @@
 import type { AlergiObatRef } from "@/lib/alergi/cocokAlergi";
+import { kenaliAlergen, type AlergenDikenal } from "@/lib/alergi/kenaliAlergen";
 import * as defaultDal from "@/lib/dal/alergi/alergiPasienDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import type { AlergiPasienDTO } from "@/lib/schemas/resep/resep";
+import { muatKamusObat } from "./kamusObat";
 
-export interface AlergiTercatat extends AlergiObatRef {
+interface AlergiTertulis extends AlergiObatRef {
   kategori: string;
   status: string;
+  zatAktif: string[];
 }
+
+export type AlergiTercatat = AlergiTertulis & AlergenDikenal;
 
 export interface AlergiPasien {
   daftar: AlergiTercatat[];
@@ -18,44 +23,57 @@ export interface AlergiPasien {
 const URUTAN_BERAT = ["Berat", "Sedang", "Ringan"];
 
 const DARI_PENDAFTARAN = "Pendaftaran";
+const BUKAN_OBAT = new Set(["Makanan", "Lainnya"]);
+const BUKAN_ZAT_OBAT: AlergenDikenal = { zatAktif: [], namaZat: [], dikenali: true };
 
 type Baris = Awaited<ReturnType<typeof defaultDal.listAlergi>>[number];
 
-const toAlergi = ({ category, allergen, reactions, severity, status, bzaKode }: Baris): AlergiTercatat => ({
+export const kodeZat = ({ zatAktif, bzaKode }: { zatAktif: string[]; bzaKode: string | null }): string[] =>
+  zatAktif.length > 0 || !bzaKode ? zatAktif : [bzaKode];
+
+const toAlergi = ({ category, allergen, reactions, severity, status, ...zat }: Baris): AlergiTertulis => ({
   kategori: category,
   allergen,
   reactions,
   severity: severity as AlergiTercatat["severity"],
   status,
-  bzaKode: bzaKode ?? undefined,
+  zatAktif: kodeZat(zat),
 });
 
-const dariPendaftaran = ({ nama, reaksi, tingkat }: Awaited<ReturnType<typeof defaultDal.listAlergiPendaftaran>>[number]): AlergiTercatat => ({
+const dariPendaftaran = ({ nama, reaksi, tingkat }: Awaited<ReturnType<typeof defaultDal.listAlergiPendaftaran>>[number]): AlergiTertulis => ({
   kategori: DARI_PENDAFTARAN,
   allergen: nama,
   reactions: reaksi ? [reaksi] : [],
   severity: (tingkat ?? undefined) as AlergiTercatat["severity"],
   status: "Aktif",
+  zatAktif: [],
 });
 
 export const toAlergiPasienDTO = ({ daftar, dinyatakanTidakAda }: AlergiPasien): AlergiPasienDTO => ({
-  daftar: daftar.map(({ allergen, kategori, severity, status, reactions }) => ({
-    allergen, kategori, severity: severity ?? "", status, reactions,
+  daftar: daftar.map(({ allergen, kategori, severity, status, reactions, zatAktif, namaZat, dikenali }) => ({
+    allergen, kategori, severity: severity ?? "", status, reactions, zatAktif, namaZat, dikenali,
   })),
   dinyatakanTidakAda,
 });
 
-export function makeAlergiPasienService({ dal = defaultDal }: { dal?: typeof defaultDal } = {}) {
+export function makeAlergiPasienService(
+  { dal = defaultDal, muatKamus = muatKamusObat }: { dal?: typeof defaultDal; muatKamus?: typeof muatKamusObat } = {},
+) {
   async function muat(patientId: string, tx?: Tx): Promise<AlergiPasien> {
     const [asesmen, pendaftaran, nka] = await Promise.all([
       dal.listAlergi(patientId, tx), dal.listAlergiPendaftaran(patientId, tx), dal.pernahDinyatakanTanpaAlergi(patientId, tx),
     ]);
-    const terbaru = new Map<string, AlergiTercatat>();
+    const terbaru = new Map<string, AlergiTertulis>();
     for (const alergi of [...asesmen.map(toAlergi), ...pendaftaran.map(dariPendaftaran)]) {
       const kunci = alergi.allergen.trim().toLowerCase();
       if (kunci && !terbaru.has(kunci)) terbaru.set(kunci, alergi);
     }
-    const daftar = [...terbaru.values()].sort(
+    const kamus = terbaru.size > 0 ? await muatKamus() : [];
+    const kenali = (alergi: AlergiTertulis): AlergiTercatat => ({
+      ...alergi,
+      ...(BUKAN_OBAT.has(alergi.kategori) ? BUKAN_ZAT_OBAT : kenaliAlergen(alergi.allergen, alergi.zatAktif, kamus)),
+    });
+    const daftar = [...terbaru.values()].map(kenali).sort(
       (a, b) => URUTAN_BERAT.indexOf(a.severity ?? "Ringan") - URUTAN_BERAT.indexOf(b.severity ?? "Ringan"),
     );
     return { daftar, dinyatakanTidakAda: nka && daftar.length === 0 };

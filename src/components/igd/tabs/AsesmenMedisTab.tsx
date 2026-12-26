@@ -1778,7 +1778,7 @@ interface AllergyEntry {
   status: AllergyStatus;
   keterangan: string;
   snomedCode?: string;
-  bzaKode?: string;
+  zatAktif?: string[];
 }
 
 // ── SNOMED CT mock codes ──────────────────────────────────
@@ -1951,13 +1951,13 @@ function AllergyCard({
             </p>
           )}
 
-          {entry.bzaKode && (
+          {!!entry.zatAktif?.length && (
             <p className="mt-1.5 flex items-center gap-1">
-              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-400 ring-1 ring-indigo-100">
+              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-100">
                 BZA
               </span>
-              <span className="font-mono text-[10px] text-indigo-700">{entry.bzaKode}</span>
-              <span className="text-[10px] text-slate-400">— zat aktif KFA (tertaut peresepan)</span>
+              <span className="text-[10px] text-sky-800 tabular-nums">{entry.zatAktif.join(", ")}</span>
+              <span className="text-[10px] text-slate-600">zat aktif KFA, dipakai peringatan resep</span>
             </p>
           )}
 
@@ -1991,7 +1991,7 @@ function dtoItemToEntry(it: AlergiItemDTO): AllergyEntry {
     id: it.id, category: it.category, allergen: it.allergen, reactions: it.reactions,
     severity: it.severity, status: it.status, keterangan: it.keterangan ?? "",
     snomedCode: it.snomedCode ?? undefined,
-    bzaKode: it.bzaKode ?? undefined,
+    zatAktif: it.zatAktif,
   };
 }
 
@@ -2014,7 +2014,7 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
     status: AllergyStatus;
     keterangan: string;
     snomedCode: string;
-    bzaKode: string;
+    zatAktif: string[];
   }>({
     category: "Obat",
     allergen: "",
@@ -2023,7 +2023,7 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
     status: "Terkonfirmasi",
     keterangan: "",
     snomedCode: "",
-    bzaKode: "",
+    zatAktif: [],
   });
   // Daftar obat (Katalog Obat ter-formularium) untuk allergen kategori Obat + kode BZA.
   const [obatList, setObatList] = useState<ObatTersediaDTO[]>([]);
@@ -2079,7 +2079,7 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
   }, []);
 
   function resetForm() {
-    setForm((p) => ({ ...p, allergen: "", reactions: [], keterangan: "", snomedCode: "", bzaKode: "" }));
+    setForm((p) => ({ ...p, allergen: "", reactions: [], keterangan: "", snomedCode: "", zatAktif: [] }));
   }
 
   // Tambah 1 alergen → langsung persist (POST). Mock → tambah lokal saja.
@@ -2093,7 +2093,7 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
       status: form.status,
       keterangan: form.keterangan.trim() || undefined,
       snomedCode: form.snomedCode || undefined,
-      bzaKode: form.bzaKode || undefined,
+      zatAktif: form.zatAktif,
     };
     if (!isPersisted) {
       setEntries((p) => [{ id: `alg-${Date.now()}`, ...draft, keterangan: draft.keterangan ?? "" }, ...p]);
@@ -2255,9 +2255,9 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
                 /* Satu field gabungan: ketik manual ATAU cari & pilih dari Katalog Obat (auto isi BZA) */
                 <ObatAllergenInput
                   value={form.allergen}
-                  bzaKode={form.bzaKode}
+                  zatAktif={form.zatAktif}
                   obatList={obatList}
-                  onChange={(allergen, bzaKode) => setForm((p) => ({ ...p, allergen, bzaKode }))}
+                  onChange={(allergen, zatAktif) => setForm((p) => ({ ...p, allergen, zatAktif }))}
                 />
               ) : (
                 /* Makanan / Lainnya: input bebas + quick picks dari katalog asesmen */

@@ -11,6 +11,7 @@ import { galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah, type 
 import { tujuanDosis } from "@/lib/petugas/tujuanBukti";
 import {
   MarShift, MarStatus, type KonfirmasiDosisInput, type MarDTO, type MarEntryDTO, type MarEntryInput, type MarObatDTO, type SisaObatInput,
+  type TempatObatDTO, type TempatObatQuery,
 } from "@/lib/schemas/mar/mar";
 import type { BuktiPetugasDTO, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { resolveActorNama } from "@/lib/services/actorName";
@@ -22,12 +23,16 @@ import {
 } from "@/lib/services/petugasKedua/petugasKeduaService";
 import { rsJamDinding } from "@/lib/time/rsTime";
 import { susunObatMar, tampilDiMar } from "./obatMar";
+import { stokRuanganService } from "./stokRuanganService";
 
 function toSisa({ sisa, sisaJumlah, sisaSatuan, sisaCara }: defaultDal.MarEntryEntity): SisaObatInput | undefined {
   if (sisa === "Habis") return { jenis: "Habis" };
   if (sisa !== "Dibuang") return undefined;
   return { jenis: "Dibuang", jumlah: Number(sisaJumlah), satuan: sisaSatuan ?? "", cara: sisaCara as CaraBuang };
 }
+
+const toBatch = ({ batch: [b] }: Pick<defaultDal.MarEntryEntity, "batch">): MarEntryDTO["batch"] =>
+  b && { batchNo: b.batchNo, kedaluwarsa: b.kedaluwarsa?.toISOString().slice(0, 10) ?? null };
 
 const toEntryDTO = (e: defaultDal.MarEntryEntity): MarEntryDTO => ({
   id: e.id,
@@ -41,6 +46,8 @@ const toEntryDTO = (e: defaultDal.MarEntryEntity): MarEntryDTO => ({
   perawat: e.perawat || undefined,
   perawat2: e.perawat2 || undefined,
   jumlah: e.jumlah ?? undefined,
+  tempat: e.tempatId ? { id: e.tempatId, nama: e.tempatNama ?? "" } : undefined,
+  batch: toBatch(e),
   sisa: toSisa(e),
   catatan: e.catatan || undefined,
 });
@@ -51,8 +58,8 @@ function periksaPemberian(input: MarEntryInput, obat: MarObatDTO, kini: string, 
   if (obatTerpakai(input) && !input.sumberObat && perluSumber(obat, input, input.waktuPemberian ?? input.jadwal)) {
     throw Errors.validation("Obat ini belum diserahkan Farmasi pada jam itu. Pilih dari mana obatnya diambil");
   }
-  const { jumlah, sisa, catatan } = galatPemakaian(input, obat);
-  const kurang = sisa ?? jumlah ?? catatan;
+  const { jumlah, batch, sisa, catatan } = galatPemakaian(input, obat);
+  const kurang = sisa ?? jumlah ?? batch ?? catatan;
   if (kurang) throw Errors.validation(kurang);
   const keperluan = keperluanPetugasKedua(input, obat);
   if (keperluan && !petugasKedua) throw petugasKeduaWajib(VERIFIKATOR_OBAT, keperluan);
@@ -64,6 +71,8 @@ const dataSisa = (sisa: SisaObatInput | undefined) => ({
   sisaSatuan: sisa?.jenis === "Dibuang" ? sisa.satuan : null,
   sisaCara: sisa?.jenis === "Dibuang" ? sisa.cara : null,
 });
+
+const OBAT_TIDAK_ADA = "Obat tidak ditemukan pada resep kunjungan ini";
 
 export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?: typeof defaultDal; clock?: Clock } = {}) {
   async function muatKunjungan(kunjunganId: string) {
@@ -90,6 +99,13 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
     };
   }
 
+  async function listTempat(kunjunganId: string, { resepItemId }: TempatObatQuery, _actor: Actor): Promise<TempatObatDTO[]> {
+    const resep = await resepDal.listUntukMar(kunjunganId);
+    const obat = resep.flatMap((o) => o.items).find((i) => i.id === resepItemId);
+    if (!obat) throw Errors.notFound(OBAT_TIDAK_ADA);
+    return stokRuanganService.daftar(kunjunganId, obat.kodeObat);
+  }
+
   async function listPetugas(kunjunganId: string, actor: Actor): Promise<PetugasPilihanDTO[]> {
     const { ruanganId } = await muatKunjungan(kunjunganId);
     return listPetugasKedua(VERIFIKATOR_OBAT, actor, { id: ruanganId });
@@ -114,14 +130,16 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
     return transaction(async (tx) => {
       await kunjunganDal.kunci(kunjunganId, tx);
       const obat = (await muatObat(kunjunganId, tx)).find((o) => o.id === input.resepItemId);
-      if (!obat) throw Errors.notFound("Obat tidak ditemukan pada resep kunjungan ini");
+      if (!obat) throw Errors.notFound(OBAT_TIDAK_ADA);
       const dosis = { kunjunganId, resepItemId: obat.id, tanggal: input.tanggal, shift: input.shift, jadwal: input.jadwal };
       const terakhir = await dal.entriTerakhir(dosis, tx);
       periksaPemberian({ ...input, menggantikan: terakhir?.id }, obat, rsJamDinding(clock.now()), petugasKedua);
       if (terakhir && terakhir.id !== input.menggantikan) {
         throw Errors.conflict(`Pukul ${input.jadwal} sudah dicatat oleh ${terakhir.perawat}. Buka catatan itu bila ingin mengubahnya.`);
       }
-      return toEntryDTO(await tolakKembar(dal.createEntry({
+      const ambilJumlah = perluJumlah(input);
+      const tempat = ambilJumlah ? await stokRuanganService.pilih({ kunjunganId, obat, input, sebelumnya: terakhir }, tx) : null;
+      const entri = await tolakKembar(dal.createEntry({
         ...dosis,
         id: permintaanId,
         namaObat: obat.namaObat,
@@ -130,7 +148,9 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
         status: input.status,
         waktuPemberian: input.status === "Diberikan" ? input.waktuPemberian : null,
         sumberObat: terpakai ? input.sumberObat ?? null : null,
-        jumlah: perluJumlah(input) ? input.jumlah ?? null : null,
+        jumlah: ambilJumlah ? input.jumlah ?? null : null,
+        tempatId: tempat?.id ?? null,
+        tempatNama: tempat?.nama ?? null,
         ...dataSisa(obat.narkotika ? input.sisa : undefined),
         perawat,
         perawat2: petugasKedua?.nama ?? "",
@@ -139,7 +159,10 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
         catatan: input.catatan ?? "",
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
-      }, tx), "Konfirmasi petugas kedua sudah dipakai. Minta konfirmasi sekali lagi."));
+      }, tx), "Konfirmasi petugas kedua sudah dipakai. Minta konfirmasi sekali lagi.");
+      const batch = tempat ? input.batch : undefined;
+      await stokRuanganService.sesuaikan({ entri, sebelumnya: terakhir, obat, batch, petugas: perawat, actor }, tx);
+      return { ...toEntryDTO(entri), batch };
     });
   }
 
@@ -155,7 +178,7 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
     );
   }
 
-  return { get, listPetugas, konfirmasiPetugas, addEntry };
+  return { get, listTempat, listPetugas, konfirmasiPetugas, addEntry };
 }
 
 export const marService = makeMarService();

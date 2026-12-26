@@ -11,7 +11,8 @@ const palsu = vi.hoisted(() => ({
   terimaItem: vi.fn(),
   petaTroli: vi.fn(),
   tandaiBerubah: vi.fn(),
-  kembalikan: vi.fn(),
+  masukkan: vi.fn(),
+  koreksi: vi.fn(),
   saksi: vi.fn(),
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
@@ -19,9 +20,10 @@ vi.mock("@/lib/dal/pengembalian/pengembalianDal", () => palsu);
 vi.mock("@/lib/dal/billing/invoiceDal", () => ({ tandaiBerubah: palsu.tandaiBerubah }));
 vi.mock("@/lib/dal/inventory/stockDal", () => ({ findLocationNames: vi.fn() }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: async () => ({ id: "k-1" }), kunci: async () => {} }));
-vi.mock("@/lib/dal/resep/troliDal", () => ({ petaTroli: palsu.petaTroli }));
+vi.mock("@/lib/dal/resep/troliDal", () => ({ petaTroli: palsu.petaTroli, listPenggantian: async () => [] }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina" }));
-vi.mock("@/lib/services/inventory/masukObatService", () => ({ kembalikanKeDepo: palsu.kembalikan }));
+vi.mock("@/lib/services/billing/koreksiTagihanService", () => ({ koreksiPengembalian: palsu.koreksi }));
+vi.mock("@/lib/services/inventory/masukObatService", () => ({ masukkanObat: palsu.masukkan }));
 vi.mock("@/lib/services/obat/acuanObatService", () => ({ acuanObatService: { peta: async () => new Map([["OB-1", { satuan: "Vial" }]]) } }));
 vi.mock("@/lib/services/petugasKedua/petugasKeduaService", () => ({
   listPetugasKedua: vi.fn(),
@@ -54,6 +56,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   palsu.listObatDiserahkan.mockResolvedValue([diserahkan()]);
   palsu.petaTroli.mockResolvedValue(new Map());
+  palsu.jumlahMasukStok.mockResolvedValue(new Map());
   palsu.create.mockResolvedValue(dokumen());
 });
 
@@ -92,31 +95,41 @@ describe("pemeriksaan oleh Farmasi", () => {
   });
 
   it("obat yang baik kembali ke stok depo dan mengurangi tagihan", async () => {
-    await periksa();
-    expect(palsu.kembalikan.mock.calls[0]).toMatchObject([
-      { depoKode: "DEPO", kodeObat: "OB-1", jumlah: 6, asal: [{ batchNo: "SFT-1" }] }, { refType: "RESEP_RETUR", refId: "r-1" }, {},
+    await expect(periksa()).resolves.toMatchObject({ nota: null });
+    expect(palsu.masukkan.mock.calls[0]).toMatchObject([
+      { tempat: { kode: "DEPO" }, kodeObat: "OB-1", jumlah: 6, asal: [{ batchNo: "SFT-1" }], sudahMasuk: 0 },
+      { refType: "RESEP_RETUR", refId: "r-1" }, {},
     ]);
+    expect(palsu.koreksi).not.toHaveBeenCalled();
     expect(hasil()).toEqual({ jumlahDiterima: 6, kondisiDiterima: "Baik", dikreditkan: true });
   });
 
   it("yang dihitung Farmasi yang berlaku, dan obat rusak tidak kembali ke stok", async () => {
     await periksa({ jumlah: 4 });
     expect(hasil()).toMatchObject({ jumlahDiterima: 4, dikreditkan: true });
-    palsu.kembalikan.mockClear();
+    palsu.masukkan.mockClear();
     palsu.terimaItem.mockClear();
     await periksa({ kondisi: "Rusak" });
     expect(hasil()).toEqual({ jumlahDiterima: 6, kondisiDiterima: "Rusak", dikreditkan: false });
-    expect(palsu.kembalikan).not.toHaveBeenCalled();
+    expect(palsu.masukkan).not.toHaveBeenCalled();
     await expect(periksa({ jumlah: 7 })).rejects.toThrow("tidak bisa diterima lebih dari 6");
   });
 
-  it("ditahan bila tagihannya sudah final, atau sudah diperiksa petugas lain", async () => {
+  it("tagihan yang sudah final dikurangi lewat nota koreksi, hanya untuk obat yang baik", async () => {
     palsu.tandaiBerubah.mockResolvedValue(false);
-    await expect(periksa()).rejects.toThrow("Minta Kasir membuka tagihannya");
-    palsu.tandaiBerubah.mockResolvedValue(true);
+    palsu.koreksi.mockResolvedValue({ nomor: "NK/2026/12/00001", total: 60_000, lebihBayar: 60_000 });
+    await expect(periksa()).resolves.toMatchObject({ nota: { nomor: "NK/2026/12/00001", lebihBayar: 60_000 } });
+    expect(palsu.koreksi.mock.calls[0]).toEqual([
+      { kunjunganId: "k-1", pengembalianId: "d-1", obat: [{ resepOrderId: "r-1", resepItemId: "i-1", jumlah: 6 }] }, "Ns. Rina", AKTOR, {},
+    ]);
+    await periksa({ kondisi: "Rusak" });
+    expect(palsu.koreksi.mock.lastCall?.[0].obat).toEqual([]);
+  });
+
+  it("ditolak bila sudah diperiksa petugas lain", async () => {
     palsu.terima.mockResolvedValue(0);
     await expect(periksa()).rejects.toThrow("sudah diperiksa Farmasi");
-    expect(palsu.kembalikan).not.toHaveBeenCalled();
+    expect(palsu.masukkan).not.toHaveBeenCalled();
   });
 
   it("narkotika wajib disaksikan", async () => {

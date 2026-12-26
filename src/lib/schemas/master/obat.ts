@@ -78,6 +78,7 @@ const obatBody = {
   kontraindikasi: optStr,
   dosisDewasa: optStr,
   dosisAnak: optStr,
+  dosisGinjal: optStr,
   efekSamping: optStr,
   interaksiObat: optStr,
   catatanKhusus: optStr,

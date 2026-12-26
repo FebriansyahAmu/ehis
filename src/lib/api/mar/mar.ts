@@ -3,7 +3,7 @@
 
 import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
-import type { KonfirmasiDosisInput, MarEntryInput, MarDTO, MarObatDTO, MarEntryDTO } from "@/lib/schemas/mar/mar";
+import type { KonfirmasiDosisInput, MarEntryInput, MarDTO, MarObatDTO, MarEntryDTO, TempatObatDTO } from "@/lib/schemas/mar/mar";
 import type { BuktiPetugasDTO, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import type { InstruksiObatDTO, InstruksiObatInput } from "@/lib/schemas/resep/resep";
 
@@ -14,6 +14,11 @@ const base = (k: string) => `/kunjungan/${encodeURIComponent(k)}/mar`;
 /** GET — agregat { items (obat dari resep), entries (latest-wins per slot) }. */
 export async function getMar(kunjunganId: string, signal?: AbortSignal, tanpaPulihSesi = false): Promise<MarDTO> {
   const { data } = await api.get<MarDTO>(base(kunjunganId), { signal, tanpaPulihSesi });
+  return data;
+}
+
+export async function listTempatMar(kunjunganId: string, resepItemId: string, signal?: AbortSignal): Promise<TempatObatDTO[]> {
+  const { data } = await api.get<TempatObatDTO[]>(`${base(kunjunganId)}/tempat`, { query: { resepItemId }, signal });
   return data;
 }
 

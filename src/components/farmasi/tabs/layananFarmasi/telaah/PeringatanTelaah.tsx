@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, PackageX, ShieldAlert, ShieldCheck, ShieldQuestion, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Droplets, PackageX, ShieldAlert, ShieldCheck, ShieldQuestion, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { Badge } from "@/components/ui/badge";
 import type { FarmasiOrder } from "@/components/farmasi/farmasiShared";
+import { RincianGinjal } from "@/components/shared/ginjal/RingkasanGinjal";
+import { perluSesuaikanDosis } from "@/lib/ginjal/fungsiGinjal";
 import type { AlergiPasienDTO } from "@/lib/schemas/resep/resep";
 import { alergiDiResep, type AlergiObatResep } from "./isianTelaah";
 
@@ -63,6 +65,20 @@ function PeringatanAlergi({ alergi, cocok }: { alergi: AlergiPasienDTO | null; c
       </Kotak>
     );
   }
+  const takDikenal = alergi.daftar.filter((a) => !a.dikenali).map((a) => a.allergen);
+  const periksaSendiri = takDikenal.length > 0 && (
+    <p className="font-medium">
+      {takDikenal.join(", ")} belum dikenali di Master Obat, jadi tidak bisa dicocokkan otomatis. Periksa sendiri isi obatnya.
+    </p>
+  );
+  if (cocok.length === 0 && periksaSendiri) {
+    return (
+      <Kotak nada="perhatian" ikon={ShieldQuestion} judul="Ada alergi yang perlu dicocokkan sendiri">
+        {periksaSendiri}
+        <DaftarAlergi daftar={alergi.daftar} />
+      </Kotak>
+    );
+  }
   if (cocok.length === 0) {
     return <Kotak nada="tenang" ikon={ShieldAlert} judul="Alergi pasien, tidak ada yang cocok dengan resep ini"><DaftarAlergi daftar={alergi.daftar} /></Kotak>;
   }
@@ -76,7 +92,34 @@ function PeringatanAlergi({ alergi, cocok }: { alergi: AlergiPasienDTO | null; c
         ))}
       </ul>
       <DaftarAlergi daftar={alergi.daftar} />
+      {periksaSendiri}
       <p>Hubungi dokter penulis. Bila obatnya tetap diberikan, alasannya wajib ditulis di keputusan telaah.</p>
+    </Kotak>
+  );
+}
+
+function PeringatanGinjal({ items, kondisi }: Pick<FarmasiOrder, "items" | "kondisi">) {
+  const ginjal = kondisi?.ginjal ?? null;
+  const beracuan = items.filter((i) => i.dosisGinjal);
+  if (!ginjal) {
+    return beracuan.length > 0 && (
+      <Kotak nada="perhatian" ikon={Droplets} judul="Kreatinin pasien belum diperiksa">
+        Dosis {beracuan.map((i) => i.namaObat).join(", ")} bergantung pada fungsi ginjal. Tanyakan ke dokter apakah perlu diperiksa dulu.
+      </Kotak>
+    );
+  }
+  if (!perluSesuaikanDosis(ginjal)) return null;
+  const tanpaAcuan = items.filter((i) => !i.dosisGinjal);
+  return (
+    <Kotak nada={ginjal.egfr !== null && ginjal.egfr < 30 ? "bahaya" : "perhatian"} ikon={Droplets} judul="Sesuaikan dosis dengan fungsi ginjal">
+      <RincianGinjal fungsi={ginjal} />
+      {ginjal.berubah && <p>Kreatininnya sedang berubah cepat, jadi angka di atas belum bisa dipegang. Bicarakan dosisnya dengan dokter dan periksa ulang.</p>}
+      {beracuan.length > 0 && (
+        <ul className="space-y-0.5">
+          {beracuan.map((i) => <li key={i.id}><span className="font-semibold">{i.namaObat}</span>: {i.dosisGinjal}</li>)}
+        </ul>
+      )}
+      {tanpaAcuan.length > 0 && <p>Belum ada acuan dosis ginjal di Master Obat: {tanpaAcuan.map((i) => i.namaObat).join(", ")}. Periksa di label obatnya.</p>}
     </Kotak>
   );
 }
@@ -88,6 +131,7 @@ export default function PeringatanTelaah({ order }: { order: FarmasiOrder }) {
   return (
     <div className="grid gap-3 @3xl:grid-cols-2">
       <PeringatanAlergi alergi={order.alergi} cocok={alergiDiResep(order)} />
+      <PeringatanGinjal items={order.items} kondisi={order.kondisi} />
       {ham.length > 0 && (
         <Kotak nada="perhatian" ikon={AlertTriangle} judul={`${ham.length} obat High Alert`}>
           <p className="font-medium">{ham.map((i) => i.namaObat).join(", ")}</p>

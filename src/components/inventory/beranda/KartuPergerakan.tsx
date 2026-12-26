@@ -23,7 +23,7 @@ import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { BADGE } from "@/components/bpjs/shared/badge";
 import type { InvMovementRow } from "@/lib/schemas/inventory/dashboard";
 import { cn } from "@/lib/ui/utils";
-import { JENIS_GERAK, fmtWaktu, labelDokumen, qtyBertanda } from "./berandaShared";
+import { JENIS_GERAK, fmtWaktu, qtyBertanda, tulisDokumen } from "./berandaShared";
 
 const IKON: Record<InvMovementRow["jenis"], LucideIcon> = {
   IN: ArrowDownToLine,
@@ -75,7 +75,6 @@ export default function KartuPergerakan({ siap, rows, sekarang }: { siap: boolea
             {rows.map((m) => {
               const j = JENIS_GERAK[m.jenis];
               const Ikon = IKON[m.jenis];
-              const dok = labelDokumen(m.refType);
               const lokasi = arah(m);
               return (
                 <li key={m.id}>
@@ -89,7 +88,7 @@ export default function KartuPergerakan({ siap, rows, sekarang }: { siap: boolea
                         <span className="truncate">{m.nama}</span>
                       </ItemTitle>
                       <ItemDescription className="line-clamp-1 text-[11px] tabular-nums">
-                        {[dok && m.refNo ? `${dok} ${m.refNo}` : (dok ?? m.refNo), lokasi, m.petugas].filter(Boolean).join(" · ")}
+                        {[tulisDokumen(m), lokasi, m.petugas].filter(Boolean).join(" · ")}
                       </ItemDescription>
                     </ItemContent>
                     <span className="flex shrink-0 flex-col items-end leading-tight">

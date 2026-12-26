@@ -11,16 +11,18 @@ import { tolakKembar } from "@/lib/errors/unik";
 import { narkotikaPsikotropika } from "@/lib/obat/golongan";
 import { tujuanKembali } from "@/lib/petugas/tujuanBukti";
 import type {
-  ObatBisaKembaliDTO, PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
+  HasilPeriksaDTO, ObatBisaKembaliDTO, PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
 } from "@/lib/schemas/pengembalian/pengembalian";
 import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { resolveActorNama } from "@/lib/services/actorName";
-import { kembalikanKeDepo } from "@/lib/services/inventory/masukObatService";
+import { koreksiPengembalian, type ObatDikreditkan } from "@/lib/services/billing/koreksiTagihanService";
+import { masukkanObat } from "@/lib/services/inventory/masukObatService";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { acuanObatService } from "@/lib/services/obat/acuanObatService";
 import {
   listPetugasKedua, PENDAMPING_NARKOTIKA, petugasKeduaService, petugasKeduaWajib,
 } from "@/lib/services/petugasKedua/petugasKeduaService";
+import { muatBatchPasien } from "@/lib/services/resep/batchPasien";
 import { rsDayKey } from "@/lib/time/rsTime";
 
 const TIDAK_ADA = "Pengembalian obat tidak ditemukan";
@@ -159,7 +161,7 @@ export function makePengembalianService({ dal = defaultDal, clock = systemClock 
     return petugasKeduaService.konfirmasi(input, PENDAMPING_NARKOTIKA, tujuanKembali(id), actor);
   }
 
-  async function periksa(id: string, input: PeriksaPengembalianInput, actor: Actor): Promise<PengembalianDTO> {
+  async function periksa(id: string, input: PeriksaPengembalianInput, actor: Actor): Promise<HasilPeriksaDTO> {
     const awal = await muat(id);
     const [apoteker, saksi] = await Promise.all([
       resolveActorNama(actor),
@@ -170,9 +172,7 @@ export function makePengembalianService({ dal = defaultDal, clock = systemClock 
     }
     return transaction(async (tx) => {
       await kunjunganDal.kunci(awal.kunjunganId, tx);
-      if (!(await tandaiBerubah(awal.kunjunganId, tx))) {
-        throw Errors.conflict("Tagihan pasien ini sudah final, jadi pengembaliannya belum bisa mengurangi tagihan. Minta Kasir membuka tagihannya dulu");
-      }
+      const masihDraft = await tandaiBerubah(awal.kunjunganId, tx);
       const diterima = await tolakKembar(dal.terima(id, {
         apotekerPenerima: apoteker,
         apotekerUserId: actor.userId,
@@ -182,18 +182,20 @@ export function makePengembalianService({ dal = defaultDal, clock = systemClock 
         saksiBukti: saksi?.bukti ?? null,
       }, tx), "Konfirmasi saksi sudah dipakai. Minta konfirmasi sekali lagi.");
       if (diterima === 0) throw Errors.conflict(SUDAH_DIPERIKSA);
-      await terimaObat(awal, input.items, { petugas: apoteker, actorId: actor.userId }, tx);
-      return toDTO(await muat(id, undefined, tx));
+      const obat = await terimaObat(awal, input.items, { petugas: apoteker, actorId: actor.userId }, tx);
+      const nota = masihDraft
+        ? null
+        : await koreksiPengembalian({ kunjunganId: awal.kunjunganId, pengembalianId: id, obat }, apoteker, actor, tx);
+      return { ...toDTO(await muat(id, undefined, tx)), nota };
     });
   }
 
   async function terimaObat(
     { items }: defaultDal.PengembalianEntity, hasil: PeriksaPengembalianInput["items"], oleh: { petugas: string; actorId: string }, tx: Tx,
-  ): Promise<void> {
+  ): Promise<ObatDikreditkan[]> {
     const resepItemIds = items.map((i) => i.resepItemId).filter((id): id is string => !!id);
-    const [asal, batch, sudahMasuk] = await Promise.all([
-      dal.listAsalObat(resepItemIds, tx), dal.listBatchDiserahkan(resepItemIds, tx), dal.jumlahMasukStok(resepItemIds, tx),
-    ]);
+    const [asal, batchPasien] = await Promise.all([dal.listAsalObat(resepItemIds, tx), muatBatchPasien(resepItemIds, tx)]);
+    const dikreditkan: ObatDikreditkan[] = [];
     for (const item of items) {
       const dihitung = hasil.find((h) => h.id === item.id);
       if (!dihitung) throw Errors.validation(`Isi jumlah ${item.namaObat} yang diterima`);
@@ -203,16 +205,14 @@ export function makePengembalianService({ dal = defaultDal, clock = systemClock 
       const obat = asal.find((a) => a.id === item.resepItemId);
       const layak = dihitung.kondisi === "Baik" && dihitung.jumlah > 0 && !!obat;
       if (layak) {
-        await kembalikanKeDepo({
-          depoKode: obat.order.depoKode,
-          kodeObat: obat.kodeObat,
-          asal: batch.filter((b) => b.resepItemId === obat.id),
-          jumlah: dihitung.jumlah,
-          sudahMasuk: sudahMasuk.get(obat.id) ?? 0,
+        await masukkanObat({
+          tempat: { kode: obat.order.depoKode }, kodeObat: obat.kodeObat, jumlah: dihitung.jumlah, ...batchPasien(obat.id),
         }, { refType: "RESEP_RETUR", refId: obat.resepOrderId, ...oleh }, tx);
+        dikreditkan.push({ resepOrderId: obat.resepOrderId, resepItemId: obat.id, jumlah: dihitung.jumlah });
       }
       await dal.terimaItem(item.id, { jumlahDiterima: dihitung.jumlah, kondisiDiterima: dihitung.kondisi, dikreditkan: layak }, tx);
     }
+    return dikreditkan;
   }
 
   return { daftar, buat, batalkan, daftarMasuk, listSaksi, konfirmasiSaksi, periksa };

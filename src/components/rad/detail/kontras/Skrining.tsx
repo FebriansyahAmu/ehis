@@ -19,8 +19,9 @@ import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { simpanSkriningKontras } from "@/lib/api/rad/kontras";
 import { kirimPasti } from "@/lib/draf/kirimPasti";
+import { hitungEgfr } from "@/lib/ginjal/fungsiGinjal";
 import {
-  daftarTanya, hitungEgfr, KEPUTUSAN, LABEL_KEPUTUSAN, nilaiSkrining, saranPencegahan, syaratKeputusan, tingkatTertinggi,
+  daftarTanya, KEPUTUSAN, LABEL_KEPUTUSAN, nilaiSkrining, saranPencegahan, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type Keputusan, type KunciTanya, type Rekomendasi, type Tingkat,
 } from "@/lib/radiologi/kontras/aturanKontras";
 import {
@@ -170,7 +171,7 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
                 </div>
                 {pakaiLab && data.kreatinin ? (
                   <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-700">
-                    <span className="font-semibold text-slate-900 tabular-nums">{data.kreatinin.nilai.toLocaleString("id-ID")} {data.kreatinin.satuan}</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">{data.kreatinin.tulisan ?? `${data.kreatinin.nilai.toLocaleString("id-ID")} ${data.kreatinin.satuan}`}</span>
                     <span className="text-[11px] text-muted-foreground tabular-nums">Lab, {fmtWaktu(data.kreatinin.at)}</span>
                     <Button type="button" variant="link" size="xs" className="h-auto px-0 text-[11px]" onClick={() => ubah({ pakaiLab: false })}>Pakai hasil luar</Button>
                   </p>
@@ -187,6 +188,9 @@ export function FormSkrining({ detail, data, golonganRencana, roster, pegawaiId,
                     </div>
                     {data.kreatinin && <Button type="button" variant="link" size="xs" className="mt-5 px-0 text-[11px]" onClick={() => ubah({ pakaiLab: true })}>Pakai hasil Lab</Button>}
                   </div>
+                )}
+                {data.kreatininTakTerbaca && (
+                  <p className="text-[11px] font-medium text-amber-800">Hasil Lab terakhir tertulis {data.kreatininTakTerbaca}, jadi eGFR belum bisa dihitung. Tanyakan angkanya ke Lab.</p>
                 )}
                 {usia !== null && usia < 18 && nilaiKr !== null && <p className="text-[11px] text-muted-foreground">eGFR hanya dihitung untuk usia 18 tahun ke atas.</p>}
               </div>

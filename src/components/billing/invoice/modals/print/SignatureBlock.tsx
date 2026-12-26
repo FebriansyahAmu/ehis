@@ -1,5 +1,6 @@
 "use client";
 
+import { useRsProfil } from "@/lib/master/rsProfilClient";
 import { fmtTanggalShort } from "./printShared";
 
 interface SignerSlot {
@@ -11,8 +12,6 @@ interface SignerSlot {
 interface Props {
   leftSlot: SignerSlot;
   rightSlot: SignerSlot;
-  /** Lokasi (default Kota RS) */
-  lokasi?: string;
   /** Tanggal tanda tangan (ISO). Default: hari ini. */
   tanggalISO?: string;
 }
@@ -22,9 +21,10 @@ interface Props {
  * Lokasi & tanggal di kanan atas slot kanan, mengikuti konvensi RS pemerintah.
  */
 export default function SignatureBlock({
-  leftSlot, rightSlot, lokasi = "Jakarta",
+  leftSlot, rightSlot,
   tanggalISO = new Date().toISOString(),
 }: Props) {
+  const { kota } = useRsProfil().alamat;
   const tanggal = fmtTanggalShort(tanggalISO);
 
   return (
@@ -33,7 +33,7 @@ export default function SignatureBlock({
       <SignerCell slot={leftSlot} />
 
       {/* Right signer (dengan lokasi+tanggal di atas) */}
-      <SignerCell slot={rightSlot} location={`${lokasi}, ${tanggal}`} />
+      <SignerCell slot={rightSlot} location={`${kota}, ${tanggal}`} />
     </div>
   );
 }

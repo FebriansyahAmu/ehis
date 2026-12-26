@@ -53,6 +53,7 @@ export interface BillingKunjunganRowDTO {
   itemCount: number;        // jumlah baris order (tanpa akomodasi)
   dibayar: number;          // Σ payment non-void (0 bila belum ada invoice/bayar)
   sisa: number;             // max(0, total − dibayar)
+  lebihBayar: number;
   billingStatus: StatusBayar;
   lifecycle: "Draft" | "Final"; // status FINALISASI (charge beku vs proyeksi hidup)
 }
@@ -66,7 +67,9 @@ export interface AngkaTagihan {
 export interface RingkasanTagihanDTO {
   semua: AngkaTagihan;
   perStatus: Record<Exclude<StatusTagihan, "menunggu-deposit">, AngkaTagihan>;
+  lebihBayar: number;
   terbesar: BillingKunjunganRowDTO[];
+  terlebih: BillingKunjunganRowDTO[];
   terpotong: boolean;
 }
 

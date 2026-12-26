@@ -1,8 +1,12 @@
+import { kataDari, kataPenanda, zatSama } from "./ejaan";
+
 export interface AlergiObatRef {
   allergen: string;
   reactions: string[];
   severity?: "Ringan" | "Sedang" | "Berat";
-  bzaKode?: string;
+  zatAktif?: readonly string[];
+  namaZat?: readonly string[];
+  dikenali?: boolean;
 }
 
 export type DasarCocok = "zat" | "golongan";
@@ -13,48 +17,27 @@ export interface AlergiCocok<T extends AlergiObatRef = AlergiObatRef> {
 }
 
 const GOLONGAN: readonly (readonly string[])[] = [
+  ["penisilin", "amoksisilin", "amoksiklav", "ampisilin", "kloksasilin", "piperasilin"],
+  ["sulfa", "sulfonamid", "kotrimoksazol"],
   [
-    "penisilin", "penicillin", "amoxicillin", "amoksisilin", "amoxiclav", "ampicillin", "ampisilin", "cloxacillin", "kloksasilin",
-    "flukloksasilin", "piperacillin", "piperasilin",
-  ],
-  ["sulfa", "sulfonamida", "sulfonamide", "cotrimoxazole", "kotrimoksazol"],
-  [
-    "nsaid", "oains", "aspirin", "asetosal", "acetylsalicylic", "asetilsalisilat", "ibuprofen", "ketorolac", "ketorolak", "diclofenac",
-    "diklofenak", "mefenamat", "mefenamic", "piroxicam", "piroksikam", "meloxicam", "meloksikam", "ketoprofen", "naproxen", "naproksen",
+    "nsaid", "oains", "aspirin", "asetosal", "asetilsalisil", "ibuprofen", "ketorolak", "diklofenak",
+    "mefenam", "piroksikam", "meloksikam", "ketoprofen", "naproksen",
   ],
 ];
-
-const HURUF_PENANDA = 4;
-
-const KATA_UMUM = new Set([
-  "alergi", "obat", "golongan", "jenis", "riwayat", "semua", "turunan", "antibiotik", "vitamin",
-  "asam", "acid", "natrium", "sodium", "kalium", "potassium", "kalsium", "calcium", "magnesium", "fosfat", "phosphate", "klorida", "chloride",
-  "sitrat", "citrate", "maleat", "maleate", "tartrat", "tartrate", "human",
-  "tablet", "kapsul", "kaplet", "sirup", "suspensi", "injeksi", "infus", "cairan", "salep", "krim", "tetes", "inhaler", "forte",
-]);
-
-const GARAM_SULFAT = /sul(f|ph)(at|ate|it|ite)$/;
-
-const kataDari = (teks: string): string[] => teks.toLowerCase().replace(/\(.*?\)/g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-const kataPenanda = (kata: readonly string[]): string[] =>
-  kata.filter((k) => k.length >= HURUF_PENANDA && !KATA_UMUM.has(k) && !GARAM_SULFAT.test(k));
-
-function zatSama(alergen: readonly string[], obat: readonly string[]): boolean {
-  const penanda = kataPenanda(alergen);
-  if (penanda.length === 0) return alergen.length > 0 && alergen.every((k) => obat.includes(k));
-  const zat = kataPenanda(obat);
-  return penanda.some((p) => zat.some((k) => k.startsWith(p)));
-}
 
 const dalamGolongan = (kata: readonly string[], golongan: readonly string[]): boolean =>
   kataPenanda(kata).some((k) => golongan.some((zat) => k.includes(zat)));
 
-function dasarCocok(obat: { nama: string; zatAktif?: readonly string[] }, { allergen, bzaKode }: AlergiObatRef): DasarCocok | null {
-  if (bzaKode && obat.zatAktif?.includes(bzaKode)) return "zat";
-  const [alergen, nama] = [kataDari(allergen), kataDari(obat.nama)];
-  if (zatSama(alergen, nama)) return "zat";
-  return GOLONGAN.some((g) => dalamGolongan(alergen, g) && dalamGolongan(nama, g)) ? "golongan" : null;
+export const golonganDikenal = (kata: readonly string[]): boolean => GOLONGAN.some((g) => dalamGolongan(kata, g));
+
+function dasarCocok(
+  obat: { nama: string; zatAktif?: readonly string[] }, { allergen, zatAktif = [], namaZat = [] }: AlergiObatRef,
+): DasarCocok | null {
+  if (zatAktif.some((kode) => obat.zatAktif?.includes(kode))) return "zat";
+  const nama = kataDari(obat.nama);
+  const sebutan = [allergen, ...namaZat].map(kataDari);
+  if (sebutan.some((s) => zatSama(s, nama))) return "zat";
+  return GOLONGAN.some((g) => dalamGolongan(nama, g) && sebutan.some((s) => dalamGolongan(s, g))) ? "golongan" : null;
 }
 
 export function alergiObat<T extends AlergiObatRef>(

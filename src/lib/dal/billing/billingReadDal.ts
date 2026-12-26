@@ -88,7 +88,7 @@ export async function petaObatDitagih(kunjunganId: string, tx?: Tx): Promise<Map
 export function findInvoiceHeaders(kunjunganIds: string[]) {
   return db().invoice.findMany({
     where: { kunjunganId: { in: kunjunganIds } },
-    select: { kunjunganId: true, status: true, diskonInvoice: true, materai: true, ppnPct: true, totalFinal: true },
+    select: { kunjunganId: true, status: true, diskonInvoice: true, materai: true, ppnPct: true, totalFinal: true, totalKoreksi: true },
   });
 }
 

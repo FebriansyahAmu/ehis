@@ -11,7 +11,7 @@ async function alergiObatPasien(kunjunganId: string, signal: AbortSignal): Promi
   const { daftar } = await getAlergiPasien(kunjunganId, signal);
   return daftar
     .filter(({ kategori }) => !BUKAN_OBAT.has(kategori))
-    .map(({ allergen, reactions, severity }) => ({ allergen, reactions, severity: (severity || undefined) as AlergiObatRef["severity"] }));
+    .map(({ severity, ...alergi }) => ({ ...alergi, severity: (severity || undefined) as AlergiObatRef["severity"] }));
 }
 
 export function useAlergiObat({ kunjunganId, noRM, catatan }: { kunjunganId: string; noRM: string; catatan?: string }) {

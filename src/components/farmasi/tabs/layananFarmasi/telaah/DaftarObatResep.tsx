@@ -2,6 +2,7 @@
 
 import { FileText, Phone } from "lucide-react";
 import type { FarmasiOrder, FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
+import { tulisKreatinin } from "@/components/shared/ginjal/RingkasanGinjal";
 import { labelUsia } from "@/lib/pasien/usia";
 import { localYmd, waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
@@ -15,6 +16,16 @@ function Berat({ berat }: { berat: NonNullable<FarmasiOrder["kondisi"]>["berat"]
     <span className="tabular-nums">
       {berat.kg.toLocaleString("id-ID")} kg
       <span className="block text-[11px] font-normal text-slate-500">diukur {waktuSingkat(berat.pada)}</span>
+    </span>
+  );
+}
+
+function Ginjal({ ginjal }: { ginjal: NonNullable<FarmasiOrder["kondisi"]>["ginjal"] }) {
+  if (!ginjal) return <span className="text-amber-800">Belum ada kreatinin</span>;
+  return (
+    <span className="tabular-nums">
+      {ginjal.egfr === null ? "Tidak dihitung" : `${ginjal.egfr} mL/menit/1,73 m²`}
+      <span className="block text-[11px] font-normal text-slate-600">{tulisKreatinin(ginjal)}</span>
     </span>
   );
 }
@@ -36,7 +47,7 @@ function CocokAlergi({ alergi }: Pick<FarmasiOrderItem, "alergi">) {
 
 export default function DaftarObatResep({ order }: { order: FarmasiOrder }) {
   const kondisi = [
-    order.kondisiGinjal    && { label: "Fungsi ginjal", nilai: order.kondisiGinjal },
+    order.kondisiGinjal    && { label: "Fungsi ginjal menurut dokter", nilai: order.kondisiGinjal },
     order.kondisiKehamilan && { label: "Kehamilan",     nilai: order.kondisiKehamilan },
     order.kondisiMenyusui  && { label: "Menyusui",      nilai: order.kondisiMenyusui },
   ].filter(Boolean) as { label: string; nilai: string }[];
@@ -54,6 +65,7 @@ export default function DaftarObatResep({ order }: { order: FarmasiOrder }) {
         </Info>
         <Info label="Jenis kelamin">{order.jenisKelamin ? JENIS_KELAMIN[order.jenisKelamin] : "—"}</Info>
         <Info label="Berat badan"><Berat berat={order.kondisi?.berat ?? null} /></Info>
+        <Info label="eGFR"><Ginjal ginjal={order.kondisi?.ginjal ?? null} /></Info>
         <Info label="Asal">{order.kondisi?.ruangan ?? order.unit}</Info>
         {kondisi.map((k) => <Info key={k.label} label={k.label}>{k.nilai}</Info>)}
         {order.penulisKontak && (

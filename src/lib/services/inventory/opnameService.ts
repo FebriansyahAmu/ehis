@@ -83,8 +83,8 @@ export function makeOpnameService() {
 
   /** Mulai sesi: snapshot saldo lokasi (qtySistem). qtyFisik null = belum dihitung. */
   async function create(input: CreateOpnameInput, actor: Actor): Promise<OpnameDTO> {
-    const farmasi = new Set((await stockDal.listFarmasiLocations()).map((l) => l.id));
-    if (!farmasi.has(input.locationId)) throw Errors.validation("Lokasi harus depo/gudang farmasi");
+    const tempat = new Set((await stockDal.listTempatStok()).map((l) => l.id));
+    if (!tempat.has(input.locationId)) throw Errors.validation("Lokasi harus depo, gudang farmasi, atau persediaan ruangan");
     const balances = await stockDal.listBalancesByLocation(input.locationId);
     if (balances.length === 0) throw Errors.validation("Lokasi belum memiliki stok untuk dihitung");
     const petugas = (await stockDal.findPegawaiNama(actor.pegawaiId))?.namaLengkap ?? "Petugas Gudang";

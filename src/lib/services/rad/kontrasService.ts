@@ -14,14 +14,16 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import {
-  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, syaratKeputusan, tingkatTertinggi,
+  bacaAlergen, daftarTanya, nilaiSkrining, peringatanZat, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type Keputusan, type ReaksiRingkas, type Rekomendasi, type Tingkat,
 } from "@/lib/radiologi/kontras/aturanKontras";
 import {
   gejalaDari, LABEL_DERAJAT, LABEL_GOLONGAN, nilaiGejala, zatDari,
   type Awitan, type Derajat, type Golongan, type JenisReaksi, type Luaran, type Pencegahan, type Regimen, type Rute,
 } from "@/lib/radiologi/kontras/katalogKontras";
+import { hitungEgfr, type Kreatinin } from "@/lib/ginjal/fungsiGinjal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { fungsiGinjalService } from "@/lib/services/ginjal/fungsiGinjalService";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { assertActorAssignedToRad, radAssignmentBypassed, resolveValidatorNama } from "@/lib/services/rad/radAssignment";
 import { usiaTahun } from "@/lib/pasien/usia";
@@ -39,6 +41,9 @@ const UNIT: Record<string, string> = { IGD: "IGD", RawatJalan: "Rawat Jalan", Ra
 const SELISIH_MENIT = 5; // toleransi jam perangkat
 
 const bisaHapus = (b: Baris, actor: Actor) => radAssignmentBypassed(actor) || (!!b.authorUserId && b.authorUserId === actor.userId);
+
+const toKreatinin = (k: Kreatinin | null): KreatininDTO | null =>
+  k && k.mgdl !== null ? { nilai: Math.round(k.mgdl * 100) / 100, satuan: "mg/dL", at: k.pada, tulisan: k.tulisan ?? null } : null;
 
 const toSkrining = (s: defaultDal.SkriningEntity): SkriningKontrasDTO => ({
   id: s.id,
@@ -142,16 +147,13 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     });
   }
 
-  async function kreatinin(pasienId: string): Promise<KreatininDTO | null> {
-    const k = await dal.kreatininTerakhir(pasienId);
-    const nilai = Number((k?.nilai ?? "").trim().replace(",", "."));
-    return k?.result.validatedAt && nilai > 0 ? { nilai, satuan: k.satuan, at: k.result.validatedAt.toISOString() } : null;
-  }
+  const kreatininLab = async (pasienId: string): Promise<Kreatinin | null> =>
+    (await fungsiGinjalService.riwayatKreatinin(pasienId))[0] ?? null;
 
   async function get(radId: string, actor: Actor): Promise<KontrasDTO> {
     const { order, pasien } = await muatOrder(radId);
     const [skrining, pemberian, reaksi, kr] = await Promise.all([
-      dal.skriningTerakhir(radId), dal.listPemberian(radId), dal.listReaksiPasien(pasien.id), kreatinin(pasien.id),
+      dal.skriningTerakhir(radId), dal.listPemberian(radId), dal.listReaksiPasien(pasien.id), kreatininLab(pasien.id),
     ]);
     return {
       kunjunganId: order.kunjunganId,
@@ -159,7 +161,8 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
       pemberian: pemberian.map((p) => toPemberian(p, actor)),
       reaksi: reaksi.map((r) => toReaksi(r, radId, actor)),
       alergi: await alergiPasien(pasien.id, reaksi),
-      kreatinin: kr,
+      kreatinin: toKreatinin(kr),
+      kreatininTakTerbaca: kr?.mgdl === null ? kr.tulisan ?? null : null,
     };
   }
 
@@ -185,7 +188,7 @@ export function makeKontrasService(deps: { dal?: Dal; clock?: Clock } = {}) {
     const tanya = daftarTanya(s.golongan, { gender, usia });
     if (tanya.some((t) => s[t.k] === null)) throw Errors.validation("Jawab semua pertanyaan skrining. Pilih \"Tidak tahu\" bila memang tidak diketahui.");
     // Nilai dari Lab dibaca ulang di server; hasil luar memakai isian petugas.
-    const lab = s.kreatininSumber === "lab" ? await kreatinin(pasien.id) : null;
+    const lab = s.kreatininSumber === "lab" ? toKreatinin(await kreatininLab(pasien.id)) : null;
     if (s.kreatininSumber === "lab" && !lab) throw Errors.validation("Kreatinin dari Lab tidak ditemukan. Muat ulang halaman.");
     if (s.kreatininSumber === "luar" && s.kreatinin === null) throw Errors.validation("Isi nilai kreatinin dari luar.");
     const nilaiKr = lab?.nilai ?? (s.kreatininSumber === "luar" ? s.kreatinin : null);

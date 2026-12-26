@@ -8,6 +8,7 @@ import * as transferDal from "@/lib/dal/inventory/transferDal";
 import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
+import { pastikanBerlaku } from "@/lib/services/inventory/stokBerlaku";
 import { Errors } from "@/lib/errors/appError";
 import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
@@ -81,9 +82,9 @@ export function makeTransferService() {
   }
 
   async function create(input: CreateStockTransferInput, actor: Actor): Promise<StockTransferDTO> {
-    const farmasi = new Set((await stockDal.listFarmasiLocations()).map((l) => l.id));
-    if (!farmasi.has(input.fromLocationId)) throw Errors.validation("Lokasi sumber harus depo/gudang farmasi");
-    if (!farmasi.has(input.toLocationId)) throw Errors.validation("Lokasi tujuan harus depo/gudang farmasi");
+    const tempat = new Set((await stockDal.listTempatStok()).map((l) => l.id));
+    if (!tempat.has(input.fromLocationId)) throw Errors.validation("Lokasi sumber harus depo, gudang farmasi, atau persediaan ruangan");
+    if (!tempat.has(input.toLocationId)) throw Errors.validation("Lokasi tujuan harus depo, gudang farmasi, atau persediaan ruangan");
     const petugas = (await stockDal.findPegawaiNama(actor.pegawaiId))?.namaLengkap ?? "Petugas Gudang";
 
     const row = await transaction(async (tx) => {
@@ -92,6 +93,7 @@ export function makeTransferService() {
         const ok = await stockDal.reserveBalanceGuarded({ itemJenis: l.itemJenis as ItemJenis, itemId: l.itemId, locationId: input.fromLocationId }, l.qty, tx);
         if (!ok) throw Errors.conflict("Stok tersedia di sumber tidak mencukupi untuk direservasi");
       }
+      await pastikanBerlaku(input.fromLocationId, input.lines, tx);
       const noDokumen = await nextDocNo("TRF", tx);
       const lines: TransferLineData[] = input.lines.map((l) => ({ itemJenis: l.itemJenis, itemId: l.itemId, batchNo: l.batchNo ?? null, qty: l.qty }));
       return transferDal.createTransfer(

@@ -126,8 +126,13 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
     if (busyId) return false;
     setBusyId(o.id);
     try {
-      const dto = await receiveFarmasiBmhp(o.id);
-      toast.success("BMHP dikeluarkan", `${dto.noOrder} · stok keluar dari ${dto.depoNama || "depo"}`);
+      const { order, stokKurang } = await receiveFarmasiBmhp(o.id);
+      const depo = order.depoNama || "depo";
+      if (stokKurang.length === 0) toast.success("BMHP dikeluarkan", `${order.noOrder} · stok keluar dari ${depo}`);
+      else {
+        const kurang = stokKurang.map((s) => `${s.nama} kurang ${s.kurang} ${s.satuan}`).join(", ");
+        toast.warning("BMHP dikeluarkan, stoknya tidak cukup", `${kurang}. Periksa tanggal kedaluwarsa dan hitung ulang stok ${depo}`);
+      }
       await muat();
       return true;
     } catch (e) {

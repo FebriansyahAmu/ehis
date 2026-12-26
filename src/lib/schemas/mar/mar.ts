@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SHIFT_MAR } from "@/lib/mar/jadwalMar";
 import { CARA_BUANG } from "@/lib/mar/sisaObat";
-import { SUMBER_OBAT } from "@/lib/mar/sumberObat";
+import { SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { BuktiPetugas, KonfirmasiPetugasInput } from "@/lib/schemas/petugas/petugasPilihan";
 import type { BatasObatDTO, InstruksiObatDTO } from "@/lib/schemas/resep/resep";
 
@@ -34,12 +34,21 @@ export type SisaObatInput = z.infer<typeof SisaObatInput>;
 export const KonfirmasiDosisInput = KonfirmasiPetugasInput.extend(Dosis);
 export type KonfirmasiDosisInput = z.infer<typeof KonfirmasiDosisInput>;
 
+const TanggalSaja = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD");
+
+export const BatchDipakai = z.object({
+  batchNo: z.string().trim().min(1, "Isi nomor batch").max(60),
+  kedaluwarsa: TanggalSaja.nullable().default(null),
+});
+
 export const MarEntryInput = z.object({
   ...Dosis,
   status: MarStatus,
   waktuPemberian: Jam.optional(),
   sumberObat: z.enum(SUMBER_OBAT).optional(),
   jumlah: z.number({ message: "Isi jumlah yang diambil" }).int("Isi jumlah dalam angka bulat").min(1, "Isi jumlah yang diambil").max(999).optional(),
+  tempatId: z.string().uuid().optional(),
+  batch: BatchDipakai.optional(),
   sisa: SisaObatInput.optional(),
   menggantikan: z.string().uuid().optional(),
   buktiPetugas: BuktiPetugas.optional(),
@@ -48,6 +57,17 @@ export const MarEntryInput = z.object({
 export type MarEntryInput = z.infer<typeof MarEntryInput>;
 
 export const IdParam = z.object({ id: z.string().uuid() });
+
+export const TempatObatQuery = z.object({ resepItemId: z.string().uuid("resepItemId harus UUID") });
+export type TempatObatQuery = z.infer<typeof TempatObatQuery>;
+
+export interface TempatObatDTO {
+  id: string;
+  nama: string;
+  sumber: SumberObat;
+  jumlah: number;
+  batch: { batchNo: string; kedaluwarsa: string | null; jumlah: number }[];
+}
 
 export interface AkhirObatDTO {
   pada: string;
@@ -58,6 +78,7 @@ export interface AkhirObatDTO {
 
 export interface MarObatDTO {
   id: string;
+  resepId: string;
   kodeObat: string;
   namaObat: string;
   dosis: string;
@@ -87,6 +108,8 @@ export interface MarEntryDTO {
   perawat?: string;
   perawat2?: string;
   jumlah?: number;
+  tempat?: { id: string; nama: string };
+  batch?: { batchNo: string; kedaluwarsa: string | null };
   sisa?: SisaObatInput;
   catatan?: string;
 }

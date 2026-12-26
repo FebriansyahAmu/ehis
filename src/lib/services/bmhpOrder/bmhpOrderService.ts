@@ -13,11 +13,11 @@ import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { simpanOrder } from "@/lib/services/order/simpanOrder";
 import { katalogOrderService } from "@/lib/services/tarif/katalogOrderService";
-import { dispenseService } from "@/lib/services/inventory/dispenseService";
+import { keluarBmhpService } from "@/lib/services/inventory/keluarBmhpService";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  BmhpOrderInput, BmhpOrderDTO, BmhpItemDTO, BmhpOrderFarmasiDTO, FarmasiBmhpQuery,
+  BmhpDikeluarkanDTO, BmhpOrderInput, BmhpOrderDTO, BmhpItemDTO, BmhpOrderFarmasiDTO, FarmasiBmhpQuery,
 } from "@/lib/schemas/bmhpOrder/bmhpOrder";
 import type { BmhpOrderEntity, BmhpOrderFarmasiEntity } from "@/lib/dal/bmhpOrder/bmhpOrderDal";
 
@@ -136,31 +136,21 @@ export function makeBmhpOrderService(deps: { dal?: Dal } = {}) {
     return rows.map(toFarmasiDTO);
   }
 
-  /** Terima order di Farmasi (Depo) — "Menunggu" → "Selesai" + KELUARKAN stok (OUT) dari depo.
-   *  BMHP = konsumsi langsung (1 langkah, tanpa telaah). Transisi status ATOMIK (guard "Menunggu");
-   *  OUT best-effort NON-BLOCKING setelah commit (stok kurang/tak ada tak menggagalkan serah —
-   *  selaras stance advisory; lihat dispenseService). Lintas-kunjungan (penunjang). */
-  async function receive(bmhpOrderId: string, actor: Actor): Promise<BmhpOrderFarmasiDTO> {
+  async function receive(bmhpOrderId: string, actor: Actor): Promise<BmhpDikeluarkanDTO> {
     const order = await dal.findById(bmhpOrderId);
     if (!order || order.deletedAt) throw Errors.notFound("Order BMHP tidak ditemukan");
     if (order.status !== "Menunggu") throw Errors.conflict("Order sudah diterima / diproses Farmasi");
     const petugas = await resolveActorNama(actor);
-    await transaction(async (tx) => {
+    return transaction(async (tx) => {
       const n = await dal.transition(bmhpOrderId, ["Menunggu"], "Selesai", tx);
       if (n === 0) throw Errors.conflict("Status order berubah — muat ulang");
+      const stokKurang = await keluarBmhpService.keluarkan(
+        { kode: order.depoKode }, order.items, { refType: "BMHP_ORDER", refId: bmhpOrderId, petugas, actorId: actor.userId }, tx,
+      );
+      const fresh = await dal.findByIdWithKunjungan(bmhpOrderId, tx);
+      if (!fresh) throw Errors.notFound("Order BMHP tidak ditemukan");
+      return { order: toFarmasiDTO(fresh), stokKurang };
     });
-    // Pengeluaran stok (OUT) dari depo atas BMHP yang diserahkan — best-effort, NON-BLOCKING.
-    await dispenseService.dispenseOut({
-      locationKode: order.depoKode,
-      lines: order.items.map((it) => ({ itemJenis: "BMHP" as const, itemId: it.bmhpId, qty: it.jumlah })),
-      refType: "BMHP_ORDER",
-      refNo: bmhpOrderId,
-      refId: bmhpOrderId,
-      petugas,
-      actorId: actor.userId,
-    });
-    const fresh = await dal.findByIdWithKunjungan(bmhpOrderId);
-    return toFarmasiDTO(fresh!);
   }
 
   /** Batalkan order BMHP (retraksi pemohon) — hanya saat "Menunggu" (Farmasi belum menerima, stok

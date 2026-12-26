@@ -15,6 +15,7 @@ export interface CreateAlergiData {
   keterangan?: string | null;
   snomedCode?: string | null;
   bzaKode?: string | null;
+  zatAktif?: string[];
   pemeriksa: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;

@@ -10,6 +10,7 @@ export function listAktif(profesi: readonly string[], tx?: Tx) {
     orderBy: { namaLengkap: "asc" },
     select: {
       ...NAMA,
+      user: { select: { pinDiaturAt: true } },
       penugasanRuangan: { select: { location: { select: { id: true, kode: true } } } },
     },
   });

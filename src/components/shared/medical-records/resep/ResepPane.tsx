@@ -382,12 +382,12 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         {/* Left: order form */}
         <div className="flex flex-col gap-3">
 
-          <KondisiKlinisPanel gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
+          <KondisiKlinisPanel kunjunganId={patient.kunjunganId} gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
 
           <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-semibold text-slate-700">Tambah Order Obat</p>
 
-            <AlergiObatBanner allergens={alergi.daftar.map((a) => a.allergen)} />
+            <AlergiObatBanner daftar={alergi.daftar} />
 
             <div>
               <Label required>Cari Obat</Label>

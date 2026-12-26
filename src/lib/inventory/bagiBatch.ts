@@ -7,7 +7,7 @@ export interface BatchStok {
 
 export interface BatchTertulis {
   batchNo: string;
-  kedaluwarsa: string;
+  kedaluwarsa: string | null;
   jumlah: number;
 }
 
@@ -64,9 +64,9 @@ export const batchStokLewat = (
 ): BatchStok | undefined =>
   stok.find((b) => lewatKedaluwarsa(b.kedaluwarsa, hariIni) && tertulis.some((t) => kunci(t.batchNo) === kunci(b.batchNo)));
 
-export function galatBatch(tertulis: readonly BatchTertulis[], jumlah: number, hariIni: string): string | null {
+export function galatBatch(tertulis: readonly BatchTertulis[], jumlah: number, hariIni: string | null): string | null {
   if (tertulis.some((b) => !b.batchNo.trim() || !b.kedaluwarsa)) return "Isi nomor batch dan tanggal kedaluwarsanya";
-  if (tertulis.some((b) => lewatKedaluwarsa(b.kedaluwarsa, hariIni))) return "Batch ini sudah kedaluwarsa, jangan diserahkan";
+  if (hariIni && tertulis.some((b) => lewatKedaluwarsa(b.kedaluwarsa, hariIni))) return "Batch ini sudah kedaluwarsa, jangan diserahkan";
   if (new Set(tertulis.map((b) => kunci(b.batchNo))).size < tertulis.length) return "Batch yang sama cukup ditulis sekali";
   const total = tertulis.reduce((n, b) => n + b.jumlah, 0);
   return total === jumlah ? null : `Jumlah per batch harus ${jumlah}, sekarang ${total}`;

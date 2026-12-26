@@ -6,7 +6,7 @@ export function listAlergi(patientId: string, tx?: Tx) {
   return db(tx).asesmenAlergi.findMany({
     where: { deletedAt: null, kunjungan: kunjunganPasien(patientId) },
     orderBy: { createdAt: "desc" },
-    select: { category: true, allergen: true, reactions: true, severity: true, status: true, bzaKode: true },
+    select: { category: true, allergen: true, reactions: true, severity: true, status: true, bzaKode: true, zatAktif: true },
   });
 }
 

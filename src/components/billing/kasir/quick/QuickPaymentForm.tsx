@@ -61,14 +61,17 @@ const ATURAN: Record<ModeBayar, AturanMode> = {
 const PECAHAN = [100_000, 500_000, 1_000_000];
 const singkat = (n: number): string => (n >= 1_000_000 ? `${n / 1_000_000} juta` : `${n / 1_000} ribu`);
 
-const susunPintasan = (maks: number, penuh: string): PintasanNominal[] => [
-  { label: penuh, nominal: null },
+const susunPintasan = (maks: number, saran: number, penuh: string): PintasanNominal[] => [
+  ...(saran < maks ? [{ label: "Kelebihan bayar", nominal: null }, { label: penuh, nominal: String(maks) }] : [{ label: penuh, nominal: null }]),
   { label: "Setengah", nominal: String(Math.floor(maks / 2)) },
   ...PECAHAN.filter((n) => n < maks).map((n) => ({ label: singkat(n), nominal: String(n) })),
 ];
 
 export const batasBayar = (tagihan: InvoiceStateDTO, mode: ModeBayar): number =>
   mode === "refund" ? tagihan.dibayar : tagihan.sisa;
+
+const saranNominal = ({ lebihBayar }: InvoiceStateDTO, mode: ModeBayar, maks: number): number =>
+  mode === "refund" && lebihBayar > 0 ? lebihBayar : maks;
 
 const nomorTagihan = ({ noInvoice, noKunjungan }: InvoiceStateDTO): string => noInvoice ?? noKunjungan;
 
@@ -95,6 +98,7 @@ export default function QuickPaymentForm({
   const aturan = ATURAN[mode];
   const refund = mode === "refund";
   const maks = batasBayar(tagihan, mode);
+  const saran = saranNominal(tagihan, mode, maks);
   const awalan = useId();
   const [diperiksa, setDiperiksa] = useState(false);
   const { isian, lanjutan, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(aturan.draf, tagihan.kunjunganId, BAYAR_KOSONG);
@@ -114,7 +118,7 @@ export default function QuickPaymentForm({
     tandaiTersimpan(isian, BAYAR_KOSONG);
   }
 
-  const nominal = nominalBerlaku(isian, maks);
+  const nominal = nominalBerlaku(isian, saran);
   const galat = periksaBayar(isian, nominal, { maks, sebutan: aturan.sebutanBatas });
 
   function periksaLaluTanya() {
@@ -146,6 +150,7 @@ export default function QuickPaymentForm({
         <p className="text-right text-xs text-muted-foreground">
           {aturan.labelBatas}
           <span className={cn("block text-lg font-bold tabular-nums", refund ? "text-rose-700" : "text-amber-800")}>{fmtRupiah(maks)}</span>
+          {refund && saran < maks && <span className="font-medium text-amber-900">lebih bayar {fmtRupiah(saran)}</span>}
         </p>
       </header>
 
@@ -178,7 +183,7 @@ export default function QuickPaymentForm({
             isian={isian}
             nominal={nominal}
             labelNominal={aturan.labelNominal}
-            pintasan={susunPintasan(maks, aturan.penuh)}
+            pintasan={susunPintasan(maks, saran, aturan.penuh)}
             galat={diperiksa ? galat : {}}
             contohCatatan={aturan.contohCatatan}
             onUbah={ubah}

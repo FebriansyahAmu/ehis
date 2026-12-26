@@ -1,5 +1,5 @@
 import { systemClock, type Clock } from "@/lib/core/clock";
-import * as batchDal from "@/lib/dal/inventory/batchObatDal";
+import * as batchDal from "@/lib/dal/inventory/batchStokDal";
 import * as stokDal from "@/lib/dal/inventory/stockDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
@@ -17,6 +17,7 @@ export interface ObatKeluar {
 export interface RujukanStok {
   refType: string;
   refId: string;
+  refNo?: string;
   petugas: string;
   actorId: string;
 }
@@ -24,6 +25,18 @@ export interface RujukanStok {
 export interface StokObat {
   jumlah: number;
   batch: BatchStok[];
+}
+
+export type Tempat = { kode: string | null } | { id: string };
+
+interface OpsiKeluar {
+  tujuanId?: string;
+  sudahTerjadi?: boolean;
+}
+
+export async function idTempat(tempat: Tempat, tx: Tx): Promise<string | null> {
+  if ("id" in tempat) return tempat.id;
+  return tempat.kode ? (await stokDal.findLocationIdByKode(tempat.kode, tx))?.id ?? null : null;
 }
 
 function tolakBatchLewat(stok: readonly BatchStok[], { tertulis = [] }: ObatKeluar, hariIni: string): void {
@@ -43,22 +56,23 @@ export function makeKeluarObatService({ clock = systemClock }: { clock?: Clock }
   const hariIni = () => rsDayKey(clock.now());
 
   async function keluarkan(
-    depoKode: string | null, daftar: readonly ObatKeluar[], rujukan: RujukanStok, tx: Tx,
+    tempat: Tempat, daftar: readonly ObatKeluar[], rujukan: RujukanStok, tx: Tx, { tujuanId, sudahTerjadi = false }: OpsiKeluar = {},
   ): Promise<Map<string, BagianBatch[]>> {
-    const lokasi = depoKode ? await stokDal.findLocationIdByKode(depoKode, tx) : null;
+    const fromLocationId = await idTempat(tempat, tx);
     const obat = new Map((await stokDal.findObatByKodes(daftar.map((o) => o.kodeObat), tx)).map((o) => [o.kode, o.id]));
     const urut = daftar.filter((o) => o.jumlah > 0).sort((a, b) => a.kodeObat.localeCompare(b.kodeObat));
+    const gerak = tujuanId ? { jenis: "TRANSFER" as const, toLocationId: tujuanId } : { jenis: "OUT" as const };
     const hasil = new Map<string, BagianBatch[]>();
     for (const baris of urut) {
       const obatId = obat.get(baris.kodeObat);
-      const asal = lokasi && obatId ? { itemJenis: "Obat" as const, itemId: obatId, fromLocationId: lokasi.id } : null;
-      const stok = asal ? await batchDal.kunciBatchObat(asal.itemId, asal.fromLocationId, tx) : [];
-      tolakBatchLewat(stok, baris, hariIni());
+      const barang = fromLocationId && obatId ? { itemJenis: "Obat" as const, itemId: obatId } : null;
+      const stok = barang && fromLocationId ? await batchDal.kunciBatch(barang, fromLocationId, tx) : [];
+      if (!sudahTerjadi) tolakBatchLewat(stok, baris, hariIni());
       const { tercatat, keluar } = bagi(stok, baris, hariIni());
       hasil.set(baris.id, tercatat);
-      if (!asal) continue;
+      if (!barang) continue;
       for (const { batchNo, jumlah } of keluar) {
-        await movementService.postMovement({ jenis: "OUT", ...asal, batchNo, qty: jumlah }, rujukan, tx);
+        await movementService.postMovement({ ...gerak, ...barang, fromLocationId, batchNo, qty: jumlah }, rujukan, tx);
       }
     }
     return hasil;

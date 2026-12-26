@@ -1,14 +1,14 @@
 import { reply, route } from "@/lib/http/route";
 import { KonfirmasiPetugasInput } from "@/lib/schemas/petugas/petugasPilihan";
 import { PenggantianParams } from "@/lib/schemas/resep/penggantian";
-import { penggantianTroliService } from "@/lib/services/resep/penggantianTroliService";
+import { isiTroliService } from "@/lib/services/resep/isiTroliService";
 
 export const GET = route({
   resource: "ancillary.farmasi.serah",
   action: "read",
   scopeKunjungan: false,
   params: PenggantianParams,
-  handler: ({ params, actor }) => penggantianTroliService.listPendamping(params.itemId, actor),
+  handler: ({ params, actor }) => isiTroliService.listPendamping(params.itemId, actor),
 });
 
 export const POST = route({
@@ -18,5 +18,5 @@ export const POST = route({
   params: PenggantianParams,
   body: KonfirmasiPetugasInput,
   handler: async ({ params, body, actor }) =>
-    reply(await penggantianTroliService.konfirmasiPendamping(params.itemId, body, actor), { status: 201 }),
+    reply(await isiTroliService.konfirmasiPendamping(params.itemId, body, actor), { status: 201 }),
 });

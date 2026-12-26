@@ -7,9 +7,10 @@
 // TRANSFER = 1 baris ledger per batch yang dipindah (from+to + batch sumber), batch identitas
 // (no + ED) dipertahankan di lokasi tujuan. OUT FEFO bisa memecah jadi beberapa baris (per batch).
 
-import { type Tx } from "@/lib/db/prisma";
+import type { Tx } from "@/lib/db/prisma";
 import * as dal from "@/lib/dal/inventory/stockDal";
 import { Errors } from "@/lib/errors/appError";
+import { lewatKedaluwarsa } from "@/lib/inventory/bagiBatch";
 import { rsDayKey } from "@/lib/time/rsTime";
 import type { ItemJenis, MovementJenisDal, MovementData } from "@/lib/dal/inventory/stockDal";
 
@@ -47,6 +48,7 @@ async function inflow(
 ): Promise<string> {
   const existing = await dal.getBatch({ itemJenis: p.itemJenis, itemId: p.itemId, locationId: p.locationId, batchNo: p.batchNo }, tx);
   if (existing) {
+    if (p.expiryDate && existing.qtyOnHand === 0) await dal.perbaruiKedaluwarsa(existing.id, p.expiryDate, tx);
     await dal.incBatch(existing.id, p.qty, tx);
     return existing.id;
   }
@@ -57,14 +59,16 @@ async function inflow(
 /** Stok KELUAR dari lokasi (batch spesifik / FEFO). Anti-negatif. Kembalikan leg per batch. */
 async function outflowFEFO(
   tx: Tx,
-  p: { itemJenis: ItemJenis; itemId: string; locationId: string; batchNo?: string | null; qty: number },
+  p: { itemJenis: ItemJenis; itemId: string; locationId: string; batchNo?: string | null; qty: number; termasukLewat?: boolean },
 ): Promise<Leg[]> {
   let candidates;
   if (p.batchNo) {
     const b = await dal.getBatch({ itemJenis: p.itemJenis, itemId: p.itemId, locationId: p.locationId, batchNo: p.batchNo }, tx);
     candidates = b ? [b] : [];
   } else {
-    candidates = await dal.listBatchesFEFO({ itemJenis: p.itemJenis, itemId: p.itemId, locationId: p.locationId }, tx);
+    const hariIni = rsDayKey(new Date());
+    candidates = (await dal.listBatchesFEFO({ itemJenis: p.itemJenis, itemId: p.itemId, locationId: p.locationId }, tx))
+      .filter((b) => p.termasukLewat || !lewatKedaluwarsa(b.expiryDate?.toISOString().slice(0, 10) ?? null, hariIni));
   }
   const legs: Leg[] = [];
   let remaining = p.qty;
@@ -77,7 +81,7 @@ async function outflowFEFO(
     legs.push({ batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, qty: take });
     remaining -= take;
   }
-  if (remaining > 0) throw Errors.conflict("Stok tidak mencukupi di lokasi sumber");
+  if (remaining > 0) throw Errors.conflict("Stok yang belum kedaluwarsa tidak mencukupi di lokasi sumber");
   return legs;
 }
 
@@ -138,7 +142,7 @@ export function makeMovementService() {
           await dal.balanceDelta({ ...base, locationId: input.fromLocationId }, input.qty, tx);
           await writeMv({ fromLocationId: input.fromLocationId, batchId, qty: input.qty });
         } else {
-          const legs = await outflowFEFO(tx, { ...base, locationId: input.fromLocationId, batchNo: input.batchNo, qty: -input.qty });
+          const legs = await outflowFEFO(tx, { ...base, locationId: input.fromLocationId, batchNo: input.batchNo, qty: -input.qty, termasukLewat: true });
           await dal.balanceDelta({ ...base, locationId: input.fromLocationId }, input.qty, tx);
           for (const l of legs) await writeMv({ fromLocationId: input.fromLocationId, batchId: l.batchId, qty: -l.qty });
         }

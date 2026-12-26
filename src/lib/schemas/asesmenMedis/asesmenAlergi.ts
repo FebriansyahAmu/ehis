@@ -31,7 +31,7 @@ export const AlergiItemInput = z.object({
   status: AlergiStatus,
   keterangan: optStr,
   snomedCode: optStr,
-  bzaKode: optStr, // kode BZA bila allergen dipilih dari Katalog Obat
+  zatAktif: z.array(z.string().regex(/^91\d{6}$/, "Kode zat aktif tidak dikenal")).max(10).default([]),
 });
 export type AlergiItemInput = z.infer<typeof AlergiItemInput>;
 
@@ -56,7 +56,7 @@ export interface AlergiItemDTO {
   status: AlergiStatus;
   keterangan: string | null;
   snomedCode: string | null;
-  bzaKode: string | null;
+  zatAktif: string[];
   pemeriksa: string;
   createdAt: string; // ISO
 }

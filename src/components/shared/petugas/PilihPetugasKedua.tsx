@@ -21,17 +21,22 @@ export function PilihPetugasKedua({ id, label, ket, kosong, galat, nilai, ambil,
   galat: string | null;
   nilai: string;
   ambil: Ambil<PetugasPilihanDTO[]>;
-  onPilih: (pegawaiId: string) => void;
+  onPilih: (petugas: PetugasPilihanDTO) => void;
 }) {
   const { data, galat: galatMuat, memuat, muat } = useMuat(ambil);
   const opsi = [...(data ?? [])].sort((a, b) => Number(b.diRuangan) - Number(a.diRuangan)).map(keOpsi);
   const tidakAda = data?.length === 0;
 
+  function pilih(pegawaiId: string) {
+    const petugas = data?.find((p) => p.pegawaiId === pegawaiId);
+    if (petugas) onPilih(petugas);
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Medan id={id} label={label} galat={galat} ket={tidakAda ? <span className="font-medium text-amber-800">{kosong}</span> : ket}>
         {(atribut) => (
-          <PilihDaftar opsi={opsi} nilai={nilai} onPilih={onPilih} memuat={memuat} placeholder="Pilih petugas" kosong={kosong} atribut={atribut} />
+          <PilihDaftar opsi={opsi} nilai={nilai} onPilih={pilih} memuat={memuat} placeholder="Pilih petugas" kosong={kosong} atribut={atribut} />
         )}
       </Medan>
       {galatMuat && (

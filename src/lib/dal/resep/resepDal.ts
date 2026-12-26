@@ -102,6 +102,7 @@ export function listUntukMar(kunjunganId: string, tx?: Tx) {
     where: { kunjunganId, deletedAt: null, isObatPulang: false },
     orderBy: { createdAt: "asc" },
     select: {
+      id: true,
       status: true,
       createdAt: true,
       updatedAt: true,
@@ -276,13 +277,14 @@ export interface CreateResepTelaahData {
   lasaKonfirmasi?: boolean | null;
   alergi?: unknown;
   alasanAlergi?: string | null;
+  fungsiGinjal?: unknown;
   apoteker: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
 }
 
 export function createTelaah(data: CreateResepTelaahData, tx?: Tx) {
-  const { answers, substitusi, justifikasiNonFormularium, alergi, ...rest } = data;
+  const { answers, substitusi, justifikasiNonFormularium, alergi, fungsiGinjal, ...rest } = data;
   return db(tx).resepTelaah.create({
     data: {
       ...rest,
@@ -290,6 +292,7 @@ export function createTelaah(data: CreateResepTelaahData, tx?: Tx) {
       substitusi: jsonOrDbNull(substitusi as Json | null | undefined),
       justifikasiNonFormularium: jsonOrDbNull(justifikasiNonFormularium as Json | null | undefined),
       alergi: jsonOrDbNull(alergi as Json | null | undefined),
+      fungsiGinjal: jsonOrDbNull(fungsiGinjal as Json | null | undefined),
     },
   });
 }
@@ -311,6 +314,7 @@ export interface CreateResepDispensingData {
   penerimaNama: string;
   penerimaHubungan?: string | null;
   penerimaPegawaiId?: string | null;
+  penerimaBukti?: string | null;
   apoteker: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;

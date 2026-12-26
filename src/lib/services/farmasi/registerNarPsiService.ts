@@ -22,8 +22,9 @@ type ObatRow = Awaited<ReturnType<Dal["listObatNarPsi"]>>[number];
 
 const REF_DISPENSING = "RESEP_DISPENSING";
 const REF_PEMBALIKAN = `${REF_DISPENSING}_REVERSAL`;
-const REF_RESEP = [REF_DISPENSING, REF_PEMBALIKAN, "PENGGANTIAN_OBAT", "RESEP_RETUR"];
-const KELUAR_RESEP = [REF_DISPENSING, "PENGGANTIAN_OBAT"];
+const REF_RESEP = [REF_DISPENSING, REF_PEMBALIKAN, "PENGGANTIAN_OBAT", "PENARIKAN_TROLI", "MAR", "MAR_KOREKSI", "RESEP_RETUR"];
+const KELUAR_RESEP = [REF_DISPENSING, "PENGGANTIAN_OBAT", "PENARIKAN_TROLI", "MAR"];
+const KEMBALI_RESEP = [REF_PEMBALIKAN, "PENGGANTIAN_OBAT", "MAR_KOREKSI", "RESEP_RETUR"];
 
 type ResepRow = Awaited<ReturnType<Dal["listResepIdentitas"]>>[number];
 type GerakRow = Awaited<ReturnType<Dal["listMovementsSince"]>>[number];
@@ -161,7 +162,7 @@ export function makeRegisterNarPsiService(deps: { dal?: Dal; now?: () => Date } 
       }
       const awal = bal.qty - deltaSejakAwal;
 
-      let saldo = awal, masuk = 0, keluar = 0, sesuai = 0, keluarResep = 0;
+      let saldo = awal, masuk = 0, keluar = 0, sesuai = 0, keluarResep = 0, kembali = 0;
       const mutasi: RegisterNpMutasiDTO[] = [];
       for (const m of semua) {
         if (m.createdAt >= sampai) break; // urut naik → sisanya sesudah bulan laporan
@@ -175,7 +176,8 @@ export function makeRegisterNarPsiService(deps: { dal?: Dal; now?: () => Date } 
         sesuai += u.sesuai;
         const pembalikan = m.refType === REF_PEMBALIKAN;
         const resep = identitas.get(m.refId ?? "") ?? null;
-        if (KELUAR_RESEP.includes(m.refType ?? "")) keluarResep += u.keluar;
+        if (m.jenis === "OUT" && KELUAR_RESEP.includes(m.refType ?? "")) keluarResep += u.keluar;
+        if (m.jenis === "IN" && KEMBALI_RESEP.includes(m.refType ?? "")) kembali += u.masuk;
         mutasi.push({
           id: m.id,
           waktu: m.createdAt.toISOString(),
@@ -194,6 +196,8 @@ export function makeRegisterNarPsiService(deps: { dal?: Dal; now?: () => Date } 
         });
       }
 
+      const batalKeluar = Math.min(kembali, keluarResep);
+
       return {
         obatId: o.id,
         kode: o.kode,
@@ -208,11 +212,11 @@ export function makeRegisterNarPsiService(deps: { dal?: Dal; now?: () => Date } 
         rop: bal.rop,
         saldoKini: bal.qty,
         awal,
-        masuk,
-        keluar,
+        masuk: masuk - batalKeluar,
+        keluar: keluar - batalKeluar,
         penyesuaian: sesuai,
         akhir: saldo,
-        keluarResep,
+        keluarResep: keluarResep - batalKeluar,
         mutasi,
         sisaDibuang: sisa.filter((s) => s.kodeObat === o.kode).map(({ kodeObat: _kode, waktu, saksi, ...s }) => ({
           ...s, waktu: waktu.toISOString(), saksi: saksi || null,

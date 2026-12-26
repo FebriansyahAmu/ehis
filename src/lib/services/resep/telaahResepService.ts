@@ -8,6 +8,7 @@ import { resolveActorNama } from "@/lib/services/actorName";
 import { alergiPasienService } from "@/lib/services/alergi/alergiPasienService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
+import { fungsiGinjalService } from "@/lib/services/ginjal/fungsiGinjalService";
 import { acuanObatService } from "@/lib/services/obat/acuanObatService";
 import { rincianFarmasiService } from "./rincianFarmasiService";
 
@@ -44,7 +45,12 @@ export function makeTelaahResepService({ dal = defaultDal }: { dal?: typeof defa
     if (resep.status !== "Diterima") throw Errors.conflict("Telaah hanya untuk order yang sudah diterima Farmasi");
     const disetujui = input.result === "Disetujui";
     if (!disetujui && !input.alasanKembali) throw wajib("alasanKembali", "Alasan pengembalian wajib diisi");
-    const [apoteker, alergi] = await Promise.all([resolveActorNama(actor), disetujui ? periksaPersetujuan(resep, input) : []]);
+    const { kunjunganId, kunjungan: { patientId, pasien } } = resep;
+    const [apoteker, alergi, { ginjal }] = await Promise.all([
+      resolveActorNama(actor),
+      disetujui ? periksaPersetujuan(resep, input) : [],
+      fungsiGinjalService.muat({ kunjunganId, patientId, tanggalLahir: pasien.tanggalLahir, gender: pasien.gender }),
+    ]);
 
     await transaction(async (tx) => {
       const pindah = await dal.transition(resepId, ["Diterima"], disetujui ? "Ditelaah" : "Dikembalikan", tx);
@@ -52,7 +58,7 @@ export function makeTelaahResepService({ dal = defaultDal }: { dal?: typeof defa
       await dal.createTelaah({
         id: permintaanId,
         resepOrderId: resepId,
-        kunjunganId: resep.kunjunganId,
+        kunjunganId,
         hasil: input.result,
         alasanKembali: input.alasanKembali ?? null,
         catatan: input.catatan ?? null,
@@ -65,11 +71,12 @@ export function makeTelaahResepService({ dal = defaultDal }: { dal?: typeof defa
         lasaKonfirmasi: input.lasaKonfirmasi ?? null,
         alergi: alergi.length > 0 ? alergi : null,
         alasanAlergi: alergi.length > 0 ? input.alasanAlergi : null,
+        fungsiGinjal: ginjal,
         apoteker,
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,
       }, tx);
-      await antreanKunjunganService.ikutiResep(resep.kunjunganId, actor, tx);
+      await antreanKunjunganService.ikutiResep(kunjunganId, actor, tx);
     });
     return rincianFarmasiService.rincian(resepId, actor);
   }

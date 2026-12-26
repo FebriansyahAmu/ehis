@@ -59,7 +59,7 @@ interface HasilStok {
 }
 
 const PER_HALAMAN = ["12", "25", "50"] as const;
-const TIPE_LOKASI: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Unit" };
+const TIPE_LOKASI: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Persediaan ruangan" };
 const PEMICU =
   "h-8 w-full justify-start rounded-lg border-0 bg-slate-100 px-2.5 text-xs shadow-none focus-visible:bg-white focus-visible:ring-ring/40 sm:w-64 [&>svg:last-child]:ml-auto";
 

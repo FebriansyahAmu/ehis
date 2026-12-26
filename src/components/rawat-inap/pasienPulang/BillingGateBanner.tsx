@@ -31,6 +31,7 @@ type GateState =
   | { kind: "loading" }
   | { kind: "no-invoice" }
   | { kind: "lunas";        total: number }
+  | { kind: "lebih";        lebihBayar: number }
   | { kind: "outstanding";  sisa: number; total: number; dibayar: number }
   | { kind: "klaim";        sisa: number; penjamin: string };
 
@@ -43,6 +44,7 @@ export default function BillingGateBanner({ kunjunganId }: Props) {
   const state: GateState = ((): GateState => {
     if (loading) return { kind: "loading" };
     if (!data || data.subtotal <= 0) return { kind: "no-invoice" };
+    if (data.lebihBayar > 0) return { kind: "lebih", lebihBayar: data.lebihBayar };
     if (data.sisa <= 0) return { kind: "lunas", total: data.grandTotal };
     const isPenjamin = data.penjaminTipe.toLowerCase() !== "umum";
     if (isPenjamin) return { kind: "klaim", sisa: data.sisa, penjamin: data.penjaminTipe };
@@ -88,6 +90,17 @@ function BannerSwitch({ state, href, eklaimHref }: { state: GateState; href: str
           icon={CheckCircle2}
           title="Tagihan lunas — siap pulang"
           desc={`Total Rp ${fmtRupiah(state.total).replace("Rp ", "")} sudah dibayar penuh.`}
+          deepLink={href}
+        />
+      );
+
+    case "lebih":
+      return (
+        <BannerShell
+          tone="sky"
+          icon={Info}
+          title={`Kelebihan bayar ${fmtRupiah(state.lebihBayar)}`}
+          desc="Uang pasien melebihi tagihannya. Arahkan pasien atau keluarganya ke Kasir untuk menerima pengembalian."
           deepLink={href}
         />
       );

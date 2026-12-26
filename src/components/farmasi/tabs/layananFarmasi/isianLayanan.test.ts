@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { FarmasiOrder, FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 import { samaIsi } from "@/lib/draf/gabungIsian";
+import type { BuktiPetugasDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { bisaDiserahkan, galatBatchObat, galatPenerima, obatSiap, perluKeluar, serahKosong, susunSerah } from "./dispensing/isianSerah";
 import { alergiDiResep, bisaDitelaah, butirDinilai, butirTerkunci, substitusiKosong, susunSubstitusi, telaahKosong } from "./telaah/isianTelaah";
 
 const HARI_INI = "2026-12-26";
+
+const bukti = (nomor: string): BuktiPetugasDTO => ({
+  pegawaiId: "p-2", nama: "Ns. Dewi", profesi: "Perawat", bukti: nomor, sampai: "2026-12-26T02:10:00Z",
+});
 
 const obat = (ubahan: Partial<FarmasiOrderItem>): FarmasiOrderItem =>
   ({ isLASA: false, kategori: "Reguler", jumlah: 10, sudahDiganti: 0, alergi: [], saranBatch: [], ...ubahan }) as FarmasiOrderItem;
@@ -87,16 +92,24 @@ describe("penyerahan", () => {
     expect(galatBatchObat(MORFIN, isian, HARI_INI)).toBeNull();
     expect(galatBatchObat(MORFIN, { ...isian, batch: {} }, HARI_INI)).not.toBeNull();
     expect(galatBatchObat(resep().items[0], isian, HARI_INI)).toBeNull();
-    expect(susunSerah(morfin, { ...isian, cekGanda: true }, "bukti")).toMatchObject({
-      batch: [{ itemId: "m", batchNo: "MOR-11", kedaluwarsa: "2027-06-30", jumlah: 2 }], buktiPendamping: "bukti", narDoubleCheck: true,
+    expect(susunSerah(morfin, { ...isian, cekGanda: true }, { pendamping: bukti("saksi"), penerima: null })).toMatchObject({
+      batch: [{ itemId: "m", batchNo: "MOR-11", kedaluwarsa: "2027-06-30", jumlah: 2 }], buktiPendamping: "saksi", narDoubleCheck: true,
     });
   });
 
   it("meminta penerima yang jelas, dan rawat inap langsung petugas ruangan", () => {
     const { penerima } = serahKosong(resep());
-    expect(galatPenerima(penerima)?.medan).toBe("jenis");
-    expect(galatPenerima({ ...penerima, jenis: "Pasien" })).toBeNull();
-    expect(galatPenerima({ ...penerima, jenis: "Keluarga", nama: "Siti" })?.medan).toBe("hubungan");
-    expect(galatPenerima(serahKosong(resep({ jenisPenerima: ["Petugas"] })).penerima)?.medan).toBe("pegawaiId");
+    expect(galatPenerima(penerima, null)?.medan).toBe("jenis");
+    expect(galatPenerima({ ...penerima, jenis: "Pasien" }, null)).toBeNull();
+    expect(galatPenerima({ ...penerima, jenis: "Keluarga", nama: "Siti" }, null)?.medan).toBe("hubungan");
+  });
+
+  it("petugas ruangan harus mengonfirmasi sendiri, bukan hanya disebut namanya", () => {
+    const ranap = resep({ jenisPenerima: ["Petugas"] });
+    const isian = serahKosong(ranap);
+    expect(isian.penerima.jenis).toBe("Petugas");
+    expect(galatPenerima(isian.penerima, null)?.medan).toBe("petugas");
+    expect(galatPenerima(isian.penerima, bukti("terima"))).toBeNull();
+    expect(susunSerah(ranap, isian, { pendamping: null, penerima: bukti("terima") }).penerima).toEqual({ jenis: "Petugas", bukti: "terima" });
   });
 });

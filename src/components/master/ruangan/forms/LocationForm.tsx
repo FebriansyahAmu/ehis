@@ -11,6 +11,7 @@ import {
 import BedManagerPanel from "./BedManagerPanel";
 import { Field, FormSection, fieldCls } from "./OrganizationForm";
 import { Select, type SelectOption } from "@/components/shared/inputs/Select";
+import { tempatObat } from "@/lib/ruangan/tempatObat";
 
 interface LocationFormProps {
   node: LocationNode;
@@ -23,6 +24,7 @@ interface LocationFormProps {
 // "Penunjang" sengaja TIDAK ditawarkan (deprecated) — dipecah jadi Laboratorium + Radiologi.
 const LOCATION_TYPES: LocationType[] = [
   "Rawat_Inap", "Rawat_Jalan", "ICU", "HCU", "Isolasi", "IGD", "OK", "Laboratorium", "Radiologi", "Farmasi", "Gudang_Farmasi", "Gudang",
+  "Troli_Emergensi", "Stok_Ruangan",
 ];
 const KELAS_OPTIONS: LocationKelas[] = ["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "—"];
 
@@ -64,6 +66,7 @@ export default function LocationForm({
     if (saving) return;
     const next: LocationNode = {
       ...form,
+      kelas: penyimpanObat ? "—" : form.kelas,
       alamatOverride: overrideAlamat ? form.alamatOverride : undefined,
     };
     setSaving(true);
@@ -78,6 +81,7 @@ export default function LocationForm({
   };
 
   const canDelete = form.beds.length === 0;
+  const penyimpanObat = tempatObat(form.locationType);
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -152,7 +156,7 @@ export default function LocationForm({
               placeholder="Pilih jenis ruangan…"
             />
           </Field>
-          <Field label="Kelas">
+          {!penyimpanObat && <Field label="Kelas">
             <Select
               value={form.kelas}
               onChange={(v) => update("kelas", v as LocationKelas)}
@@ -160,8 +164,8 @@ export default function LocationForm({
               icon={Tag}
               placeholder="Pilih kelas…"
             />
-          </Field>
-          <Field label="Kapasitas Bed" hint="Jumlah bed yang direncanakan">
+          </Field>}
+          {!penyimpanObat && <Field label="Kapasitas Bed" hint="Jumlah bed yang direncanakan">
             <input
               type="number"
               min={1}
@@ -170,8 +174,13 @@ export default function LocationForm({
               onChange={(e) => update("kapasitas", parseInt(e.target.value, 10) || 1)}
               className={cn(fieldCls, "font-mono")}
             />
-          </Field>
+          </Field>}
         </div>
+        {penyimpanObat && (
+          <p className="mt-2.5 text-[11px] text-slate-600">
+            Tempat simpan obat, bukan ruang rawat. Stoknya diisi lewat Transfer di Inventory dan dipilih perawat saat mencatat pemberian obat.
+          </p>
+        )}
       </FormSection>
 
       {/* Section: Alamat — inherit toggle */}
@@ -236,12 +245,14 @@ export default function LocationForm({
       </FormSection>
 
       {/* Bed Manager — sub-collection per ruangan */}
-      <BedManagerPanel
-        beds={form.beds}
-        kapasitas={form.kapasitas}
-        existingBedKodes={bedKodes(nodes)}
-        onChange={handleBedsChange}
-      />
+      {(!penyimpanObat || form.beds.length > 0) && (
+        <BedManagerPanel
+          beds={form.beds}
+          kapasitas={form.kapasitas}
+          existingBedKodes={bedKodes(nodes)}
+          onChange={handleBedsChange}
+        />
+      )}
 
       {/* Submit */}
       <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">

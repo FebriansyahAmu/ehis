@@ -34,10 +34,6 @@ export function findAuthById(id: string, tx?: Tx) {
   return db(tx).user.findFirst({ where: { id, deletedAt: null }, select: authSelect });
 }
 
-export function findAuthByPegawai(pegawaiId: string, tx?: Tx) {
-  return db(tx).user.findFirst({ where: { pegawaiId, deletedAt: null }, select: authSelect });
-}
-
 /** Flat (roleKey × kode permission) untuk rbacCache. Hanya role aktif. */
 export async function loadRolePermissions(tx?: Tx): Promise<{ roleKey: string; kode: string }[]> {
   const rows = await db(tx).rolePermission.findMany({
@@ -61,10 +57,6 @@ export function resetFailedLogin(userId: string, ip: string | null, now: Date, t
     where: { id: userId },
     data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now, lastLoginIp: ip },
   });
-}
-
-export function hapusGagalMasuk(userId: string, tx?: Tx) {
-  return db(tx).user.updateMany({ where: { id: userId, failedLoginCount: { gt: 0 } }, data: { failedLoginCount: 0, lockedUntil: null } });
 }
 
 /** Bump = revoke SEMUA sesi user (dicek saat refresh selama Redis ditunda). */

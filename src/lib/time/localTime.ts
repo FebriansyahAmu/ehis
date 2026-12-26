@@ -20,6 +20,10 @@ export const tanggalJam = (iso: string | null | undefined): string => toLocalInp
 export const jamLokal = (input: string | Date): string =>
   toLocalInputValue(input instanceof Date ? input.toISOString() : input).slice(11);
 
+const KALENDER = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+export const tanggalKalender = (ymd: string): string => KALENDER.format(new Date(`${ymd.slice(0, 10)}T00:00Z`));
+
 export const waktuSingkat = (iso: string): string =>
   new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

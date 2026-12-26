@@ -41,6 +41,7 @@ function toObatDTO(order: ResepMar, i: ItemMar, { kini, acuan, nilaiBatas }: Acu
   const batas = nilaiBatas(i, order.createdAt);
   return {
     id: i.id,
+    resepId: order.id,
     kodeObat: i.kodeObat,
     namaObat: i.namaObat,
     dosis: i.dosis ?? "",

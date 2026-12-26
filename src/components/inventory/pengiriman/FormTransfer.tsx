@@ -14,6 +14,7 @@ import { ArrowRight, ArrowRightLeft, Repeat, Save, ShieldAlert, Trash2 } from "l
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { PilihanIsian } from "@/components/shared/PilihanIsian";
 import { useCan } from "@/components/auth/Can";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { KosongData } from "@/components/bpjs/shared/daftarUi";
@@ -21,25 +22,38 @@ import { useSession } from "@/contexts/SessionContext";
 import { createTransfer } from "@/lib/api/inventory/transfer";
 import type { InvStockRowDTO } from "@/lib/api/inventory/stock";
 import { ApiError } from "@/lib/api/client";
+import { tanggalKalender } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { angka } from "../beranda/berandaShared";
 import { InputAngka } from "../barang/InputAngka";
 import KonfirmasiDialog from "../opname/KonfirmasiDialog";
-import KatalogBarang, { kunciBarang, tersedia } from "./KatalogBarang";
+import KatalogBarang, { bisaDipindah, kunciBarang, tersedia } from "./KatalogBarang";
 import PilihLokasi from "./PilihLokasi";
 import { BilahAksi, KepalaForm, fokusKe, radioPertama, useDaftarLokasi, useKatalog, useTahanKeluar } from "./formShared";
 import { hrefDaftar } from "./pengirimanShared";
 
+const BERLAKU = "berlaku";
+
 interface Baris {
   item: InvStockRowDTO;
   qty: string;
+  batchLewat: string | null;
 }
+
+const maksPindah = (b: Baris): number => bisaDipindah(b.item, b.batchLewat);
+
+const opsiPindah = ({ item }: Baris) => [
+  ...(tersedia(item) > 0 ? [{ nilai: BERLAKU, label: `Yang masih berlaku, ${angka(tersedia(item))} ${item.satuan}` }] : []),
+  ...item.batchLewat.map(({ batchNo, kedaluwarsa, qty }) => ({
+    nilai: batchNo, label: `Batch ${batchNo}, kedaluwarsa ${tanggalKalender(kedaluwarsa)}, ${angka(qty)} ${item.satuan}`,
+  })),
+];
 
 function galatQty(b: Baris): string | null {
   const n = Number(b.qty);
   if (!(n > 0)) return "Jumlah harus lebih dari 0.";
-  const maks = tersedia(b.item);
+  const maks = maksPindah(b);
   if (n > maks) return `Melebihi stok tersedia (${angka(maks)} ${b.item.satuan}).`;
   return null;
 }
@@ -64,7 +78,7 @@ export default function FormTransfer() {
   const [tersimpan, setTersimpan] = useState(false);
   const [gantiKe, setGantiKe] = useState<string | null>(null);
 
-  const { lokasi, galat: galatLokasi, ulang: ulangLokasi } = useDaftarLokasi();
+  const { lokasi, galat: galatLokasi, ulang: ulangLokasi } = useDaftarLokasi({ denganRuangan: true });
   const katalog = useKatalog(dariId);
   // Hanya stok yang ada; yang seluruhnya direservasi tetap tampil tapi tak bisa dipilih.
   const katalogStok = useMemo(() => katalog.rows?.filter((r) => r.qty > 0) ?? null, [katalog.rows]);
@@ -84,10 +98,15 @@ export default function FormTransfer() {
   };
 
   const tambah = (item: InvStockRowDTO) => {
-    setBaris((p) => (p.some((b) => kunciBarang(b.item) === kunciBarang(item)) ? p : [...p, { item, qty: "1" }]));
+    setBaris((p) => (p.some((b) => kunciBarang(b.item) === kunciBarang(item)) ? p : [...p, { item, qty: "1", batchLewat: tersedia(item) > 0 ? null : item.batchLewat[0]?.batchNo ?? null }]));
     fokusKe(() => document.getElementById(`${id}-q-${kunciBarang(item)}`));
   };
   const ubah = (kunci: string, qty: string) => setBaris((p) => p.map((b) => (kunciBarang(b.item) === kunci ? { ...b, qty } : b)));
+  const pilihBatch = (kunci: string, nilai: string) => setBaris((p) => p.map((b) => {
+    if (kunciBarang(b.item) !== kunci) return b;
+    const pilihan = { ...b, batchLewat: nilai === BERLAKU ? null : nilai };
+    return { ...pilihan, qty: String(Math.min(Number(b.qty) || 1, maksPindah(pilihan))) };
+  }));
   const hapus = (kunci: string) => setBaris((p) => p.filter((b) => kunciBarang(b.item) !== kunci));
   const gantiDari = (v: string) => {
     if (v === dariId) return;
@@ -114,7 +133,7 @@ export default function FormTransfer() {
       const dto = await createTransfer({
         fromLocationId: dariId,
         toLocationId: keId,
-        lines: baris.map((b) => ({ itemJenis: b.item.itemJenis, itemId: b.item.itemId, qty: Number(b.qty) })),
+        lines: baris.map((b) => ({ itemJenis: b.item.itemJenis, itemId: b.item.itemId, batchNo: b.batchLewat ?? undefined, qty: Number(b.qty) })),
       });
       setTersimpan(true);
       toast.success("Draf transfer dibuat", `${dto.noDokumen} — stok di ${dto.fromLocationNama} direservasi sampai diposting`);
@@ -221,8 +240,8 @@ export default function FormTransfer() {
                       const idQty = `${id}-q-${kunci}`;
                       const gq = galatQty(b);
                       // Melebihi stok langsung terlihat (bukan menunggu simpan) karena batasnya jelas.
-                      const tampilGalat = gq && (coba || Number(b.qty) > tersedia(b.item)) ? gq : null;
-                      const maks = tersedia(b.item);
+                      const tampilGalat = gq && (coba || Number(b.qty) > maksPindah(b)) ? gq : null;
+                      const maks = maksPindah(b);
                       return (
                         <li key={kunci} className="rounded-xl bg-slate-50 p-3">
                           <fieldset className="flex min-w-0 flex-col gap-2">
@@ -243,6 +262,16 @@ export default function FormTransfer() {
                                 <Trash2 aria-hidden="true" />
                               </Button>
                             </div>
+                            {b.item.batchLewat.length > 0 && (
+                              <PilihanIsian
+                                judul="Yang dipindahkan"
+                                opsi={opsiPindah(b)}
+                                nilai={b.batchLewat ?? BERLAKU}
+                                onUbah={(nilai) => pilihBatch(kunci, nilai)}
+                                ket={b.batchLewat ? "Pindahkan ke gudang untuk dipisahkan dan dimusnahkan, bukan untuk dipakai" : undefined}
+                                kolom="grid-cols-1"
+                              />
+                            )}
                             <div className="flex flex-wrap items-end gap-2">
                               <div className="flex w-56 max-w-full flex-col gap-1">
                                 <label htmlFor={idQty} className="text-[11px] font-medium text-muted-foreground">

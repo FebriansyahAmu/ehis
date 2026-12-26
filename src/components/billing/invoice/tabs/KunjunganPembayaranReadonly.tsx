@@ -14,7 +14,11 @@ import { useCan } from "@/components/auth/Can";
 import { pesanGalat } from "@/components/shared/GalatMuat";
 import { voidPayment } from "@/lib/api/billing/invoice";
 import { toast } from "@/lib/ui/toastStore";
+import type { NotaKoreksiDTO } from "@/lib/schemas/billing/notaKoreksi";
 import { fmtRupiah, METODE_CFG, type PaymentRecord, type MetodeBayar } from "../invoiceShared";
+import { LebihBayar } from "../LebihBayar";
+import { NotaKoreksi } from "../NotaKoreksi";
+import { hrefBayar, hrefRefund } from "../../tagihan/petaTagihan";
 import { ModalShell, Field, ModalFooter, inputCn } from "../modals/AddItemModal";
 import PaymentSummaryCard from "./payment/PaymentSummaryCard";
 
@@ -25,12 +29,14 @@ interface Props {
   sisa: number;
   status: string;
   payments: PaymentRecord[];
+  koreksi: readonly NotaKoreksiDTO[];
+  lebihBayar: number;
   /** Dipanggil sesudah void sukses → parent refetch state invoice. */
   onChanged?: () => void;
 }
 
 export default function KunjunganPembayaranReadonly({
-  kunjunganId, grand, dibayar, sisa, status, payments, onChanged,
+  kunjunganId, grand, dibayar, sisa, status, payments, koreksi, lebihBayar, onChanged,
 }: Props) {
   const can = useCan();
   const canVoid = can("billing.kasir", "create");
@@ -39,8 +45,6 @@ export default function KunjunganPembayaranReadonly({
     [payments],
   );
   const isLunas = status === "Lunas";
-  const kasirHref = `/ehis-billing/pembayaran?tab=quick&invoice=${encodeURIComponent(kunjunganId)}`;
-  const refundHref = `${kasirHref}&mode=refund`;
 
   const [voidId, setVoidId] = useState<string | null>(null);
   const voidTarget = payments.find((p) => p.id === voidId && bisaDibatalkan(p));
@@ -87,7 +91,7 @@ export default function KunjunganPembayaranReadonly({
             <div className="flex flex-none flex-wrap items-center gap-1.5 self-start sm:self-auto">
               {dibayar > 0 && (
                 <Link
-                  href={refundHref}
+                  href={hrefRefund(kunjunganId)}
                   className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-900/50 dark:bg-slate-900 dark:text-rose-300"
                   title="Proses refund di Kasir Counter (terikat shift)"
                 >
@@ -100,7 +104,7 @@ export default function KunjunganPembayaranReadonly({
                 </span>
               ) : (
                 <Link
-                  href={kasirHref}
+                  href={hrefBayar(kunjunganId)}
                   className="group inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
                   title="Buka Kasir Counter · Quick Bayar untuk tagihan ini"
                 >
@@ -112,7 +116,11 @@ export default function KunjunganPembayaranReadonly({
             </div>
           </section>
 
+          <LebihBayar kunjunganId={kunjunganId} nominal={lebihBayar} bolehKasir={canVoid} />
+
           <PaymentSummaryCard grand={grand} dibayar={dibayar} sisa={sisa} />
+
+          <NotaKoreksi daftar={koreksi} />
 
           {/* Riwayat pembayaran (read-only) */}
           <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">

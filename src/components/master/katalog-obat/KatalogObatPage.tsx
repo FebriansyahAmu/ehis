@@ -43,6 +43,7 @@ function draftToInput(d: ObatRecord): CreateObatInput {
     kontraindikasi: d.kontraindikasi,
     dosisDewasa: d.dosisDewasa,
     dosisAnak: d.dosisAnak,
+    dosisGinjal: d.dosisGinjal,
     efekSamping: d.efekSamping,
     interaksiObat: d.interaksiObat,
     catatanKhusus: d.catatanKhusus,

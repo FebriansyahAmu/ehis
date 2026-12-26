@@ -15,6 +15,8 @@ export function totalTagihan(subtotal: number, { diskonInvoice, materai, ppnPct 
 
 export const sisaTagihan = (total: number, dibayar: number): number => Math.max(0, total - dibayar);
 
+export const lebihBayar = (final: boolean, total: number, dibayar: number): number => (final ? Math.max(0, dibayar - total) : 0);
+
 export function statusBayar({ bruto, total, dibayar }: { bruto: number; total: number; dibayar: number }): StatusBayar {
   if (bruto <= 0 && total <= 0) return "Draft";
   if (dibayar >= total) return "Lunas";

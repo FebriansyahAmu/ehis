@@ -86,6 +86,8 @@ export function invoiceStateToDetail(s: InvoiceStateDTO): InvoiceDetail {
     diskonInvoice: s.diskonInvoice,
     ppnPct: s.ppnPct,
     materai: s.materai,
+    totalKoreksi: s.totalKoreksi,
+    koreksi: s.koreksi,
     dibayar: s.dibayar,
     payments,
     timeline,

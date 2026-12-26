@@ -6,7 +6,7 @@
 // dan bilah aksi lengket di bawah.
 // Komponen shadcn: Button · Dialog (KonfirmasiDialog).
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LogOut, type LucideIcon } from "lucide-react";
@@ -19,8 +19,7 @@ import KonfirmasiDialog from "../opname/KonfirmasiDialog";
 
 type Muat<T> = { kunci: string; data: T | null; galat: string | null };
 
-/** Lokasi farmasi (gudang/depo). */
-export function useDaftarLokasi() {
+export function useDaftarLokasi({ denganRuangan = false }: { denganRuangan?: boolean } = {}) {
   const [coba, setCoba] = useState(0);
   const [hasil, setHasil] = useState<Muat<InvLocationDTO[]> | null>(null);
   useEffect(() => {
@@ -35,7 +34,8 @@ export function useDaftarLokasi() {
       });
     return () => ac.abort();
   }, [coba]);
-  return { lokasi: hasil?.data ?? null, galat: hasil?.data ? null : (hasil?.galat ?? null), ulang: () => setCoba((n) => n + 1) };
+  const lokasi = useMemo(() => hasil?.data?.filter((l) => denganRuangan || l.tipe !== "Unit") ?? null, [hasil, denganRuangan]);
+  return { lokasi, galat: hasil?.data ? null : (hasil?.galat ?? null), ulang: () => setCoba((n) => n + 1) };
 }
 
 /** Katalog (saldo + snapshot master) lokasi terpilih; "" = belum dipilih. */

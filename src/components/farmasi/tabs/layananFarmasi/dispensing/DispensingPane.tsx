@@ -65,7 +65,8 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_SERAH, order.id, serahKosong(order));
-  const { bukti, catat: catatBukti } = useBuktiPetugas(order.id);
+  const { bukti: pendamping, catat: catatPendamping } = useBuktiPetugas(order.id);
+  const { bukti: petugasPenerima, catat: catatPenerima } = useBuktiPetugas(order.id);
   const [coba, setCoba] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [sibuk, setSibuk] = useState(false);
@@ -77,7 +78,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const kekuranganCek = order.items.flatMap((it) =>
     URUT_CEK.filter((k) => !cek[it.id][k] && (k !== "lasa" || it.isLASA)).map((k) => idCek(prefix, it.id, k)));
   const batchSalah = narPsi.filter((it) => galatBatchObat(it, isian, hariIni));
-  const galatTerima = galatPenerima(penerima);
+  const galatTerima = galatPenerima(penerima, petugasPenerima);
   const siap = order.items.filter((i) => obatSiap(i, cek[i.id])).length;
   const nEdukasi = edukasi.filter(Boolean).length;
 
@@ -86,7 +87,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
     ...(narPsi.length > 0
       ? [
           { key: "batch", label: "Batch narkotika dan psikotropika", ok: batchSalah.length === 0, fokus: batchSalah[0] && idBatch(idBatchObat(batchSalah[0].id)) },
-          { key: "np", label: "Cek ganda dua petugas", ok: !!bukti && cekGanda, fokus: bukti ? `${prefix}-npok` : `${prefix}-petugas2` },
+          { key: "np", label: "Cek ganda dua petugas", ok: !!pendamping && cekGanda, fokus: pendamping ? `${prefix}-npok` : `${prefix}-petugas2` },
         ]
       : []),
     { key: "penerima", label: "Penerima obat", ok: !galatTerima, fokus: galatTerima ? idPenerima(prefix, galatTerima.medan) : undefined },
@@ -110,7 +111,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   async function kirim() {
     if (sibuk) return;
     setSibuk(true);
-    const ok = await onSubmit(order.id, susunSerah(order, isian, bukti?.bukti));
+    const ok = await onSubmit(order.id, susunSerah(order, isian, { pendamping, penerima: petugasPenerima }));
     if (ok) tandaiTersimpan(isian);
     setSibuk(false);
     setKonfirmasi(false);
@@ -164,8 +165,8 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
               prefix={prefix}
               resepId={order.id}
               items={narPsi}
-              bukti={bukti}
-              onBukti={catatBukti}
+              bukti={pendamping}
+              onBukti={catatPendamping}
               selesai={cekGanda}
               onSelesai={(v) => ubah({ cekGanda: v })}
               tandaiKurang={coba}
@@ -177,6 +178,8 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
             nilai={penerima}
             onUbah={(isi) => atur((k) => ({ ...k, penerima: { ...k.penerima, ...isi } }))}
             galat={coba ? galatTerima : null}
+            bukti={petugasPenerima}
+            onBukti={catatPenerima}
           />
           <EdukasiPasien prefix={prefix} value={edukasi} onChange={(v) => ubah({ edukasi: v })} />
         </div>
@@ -187,7 +190,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
           syarat={syarat.map(({ fokus, ...s }) => ({ ...s, onPilih: () => fokus && fokusIsian(fokus) }))}
           galat={coba}
           apoteker={apoteker}
-          penerima={tulisPenerima(penerima)}
+          penerima={tulisPenerima(penerima, petugasPenerima)}
           edukasiKurang={nEdukasi < EDUKASI_ITEMS.length}
           konfirmasi={konfirmasi}
           onKonfirmasi={setKonfirmasi}

@@ -5,10 +5,12 @@
 
 import { z } from "zod";
 import type { DasarCocok } from "@/lib/alergi/cocokAlergi";
+import type { FungsiGinjal } from "@/lib/ginjal/fungsiGinjal";
 import { KATEGORI_OBAT } from "@/lib/obat/golongan";
 import { ALASAN_HENTI } from "@/lib/resep/henti";
 import { PILIHAN_GANDA } from "@/lib/resep/obatGanda";
 import type { JenisPenerima } from "@/lib/resep/penerima";
+import type { FungsiGinjalPasienDTO } from "@/lib/schemas/ginjal/fungsiGinjal";
 import { BuktiPetugas } from "@/lib/schemas/petugas/petugasPilihan";
 
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
@@ -145,7 +147,7 @@ export type FarmasiTelaahInput = z.infer<typeof FarmasiTelaahInput>;
 export type FarmasiTelaahBody = z.input<typeof FarmasiTelaahInput>;
 
 export const PenerimaObat = z.discriminatedUnion("jenis", [
-  z.object({ jenis: z.literal("Petugas"), pegawaiId: z.string().uuid("Pilih petugas yang menerima obat") }),
+  z.object({ jenis: z.literal("Petugas"), bukti: BuktiPetugas }),
   z.object({ jenis: z.literal("Pasien") }),
   z.object({
     jenis: z.literal("Keluarga"),
@@ -217,6 +219,7 @@ export interface ResepTelaahDTO {
   lasaKonfirmasi: boolean | null;
   alergi: AlergiDitelaahDTO[];
   alasanAlergi: string | null;
+  fungsiGinjal: FungsiGinjal | null;
   apoteker: string;
   createdAt: string; // ISO
 }
@@ -318,6 +321,7 @@ export interface AcuanObatDTO {
   formularium: boolean;
   lasa: boolean;
   mirip: string[];
+  dosisGinjal: string | null;
 }
 
 export interface ResepItemFarmasiDTO extends ResepItemDTO {
@@ -330,13 +334,15 @@ export interface ResepItemFarmasiDTO extends ResepItemDTO {
 }
 
 export interface AlergiPasienDTO {
-  daftar: { allergen: string; kategori: string; severity: string; status: string; reactions: string[] }[];
+  daftar: {
+    allergen: string; kategori: string; severity: string; status: string; reactions: string[];
+    zatAktif: string[]; namaZat: string[]; dikenali: boolean;
+  }[];
   dinyatakanTidakAda: boolean;
 }
 
-export interface KondisiPasienDTO {
+export interface KondisiPasienDTO extends FungsiGinjalPasienDTO {
   ruangan: string | null;
-  berat: { kg: number; pada: string } | null;
 }
 
 export interface ResepOrderFarmasiDTO extends Omit<ResepOrderDTO, "items"> {

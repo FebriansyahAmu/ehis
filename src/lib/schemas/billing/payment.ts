@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import type { StatusBayar } from "@/lib/billing/hitungTagihan";
+import type { NotaKoreksiDTO } from "./notaKoreksi";
 import type { BillingChargeDTO } from "./projection";
 
 export const MetodeBayarEnum = z.enum(["Tunai", "Transfer", "QRIS", "EDC", "Voucher"]);
@@ -158,6 +159,7 @@ export interface BillingRingkasDTO {
   grandTotal: number;
   dibayar: number;
   sisa: number;
+  lebihBayar: number;
   untariffedCount: number;
   byKategori: BillingRingkasKategori[]; // Σ per kategori = subtotal (incl. Akomodasi RI)
 }
@@ -189,10 +191,13 @@ export interface InvoiceStateDTO {
   diskonInvoice: number;
   materai: number;
   ppnPct: number;
+  koreksi: NotaKoreksiDTO[];
+  totalKoreksi: number;
   // Total & bayar (dihitung)
   grandTotal: number;
   dibayar: number;
   sisa: number;
+  lebihBayar: number;
   payments: PaymentDTO[];
   version: number;
 }

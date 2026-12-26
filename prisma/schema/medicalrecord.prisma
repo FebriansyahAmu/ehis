@@ -633,6 +633,7 @@ model AsesmenAlergi {
   keterangan String?
   snomedCode String? @map("snomed_code")
   bzaKode    String? @map("bza_kode") // kode BZA (zat aktif KFA) bila allergen dipilih dari Katalog Obat → pelinkan resep
+  zatAktif   String[] @default([]) @map("zat_aktif")
 
   // ── Pencatat + author (dari actor) ──
   pemeriksa       String
@@ -1063,6 +1064,8 @@ model ResepTelaah {
   alergi       Json?
   alasanAlergi String? @map("alasan_alergi")
 
+  fungsiGinjal Json? @map("fungsi_ginjal")
+
   // ── Apoteker penelaah + author (dari actor) ──
   apoteker        String
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -1098,6 +1101,7 @@ model ResepDispensing {
   penerimaNama      String? @map("penerima_nama")
   penerimaHubungan  String? @map("penerima_hubungan")
   penerimaPegawaiId String? @map("penerima_pegawai_id") @db.Uuid
+  penerimaBukti     String? @unique @map("penerima_bukti") @db.Uuid
 
   batch ResepDispensingBatch[]
 
@@ -1174,6 +1178,7 @@ model PenggantianObat {
   namaObat    String    @map("nama_obat")
   jumlah      Int
   lewat       String
+  tempatId    String?   @map("tempat_id") @db.Uuid
   batchNo     String?   @map("batch_no")
   kedaluwarsa DateTime? @db.Date
 
@@ -1285,6 +1290,7 @@ model ResepItem {
   alasanHenti         String?   @map("alasan_henti")
   catatanHenti        String?   @map("catatan_henti")
   hentiSebelumSerah   Boolean   @default(false) @map("henti_sebelum_serah")
+  troliTerbuka        Boolean   @default(false) @map("troli_terbuka")
 
   instruksi ResepItemInstruksi[]
 
@@ -2785,6 +2791,11 @@ model MarEntry {
   sisaSatuan String?  @map("sisa_satuan")
   sisaCara   String?  @map("sisa_cara")
 
+  tempatId   String? @map("tempat_id") @db.Uuid
+  tempatNama String? @map("tempat_nama")
+
+  batch MarEntryBatch[]
+
   // ── Author (dari actor) ──
   authorUserId    String? @map("author_user_id") @db.Uuid
   authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
@@ -2794,6 +2805,25 @@ model MarEntry {
   @@index([kunjunganId, tanggal]) // grid MAR per hari
   @@index([resepItemId])
   @@map("mar_entry")
+  @@schema("medicalrecord")
+}
+
+model MarEntryBatch {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  marEntryId String   @map("mar_entry_id") @db.Uuid
+  entri      MarEntry @relation(fields: [marEntryId], references: [id], onDelete: Cascade)
+
+  batchId     String?   @map("batch_id") @db.Uuid
+  batchNo     String    @map("batch_no")
+  kedaluwarsa DateTime? @db.Date
+  jumlah      Int
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([marEntryId])
+  @@index([batchNo])
+  @@map("mar_entry_batch")
   @@schema("medicalrecord")
 }
 

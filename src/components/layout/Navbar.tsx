@@ -1,39 +1,13 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import dynamic from "next/dynamic";
-import {
-  Bell,
-  ChevronDown,
-  LogOut,
-  User,
-  Settings,
-  Menu,
-} from "lucide-react";
+import { Bell, Menu } from "lucide-react";
 
 import { useSidebar } from "@/contexts/SidebarContext";
-import { useSession } from "@/contexts/SessionContext";
-import { pesanGalat } from "@/components/shared/GalatMuat";
-import { sebutDraf, useDaftarDraf } from "@/lib/draf/simpananDraf";
-import { toast } from "@/lib/ui/toastStore";
-import { cn } from "@/lib/utils";
 import type { ModuleKey } from "@/lib/navigation";
 import ModuleSwitcher from "./ModuleSwitcher";
 import GlobalSearch from "./GlobalSearch";
-
-const KonfirmasiBuang = dynamic(() => import("@/components/shared/draf/KonfirmasiBuang").then((m) => m.KonfirmasiBuang));
-
-/** Inisial dari namaTampil (abaikan gelar bertanda titik, mis. "dr.", "Sp.JP"). */
-function initialsOf(name?: string): string {
-  if (!name) return "?";
-  const words = name
-    .split(/\s+/)
-    .filter((w) => w && !w.includes("."))
-    .map((w) => w.replace(/[^\p{L}]/gu, ""))
-    .filter(Boolean);
-  if (!words.length) return "?";
-  return (words[0][0] + (words[1]?.[0] ?? "")).toUpperCase();
-}
+import { MenuAkun } from "./akun/MenuAkun";
 
 const NOTIFS = [
   { msg: "Hasil lab pasien Joko Prasetyo tersedia", t: "5 menit lalu"  },
@@ -43,34 +17,11 @@ const NOTIFS = [
 
 export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
   const { toggle } = useSidebar();
-  const { session, logout } = useSession();
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen]       = useState(false);
-  const [loggingOut, setLoggingOut]     = useState(false);
-  const [tanyaBuang, setTanyaBuang]     = useState(false);
-  const draf = useDaftarDraf();
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef    = useRef<HTMLDivElement>(null);
-
-  const nama = session?.namaTampil ?? "Tamu";
-  const peran = session?.roles[0] ?? "Belum masuk";
-
-  async function handleLogout() {
-    if (loggingOut) return;
-    setTanyaBuang(false);
-    setLoggingOut(true);
-    try {
-      await logout();
-    } catch (e) {
-      toast.error("Belum berhasil keluar", pesanGalat(e));
-      setLoggingOut(false);
-    }
-  }
 
   useEffect(() => {
     function handler(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
-        setDropdownOpen(false);
       if (notifRef.current && !notifRef.current.contains(e.target as Node))
         setNotifOpen(false);
     }
@@ -140,76 +91,8 @@ export default function Navbar({ activeModule }: { activeModule: ModuleKey }) {
 
         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
 
-        {/* Avatar */}
-        <div ref={dropdownRef} className="relative">
-          <button
-            onClick={() => setDropdownOpen((v) => !v)}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-slate-100"
-            aria-label="Menu pengguna"
-            aria-expanded={dropdownOpen}
-            aria-haspopup="menu"
-          >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
-              {initialsOf(session?.namaTampil)}
-            </span>
-            <span className="hidden max-w-40 truncate text-sm font-medium text-slate-700 sm:block">
-              {nama}
-            </span>
-            <ChevronDown
-              size={13}
-              className={cn(
-                "text-slate-400 transition-transform duration-200",
-                dropdownOpen && "rotate-180",
-              )}
-            />
-          </button>
-
-          {dropdownOpen && (
-            <div
-              role="menu"
-              className="animate-fade-in absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl"
-            >
-              <div className="px-3 py-2.5">
-                <p className="truncate text-sm font-semibold text-slate-800">{nama}</p>
-                <p className="text-xs text-slate-400">{peran} · EHIS</p>
-              </div>
-              <hr className="border-slate-100" />
-              {[
-                { icon: User,     label: "Profil Saya" },
-                { icon: Settings, label: "Pengaturan"  },
-              ].map(({ icon: Icon, label }) => (
-                <button
-                  key={label}
-                  role="menuitem"
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50"
-                >
-                  <Icon size={14} className="text-slate-400" />
-                  {label}
-                </button>
-              ))}
-              <hr className="border-slate-100" />
-              <button
-                role="menuitem"
-                onClick={() => (draf.length > 0 ? setTanyaBuang(true) : void handleLogout())}
-                disabled={loggingOut}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
-              >
-                <LogOut size={14} />
-                {loggingOut ? "Keluar…" : "Keluar"}
-              </button>
-            </div>
-          )}
-        </div>
+        <MenuAkun />
       </div>
-      {tanyaBuang && draf.length > 0 && (
-        <KonfirmasiBuang
-          judul="Keluar dari EHIS?"
-          isian={draf.map(sebutDraf)}
-          labelBuang="Buang isian dan keluar"
-          onBuang={() => void handleLogout()}
-          onBatal={() => setTanyaBuang(false)}
-        />
-      )}
     </header>
   );
 }

@@ -2,6 +2,7 @@ import { makeInitials } from "../mappingShared";
 import { type AnyNode, type LocationNode } from "@/components/master/ruangan/ruanganShared";
 import type { DokterListItemDTO } from "@/lib/api/dokter";
 import type { PegawaiListItemDTO } from "@/lib/api/pegawai";
+import { tempatObat } from "@/lib/ruangan/tempatObat";
 import { localYmd } from "@/lib/time/localTime";
 
 // ── Types ─────────────────────────────────────────────────
@@ -163,7 +164,7 @@ export function deriveSDMList(
  */
 export function ruanganFromTree(nodes: AnyNode[]): UnitItem[] {
   return nodes
-    .filter((n): n is LocationNode => n.type === "Location" && n.active !== false)
+    .filter((n): n is LocationNode => n.type === "Location" && n.active !== false && !tempatObat((n as LocationNode).locationType))
     .map((n) => ({ kode: n.kode, nama: n.name, category: locationToCategory(n) }))
     .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
 }

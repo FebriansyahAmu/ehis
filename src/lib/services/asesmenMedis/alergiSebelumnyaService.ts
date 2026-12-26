@@ -6,6 +6,7 @@
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as alergiDal from "@/lib/dal/asesmenMedis/asesmenAlergiDal";
 import { Errors } from "@/lib/errors/appError";
+import { kodeZat } from "@/lib/services/alergi/alergiPasienService";
 import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -65,7 +66,7 @@ export function makeAlergiSebelumnyaService() {
         status: r.status as AlergiStatus,
         keterangan: r.keterangan,
         snomedCode: r.snomedCode,
-        bzaKode: r.bzaKode,
+        zatAktif: kodeZat(r),
       });
     }
 

@@ -54,6 +54,7 @@ describe("galatBatch", () => {
     expect(galatBatch([baris], 2, HARI_INI)).toBeNull();
     expect(galatBatch([{ ...baris, batchNo: " " }], 2, HARI_INI)).toMatch("nomor batch");
     expect(galatBatch([{ ...baris, kedaluwarsa: "2026-12-27" }], 2, HARI_INI)).toMatch("kedaluwarsa");
+    expect(galatBatch([{ ...baris, kedaluwarsa: "2026-12-27" }], 2, null)).toBeNull();
     expect(galatBatch([baris], 3, HARI_INI)).toBe("Jumlah per batch harus 3, sekarang 2");
   });
 });

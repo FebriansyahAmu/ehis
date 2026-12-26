@@ -5,6 +5,7 @@ import { ArrowRight, FileText, ShieldCheck, TriangleAlert, User } from "lucide-r
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Segmen } from "@/components/shared/landing/Segmen";
+import { adalahUuid } from "@/lib/core/uuid";
 import { cn } from "@/lib/ui/utils";
 import type { RegisterNpMutasiDTO, RegisterNpObatDTO } from "@/lib/schemas/farmasi/registerNarPsi";
 import { GolonganBadge, StatusStokBadge } from "./RekapNarPsi";
@@ -150,7 +151,7 @@ function BarisMutasi({ m, satuan, narkotika }: { m: RegisterNpMutasiDTO; satuan:
           <span className={cn("rounded-md px-1.5 py-px text-[10px] font-medium ring-1 ring-inset", cfg.badge)}>
             {m.pembalikan ? "Pembatalan serah" : cfg.label}
           </span>
-          {m.refNo && (
+          {m.refNo && !adalahUuid(m.refNo) && (
             <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-slate-500">
               <FileText aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate tabular-nums">{m.refNo}</span>

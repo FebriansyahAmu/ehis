@@ -17,7 +17,7 @@ import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import * as tarifKamarDal from "@/lib/dal/master/tarifKamarDal";
 import * as tarifAdministrasiDal from "@/lib/dal/master/tarifAdministrasiDal";
 import * as paketLayananDal from "@/lib/dal/master/paketLayananDal";
-import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
+import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { Errors } from "@/lib/errors/appError";
 import type {
   BillingProjectionDTO, BillingChargeDTO, BillingSourceModul, BillingCoverage,
@@ -346,8 +346,10 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
     const invoice = invoiceMap.get(k.id);
     const kotor = t.subtotal + akom + admin + paket;
-    const total = invoice?.totalFinal
-      ?? totalTagihan(Math.max(0, kotor - (reduksiMap.get(k.id) ?? 0)), invoice ?? TANPA_PENYESUAIAN);
+    const totalFinal = invoice?.totalFinal ?? null;
+    const total = totalFinal === null
+      ? totalTagihan(Math.max(0, kotor - (reduksiMap.get(k.id) ?? 0)), invoice ?? TANPA_PENYESUAIAN)
+      : totalFinal - (invoice?.totalKoreksi ?? 0);
     // Tarif RS bruto (E-Klaim C-D03): sebelum diskon pasien, tetapi baris yang di-void tidak ikut.
     const bruto = Math.max(0, kotor - (voidMap.get(k.id) ?? 0));
     const dibayar = paidMap.get(k.id) ?? 0;
@@ -372,7 +374,8 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
       itemCount: t.n,
       dibayar,
       sisa: sisaTagihan(total, dibayar),
-      billingStatus: statusBayar({ bruto, total, dibayar }),
+      lebihBayar: lebihBayar(totalFinal !== null, total, dibayar),
+      billingStatus: statusBayar({ bruto: Math.max(bruto, totalFinal ?? 0), total, dibayar }),
       lifecycle: invoice?.status === "Final" ? "Final" : "Draft",
     };
   });

@@ -47,6 +47,14 @@ export function beratTerakhir(kunjunganId: string, tx?: Tx) {
   });
 }
 
+export function tinggiTerakhir(kunjunganId: string, tx?: Tx) {
+  return db(tx).observation.findFirst({
+    where: { kunjunganId, tinggiBadan: { gt: 0 } },
+    orderBy: [{ waktuObservasi: "desc" }, { createdAt: "desc" }],
+    select: { tinggiBadan: true, waktuObservasi: true },
+  });
+}
+
 export function listByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).observation.findMany({
     where: { kunjunganId },

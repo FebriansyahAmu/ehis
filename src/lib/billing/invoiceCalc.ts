@@ -45,7 +45,7 @@ export function grandTotal(detail: InvoiceDetail): number {
   const diskonInv = detail.diskonInvoice ?? 0;
   const afterInv = Math.max(0, net - diskonInv);
   const ppn = ppnAmount(afterInv, detail.ppnPct ?? 0);
-  return afterInv + ppn + (detail.materai ?? 0);
+  return afterInv + ppn + (detail.materai ?? 0) - detail.totalKoreksi;
 }
 
 /** Sisa = grand − dibayar (tidak negatif). Pakai payments[] jika ada, fallback ke `dibayar` field. */

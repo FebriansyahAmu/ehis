@@ -124,7 +124,6 @@ export default function SetoranSlipSheet({ shift, paper }: Props) {
           label: "Penerima / Bendahara",
           name: setoran.penerima,
         }}
-        lokasi="Jakarta"
         tanggalISO={setoran.tanggalSerah}
       />
 

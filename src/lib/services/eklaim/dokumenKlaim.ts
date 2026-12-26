@@ -571,6 +571,7 @@ export interface TagihanSumber {
   items: { tanggalISO: string; nama: string; kategori: string; qty: number; satuan: string; hargaSatuan: number; diskonItem?: number; voided?: boolean }[];
   subtotal: number;
   diskonInvoice: number;
+  totalKoreksi: number;
   grandTotal: number;
   dibayar: number;
   sisa: number;
@@ -599,6 +600,7 @@ export function susunTagihan(daftar: readonly TagihanSumber[], ctx: { id: Identi
       isi: [
         ["Subtotal", ctx.f.rp(t.subtotal)],
         ...(t.diskonInvoice ? [["Diskon", ctx.f.rp(t.diskonInvoice)] as const] : []),
+        ...(t.totalKoreksi ? [["Nota koreksi", `-${ctx.f.rp(t.totalKoreksi)}`] as const] : []),
         ["Total tagihan", ctx.f.rp(t.grandTotal)],
       ],
     });

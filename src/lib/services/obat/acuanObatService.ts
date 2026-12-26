@@ -10,6 +10,7 @@ export interface AcuanObat {
   formularium: boolean;
   lasa: boolean;
   mirip: string[];
+  dosisGinjal: string | null;
   zatAktif: string[];
 }
 
@@ -43,6 +44,7 @@ export function makeAcuanObatService({ dal = defaultDal }: { dal?: typeof defaul
         formularium: o.isFormularium,
         lasa: o.isLASA || mirip.length > 0,
         mirip,
+        dosisGinjal: o.dosisGinjal,
         zatAktif: kodeZatAktif(o.kfa),
       }];
     }));

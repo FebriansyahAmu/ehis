@@ -1,13 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
 import { bacaBukti, terbitkanBukti } from "@/lib/auth/buktiPetugas";
 import { systemClock, type Clock } from "@/lib/core/clock";
-import * as authDal from "@/lib/dal/authDal";
 import * as petugasDal from "@/lib/dal/petugasKedua/petugasKeduaDal";
 import { Errors } from "@/lib/errors/appError";
 import { PROFESI_CEK_NARKOTIKA, PROFESI_VERIFIKATOR_OBAT, petugasFarmasi } from "@/lib/petugas/petugasKedua";
 import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { namaTampilPegawai } from "@/lib/services/actorName";
-import { periksaSandi, type HasilSandi } from "@/lib/services/auth/periksaSandi";
+import { pinService } from "@/lib/services/pin/pinService";
 
 interface SyaratPetugas {
   profesi: readonly string[];
@@ -30,11 +29,7 @@ export const PENDAMPING_NARKOTIKA: SyaratPetugas = {
   farmasiDahulu: true,
 };
 
-const GALAT_SANDI: Record<Exclude<HasilSandi, "cocok">, string> = {
-  salah: "Kata sandinya tidak cocok",
-  terkunci: "Akun petugas ini terkunci sementara karena kata sandinya salah berkali-kali. Coba lagi 15 menit lagi",
-  nonaktif: "Akun petugas ini tidak aktif",
-};
+export const PENERIMA_OBAT: SyaratPetugas = { profesi: PROFESI_VERIFIKATOR_OBAT, sebutan: "Petugas penerima" };
 
 const tolak = (medan: string, pesan: string) => Errors.validation(pesan, { fields: { [medan]: pesan } });
 
@@ -46,12 +41,13 @@ interface Lokasi {
   kode?: string | null;
 }
 
-export async function listPetugas(profesi: readonly string[], { id, kode }: Lokasi): Promise<PetugasPilihanDTO[]> {
+async function listPetugas(profesi: readonly string[], { id, kode }: Lokasi): Promise<PetugasPilihanDTO[]> {
   return (await petugasDal.listAktif(profesi)).map((p) => ({
     pegawaiId: p.id,
     nama: namaTampilPegawai(p),
     profesi: p.profesi ?? "",
     diRuangan: p.penugasanRuangan.some(({ location }) => location.id === id || location.kode === kode),
+    punyaPin: !!p.user?.pinDiaturAt,
   }));
 }
 
@@ -71,16 +67,11 @@ export function makePetugasKeduaService({ clock = systemClock }: { clock?: Clock
   }
 
   async function konfirmasi(
-    { pegawaiId, sandi }: KonfirmasiPetugasInput, syarat: SyaratPetugas, tujuan: string, actor: Actor,
+    { pegawaiId, pin, sandi }: KonfirmasiPetugasInput, syarat: SyaratPetugas, tujuan: string, actor: Actor,
   ): Promise<BuktiPetugasDTO> {
     const petugas = await petugasSah(pegawaiId, syarat, actor);
-    const akun = await authDal.findAuthByPegawai(pegawaiId);
-    if (!akun) throw tolak("pegawaiId", `${petugas.nama} belum punya akun, jadi tidak bisa mengonfirmasi`);
-    const kini = clock.now();
-    const hasil = await periksaSandi(akun, sandi, kini, authDal);
-    if (hasil !== "cocok") throw tolak("sandi", GALAT_SANDI[hasil]);
-    await authDal.hapusGagalMasuk(akun.id);
-    const { bukti, sampai } = await terbitkanBukti({ pegawaiId, aktor: actor.userId, tujuan }, kini);
+    await pinService.konfirmasi(pegawaiId, { pin, sandi });
+    const { bukti, sampai } = await terbitkanBukti({ pegawaiId, aktor: actor.userId, tujuan }, clock.now());
     return { ...petugas, bukti, sampai: sampai.toISOString() };
   }
 

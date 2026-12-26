@@ -130,6 +130,9 @@ export default function InvoiceSheet({ detail, paper, kasirName }: Props) {
             {materai > 0 && (
               <TotalRow label="Materai" value={fmtRupiah(materai)} />
             )}
+            {detail.koreksi.map((nota) => (
+              <TotalRow key={nota.id} label={`Nota koreksi ${nota.nomor}`} value={`− ${fmtRupiah(nota.total)}`} tone="rose" hint={nota.alasan} />
+            ))}
             <tr><td colSpan={2}><div className="my-1 border-t-2 border-slate-800" /></td></tr>
             <TotalRow label="GRAND TOTAL" value={fmtRupiah(grand)} emphasis />
             <tr>
@@ -202,7 +205,6 @@ export default function InvoiceSheet({ detail, paper, kasirName }: Props) {
       <SignatureBlock
         leftSlot={{ label: "Pasien / Penanggung Jawab", hint: detail.pasien.nama }}
         rightSlot={{ label: "Petugas Kasir", name: effectiveKasir }}
-        lokasi="Jakarta"
         tanggalISO={new Date().toISOString()}
       />
 
@@ -287,7 +289,7 @@ function CategoryGroup({
   subtotal: number;
 }) {
   const cfg = KATEGORI_CFG[kategori];
-  let runningNo = 0;
+  const tercetak = items.filter((it) => !it.voided);
   return (
     <>
       <tr className="bg-slate-100">
@@ -295,14 +297,12 @@ function CategoryGroup({
           {cfg.label}
         </td>
       </tr>
-      {items.map((it) => {
-        if (it.voided) return null;  // print clean — voided di-skip
-        runningNo += 1;
+      {tercetak.map((it, i) => {
         const gross = it.qty * it.hargaSatuan;
         const net = Math.max(0, gross - (it.diskonItem ?? 0));
         return (
           <tr key={it.id} className="border-b border-slate-100">
-            <td className="px-1.5 py-0.5 align-top font-mono tabular-nums">{runningNo}</td>
+            <td className="px-1.5 py-0.5 align-top font-mono tabular-nums">{i + 1}</td>
             <td className="px-1.5 py-0.5 align-top font-mono tabular-nums">{fmtTanggalShort(it.tanggalISO)}</td>
             <td className="px-1.5 py-0.5 align-top">
               {it.nama}

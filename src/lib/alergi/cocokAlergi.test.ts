@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { alergiObat, matchAlergiObatRef, mergeAlergiRefs, type AlergiObatRef } from "./cocokAlergi";
 
-const alergi = (allergen: string, bzaKode?: string): AlergiObatRef => ({ allergen, reactions: [], bzaKode });
-const dasar = (nama: string, allergen: string, zatAktif?: string[], bza?: string) =>
-  alergiObat({ nama, zatAktif }, [alergi(allergen, bza)])[0]?.dasar ?? null;
+const alergi = (allergen: string, ubahan: Partial<AlergiObatRef> = {}): AlergiObatRef => ({ allergen, reactions: [], ...ubahan });
+const dasar = (nama: string, allergen: string, zatAktif?: string[], ubahan?: Partial<AlergiObatRef>) =>
+  alergiObat({ nama, zatAktif }, [alergi(allergen, ubahan)])[0]?.dasar ?? null;
 
 describe("alergiObat", () => {
   it.each([
@@ -21,10 +21,27 @@ describe("alergiObat", () => {
 
   it("nama yang sama dan kode zat aktif yang sama ditandai sebagai zat yang sama", () => {
     expect(dasar("Ibuprofen 400 mg", "ibuprofen")).toBe("zat");
-    expect(dasar("Norvask 10 mg", "Amlodipine", ["91000101"], "91000101")).toBe("zat");
+    expect(dasar("Norvask 10 mg", "Amlodipine", ["91000101"], { zatAktif: ["91000101"] })).toBe("zat");
     expect(dasar("Asam Mefenamat 500 mg", "Alergi asam mefenamat")).toBe("zat");
     expect(dasar("Ceftriaxone 1 g", "ceftriaxon")).toBe("zat");
     expect(dasar("Magnesium Sulfat 40%", "Magnesium sulfat")).toBe("zat");
+  });
+
+  it.each([
+    ["Ceftriaxone 1 g", "Seftriakson"],
+    ["Parasetamol 500 mg", "Paracetamol"],
+    ["Fenitoin 100 mg", "Phenytoin"],
+  ])("%s ditandai untuk alergi %s walau ejaannya lain", (nama, allergen) => {
+    expect(dasar(nama, allergen)).toBe("zat");
+  });
+
+  it("merek dikenali lewat zat aktifnya", () => {
+    const amoxsan = { namaZat: ["Amoksisilin"], zatAktif: ["91000404"] };
+    expect(dasar("Amoxicillin 500 mg", "Amoxsan")).toBeNull();
+    expect(dasar("Amoxicillin 500 mg", "Amoxsan", undefined, amoxsan)).toBe("zat");
+    expect(dasar("Augmentin", "Amoxsan", ["91000404", "91000405"], amoxsan)).toBe("zat");
+    expect(dasar("Ampisilin 1 g", "Amoxsan", undefined, amoxsan)).toBe("golongan");
+    expect(dasar("Parasetamol 500 mg", "Amoxsan", undefined, amoxsan)).toBeNull();
   });
 
   it.each([

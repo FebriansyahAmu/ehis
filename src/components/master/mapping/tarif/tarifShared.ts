@@ -4,6 +4,7 @@
 // (BPJS → KRIS; Umum/Asuransi → VIP/Kelas). Sel = harga dari edge master.TarifTindakan.
 
 import type { AnyNode, LocationNode, LocationType, LocationKelas } from "@/components/master/ruangan/ruanganShared";
+import { tempatObat } from "@/lib/ruangan/tempatObat";
 import type { PenjaminTipe } from "@/lib/master/penjaminMock";
 import type { TarifTindakanDTO } from "@/lib/api/master/tarifTindakan";
 import type { TarifLabTestDTO } from "@/lib/api/master/tarifLabTest";
@@ -80,7 +81,7 @@ export const TIER_GROUP_CFG: Record<TierGroup, { label: string; bg: string; text
 function tierKeyOf(lt: LocationType, kelas: LocationKelas | null | undefined): string | null {
   // Penunjang (lama) / Laboratorium / Radiologi punya tarif sendiri (Tarif Matrix grup Lab/Rad);
   // Farmasi/Gudang non-billable → semua TIDAK jadi tier kolom tarif kamar.
-  if (lt === "Penunjang" || lt === "Laboratorium" || lt === "Radiologi" || lt === "Farmasi" || lt === "Gudang") return null;
+  if (lt === "Penunjang" || lt === "Laboratorium" || lt === "Radiologi" || lt === "Farmasi" || lt === "Gudang_Farmasi" || lt === "Gudang" || tempatObat(lt)) return null;
   if (lt === "Rawat_Inap") {
     if (!kelas || kelas === "—") return null; // inap wajib berkelas
     return `RAWAT_INAP:${kelas}`;

@@ -1,7 +1,7 @@
 import { api } from "@/lib/api/client";
 import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import type {
-  PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
+  HasilPeriksaDTO, PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
 } from "@/lib/schemas/pengembalian/pengembalian";
 
 const milik = (kunjunganId: string) => `/kunjungan/${encodeURIComponent(kunjunganId)}/pengembalian`;
@@ -36,7 +36,7 @@ export async function konfirmasiSaksiPengembalian(id: string, input: KonfirmasiP
   return data;
 }
 
-export async function periksaPengembalian(id: string, input: PeriksaPengembalianInput): Promise<PengembalianDTO> {
-  const { data } = await api.post<PengembalianDTO>(`${masuk(id)}/periksa`, input);
+export async function periksaPengembalian(id: string, input: PeriksaPengembalianInput): Promise<HasilPeriksaDTO> {
+  const { data } = await api.post<HasilPeriksaDTO>(`${masuk(id)}/periksa`, input);
   return data;
 }

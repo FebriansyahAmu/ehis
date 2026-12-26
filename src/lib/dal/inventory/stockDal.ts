@@ -3,6 +3,7 @@
 // bisnis (itu di movementService/stockService). Terima `tx?` — komposisi transaksi di Service.
 
 import { db, type Tx } from "@/lib/db/prisma";
+import { LOKASI_FARMASI, TEMPAT_OBAT } from "@/lib/ruangan/tempatObat";
 
 export type ItemJenis = "Obat" | "BMHP";
 export type MovementJenisDal = "IN" | "OUT" | "TRANSFER" | "ADJUST" | "OPNAME";
@@ -33,6 +34,10 @@ export function createBatch(
       batchNo: p.batchNo, expiryDate: p.expiryDate, qtyOnHand: p.qty,
     },
   });
+}
+
+export function perbaruiKedaluwarsa(id: string, expiryDate: Date, tx?: Tx) {
+  return db(tx).stockBatch.updateMany({ where: { id, qtyOnHand: 0 }, data: { expiryDate } });
 }
 
 export function incBatch(id: string, delta: number, tx?: Tx) {
@@ -144,6 +149,10 @@ export function createMovement(d: MovementData, tx?: Tx) {
 export function listBalancesByLocation(locationId: string, tx?: Tx) {
   return db(tx).stockBalance.findMany({ where: { locationId } });
 }
+export async function menyimpanStok(locationId: string, tx?: Tx): Promise<boolean> {
+  const jumlah = await db(tx).stockBalance.count({ where: { locationId, OR: [{ qtyOnHand: { gt: 0 } }, { qtyReserved: { gt: 0 } }] } });
+  return jumlah > 0;
+}
 export function listBalancesByItem(ref: ItemRef, tx?: Tx) {
   return db(tx).stockBalance.findMany({ where: { itemJenis: ref.itemJenis, itemId: ref.itemId } });
 }
@@ -154,6 +163,21 @@ export function listBatchesByLocation(locationId: string, tx?: Tx) {
     orderBy: [{ expiryDate: { sort: "asc", nulls: "last" } }],
   });
 }
+export function listBatchLewat(locationId: string, hariIni: string, tx?: Tx) {
+  return db(tx).stockBatch.findMany({
+    where: { locationId, qtyOnHand: { gt: 0 }, expiryDate: { lt: new Date(hariIni) } },
+    orderBy: { expiryDate: "asc" },
+    select: { itemJenis: true, itemId: true, batchNo: true, expiryDate: true, qtyOnHand: true },
+  });
+}
+
+export function listBatchBarang(locationId: string, itemIds: string[], tx?: Tx) {
+  return db(tx).stockBatch.findMany({
+    where: { locationId, itemId: { in: itemIds }, qtyOnHand: { gt: 0 } },
+    select: { itemJenis: true, itemId: true, batchNo: true, expiryDate: true, qtyOnHand: true },
+  });
+}
+
 export function listBatchesByItem(ref: ItemRef, tx?: Tx) {
   return db(tx).stockBatch.findMany({
     where: { itemJenis: ref.itemJenis, itemId: ref.itemId },
@@ -197,13 +221,17 @@ export function topMovers(limit: number, since: Date, tx?: Tx) {
 }
 
 // ── Master joins (cross-schema, read-only — item ref di-resolve di sini) ────────
-export function listFarmasiLocations(tx?: Tx) {
+function listLokasi(jenis: (typeof LOKASI_FARMASI | typeof TEMPAT_OBAT)[number][], tx?: Tx) {
   return db(tx).location.findMany({
-    where: { deletedAt: null, active: true, locationType: { in: ["Farmasi", "Gudang_Farmasi"] } },
+    where: { deletedAt: null, active: true, locationType: { in: jenis } },
     select: { id: true, kode: true, nama: true, locationType: true },
     orderBy: [{ locationType: "asc" }, { nama: "asc" }],
   });
 }
+
+export const listFarmasiLocations = (tx?: Tx) => listLokasi([...LOKASI_FARMASI], tx);
+
+export const listTempatStok = (tx?: Tx) => listLokasi([...LOKASI_FARMASI, ...TEMPAT_OBAT], tx);
 export function findObatByIds(ids: string[], tx?: Tx) {
   return db(tx).obat.findMany({
     where: { id: { in: ids } },
@@ -219,7 +247,6 @@ export function findBmhpByIds(ids: string[], tx?: Tx) {
 export function findLocationNames(ids: string[], tx?: Tx) {
   return db(tx).location.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true } });
 }
-/** Resolve Location.kode → id (aktif/non-deleted) — untuk pengeluaran stok dari depo (dispenseOut). */
 export function findLocationIdByKode(kode: string, tx?: Tx) {
   return db(tx).location.findFirst({ where: { kode, deletedAt: null }, select: { id: true } });
 }
@@ -227,15 +254,10 @@ export function findLocationIdByKode(kode: string, tx?: Tx) {
 export function findObatByKodes(kodes: string[], tx?: Tx) {
   return db(tx).obat.findMany({ where: { kode: { in: kodes }, deletedAt: null }, select: { id: true, kode: true } });
 }
-/** Batch by id (no + ED) — utk reversal IN (kompensasi) saat order dibatalkan. */
-export function findBatchById(id: string, tx?: Tx) {
-  return db(tx).stockBatch.findUnique({ where: { id }, select: { batchNo: true, expiryDate: true } });
-}
-/** Movement OUT ber-ref tertentu (refType+refId) — basis reversal kompensasi. */
-export function listMovementsByRef(refType: string, refId: string, jenis: MovementJenisDal, tx?: Tx) {
+export function listKeluarByRefNo(refType: string, refNo: string, tx?: Tx) {
   return db(tx).stockMovement.findMany({
-    where: { refType, refId, jenis },
-    select: { itemJenis: true, itemId: true, fromLocationId: true, batchId: true, qty: true },
+    where: { refType, refNo, jenis: "OUT" },
+    select: { itemJenis: true, itemId: true, fromLocationId: true, qty: true, batch: { select: { batchNo: true, expiryDate: true } } },
   });
 }
 export function findPegawaiNama(id: string | null | undefined, tx?: Tx) {

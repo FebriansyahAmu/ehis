@@ -27,6 +27,7 @@ export interface ChargeSummary {
   diskonInvoice: number;
   ppn: number;
   materai: number;
+  totalKoreksi: number;
   grandTotal: number;
   dibayar: number;
   sisa: number;
@@ -69,6 +70,7 @@ export function buildChargeSummary(detail: InvoiceDetail): ChargeSummary {
     diskonInvoice: diskonInv,
     ppn,
     materai: detail.materai ?? 0,
+    totalKoreksi: detail.totalKoreksi,
     grandTotal: grand,
     dibayar: saldoDeposit(detail),
     sisa: sisaTagihan(detail),

@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleSlash, CornerUpLeft } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { TELAAH_GROUPS, type FarmasiOrder, type TelaahData, type TelaahGroupKey } from "@/components/farmasi/farmasiShared";
+import { RincianGinjal } from "@/components/shared/ginjal/RingkasanGinjal";
 import { Info } from "../layananShared";
 
 const LULUS_KEY: Record<TelaahGroupKey, keyof TelaahData["checks"]> = {
@@ -49,6 +50,13 @@ export default function TelaahTersimpan({ order, telaah }: { order: FarmasiOrder
             ))}
           </ul>
           <p className="mt-1.5"><span className="font-medium">Alasan:</span> {telaah.alasanAlergi}</p>
+        </section>
+      )}
+
+      {telaah.fungsiGinjal && (
+        <section aria-labelledby="telaah-ginjal" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs/relaxed text-slate-700">
+          <h3 id="telaah-ginjal" className="font-semibold text-slate-900">Fungsi ginjal saat ditelaah</h3>
+          <RincianGinjal fungsi={telaah.fungsiGinjal} />
         </section>
       )}
 

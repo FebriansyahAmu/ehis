@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { NotaTerbitDTO } from "@/lib/schemas/billing/notaKoreksi";
 import { BuktiPetugas } from "@/lib/schemas/petugas/petugasPilihan";
 
 export const KONDISI_OBAT = ["Baik", "Rusak", "Kadaluarsa"] as const;
@@ -54,6 +55,10 @@ export interface PengembalianDTO {
   diperiksa: string | null;
   items: PengembalianItemDTO[];
   createdAt: string;
+}
+
+export interface HasilPeriksaDTO extends PengembalianDTO {
+  nota: NotaTerbitDTO | null;
 }
 
 export interface ObatBisaKembaliDTO {

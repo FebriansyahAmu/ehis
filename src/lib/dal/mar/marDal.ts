@@ -1,4 +1,5 @@
 import { db, type Tx } from "@/lib/db/prisma";
+import type { BagianBatch } from "@/lib/inventory/bagiBatch";
 
 export interface DosisMar {
   kunjunganId: string;
@@ -21,6 +22,8 @@ export interface CreateMarEntryData extends DosisMar {
   perawat2Bukti: string | null;
   sumberObat: string | null;
   jumlah: number | null;
+  tempatId: string | null;
+  tempatNama: string | null;
   sisa: string | null;
   sisaJumlah: number | null;
   sisaSatuan: string | null;
@@ -32,10 +35,12 @@ export interface CreateMarEntryData extends DosisMar {
 
 export type MarEntryEntity = NonNullable<Awaited<ReturnType<typeof createEntry>>>;
 
-/** Seluruh entri kunjungan, urut createdAt asc (reduksi latest-wins = Map overwrite di Service). */
+const denganBatch = { batch: { orderBy: { createdAt: "asc" as const }, select: { batchNo: true, kedaluwarsa: true } } };
+
 export function listEntries(kunjunganId: string, tx?: Tx) {
   return db(tx).marEntry.findMany({
     where: { kunjunganId },
+    include: denganBatch,
     orderBy: { createdAt: "asc" },
   });
 }
@@ -43,12 +48,13 @@ export function listEntries(kunjunganId: string, tx?: Tx) {
 export function entriTerakhir({ kunjunganId, resepItemId, tanggal, shift, jadwal }: DosisMar, tx?: Tx) {
   return db(tx).marEntry.findFirst({
     where: { kunjunganId, resepItemId, tanggal, shift, jadwal },
+    include: denganBatch,
     orderBy: { createdAt: "desc" },
   });
 }
 
 export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
-  return db(tx).marEntry.findFirst({ where: { id, kunjunganId } });
+  return db(tx).marEntry.findFirst({ where: { id, kunjunganId }, include: denganBatch });
 }
 
 export async function itemDiberikan(kunjunganId: string, tx?: Tx): Promise<Set<string>> {
@@ -62,5 +68,11 @@ export async function itemDiberikan(kunjunganId: string, tx?: Tx): Promise<Set<s
 }
 
 export function createEntry(data: CreateMarEntryData, tx?: Tx) {
-  return db(tx).marEntry.create({ data });
+  return db(tx).marEntry.create({ data, include: denganBatch });
+}
+
+export function createBatch(marEntryId: string, bagian: readonly BagianBatch[], tx: Tx) {
+  return tx.marEntryBatch.createMany({
+    data: bagian.map(({ kedaluwarsa, ...b }) => ({ ...b, marEntryId, kedaluwarsa: kedaluwarsa ? new Date(kedaluwarsa) : null })),
+  });
 }

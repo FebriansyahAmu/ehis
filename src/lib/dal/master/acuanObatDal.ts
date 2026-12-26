@@ -14,6 +14,7 @@ export function listAcuan(kode: string[], tx?: Tx) {
       isFormularium: true,
       isLASA: true,
       lasaPairIds: true,
+      dosisGinjal: true,
       kfa: true,
     },
   });

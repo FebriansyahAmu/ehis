@@ -3,11 +3,12 @@ import { HandHelping } from "lucide-react";
 import { Medan } from "@/components/shared/Medan";
 import { PilihanIsian } from "@/components/shared/PilihanIsian";
 import { SENTUH } from "@/components/shared/landing/Segmen";
-import { PilihPetugasKedua } from "@/components/shared/petugas/PilihPetugasKedua";
+import { KonfirmasiPetugasKedua } from "@/components/shared/petugas/KonfirmasiPetugasKedua";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { listPenerimaResep } from "@/lib/api/resep/resep";
+import { konfirmasiPenerimaResep, listPenerimaResep } from "@/lib/api/resep/resep";
 import { LABEL_PENERIMA } from "@/lib/resep/penerima";
+import type { BuktiPetugasDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { cn } from "@/lib/ui/utils";
 import type { FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import { Bagian } from "../layananShared";
@@ -17,12 +18,14 @@ const HUBUNGAN = ["Suami", "Istri", "Anak", "Orang tua", "Saudara", "Pengantar"]
 
 export const idPenerima = (prefix: string, medan: MedanPenerima) => `${prefix}-penerima-${medan}`;
 
-export function PenerimaObat({ prefix, order, nilai, onUbah, galat }: {
+export function PenerimaObat({ prefix, order, nilai, onUbah, galat, bukti, onBukti }: {
   prefix: string;
   order: FarmasiOrder;
   nilai: IsianPenerima;
   onUbah: (isi: Partial<IsianPenerima>) => void;
   galat: ReturnType<typeof galatPenerima>;
+  bukti: BuktiPetugasDTO | null;
+  onBukti: (bukti: BuktiPetugasDTO | null) => void;
 }) {
   const ambil = useCallback((signal: AbortSignal) => listPenerimaResep(order.id, signal), [order.id]);
   const pesan = (medan: MedanPenerima) => (galat?.medan === medan ? galat.pesan : null);
@@ -43,15 +46,16 @@ export function PenerimaObat({ prefix, order, nilai, onUbah, galat }: {
           </div>
         )}
         {nilai.jenis === "Petugas" && (
-          <PilihPetugasKedua
-            id={idPenerima(prefix, "pegawaiId")}
+          <KonfirmasiPetugasKedua
+            id={idPenerima(prefix, "petugas")}
             label="Petugas ruangan yang menerima"
             ket={order.kondisi?.ruangan ? `Petugas ${order.kondisi.ruangan} tampil paling atas` : "Pilih dari data pegawai"}
             kosong="Belum ada petugas ruangan yang terdaftar aktif"
-            galat={pesan("pegawaiId")}
-            nilai={nilai.pegawaiId}
+            galat={pesan("petugas")}
             ambil={ambil}
-            onPilih={(pegawaiId) => onUbah({ pegawaiId })}
+            konfirmasi={(input) => konfirmasiPenerimaResep(order.id, input)}
+            bukti={bukti}
+            onBukti={onBukti}
           />
         )}
         {nilai.jenis === "Keluarga" && (

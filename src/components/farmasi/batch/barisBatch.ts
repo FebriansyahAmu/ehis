@@ -27,5 +27,5 @@ export const barisBaru = (baris: readonly BarisBatch[], perlu: number): BarisBat
 export const toBatch = (baris: readonly BarisBatch[]) =>
   baris.map(({ batchNo, kedaluwarsa, jumlah }) => ({ batchNo: batchNo.trim(), kedaluwarsa, jumlah: Number(jumlah) }));
 
-export const galatIsianBatch = (baris: readonly BarisBatch[], perlu: number, hariIni: string): string | null =>
+export const galatIsianBatch = (baris: readonly BarisBatch[], perlu: number, hariIni: string | null): string | null =>
   perlu > 0 ? galatBatch(toBatch(baris), perlu, hariIni) : null;

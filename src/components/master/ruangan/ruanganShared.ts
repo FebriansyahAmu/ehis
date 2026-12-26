@@ -23,7 +23,9 @@ export type LocationType =
   | "Radiologi"
   | "Farmasi"
   | "Gudang_Farmasi"
-  | "Gudang";
+  | "Gudang"
+  | "Troli_Emergensi"
+  | "Stok_Ruangan";
 
 export type LocationKelas = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3" | "—";
 
@@ -131,6 +133,8 @@ export const LOCATION_TYPE_LABEL: Record<LocationType, string> = {
   Farmasi:        "Farmasi / Depo Obat",
   Gudang_Farmasi: "Gudang Farmasi",
   Gudang:         "Gudang / Logistik",
+  Troli_Emergensi: "Troli Emergensi",
+  Stok_Ruangan:    "Stok Obat Ruangan",
 };
 
 export const BED_STATUS_CFG: Record<

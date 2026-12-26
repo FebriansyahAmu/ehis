@@ -289,7 +289,7 @@ const NEGATIF_RE = /tidak ada|tidak diketahui|belum diketahui|tidak ada riwayat|
 export function getAlergiObatRefs(noRM: string, riwayatAlergi = ""): AlergiObatRef[] {
   const terstruktur = (ALLERGY_MOCK[noRM] ?? [])
     .filter((a) => a.category === "Obat")
-    .map(({ allergen, reactions, severity, bzaKode }) => ({ allergen: allergen.trim(), reactions, severity, bzaKode }));
+    .map(({ allergen, reactions, severity, zatAktif }) => ({ allergen: allergen.trim(), reactions, severity, zatAktif }));
   const catatan = NEGATIF_RE.test(riwayatAlergi) ? [] : riwayatAlergi.split("\n");
   return mergeAlergiRefs(terstruktur, catatan.map((allergen) => ({ allergen: allergen.trim(), reactions: [] })));
 }

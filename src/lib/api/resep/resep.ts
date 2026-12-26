@@ -83,6 +83,11 @@ export async function listPenerimaResep(resepId: string, signal?: AbortSignal): 
   return data;
 }
 
+export async function konfirmasiPenerimaResep(resepId: string, input: KonfirmasiPetugasInput): Promise<BuktiPetugasDTO> {
+  const { data } = await api.post<BuktiPetugasDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/penerima`, input);
+  return data;
+}
+
 export async function konfirmasiPendampingResep(resepId: string, input: KonfirmasiPetugasInput): Promise<BuktiPetugasDTO> {
   const { data } = await api.post<BuktiPetugasDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/petugas`, input);
   return data;

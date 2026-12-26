@@ -72,6 +72,12 @@ export interface InvLocationDTO {
   tipe: "Gudang" | "Depo" | "Unit";
 }
 
+export interface BatchLewatDTO {
+  batchNo: string;
+  kedaluwarsa: string;
+  qty: number;
+}
+
 /** Baris Daftar Barang = katalog (snapshot master) + saldo lokasi terpilih. */
 export interface InvStockRowDTO {
   itemJenis: InvItemJenis;
@@ -85,6 +91,7 @@ export interface InvStockRowDTO {
   hargaSatuan: number;
   qty: number;
   qtyReserved: number;
+  batchLewat: BatchLewatDTO[];
   min: number;
   max: number;
   reorderPoint: number;

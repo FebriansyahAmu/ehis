@@ -36,6 +36,7 @@ export interface FarmasiOrderItem {
   mirip:         string[];
   isFormularium: boolean | null;
   satuanObat:    string;
+  dosisGinjal:   string | null;
   stok:          number | null;
   alergi:        ResepItemFarmasiDTO["alergi"];
   sudahDiganti:  number;
@@ -74,6 +75,7 @@ export interface TelaahData extends TelaahIsi {
   apoteker: string;
   waktu:    string;
   alergi:   ResepTelaahDTO["alergi"];
+  fungsiGinjal: ResepTelaahDTO["fungsiGinjal"];
 }
 
 export interface SerahTerima {
@@ -279,6 +281,7 @@ const toTelaah = (t: ResepTelaahDTO): TelaahData => ({
   lasaKonfirmasi: t.lasaKonfirmasi ?? undefined,
   alergi:         t.alergi,
   alasanAlergi:   t.alasanAlergi ?? undefined,
+  fungsiGinjal:   t.fungsiGinjal,
 });
 
 const toItem = (it: ResepItemFarmasiDTO): FarmasiOrderItem => ({
@@ -297,6 +300,7 @@ const toItem = (it: ResepItemFarmasiDTO): FarmasiOrderItem => ({
   mirip:         it.acuan?.mirip ?? [],
   isFormularium: it.acuan?.formularium ?? null,
   satuanObat:    it.acuan?.satuan ?? "unit",
+  dosisGinjal:   it.acuan?.dosisGinjal ?? null,
   stok:          it.stok,
   alergi:        it.alergi,
   sudahDiganti:  it.sudahDiganti,

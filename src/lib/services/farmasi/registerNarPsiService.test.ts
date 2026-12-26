@@ -103,8 +103,19 @@ describe("registerNarPsiService.laporan", () => {
       now,
     });
     const o = (await svc.laporan({ bulan: "2026-11" })).obat[0];
-    expect(o.keluarResep).toBe(4);
+    expect(o).toMatchObject({ masuk: 0, keluar: 3, keluarResep: 3 });
     expect(o.mutasi.map((m) => [m.resep?.namaPasien, m.batch[0].batchNo])).toEqual([["Pasien Uji", "MRF-80"], ["Pasien Uji", "MRF-80"]]);
+  });
+
+  it("catatan pemberian yang dibetulkan dihitung sekali, dan retur bulan lalu tidak membuat angka keluar minus", async () => {
+    const keluar = { ...GERAK[2], qty: 1, refType: "MAR" };
+    const masuk = { jenis: "IN", qty: 1, from: null, to: DEPO, at: "2026-11-12T03:00:00Z", refId: RESEP };
+    const koreksi = [keluar, { ...masuk, id: "7", refType: "MAR_KOREKSI" }, { ...keluar, id: "8" }, { ...masuk, id: "9", refType: "MAR_KOREKSI" }, { ...keluar, id: "10" }];
+    const lapor = async (gerak: Gerak[]) => (await makeRegisterNarPsiService({ dal: dalPalsu(gerak, []), now }).laporan({ bulan: "2026-11" })).obat[0];
+    expect(await lapor(koreksi)).toMatchObject({ masuk: 0, keluar: 1, keluarResep: 1 });
+    const retur = await lapor([{ ...masuk, id: "11", qty: 3, refType: "RESEP_RETUR" }, keluar]);
+    expect(retur).toMatchObject({ masuk: 2, keluar: 0, keluarResep: 0 });
+    expect(retur.awal + retur.masuk - retur.keluar + retur.penyesuaian).toBe(retur.akhir);
   });
 
   it("menolak bulan yang belum berjalan", async () => {

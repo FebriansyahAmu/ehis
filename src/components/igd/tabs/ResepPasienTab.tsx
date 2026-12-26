@@ -353,7 +353,7 @@ export default function ResepPasienTab({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* ── Left: kondisi klinis + form ── */}
         <div className="flex flex-col gap-3">
-          <KondisiKlinisPanel gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
+          <KondisiKlinisPanel kunjunganId={patient.id} gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="mb-3 text-xs font-semibold text-slate-700">
@@ -361,7 +361,7 @@ export default function ResepPasienTab({
             </p>
 
             <div className="flex flex-col gap-3">
-              <AlergiObatBanner allergens={alergi.daftar.map((a) => a.allergen)} />
+              <AlergiObatBanner daftar={alergi.daftar} />
 
               <Field label="Cari Obat" required>
                 <ObatSearch

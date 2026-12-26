@@ -346,7 +346,7 @@ export default function FormDistribusi({ salinId }: { salinId?: string }) {
               <div className="grid items-start gap-3 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
                 <div id={`${id}-katalog`} className="min-w-0">
                   <KatalogBarang
-                    mode="transfer"
+                    mode="distribusi"
                     lokasiNama={dari?.nama ?? null}
                     rows={katalogStok}
                     galat={katalog.galat}

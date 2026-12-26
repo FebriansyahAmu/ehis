@@ -46,6 +46,7 @@ model Invoice {
   finalizedBy       String?   @map("finalized_by") // nama actor (server-resolved)
   finalizedByUserId String?   @map("finalized_by_user_id") @db.Uuid
   totalFinal        Int?      @map("total_final")
+  totalKoreksi      Int       @default(0) @map("total_koreksi")
 
   createdBy    String? @map("created_by") // nama actor (snapshot)
   authorUserId String? @map("author_user_id") @db.Uuid
@@ -57,6 +58,7 @@ model Invoice {
   payments    Payment[]
   items       InvoiceItem[]
   adjustments ItemAdjustment[]
+  koreksi     NotaKoreksi[]
 
   @@index([status])
   @@map("invoice")
@@ -250,5 +252,50 @@ model Setoran {
 
   @@index([tanggalSerah])
   @@map("setoran")
+  @@schema("billing")
+}
+
+model NotaKoreksi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  nomor       String  @unique
+  invoiceId   String  @map("invoice_id") @db.Uuid
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  kunjunganId String  @map("kunjungan_id") @db.Uuid
+
+  finalisasiAt DateTime @map("finalisasi_at") @db.Timestamptz(3)
+  sumber       String
+  sumberId     String   @map("sumber_id") @db.Uuid
+  alasan       String
+  total        Int
+
+  dibuatOleh   String  @map("dibuat_oleh")
+  authorUserId String? @map("author_user_id") @db.Uuid
+
+  items NotaKoreksiItem[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([sumber, sumberId])
+  @@index([invoiceId])
+  @@map("nota_koreksi")
+  @@schema("billing")
+}
+
+model NotaKoreksiItem {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  notaId String      @map("nota_id") @db.Uuid
+  nota   NotaKoreksi @relation(fields: [notaId], references: [id], onDelete: Restrict)
+
+  sourceRef String @map("source_ref")
+  nama      String
+  kategori  String
+  qty       Int
+  satuan    String
+  nilai     Int
+
+  @@index([notaId])
+  @@map("nota_koreksi_item")
   @@schema("billing")
 }

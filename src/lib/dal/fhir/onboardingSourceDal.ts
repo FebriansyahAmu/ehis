@@ -2,6 +2,7 @@
 // read-only (+ 1 tulis denormalisasi Dokter.ihsPractitionerId). Select hanya kolom yang dipetakan.
 
 import { db, type Tx } from "@/lib/db/prisma";
+import { TEMPAT_OBAT } from "@/lib/ruangan/tempatObat";
 
 const ADDRESS = {
   alamat: true, rtRw: true, kodePos: true, kotaNama: true,
@@ -42,10 +43,9 @@ export async function getOrganization(id: string, tx?: Tx) {
   return db(tx).organization.findFirst({ where: { id, deletedAt: null }, select: ORG_SELECT });
 }
 
-/** Semua Location (ruangan) belum dihapus. */
 export function listLocations(tx?: Tx) {
   return db(tx).location.findMany({
-    where: { deletedAt: null },
+    where: { deletedAt: null, locationType: { notIn: [...TEMPAT_OBAT] } },
     orderBy: { kode: "asc" },
     select: LOC_SELECT,
   });
@@ -53,7 +53,7 @@ export function listLocations(tx?: Tx) {
 
 export async function getLocation(id: string, tx?: Tx) {
   if (!UUID_RE.test(id)) return null;
-  return db(tx).location.findFirst({ where: { id, deletedAt: null }, select: LOC_SELECT });
+  return db(tx).location.findFirst({ where: { id, deletedAt: null, locationType: { notIn: [...TEMPAT_OBAT] } }, select: LOC_SELECT });
 }
 
 /** Pegawai aktif ber-profesi (kandidat Practitioner) + NIK terenkripsi + profil Dokter (bila ada). */

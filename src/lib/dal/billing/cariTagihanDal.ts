@@ -10,13 +10,14 @@ export interface SaringanKunjungan extends Omit<SaringanTagihan, "dari" | "sampa
 }
 
 const DIBAYAR = Prisma.sql`COALESCE((SELECT SUM(b.nominal) FROM billing.payment b WHERE b.invoice_id = i.id AND NOT b.voided), 0)`;
-const BELUM_TERTUTUP = Prisma.sql`(i.status IS DISTINCT FROM 'Final' OR ${DIBAYAR} < i.total_final)`;
+const BELUM_TERTUTUP = Prisma.sql`(i.status IS DISTINCT FROM 'Final' OR ${DIBAYAR} < i.total_final - i.total_koreksi)`;
 
 const MUNGKIN: Record<StatusTagihan, Prisma.Sql> = {
   "belum-lunas": BELUM_TERTUTUP,
   "dibayar-sebagian": Prisma.sql`${BELUM_TERTUTUP} AND ${DIBAYAR} > 0`,
   lunas: Prisma.sql`i.id IS NOT NULL`,
   "tanpa-biaya": Prisma.sql`(i.status IS DISTINCT FROM 'Final' OR i.total_final = 0)`,
+  "perlu-dikembalikan": Prisma.sql`i.status = 'Final' AND ${DIBAYAR} > i.total_final - i.total_koreksi`,
   "menunggu-deposit": Prisma.sql`k.unit = 'RawatInap' AND k.status IN ('Registered', 'Queued', 'InService') AND ${DIBAYAR} <= 0`,
 };
 

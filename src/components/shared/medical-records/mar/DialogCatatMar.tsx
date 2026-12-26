@@ -13,17 +13,20 @@ import type { MarEntryDTO, MarEntryInput, MarObatDTO } from "@/lib/api/mar/mar";
 import {
   dosisBerakhir, galatBerakhir, galatWaktu, kunciDosis, peringatanWaktu, perluSumber, rentangShift, waktuNyata, type Dinas,
 } from "@/lib/mar/jadwalMar";
-import { galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah } from "@/lib/mar/sisaObat";
+import { batchLewat, dariRuangan, galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah } from "@/lib/mar/sisaObat";
 import { LABEL_SUMBER, SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { MarStatus } from "@/lib/schemas/mar/mar";
 import { fokusIsian } from "@/lib/ui/fokusIsian";
 import { cn } from "@/lib/ui/utils";
 import { galatBuang, sisaAwal, toSisa } from "./isianSisa";
 import { IsianSisaObat } from "./IsianSisaObat";
+import { galatTempat, pilihanTempat, tempatAwal, toTempat } from "./isianTempat";
+import { IsianTempatObat } from "./IsianTempatObat";
 import { konfirmasiVerifikator, muatVerifikator, STATUS_MAR, tulisAkhir, tulisWaktu } from "./marShared";
+import { ingatTempat, useTempatObat } from "./useTempatObat";
 
 const OPSI_STATUS = MarStatus.options.map((nilai) => ({ nilai, label: STATUS_MAR[nilai].label }));
-const GALAT_URUT = ["status", "jam", "sisa", "buang", "cara", "sumber", "jumlah", "petugas", "catatan"] as const;
+const GALAT_URUT = ["status", "jam", "sisa", "buang", "cara", "sumber", "tempat", "batch", "batchLain", "jumlah", "petugas", "catatan"] as const;
 const OPSI_SUMBER = SUMBER_OBAT.map((nilai) => ({ nilai, label: LABEL_SUMBER[nilai] }));
 
 export interface SasaranCatat {
@@ -50,6 +53,7 @@ export function DialogCatatMar({
   const [waktu, setWaktu] = useState(entri?.waktuPemberian ?? (kini <= rentangShift(dinas).akhir ? jamBuka : jadwal ?? ""));
   const [sumber, setSumber] = useState((entri?.sumberObat ?? null) as SumberObat | null);
   const [jumlah, setJumlah] = useState(String(entri?.jumlah ?? 1));
+  const [isianTempat, setIsianTempat] = useState(() => tempatAwal(entri));
   const [sisa, setSisa] = useState(() => sisaAwal(entri?.sisa));
   const [catatan, setCatatan] = useState(entri?.catatan ?? "");
   const [diperiksa, setDiperiksa] = useState(false);
@@ -69,18 +73,29 @@ export function DialogCatatMar({
     menggantikan: entri?.id,
   };
   const pakaiJumlah = perluJumlah(pemberian);
-  const isian: MarEntryInput = { ...pemberian, jumlah: pakaiJumlah && Number(jumlah) > 0 ? Number(jumlah) : undefined };
+  const dijaga = obat.isHAM || obat.narkotika;
+  const { tempat: daftarTempat, terakhir, ...muatanTempat } = useTempatObat(kunjunganId, obat.id, tanpaSerah && dariRuangan(sumber ?? undefined));
+  const tempat = pilihanTempat(isianTempat, daftarTempat, { sumber, terakhir: terakhir[sumber ?? ""], dijaga, entri });
+  const isian: MarEntryInput = {
+    ...pemberian,
+    ...(pakaiJumlah ? toTempat(tempat, isianTempat, entri?.batch) : {}),
+    jumlah: pakaiJumlah && Number(jumlah) > 0 ? Number(jumlah) : undefined,
+  };
   const keperluan = keperluanPetugasKedua(isian, obat);
   const peringatan = waktu && peringatanWaktu(dinas, waktu, obat);
 
   const galatAkhir = galatBerakhir(isian, obat);
-  const terlanjur = diberikan && galatBerakhir({ ...isian, catatan: undefined }, obat) !== null;
+  const terlanjur = diberikan && (galatBerakhir({ ...isian, catatan: undefined }, obat) !== null || batchLewat(isian));
   const pemakaian = galatPemakaian(isian, obat);
+  const galatPilihan = pakaiJumlah ? galatTempat(tempat, isianTempat) : null;
   const buang = galatBuang(sisa);
   const galat: Record<(typeof GALAT_URUT)[number], string | null> = {
     status: diberikan ? null : galatAkhir,
     jam: diberikan ? galatWaktu(dinas, waktu, kini) : null,
     sumber: tanpaSerah && !sumber ? "Pilih dari mana obatnya diambil" : null,
+    tempat: pakaiJumlah && muatanTempat.memuat ? "Tunggu daftar trolinya selesai dimuat" : galatPilihan?.tempat ?? null,
+    batch: galatPilihan?.batchLain ? null : pemakaian.batch,
+    batchLain: galatPilihan?.batchLain ?? null,
     jumlah: pemakaian.jumlah,
     sisa: pemakaian.sisa,
     buang: obat.narkotika ? buang.jumlah : null,
@@ -97,6 +112,7 @@ export function DialogCatatMar({
       fokusIsian(`${uid}-${kurang}`);
       return null;
     }
+    if (isian.sumberObat && isian.tempatId) ingatTempat(isian.sumberObat, isian.tempatId);
     return onCatat({ ...isian, buktiPetugas: keperluan ? bukti?.bukti : undefined }).then(() => null, pesanGalat);
   }
 
@@ -154,12 +170,28 @@ export function DialogCatatMar({
             judul="Obat diambil dari"
             opsi={OPSI_SUMBER}
             nilai={sumber}
-            onUbah={setSumber}
+            onUbah={(s) => { setSumber(s); setIsianTempat(tempatAwal(s === entri?.sumberObat ? entri : undefined)); }}
             galat={tampil("sumber")}
             ket="Pada jam itu Farmasi belum menyerahkan obat ini"
             kolom="grid-cols-1 sm:grid-cols-3"
           />
         </div>
+      )}
+      {pakaiJumlah && (
+        <IsianTempatObat
+          id={uid}
+          isian={isianTempat}
+          pilihan={tempat}
+          onUbah={setIsianTempat}
+          dijaga={dijaga}
+          satuan={obat.satuan}
+          tanggal={dinas.tanggal}
+          asal={entri?.batch}
+          galat={{ tempat: tampil("tempat"), batch: tampil("batch"), batchLain: tampil("batchLain") }}
+          memuat={muatanTempat.memuat}
+          galatMuat={muatanTempat.galat}
+          onUlang={() => void muatanTempat.muat()}
+        />
       )}
       {pakaiJumlah && (
         <Medan

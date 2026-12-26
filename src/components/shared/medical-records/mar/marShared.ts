@@ -26,6 +26,7 @@ const obatHam = (nama: string): boolean => HAM.some((kata) => nama.toLowerCase()
 
 export const obatContoh = (item: ResepRIItem): MarObatDTO => ({
   id: item.id,
+  resepId: "",
   kodeObat: item.kodeObat,
   namaObat: item.namaObat,
   dosis: item.dosis,

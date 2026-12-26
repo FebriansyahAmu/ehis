@@ -1,6 +1,6 @@
 import * as stokDal from "@/lib/dal/inventory/stockDal";
 import type { Tx } from "@/lib/db/prisma";
-import type { RujukanStok } from "./keluarObatService";
+import { idTempat, type RujukanStok, type Tempat } from "./keluarObatService";
 import { movementService } from "./movementService";
 
 export interface BatchKembali {
@@ -26,19 +26,28 @@ export function bagiKembali(asal: readonly BatchKembali[], jumlah: number, sudah
   return sisa > 0 ? [...bagian, { batchNo: BATCH_UMUM, kedaluwarsa: null, jumlah: sisa }] : bagian;
 }
 
-export async function kembalikanKeDepo(
-  { depoKode, kodeObat, asal, jumlah, sudahMasuk }: {
-    depoKode: string | null; kodeObat: string; asal: readonly BatchKembali[]; jumlah: number; sudahMasuk: number;
+export async function masukkanObat(
+  { tempat, kodeObat, asal, jumlah, sudahMasuk = 0 }: {
+    tempat: Tempat; kodeObat: string; asal: readonly BatchKembali[]; jumlah: number; sudahMasuk?: number;
   },
   rujukan: RujukanStok, tx: Tx,
 ): Promise<boolean> {
-  const lokasi = depoKode ? await stokDal.findLocationIdByKode(depoKode, tx) : null;
+  const toLocationId = await idTempat(tempat, tx);
   const [obat] = await stokDal.findObatByKodes([kodeObat], tx);
-  if (!lokasi || !obat) return false;
+  if (!toLocationId || !obat) return false;
   for (const { batchNo, kedaluwarsa, jumlah: qty } of bagiKembali(asal, jumlah, sudahMasuk)) {
     await movementService.postMovement(
-      { jenis: "IN", itemJenis: "Obat", itemId: obat.id, toLocationId: lokasi.id, batchNo, expiryDate: kedaluwarsa, qty }, rujukan, tx,
+      { jenis: "IN", itemJenis: "Obat", itemId: obat.id, toLocationId, batchNo, expiryDate: kedaluwarsa, qty }, rujukan, tx,
     );
   }
   return true;
+}
+
+export async function balikkanKeluar(keluar: { refType: string; refNo: string }, rujukan: RujukanStok, tx: Tx): Promise<void> {
+  for (const { itemJenis, itemId, fromLocationId, batch, qty } of await stokDal.listKeluarByRefNo(keluar.refType, keluar.refNo, tx)) {
+    if (!fromLocationId || !batch) continue;
+    await movementService.postMovement(
+      { jenis: "IN", itemJenis, itemId, toLocationId: fromLocationId, batchNo: batch.batchNo, expiryDate: batch.expiryDate, qty }, rujukan, tx,
+    );
+  }
 }

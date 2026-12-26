@@ -1,6 +1,7 @@
 import type {
   InstruksiEntity, ResepDispensingEntity, ResepOrderEntity, ResepOrderFarmasiEntity, ResepTelaahEntity,
 } from "@/lib/dal/resep/resepDal";
+import type { FungsiGinjal } from "@/lib/ginjal/fungsiGinjal";
 import { labelHenti } from "@/lib/resep/henti";
 import { statusBisaDibatalkan } from "@/lib/resep/pembatalan";
 import { penerimaBoleh, type JenisPenerima } from "@/lib/resep/penerima";
@@ -106,6 +107,7 @@ function toTelaahDTO(t: ResepTelaahEntity): ResepTelaahDTO {
     lasaKonfirmasi: t.lasaKonfirmasi,
     alergi: (t.alergi as unknown as AlergiDitelaahDTO[] | null) ?? [],
     alasanAlergi: t.alasanAlergi,
+    fungsiGinjal: t.fungsiGinjal as unknown as FungsiGinjal | null,
     apoteker: t.apoteker,
     createdAt: t.createdAt.toISOString(),
   };
