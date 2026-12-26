@@ -1,7 +1,7 @@
 // Uji aturan murni Implementasi Keperawatan (dipakai bersama form & Service).
 
 import { describe, it, expect } from "vitest";
-import { galatWaktu, shiftDariJam, sifatBawaan, validasiItem } from "./aturanImplementasi";
+import { galatWaktu, sifatBawaan, validasiItem } from "./aturanImplementasi";
 
 describe("validasiItem", () => {
   it("dilakukan tanpa respon → galat respon", () => {
@@ -25,7 +25,8 @@ describe("validasiItem", () => {
 
   it("delegasi wajib pemberi instruksi; kolaborasi tidak", () => {
     const base = { kategori: "Kolaborasi" as const, tindakan: "Pemberian analgetik", status: "Dilakukan" as const, respon: "Nyeri turun" };
-    expect(validasiItem({ ...base, sifat: "Delegasi" }).pemberiInstruksi).toBeTruthy();
+    expect(validasiItem({ ...base, sifat: "Delegasi", pemberiInstruksi: "dr. Budi" }).pemberiInstruksi).toBeTruthy();
+    expect(validasiItem({ ...base, sifat: "Delegasi", pemberiInstruksiId: "p1" })).toEqual({});
     expect(validasiItem({ ...base, sifat: "Kolaborasi" })).toEqual({});
   });
 
@@ -45,14 +46,7 @@ describe("galatWaktu", () => {
   });
 });
 
-describe("shift & sifat bawaan", () => {
-  it("batas shift", () => {
-    expect(shiftDariJam(6)).toBe("Pagi");
-    expect(shiftDariJam(13)).toBe("Pagi");
-    expect(shiftDariJam(14)).toBe("Siang");
-    expect(shiftDariJam(21)).toBe("Malam");
-    expect(shiftDariJam(2)).toBe("Malam");
-  });
+describe("sifat bawaan", () => {
   it("kolaborasi → sifat kolaborasi", () => {
     expect(sifatBawaan("Kolaborasi")).toBe("Kolaborasi");
     expect(sifatBawaan("Edukasi")).toBe("Mandiri");

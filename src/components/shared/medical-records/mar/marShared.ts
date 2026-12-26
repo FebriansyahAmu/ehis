@@ -2,7 +2,7 @@ import { Ban, Check, PackageX, Pause, type LucideIcon } from "lucide-react";
 import { konfirmasiPetugasMar, listVerifikatorMar } from "@/lib/api/mar/mar";
 import { adalahUuid } from "@/lib/core/uuid";
 import type { ResepRIItem } from "@/lib/data";
-import { menitDari, rentangShift, type Dinas } from "@/lib/mar/jadwalMar";
+import { menitDari } from "@/lib/mar/jadwalMar";
 import { tahapFarmasi } from "@/lib/resep/henti";
 import { belumDikonfirmasi } from "@/lib/resep/instruksi";
 import { hariKe, tahapDurasi } from "@/lib/resep/obatBerjalan";
@@ -42,7 +42,7 @@ export const obatContoh = (item: ResepRIItem): MarObatDTO => ({
   instruksi: [],
 });
 
-const PETUGAS_CONTOH: PetugasPilihanDTO = { pegawaiId: "contoh", nama: "Perawat contoh", profesi: "Perawat", diRuangan: true };
+const PETUGAS_CONTOH: PetugasPilihanDTO = { pegawaiId: "contoh", nama: "Perawat contoh", profesi: "Perawat", diRuangan: true, punyaPin: true };
 const BERLAKU_CONTOH_MS = 600_000;
 
 export const muatVerifikator = async (kunjunganId: string, signal: AbortSignal): Promise<PetugasPilihanDTO[]> =>
@@ -71,7 +71,7 @@ const SEBAB: Record<AkhirObatDTO["sebab"], string> = {
 export const tulisAkhir = ({ pada, sebab, oleh, alasan }: AkhirObatDTO): string =>
   [`${SEBAB[sebab]} ${tulisWaktu(pada)}`, oleh && `oleh ${oleh}`, alasan && `(${alasan})`].filter(Boolean).join(" ");
 
-export const berakhirDiShift = ({ akhir }: MarObatDTO, dinas: Dinas): boolean => !!akhir && akhir.pada <= rentangShift(dinas).akhir;
+export const berakhirDiShift = ({ akhir }: MarObatDTO, sampai: string): boolean => !!akhir && akhir.pada <= sampai;
 
 export interface KeteranganObat {
   teks: string;
@@ -94,10 +94,10 @@ const keteranganInstruksi = ({ instruksi }: MarObatDTO): KeteranganObat[] =>
   }));
 
 export function keteranganObat(
-  obat: MarObatDTO, { dinas, kini, ganda }: { dinas: Dinas; kini: string; ganda: ReadonlySet<string> },
+  obat: MarObatDTO, { sampai, kini, ganda }: { sampai: string; kini: string; ganda: ReadonlySet<string> },
 ): KeteranganObat[] {
   if (obat.akhir) {
-    return berakhirDiShift(obat, dinas) ? [{ teks: tulisAkhir(obat.akhir), awas: obat.akhir.sebab === "LewatDurasi" }, ...keteranganInstruksi(obat)] : [];
+    return berakhirDiShift(obat, sampai) ? [{ teks: tulisAkhir(obat.akhir), awas: obat.akhir.sebab === "LewatDurasi" }, ...keteranganInstruksi(obat)] : [];
   }
   return [
     ...(obat.diserahkan === undefined ? [{ teks: tahapFarmasi(obat.statusResep), awas: false }] : []),

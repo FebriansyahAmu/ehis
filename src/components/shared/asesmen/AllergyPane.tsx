@@ -13,7 +13,6 @@ import {
 } from "./asesmenShared";
 import { useAsesmenKatalog } from "./asesmenKatalogContext";
 import ObatAllergenInput from "@/components/shared/asesmen/ObatAllergenInput";
-import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
 import {
   getAlergi, addAlergi, deleteAlergi, setAlergiNka, type AlergiItemDTO,
 } from "@/lib/api/asesmenMedis/asesmenAlergi";
@@ -212,14 +211,6 @@ export default function AllergyPane({ noRM, kunjunganId, onComplete }: AllergyPa
     })();
     return () => ac.abort();
   }, [kid, persisted, onComplete]);
-
-  // Katalog Obat (ter-formularium) → opsi allergen kategori Obat + kode BZA.
-  const [obatList, setObatList] = useState<ObatTersediaDTO[]>([]);
-  useEffect(() => {
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal).then((r) => { if (!ac.signal.aborted) setObatList(r); }).catch(() => {});
-    return () => ac.abort();
-  }, []);
 
   const setF = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm(p => ({ ...p, [k]: v }));
@@ -438,7 +429,6 @@ export default function AllergyPane({ noRM, kunjunganId, onComplete }: AllergyPa
                   <ObatAllergenInput
                     value={form.allergen}
                     zatAktif={form.zatAktif}
-                    obatList={obatList}
                     onChange={(allergen, zatAktif) => setForm(p => ({ ...p, allergen, zatAktif }))}
                   />
                 ) : (

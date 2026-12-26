@@ -51,8 +51,8 @@ export async function getEvaluasiShift(
 
 /** POST — tambah 1 evaluasi shift. Mengembalikan DTO asuhan ter-refresh (evaluasi[] + statusLuaran). */
 export async function addEvaluasiShift(
-  kunjunganId: string, itemId: string, input: EvaluasiInput, signal?: AbortSignal,
+  kunjunganId: string, itemId: string, input: EvaluasiInput, idempotencyKey?: string,
 ): Promise<AsuhanKeperawatanDTO> {
-  const { data } = await api.post<AsuhanKeperawatanDTO>(evalBase(kunjunganId, itemId), input, { signal });
+  const { data } = await api.post<AsuhanKeperawatanDTO>(evalBase(kunjunganId, itemId), input, { idempotencyKey });
   return data;
 }

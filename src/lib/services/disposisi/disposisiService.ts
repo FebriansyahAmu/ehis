@@ -8,6 +8,7 @@ import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { DisposisiEntity } from "@/lib/dal/disposisi/disposisiDal";
 import { type DisposisiDTO } from "@/lib/schemas/disposisi/disposisi";
+import type { KematianDTO } from "@/lib/schemas/disposisi/kematian";
 
 type Dal = typeof defaultDal;
 
@@ -21,13 +22,13 @@ function toDTO(e: DisposisiEntity): DisposisiDTO {
     jenis: e.jenis as DisposisiDTO["jenis"],
     waktuKeluar: e.waktuKeluar.toISOString(),
     dokter: e.dokter,
+    dokterId: nullish(e.dokterPegawaiId),
     kondisiUmum: e.kondisiUmum,
     diagnosaKeluar: e.diagnosaKeluar,
     instruksi: e.instruksi,
     rujukTujuan: nullish(e.rujukTujuan),
     rujukAlasan: nullish(e.rujukAlasan),
-    meninggalWaktu: nullish(e.meninggalWaktu),
-    meninggalSebab: nullish(e.meninggalSebab),
+    kematian: (e.kematian as KematianDTO | null) ?? undefined,
     apsAlasan: nullish(e.apsAlasan),
     rawatInapRuangan: nullish(e.rawatInapRuangan),
     rawatInapKelas: nullish(e.rawatInapKelas),

@@ -23,6 +23,7 @@ export interface CreateImplementasiData {
   alasanCatatan: string | null;
   sifat: string;
   pemberiInstruksi: string | null;
+  pemberiInstruksiId: string | null;
   waktu: Date;
   shift: string;
   perawat: string;

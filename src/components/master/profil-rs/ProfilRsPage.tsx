@@ -10,6 +10,7 @@ import { setRsProfilCache, dtoToFull } from "@/lib/master/rsProfilClient";
 import { getRsProfil, saveRsProfil, uploadRsLogo, removeRsLogo } from "@/lib/api/master/profilRs";
 import { getSectionCfg, TERSIMPAN_SENDIRI } from "./profilRsShared";
 import type { SectionKey } from "./profilRsShared";
+import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import ProfilRsSidebar from "./ProfilRsSidebar";
 import IdentitasSection  from "./sections/IdentitasSection";
 import AlamatSection     from "./sections/AlamatSection";
@@ -59,8 +60,9 @@ export default function ProfilRsPage() {
   const [saving,   setSaving]   = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [err,      setErr]      = useState<string | null>(null);
+  const [galatMuat, setGalatMuat] = useState<string | null>(null);
+  const [percobaan, setPercobaan] = useState(0);
 
-  // Muat profil dari DB (fallback konstanta bila belum tersimpan / gagal).
   useEffect(() => {
     const ac = new AbortController();
     getRsProfil(ac.signal)
@@ -69,11 +71,12 @@ export default function ProfilRsPage() {
         setProfil(text);
         setDraft(structuredClone(text));
         setLogo(logoDataUrl);
+        setGalatMuat(null);
       })
-      .catch(() => { /* pertahankan fallback konstanta */ })
+      .catch((e) => { if (!ac.signal.aborted) setGalatMuat(pesanGalat(e)); })
       .finally(() => { if (!ac.signal.aborted) setLoaded(true); });
     return () => ac.abort();
-  }, []);
+  }, [percobaan]);
 
   const isDirty = useMemo(
     () => JSON.stringify(profil) !== JSON.stringify(draft),
@@ -145,7 +148,9 @@ export default function ProfilRsPage() {
   return (
     <div className="flex h-full flex-col">
       <AnimatePresence mode="wait">
-        {!loaded ? (
+        {galatMuat ? (
+          <GalatSederhana key="galat" judul="Profil RS belum bisa dimuat" pesan={galatMuat} onUlang={() => setPercobaan((n) => n + 1)} className="m-6" />
+        ) : !loaded ? (
           <motion.div key="skel" exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="h-full">
             <PageSkeleton />
           </motion.div>

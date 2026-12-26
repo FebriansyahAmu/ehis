@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  dinasPada, dosisBerakhir, galatPemberian, halanganCatat, jadwalObat, jamShift, jamWajib, kunciDosis, peringatanWaktu, perluSumber,
-  rentangShift, sebelumResep, sesudahBerakhir, waktuNyata,
-} from "./jadwalMar";
+import { ATURAN_BAWAAN } from "@/lib/shift/jamShift";
+import { buatJadwalMar, jadwalObat, kunciDosis } from "./jadwalMar";
+
+const {
+  dinasCatatan, dinasPada, dosisBerakhir, galatPemberian, halanganCatat, jamShift, jamWajib, peringatanWaktu, perluSumber, rentangShift, sebelumResep,
+  sesudahBerakhir, waktuNyata,
+} = buatJadwalMar(ATURAN_BAWAAN);
 
 const MALAM = { tanggal: "2026-12-26", shift: "Malam" } as const;
 const PAGI = { tanggal: "2026-12-26", shift: "Pagi" } as const;
+const obat = (signa: string, dipesan = "2026-12-20T09:00") => ({ signa, dipesan });
 
 describe("tanggal dinas", () => {
   it("dini hari milik shift malam yang mulai kemarin", () => {
@@ -58,11 +62,26 @@ describe("jadwal obat", () => {
     const dosis = (jadwal: string, tanggal = "2026-12-26") => kunciDosis({ resepItemId: "a", tanggal, shift: "Malam", jadwal });
     expect(new Set([dosis("22:00"), dosis("06:00"), dosis("06:00", "2026-12-25")]).size).toBe(3);
   });
+
+  it("dosis yang sudah tercatat tetap dikenali sesudah jam shift diubah", () => {
+    const lama = { resepItemId: "a", ...PAGI, jadwal: "14:00" };
+    const siangLebihAwal = buatJadwalMar({ Pagi: "07:00", Siang: "14:00", Malam: "21:00" });
+    const siang = { tanggal: "2026-12-26", shift: "Siang" } as const;
+    expect(siangLebihAwal.jamWajib(obat("5×1"), siang)).toEqual(["14:00", "18:00"]);
+    expect(kunciDosis({ resepItemId: "a", ...siang, jadwal: "14:00" })).toBe(kunciDosis(lama));
+    expect(siangLebihAwal.dinasCatatan(lama, "5×1")).toEqual(siang);
+    expect(siangLebihAwal.dinasCatatan(lama, "PRN")).toEqual(PAGI);
+    expect(dinasCatatan(lama, "5×1")).toEqual(PAGI);
+  });
+
+  it("jam di shift malam yang dulu mulai lebih awal tidak berpindah hari", () => {
+    expect(waktuNyata(MALAM, "18:00")).toBe("2026-12-26T18:00");
+    expect(waktuNyata(MALAM, "11:00")).toBe("2026-12-27T11:00");
+  });
 });
 
 describe("batas pencatatan", () => {
   const beri = { ...PAGI, jadwal: "08:00", status: "Diberikan", waktuPemberian: "08:10" };
-  const obat = (signa: string, dipesan = "2026-12-20T09:00") => ({ signa, dipesan });
 
   it("shift yang belum mulai tidak bisa dicatat", () => {
     expect(halanganCatat(MALAM, "2026-12-26T09:00")).toBe("Shift Malam belum mulai");
@@ -86,6 +105,7 @@ describe("batas pencatatan", () => {
   it("jam yang terlalu jauh dari shift ditolak, yang sedikit di luar diberi peringatan", () => {
     const siang = { tanggal: "2026-12-26", shift: "Siang", jadwal: "16:00", status: "Diberikan" } as const;
     expect(galatPemberian({ ...siang, waktuPemberian: "04:10" }, obat("3×1"), "2026-12-27T09:00")).toBe("Jam ini terlalu jauh dari shift Siang");
+    expect(galatPemberian({ ...siang, waktuPemberian: "10:00" }, obat("3×1"), "2026-12-27T09:00")).toBe("Jam ini terlalu jauh dari shift Siang");
     expect(galatPemberian({ ...siang, waktuPemberian: "00:30" }, obat("3×1"), "2026-12-27T09:00")).toBeNull();
     expect(peringatanWaktu(siang, "00:30", obat("3×1"))).toBe("di luar jam shift Siang");
     expect(peringatanWaktu(siang, "16:10", obat("3×1"))).toBeNull();

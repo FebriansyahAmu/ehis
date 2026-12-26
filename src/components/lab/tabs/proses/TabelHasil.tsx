@@ -7,20 +7,14 @@
 // berlabel (tabIndex) agar bisa digeser dengan papan ketik di layar sempit.
 
 import { useMemo, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, Siren, TrendingDown, TrendingUp } from "lucide-react";
+import { TrendingDown, TrendingUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/ui/utils";
-import { flagHasil, type FlagHasil } from "@/lib/lab/aturanHasil";
+import { flagHasil } from "@/lib/lab/aturanHasil";
+import { LencanaFlag } from "../../LencanaFlag";
 import { KATEGORI_CFG, type HasilItem, type KategoriLab } from "../../labShared";
 import { kunciParameter, type NilaiSebelumnya } from "@/lib/lab/trenHasil";
 import { deltaDari, terisi } from "./prosesShared";
-
-const FLAG_UI: Record<FlagHasil, { label: string; cls: string; ikon?: typeof ArrowUp }> = {
-  N: { label: "Normal", cls: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  H: { label: "Tinggi", cls: "bg-amber-50 text-amber-900 ring-amber-200", ikon: ArrowUp },
-  L: { label: "Rendah", cls: "bg-sky-50 text-sky-800 ring-sky-200", ikon: ArrowDown },
-  C: { label: "Kritis", cls: "bg-rose-600 text-white ring-rose-600", ikon: Siren },
-};
 
 const fmtTgl = (iso: string) => new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "2-digit" });
 
@@ -103,7 +97,6 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
 }) {
   const key = h.rowKey;
   const flag = flagHasil(h.nilai, h);
-  const f = flag ? FLAG_UI[flag] : null;
   const delta = deltaDari(h, sebelum);
   const deltaTerpicu = !!delta?.terpicu;
 
@@ -164,11 +157,7 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
         </td>
       )}
       <td className="py-1.5 pr-3 pl-2">
-        {f ? (
-          <span className={cn("inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold ring-1 ring-inset", f.cls)}>
-            {f.ikon && <f.ikon aria-hidden="true" className="size-3" />}{f.label}
-          </span>
-        ) : (
+        {flag ? <LencanaFlag flag={flag} /> : (
           <span className={cn("text-[11px]", invalid ? "font-medium text-rose-700" : "text-muted-foreground")}>{invalid ? "Belum diisi" : "—"}</span>
         )}
       </td>

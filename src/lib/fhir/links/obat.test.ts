@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { toFhirMedicationAdministration, toFhirMedicationRequest, type LocalResepItem } from "../adapters/medication";
 import { toFhirPengkajianResep } from "../adapters/pengkajianResep";
 import { doseOf, marLocalId, marRencanaOf, marSlotsOf, waktuBeri, type MarRow } from "./mar";
+import { buatJadwalMar } from "@/lib/mar/jadwalMar";
+import { ATURAN_BAWAAN } from "@/lib/shift/jamShift";
 import { LINK_BY_ID } from "./registry";
 import { Q0007, Q0007_ITEM_RESEP, Q0007_STRUKTUR, q0007ItemsOf, type QrItem } from "./telaah";
 
@@ -63,6 +65,8 @@ const mar = (p: Partial<MarRow>): MarRow => ({
   waktuPemberian: "08:30", perawat2: "", sumberObat: null, catatan: "", authorPegawaiId: null, createdAt: new Date("2026-01-02T02:00:00Z"), ...p,
 });
 
+const jadwal = buatJadwalMar(ATURAN_BAWAAN);
+
 describe("L21 MAR → MedicationAdministration", () => {
   it("latest wins per slot → 1 resource per slot", () => {
     const slots = marSlotsOf([
@@ -75,23 +79,23 @@ describe("L21 MAR → MedicationAdministration", () => {
     expect(marLocalId(slots[0])).toBe("I1:2026-01-02:Pagi:08:00");
   });
   it("jam RS → UTC, dini hari shift Malam di tanggal berikutnya; dosis sederhana → UCUM", () => {
-    expect(waktuBeri(mar({}))?.toISOString()).toBe("2026-01-02T01:30:00.000Z");
-    expect(waktuBeri(mar({ shift: "Malam", jadwal: "00:00", waktuPemberian: "00:15" }))?.toISOString()).toBe("2026-01-02T17:15:00.000Z");
-    expect(waktuBeri(mar({ waktuPemberian: "25:00" }))).toBeNull();
+    expect(waktuBeri(mar({}), jadwal)?.toISOString()).toBe("2026-01-02T01:30:00.000Z");
+    expect(waktuBeri(mar({ shift: "Malam", jadwal: "00:00", waktuPemberian: "00:15" }), jadwal)?.toISOString()).toBe("2026-01-02T17:15:00.000Z");
+    expect(waktuBeri(mar({ waktuPemberian: "25:00" }), jadwal)).toBeNull();
     expect(doseOf("500 mg")).toMatchObject({ value: 500, code: "mg" });
     expect(doseOf("2,5 ml")).toMatchObject({ value: 2.5, code: "mL" });
     expect(doseOf("250 mcg")).toMatchObject({ code: "ug" });
     expect([doseOf("1 tablet"), doseOf("2x1"), doseOf("")]).toEqual([null, null, null]);
   });
   it("status: Diberikan tanpa jam = ditahan · Ditunda = tarik · Ditolak/Tidak tersedia = not-done", () => {
-    expect(marRencanaOf(mar({ waktuPemberian: null }))).toMatchObject({ aksi: "tahan", issue: { link: "L21", code: "kode-kosong" } });
-    expect(marRencanaOf(mar({ status: "Ditunda", waktuPemberian: null }))).toMatchObject({ aksi: "tarik" });
-    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null }))).toMatchObject({ aksi: "kirim", status: "not-done", alasan: "Pasien menolak obat" });
-    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-03T06:00:00Z") }))).toMatchObject({ waktu: new Date("2026-01-02T01:00:00Z") });
-    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-02T00:30:00Z") }))).toMatchObject({ waktu: new Date("2026-01-02T00:30:00Z") });
-    expect(marRencanaOf(mar({ status: "TidakTersedia" }))).toMatchObject({ aksi: "kirim", status: "not-done" });
-    expect(marRencanaOf(mar({ status: "Hilang" }))).toMatchObject({ aksi: "tahan", issue: { code: "kode-tidak-valid" } });
-    expect(marRencanaOf(mar({}))).toMatchObject({ aksi: "kirim", status: "completed" });
+    expect(marRencanaOf(mar({ waktuPemberian: null }), jadwal)).toMatchObject({ aksi: "tahan", issue: { link: "L21", code: "kode-kosong" } });
+    expect(marRencanaOf(mar({ status: "Ditunda", waktuPemberian: null }), jadwal)).toMatchObject({ aksi: "tarik" });
+    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null }), jadwal)).toMatchObject({ aksi: "kirim", status: "not-done", alasan: "Pasien menolak obat" });
+    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-03T06:00:00Z") }), jadwal)).toMatchObject({ waktu: new Date("2026-01-02T01:00:00Z") });
+    expect(marRencanaOf(mar({ status: "Ditolak", waktuPemberian: null, createdAt: new Date("2026-01-02T00:30:00Z") }), jadwal)).toMatchObject({ waktu: new Date("2026-01-02T00:30:00Z") });
+    expect(marRencanaOf(mar({ status: "TidakTersedia" }), jadwal)).toMatchObject({ aksi: "kirim", status: "not-done" });
+    expect(marRencanaOf(mar({ status: "Hilang" }), jadwal)).toMatchObject({ aksi: "tahan", issue: { code: "kode-tidak-valid" } });
+    expect(marRencanaOf(mar({}), jadwal)).toMatchObject({ aksi: "kirim", status: "completed" });
   });
   it("resource: Medication contained, request, effectivePeriod, reasonCode 'b', dose UCUM, catatan HAM", () => {
     const refs = {

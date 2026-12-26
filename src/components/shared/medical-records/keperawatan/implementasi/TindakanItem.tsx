@@ -13,6 +13,8 @@ import {
   ALASAN_TIDAK, KETERANGAN_SIFAT, LABEL_ALASAN, LABEL_SIFAT, SIFAT_TINDAKAN, STATUS_PELAKSANAAN,
   type GalatItem, type ImplementasiItemDraft,
 } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
+import type { DaftarDokter } from "@/components/shared/dokter/useDokterKunjungan";
 import { FRASA_RESPON, KATEGORI_UI, STATUS_UI } from "./implementasiUi";
 
 export interface ItemDraft extends ImplementasiItemDraft {
@@ -23,6 +25,7 @@ export interface ItemDraft extends ImplementasiItemDraft {
 interface Props {
   item: ItemDraft;
   idBase: string;
+  daftarDokter: DaftarDokter;
   galat?: GalatItem;
   onChange: (patch: Partial<ItemDraft>) => void;
   onLepas: () => void;
@@ -30,7 +33,7 @@ interface Props {
 
 const radioCls = "relative inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-teal-500/50";
 
-export default function TindakanItem({ item, idBase, galat, onChange, onLepas }: Props) {
+export default function TindakanItem({ item, idBase, daftarDokter, galat, onChange, onLepas }: Props) {
   const k = KATEGORI_UI[item.kategori];
   const dilakukan = item.status === "Dilakukan";
   const idRespon = `${idBase}-respon`;
@@ -130,7 +133,7 @@ export default function TindakanItem({ item, idBase, galat, onChange, onLepas }:
           <label key={s} title={KETERANGAN_SIFAT[s]} className={cn(radioCls, "px-1.5 py-0.5 text-[10px]",
             item.sifat === s ? "border-teal-500 bg-teal-50 text-teal-800" : "border-transparent text-slate-500 hover:bg-slate-50")}>
             <input type="radio" className="sr-only" name={`${idBase}-sifat`} value={s}
-              checked={item.sifat === s} onChange={() => onChange({ sifat: s })} />
+              checked={item.sifat === s} onChange={() => onChange({ sifat: s, pemberiInstruksi: "", pemberiInstruksiId: undefined })} />
             {LABEL_SIFAT[s]}
           </label>
         ))}
@@ -141,12 +144,17 @@ export default function TindakanItem({ item, idBase, galat, onChange, onLepas }:
             {item.sifat === "Delegasi" ? "Dokter pemberi instruksi" : "Berkolaborasi dengan"}
             {item.sifat === "Delegasi" && <span className="text-red-600" aria-hidden="true"> *</span>}
           </label>
-          <Input id={idPemberi} value={item.pemberiInstruksi ?? ""} required={item.sifat === "Delegasi"}
-            onChange={(e) => onChange({ pemberiInstruksi: e.target.value })}
-            placeholder={item.sifat === "Delegasi" ? "mis. dr. Budi Santoso, Sp.JP" : "mis. dr. DPJP / ahli gizi / fisioterapis"}
-            aria-invalid={!!galat?.pemberiInstruksi || undefined}
-            aria-describedby={galat?.pemberiInstruksi ? `${idPemberi}-g` : `${idPemberi}-h`}
-            className="h-7 text-xs" />
+          {item.sifat === "Delegasi" ? (
+            <PilihDokter id={idPemberi} daftar={daftarDokter} pegawaiId={item.pemberiInstruksiId ?? ""} nama={item.pemberiInstruksi ?? ""}
+              salah={!!galat?.pemberiInstruksi} describedBy={galat?.pemberiInstruksi ? `${idPemberi}-g` : `${idPemberi}-h`}
+              onPilih={(d) => onChange({ pemberiInstruksi: d.nama, pemberiInstruksiId: d.pegawaiId })} />
+          ) : (
+            <Input id={idPemberi} value={item.pemberiInstruksi ?? ""}
+              onChange={(e) => onChange({ pemberiInstruksi: e.target.value })}
+              placeholder="Misalnya ahli gizi atau fisioterapis"
+              aria-describedby={`${idPemberi}-h`}
+              className="h-7 text-xs" />
+          )}
           {galat?.pemberiInstruksi
             ? <p id={`${idPemberi}-g`} className="mt-1 text-[11px] text-red-600">{galat.pemberiInstruksi}</p>
             : <p id={`${idPemberi}-h`} className="mt-1 text-[10px] text-slate-400">{KETERANGAN_SIFAT[item.sifat]}</p>}

@@ -19,6 +19,7 @@ import {
   akhiriTerapi, buatTerapi, catatTerapi, getTerapi, hapusCatatanTerapi, hapusTerapi,
   type CatatanTerapiDTO, type TerapiDTO, type TerapiStateDTO,
 } from "@/lib/api/terapi/terapi";
+import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
 import { AkhiriDialog, HapusDialog } from "./AksiTerapiDialog";
 import { CatatDialog } from "./CatatDialog";
 import { InstruksiDialog } from "./InstruksiDialog";
@@ -81,6 +82,7 @@ export default function TerapiTab({ kunjunganId, unitLabel }: { kunjunganId: str
   const adaAktif = items.some((t) => t.status === "Aktif");
   const kini = useKini(adaAktif);
   const isDokter = !!session?.roles.includes("Dokter");
+  const daftarDokter = useDokterKunjungan(isDb ? kunjunganId : null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -279,6 +281,7 @@ export default function TerapiTab({ kunjunganId, unitLabel }: { kunjunganId: str
           key={dialog.jenis}
           jenis={dialog.jenis}
           isDokter={isDokter}
+          daftarDokter={daftarDokter}
           namaLogin={session?.namaTampil ?? "—"}
           busy={busy}
           galatServer={galat}
@@ -301,6 +304,7 @@ export default function TerapiTab({ kunjunganId, unitLabel }: { kunjunganId: str
         <AkhiriDialog
           t={segar(dialog.t)}
           isDokter={isDokter}
+          daftarDokter={daftarDokter}
           busy={busy}
           galatServer={galat}
           onClose={tutup}

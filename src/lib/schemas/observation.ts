@@ -60,10 +60,6 @@ export const ObservationInput = z.object({
   tinggiBadan: optNumIn("Tinggi badan", 20, 300),
   // Kesadaran + konteks
   statusKesadaran: StatusKesadaran,
-  shift: RIShift.optional(),
-  // Pencatat diturunkan SERVER dari user login (actor→pegawai). Field ini hanya fallback
-  // opsional bila pegawai actor tak ditemukan (mis. dev actor). Lihat observationService.
-  perawat: optStr,
   /** ISO atau "YYYY-MM-DDTHH:mm" (datetime-local). Kosong → Service pakai now(). */
   waktuObservasi: optStr,
 });

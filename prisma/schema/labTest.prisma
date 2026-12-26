@@ -25,6 +25,8 @@ model LabTest {
   spesimenSnomed String? @map("spesimen_snomed")
   metode      String? // metode utama tes
   waktuTunggu String? @map("waktu_tunggu") // TAT, mis. "60 mnt"
+  poct        Boolean @default(false)
+  batasTambahanJam Int? @map("batas_tambahan_jam")
   keterangan  String?
   /// LOINC tes/panel (FHIR SatuSehat ServiceRequest + DiagnosticReport). Null = belum dipetakan → tak dikirim.
   loincCode    String? @map("loinc_code")

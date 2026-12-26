@@ -1,16 +1,11 @@
-import { useCallback } from "react";
-import { useMuat } from "@/hooks/useMuat";
-import { listObatTersedia } from "@/lib/api/master/obatTersedia";
+import { useMemo } from "react";
 import { adalahUuid } from "@/lib/core/uuid";
-import { OBAT_CATALOG, obatTersediaToCatalog, type ObatCatalog } from "./resepShared";
-
-const BELUM_ADA: ObatCatalog[] = [];
+import { OBAT_CATALOG, obatTersediaToCatalog } from "./resepShared";
+import { useObatTersedia } from "./useObatTersedia";
 
 export function useKatalogObat(kunjunganId: string) {
   const nyata = adalahUuid(kunjunganId);
-  const ambil = useCallback(async (signal: AbortSignal) => (await listObatTersedia({}, signal)).map(obatTersediaToCatalog), []);
-  const { data, galat, muat } = useMuat(ambil);
-  const tersedia = data ?? BELUM_ADA;
-  const contoh = !nyata && tersedia.length === 0;
-  return { katalog: contoh ? OBAT_CATALOG : tersedia, contoh, adaData: !!data, galat: nyata ? galat : null, muat };
+  const { obat, adaData, galat, muat } = useObatTersedia();
+  const tersedia = useMemo(() => (adaData ? obat.map(obatTersediaToCatalog) : null), [adaData, obat]);
+  return { katalog: nyata || tersedia?.length ? tersedia : OBAT_CATALOG, adaData, galat: nyata ? galat : null, muat };
 }

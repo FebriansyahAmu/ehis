@@ -4,6 +4,7 @@
 // pass-through (union identik FE). Logo dikelola endpoint terpisah (upload) → tak di body.
 
 import { z } from "zod";
+import { galatAturan, lengkapiSelesai } from "@/lib/shift/jamShift";
 
 // ── Vocab terkontrol (identik union rsProfilStore) ────────────────────────────
 export const KelasRsEnum       = z.enum(["A", "B", "C", "D", "D Pratama"]);
@@ -46,6 +47,10 @@ export const RsShiftSchema = z.object({
   Pagi:  ShiftJamSchema,
   Siang: ShiftJamSchema,
   Malam: ShiftJamSchema,
+}).transform((profil, ctx) => {
+  const aturan = { Pagi: profil.Pagi.mulai, Siang: profil.Siang.mulai, Malam: profil.Malam.mulai };
+  for (const [shift, message] of Object.entries(galatAturan(aturan))) ctx.addIssue({ code: "custom", path: [shift, "mulai"], message });
+  return lengkapiSelesai(aturan);
 });
 
 export const RsKopSchema = z.object({

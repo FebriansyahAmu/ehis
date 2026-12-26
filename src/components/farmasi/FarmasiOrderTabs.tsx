@@ -22,9 +22,12 @@ import { makeIngatan }   from "@/lib/ingatan/ingatan";
 import LayananFarmasiTab from "./tabs/LayananFarmasiTab";
 import { DRAF_SERAH }    from "./tabs/layananFarmasi/dispensing/isianSerah";
 import { DRAF_TELAAH }   from "./tabs/layananFarmasi/telaah/isianTelaah";
-import PTOPane           from "./tabs/PTOPane";
-import MESOPane          from "./tabs/MESOPane";
-import DRPPane           from "./tabs/DRPPane";
+import { EfekSampingPane } from "./klinis/efekSamping/EfekSampingPane";
+import { DRAF_EFEK }      from "./klinis/efekSamping/isianEfek";
+import { DRAF_MASALAH }   from "./klinis/masalah/isianMasalah";
+import { MasalahPane }    from "./klinis/masalah/MasalahPane";
+import { DRAF_PEMANTAUAN } from "./klinis/pemantauan/isianPemantauan";
+import { PemantauanPane } from "./klinis/pemantauan/PemantauanPane";
 
 // ── Tab definitions ───────────────────────────────────────
 
@@ -38,9 +41,9 @@ const TABS: TabDef[] = [
   { id: "layanan",      label: "Layanan Farmasi",      icon: Pill,           group: "workflow", draf: [DRAF_TELAAH, DRAF_SERAH] },
   { id: "cppt",         label: "CPPT Apoteker",         icon: FileText,       group: "workflow", draf: [DRAF_CPPT] },
   { id: "rekonsiliasi", label: "Rekonsiliasi Obat",     icon: ClipboardCheck, group: "workflow" },
-  { id: "pto",          label: "Monitoring Terapi",     icon: Activity,       group: "klinis"  },
-  { id: "meso",         label: "Pelaporan ESO",          icon: ShieldAlert,    group: "klinis"  },
-  { id: "drp",          label: "Masalah Terkait Obat",  icon: ClipboardList,  group: "klinis"  },
+  { id: "pto",          label: "Pemantauan Terapi",     icon: Activity,       group: "klinis", draf: [DRAF_PEMANTAUAN] },
+  { id: "meso",         label: "Efek Samping Obat",     icon: ShieldAlert,    group: "klinis", draf: [DRAF_EFEK] },
+  { id: "drp",          label: "Masalah Terkait Obat",  icon: ClipboardList,  group: "klinis", draf: [DRAF_MASALAH] },
 ];
 
 const subjekDraf = (tab: TabId, order: FarmasiOrder): string => (tab === "layanan" ? order.id : order.kunjunganId ?? "");
@@ -193,9 +196,9 @@ export default function FarmasiOrderTabs({
                 context={rekonContextFor(order.unit)}
               />
             )}
-            {active === "pto"     && <PTOPane  items={order.items} noRM={order.noRM} />}
-            {active === "meso"    && <MESOPane order={order} />}
-            {active === "drp"     && <DRPPane  order={order} />}
+            {active === "pto"     && <PemantauanPane resepId={order.id} />}
+            {active === "meso"    && <EfekSampingPane resepId={order.id} />}
+            {active === "drp"     && <MasalahPane resepId={order.id} />}
           </motion.div>
         </AnimatePresence>
       </div>

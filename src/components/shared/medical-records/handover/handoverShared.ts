@@ -27,7 +27,6 @@ export const SHIFTS: Shift[] = ["Pagi", "Siang", "Malam"];
 export const SHIFT_CONFIG: Record<
   Shift,
   {
-    jam: string;
     activeBg: string;
     activeBorder: string;
     activeText: string;
@@ -37,7 +36,6 @@ export const SHIFT_CONFIG: Record<
   }
 > = {
   Pagi: {
-    jam: "07:00",
     activeBg: "bg-sky-500",
     activeBorder: "border-sky-500",
     activeText: "text-white",
@@ -46,7 +44,6 @@ export const SHIFT_CONFIG: Record<
     ring: "ring-sky-200",
   },
   Siang: {
-    jam: "14:00",
     activeBg: "bg-amber-500",
     activeBorder: "border-amber-500",
     activeText: "text-white",
@@ -55,7 +52,6 @@ export const SHIFT_CONFIG: Record<
     ring: "ring-amber-200",
   },
   Malam: {
-    jam: "21:00",
     activeBg: "bg-slate-600", // malam → tema gelap (bukan ungu/indigo)
     activeBorder: "border-slate-600",
     activeText: "text-white",

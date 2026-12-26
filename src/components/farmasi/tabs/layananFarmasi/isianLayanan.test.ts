@@ -3,7 +3,7 @@ import type { FarmasiOrder, FarmasiOrderItem } from "@/components/farmasi/farmas
 import { samaIsi } from "@/lib/draf/gabungIsian";
 import type { BuktiPetugasDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { bisaDiserahkan, galatBatchObat, galatPenerima, obatSiap, perluKeluar, serahKosong, susunSerah } from "./dispensing/isianSerah";
-import { alergiDiResep, bisaDitelaah, butirDinilai, butirTerkunci, substitusiKosong, susunSubstitusi, telaahKosong } from "./telaah/isianTelaah";
+import { alergiDiResep, bisaDitelaah, butirDinilai, butirTerkunci, jawabanBerlaku, substitusiKosong, susunSubstitusi, telaahKosong } from "./telaah/isianTelaah";
 
 const HARI_INI = "2026-12-26";
 
@@ -54,6 +54,10 @@ describe("telaah", () => {
     expect(alergiDiResep(cocok)).toEqual([{ itemId: "a", namaObat: "Ampisilin", allergen: "Penisilin", dasar: "golongan" }]);
     expect(dinilai(cocok)).not.toContain("klin-rotd");
     expect(dinilai(resep())).toContain("klin-rotd");
+    const { jawaban } = telaahKosong(resep());
+    const dicentang = { ...jawaban, klinis: { ...jawaban.klinis, "klin-rotd": true } };
+    expect(jawabanBerlaku(resep(), dicentang).klinis["klin-rotd"]).toBe(true);
+    expect(jawabanBerlaku(cocok, dicentang)).toEqual({ ...dicentang, klinis: { ...dicentang.klinis, "klin-rotd": false } });
   });
 
   it("menyusun substitusi hanya dari nama generik yang terisi", () => {

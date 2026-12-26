@@ -4,6 +4,7 @@
 // POST mengembalikan DTO asuhan ter-refresh (statusLuaran disinkronkan ke evaluasi terbaru).
 // RBAC: clinical.keperawatan (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { route, reply } from "@/lib/http/route";
 import { ItemParam, EvaluasiInput } from "@/lib/schemas/keperawatan/asuhanKeperawatan";
 import { asuhanKeperawatanService } from "@/lib/services/keperawatan/asuhanKeperawatanService";
@@ -21,8 +22,8 @@ export const POST = route({
   action: "create",
   params: ItemParam,
   body: EvaluasiInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await asuhanKeperawatanService.addEvaluasi(params.id, params.itemId, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await asuhanKeperawatanService.addEvaluasi(params.id, params.itemId, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: "Evaluasi shift ditambahkan",
     }),

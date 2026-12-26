@@ -2,6 +2,7 @@
 // Read filter deletedAt: null, urut createdAt desc (terbaru = berlaku). Tanpa aturan bisnis.
 // Terima `tx?`. create dipanggil oleh kunjunganService dalam transaksi "complete" (atomik).
 
+import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
 
 export interface CreateDisposisiData {
@@ -9,6 +10,7 @@ export interface CreateDisposisiData {
   jenis: string;
   waktuKeluar: Date;
   dokter: string;
+  dokterPegawaiId: string | null;
   kondisiUmum: string;
   diagnosaKeluar: string[];
   instruksi: string;
@@ -16,6 +18,7 @@ export interface CreateDisposisiData {
   rujukAlasan?: string | null;
   meninggalWaktu?: string | null;
   meninggalSebab?: string | null;
+  kematian?: Prisma.InputJsonValue;
   apsAlasan?: string | null;
   rawatInapRuangan?: string | null;
   rawatInapKelas?: string | null;

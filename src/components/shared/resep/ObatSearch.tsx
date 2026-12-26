@@ -1,107 +1,95 @@
-"use client";
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { cn } from "@/lib/ui/utils";
+import { HAM_BADGE, KATEGORI_BADGE, STOK_TEXT, stokLabel, type ObatCatalog } from "./resepShared";
 
-import { useState, useRef, useEffect } from "react";
-import { Search } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { OBAT_CATALOG, KATEGORI_BADGE, HAM_BADGE, STOK_TEXT, stokLabel, type ObatCatalog } from "./resepShared";
+const HURUF_MULAI = 2;
+const SARAN_MAKS = 8;
 
-interface Props {
-  value:        string;
-  onSelect:     (obat: ObatCatalog) => void;
-  onChange?:    (text: string) => void;
-  placeholder?: string;
-  inputCls?:    string;
-  /** Sumber katalog. Absen → OBAT_CATALOG mock (default, dipakai Resep). Diisi → katalog kustom
-   *  (mis. obat ter-formularium per unit di Rekonsiliasi). */
-  catalog?:     ObatCatalog[];
-  /** Tampilkan badge stok di hasil. Default true; matikan untuk katalog tanpa data stok (formularium). */
-  showStock?:   boolean;
+const tanpaSaran = (katalog: readonly ObatCatalog[] | null): string => {
+  if (!katalog) return "Daftar obat belum dimuat.";
+  return katalog.length === 0 ? "Belum ada obat di formularium. Hubungi Farmasi." : "Tidak ada di formularium.";
+};
+
+function cariObat(katalog: readonly ObatCatalog[], teks: string): ObatCatalog[] {
+  const cari = teks.trim().toLowerCase();
+  return katalog.filter((o) => [o.nama, o.kode].some((n) => n.toLowerCase().includes(cari))).slice(0, SARAN_MAKS);
 }
 
-export default function ObatSearch({
-  value, onSelect, onChange, placeholder = "Ketik nama obat atau kode FAR-...", inputCls,
-  catalog, showStock = true,
-}: Props) {
-  const [query,   setQuery]   = useState(value);
-  const [open,    setOpen]    = useState(false);
-  const [results, setResults] = useState<ObatCatalog[]>([]);
-  const ref = useRef<HTMLDivElement>(null);
-  const source = catalog ?? OBAT_CATALOG;
+interface Props {
+  value: string;
+  catalog: readonly ObatCatalog[] | null;
+  onSelect: (obat: ObatCatalog) => void;
+  onChange?: (teks: string) => void;
+  placeholder?: string;
+}
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  useEffect(() => { setQuery(value); }, [value]);
-
-  function handleInput(q: string) {
-    setQuery(q);
-    onChange?.(q);
-    if (q.length < 2) { setResults([]); setOpen(false); return; }
-    const filtered = source.filter(
-      (o) => o.nama.toLowerCase().includes(q.toLowerCase()) || o.kode.toLowerCase().includes(q.toLowerCase()),
-    ).slice(0, 8);
-    setResults(filtered);
-    setOpen(filtered.length > 0);
-  }
-
-  function pick(obat: ObatCatalog) {
-    setQuery(obat.nama);
-    setOpen(false);
-    onSelect(obat);
-  }
+export default function ObatSearch({ value, catalog, onSelect, onChange, placeholder = "Nama obat atau kode" }: Props) {
+  const [ketikan, setKetikan] = useState<string | null>(null);
+  const teks = ketikan ?? value;
+  const mencari = ketikan !== null && ketikan.trim().length >= HURUF_MULAI;
+  const saran = mencari && catalog ? cariObat(catalog, ketikan) : [];
 
   return (
-    <div ref={ref} className="relative">
-      <div className="relative">
-        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          value={query}
-          onChange={(e) => handleInput(e.target.value)}
-          onFocus={() => query.length >= 2 && results.length > 0 && setOpen(true)}
+    <Command
+      shouldFilter={false}
+      label="Cari obat"
+      className="relative h-auto overflow-visible bg-transparent"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setKetikan(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !mencari) return;
+        e.stopPropagation();
+        setKetikan(null);
+      }}
+    >
+      <div className="rounded-md border border-slate-200 bg-white focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20 [&_[data-slot=command-input-wrapper]]:h-8 [&_[data-slot=command-input-wrapper]]:border-0 [&_[data-slot=command-input-wrapper]]:px-2.5">
+        <CommandInput
+          value={teks}
           placeholder={placeholder}
-          className={inputCls ?? "h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"}
+          className="h-8 text-xs"
+          onValueChange={(baru) => {
+            setKetikan(baru);
+            onChange?.(baru);
+          }}
         />
       </div>
-
-      {open && (
-        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-          {results.map((obat) => (
-            <button
-              key={obat.kode}
-              type="button"
-              onClick={() => pick(obat)}
-              className="flex w-full items-center justify-between gap-3 border-b border-slate-50 px-3 py-2.5 text-left last:border-0 transition hover:bg-slate-50"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-800">{obat.nama}</p>
-                <p className="text-[11px] text-slate-400">{obat.kode} · {obat.dosis} {obat.satuan}</p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-0.5">
-                <div className="flex items-center gap-1">
-                  {obat.isHAM && <span className={HAM_BADGE}>HAM</span>}
-                  <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", KATEGORI_BADGE[obat.kategori])}>
-                    {obat.kategori}
-                  </span>
-                </div>
-                {obat.stokStatus ? (
-                  <span className={cn("text-[10px] font-medium", STOK_TEXT[obat.stokStatus])}>
-                    {stokLabel(obat.stokStatus, obat.stok)}
-                  </span>
-                ) : showStock ? (
-                  <span className={cn("text-[10px] font-medium", obat.stok > 0 ? "text-emerald-600" : "text-rose-500")}>
-                    {obat.stok > 0 ? `Stok: ${obat.stok}` : "Habis"}
-                  </span>
-                ) : null}
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      <CommandList
+        hidden={!mencari}
+        className="absolute top-full right-0 left-0 z-30 mt-1 max-h-72 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+      >
+        {saran.length === 0 && (
+          <p role="status" className="px-2 py-3 text-xs text-slate-600">
+            {tanpaSaran(catalog)}
+          </p>
+        )}
+        {saran.map((obat) => (
+          <CommandItem
+            key={obat.obatId ?? obat.kode}
+            value={obat.obatId ?? obat.kode}
+            className="gap-3 text-xs"
+            onMouseDown={(e) => e.preventDefault()}
+            onSelect={() => {
+              onSelect(obat);
+              setKetikan(null);
+            }}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-slate-900">{obat.nama}</span>
+              <span className="block truncate text-[11px] text-slate-600">{[obat.kode, `${obat.dosis} ${obat.satuan}`.trim()].filter(Boolean).join(" · ")}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <span className="flex items-center gap-1">
+                {obat.isHAM && <span className={HAM_BADGE}>HAM</span>}
+                <Badge className={cn("rounded px-1.5 text-[10px]", KATEGORI_BADGE[obat.kategori])}>{obat.kategori}</Badge>
+              </span>
+              {obat.stokStatus && <span className={cn("text-[11px] font-medium", STOK_TEXT[obat.stokStatus])}>{stokLabel(obat.stokStatus, obat.stok)}</span>}
+            </span>
+          </CommandItem>
+        ))}
+      </CommandList>
+    </Command>
   );
 }

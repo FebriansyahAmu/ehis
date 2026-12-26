@@ -28,7 +28,6 @@ import { getGinekologi, saveGinekologi } from "@/lib/api/asesmenMedis/asesmenGin
 import { getPerawatan, savePerawatan } from "@/lib/api/asesmenMedis/asesmenPerawatan";
 import { getObstetri, saveObstetri } from "@/lib/api/asesmenMedis/asesmenObstetri";
 import { getAlergi, addAlergi, deleteAlergi, setAlergiNka, type AlergiItemDTO } from "@/lib/api/asesmenMedis/asesmenAlergi";
-import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
 import ObatAllergenInput from "@/components/shared/asesmen/ObatAllergenInput";
 import AnamnesisSebelumnya from "@/components/shared/medical-records/AnamnesisSebelumnya";
 import AnamnesisTemplatePicker, { type AnamnesisTemplateDTO } from "@/components/shared/medical-records/AnamnesisTemplatePicker";
@@ -2025,8 +2024,6 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
     snomedCode: "",
     zatAktif: [],
   });
-  // Daftar obat (Katalog Obat ter-formularium) untuk allergen kategori Obat + kode BZA.
-  const [obatList, setObatList] = useState<ObatTersediaDTO[]>([]);
   const [loading, setLoading]       = useState(isPersisted);
   const [adding, setAdding]         = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -2068,15 +2065,6 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
     })();
     return () => ac.abort();
   }, [patient.id, isPersisted, onComplete]);
-
-  // Muat Katalog Obat (ter-formularium) sekali → opsi allergen kategori Obat + kode BZA.
-  useEffect(() => {
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setObatList(rows); })
-      .catch(() => {}); // diam — fallback ke input bebas
-    return () => ac.abort();
-  }, []);
 
   function resetForm() {
     setForm((p) => ({ ...p, allergen: "", reactions: [], keterangan: "", snomedCode: "", zatAktif: [] }));
@@ -2256,7 +2244,6 @@ function AllergyPane({ patient, onComplete }: { patient: IGDPatientDetail; onCom
                 <ObatAllergenInput
                   value={form.allergen}
                   zatAktif={form.zatAktif}
-                  obatList={obatList}
                   onChange={(allergen, zatAktif) => setForm((p) => ({ ...p, allergen, zatAktif }))}
                 />
               ) : (

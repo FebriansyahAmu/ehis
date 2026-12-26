@@ -3,7 +3,7 @@
 // Sub-tab Implementasi (tahap ke-4 proses keperawatan). Ringkasan shift berjalan (sorotan diagnosa
 // yang belum diimplementasikan) + form catat sesi + riwayat. Pasien demo (non-UUID) → lokal saja.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, ListChecks, PauseCircle } from "lucide-react";
 import type { AsuhanKeperawatanEntry } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
@@ -13,11 +13,16 @@ import {
   catatImplementasi, hapusImplementasi, listImplementasi, type ImplementasiDTO,
 } from "@/lib/api/keperawatan/implementasi";
 import { kirimSekali } from "@/lib/draf/kirimSekali";
-import { shiftDariJam } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { useAturanShift } from "@/hooks/useAturanShift";
+import { useMuat } from "@/hooks/useMuat";
+import { useSaat } from "@/hooks/useSaat";
+import { dinasPada, rentangDinas, shiftPada } from "@/lib/shift/jamShift";
+import { jamLokal, toLocalInputValue } from "@/lib/time/localTime";
 import CatatImplementasi, { DRAF_IMPLEMENTASI, type SesiBaru } from "./CatatImplementasi";
 import RiwayatImplementasi from "./RiwayatImplementasi";
 import HapusImplementasiDialog from "./HapusImplementasiDialog";
-import { SHIFT_UI, jendelaShift } from "./implementasiUi";
+import { SHIFT_UI } from "./implementasiUi";
 
 interface Props {
   kunjunganId: string;
@@ -30,37 +35,26 @@ interface Props {
 }
 
 export default function ImplementasiPane({ kunjunganId, isPersisted, asuhan, petugas, onBukaRencana, onJumlahShift }: Props) {
-  const [rows, setRows] = useState<ImplementasiDTO[]>([]);
-  const [memuat, setMemuat] = useState(isPersisted);
+  const ambil = useCallback(
+    async (signal: AbortSignal, lama: ImplementasiDTO[] | null) => (isPersisted ? listImplementasi(kunjunganId, signal) : lama ?? []),
+    [isPersisted, kunjunganId],
+  );
+  const { data, terkini, galat, memuat, muat, ganti } = useMuat(ambil);
+  const rows = useMemo(() => data ?? [], [data]);
+  const setRows = (ubah: (lama: ImplementasiDTO[]) => ImplementasiDTO[]) => { if (ganti(ubah(terkini.current ?? []))) void muat(); };
+  const aturan = useAturanShift();
+  const saat = useSaat();
   const [hapusTarget, setHapusTarget] = useState<ImplementasiDTO | null>(null);
   const [fokus, setFokus] = useState<{ asuhanId: string; n: number } | null>(null);
-  const [kini, setKini] = useState(() => new Date());
-
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    listImplementasi(kunjunganId, ac.signal)
-      .then(setRows)
-      .catch((e) => {
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        toast.error("Gagal memuat implementasi", e instanceof ApiError ? e.message : undefined);
-      })
-      .finally(() => { if (!ac.signal.aborted) setMemuat(false); });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
-
-  // Jendela shift diperbarui tiap menit agar sorotan "shift ini" tidak basi.
-  useEffect(() => {
-    const t = setInterval(() => setKini(new Date()), 60_000);
-    return () => clearInterval(t);
-  }, []);
 
   const aktif = useMemo(() => asuhan.filter((a) => a.aktif !== false && a.statusLuaran !== "Teratasi"), [asuhan]);
-  const jendela = useMemo(() => jendelaShift(kini), [kini]);
+  const kini = toLocalInputValue(new Date(saat).toISOString());
+  const dinas = dinasPada(aturan, kini);
+  const { mulai, akhir } = rentangDinas(aturan, dinas);
   const diShift = useMemo(() => rows.filter((r) => {
-    const t = new Date(r.waktu).getTime();
-    return t >= jendela.mulai.getTime() && t < jendela.selesai.getTime();
-  }), [rows, jendela.mulai, jendela.selesai]);
+    const waktu = toLocalInputValue(r.waktu);
+    return waktu >= mulai && waktu < akhir;
+  }), [rows, mulai, akhir]);
 
   const hitungShift = useMemo(() => {
     const m = new Map<string, number>();
@@ -84,14 +78,14 @@ export default function ImplementasiPane({ kunjunganId, isPersisted, asuhan, pet
         kategori: it.kategori, tindakan: it.tindakan, dariRencana: it.dariRencana ?? true,
         status: it.status, respon: it.respon ?? "", alasan: it.alasan ?? null, alasanCatatan: it.alasanCatatan ?? "",
         sifat: it.sifat ?? "Mandiri", pemberiInstruksi: it.pemberiInstruksi ?? "",
-        waktu: sesi.waktu, shift: shiftDariJam(new Date(sesi.waktu).getHours()), perawat: petugas || "Demo", milikSaya: true,
+        waktu: sesi.waktu, shift: shiftPada(aturan, jamLokal(sesi.waktu)), perawat: petugas || "Demo", milikSaya: true,
       }));
       setRows((r) => [...baru, ...r].sort((x, y) => y.waktu.localeCompare(x.waktu)));
       toast.info("Pasien demo — implementasi tidak disimpan ke database");
       return true;
     }
     try {
-      setRows(await kirimSekali(DRAF_IMPLEMENTASI.kunci(kunjunganId), sesi, (isi, id) => catatImplementasi(kunjunganId, isi, id)));
+      ganti(await kirimSekali(DRAF_IMPLEMENTASI.kunci(kunjunganId), sesi, (isi, id) => catatImplementasi(kunjunganId, isi, id)));
       toast.success("Implementasi dicatat", `${sesi.items.length} tindakan`);
       return true;
     } catch (e) {
@@ -119,15 +113,14 @@ export default function ImplementasiPane({ kunjunganId, isPersisted, asuhan, pet
     return [...m.entries()].map(([id, label]) => ({ id, label: label.length > 60 ? `${label.slice(0, 57)}…` : label }));
   }, [rows]);
 
-  const jamShift = `${String(jendela.mulai.getHours()).padStart(2, "0")}.00–${String(jendela.selesai.getHours()).padStart(2, "0")}.00`;
-
   return (
     <div className="flex flex-col gap-3">
+      <GalatMuatan sebutan="Implementasi" adaData={!!data} galat={galat} onUlang={() => void muat()} />
       {/* Ringkasan shift berjalan */}
       <section aria-label="Ringkasan shift berjalan" className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1", SHIFT_UI[jendela.shift])}>Shift {jendela.shift}</span>
-          <span className="text-[11px] text-slate-400 tabular-nums">{jamShift}</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1", SHIFT_UI[dinas.shift])}>Shift {dinas.shift}</span>
+          <span className="text-[11px] text-slate-400 tabular-nums">{mulai.slice(11)}–{akhir.slice(11)}</span>
         </div>
         <dl className="mt-2 grid grid-cols-2 gap-2 @3xl:grid-cols-4">
           <Ubin ikon={ListChecks} label="Tindakan tercatat" nilai={diShift.length} nada="slate" />
@@ -160,7 +153,7 @@ export default function ImplementasiPane({ kunjunganId, isPersisted, asuhan, pet
         <CatatImplementasi kunjunganId={kunjunganId} asuhan={aktif} hitungShift={hitungShift} fokus={fokus}
           petugas={petugas} onSimpan={simpan} onBukaRencana={onBukaRencana} />
         <div className="@5xl:sticky @5xl:top-4 @5xl:max-h-[calc(100vh-140px)] @5xl:flex @5xl:flex-col">
-          <RiwayatImplementasi rows={rows} memuat={memuat} diagnosaOpsi={diagnosaOpsi} onHapus={setHapusTarget} />
+          <RiwayatImplementasi rows={rows} memuat={memuat && !data} diagnosaOpsi={diagnosaOpsi} onHapus={setHapusTarget} />
         </div>
       </div>
 

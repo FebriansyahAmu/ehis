@@ -111,7 +111,7 @@ export default function ResepPasienTab({
   }, [depoId]);
 
   const obatSource = useMemo(
-    () => (depoId && stokDepo?.depoId === depoId ? applyStokDepo(katalog, stokDepo.map) : katalog),
+    () => (katalog && depoId && stokDepo?.depoId === depoId ? applyStokDepo(katalog, stokDepo.map) : katalog),
     [katalog, stokDepo, depoId],
   );
 
@@ -368,7 +368,6 @@ export default function ResepPasienTab({
                   value={form.namaObat}
                   onSelect={order.pilihObat}
                   catalog={obatSource}
-                  showStock={muatanKatalog.contoh}
                 />
               </Field>
 

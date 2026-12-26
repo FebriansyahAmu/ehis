@@ -395,7 +395,6 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
                 value={form.namaObat}
                 onSelect={order.pilihObat}
                 catalog={katalog.katalog}
-                showStock={katalog.contoh}
               />
             </div>
 

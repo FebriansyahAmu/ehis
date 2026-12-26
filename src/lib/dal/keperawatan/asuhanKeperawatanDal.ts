@@ -47,7 +47,6 @@ export interface UpdateAsuhanData {
   statusLuaran?: string;
   intervensi?: Json;
   tanggalInput?: Date;
-  perawat?: string;
   verified?: boolean;
   verifiedBy?: string | null;
   verifiedAt?: Date | null;
@@ -56,6 +55,7 @@ export interface UpdateAsuhanData {
 
 // Evaluasi shift (anak) — append-only.
 export interface CreateEvaluasiData {
+  id?: string;
   asuhanId: string;
   shift: string;
   subjektif: string;
@@ -84,6 +84,10 @@ export function findById(id: string, tx?: Tx) {
 // ── Evaluasi shift (anak) ───────────────────────────────────────────────
 export function createEvaluasi(data: CreateEvaluasiData, tx?: Tx) {
   return db(tx).asuhanEvaluasi.create({ data });
+}
+
+export function findEvaluasi(id: string, asuhanId: string, tx?: Tx) {
+  return db(tx).asuhanEvaluasi.findFirst({ where: { id, asuhanId } });
 }
 
 export function listEvaluasi(asuhanId: string, tx?: Tx) {

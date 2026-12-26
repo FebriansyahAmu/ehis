@@ -4,6 +4,7 @@ import {
 } from "@/components/farmasi/farmasiShared";
 import type { IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
+import { BUTIR_ALERGI, tandaiAlergi } from "@/lib/resep/butirAlergi";
 
 export type HasilTelaah = "Disetujui" | "Dikembalikan";
 
@@ -31,7 +32,6 @@ export interface AlergiObatResep {
 
 export type ButirTerkunci = Readonly<Record<string, string | undefined>>;
 
-const BUTIR_ALERGI = "klin-rotd";
 const BUTIR_UMUR = "adm-umur-jk";
 const BEBAS: ButirTerkunci = {};
 const TERKUNCI_ALERGI: ButirTerkunci = {
@@ -47,6 +47,9 @@ export const alergiDiResep = ({ items }: FarmasiOrder): AlergiObatResep[] =>
   items.flatMap(({ id, namaObat, alergi }) => alergi.map((a) => ({ itemId: id, namaObat, ...a })));
 
 export const butirTerkunci = (order: FarmasiOrder): ButirTerkunci => (alergiDiResep(order).length > 0 ? TERKUNCI_ALERGI : BEBAS);
+
+export const jawabanBerlaku = (order: FarmasiOrder, jawaban: IsianTelaah["jawaban"]): IsianTelaah["jawaban"] =>
+  (alergiDiResep(order).length > 0 ? tandaiAlergi(jawaban) : jawaban);
 
 export const butirDinilai = (aspek: TelaahGroupKey, terkunci: ButirTerkunci) =>
   TELAAH_GROUP_BY_KEY[aspek].items.filter(({ linkId }) => !terkunci[linkId]);

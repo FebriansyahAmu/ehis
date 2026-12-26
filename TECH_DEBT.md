@@ -142,7 +142,6 @@
 - [x] **Troli emergensi belum menjadi lokasi stok (2026-12-26)** — selesai di `feat/keamanan-obat-rawat-inap` (TK-G123). Yang tersisa hanya mendaftarkan troli di Master Ruangan.
 - [ ] **AsesmenMedisTab IGD lebih dari 2.600 baris (2026-12-26)** — berisi salinan sendiri dari panel alergi di `shared/asesmen/AllergyPane`. Setiap perubahan alergi harus ditulis dua kali. Pecah per bagian dan pakai panel bersama.
 - [ ] **Pembayaran dan nota koreksi pada saat yang sama (2026-12-26)** — `catatPembayaran` membandingkan nominal dengan sisa yang dibaca sebelum transaksi. Bila nota koreksi masuk tepat di antaranya, hasilnya lebih bayar. Tampil sebagai Perlu dikembalikan, jadi tidak hilang. Baca ulang sisa di dalam transaksi.
-- [ ] **Pemantauan Terapi Obat (PTO) di halaman resep Farmasi masih data contoh** — isinya hidup di browser ([ptoShared](src/components/farmasi/pto/ptoShared.ts)) dan hilang saat halaman dimuat ulang. Perlu tabel dan API sendiri.
 - [ ] **Acuan narkotika di komentar kode sudah dicabut** — komentar di `medicalrecord.prisma`, `obatMock.ts`, dan `farmasi/narPsi/` masih menyebut PMK 3/2015, yang diganti Permenkes 5/2023. Teks di layar dan cetakan sudah diganti.
 - [ ] **Overdue alert** — tidak ada indikasi obat yang jadwal jam-nya sudah lewat tapi belum dicatat. Tambah visual `overdue` di `DrugCard`: jika `timeSlot.waktu < now` dan belum ada entri untuk slot itu, tampilkan ring amber + label "Terlambat X mnt" di samping time chip. Hanya aktif di tab "Hari ini".
 
@@ -205,7 +204,7 @@
 
 ### Harga order dan kiriman ulang *(2026-12-26, branch `fix/harga-order-server`)*
 > Celah tab kerja yang tersisa: [PRD-TAB-KERJA, Sisa celah](docs/PRD-TAB-KERJA.md#sisa-celah).
-- [ ] **Berkas tidak terpakai** — `rawat-inap/tabs/handover/{HandoverForm,HandoverCard,handoverShared}` dan `igd/tabs/pasienPulang/SBARTransferPanel.tsx` tidak diimpor layar mana pun. Serah Terima memakai `shared/medical-records/handover/`.
+- [ ] **Berkas tidak terpakai** — `rawat-inap/tabs/handover/{HandoverForm,HandoverCard,handoverShared}`, `rawat-inap/tabs/keperawatan/` (2 berkas), dan `igd/tabs/pasienPulang/SBARTransferPanel.tsx` tidak diimpor layar mana pun. Serah Terima memakai `shared/medical-records/handover/`.
 - [ ] **Data contoh lab** — [labCatalogMock](src/lib/master/labCatalogMock.ts) hanya dipakai Beranda Master untuk jumlah pemeriksaan. Ganti dengan jumlah dari server, lalu hapus.
 - [ ] **Order lama** — harga, nama pembuat, dan nama penanda tangan order sebelum branch ini tidak diubah.
 

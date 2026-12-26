@@ -19,12 +19,12 @@ export async function listObservasi(kunjunganId: string, signal?: AbortSignal): 
 export async function recordObservasi(
   kunjunganId: string,
   input: ObservationInput,
-  signal?: AbortSignal,
+  idempotencyKey?: string,
 ): Promise<ObservationDTO> {
   const { data } = await api.post<ObservationDTO>(
     `/kunjungan/${encodeURIComponent(kunjunganId)}/observasi`,
     input,
-    { signal },
+    { idempotencyKey },
   );
   return data;
 }

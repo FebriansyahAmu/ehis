@@ -5,6 +5,7 @@ import { db, type Tx } from "@/lib/db/prisma";
 
 // Bentuk data create (nilai sudah dinormalisasi Service; null untuk kolom kosong).
 export interface CreateObservationData {
+  id?: string;
   kunjunganId: string;
   tdSistolik: number;
   tdDiastolik: number;
@@ -36,6 +37,10 @@ const LIST_LIMIT = 100;
 // ── Create (1 pengukuran TTV) ──────────────────────────────────────────────────
 export function create(data: CreateObservationData, tx?: Tx) {
   return db(tx).observation.create({ data });
+}
+
+export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
+  return db(tx).observation.findFirst({ where: { id, kunjunganId } });
 }
 
 // ── Read: time-series satu kunjungan (terbaru dulu, dibatasi LIST_LIMIT) ───────

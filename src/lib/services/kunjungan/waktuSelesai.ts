@@ -6,17 +6,25 @@ import { parseClientDateTime } from "@/lib/time/rsTime";
 
 const kunciMenit = (waktu: Date) => `${hariIni(waktu)}T${jamKini(waktu)}`;
 
-export function bacaWaktuSelesai(
-  isian: string | undefined,
-  diterima: Date | null,
-  disposisi?: DisposisiInput["jenis"],
-): Date | undefined {
+const SELISIH_JAM_PERANGKAT_MS = 5 * 60_000;
+
+interface Batas {
+  diterima: Date | null;
+  kini: Date;
+  disposisi?: DisposisiInput["jenis"];
+}
+
+export function bacaWaktuSelesai(isian: string | undefined, { diterima, kini, disposisi }: Batas): Date | undefined {
   if (!isian) return undefined;
   const waktu = parseClientDateTime(isian);
   if (!waktu) throw Errors.validation("Waktu selesai tidak valid");
-  const galat = diterima && galatWaktuSelesai(kunciMenit(waktu), kunciMenit(diterima), disposisi);
+  const galat = galatWaktuSelesai(kunciMenit(waktu), {
+    diterima: diterima ? kunciMenit(diterima) : "",
+    kini: kunciMenit(new Date(kini.getTime() + SELISIH_JAM_PERANGKAT_MS)),
+    disposisi,
+  });
   if (galat) throw Errors.validation(galat);
-  return waktu;
+  return waktu > kini ? kini : waktu;
 }
 
 export const palingAwalDiterima = (waktu: Date, diterima: Date | null): Date =>

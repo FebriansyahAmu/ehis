@@ -1,14 +1,15 @@
 // asuhanKeperawatanService — tab Keperawatan (asuhan keperawatan SDKI/SLKI/SIKI per kunjungan).
 // CRUD: add/edit/verify(co-sign)/hapus(soft) + evaluasi shift (tabel anak AsuhanEvaluasi, append).
-// Perawat = input override ATAU nama actor. RBAC di Route: clinical.keperawatan (read/create/update/
-// delete). ABAC careUnit di route() choke-point (clinical.* + params.id). Blok pengkajian/intervensi
-// = JSONB; evaluasi = baris anak (waktu timestamptz → tanggal/jam display).
 
 import * as defaultDal from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
-import { rsJam, rsParts, rsTanggal } from "@/lib/time/rsTime";
+import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
+import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
+import { transaction } from "@/lib/db/prisma";
+import { galatWaktu } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import { parseClientDateTime, rsJam, rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { AsuhanEntity, UpdateAsuhanData } from "@/lib/dal/keperawatan/asuhanKeperawatanDal";
 import {
@@ -50,10 +51,6 @@ function toIntervensi(v: unknown) {
   };
 }
 
-function deriveShift(d: Date): ShiftDTO {
-  const h = rsParts(d).hour;
-  return h >= 6 && h < 14 ? "Pagi" : h >= 14 && h < 21 ? "Siang" : "Malam";
-}
 function asShift(v: string): ShiftDTO { return v === "Siang" || v === "Malam" ? v : "Pagi"; }
 function mapEvaluasi(rows: EvaluasiRow[]): EvaluasiShiftDTO[] {
   return rows.map((r) => ({
@@ -126,7 +123,7 @@ export function makeAsuhanKeperawatanService(deps: { dal?: Dal } = {}) {
     actor: Actor,
   ): Promise<AsuhanKeperawatanDTO> {
     await assertKunjungan(kunjunganId);
-    const perawat = input.perawat?.trim() || (await resolveActorNama(actor));
+    const perawat = await resolveActorNama(actor);
     const row = await dal.create({
       kunjunganId,
       kodeSdki: input.kodeSdki ?? "",
@@ -153,7 +150,7 @@ export function makeAsuhanKeperawatanService(deps: { dal?: Dal } = {}) {
     kunjunganId: string,
     itemId: string,
     input: AsuhanKeperawatanUpdate,
-    _actor: Actor,
+    actor: Actor,
   ): Promise<AsuhanKeperawatanDTO> {
     await assertKunjungan(kunjunganId);
     const existing = await assertMilik(kunjunganId, itemId);
@@ -172,21 +169,12 @@ export function makeAsuhanKeperawatanService(deps: { dal?: Dal } = {}) {
     setDefined(patch, "statusLuaran", input.statusLuaran);
     if (input.intervensi !== undefined) patch.intervensi = cleanIntervensi(input.intervensi);
     if (input.tanggalInput !== undefined) patch.tanggalInput = new Date(input.tanggalInput);
-    setDefined(patch, "perawat", input.perawat);
     setDefined(patch, "aktif", input.aktif);
 
-    // Verifikasi co-sign: set verifiedAt saat verified→true; bersihkan saat di-batalkan.
-    if (input.verified !== undefined) {
+    if (input.verified !== undefined && input.verified !== existing.verified) {
       patch.verified = input.verified;
-      if (input.verified) {
-        patch.verifiedBy = input.verifiedBy?.trim() || existing.verifiedBy || "";
-        patch.verifiedAt = existing.verified && existing.verifiedAt ? existing.verifiedAt : new Date();
-      } else {
-        patch.verifiedBy = null;
-        patch.verifiedAt = null;
-      }
-    } else if (input.verifiedBy !== undefined) {
-      patch.verifiedBy = input.verifiedBy.trim();
+      patch.verifiedBy = input.verified ? await resolveActorNama(actor) : null;
+      patch.verifiedAt = input.verified ? new Date() : null;
     }
 
     if (Object.keys(patch).length > 0) {
@@ -215,24 +203,34 @@ export function makeAsuhanKeperawatanService(deps: { dal?: Dal } = {}) {
   // POST — tambah 1 evaluasi shift; status luaran terbaru menetapkan status berjalan parent.
   // Kembalikan DTO asuhan ter-refresh (FE replace kartu: evaluasi[] + statusLuaran sinkron).
   async function addEvaluasi(
-    kunjunganId: string, itemId: string, input: EvaluasiInput, actor: Actor,
+    kunjunganId: string, itemId: string, input: EvaluasiInput, actor: Actor, permintaanId?: string,
   ): Promise<AsuhanKeperawatanDTO> {
-    await assertKunjungan(kunjunganId);
+    const kunjungan = await assertKunjungan(kunjunganId);
     await assertMilik(kunjunganId, itemId);
-    const perawat = input.perawat?.trim() || (await resolveActorNama(actor));
-    const waktu = input.waktu ? new Date(input.waktu) : new Date();
-    await dal.createEvaluasi({
-      asuhanId: itemId,
-      shift: input.shift ?? deriveShift(waktu),
-      subjektif: input.subjektif?.trim() ?? "",
-      objektif: input.objektif.trim(),
-      statusLuaran: input.statusLuaran,
-      waktu,
-      perawat,
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
-    });
-    await dal.update(itemId, { statusLuaran: input.statusLuaran });
+    const waktu = input.waktu ? parseClientDateTime(input.waktu) : new Date();
+    if (!waktu) throw Errors.validation("Waktu evaluasi tidak valid");
+    const galat = galatWaktu(waktu, new Date(), kunjungan.dilayaniAt ?? kunjungan.waktuKunjungan);
+    if (galat) throw Errors.validation(galat);
+    const [perawat, aturan] = await Promise.all([resolveActorNama(actor), muatAturanShift()]);
+    await simpanKiriman(
+      () => transaction(async (tx) => {
+        const baru = await dal.createEvaluasi({
+          id: permintaanId,
+          asuhanId: itemId,
+          shift: dinasSaat(aturan, waktu).shift,
+          subjektif: input.subjektif?.trim() ?? "",
+          objektif: input.objektif.trim(),
+          statusLuaran: input.statusLuaran,
+          waktu,
+          perawat,
+          authorUserId: actor.userId,
+          authorPegawaiId: actor.pegawaiId,
+        }, tx);
+        await dal.update(itemId, { statusLuaran: input.statusLuaran }, tx);
+        return baru;
+      }),
+      () => kirimanMilik(permintaanId, actor, (id) => dal.findEvaluasi(id, itemId)),
+    );
     return toDTO(await assertMilik(kunjunganId, itemId));
   }
 

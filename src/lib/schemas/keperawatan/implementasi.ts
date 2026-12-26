@@ -5,8 +5,9 @@
 import { z } from "zod";
 import {
   ALASAN_TIDAK, BATAS, KATEGORI_TINDAKAN, SIFAT_TINDAKAN, STATUS_PELAKSANAAN,
-  type AlasanTidak, type KategoriTindakan, type Shift, type SifatTindakan, type StatusPelaksanaan,
+  type AlasanTidak, type KategoriTindakan, type SifatTindakan, type StatusPelaksanaan,
 } from "@/lib/keperawatan/implementasi/aturanImplementasi";
+import type { Shift } from "@/lib/shift/jamShift";
 
 export const KategoriEnum = z.enum(KATEGORI_TINDAKAN);
 export const StatusEnum = z.enum(STATUS_PELAKSANAAN);
@@ -23,6 +24,7 @@ export const ImplementasiItemInput = z.object({
   alasanCatatan: z.string().trim().max(BATAS.alasanCatatan).optional(),
   sifat: SifatEnum.optional(),
   pemberiInstruksi: z.string().trim().max(BATAS.pemberiInstruksi).optional(),
+  pemberiInstruksiId: z.string().uuid().optional(),
 });
 export type ImplementasiItemInput = z.infer<typeof ImplementasiItemInput>;
 

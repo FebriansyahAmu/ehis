@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { DateTimePicker } from "@/components/shared/inputs/DateTimePicker";
 import {
   SBAR_DEF,
-  SHIFT_CONFIG,
   type HandoverEntry,
   type Shift,
 } from "./handoverShared";
@@ -25,6 +24,7 @@ type SbarKey = (typeof SBAR_KEYS)[number];
 
 interface Props {
   shift: Shift;
+  jamMulai: string;
   /** perawat keluar = penyusun handover (sesi login) — read-only */
   perawatKeluar: string;
   /** tanggal terpilih (ISO) → default waktu serah terima */
@@ -34,8 +34,8 @@ interface Props {
   onCancel: () => void;
 }
 
-export default function HandoverForm({ shift, perawatKeluar, date, onSubmit, onCancel }: Props) {
-  const [waktu, setWaktu] = useState(`${date}T${SHIFT_CONFIG[shift].jam}`);
+export default function HandoverForm({ shift, jamMulai, perawatKeluar, date, onSubmit, onCancel }: Props) {
+  const [waktu, setWaktu] = useState(`${date}T${jamMulai}`);
   const [sbar, setSbar] = useState<Record<SbarKey, string>>({
     situation: "",
     background: "",
@@ -54,7 +54,7 @@ export default function HandoverForm({ shift, perawatKeluar, date, onSubmit, onC
     onSubmit({
       tanggal: tgl || date,
       shift,
-      jamSerahTerima: (tm ?? "").slice(0, 5) || SHIFT_CONFIG[shift].jam,
+      jamSerahTerima: (tm ?? "").slice(0, 5) || jamMulai,
       perawatKeluar,
       situation: sbar.situation.trim(),
       background: sbar.background.trim(),

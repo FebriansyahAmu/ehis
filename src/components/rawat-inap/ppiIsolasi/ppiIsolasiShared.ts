@@ -1,12 +1,7 @@
 // PPI Isolasi + Bundle HAI — shared types, configs, mock history
 //
-// Note: `Shift` type & jam (07/15/22) di-source dari Master Profil RS
-// (src/lib/master/rsProfilStore.ts). SHIFT_CFG visual di bawah adalah
-// dekorasi UI khusus konteks PPI (amber/sky/indigo) — bukan duplikasi
-// data, tapi varian intentional per modul. Visual MAR / Handover / TTV
-// punya skema warna sendiri.
 
-import { getCurrentShift, type ShiftKey } from "@/lib/master/rsProfilStore";
+import type { ShiftKey } from "@/lib/master/rsProfilStore";
 import { localYmd } from "@/lib/time/localTime";
 
 export type IsolasiTipe = "Contact" | "Droplet" | "Airborne";
@@ -22,11 +17,6 @@ export const SHIFT_CFG: Record<Shift, { label: string; chip: string; dot: string
   Siang: { label: "Siang", short: "S", chip: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",         dot: "bg-sky-400"    },
   Malam: { label: "Malam", short: "M", chip: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200", dot: "bg-indigo-500" },
 };
-
-/** Re-export untuk backward compat — delegasi ke Master Profil RS. */
-export function currentShift(): Shift {
-  return getCurrentShift();
-}
 
 // ── Isolasi Precaution config ───────────────────────────────
 

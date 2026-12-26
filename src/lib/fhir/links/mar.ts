@@ -4,7 +4,8 @@
  * Murni (tanpa I/O) — aman diimpor client maupun server.
  */
 
-import { waktuNyata, type ShiftMar } from "@/lib/mar/jadwalMar";
+import type { JadwalMar } from "@/lib/mar/jadwalMar";
+import type { Shift } from "@/lib/shift/jamShift";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { MAR_STATUS, lookup } from "../conceptMap";
 import type { Issue } from "./types";
@@ -36,15 +37,15 @@ export function marSlotsOf<T extends MarRow>(rows: T[]): T[] {
   return [...bySlot.values()];
 }
 
-const saatJam = ({ tanggal, shift }: Pick<MarRow, "tanggal" | "shift">, jam: string): Date | null =>
-  parseClientDateTime(waktuNyata({ tanggal, shift: shift as ShiftMar }, jam));
+const saatJam = ({ tanggal, shift }: Pick<MarRow, "tanggal" | "shift">, jam: string, jadwal: JadwalMar): Date | null =>
+  parseClientDateTime(jadwal.waktuNyata({ tanggal, shift: shift as Shift }, jam));
 
-export const waktuBeri = (m: Pick<MarRow, "tanggal" | "shift" | "waktuPemberian">): Date | null =>
-  m.waktuPemberian ? saatJam(m, m.waktuPemberian) : null;
+export const waktuBeri = (m: Pick<MarRow, "tanggal" | "shift" | "waktuPemberian">, jadwal: JadwalMar): Date | null =>
+  m.waktuPemberian ? saatJam(m, m.waktuPemberian, jadwal) : null;
 
-function waktuTidakDiberikan(m: MarRow): Date {
-  const jadwal = saatJam(m, m.jadwal);
-  return jadwal && jadwal < m.createdAt ? jadwal : m.createdAt;
+function waktuTidakDiberikan(m: MarRow, jadwal: JadwalMar): Date {
+  const dijadwalkan = saatJam(m, m.jadwal, jadwal);
+  return dijadwalkan && dijadwalkan < m.createdAt ? dijadwalkan : m.createdAt;
 }
 
 const UCUM: Record<string, string> = {
@@ -72,15 +73,15 @@ export type MarRencana =
   | { aksi: "tahan"; issue: Issue };
 
 /** Rencana kirim 1 slot MAR (entri terakhir). */
-export function marRencanaOf(m: MarRow): MarRencana {
+export function marRencanaOf(m: MarRow, jadwal: JadwalMar): MarRencana {
   const localId = marLocalId(m);
   if (!Object.prototype.hasOwnProperty.call(MAR_STATUS, m.status)) {
     return { aksi: "tahan", issue: { link: "L21", resourceType: "MedicationAdministration", localId, code: "kode-tidak-valid", message: `Status MAR "${m.status}" tidak dikenal — ditahan` } };
   }
   const st = lookup(MAR_STATUS, m.status);
   if (!st) return { aksi: "tarik", waktu: m.createdAt };
-  if (st.status === "not-done") return { aksi: "kirim", status: "not-done", alasan: st.alasan, waktu: waktuTidakDiberikan(m) };
-  const waktu = waktuBeri(m);
+  if (st.status === "not-done") return { aksi: "kirim", status: "not-done", alasan: st.alasan, waktu: waktuTidakDiberikan(m, jadwal) };
+  const waktu = waktuBeri(m, jadwal);
   if (!waktu) {
     return {
       aksi: "tahan",

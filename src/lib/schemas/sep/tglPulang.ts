@@ -66,6 +66,7 @@ export interface PulangSepDTO {
     tglPulang: string | null;
     statusPulang: StatusPulangKode | null;
     tglMeninggal: string | null;
+    noSuratMeninggal: string | null;
   };
   tahap: TahapPulang;
   /** Pesan untuk tahap selain "siap". */

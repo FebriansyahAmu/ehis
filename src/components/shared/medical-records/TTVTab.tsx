@@ -7,6 +7,8 @@ import type { IGDVitalSigns, StatusKesadaran, RITTVRecord, RIShift, TriageLevel 
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
+import { useAturanShift } from "@/hooks/useAturanShift";
+import { shiftPada } from "@/lib/shift/jamShift";
 import { localYmd } from "@/lib/time/localTime";
 import { TimePicker } from "@/components/shared/inputs";
 import { totalGcs } from "./ttv/bacaanVital";
@@ -159,13 +161,6 @@ const TRIAGE_OBS: Record<TriageLevel, { minutes: number; intervalLabel: string; 
   P4: { minutes: 60, intervalLabel: "60 mnt", triageLabel: "P4 · Hijau",       cls: "bg-slate-100 text-slate-600 ring-1 ring-slate-200"  },
 };
 
-function timeToShift(jam: string): RIShift {
-  const [h] = jam.split(":").map(Number);
-  if (h >= 7 && h < 14)  return "Pagi";
-  if (h >= 14 && h < 21) return "Siang";
-  return "Malam";
-}
-
 function getNextDue(lastJam: string, minutes: number): { time: string; overdue: boolean } {
   const [h, m] = lastJam.split(":").map(Number);
   const totalMin = h * 60 + m + minutes;
@@ -177,6 +172,9 @@ function getNextDue(lastJam: string, minutes: number): { time: string; overdue: 
   const dueMin = dueH * 60 + dueM;
   return { time: dueTime, overdue: nowMin >= dueMin };
 }
+
+const urutTerbaru = (riwayat: readonly RITTVRecord[]): RITTVRecord[] =>
+  [...riwayat].sort((a, b) => `${b.tanggal}${b.jam}`.localeCompare(`${a.tanggal}${a.jam}`));
 
 const vitalTercatat = (terakhir: IGDVitalSigns | null, riwayat: readonly RITTVRecord[]): IGDVitalSigns[] => [
   ...(terakhir ? [terakhir] : []),
@@ -307,8 +305,6 @@ export interface TTVSavePayload {
   vitalSigns:      IGDVitalSigns;
   statusKesadaran: StatusKesadaran;
   jam:             string;   // "HH:mm"
-  shift:           RIShift;
-  perawat:         string;
   isIGDMode:       boolean;
 }
 
@@ -336,6 +332,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
   const showShift   = isRIMode && !hideShift;
   const showHistory = history !== undefined;
 
+  const aturanShift = useAturanShift();
   const [currentVS,  setCurrentVS]  = useState(vitalSigns);
   const [currentKes, setCurrentKes] = useState(statusKesadaran);
   const [localHistory, setLocalHistory] = useState<RITTVRecord[]>(history ?? []);
@@ -350,7 +347,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
 
   const [form, setForm] = useState(() => ({
     ...isianBaru(vitalTercatat(vs, localHistory)),
-    shift: timeToShift(nowTime()),
+    shift: null as RIShift | null,
     perawat: "",
     jam: nowTime(),
   }));
@@ -366,10 +363,12 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
   const latestEntry = isIGDMode ? localHistory[0] : undefined;
   const nextDue     = obsConfig && latestEntry ? getNextDue(latestEntry.jam, obsConfig.minutes) : null;
 
-  function mulaiBaru({ vitalSigns: terukur, statusKesadaran: kesadaran }: Pengukuran) {
+  const shiftKini = shiftPada(aturanShift, nowTime());
+
+  function mulaiBaru({ vitalSigns: terukur, statusKesadaran: kesadaran }: Pengukuran, terbaru?: RITTVRecord) {
     setForm((f) => ({ ...f, ...isianBaru([terukur, ...vitalTercatat(vs, localHistory)]), jam: nowTime() }));
-    setCurrentVS(terukur);
-    setCurrentKes(kesadaran);
+    setCurrentVS(terbaru?.vitalSigns ?? terukur);
+    setCurrentKes(terbaru?.statusKesadaran ?? kesadaran);
   }
 
   const handleSave = async () => {
@@ -384,9 +383,10 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
       setSaving(true);
       try {
         const jam = isIGDMode ? form.jam : nowTime();
-        const rec = await onSave({ vitalSigns: newVS, statusKesadaran: newKes, jam, shift: form.shift, perawat: recordedBy ?? form.perawat, isIGDMode });
-        setLocalHistory((prev) => [rec, ...prev]);
-        mulaiBaru(pengukuran);
+        const rec = await onSave({ vitalSigns: newVS, statusKesadaran: newKes, jam, isIGDMode });
+        const riwayat = urutTerbaru([rec, ...localHistory.filter((r) => r.id !== rec.id)]);
+        setLocalHistory(riwayat);
+        mulaiBaru(pengukuran, riwayat[0]);
         toast.success("Observasi TTV tersimpan", `${rec.jam} · ${rec.perawat} · tercatat ke rekam medis.`);
       } catch (e) {
         toast.error("Gagal menyimpan observasi", e instanceof ApiError ? e.message : undefined);
@@ -403,7 +403,7 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
       const tanggal = localYmd(now);
       const newRec: RITTVRecord = {
         id: `ttv-${Date.now()}`, tanggal, jam,
-        shift: isIGDMode ? timeToShift(jam) : form.shift as RIShift,
+        shift: form.shift ?? shiftPada(aturanShift, nowTime()),
         perawat: form.perawat || "—",
         vitalSigns: newVS, statusKesadaran: newKes,
       };
@@ -568,17 +568,19 @@ export default function TTVTab({ vitalSigns, statusKesadaran, history, triage, o
             {showShift && (
               <div>
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Shift</p>
-                <div className="flex gap-1.5">
+                {onSave ? (
+                  <p className={cn("flex h-9 items-center rounded-lg border px-3 text-xs font-semibold", SHIFT_CLS[shiftKini])}>{shiftKini}, dari jam pengukuran</p>
+                ) : <div className="flex gap-1.5">
                   {(["Pagi","Siang","Malam"] as RIShift[]).map((s) => (
                     <button key={s} type="button" onClick={() => set("shift", s)}
                       className={cn(
                         "flex-1 rounded-lg border py-1.5 text-xs font-semibold transition",
-                        form.shift === s ? SHIFT_CLS[s] : "border-slate-200 bg-white text-slate-500 hover:border-slate-300",
+                        (form.shift ?? shiftKini) === s ? SHIFT_CLS[s] : "border-slate-200 bg-white text-slate-500 hover:border-slate-300",
                       )}>
                       {s}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
             )}
             {perawatField}

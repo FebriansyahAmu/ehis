@@ -60,6 +60,11 @@ export function upsert(data: RsProfilData, tx?: Tx) {
   });
 }
 
+export async function jamShift(tx?: Tx): Promise<RsShiftDTO | null> {
+  const profil = await db(tx).rsProfil.findUnique({ where: { id: RS_PROFIL_ID }, select: { shift: true } });
+  return (profil?.shift ?? null) as RsShiftDTO | null;
+}
+
 export async function obatBerhentiOtomatis(tx?: Tx): Promise<string[] | null> {
   const profil = await db(tx).rsProfil.findUnique({ where: { id: RS_PROFIL_ID }, select: { obatBerhentiOtomatis: true } });
   return profil?.obatBerhentiOtomatis ?? null;

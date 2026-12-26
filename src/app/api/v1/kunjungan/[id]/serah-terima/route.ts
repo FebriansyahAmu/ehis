@@ -3,6 +3,7 @@
 //   POST /api/v1/kunjungan/:id/serah-terima → perawat keluar menyusun SBAR (201, belum diterima)
 // RBAC: clinical.keperawatan (read/create). ABAC careUnit ditegakkan route() (clinical.* + params.id).
 
+import { idPermintaan } from "@/lib/http/idPermintaan";
 import { route, reply } from "@/lib/http/route";
 import { IdParam, SerahTerimaInput } from "@/lib/schemas/serahTerima/serahTerima";
 import { serahTerimaService } from "@/lib/services/serahTerima/serahTerimaService";
@@ -19,8 +20,8 @@ export const POST = route({
   action: "create",
   params: IdParam,
   body: SerahTerimaInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await serahTerimaService.add(params.id, body, actor), {
+  handler: async ({ params, body, actor, idempotencyKey }) =>
+    reply(await serahTerimaService.add(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: "Serah terima disimpan",
     }),

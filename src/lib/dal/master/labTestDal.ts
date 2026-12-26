@@ -27,6 +27,8 @@ export interface CreateLabTestData {
   spesimenSnomed?: string | null;
   metode?: string | null;
   waktuTunggu?: string | null;
+  poct?: boolean;
+  batasTambahanJam?: number | null;
   keterangan?: string | null;
   active?: boolean;
   loincCode?: string | null;
@@ -42,6 +44,8 @@ export interface UpdateLabTestData {
   spesimenSnomed?: string | null;
   metode?: string | null;
   waktuTunggu?: string | null;
+  poct?: boolean;
+  batasTambahanJam?: number | null;
   keterangan?: string | null;
   active?: boolean;
   loincCode?: string | null;
@@ -88,6 +92,10 @@ export function findById(id: string, tx?: Tx) {
 /** Batch read by ids (+parameter) — entry hasil ambil parameter katalog per tes diorder. */
 export function findByIds(ids: string[], tx?: Tx) {
   return db(tx).labTest.findMany({ where: { id: { in: ids }, ...ALIVE }, include: INCLUDE });
+}
+
+export function listPoct() {
+  return db().labTest.findMany({ where: { poct: true, active: true, ...ALIVE }, include: INCLUDE, orderBy: { nama: "asc" } });
 }
 
 export function update(id: string, data: UpdateLabTestData, tx?: Tx) {

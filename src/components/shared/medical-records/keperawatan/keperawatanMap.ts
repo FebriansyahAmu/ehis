@@ -74,7 +74,6 @@ export function formToInput(data: AsuhanFormState) {
     statusLuaran: data.statusLuaran,
     intervensi: data.intervensi,
     tanggalInput: data.tanggalInput ? new Date(data.tanggalInput).toISOString() : undefined,
-    perawat: data.perawat || undefined,
   };
 }
 

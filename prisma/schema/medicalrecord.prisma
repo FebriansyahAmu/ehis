@@ -1333,6 +1333,18 @@ model LabOrder {
   diterimaOleh          String?   @map("diterima_oleh") // nama tampil penerima (actor login)
   diterimaOlehPegawaiId String?   @map("diterima_oleh_pegawai_id") @db.Uuid
 
+  jenis          String    @default("Laboratorium")
+  tambahanDariId String?   @map("tambahan_dari_id") @db.Uuid
+  tambahanDari   LabOrder? @relation("TambahanLab", fields: [tambahanDariId], references: [id], onDelete: NoAction)
+  tambahan       LabOrder[] @relation("TambahanLab")
+  pemintaId      String?   @map("peminta_id") @db.Uuid
+  peminta        String?
+  caraMinta      String?   @map("cara_minta")
+  alat           String?
+  dibatalkanAt   DateTime? @map("dibatalkan_at") @db.Timestamptz(3)
+  dibatalkanOleh String?   @map("dibatalkan_oleh")
+  alasanBatal    String?   @map("alasan_batal")
+
   items   LabOrderItem[]
   results LabResult[]
 
@@ -1342,6 +1354,7 @@ model LabOrder {
 
   @@index([kunjunganId, deletedAt])
   @@index([labKode, status])
+  @@index([tambahanDariId])
   @@map("lab_order")
   @@schema("medicalrecord")
 }
@@ -2102,6 +2115,7 @@ model AsuhanImplementasi {
   alasanCatatan    String? @map("alasan_catatan")
   sifat            String  @default("Mandiri") // Mandiri/Kolaborasi/Delegasi
   pemberiInstruksi String? @map("pemberi_instruksi")
+  pemberiInstruksiId String? @map("pemberi_instruksi_id") @db.Uuid
 
   waktu           DateTime @db.Timestamptz(3)
   shift           String
@@ -2578,6 +2592,7 @@ model Disposisi {
   jenis          String   // Pulang/Rawat_Inap/Rujuk/Meninggal/APS (Zod)
   waktuKeluar    DateTime @map("waktu_keluar") @db.Timestamptz(3)
   dokter         String   // dokter penanggung jawab pulang (nama denormalisasi)
+  dokterPegawaiId String? @map("dokter_pegawai_id") @db.Uuid
   kondisiUmum    String   @map("kondisi_umum") // Sembuh/Membaik/Tetap/Memburuk (vocab)
   diagnosaKeluar String[] @map("diagnosa_keluar") // snapshot label/kode diagnosa keluar
   instruksi      String   @default("") // instruksi pulang / kontrol
@@ -2587,6 +2602,7 @@ model Disposisi {
   rujukAlasan      String? @map("rujuk_alasan")
   meninggalWaktu   String? @map("meninggal_waktu") // waktu kematian (string FE)
   meninggalSebab   String? @map("meninggal_sebab")
+  kematian         Json?   @db.JsonB
   apsAlasan        String? @map("aps_alasan")
   rawatInapRuangan String? @map("rawat_inap_ruangan")
   rawatInapKelas   String? @map("rawat_inap_kelas")
@@ -2756,6 +2772,22 @@ model IntakeOutputTarget {
 
   @@index([kunjunganId, createdAt]) // target terbaru per kunjungan
   @@map("intake_output_target")
+  @@schema("medicalrecord")
+}
+
+model IwlManual {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  kunjunganId     String    @map("kunjungan_id") @db.Uuid
+  kunjungan       Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  tanggal         String
+  volume          Int?
+  pencatat        String
+  authorUserId    String?   @map("author_user_id") @db.Uuid
+  authorPegawaiId String?   @map("author_pegawai_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, tanggal, createdAt])
+  @@map("iwl_manual")
   @@schema("medicalrecord")
 }
 
@@ -3440,6 +3472,7 @@ model Terapi {
   indikasi        String
   sumber          String   @default("Langsung") // Langsung | Lisan | Telepon
   dokterInstruksi String   @map("dokter_instruksi")
+  dokterInstruksiId String? @map("dokter_instruksi_id") @db.Uuid
   instruksiAt     DateTime @map("instruksi_at") @db.Timestamptz(3)
 
   ditulisOleh        String  @map("ditulis_oleh")
@@ -3589,5 +3622,58 @@ model GiziAsupan {
 
   @@index([kunjunganId, tanggal, waktuMakan, createdAt])
   @@map("gizi_asupan")
+  @@schema("medicalrecord")
+}
+
+model FarmasiKlinis {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  jenis     String
+  obat      Json     @db.JsonB
+  isi       Json     @db.JsonB
+  cpptId    String?  @map("cppt_id") @db.Uuid
+  alergiIds String[] @default([]) @map("alergi_ids") @db.Uuid
+
+  oleh            String
+  authorUserId    String  @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  lanjutan FarmasiKlinisLanjutan[]
+
+  @@index([kunjunganId, deletedAt, createdAt])
+  @@map("farmasi_klinis")
+  @@schema("medicalrecord")
+}
+
+model FarmasiKlinisLanjutan {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  catatanId String        @map("catatan_id") @db.Uuid
+  catatan   FarmasiKlinis @relation(fields: [catatanId], references: [id], onDelete: Cascade)
+
+  jenis String
+  waktu DateTime @db.Timestamptz(3)
+  isi   Json     @db.JsonB
+  cpptId String? @map("cppt_id") @db.Uuid
+
+  oleh            String
+  authorUserId    String  @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh String?   @map("deleted_oleh")
+  alasanHapus String?   @map("alasan_hapus")
+
+  @@index([catatanId, deletedAt, waktu])
+  @@map("farmasi_klinis_lanjutan")
   @@schema("medicalrecord")
 }

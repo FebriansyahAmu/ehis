@@ -10,10 +10,12 @@ import {
 import { cn } from "@/lib/utils";
 import {
   BUNDLE_CFG, BUNDLE_ORDER, BUNDLE_HISTORY_MOCK, SHIFT_ORDER, SHIFT_CFG,
-  initChecks, completionPct, fmtTgl, todayISO, currentShift,
+  initChecks, completionPct, fmtTgl, todayISO,
   type BundleTipe, type DailyRecord, type Shift,
 } from "./ppiIsolasiShared";
-import { localYmd } from "@/lib/time/localTime";
+import { useAturanShift } from "@/hooks/useAturanShift";
+import { shiftPada } from "@/lib/shift/jamShift";
+import { jamLokal, localYmd } from "@/lib/time/localTime";
 
 // ── Helpers ────────────────────────────────────────────────
 
@@ -514,9 +516,10 @@ function BundleCard({
 
 export default function BundleHAISection({ noRM }: { noRM: string }) {
   const hasHistory = noRM === "RM-2025-007";
-  const autoShift  = currentShift();
+  const autoShift  = shiftPada(useAturanShift(), jamLokal(new Date()));
 
-  const [selectedShift, setSelectedShift] = useState<Shift>(currentShift);
+  const [pilihanShift, setSelectedShift] = useState<Shift | null>(null);
+  const selectedShift = pilihanShift ?? autoShift;
   const [enabledMap, setEnabledMap] = useState<Record<BundleTipe, boolean>>({
     VAP: hasHistory, CAUTI: hasHistory, CLABSI: hasHistory,
   });

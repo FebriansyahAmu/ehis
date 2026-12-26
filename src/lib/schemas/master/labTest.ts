@@ -32,6 +32,9 @@ export const SpesimenSnomedInput = z
   .pipe(z.string().refine((v) => SPESIMEN_KODE.has(v), "Jenis spesimen SNOMED tidak dikenal").nullable())
   .nullish();
 
+export const MAKS_BATAS_TAMBAHAN = 720;
+const BatasTambahanInput = z.number().int().min(0).max(MAKS_BATAS_TAMBAHAN, `Batas umur sampel paling lama ${MAKS_BATAS_TAMBAHAN} jam`).nullish();
+
 // ── Vocab terkontrol ──────────────────────────────────────
 export const LabKategoriEnum = z.enum([
   "Hematologi", "Kimia Klinik", "Koagulasi", "Urinalisis", "Feses",
@@ -93,6 +96,8 @@ export const CreateLabTestInput = z.object({
   spesimenSnomed: SpesimenSnomedInput,
   metode: optStr,
   waktuTunggu: optStr,
+  poct: z.boolean().optional(),
+  batasTambahanJam: BatasTambahanInput,
   keterangan: optStr,
   status: LabStatusEnum.optional(), // default Aktif di Service
   loincCode: LoincCodeInput,
@@ -109,6 +114,8 @@ export const UpdateLabTestInput = z.object({
   spesimenSnomed: SpesimenSnomedInput,
   metode: optStr,
   waktuTunggu: optStr,
+  poct: z.boolean().optional(),
+  batasTambahanJam: BatasTambahanInput,
   keterangan: optStr,
   status: LabStatusEnum.optional(),
   /** null/"" = kosongkan; undefined = tak diubah. */
@@ -171,6 +178,8 @@ export interface LabTestDTO {
   spesimenSnomed: string | null;
   metode?: string;
   waktuTunggu?: string;
+  poct: boolean;
+  batasTambahanJam: number | null;
   keterangan?: string;
   status: LabStatusDTO;
   loincCode: string | null;

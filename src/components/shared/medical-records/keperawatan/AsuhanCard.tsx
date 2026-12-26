@@ -4,13 +4,15 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronDown, Edit2, Trash2, Copy, ShieldCheck, Plus,
-  User, Clock, CheckCircle2, AlertTriangle, X, Save,
+  User, Clock, CheckCircle2, AlertTriangle,
   Calendar, MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { AsuhanKeperawatanEntry, EvaluasiShift, StatusLuaran, ShiftType } from "@/lib/data";
+import { Button } from "@/components/ui/button";
+import { SENTUH } from "@/components/shared/landing/Segmen";
+import type { AsuhanKeperawatanEntry, EvaluasiShift } from "@/lib/data";
 import { STATUS_LUARAN_CONFIG, SHIFT_CONFIG } from "@/components/shared/medical-records/keperawatanShared";
-import { DateTimePicker, Select } from "@/components/shared/inputs";
+import { EvaluasiForm, type EvalDraft } from "./EvaluasiForm";
 
 // Format tanggalInput (local-dt "YYYY-MM-DDTHH:mm" atau ISO) → tampilan id-ID. Fallback: raw.
 function fmtTanggal(v: string): string {
@@ -18,137 +20,6 @@ function fmtTanggal(v: string): string {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return v;
   return d.toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-// ── Evaluasi form (inline) ─────────────────────────────────
-
-const SHIFT_OPTIONS: ShiftType[] = ["Pagi", "Siang", "Malam"];
-
-// Draft evaluasi (tanpa id) — waktu = "YYYY-MM-DDTHH:mm" lokal (kontrak DateTimePicker).
-// Parent (KeperawatanTab) yang konversi → ISO (persist) atau split tanggal/jam (display mock).
-export interface EvalDraft {
-  waktu:        string;
-  shift:        ShiftType;
-  subjektif:    string;
-  objektif:     string;
-  statusLuaran: StatusLuaran;
-  perawat:      string;
-}
-
-// now → "YYYY-MM-DDTHH:mm" lokal (selaras kontrak DateTimePicker).
-function nowLocalDT(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-function emptyEval(): EvalDraft {
-  const now = new Date();
-  const h = now.getHours();
-  const defaultShift: ShiftType = h >= 6 && h < 14 ? "Pagi" : h >= 14 && h < 21 ? "Siang" : "Malam";
-  return { waktu: nowLocalDT(), shift: defaultShift, subjektif: "", objektif: "", statusLuaran: "Dipantau", perawat: "" };
-}
-
-function EvaluasiForm({
-  currentStatus, petugasLogin, onSave, onCancel,
-}: {
-  currentStatus: StatusLuaran;
-  petugasLogin?: string;
-  onSave: (e: EvalDraft) => void;
-  onCancel: () => void;
-}) {
-  const [f, setF] = useState<EvalDraft>(() => ({ ...emptyEval(), statusLuaran: currentStatus }));
-  const set = <K extends keyof EvalDraft>(k: K, v: EvalDraft[K]) => setF(p => ({ ...p, [k]: v }));
-  // Perawat = user login (read-only); fallback nilai form bila sesi belum termuat.
-  const effPerawat = petugasLogin || f.perawat || "";
-  const canSave = f.objektif.trim() && effPerawat.trim();
-
-  return (
-    <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: "auto", opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      className="overflow-hidden"
-    >
-      <div className="mx-3.5 mb-3.5 rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
-        <p className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-sky-700">
-          <Plus size={12} /> Tambah Evaluasi Shift
-        </p>
-
-        {/* Row 1: tanggal & waktu (global picker) + shift (global select) */}
-        <div className="mb-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Tanggal &amp; Waktu</p>
-            <DateTimePicker value={f.waktu} onChange={v => set("waktu", v)} className="w-full text-xs" />
-          </div>
-          <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Shift</p>
-            <Select value={f.shift} onChange={v => set("shift", v as ShiftType)} options={SHIFT_OPTIONS} className="w-full text-xs" />
-          </div>
-        </div>
-
-        {/* S/O */}
-        <div className="mb-2.5 grid grid-cols-2 gap-2">
-          <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Subjektif</p>
-            <textarea rows={2} value={f.subjektif} onChange={e => set("subjektif", e.target.value)}
-              placeholder="Keluhan pasien / tidak dapat dikaji..."
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-100" />
-          </div>
-          <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-              Objektif <span className="normal-case text-rose-400">*</span>
-            </p>
-            <textarea rows={2} value={f.objektif} onChange={e => set("objektif", e.target.value)}
-              placeholder="Temuan klinis, hasil pemeriksaan..."
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-100" />
-          </div>
-        </div>
-
-        {/* Status Luaran */}
-        <div className="mb-2.5">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Status Luaran</p>
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(STATUS_LUARAN_CONFIG) as StatusLuaran[]).map(s => {
-              const cfg = STATUS_LUARAN_CONFIG[s];
-              const active = f.statusLuaran === s;
-              return (
-                <button key={s} type="button" onClick={() => set("statusLuaran", s)}
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all active:scale-95",
-                    active ? cfg.cls : "bg-slate-100 text-slate-500 hover:bg-slate-200",
-                  )}>
-                  {cfg.icon} {cfg.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Perawat — user yang sedang login (read-only) */}
-        <div className="mb-3">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Perawat Evaluasi</p>
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
-            <User size={12} className="shrink-0 text-slate-400" />
-            <span className="truncate font-medium">{effPerawat || "—"}</span>
-          </div>
-        </div>
-
-        {/* Buttons */}
-        <div className="flex items-center justify-end gap-2">
-          <button type="button" onClick={onCancel}
-            className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-50">
-            <X size={12} /> Batal
-          </button>
-          <button type="button" onClick={() => canSave && onSave({ ...f, perawat: effPerawat })} disabled={!canSave}
-            className="flex cursor-pointer items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40">
-            <Save size={12} /> Simpan Evaluasi
-          </button>
-        </div>
-      </div>
-    </motion.div>
-  );
 }
 
 // ── Evaluasi timeline row ──────────────────────────────────
@@ -203,9 +74,9 @@ interface Props {
   petugasLogin?: string;
   onEdit:       () => void;
   onDelete:     () => void;
-  onVerify:     (name: string) => void;
+  onVerify:     () => void;
   onCopyToForm: () => void;
-  onAddEval:    (draft: EvalDraft) => void;
+  onAddEval:    (draft: EvalDraft) => Promise<boolean>;
 }
 
 export default function AsuhanCard({
@@ -215,7 +86,6 @@ export default function AsuhanCard({
   const [expanded,      setExpanded]      = useState(false);
   const [evalOpen,      setEvalOpen]      = useState(false);
   const [verifyOpen,    setVerifyOpen]    = useState(false);
-  const [verifier,      setVerifier]      = useState("");
   const [evalHistOpen,  setEvalHistOpen]  = useState(false);
 
   const statusCfg = STATUS_LUARAN_CONFIG[entry.statusLuaran];
@@ -228,15 +98,8 @@ export default function AsuhanCard({
     : "border-slate-200 hover:border-slate-300 hover:shadow-sm";
 
   function confirmVerify() {
-    if (!verifier.trim()) return;
-    onVerify(verifier.trim());
+    onVerify();
     setVerifyOpen(false);
-    setVerifier("");
-  }
-
-  function handleAddEval(data: EvalDraft) {
-    onAddEval(data);
-    setEvalOpen(false);
   }
 
   return (
@@ -317,7 +180,7 @@ export default function AsuhanCard({
             <Trash2 size={13} />
           </button>
           {!entry.verified && (
-            <button type="button" onClick={() => setVerifyOpen(p => !p)} title="Verifikasi"
+            <button type="button" onClick={() => setVerifyOpen(p => !p)} title="Verifikasi" aria-expanded={verifyOpen}
               className={cn("cursor-pointer rounded-md p-1.5 transition",
                 verifyOpen ? "bg-emerald-100 text-emerald-700" : "text-slate-400 hover:bg-emerald-50 hover:text-emerald-600")}>
               <ShieldCheck size={13} />
@@ -348,12 +211,20 @@ export default function AsuhanCard({
       {/* ── Inline Evaluasi Form ── */}
       <AnimatePresence>
         {evalOpen && (
-          <EvaluasiForm
-            currentStatus={entry.statusLuaran}
-            petugasLogin={petugasLogin}
-            onSave={handleAddEval}
-            onCancel={() => setEvalOpen(false)}
-          />
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="@container overflow-hidden"
+          >
+            <EvaluasiForm
+              statusKini={entry.statusLuaran}
+              petugas={petugasLogin ?? ""}
+              onSimpan={onAddEval}
+              onBatal={() => setEvalOpen(false)}
+            />
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -368,24 +239,10 @@ export default function AsuhanCard({
             className="overflow-hidden"
           >
             <div className="mx-3.5 mb-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-emerald-700">Nama Verifikator</p>
+              <p className="mb-2 text-xs text-emerald-900">Verifikasi dicatat atas nama {petugasLogin || "akun Anda"}.</p>
               <div className="flex gap-2">
-                <input
-                  value={verifier}
-                  onChange={e => setVerifier(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && confirmVerify()}
-                  placeholder="Supervisor / kepala ruangan..."
-                  autoFocus
-                  className="flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-100"
-                />
-                <button type="button" onClick={confirmVerify} disabled={!verifier.trim()}
-                  className="flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40">
-                  <ShieldCheck size={12} /> OK
-                </button>
-                <button type="button" onClick={() => { setVerifyOpen(false); setVerifier(""); }}
-                  className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-slate-400 transition hover:bg-slate-50">
-                  <X size={13} />
-                </button>
+                <Button type="button" size="xs" className={SENTUH} onClick={confirmVerify}>Verifikasi</Button>
+                <Button type="button" size="xs" variant="outline" className={SENTUH} onClick={() => setVerifyOpen(false)}>Batal</Button>
               </div>
             </div>
           </motion.div>

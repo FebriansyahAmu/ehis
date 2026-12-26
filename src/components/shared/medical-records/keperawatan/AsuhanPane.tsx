@@ -16,7 +16,11 @@ import {
   createAsuhanKeperawatan, updateAsuhanKeperawatan, deleteAsuhanKeperawatan, addEvaluasiShift,
 } from "@/lib/api/keperawatan/asuhanKeperawatan";
 import AsuhanForm, { type FormMode } from "./AsuhanForm";
-import AsuhanCard, { type EvalDraft } from "./AsuhanCard";
+import { useAturanShift } from "@/hooks/useAturanShift";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
+import { shiftPada } from "@/lib/shift/jamShift";
+import AsuhanCard from "./AsuhanCard";
+import type { EvalDraft } from "./EvaluasiForm";
 import {
   dtDisplayDate, dtTimePart, dtoToEntry, formStateFromEntry, formToInput, genId, localToIso,
 } from "./keperawatanMap";
@@ -37,6 +41,7 @@ interface Props {
 }
 
 export default function AsuhanPane({ kunjunganId, isPersisted, entries, setEntries, catalog, petugasLogin }: Props) {
+  const aturanShift = useAturanShift();
   const [editId, setEditId] = useState<string | null>(null);
   const [copySource, setCopySource] = useState<AsuhanKeperawatanEntry | undefined>(undefined);
 
@@ -72,13 +77,13 @@ export default function AsuhanPane({ kunjunganId, isPersisted, entries, setEntri
 
   function handleReset() { setEditId(null); setCopySource(undefined); }
 
-  async function handleVerify(id: string, name: string) {
+  async function handleVerify(id: string) {
     if (!isPersisted) {
-      setEntries((p) => p.map((e) => (e.id === id ? { ...e, verified: true, verifiedBy: name, verifiedAt: new Date().toLocaleDateString("id-ID") } : e)));
+      setEntries((p) => p.map((e) => (e.id === id ? { ...e, verified: true, verifiedBy: petugasLogin ?? "", verifiedAt: new Date().toLocaleDateString("id-ID") } : e)));
       return;
     }
     try {
-      const dto = await updateAsuhanKeperawatan(kunjunganId, id, { verified: true, verifiedBy: name });
+      const dto = await updateAsuhanKeperawatan(kunjunganId, id, { verified: true });
       setEntries((p) => p.map((e) => (e.id === id ? dtoToEntry(dto) : e)));
       toast.success("Asuhan diverifikasi", `oleh ${dto.verifiedBy}`);
     } catch (e) {
@@ -99,24 +104,27 @@ export default function AsuhanPane({ kunjunganId, isPersisted, entries, setEntri
     }
   }
 
-  async function handleAddEval(id: string, draft: EvalDraft) {
+  async function handleAddEval(id: string, draft: EvalDraft): Promise<boolean> {
     if (!isPersisted) {
+      const jam = dtTimePart(draft.waktu);
       const ev: EvaluasiShift = {
-        id: genId(), tanggal: dtDisplayDate(draft.waktu), jam: dtTimePart(draft.waktu), shift: draft.shift,
-        subjektif: draft.subjektif, objektif: draft.objektif, statusLuaran: draft.statusLuaran, perawat: draft.perawat,
+        id: genId(), tanggal: dtDisplayDate(draft.waktu), jam, shift: shiftPada(aturanShift, jam),
+        subjektif: draft.subjektif, objektif: draft.objektif, statusLuaran: draft.statusLuaran, perawat: petugasLogin ?? "",
       };
       setEntries((p) => p.map((e) => (e.id === id ? { ...e, evaluasi: [...e.evaluasi, ev], statusLuaran: draft.statusLuaran } : e)));
-      return;
+      return true;
     }
     try {
-      const dto = await addEvaluasiShift(kunjunganId, id, {
-        waktu: localToIso(draft.waktu), shift: draft.shift, subjektif: draft.subjektif || undefined,
-        objektif: draft.objektif, statusLuaran: draft.statusLuaran, perawat: draft.perawat || undefined,
-      });
+      const dto = await kirimSekali(`evaluasi-asuhan:${id}`, {
+        waktu: localToIso(draft.waktu), subjektif: draft.subjektif || undefined,
+        objektif: draft.objektif, statusLuaran: draft.statusLuaran,
+      }, (isi, idPermintaan) => addEvaluasiShift(kunjunganId, id, isi, idPermintaan));
       setEntries((p) => p.map((e) => (e.id === id ? dtoToEntry(dto) : e)));
-      toast.success("Evaluasi shift tersimpan", draft.shift);
+      toast.success("Evaluasi shift tersimpan");
+      return true;
     } catch (e) {
       toast.error("Gagal menyimpan evaluasi", e instanceof ApiError ? e.message : undefined);
+      return false;
     }
   }
 
@@ -202,7 +210,7 @@ export default function AsuhanPane({ kunjunganId, isPersisted, entries, setEntri
                       isEditing={editId === entry.id} isCopySource={copySource?.id === entry.id} petugasLogin={petugasLogin}
                       onEdit={() => { setCopySource(undefined); setEditId(entry.id); }}
                       onDelete={() => handleDelete(entry.id)}
-                      onVerify={(name) => handleVerify(entry.id, name)}
+                      onVerify={() => void handleVerify(entry.id)}
                       onCopyToForm={() => { setEditId(null); setCopySource(entry); }}
                       onAddEval={(ev) => handleAddEval(entry.id, ev)} />
                   ))}

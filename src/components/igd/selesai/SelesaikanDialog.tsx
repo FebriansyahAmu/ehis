@@ -21,13 +21,17 @@ import KeluhanKodeWarning from "@/components/shared/medical-records/KeluhanKodeW
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
 import { galatWaktuSelesai } from "@/lib/kunjungan/waktuSelesai";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
+import { FormKematian } from "@/components/igd/tabs/pasienPulang/FormKematian";
+import { isianKematianAwal, periksaKematian } from "@/components/igd/tabs/pasienPulang/isianKematian";
+import { adalahUuid } from "@/lib/core/uuid";
 import { toLocalInputValue } from "@/lib/time/localTime";
 import { fmtWaktu, JENIS_DISPOSISI_LABEL, type DisposisiDTO } from "./selesaiShared";
 
 const JENIS: DisposisiInput["jenis"][] = ["Pulang", "Rawat_Inap", "Rujuk", "APS", "Meninggal"];
 const KONDISI = ["Baik", "Sedang", "Buruk", "Kritis"];
 
-type Galat = Partial<Record<"jenis" | "waktu" | "kondisi" | "ack", string>>;
+type Galat = Partial<Record<"jenis" | "waktu" | "kematian" | "kondisi" | "ack", string>>;
 
 function Pilihan({
   name, nilai, pilih, label, onPilih,
@@ -84,6 +88,8 @@ export default function SelesaikanDialog({
   const waktu = tgl && jamValid ? `${tgl}T${jam}` : "";
   const [kondisi, setKondisi] = useState<string | null>(sebelumnya?.kondisiUmum || null);
   const [catatan, setCatatan] = useState(sebelumnya?.catatan ?? sebelumnya?.instruksi ?? "");
+  const [kematian, setKematian] = useState(() => isianKematianAwal(sebelumnya?.kematian));
+  const dokter = useDokterKunjungan(adalahUuid(kunjunganId ?? "") ? kunjunganId! : null);
   const [ack, setAck] = useState(false);
   const [saving, setSaving] = useState(false);
   const [galat, setGalat] = useState<Galat>({});
@@ -97,12 +103,17 @@ export default function SelesaikanDialog({
     if (!jenis) g.jenis = "Pilih disposisi.";
     if (!tgl) g.waktu = "Pilih tanggal selesai.";
     else if (!jamValid) g.waktu = "Tulis jam dengan format JJ:MM, mis. 14:30.";
-    else if (waktu > nowInputValue()) g.waktu = "Waktu selesai tidak boleh di masa depan.";
-    else g.waktu = galatWaktuSelesai(waktu, diterima, jenis) ?? undefined;
+    else g.waktu = galatWaktuSelesai(waktu, { diterima, kini: nowInputValue(), disposisi: jenis }) ?? undefined;
+    const hasilKematian = jenis === "Meninggal" ? periksaKematian(kematian) : null;
+    if (hasilKematian && "galat" in hasilKematian) g.kematian = "Lengkapi data kematian.";
     if (!kondisi) g.kondisi = "Pilih kondisi umum.";
     if (!ack) g.ack = "Centang konfirmasi untuk mengunci rekam medis.";
     setGalat(g);
-    const pertama = (["jenis", "waktu", "kondisi", "ack"] as const).find((k) => g[k]);
+    const pertama = (["jenis", "waktu", "kematian", "kondisi", "ack"] as const).find((k) => g[k]);
+    if (pertama === "kematian") {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-kematian="${uid}"] :is(input, textarea, button)[aria-invalid=true], [data-kematian="${uid}"] [aria-invalid=true] button`)?.focus());
+      return;
+    }
     if (pertama) {
       document.getElementById(`${uid}-${pertama === "waktu" && tgl ? "jam" : pertama}`)?.focus();
       return;
@@ -114,7 +125,8 @@ export default function SelesaikanDialog({
           jenis: jenis!,
           kondisiUmum: kondisi!,
           // Bawa data lama yang tak ada di dialog ini agar tidak hilang saat menyelesaikan ulang.
-          dokter: sebelumnya?.dokter || undefined,
+          dokterId: sebelumnya?.dokterId,
+          kematian: hasilKematian && "data" in hasilKematian ? hasilKematian.data : undefined,
           diagnosaKeluar: sebelumnya?.diagnosaKeluar,
           instruksi: catatan.trim() || undefined,
           catatan: catatan.trim() || undefined,
@@ -163,7 +175,7 @@ export default function SelesaikanDialog({
 
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-xs font-semibold text-slate-700">
-            Waktu selesai <span className="text-red-500">*</span>
+            {jenis === "Meninggal" ? "Waktu meninggal" : "Waktu selesai"} <span className="text-red-500">*</span>
           </legend>
           <div className="flex flex-wrap items-center gap-2">
             <PilihTanggal
@@ -207,6 +219,12 @@ export default function SelesaikanDialog({
           )}
           {galatTeks("waktu")}
         </fieldset>
+
+        {jenis === "Meninggal" && (
+          <div data-kematian={uid}>
+            <FormKematian isian={kematian} onUbah={setKematian} dokter={dokter} tampilGalat={!!galat.kematian} />
+          </div>
+        )}
 
         <fieldset className="flex flex-col gap-1.5" aria-describedby={galat.kondisi ? `${uid}-kondisi-galat` : undefined}>
           <legend className="mb-1.5 text-xs font-semibold text-slate-700">
@@ -259,7 +277,7 @@ export default function SelesaikanDialog({
         </div>
 
         <p className="text-[11px] text-slate-500">
-          Disposisi lengkap (SPRI, APS, kematian) diisi di tab <b>Pasien Pulang</b>.
+          Surat perintah rawat inap dan pernyataan APS diisi di tab <b>Pasien Pulang</b> atau <b>Disposisi</b>.
         </p>
 
         <DialogFooter className="border-t border-slate-100 pt-3">

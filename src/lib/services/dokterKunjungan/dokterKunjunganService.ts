@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import * as dokterDal from "@/lib/dal/dokterKunjungan/dokterKunjunganDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { Errors } from "@/lib/errors/appError";
@@ -29,4 +30,9 @@ export async function pastikanDokter(pegawaiId: string, sebagai: string, medan: 
     throw Errors.validation(pesan, { fields: { [medan]: pesan } });
   }
   return { pegawaiId: dokter.id, nama: namaTampilPegawai(dokter) };
+}
+
+export async function dokterPenanggung(dpjpId: string | null, { pegawaiId }: Actor): Promise<DokterTerdaftar | null> {
+  const dokter = (dpjpId && await dokterDal.findDpjp(dpjpId)) || (pegawaiId && await dokterDal.findAktif(pegawaiId));
+  return dokter ? { pegawaiId: dokter.id, nama: namaTampilPegawai(dokter) } : null;
 }

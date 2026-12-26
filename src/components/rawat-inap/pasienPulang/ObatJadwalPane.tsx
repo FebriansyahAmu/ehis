@@ -10,7 +10,7 @@
 //  · Rujukan FKTP & Jadwal Pemeriksaan Lanjutan DIHAPUS dari pane ini.
 //    Pasien demo (non-UUID) = daftar lokal.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle, CheckCircle2, Clock,
@@ -20,9 +20,12 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { Select } from "@/components/shared/inputs";
-import { listObatTersedia, type ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
-import { listLokasiFarmasi, type LokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
-import { createResep, listResep, cancelResep, type ResepOrderDTO, type ResepOrderBody } from "@/lib/api/resep/resep";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { useObatTersedia } from "@/components/shared/resep/useObatTersedia";
+import { useMuat } from "@/hooks/useMuat";
+import type { ObatTersediaDTO } from "@/lib/api/master/obatTersedia";
+import { listLokasiFarmasi } from "@/lib/api/master/lokasiFarmasi";
+import { createResep, listResep, cancelResep, type ResepOrderBody } from "@/lib/api/resep/resep";
 import { kirimSekali } from "@/lib/draf/kirimSekali";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import {
@@ -146,9 +149,15 @@ function ObatPulangSection({
   localItems:    ObatPulangItem[];
   onLocalChange: (items: ObatPulangItem[]) => void;
 }) {
-  // Master data (persisted): katalog formularium + depo Farmasi.
-  const [katalog, setKatalog] = useState<ObatTersediaDTO[] | null>(null);
-  const [depoList, setDepoList] = useState<LokasiFarmasi[]>([]);
+  const { obat: katalog, ...muatanObat } = useObatTersedia();
+  const depo = useMuat(listLokasiFarmasi);
+  const depoList = depo.data ?? [];
+  const ambilTerkirim = useCallback(
+    async (signal: AbortSignal) => (isPersisted ? (await listResep(kunjunganId, signal)).filter((o) => o.isObatPulang) : []),
+    [isPersisted, kunjunganId],
+  );
+  const terkirim = useMuat(ambilTerkirim);
+  const sent = terkirim.data ?? [];
   const [depoKode, setDepoKode] = useState("");
 
   // Order flow state.
@@ -156,24 +165,12 @@ function ObatPulangSection({
   const [draft, setDraft]     = useState<DraftObat | null>(null);
   const [drafts, setDrafts]   = useState<DraftObat[]>([]);
   const [sending, setSending] = useState(false);
-  const [sent, setSent]       = useState<ResepOrderDTO[]>([]);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null); // konfirmasi inline
   const [cancelingId, setCancelingId]         = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal).then(setKatalog).catch(() => setKatalog([]));
-    listLokasiFarmasi(ac.signal).then(setDepoList).catch(() => {});
-    listResep(kunjunganId, ac.signal)
-      .then((rows) => setSent(rows.filter((o) => o.isObatPulang)))
-      .catch(() => {});
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
-
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q.length < 2 || !katalog) return [];
+    if (q.length < 2) return [];
     return katalog
       .filter((o) =>
         o.namaGenerik.toLowerCase().includes(q) ||
@@ -229,13 +226,13 @@ function ObatPulangSection({
 
   async function kirimKeFarmasi() {
     if (drafts.length === 0 || !depoKode || sending) return;
-    const depo = depoList.find((d) => d.kode === depoKode);
-    if (!depo) return;
+    const tujuan = depoList.find((d) => d.kode === depoKode);
+    if (!tujuan) return;
     setSending(true);
     try {
       const isi: ResepOrderBody = {
-        depoKode: depo.kode,
-        depoNama: depo.nama,
+        depoKode: tujuan.kode,
+        depoNama: tujuan.nama,
         prioritas: "Rutin",
         isObatPulang: true,
         catatan: "Obat pulang (discharge) — disiapkan untuk dibawa pulang pasien",
@@ -254,9 +251,8 @@ function ObatPulangSection({
       };
       await kirimSekali(`obat-pulang:${kunjunganId}`, isi, (body, idPermintaan) => createResep(kunjunganId, body, idPermintaan));
       setDrafts([]);
-      const rows = await listResep(kunjunganId);
-      setSent(rows.filter((o) => o.isObatPulang));
-      toast.success("Order obat pulang terkirim ke Farmasi", `${depo.nama} · penanda "Obat Pulang"`);
+      void terkirim.muat();
+      toast.success("Order obat pulang terkirim ke Farmasi", tujuan.nama);
     } catch (e) {
       toast.error("Gagal mengirim order obat pulang", e instanceof ApiError ? e.message : undefined);
     } finally {
@@ -270,8 +266,7 @@ function ObatPulangSection({
     setCancelingId(id);
     try {
       await cancelResep(kunjunganId, id);
-      const rows = await listResep(kunjunganId);
-      setSent(rows.filter((o) => o.isObatPulang));
+      void terkirim.muat();
       toast.success("Order obat pulang dibatalkan");
     } catch (e) {
       toast.error("Gagal membatalkan order", e instanceof ApiError ? e.message : undefined);
@@ -287,7 +282,14 @@ function ObatPulangSection({
   return (
     <div className="space-y-3">
 
-      {/* Depo tujuan (persisted) */}
+      {isPersisted && (
+        <>
+          <GalatMuatan sebutan="Daftar obat" adaData={muatanObat.adaData} galat={muatanObat.galat} onUlang={() => void muatanObat.muat()} />
+          <GalatMuatan sebutan="Daftar depo farmasi" adaData={!!depo.data} galat={depo.galat} onUlang={() => void depo.muat()} />
+          <GalatMuatan sebutan="Obat pulang yang sudah dikirim" adaData={!!terkirim.data} galat={terkirim.galat} onUlang={() => void terkirim.muat()} />
+        </>
+      )}
+
       {isPersisted && (
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
