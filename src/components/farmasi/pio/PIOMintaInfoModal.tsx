@@ -11,6 +11,7 @@ import {
   type SumberPertanyaan,
   type UrgensipIO,
 } from "./pioShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Props ─────────────────────────────────────────────────
 
@@ -58,7 +59,7 @@ export default function PIOMintaInfoModal({ patient, onClose }: Props) {
     addPIOEntry({
       id:          `pio-req-${Date.now()}`,
       noRM:        patient.noRM,
-      tanggal:     now.toISOString().slice(0, 10),
+      tanggal:     localYmd(now),
       jam:         now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
       urgensi, sumber, namaPenanya,
       unitAsal:    unitAsal.trim() || undefined,

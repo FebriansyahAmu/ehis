@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/serahTerima/serahTerimaDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsJam } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { SerahTerimaEntity } from "@/lib/dal/serahTerima/serahTerimaDal";
 import {
@@ -17,14 +18,6 @@ import {
 } from "@/lib/schemas/serahTerima/serahTerima";
 
 type Dal = typeof defaultDal;
-
-// Jam terima distempel server (WIB "HH:mm") — selaras TIME_FMT asuhanKeperawatan.
-const TIME_FMT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Jakarta",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 
 function toDTO(e: SerahTerimaEntity): SerahTerimaDTO {
   return {
@@ -101,7 +94,7 @@ export function makeSerahTerimaService(deps: { dal?: Dal } = {}) {
     const now = new Date();
     const count = await dal.receive(itemId, {
       perawatMasuk,
-      jamTerima: TIME_FMT.format(now),
+      jamTerima: rsJam(now),
       receivedAt: now,
       receivedByUserId: actor.userId,
       receivedByPegawaiId: actor.pegawaiId,

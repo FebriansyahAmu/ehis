@@ -1,16 +1,18 @@
-// marDal — Prisma murni medicalrecord.MarEntry (append-only "latest wins" per slot; reduksi di
-// Service). Tanpa aturan bisnis. Terima `tx?`. Selaras intakeOutputDal.
-
 import { db, type Tx } from "@/lib/db/prisma";
 
-export interface CreateMarEntryData {
+export interface DosisMar {
   kunjunganId: string;
   resepItemId: string;
+  tanggal: string;
+  shift: string;
+  jadwal: string;
+}
+
+export interface CreateMarEntryData extends DosisMar {
+  id?: string;
   namaObat: string;
   dosis: string;
   rute: string;
-  tanggal: string;
-  shift: string;
   status: string;
   waktuPemberian?: string | null;
   perawat: string;
@@ -27,6 +29,13 @@ export function listEntries(kunjunganId: string, tx?: Tx) {
   return db(tx).marEntry.findMany({
     where: { kunjunganId },
     orderBy: { createdAt: "asc" },
+  });
+}
+
+export function entriTerakhir({ kunjunganId, resepItemId, tanggal, shift, jadwal }: DosisMar, tx?: Tx) {
+  return db(tx).marEntry.findFirst({
+    where: { kunjunganId, resepItemId, tanggal, shift, jadwal },
+    orderBy: { createdAt: "desc" },
   });
 }
 

@@ -9,6 +9,7 @@ import { DOKTER_PROFESI } from "@/lib/dal/dokterDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import {
   SPESIALIS_LABEL,
@@ -54,12 +55,9 @@ export function makeDokterService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return `${depan}${p.namaLengkap}${belakang}`;
   }
 
-  /** Lisensi kedaluwarsa? (inklusif tanggal berlaku — lewat bila < awal hari ini UTC). */
   function isExpired(tgl: Date | null): boolean {
     if (!tgl) return false;
-    const now = clock.now();
-    const startToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    return tgl.getTime() < startToday;
+    return tgl.getTime() < Date.parse(rsDayKey(clock.now()));
   }
 
   const isoDate = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);

@@ -14,7 +14,7 @@ import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction } from "@/lib/db/prisma";
-import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
+import { rsDayKey, rsKodeHari, rsStartOfDay } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
 import { statusBisaDibatalkan } from "@/lib/resep/pembatalan";
 import type { Actor } from "@/lib/auth/actor";
@@ -76,8 +76,7 @@ function toDTO(o: ResepOrderEntity): ResepOrderDTO {
 
 /** Serial TTE (di-encode jadi barcode di resep). Format: TTE-<YYMMDD>-<8 heks>. Mock always-success. */
 function makeTteToken(now: Date): string {
-  const ymd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  return `TTE-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  return `TTE-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 /** enum KunjunganUnit → label FE worklist Farmasi (selaras UNIT_LABEL kunjunganService). */

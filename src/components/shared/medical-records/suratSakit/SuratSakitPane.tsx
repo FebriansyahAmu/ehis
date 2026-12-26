@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/suratSakit/suratSakit";
 import type { SuratSakitCetakData, SuratSakitTte } from "./SuratKeteranganSakitTemplate";
 import { type SuratPatient, type SuratDibuat, genSuratId, genNomorSurat } from "../suratDokumen/suratDokumenShared";
+import { localYmd } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -100,7 +101,7 @@ function dtoToSurat(dto: SuratSakitDTO): SuratDibuat {
     id: dto.id,
     jenis: "ket-sakit",
     nomorSurat: dto.nomor || "—",
-    tanggalBuat: dto.createdAt.slice(0, 10),
+    tanggalBuat: localYmd(dto.createdAt),
     data: suratData(dto),
     dokterPembuat: dto.dokterNama || dto.pencatat,
   };
@@ -133,7 +134,7 @@ function localToSurat(l: SuratSakitLocal, dokter: string): SuratDibuat {
     id: l.id,
     jenis: "ket-sakit",
     nomorSurat: genNomorSurat("ket-sakit"),
-    tanggalBuat: new Date().toISOString().slice(0, 10),
+    tanggalBuat: localYmd(new Date()),
     data: suratData(l),
     dokterPembuat: dokter,
   };
@@ -203,7 +204,7 @@ export default function SuratSakitPane({
   const [error, setError] = useState<string | null>(null);
 
   // ── Form state ──
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localYmd(new Date());
   const tglKunjungan = patient.tanggalKunjungan?.slice(0, 10) || today;
   const [tglPeriksa, setTglPeriksa] = useState(tglKunjungan);
   const [tglMulai, setTglMulai] = useState(tglKunjungan);

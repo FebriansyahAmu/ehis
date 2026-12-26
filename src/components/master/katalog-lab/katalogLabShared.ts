@@ -5,9 +5,10 @@
 
 import { FlaskConical, Beaker } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { LabTestRecord, LabKategori } from "@/lib/master/labTestCatalog";
+import type { LabParameterRow, LabTestRecord, LabKategori } from "@/lib/master/labTestCatalog";
 import { LAB_KATEGORI_ORDER, testHasCritical } from "@/lib/master/labTestCatalog";
 import { checkLoinc } from "@/lib/fhir/terminology";
+import { galatRujukan } from "@/lib/lab/rujukanUmur";
 
 export { LAB_KATEGORI_ORDER, testHasCritical };
 
@@ -57,10 +58,14 @@ export const KATEGORI_CFG: Record<LabKategori, { short: string; bg: string; text
 export function isLabTestValid(test: LabTestRecord, isNew = false): boolean {
   if (!test.nama.trim()) return false;
   if (!loincOk(test.loincCode) || test.parameters.some((p) => !loincOk(p.loincCode))) return false;
+  if (test.parameters.some(rujukanBelumBenar)) return false;
   if (isNew) return true;
   // Edit: minimal 1 parameter & semua parameter punya nama.
   return test.parameters.length > 0 && test.parameters.every((p) => p.nama.trim().length > 0);
 }
+
+const rujukanBelumBenar = (p: LabParameterRow): boolean =>
+  p.tipeHasil === "Numerik" && p.rujukan.some((r) => galatRujukan(r) !== null);
 
 export function labTestInvalidReason(test: LabTestRecord): string | null {
   if (!test.nama.trim()) return "Nama tes wajib diisi.";

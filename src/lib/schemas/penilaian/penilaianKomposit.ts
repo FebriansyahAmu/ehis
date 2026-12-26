@@ -1,7 +1,7 @@
 // Zod input + DTO — Penilaian Komposit (tab Penilaian, sub-menu Jantung / Kanker).
 // Asesmen spesifik-penyakit = narasi + vocab + klasifikasi master (kategori Penyakit). Append-only
 // (read/create). `data` = snapshot JSONB utuh (schemaless di BE — bentuk per `jenis` diatur FE).
-// tanggal/waktu derive dari createdAt (TZ Asia/Jakarta) di Service.
+// tanggal/waktu derive dari createdAt di Service.
 
 import { z } from "zod";
 
@@ -31,6 +31,6 @@ export interface PenilaianKompositDTO {
   ringkasan: string;
   data: Record<string, unknown>;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta)
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

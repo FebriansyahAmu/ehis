@@ -10,6 +10,7 @@
 import { type Tx } from "@/lib/db/prisma";
 import * as dal from "@/lib/dal/inventory/stockDal";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { ItemJenis, MovementJenisDal, MovementData } from "@/lib/dal/inventory/stockDal";
 
 export interface MovementCtx {
@@ -132,7 +133,7 @@ export function makeMovementService() {
         if (!input.fromLocationId) throw Errors.validation("Penyesuaian butuh lokasi");
         if (input.qty === 0) return;
         if (input.qty > 0) {
-          const batchNo = input.batchNo ?? `ADJ-${new Date().toISOString().slice(0, 10)}`;
+          const batchNo = input.batchNo ?? `ADJ-${rsDayKey(new Date())}`;
           const batchId = await inflow(tx, { ...base, locationId: input.fromLocationId, batchNo, expiryDate: input.expiryDate ?? null, qty: input.qty });
           await dal.balanceDelta({ ...base, locationId: input.fromLocationId }, input.qty, tx);
           await writeMv({ fromLocationId: input.fromLocationId, batchId, qty: input.qty });

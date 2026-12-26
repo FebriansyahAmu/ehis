@@ -8,6 +8,7 @@
 import { KONDISI_PULANG, lookup, type Coding, type KunjunganUnit } from "../conceptMap";
 import type { LocalKeluhanUtama } from "../adapters/encounterCondition";
 import type { Issue } from "./types";
+import { rsDayDiff } from "@/lib/time/rsTime";
 
 /** localId resource_map — 1 per kunjungan; revisi anamnesis/disposisi = PUT resource yang sama. */
 export const ccLocalId = (kunjunganId: string) => `${kunjunganId}:cc`;
@@ -73,16 +74,9 @@ export function kondisiPulangOf(
   return { ok: true, kode, lokal };
 }
 
-const WIB = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
-const hariWib = (d: Date) => Date.parse(`${WIB.format(d)}T00:00:00Z`) / 86_400_000;
-
-/**
- * L01 `Encounter.length` (UCUM). RI: selisih HARI kalender WIB, minimal 1 (masuk & pulang di hari yang
- * sama = 1 hari; contoh resmi RI 25→30 Des = 5 d). RJ/IGD: menit (dibulatkan).
- */
 export function lamaKunjunganOf(unit: KunjunganUnit, masuk: Date, keluar: Date) {
   if (unit === "RawatInap") {
-    const value = Math.max(1, hariWib(keluar) - hariWib(masuk));
+    const value = Math.max(1, rsDayDiff(masuk, keluar));
     return { value, unit: "d", system: "http://unitsofmeasure.org", code: "d" };
   }
   const value = Math.max(0, Math.round((keluar.getTime() - masuk.getTime()) / 60_000));

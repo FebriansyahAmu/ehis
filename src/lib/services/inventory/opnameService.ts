@@ -8,6 +8,7 @@ import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { OpnameEntity, OpnameStatus, OpnameLineData } from "@/lib/dal/inventory/opnameDal";
 import type {
@@ -92,7 +93,7 @@ export function makeOpnameService() {
       const noDokumen = await nextDocNo("OPN", tx);
       const lines: OpnameLineData[] = balances.map((b) => ({ itemJenis: b.itemJenis, itemId: b.itemId, qtySistem: b.qtyOnHand, qtyFisik: null }));
       return opnameDal.createSession(
-        { noDokumen, tanggal: input.tanggal ? new Date(input.tanggal) : new Date(), locationId: input.locationId, status: "Counting" as OpnameStatus, petugas, actorId: actor.userId },
+        { noDokumen, tanggal: new Date(input.tanggal ?? rsDayKey(new Date())), locationId: input.locationId, status: "Counting" as OpnameStatus, petugas, actorId: actor.userId },
         lines, tx,
       );
     });

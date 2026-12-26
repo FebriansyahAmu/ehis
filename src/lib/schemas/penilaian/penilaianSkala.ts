@@ -2,7 +2,7 @@
 // SATU kontrak untuk semua skala risiko master (Morse/Braden/Barthel/dst). Append-only
 // (read/create). Klien mengirim SNAPSHOT instrumen + jawaban + skor terhitung; server hanya
 // memvalidasi & menyimpan (single source skoring = master/FE, BE tak menghitung ulang).
-// tanggal/waktu derive dari createdAt (TZ Asia/Jakarta) di Service.
+// tanggal/waktu derive dari createdAt di Service.
 
 import { z } from "zod";
 import { ModulEnum } from "@/lib/schemas/master/skalaRisiko";
@@ -59,6 +59,6 @@ export interface PenilaianSkalaDTO {
   jawaban: PenilaianSkalaJawaban[];
   catatan: string;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta) — tampilan riwayat
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

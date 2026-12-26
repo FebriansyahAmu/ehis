@@ -10,7 +10,8 @@ import { Errors } from "@/lib/errors/appError";
 import { tolakKembar } from "@/lib/errors/unik";
 import { identitasDiketahui } from "@/lib/pasien/identitas";
 import { alamatKtp, dataBelumDiisi } from "@/lib/pasien/kelengkapan";
-import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
+import { rsDayKey, rsKodeBulan, rsStartOfDay } from "@/lib/time/rsTime";
+import { usiaTahun } from "@/lib/pasien/usia";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   RegisterPatientInput,
@@ -36,7 +37,6 @@ type NonNullEntity = NonNullable<PatientEntity>;
 // NIK (16 digit) di-intercept lebih dulu di searchPatient → tak bentrok dgn cabang ≥8 digit.
 const RM_PATTERN = /^(?:RM-\d{4}-\d+|\d{8,})$/i;
 const NIK_PATTERN = /^\d{16}$/;
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000; // Indonesia WIB (tanpa DST) — periode RM ikut kalender lokal, bukan UTC
 
 export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
   const clock = deps.clock ?? systemClock;
@@ -99,14 +99,6 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     }).length === 0;
   }
 
-  /** Periode "YYMM" zona WIB (mis. "2602") — penanda bulan reset sequence noRM. */
-  function rmPeriode(): string {
-    const wib = new Date(clock.now().getTime() + WIB_OFFSET_MS);
-    const yy = String(wib.getUTCFullYear() % 100).padStart(2, "0");
-    const mm = String(wib.getUTCMonth() + 1).padStart(2, "0");
-    return `${yy}${mm}`;
-  }
-
   /** noRM YYMMNNNN. Pad min 4 digit; bila >9999/bulan lebar tumbuh (tak pernah error). */
   function formatNoRm(periode: string, seq: number): string {
     return `${periode}${String(seq).padStart(4, "0")}`;
@@ -114,12 +106,7 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
 
   // ── DTO mapping (mask PII; entity Prisma TIDAK bocor) ─────────────────────---
   function umur(tgl: Date | null): number | null {
-    if (!tgl) return null;
-    const now = clock.now();
-    let age = now.getUTCFullYear() - tgl.getUTCFullYear();
-    const m = now.getUTCMonth() - tgl.getUTCMonth();
-    if (m < 0 || (m === 0 && now.getUTCDate() < tgl.getUTCDate())) age--;
-    return Math.max(0, age);
+    return usiaTahun(tgl?.toISOString(), rsDayKey(clock.now()));
   }
 
   function toDTO(p: NonNullEntity): PatientDTO {
@@ -240,7 +227,7 @@ export function makePatientService(deps: { clock?: Clock; dal?: Dal } = {}) {
     // 3) noRM atomik + create dalam 1 transaksi (seq tak terbuang bila gagal).
     try {
       const created = await transaction(async (tx) => {
-        const periode = rmPeriode();
+        const periode = rsKodeBulan(clock.now());
         const seq = await dal.nextNoRmSeq(periode, tx);
         return dal.create({ ...data, noRm: formatNoRm(periode, seq) }, tx);
       });

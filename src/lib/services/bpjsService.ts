@@ -14,6 +14,7 @@ import type { RujukanInput, SepInput, RujukanDTO, SepDTO } from "@/lib/schemas/k
 import type { RujukanEntity, SepEntity } from "@/lib/dal/bpjsDal";
 import { buildInsertSepPayload, type BpjsMetaError, type SepWireRujukan } from "@/lib/schemas/bpjs/sepInsert";
 import { insertSepMock } from "@/lib/services/bpjs/sepInsertMock";
+import { rsDayKey, rsKodeHari } from "@/lib/time/rsTime";
 
 type BpjsDal = typeof defaultBpjsDal;
 
@@ -92,9 +93,7 @@ export function makeBpjsService(deps: { clock?: Clock; dal?: BpjsDal } = {}) {
   /** No. SEP MOCK — format mirip V-Claim: "{ppk}{YYMMDD}V{seq6}". Atomik/unik via sequence. */
   async function genNoSep(ppkPelayanan: string, tx?: Tx): Promise<string> {
     const seq = await dal.nextNoSepSeq(tx);
-    const d = clock.now();
-    const yymmdd = `${String(d.getUTCFullYear()).slice(2)}${pad(d.getUTCMonth() + 1, 2)}${pad(d.getUTCDate(), 2)}`;
-    return `${ppkPelayanan}${yymmdd}V${pad(seq, 6)}`;
+    return `${ppkPelayanan}${rsKodeHari(clock.now())}V${pad(seq, 6)}`;
   }
 
   function rujukanData(kunjunganId: string, input: RujukanInput) {
@@ -148,7 +147,7 @@ export function makeBpjsService(deps: { clock?: Clock; dal?: BpjsDal } = {}) {
     tx?: Tx,
   ): Promise<IssueSepResult> {
     const { kunjunganId, rujukanId, noKartu, klsRawatHak, tglSep, diagAwal, noTelp, skdpKodeDpjp, rujukan, input } = args;
-    const tglSepYmd = tglSep.toISOString().slice(0, 10);
+    const tglSepYmd = rsDayKey(tglSep);
 
     // Build t_sep + panggil konektor BPJS (mock). Konektor nyata kelak return noSep BPJS.
     // `clock.now()` diteruskan untuk aturan batas tanggal SEP (R7) — deterministik/testable.
@@ -164,7 +163,7 @@ export function makeBpjsService(deps: { clock?: Clock; dal?: BpjsDal } = {}) {
         status: "Terbit",
         noSep,
         noKartu,
-        tglSep,
+        tglSep: new Date(tglSepYmd),
         ppkPelayanan: input.ppkPelayanan,
         jnsPelayanan: input.jnsPelayanan,
         klsRawatHak: klsRawatHak ?? input.klsRawatHak,

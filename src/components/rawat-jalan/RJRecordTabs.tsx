@@ -256,7 +256,6 @@ export default function RJRecordTabs({ patient }: { patient: RJPatientDetail }) 
             {active === "rekonsiliasi" && <RekonsiliasTab patient={patient} />}
             {active === "daftar-order" && <DaftarOrderTab patient={{ noRM: patient.noRM, name: patient.name, dpjp: patient.dokter, kunjunganId: patient.id }} />}
             {active === "resep"        && withIdentitas(<ResepTab
-              showMAR={false}
               patient={{ noRM: patient.noRM, name: patient.name, kunjunganId: patient.id, dpjp: patient.dokter, unitLabel: "Rawat Jalan", gender: patient.gender, riwayatAlergi: patient.riwayatAlergi }}
             />)}
             {active === "order-bmhp" && withIdentitas(<BmhpOrderTab patient={{

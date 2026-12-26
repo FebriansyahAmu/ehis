@@ -1,12 +1,13 @@
 // penilaianNyeriService — tab Penilaian, sub-menu Nyeri (asesmen komprehensif). Append-only:
 // list (riwayat) + add (baris baru). SKOR NRS bukan urusan domain ini (single source = Observation).
-// pemeriksa = input override ATAU nama actor. tanggal/waktu = derive dari createdAt (TZ Asia/Jakarta).
+// pemeriksa = input override ATAU nama actor. tanggal/waktu = derive dari createdAt.
 // RBAC di Route: clinical.penilaian (read/create). ABAC careUnit di route() choke-point. Selaras penilaianFisikService.
 
 import * as defaultDal from "@/lib/dal/penilaian/penilaianNyeriDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { PenilaianNyeriEntity } from "@/lib/dal/penilaian/penilaianNyeriDal";
 import {
@@ -15,7 +16,6 @@ import {
 
 type Dal = typeof defaultDal;
 
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
 
 function toDTO(e: PenilaianNyeriEntity): PenilaianNyeriDTO {
   return {
@@ -30,7 +30,7 @@ function toDTO(e: PenilaianNyeriEntity): PenilaianNyeriDTO {
     rencanaReasesmen: e.rencanaReasesmen,
     catatan: e.catatan,
     pemeriksa: e.pemeriksa,
-    tanggal: DATE_FMT.format(e.createdAt),
+    tanggal: rsTanggal(e.createdAt),
     waktu: e.createdAt.toISOString(),
   };
 }

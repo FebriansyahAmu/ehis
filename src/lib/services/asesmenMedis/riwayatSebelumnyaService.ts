@@ -14,6 +14,7 @@ import * as ginekologiDal from "@/lib/dal/asesmenMedis/asesmenGinekologiDal";
 import * as perawatanDal from "@/lib/dal/asesmenMedis/asesmenPerawatanDal";
 import * as obstetriDal from "@/lib/dal/asesmenMedis/asesmenObstetriDal";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   RiwayatSebelumnyaDTO, RiwayatEpisodeDTO, RiwayatDomainKey,
@@ -22,12 +23,6 @@ import type {
 const UNIT_LABEL: Record<string, string> = {
   IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap",
 };
-
-function jakartaDate(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(d);
-}
 
 interface KunjunganMeta { noKunjungan: string; unit: string; unitLabel: string; poli: string | null }
 type Row = { kunjunganId: string; createdAt: Date; pemeriksa: string };
@@ -47,7 +42,7 @@ function buildEpisodes<T extends Row>(
         unit: m.unit,
         unitLabel: m.unitLabel,
         poli: m.poli,
-        tanggal: jakartaDate(r.createdAt),
+        tanggal: rsDayKey(r.createdAt),
         isCurrent: r.kunjunganId === currentId,
         pemeriksa: r.pemeriksa,
         summary: summarize(r) || "—",

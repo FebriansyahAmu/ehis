@@ -11,6 +11,7 @@ import {
   URGENCY_CONFIG, STATUS_CONFIG, STATUS_STEPS, elapsedSince,
   type KonsultasiItem, type KonsultasiJawaban,
 } from "./konsultasiShared";
+import { jamLokal } from "@/lib/time/localTime";
 
 interface Props {
   item: KonsultasiItem;
@@ -27,7 +28,7 @@ interface Props {
   onBatal?: () => Promise<void>;
 }
 
-const nowHHmm = () => new Date().toISOString().slice(11, 16);
+const nowHHmm = () => jamLokal(new Date());
 
 const SBAR_SECTIONS = [
   { key: "situation"      as const, label: "S — Situation",      color: "bg-sky-50 text-sky-700 border-sky-200"      },

@@ -28,7 +28,7 @@ perawat · perawat2 (verifikator HAM) · catatan) — latest-wins per obat × ta
 | `dosage.dose` | nilai + UCUM (dosis teks → perlu terurai) |
 | `note` | catatan · verifikator kedua HAM (nama) |
 
-`localId` = `<resepItemId>:<tanggal>:<shift>` (**slot**, bukan id entri — MarEntry append-only, tiap koreksi = baris baru;
+`localId` = `<resepItemId>:<tanggal dinas>:<shift>:<jadwal>` (**jadwal dosis**, bukan id entri — MarEntry append-only, tiap koreksi = baris baru;
 dengan kunci slot, koreksi = PUT resource yang sama).
 
 **Dibangun S4b (2026-11-18), verbatim playbook RI v6.0 §19:**

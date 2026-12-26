@@ -1,6 +1,6 @@
 // Zod input + DTO — Penilaian Nyeri (tab Penilaian, sub-menu Nyeri = asesmen komprehensif).
 // Karakterisasi nyeri (PQRST); SKOR NRS TIDAK di sini — single source = Observation/TTV. Append-only
-// (read/create). DTO mirror field NyeriPanel + tanggal/waktu derive dari createdAt (TZ Asia/Jakarta).
+// (read/create). DTO mirror field NyeriPanel + tanggal/waktu derive dari createdAt.
 // Input OPTIONAL murni; normalisasi/default di Service.
 
 import { z } from "zod";
@@ -35,6 +35,6 @@ export interface PenilaianNyeriDTO {
   rencanaReasesmen: string;
   catatan: string;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta) — tampilan riwayat
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

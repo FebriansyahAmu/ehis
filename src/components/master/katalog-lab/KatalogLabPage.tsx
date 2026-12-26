@@ -10,6 +10,7 @@ import {
   listLabTest, createLabTest, updateLabTest, deleteLabTest, type LabTestDTO,
 } from "@/lib/api/master/labTest";
 import { ApiError } from "@/lib/api/client";
+import { galatRujukan } from "@/lib/lab/rujukanUmur";
 import { toast } from "@/lib/ui/toastStore";
 import { countCriticalParams, type LabTabKey } from "./katalogLabShared";
 import LabItemList from "./LabItemList";
@@ -42,15 +43,7 @@ function dtoToRecord(d: LabTestDTO): LabTestRecord {
       satuan: p.satuan,
       tipeHasil: p.tipeHasil,
       nilaiNormalText: p.nilaiNormalText,
-      rujukan: p.rujukan.map((r): LabRujukanRow => ({
-        id: rujId(),
-        gender: r.gender,
-        usiaMin: r.usiaMin,
-        usiaMax: r.usiaMax,
-        low: r.low,
-        high: r.high,
-        keterangan: r.keterangan,
-      })),
+      rujukan: p.rujukan.map((r): LabRujukanRow => ({ ...r, id: rujId() })),
       criticalLow: p.criticalLow ?? undefined,
       criticalHigh: p.criticalHigh ?? undefined,
       deltaAbsolute: p.deltaAbsolute ?? undefined,
@@ -84,14 +77,7 @@ function draftToInput(d: LabTestRecord) {
       satuan: p.satuan,
       tipeHasil: p.tipeHasil,
       nilaiNormalText: p.nilaiNormalText,
-      rujukan: p.rujukan.map((r) => ({
-        gender: r.gender,
-        usiaMin: r.usiaMin,
-        usiaMax: r.usiaMax,
-        low: r.low,
-        high: r.high,
-        keterangan: r.keterangan,
-      })),
+      rujukan: p.rujukan.filter((r) => !galatRujukan(r)),
       criticalLow: p.criticalLow ?? null,
       criticalHigh: p.criticalHigh ?? null,
       deltaAbsolute: p.deltaAbsolute ?? null,

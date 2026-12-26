@@ -18,7 +18,7 @@ import {
 } from "@/lib/api/audit/aksesRekamMedis";
 import { JejakAksesFilter, type JejakFilterValue, type JejakMode } from "./JejakAksesFilter";
 import { JejakAksesTable } from "./JejakAksesTable";
-import { tanggalWib } from "./jejakAksesShared";
+import { tanggalLalu } from "./jejakAksesShared";
 
 interface Hasil {
   mode: JejakMode;
@@ -53,8 +53,8 @@ export default function JejakAksesPage() {
     mode: "pasien",
     noRm: "",
     pegawai: null,
-    dari: tanggalWib(-30),
-    sampai: tanggalWib(0),
+    dari: tanggalLalu(30),
+    sampai: tanggalLalu(0),
   });
   const [hasil, setHasil] = useState<Hasil | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "more" | "error">("idle");

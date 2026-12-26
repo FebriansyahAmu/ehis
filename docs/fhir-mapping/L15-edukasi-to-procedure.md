@@ -40,7 +40,7 @@ deletedAt) · `AsesmenEdukasiPasien` / `AsesmenEdukasiEmergency` (edukasi saat a
 
 Usulan data: tambah kolom `snomedCode` pada master topik edukasi (`topikId`) — topik tanpa kode = belum siap.
 
-**Dibangun S4c (2026-11-18):** topik pemulangan = template FE `TOPIK_EDUKASI_TEMPLATE` (bukan tabel master) → peta kode di
+**Dibangun S4c (2026-11-18):** topik pemulangan = `TOPIK_EDUKASI` di [katalogDischarge](../../src/lib/discharge/katalogDischarge.ts) (bukan tabel master) → peta kode di
 `EDUKASI_TOPIK` (conceptMap, diuji mencakup semua template). Display verbatim playbook RJ Tabel 25:
 
 | Template | SNOMED |
@@ -49,9 +49,11 @@ Usulan data: tambah kolom `snomedCode` pada master topik edukasi (`topikId`) —
 | edu-03 Cara penggunaan obat · edu-04 Efek samping obat | `967006` Medication education |
 | edu-05 Diet & nutrisi | `61310001` Nutrition education |
 | edu-07 Aktivitas fisik bertahap (kategori Rehabilitasi) | `410082002` Rehabilitation therapy education |
-| edu-02 · 06 · 08 · 09 · 10 · 11 · 12 | — tidak ada padanan pasti → ditahan (FG-122) |
+| edu-13 Manajemen nyeri | `712651001` Education about pain |
+| edu-14 Cuci tangan & pencegahan infeksi | `698608004` Hand washing education |
+| edu-02 · 06 · 08 · 09 · 10 · 11 · 12 · 15 | — tidak ada padanan pasti → ditahan (FG-122) |
 
-Daftar playbook juga memuat `712651001` Education about pain · `698608004` Hand washing education · `362978005` Medical equipment or
+Daftar playbook juga memuat `362978005` Medical equipment or
 device education (belum ada template topiknya). KPTL `10913` "Edukasi Kesehatan Individu" **wajib** bersama SNOMED ("Perlu dikirimkan
 2 `Procedure.code` dalam 1 payload"). `performedPeriod` = jam pencatatan bila hari sama dengan tanggal sesi, selain itu tanggal saja (FG-123).
 

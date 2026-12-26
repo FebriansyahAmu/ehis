@@ -8,6 +8,7 @@ import * as defaultDal from "@/lib/dal/master/obatDal";
 import { transaction } from "@/lib/db/prisma";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
+import { rsKodeBulan } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ObatData, ObatPatch, ObatEntity } from "@/lib/dal/master/obatDal";
@@ -21,7 +22,6 @@ import type {
 
 type Dal = typeof defaultDal;
 const DEFAULT_LIMIT = 100;
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000; // periode kode obat ikut kalender WIB
 
 // ── KFA JSON ⇄ KfaMapping ─────────────────────────────────
 
@@ -213,13 +213,6 @@ export function makeObatService(deps: { dal?: Dal; clock?: Clock } = {}) {
   const dal = deps.dal ?? defaultDal;
   const clock = deps.clock ?? systemClock;
 
-  /** Periode "YYMM" zona WIB (mis. "2606") — penanda bulan reset sequence kode. */
-  function obatPeriode(): string {
-    const wib = new Date(clock.now().getTime() + WIB_OFFSET_MS);
-    const yy = String(wib.getUTCFullYear() % 100).padStart(2, "0");
-    const mm = String(wib.getUTCMonth() + 1).padStart(2, "0");
-    return `${yy}${mm}`;
-  }
 
   /** Kode obat `OBT-<YYMM><NNN>`. Pad min 3 digit; bila >999/bulan lebar tumbuh. */
   function formatObatKode(periode: string, seq: number): string {
@@ -247,7 +240,7 @@ export function makeObatService(deps: { dal?: Dal; clock?: Clock } = {}) {
   /** Kode auto `OBT-<YYMM><NNN>` (counter atomik) + create dalam 1 transaksi. */
   async function create(input: CreateObatInput, _actor: Actor): Promise<ObatDTO> {
     const row = await transaction(async (tx) => {
-      const periode = obatPeriode();
+      const periode = rsKodeBulan(clock.now());
       const seq = await dal.nextObatSeq(periode, tx);
       const data = createToData(input);
       data.kode = formatObatKode(periode, seq);

@@ -2,32 +2,29 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Pill, CalendarCheck, BookOpen } from "lucide-react";
-import type { ResepRIItem, MAREntry } from "@/lib/data";
+import { Pill, BookOpen } from "lucide-react";
+import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { type ResepPatient } from "@/components/shared/resep/resepShared";
 import { getPIOLogsForRM } from "@/components/farmasi/pio/pioShared";
 
 import ResepPane         from "./resep/ResepPane";
-import MARPane           from "./resep/MARPane";
 import PIOMintaInfoModal from "@/components/farmasi/pio/PIOMintaInfoModal";
 import PIORiwayatPanel   from "@/components/farmasi/pio/PIORiwayatPanel";
 
 // ── Types ─────────────────────────────────────────────────
 
-type SubTab = "resep" | "mar" | "pio";
+type SubTab = "resep" | "pio";
 
 interface Props {
   patient:  ResepPatient;
-  showMAR?: boolean;
 }
 
 // ── Main ─────────────────────────────────────────────────
 
-export default function ResepTab({ patient, showMAR = true }: Props) {
+export default function ResepTab({ patient }: Props) {
   const [active,       setActive]       = useState<SubTab>("resep");
   const [items,        setItems]        = useState<ResepRIItem[]>(patient.resepRI?.items ?? []);
-  const [marEntries,   setMarEntries]   = useState<MAREntry[]>(patient.resepRI?.mar ?? []);
   const [showPIOModal, setShowPIOModal] = useState(false);
 
   const activeItems = items.filter((i) => i.aktif);
@@ -35,12 +32,9 @@ export default function ResepTab({ patient, showMAR = true }: Props) {
 
   function handleSendOrder(draft: ResepRIItem[]) { setItems((p) => [...draft, ...p]); }
   function handleToggleAktif(id: string)         { setItems((p) => p.map((i) => i.id === id ? { ...i, aktif: !i.aktif } : i)); }
-  function handleAddMAR(entry: MAREntry)         { setMarEntries((p) => [...p, entry]); }
-  function handleUpdateMAR(entry: MAREntry)      { setMarEntries((p) => p.map((e) => e.id === entry.id ? entry : e)); }
 
   const SUB_TABS: { id: SubTab; label: string; Icon: IconComponent }[] = [
     { id: "resep", label: "Resep Aktif", Icon: Pill          },
-    ...(showMAR ? [{ id: "mar" as SubTab, label: "MAR Harian", Icon: CalendarCheck }] : []),
     { id: "pio",   label: "Info Obat",   Icon: BookOpen      },
   ];
 
@@ -88,11 +82,6 @@ export default function ResepTab({ patient, showMAR = true }: Props) {
                   {activeItems.length}
                 </span>
               )}
-              {id === "mar" && marEntries.length > 0 && (
-                <span className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                  {marEntries.length}
-                </span>
-              )}
               {id === "pio" && pioPending > 0 && (
                 <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-600">
                   {pioPending}
@@ -126,15 +115,6 @@ export default function ResepTab({ patient, showMAR = true }: Props) {
               items={items}
               onSend={handleSendOrder}
               onToggleAktif={handleToggleAktif}
-            />
-          )}
-          {showMAR && active === "mar" && (
-            <MARPane
-              items={items}
-              marEntries={marEntries}
-              patient={patient}
-              onAdd={handleAddMAR}
-              onUpdate={handleUpdateMAR}
             />
           )}
           {active === "pio" && (

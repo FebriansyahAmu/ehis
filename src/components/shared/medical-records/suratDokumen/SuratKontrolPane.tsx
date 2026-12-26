@@ -19,6 +19,7 @@ import JadwalKontrolSection, {
 } from "@/components/shared/medical-records/jadwalKontrol/JadwalKontrolSection";
 import type { SuratKontrolCetakData } from "@/components/shared/medical-records/jadwalKontrol/SuratKontrolCetakTemplate";
 import { type SuratPatient, type SuratDibuat, genNomorSurat } from "./suratDokumenShared";
+import { localYmd } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,7 +64,7 @@ function dtoToSurat(dto: JadwalKontrolDTO): SuratDibuat {
     id: dto.id,
     jenis: "surat-kontrol",
     nomorSurat: dto.nomor || dto.noReferensi || "—",
-    tanggalBuat: dto.createdAt.slice(0, 10),
+    tanggalBuat: localYmd(dto.createdAt),
     data: {
       tanggalKontrol: dto.tanggal,
       poli: dto.poliKontrol ? `${dto.poliNama} (${dto.poliKontrol})` : dto.poliNama,
@@ -103,7 +104,7 @@ function localToSurat(jk: JadwalKontrolLocal, dokterPembuat: string): SuratDibua
     id: jk.id,
     jenis: "surat-kontrol",
     nomorSurat: genNomorSurat("surat-kontrol"),
-    tanggalBuat: new Date().toISOString().slice(0, 10),
+    tanggalBuat: localYmd(new Date()),
     data: {
       tanggalKontrol: jk.tanggal,
       poli: jk.poliKontrol ? `${jk.poli} (${jk.poliKontrol})` : jk.poli,

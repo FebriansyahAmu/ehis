@@ -31,16 +31,12 @@ export function listResep(kunjunganId: string, tx?: Tx) {
   });
 }
 
-/**
- * L21 — catatan pemberian obat (MAR) kunjungan, append-only "latest wins" per slot
- * (resepItemId × tanggal × shift). Reduksi ke entri terakhir per slot di links/mar.ts.
- */
 export function listMar(kunjunganId: string, tx?: Tx) {
   return db(tx).marEntry.findMany({
     where: { kunjunganId },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, resepItemId: true, dosis: true, rute: true, tanggal: true, shift: true, status: true,
+      id: true, resepItemId: true, dosis: true, rute: true, tanggal: true, shift: true, jadwal: true, status: true,
       waktuPemberian: true, perawat2: true, catatan: true, authorPegawaiId: true, createdAt: true,
     },
   });

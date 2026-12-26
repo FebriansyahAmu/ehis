@@ -222,7 +222,6 @@ export interface IntakeOutputData {
 
 // ── Resep & Obat RI ────────────────────────────────────
 export type KategoriObat         = "Reguler" | "Narkotika" | "Psikotropika";
-export type StatusMAR            = "Diberikan" | "Ditunda" | "Ditolak" | "TidakTersedia" | "NA";
 export type DecisionRekonsiliasi = "Lanjutkan" | "Hentikan" | "Ganti" | "Tunda";
 
 export interface ResepRIItem {
@@ -247,19 +246,6 @@ export interface ResepRIItem {
   aktif:        boolean;
 }
 
-export interface MAREntry {
-  id:              string;
-  resepItemId:     string;
-  tanggal:         string;
-  shift:           RIShift;
-  status:          StatusMAR;
-  waktuPemberian?: string;
-  perawat?:        string;
-  /** Verifikator ke-2 (double-check 2 perawat — wajib obat HAM saat Diberikan). */
-  perawat2?:       string;
-  catatan?:        string;
-}
-
 export interface RekonsiliasItem {
   id:           string;
   namaObat:     string;
@@ -275,7 +261,6 @@ export interface RekonsiliasItem {
 
 export interface ResepRIData {
   items:        ResepRIItem[];
-  mar:          MAREntry[];
   rekonsiliasi: RekonsiliasItem[];
 }
 
@@ -1442,24 +1427,6 @@ export const rawatInapPatientDetails: Record<string, RawatInapPatientDetail> = {
         { id: "rx-ri1-6", namaObat: "Heparin 5000 IU",     kodeObat: "FAR-H06", dosis: "5000 IU",signa: "2×1",    jumlah: 14, rute: "SC",       aturanPakai: "Terlepas dari Makan", kategori: "Reguler",  keterangan: "Profilaksis DVT q12h, rotasi area injeksi abdomen", durasiHari: 7,  tanggalOrder: "2025-05-03", dokterPj: "dr. Dewi Kusuma, Sp.JP", aktif: true  },
         { id: "rx-ri1-7", namaObat: "KSR 600mg",           kodeObat: "FAR-K07", dosis: "600 mg", signa: "3×1",    jumlah: 21, rute: "Oral",     aturanPakai: "PC (Sesudah Makan)", kategori: "Reguler",  keterangan: "Suplemen kalium — monitor kadar K+ serum, stop jika K+ >5 mEq/L", durasiHari: 7,  tanggalOrder: "2025-05-03", dokterPj: "dr. Dewi Kusuma, Sp.JP", aktif: true  },
       ],
-      mar: [
-        { id: "mar-ri1-01", resepItemId: "rx-ri1-1", tanggal: "2025-05-03", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:00", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-02", resepItemId: "rx-ri1-2", tanggal: "2025-05-03", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:05", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-03", resepItemId: "rx-ri1-3", tanggal: "2025-05-03", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "08:00", perawat: "Siti Rahayu, S.Kep", catatan: "IV bolus 40mg" },
-        { id: "mar-ri1-04", resepItemId: "rx-ri1-4", tanggal: "2025-05-03", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "12:00", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-05", resepItemId: "rx-ri1-5", tanggal: "2025-05-03", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "06:55", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-06", resepItemId: "rx-ri1-1", tanggal: "2025-05-04", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:00", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-07", resepItemId: "rx-ri1-2", tanggal: "2025-05-04", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:05", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-08", resepItemId: "rx-ri1-3", tanggal: "2025-05-04", shift: "Pagi",  status: "Ditunda",       catatan: "Pasien sedang prosedur EKG, dijadwal ulang 10:00" },
-        { id: "mar-ri1-09", resepItemId: "rx-ri1-3", tanggal: "2025-05-04", shift: "Siang", status: "Diberikan",     waktuPemberian: "10:00", perawat: "Dini Amalia, S.Kep", catatan: "Dijadwal ulang dari shift Pagi" },
-        { id: "mar-ri1-10", resepItemId: "rx-ri1-4", tanggal: "2025-05-04", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "12:00", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-11", resepItemId: "rx-ri1-5", tanggal: "2025-05-04", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:00", perawat: "Siti Rahayu, S.Kep" },
-        { id: "mar-ri1-12", resepItemId: "rx-ri1-1", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:00", perawat: "Dini Amalia, S.Kep" },
-        { id: "mar-ri1-13", resepItemId: "rx-ri1-2", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "07:05", perawat: "Dini Amalia, S.Kep" },
-        { id: "mar-ri1-14", resepItemId: "rx-ri1-3", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "08:00", perawat: "Dini Amalia, S.Kep" },
-        { id: "mar-ri1-15", resepItemId: "rx-ri1-4", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan",     waktuPemberian: "12:00", perawat: "Dini Amalia, S.Kep" },
-        { id: "mar-ri1-16", resepItemId: "rx-ri1-5", tanggal: "2025-05-05", shift: "Pagi",  status: "TidakTersedia", catatan: "Stok depo habis, droping dari apotek utama" },
-      ],
       rekonsiliasi: [
         { id: "rk-ri1-1", namaObat: "Bisoprolol 5mg",      dosis: "5 mg",  signa: "1×1", sumber: "Rumah", decision: "Lanjutkan", dokterPj: "dr. Dewi Kusuma, Sp.JP", tanggal: "2025-05-03" },
         { id: "rk-ri1-2", namaObat: "Candesartan 8mg",     dosis: "8 mg",  signa: "1×1", sumber: "Rumah", decision: "Lanjutkan", dokterPj: "dr. Dewi Kusuma, Sp.JP", tanggal: "2025-05-03" },
@@ -1697,19 +1664,6 @@ export const rawatInapPatientDetails: Record<string, RawatInapPatientDetail> = {
         { id: "rx-ri3-2", namaObat: "Meropenem 1g Inj",       kodeObat:"FAR-M02", dosis: "1 g",      signa: "3×1",     jumlah: 30, rute: "IV Drip", aturanPakai: "Terlepas dari Makan", kategori: "Reguler",  keterangan: "q8h (jam 08-16-24), infus 30 menit. Panduan kultur dan sensitivitas",durasiHari: 10, tanggalOrder: "2025-05-05", dokterPj: "dr. Hendra Wijaya, Sp.EM", aktif: true  },
         { id: "rx-ri3-3", namaObat: "Pantoprazole 40mg Inj",  kodeObat:"FAR-P05", dosis: "40 mg",    signa: "1×1",     jumlah: 7,  rute: "IV Drip", aturanPakai: "Terlepas dari Makan", kategori: "Reguler",  keterangan: "Stres ulcer prophylaxis ICU",                                    durasiHari: 7,  tanggalOrder: "2025-05-05", dokterPj: "dr. Hendra Wijaya, Sp.EM", aktif: true  },
         { id: "rx-ri3-4", namaObat: "NaCl 0.9% 500mL",        kodeObat:"FAR-013", dosis: "500 mL",   signa: "Titrasi", jumlah: 6,  rute: "IV Drip", aturanPakai: "Terlepas dari Makan", kategori: "Reguler",  keterangan: "Maintenance 20 tpm, sesuaikan balance harian",                   durasiHari: 3,  tanggalOrder: "2025-05-05", dokterPj: "dr. Hendra Wijaya, Sp.EM", aktif: false },
-      ],
-      mar: [
-        { id: "mar-ri3-01", resepItemId: "rx-ri3-2", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:00", perawat: "Ahmad Ridwan, S.Kep" },
-        { id: "mar-ri3-02", resepItemId: "rx-ri3-2", tanggal: "2025-05-05", shift: "Siang", status: "Diberikan", waktuPemberian: "16:00", perawat: "Nisa Permata, S.Kep" },
-        { id: "mar-ri3-03", resepItemId: "rx-ri3-2", tanggal: "2025-05-05", shift: "Malam", status: "Diberikan", waktuPemberian: "24:00", perawat: "Rudi Harmoko, S.Kep" },
-        { id: "mar-ri3-04", resepItemId: "rx-ri3-3", tanggal: "2025-05-05", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:30", perawat: "Ahmad Ridwan, S.Kep" },
-        { id: "mar-ri3-05", resepItemId: "rx-ri3-2", tanggal: "2025-05-06", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:00", perawat: "Ahmad Ridwan, S.Kep" },
-        { id: "mar-ri3-06", resepItemId: "rx-ri3-2", tanggal: "2025-05-06", shift: "Siang", status: "Diberikan", waktuPemberian: "16:00", perawat: "Nisa Permata, S.Kep" },
-        { id: "mar-ri3-07", resepItemId: "rx-ri3-2", tanggal: "2025-05-06", shift: "Malam", status: "Ditunda",   catatan: "Pasien instabil saat penjadwalan, ditunda 30 menit" },
-        { id: "mar-ri3-08", resepItemId: "rx-ri3-2", tanggal: "2025-05-06", shift: "Malam", status: "Diberikan", waktuPemberian: "00:30", perawat: "Rudi Harmoko, S.Kep", catatan: "Diberikan 30 menit setelah penundaan" },
-        { id: "mar-ri3-09", resepItemId: "rx-ri3-3", tanggal: "2025-05-06", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:30", perawat: "Ahmad Ridwan, S.Kep" },
-        { id: "mar-ri3-10", resepItemId: "rx-ri3-2", tanggal: "2025-05-07", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:00", perawat: "Ahmad Ridwan, S.Kep" },
-        { id: "mar-ri3-11", resepItemId: "rx-ri3-3", tanggal: "2025-05-07", shift: "Pagi",  status: "Diberikan", waktuPemberian: "08:30", perawat: "Ahmad Ridwan, S.Kep" },
       ],
       rekonsiliasi: [
         { id: "rk-ri3-1", namaObat: "Riwayat obat tidak terdokumentasi", dosis: "-", signa: "-", sumber: "Rumah", decision: "Tunda", alasan: "Pasien tidak sadar saat masuk ICU, keluarga tidak mengetahui riwayat obat lengkap. Rekonsiliasi akan dilengkapi setelah keluarga dapat dikonfirmasi atau rekam medis lama ditemukan.", dokterPj: "dr. Hendra Wijaya, Sp.EM", tanggal: "2025-05-05" },

@@ -5,11 +5,10 @@
 // (LabParameterTab) mengelola array parameter; komponen ini mem-patch satu parameter.
 
 import { motion } from "framer-motion";
-import { Plus, Trash2, ChevronUp, ChevronDown, GripVertical, Users } from "lucide-react";
+import { Trash2, ChevronUp, ChevronDown, GripVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  type LabParameterRow, type LabRujukanRow, emptyLabRujukan,
-} from "@/lib/master/labTestCatalog";
+import type { LabParameterRow } from "@/lib/master/labTestCatalog";
+import { RentangRujukan } from "./RentangRujukan";
 import SatuanCombobox from "./SatuanCombobox";
 import { LoincField } from "@/components/master/shared";
 
@@ -27,23 +26,8 @@ interface Props {
   onMove: (dir: -1 | 1) => void;
 }
 
-const GENDERS = [
-  { value: "LP", label: "Semua" },
-  { value: "L", label: "L" },
-  { value: "P", label: "P" },
-] as const;
-
-function patchRow(rows: LabRujukanRow[], id: string, patch: Partial<LabRujukanRow>): LabRujukanRow[] {
-  return rows.map((r) => (r.id === id ? { ...r, ...patch } : r));
-}
-
-function numOrUndef(v: string): number | undefined {
-  return v === "" ? undefined : Number(v);
-}
-
 export default function LabParameterEditor({ param, index, total, onPatch, onRemove, onMove }: Props) {
   const numerik = param.tipeHasil === "Numerik";
-  const rows = param.rujukan;
 
   return (
     <motion.div
@@ -160,111 +144,7 @@ export default function LabParameterEditor({ param, index, total, onPatch, onRem
         {/* Numerik: rentang rujukan + kritis + delta */}
         {numerik && (
           <>
-            <div className="overflow-auto rounded-lg border border-slate-200">
-              <table className="w-full min-w-[520px] text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50 text-left text-slate-500">
-                    <th className="px-2 py-1.5 font-semibold">Gender</th>
-                    <th className="px-2 py-1.5 font-semibold">Usia min</th>
-                    <th className="px-2 py-1.5 font-semibold">Usia maks</th>
-                    <th className="px-2 py-1.5 font-semibold">Batas bawah</th>
-                    <th className="px-2 py-1.5 font-semibold">Batas atas</th>
-                    <th className="px-2 py-1.5 font-semibold">Keterangan</th>
-                    <th className="w-7 px-1 py-1.5" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="px-3 py-3 text-center text-[11px] text-slate-400">
-                        Belum ada rentang rujukan — klik “+ Rentang”.
-                      </td>
-                    </tr>
-                  )}
-                  {rows.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
-                      <td className="px-1.5 py-1">
-                        <div className="flex gap-0.5 rounded border border-slate-200 bg-slate-50 p-0.5">
-                          {GENDERS.map(({ value, label }) => (
-                            <button
-                              key={value}
-                              type="button"
-                              title={value === "LP" ? "Laki-laki & Perempuan" : value === "L" ? "Laki-laki" : "Perempuan"}
-                              onClick={() => onPatch({ rujukan: patchRow(rows, row.id, { gender: value }) })}
-                              className={cn(
-                                "flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition",
-                                row.gender === value ? "bg-sky-600 text-white shadow-sm" : "text-slate-500 hover:bg-white",
-                              )}
-                            >
-                              {value === "LP" && <Users size={9} />}
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number" min={0}
-                          value={row.usiaMin ?? ""}
-                          onChange={(e) => onPatch({ rujukan: patchRow(rows, row.id, { usiaMin: numOrUndef(e.target.value) }) })}
-                          placeholder="—" className={cn(cellInput, "w-16")}
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number" min={0}
-                          value={row.usiaMax ?? ""}
-                          onChange={(e) => onPatch({ rujukan: patchRow(rows, row.id, { usiaMax: numOrUndef(e.target.value) }) })}
-                          placeholder="—" className={cn(cellInput, "w-16")}
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number" step="any"
-                          value={row.low}
-                          onChange={(e) => onPatch({ rujukan: patchRow(rows, row.id, { low: Number(e.target.value) }) })}
-                          className={cn(cellInput, "w-20")}
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number" step="any"
-                          value={row.high}
-                          onChange={(e) => onPatch({ rujukan: patchRow(rows, row.id, { high: Number(e.target.value) }) })}
-                          className={cn(cellInput, "w-20")}
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={row.keterangan ?? ""}
-                          onChange={(e) => onPatch({ rujukan: patchRow(rows, row.id, { keterangan: e.target.value || undefined }) })}
-                          placeholder="Opsional…" className={cellInput}
-                        />
-                      </td>
-                      <td className="px-1 py-1 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onPatch({ rujukan: rows.filter((r) => r.id !== row.id) })}
-                          aria-label="Hapus rentang"
-                          className="rounded p-1 text-slate-300 transition hover:bg-rose-50 hover:text-rose-500"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onPatch({ rujukan: [...rows, emptyLabRujukan()] })}
-              className="flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-emerald-300 px-3 py-1.5 text-xs font-medium text-emerald-600 transition hover:border-emerald-400 hover:bg-emerald-50"
-            >
-              <Plus size={12} /> Rentang
-            </button>
+            <RentangRujukan param={param} onUbah={(rujukan) => onPatch({ rujukan })} />
 
             {/* Nilai kritis + delta */}
             <div className="grid grid-cols-2 gap-3 rounded-lg border border-amber-100 bg-amber-50/40 p-2.5 sm:grid-cols-4">

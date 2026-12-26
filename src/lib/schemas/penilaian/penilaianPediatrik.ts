@@ -1,5 +1,5 @@
 // Zod input + DTO — Penilaian Pediatrik (tab Penilaian, sub-menu Pediatrik). Append-only
-// (read/create). DTO mirror field PediatrikPanel + tanggal/waktu derive dari createdAt (TZ Asia/Jakarta).
+// (read/create). DTO mirror field PediatrikPanel + tanggal/waktu derive dari createdAt.
 // Input OPTIONAL murni; normalisasi/default di Service.
 
 import { z } from "zod";
@@ -26,6 +26,6 @@ export interface PenilaianPediatrikDTO {
   tumbuhKembang: string;
   catatan: string;
   pemeriksa: string;
-  tanggal: string; // "DD Mon YYYY" (TZ Asia/Jakarta) — tampilan riwayat
+  tanggal: string;
   waktu: string;   // ISO createdAt
 }

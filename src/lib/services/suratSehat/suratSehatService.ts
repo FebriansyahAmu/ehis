@@ -10,6 +10,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsKodeHari } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import { bisaMenandatangani } from "@/lib/auth/penandaTangan";
 import type { SuratSehatEntity } from "@/lib/dal/suratSehat/suratSehatDal";
@@ -49,8 +50,7 @@ function toDTO(e: SuratSehatEntity): SuratSehatDTO {
 
 /** Serial TTE surat sehat (di-encode jadi QR di cetakan). Format: TTE-SKH-<YYMMDD>-<8 heks>. */
 function makeTteToken(now: Date): string {
-  const ymd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  return `TTE-SKH-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  return `TTE-SKH-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function makeSuratSehatService(deps: { dal?: Dal } = {}) {

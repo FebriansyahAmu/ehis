@@ -9,6 +9,7 @@ import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
 import { Errors } from "@/lib/errors/appError";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { TransferEntity, TransferStatus, TransferLineData } from "@/lib/dal/inventory/transferDal";
 import type { ItemJenis } from "@/lib/dal/inventory/stockDal";
@@ -94,7 +95,7 @@ export function makeTransferService() {
       const noDokumen = await nextDocNo("TRF", tx);
       const lines: TransferLineData[] = input.lines.map((l) => ({ itemJenis: l.itemJenis, itemId: l.itemId, batchNo: l.batchNo ?? null, qty: l.qty }));
       return transferDal.createTransfer(
-        { noDokumen, tanggal: input.tanggal ? new Date(input.tanggal) : new Date(), fromLocationId: input.fromLocationId, toLocationId: input.toLocationId, status: "Draft" as TransferStatus, petugas, actorId: actor.userId },
+        { noDokumen, tanggal: new Date(input.tanggal ?? rsDayKey(new Date())), fromLocationId: input.fromLocationId, toLocationId: input.toLocationId, status: "Draft" as TransferStatus, petugas, actorId: actor.userId },
         lines, tx,
       );
     });

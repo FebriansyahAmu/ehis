@@ -12,6 +12,7 @@ import * as spriDal from "@/lib/dal/spri/spriDal";
 import * as diagnosaDal from "@/lib/dal/diagnosa/diagnosaDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsKodeHari } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import { Prisma } from "@/generated/prisma/client";
 import type { ResumeMedikEntity } from "@/lib/dal/resumeMedik/resumeMedikDal";
@@ -41,8 +42,7 @@ function toDTO(e: ResumeMedikEntity): ResumeMedikDTO {
 
 /** Serial TTE resume medik (di-encode jadi QR di cetakan). Format: TTE-RSM-<YYMMDD>-<8 heks>. */
 function makeTteToken(now: Date): string {
-  const ymd = now.toISOString().slice(2, 10).replace(/-/g, "");
-  return `TTE-RSM-${ymd}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  return `TTE-RSM-${rsKodeHari(now)}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function makeResumeMedikService(deps: { dal?: Dal } = {}) {

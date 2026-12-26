@@ -1,3 +1,5 @@
+import { localYmd } from "@/lib/time/localTime";
+
 // Types, constants, helpers, dan mock untuk Handover (Serah Terima Shift) — versi COMPACT.
 // Pengisian diringkas: 1 field konsolidasi per huruf SBAR (S/B/A/R) + meta minimal.
 // Perawat keluar = sesi login (otomatis). Penerima distempel saat aksi "Terima" (closed-loop).
@@ -154,7 +156,7 @@ export function nextDay(iso: string): string {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localYmd(new Date());
 }
 
 // ── Mock data (ringkas: 4 field SBAR) ─────────────────────

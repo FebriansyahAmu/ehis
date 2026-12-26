@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/suratSehat/suratSehat";
 import type { SuratSehatCetakData, SuratSehatTte } from "./SuratKeteranganSehatTemplate";
 import { type SuratPatient, type SuratDibuat, genSuratId, genNomorSurat } from "../suratDokumen/suratDokumenShared";
+import { localYmd } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -137,7 +138,7 @@ function cetakSurat(s: SuratSehatShape & { nomor: string; tglPeriksa: string; pe
 function dtoToSurat(dto: SuratSehatDTO): SuratDibuat {
   return {
     id: dto.id, jenis: "ket-sehat", nomorSurat: dto.nomor || "—",
-    tanggalBuat: dto.createdAt.slice(0, 10), data: suratData(dto),
+    tanggalBuat: localYmd(dto.createdAt), data: suratData(dto),
     dokterPembuat: dto.dokterNama || dto.pencatat,
   };
 }
@@ -162,7 +163,7 @@ export function sehatEntriesFromDtos(dtos: SuratSehatDTO[], patient: SuratPatien
 function localToSurat(l: SuratSehatLocal, dokter: string): SuratDibuat {
   return {
     id: l.id, jenis: "ket-sehat", nomorSurat: genNomorSurat("ket-sehat"),
-    tanggalBuat: new Date().toISOString().slice(0, 10), data: suratData(l), dokterPembuat: dokter,
+    tanggalBuat: localYmd(new Date()), data: suratData(l), dokterPembuat: dokter,
   };
 }
 
@@ -210,7 +211,7 @@ export default function SuratSehatPane({
   const [error, setError] = useState<string | null>(null);
 
   // ── Form state ──
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localYmd(new Date());
   const tglKunjungan = patient.tanggalKunjungan?.slice(0, 10) || today;
   const [tglPeriksa, setTglPeriksa] = useState(tglKunjungan);
   const [tinggi, setTinggi] = useState("");

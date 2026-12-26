@@ -20,6 +20,7 @@ import {
 import BillingMiniWidget from "@/components/shared/medical-records/BillingMiniWidget";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { BilahVital } from "@/components/shared/medical-records/ttv/BilahVital";
+import { localYmd } from "@/lib/time/localTime";
 
 const KELAS_LABEL: Record<RIKelas, string> = {
   VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
@@ -196,7 +197,7 @@ function IsolasiPanel({
   onClose: () => void;
 }) {
   const [tipe,    setTipe]    = useState<IsolasiTipe>(current ?? "Contact");
-  const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10));
+  const [tanggal, setTanggal] = useState(localYmd(new Date()));
   const [alasan,  setAlasan]  = useState("");
   const [dokter,  setDokter]  = useState("");
 

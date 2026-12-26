@@ -1,12 +1,13 @@
 // penilaianFisikService — tab Penilaian, sub-menu Fisik. Append-only time-series: list (riwayat)
 // + add (baris baru). pemeriksa = input override ATAU nama actor. tanggal/waktu = derive dari
-// createdAt (TZ Asia/Jakarta). RBAC di Route: clinical.penilaian (read/create). ABAC careUnit di
+// createdAt. RBAC di Route: clinical.penilaian (read/create). ABAC careUnit di
 // route() choke-point (clinical.* + params.id). Selaras pemeriksaanFisikService / asesmenGiziService.
 
 import * as defaultDal from "@/lib/dal/penilaian/penilaianFisikDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { PenilaianFisikEntity } from "@/lib/dal/penilaian/penilaianFisikDal";
 import {
@@ -15,7 +16,6 @@ import {
 
 type Dal = typeof defaultDal;
 
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" });
 
 function toDTO(e: PenilaianFisikEntity): PenilaianFisikDTO {
   return {
@@ -26,7 +26,7 @@ function toDTO(e: PenilaianFisikEntity): PenilaianFisikDTO {
     gizi: e.gizi,
     mobilitas: e.mobilitas,
     pemeriksa: e.pemeriksa,
-    tanggal: DATE_FMT.format(e.createdAt),
+    tanggal: rsTanggal(e.createdAt),
     waktu: e.createdAt.toISOString(),
   };
 }

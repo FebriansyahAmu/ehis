@@ -1,12 +1,11 @@
 /**
  * L21 — MAR (`medicalrecord.MarEntry`) → MedicationAdministration. docs/fhir-mapping/L21-mar-to-medicationadministration.md.
  *
- * MarEntry append-only "latest wins" per slot (resepItemId × tanggal × shift) → 1 resource per SLOT
- * (`localId` = `<resepItemId>:<tanggal>:<shift>`), sehingga koreksi entri = PUT resource yang sama, bukan resource baru.
- *
  * Murni (tanpa I/O) — aman diimpor client maupun server.
  */
 
+import { waktuNyata, type ShiftMar } from "@/lib/mar/jadwalMar";
+import { parseClientDateTime } from "@/lib/time/rsTime";
 import { MAR_STATUS, lookup } from "../conceptMap";
 import type { Issue } from "./types";
 
@@ -15,17 +14,19 @@ export interface MarRow {
   resepItemId: string;
   dosis: string;
   rute: string;
-  tanggal: string; // "YYYY-MM-DD" (tanggal bisnis WIB)
+  tanggal: string;
   shift: string;
+  jadwal: string;
   status: string;
-  waktuPemberian: string | null; // "HH:mm" WIB — hanya saat Diberikan
+  waktuPemberian: string | null;
   perawat2: string;
   catatan: string;
   authorPegawaiId: string | null;
   createdAt: Date;
 }
 
-export const marLocalId = (m: Pick<MarRow, "resepItemId" | "tanggal" | "shift">) => `${m.resepItemId}:${m.tanggal}:${m.shift}`;
+export const marLocalId = (m: Pick<MarRow, "resepItemId" | "tanggal" | "shift" | "jadwal">) =>
+  `${m.resepItemId}:${m.tanggal}:${m.shift}:${m.jadwal}`;
 
 /** Entri terakhir per slot (input urut createdAt asc). */
 export function marSlotsOf<T extends MarRow>(rows: T[]): T[] {
@@ -34,11 +35,15 @@ export function marSlotsOf<T extends MarRow>(rows: T[]): T[] {
   return [...bySlot.values()];
 }
 
-/** Tanggal bisnis + jam WIB (UTC+7, tanpa DST) → instant. null bila format salah. */
-export function wibToDate(tanggal: string, jam: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(jam)) return null;
-  const d = new Date(`${tanggal}T${jam}:00+07:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+const saatJam = ({ tanggal, shift }: Pick<MarRow, "tanggal" | "shift">, jam: string): Date | null =>
+  parseClientDateTime(waktuNyata({ tanggal, shift: shift as ShiftMar }, jam));
+
+export const waktuBeri = (m: Pick<MarRow, "tanggal" | "shift" | "waktuPemberian">): Date | null =>
+  m.waktuPemberian ? saatJam(m, m.waktuPemberian) : null;
+
+function waktuTidakDiberikan(m: MarRow): Date {
+  const jadwal = saatJam(m, m.jadwal);
+  return jadwal && jadwal < m.createdAt ? jadwal : m.createdAt;
 }
 
 const UCUM: Record<string, string> = {
@@ -73,8 +78,8 @@ export function marRencanaOf(m: MarRow): MarRencana {
   }
   const st = lookup(MAR_STATUS, m.status);
   if (!st) return { aksi: "tarik", waktu: m.createdAt };
-  if (st.status === "not-done") return { aksi: "kirim", status: "not-done", alasan: st.alasan, waktu: m.createdAt };
-  const waktu = m.waktuPemberian ? wibToDate(m.tanggal, m.waktuPemberian) : null;
+  if (st.status === "not-done") return { aksi: "kirim", status: "not-done", alasan: st.alasan, waktu: waktuTidakDiberikan(m) };
+  const waktu = waktuBeri(m);
   if (!waktu) {
     return {
       aksi: "tahan",

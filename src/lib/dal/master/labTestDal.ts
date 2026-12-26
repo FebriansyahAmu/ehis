@@ -1,22 +1,14 @@
 import { db, type Tx } from "@/lib/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PerubahanParameter } from "@/lib/lab/cocokkanParameter";
-
-export interface RujukanData {
-  gender: "L" | "P" | "LP";
-  usiaMin?: number;
-  usiaMax?: number;
-  low: number;
-  high: number;
-  keterangan?: string;
-}
+import type { RujukanRowInput } from "@/lib/schemas/master/labTest";
 
 export interface ParameterData {
   nama: string;
   satuan?: string;
   tipeHasil?: string;
   nilaiNormalText?: string | null;
-  rujukan?: RujukanData[];
+  rujukan?: RujukanRowInput[];
   criticalLow?: number | null;
   criticalHigh?: number | null;
   deltaAbsolute?: number | null;

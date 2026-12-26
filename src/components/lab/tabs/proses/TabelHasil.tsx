@@ -121,7 +121,6 @@ function BarisHasil({ h, editable, invalid, sebelum, tampilSebelum, onUbah, onKe
               value={h.nilai ?? ""}
               onChange={(e) => onUbah?.(key, e.target.value)}
               onKeyDown={onKey}
-              inputMode="decimal"
               enterKeyHint="next"
               autoComplete="off"
               spellCheck={false}

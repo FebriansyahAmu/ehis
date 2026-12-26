@@ -1,17 +1,13 @@
-// Zod schema + DTO — MAR (Medication Administration Record per shift, tab MAR RI, SNARS PKPO 6).
-// Vocab mirror MAREntry FE (lib/data.ts) → zero-refactor wiring. Entri append-only "latest wins"
-// per (resepItemId × tanggal × shift); baris obat diturunkan dari ResepItem order non-batal
-// (MarObatDTO). HAM + Diberikan wajib perawat2 — ditegakkan Service (butuh isHAM item DB).
-
 import { z } from "zod";
+import { SHIFT_MAR } from "@/lib/mar/jadwalMar";
 
-// ── Vocab terkontrol ──────────────────────────────────────────────────────────
-export const MarShift = z.enum(["Pagi", "Siang", "Malam"]);
+export const MarShift = z.enum(SHIFT_MAR);
 export type MarShift = z.infer<typeof MarShift>;
 
-// "NA" (Tidak Berlaku) = render-only FE, tidak pernah disimpan.
 export const MarStatus = z.enum(["Diberikan", "Ditunda", "Ditolak", "TidakTersedia"]);
 export type MarStatus = z.infer<typeof MarStatus>;
+
+const Jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Jam harus HH:mm");
 
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
 
@@ -20,9 +16,10 @@ export const MarEntryInput = z.object({
   resepItemId: z.string().uuid("resepItemId harus UUID"),
   tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD"),
   shift: MarShift,
+  jadwal: Jam,
   status: MarStatus,
-  waktuPemberian: z.string().regex(/^\d{2}:\d{2}$/, "Waktu harus HH:mm").optional(),
-  perawat: optStr,  // default nama actor di Service (server otoritatif)
+  waktuPemberian: Jam.optional(),
+  menggantikan: z.string().uuid().optional(),
   perawat2: optStr, // verifikator ke-2 — wajib saat item HAM + status Diberikan
   catatan: optStr,
 });
@@ -41,15 +38,16 @@ export interface MarObatDTO {
   signa: string;
   kategori: string; // Reguler/Narkotika/Psikotropika (snapshot resep)
   isHAM: boolean;
+  dipesan: string;
   aktif: boolean;   // order non-batal
 }
 
-/** Entri pemberian — mirror MAREntry FE (+ perawat2 double-check HAM). */
 export interface MarEntryDTO {
   id: string;
   resepItemId: string;
-  tanggal: string; // "YYYY-MM-DD"
+  tanggal: string;
   shift: MarShift;
+  jadwal: string;
   status: MarStatus;
   waktuPemberian?: string; // "HH:mm"
   perawat?: string;
@@ -57,8 +55,8 @@ export interface MarEntryDTO {
   catatan?: string;
 }
 
-/** Agregat GET /kunjungan/:id/mar. entries = sudah direduksi latest-wins per slot. */
 export interface MarDTO {
+  kini: string;
   items: MarObatDTO[];
   entries: MarEntryDTO[];
 }

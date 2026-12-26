@@ -2,6 +2,7 @@ import { makeInitials } from "../mappingShared";
 import { type AnyNode, type LocationNode } from "@/components/master/ruangan/ruanganShared";
 import type { DokterListItemDTO } from "@/lib/api/dokter";
 import type { PegawaiListItemDTO } from "@/lib/api/pegawai";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -102,7 +103,7 @@ export function dokterDtoToSDM(d: DokterListItemDTO): SDMItem {
     status: d.statusPraktik, // StatusPraktik ⊂ SDMStatus
     email: "",
     units: [],
-    sinceISO: d.createdAt.slice(0, 10),
+    sinceISO: localYmd(d.createdAt),
   };
 }
 
@@ -135,7 +136,7 @@ export function pegawaiDtoToSDM(p: PegawaiListItemDTO): SDMItem {
     status: p.isActive ? "Aktif" : "Non_Aktif",
     email: "",
     units: [],
-    sinceISO: p.createdAt.slice(0, 10),
+    sinceISO: localYmd(p.createdAt),
   };
 }
 

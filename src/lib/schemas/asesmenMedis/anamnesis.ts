@@ -96,7 +96,7 @@ export interface AnamnesisRiwayatEpisodeDTO {
   unit: string; // IGD | RawatJalan | RawatInap
   unitLabel: string;
   poli: string | null;
-  tanggal: string; // YYYY-MM-DD (WIB) — saat anamnesis dicatat
+  tanggal: string;
   isCurrent: boolean; // = kunjungan yang sedang dibuka
   pemeriksa: string;
   keluhanUtama: string;

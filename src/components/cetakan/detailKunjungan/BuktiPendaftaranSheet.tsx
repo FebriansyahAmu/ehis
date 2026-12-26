@@ -11,6 +11,7 @@
 import KopSuratEklaim from "@/components/eklaim/berkas/KopSuratEklaim";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
 import type { KunjunganRecord, PatientMaster } from "@/lib/data";
+import { labelPerangkat } from "@/lib/time/labelZona";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -27,12 +28,11 @@ function fmtTglLong(raw: string): string {
   });
 }
 
-/** "14:30 WIB" bila `raw` memuat komponen jam, else "". */
 function fmtJam(raw: string): string {
   if (!/\d{2}:\d{2}/.test(raw)) return "";
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return "";
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())} WIB`;
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${labelPerangkat(d)}`;
 }
 
 /** "12 Maret 1970" (dari "YYYY-MM-DD"). */

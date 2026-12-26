@@ -1,6 +1,6 @@
 import { transaction } from "@/lib/db/prisma";
 import { susunBaris, type FlagHasil } from "@/lib/lab/aturanHasil";
-import { usiaTahun } from "@/lib/pasien/usia";
+import { hitungUmur } from "@/lib/pasien/usia";
 import { rsDayKey, rsTimeZone } from "@/lib/time/rsTime";
 import * as defaultDal from "@/lib/dal/lab/labResultDal";
 import * as labOrderDal from "@/lib/dal/lab/labOrderDal";
@@ -90,12 +90,12 @@ export function makeLabResultService(deps: { dal?: Dal; clock?: Clock } = {}) {
     return row ? toDTO(row) : null;
   }
 
-  async function barisOrder({ items, kunjungan: { pasien } }: LabOrderWorklistEntity) {
+  async function barisOrder({ items, diterimaAt, createdAt, kunjungan: { pasien } }: LabOrderWorklistEntity) {
     const katalog = await labTestService.getByIds([...new Set(items.flatMap(({ labTestId }) => labTestId ?? []))]);
     return susunBaris(
       items.map((it) => ({ id: it.id, labTestId: it.labTestId, kode: it.kodeTes, nama: it.namaTes, kategori: it.kategori })),
       katalog,
-      { gender: pasien.gender as "L" | "P", usia: usiaTahun(pasien.tanggalLahir?.toISOString(), rsDayKey(clock.now())) },
+      { gender: pasien.gender as "L" | "P", umur: hitungUmur(pasien.tanggalLahir?.toISOString(), rsDayKey(diterimaAt ?? createdAt)) },
     );
   }
 

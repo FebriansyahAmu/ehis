@@ -17,6 +17,7 @@ import {
 } from "@/lib/schemas/bpjs/referensi";
 import * as dpjpDal from "@/lib/dal/bpjs/dpjpDal";
 import { auditedCall, type AuditContext } from "./audit";
+import { rsDayKey } from "@/lib/time/rsTime";
 
 export interface BpjsAuditActor {
   actor: string;
@@ -42,7 +43,7 @@ const MOCK_DPJP: dpjpDal.RefDpjpItem[] = [
 ];
 
 function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+  return rsDayKey(new Date());
 }
 
 function ctx(endpoint: string, who: BpjsAuditActor): AuditContext {

@@ -1,3 +1,5 @@
+import { localYmd } from "@/lib/time/localTime";
+
 // Types, constants, helpers, and mock data for Handover (Serah Terima Shift)
 
 export type Shift = "Pagi" | "Siang" | "Malam";
@@ -146,7 +148,7 @@ export function nextDay(iso: string): string {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localYmd(new Date());
 }
 
 // ── Mock data ─────────────────────────────────────────────

@@ -6,6 +6,8 @@
 // Runner antrean kirim E-Klaim (EG-33): AKTIF bawaan tiap 60 dtk (EKLAIM_ANTREAN_INTERVAL_MS; 0 = mati,
 // antrean hanya lewat POST /api/v1/eklaim/antrean/proses). Tanpa runner klaim gagal kirim diam di antrean.
 
+import { rsTimeZone } from "@/lib/time/rsTime";
+
 type Timer = ReturnType<typeof setInterval>;
 const g = globalThis as unknown as {
   __ehisFhirOutboxTimer?: Timer;
@@ -16,6 +18,7 @@ const g = globalThis as unknown as {
 const TASK_ANTREAN_PER_PUTARAN = 50;
 
 export async function mulai() {
+  process.env.TZ = rsTimeZone();
   // SG-03: production selalu menegakkan auth (lib/auth/enforce.ts). Ingatkan bila flag tak eksplisit.
   if (process.env.NODE_ENV === "production" && process.env.AUTH_ENFORCE !== "true") {
     console.warn(

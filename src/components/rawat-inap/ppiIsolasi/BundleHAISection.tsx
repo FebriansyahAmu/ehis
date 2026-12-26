@@ -13,6 +13,7 @@ import {
   initChecks, completionPct, fmtTgl, todayISO, currentShift,
   type BundleTipe, type DailyRecord, type Shift,
 } from "./ppiIsolasiShared";
+import { localYmd } from "@/lib/time/localTime";
 
 // ── Helpers ────────────────────────────────────────────────
 
@@ -203,7 +204,7 @@ function BundleCard({
   // Yesterday compliance count
   const yesterdayISO = (() => {
     const d = new Date(); d.setDate(d.getDate() - 1);
-    return d.toISOString().slice(0, 10);
+    return localYmd(d);
   })();
   const yesterdayRecs = history.filter(r => r.tanggal === yesterdayISO);
   const yesterdayDone = yesterdayRecs.filter(r => completionPct(r.checks) === 100).length;

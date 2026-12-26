@@ -16,6 +16,7 @@ import KopSuratEklaim from "@/components/eklaim/berkas/KopSuratEklaim";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
 import type { TriaseDTO } from "@/lib/schemas/triase";
 import type { IGDPatientDetail } from "@/lib/data";
+import { labelPerangkat } from "@/lib/time/labelZona";
 
 // ── Helpers ───────────────────────────────────────────────
 
@@ -24,7 +25,7 @@ function fmtTanggalJam(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso;
   const tgl = d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
   const jam = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${tgl} · ${jam} WIB`;
+  return `${tgl} · ${jam} ${labelPerangkat(d)}`;
 }
 
 function fmtTanggalShort(s: string): string {

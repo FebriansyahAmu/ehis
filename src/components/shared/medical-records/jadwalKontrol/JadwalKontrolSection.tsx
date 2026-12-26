@@ -24,6 +24,7 @@ import {
 } from "@/lib/api/jadwalKontrol/jadwalKontrol";
 import { SMF_POLI_MAP } from "@/components/igd/tabs/pasienPulang/smfPoliMap";
 import RencanaKontrolPayloadModal from "./RencanaKontrolPayloadModal";
+import { tanggalJam } from "@/lib/time/localTime";
 
 // ── Bentuk item lokal (demo, non-UUID) — identik lintas unit ──
 export interface JadwalKontrolLocal {
@@ -374,7 +375,7 @@ export default function JadwalKontrolSection({
 
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
                 <p className="text-[10px] text-slate-400">
-                  Diterbitkan oleh {issued.pencatat} · {issued.createdAt.slice(0, 10)} {issued.createdAt.slice(11, 16)}
+                  Diterbitkan oleh {issued.pencatat} · {tanggalJam(issued.createdAt)}
                 </p>
                 <div className="flex items-center gap-2">
                   <button
