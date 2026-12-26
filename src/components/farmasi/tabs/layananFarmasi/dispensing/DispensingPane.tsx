@@ -1,31 +1,32 @@
 "use client";
 
-// Siapkan & serahkan obat. Per obat: label & etiket, konfirmasi LASA, 5 benar (dikerjakan satu obat
-// sekaligus, sesuai alur kerja depo) → cek ganda N/P bila ada → edukasi → konfirmasi penyerahan.
-// Kontrak `onSubmit(orderId, items, serahTerima)` sama dengan sebelumnya.
-
 import { useId, useState } from "react";
 import { Ban, ClipboardCheck, CornerUpLeft, Inbox } from "lucide-react";
-import { useSession } from "@/contexts/SessionContext";
-import { Button } from "@/components/ui/button";
-import type { FarmasiOrder, FarmasiOrderItem, SerahTerima } from "@/components/farmasi/farmasiShared";
+import { isNarPsi, type FarmasiOrder } from "@/components/farmasi/farmasiShared";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
+import { Button } from "@/components/ui/button";
+import { useSession } from "@/contexts/SessionContext";
+import { useBuktiPetugas } from "@/hooks/useBuktiPetugas";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
-import { Kemajuan, TahapBelumSiap, isNarPsi } from "../layananShared";
+import type { FarmasiDispensingBody } from "@/lib/schemas/resep/resep";
+import { localYmd } from "@/lib/time/localTime";
+import { fokusIsian } from "@/lib/ui/fokusIsian";
+import { idBatch } from "@/components/farmasi/batch/IsianBatch";
+import { Kemajuan, TahapBelumSiap } from "../layananShared";
 import { CekGandaNarPsi, EdukasiPasien } from "./CekGandaEdukasi";
 import DispensingSelesai from "./DispensingSelesai";
-import { DRAF_SERAH, EDUKASI_ITEMS, obatSiap, serahKosong } from "./isianSerah";
+import {
+  DRAF_SERAH, EDUKASI_ITEMS, galatBatchObat, galatPenerima, obatSiap, perluKeluar, serahKosong, susunSerah, tulisPenerima, type CekObat,
+} from "./isianSerah";
 import KartuSiapkanObat, { idCek } from "./KartuSiapkanObat";
 import PanelPenyerahan, { type SyaratSerah } from "./PanelPenyerahan";
+import { idPenerima, PenerimaObat } from "./PenerimaObat";
 
-function fokus(id: string): void {
-  requestAnimationFrame(() => document.getElementById(id)?.focus());
-}
+const URUT_CEK: (keyof CekObat)[] = ["label", "lasa", "limaBenar"];
 
 interface Props {
   order: FarmasiOrder;
-  /** true = tersimpan. */
-  onSubmit: (orderId: string, items: FarmasiOrderItem[], serahTerima: SerahTerima) => Promise<boolean>;
+  onSubmit: (orderId: string, isi: FarmasiDispensingBody) => Promise<boolean>;
   onKeTelaah: () => void;
 }
 
@@ -63,89 +64,58 @@ export default function DispensingPane({ order, onSubmit, onKeTelaah }: Props) {
 function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const prefix = useId();
   const apoteker = useSession().session?.namaTampil ?? "";
-
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_SERAH, order.id, serahKosong(order));
-  const { cek, edukasi, petugas2, cekGanda } = isian;
+  const { bukti: pendamping, catat: catatPendamping } = useBuktiPetugas(order.id);
+  const { bukti: petugasPenerima, catat: catatPenerima } = useBuktiPetugas(order.id);
   const [coba, setCoba] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [sibuk, setSibuk] = useState(false);
+  const { cek, batch, penerima, edukasi, cekGanda } = isian;
 
+  const hariIni = localYmd(new Date());
   const narPsi = order.items.filter(isNarPsi);
+  const idBatchObat = (itemId: string) => `${prefix}-batch-${itemId}`;
+  const kekuranganCek = order.items.flatMap((it) =>
+    URUT_CEK.filter((k) => !cek[it.id][k] && (k !== "lasa" || it.isLASA)).map((k) => idCek(prefix, it.id, k)));
+  const batchSalah = narPsi.filter((it) => galatBatchObat(it, isian, hariIni));
+  const galatTerima = galatPenerima(penerima, petugasPenerima);
   const siap = order.items.filter((i) => obatSiap(i, cek[i.id])).length;
-  const npOk = narPsi.length === 0 || (!!petugas2.trim() && cekGanda);
   const nEdukasi = edukasi.filter(Boolean).length;
 
-  /** id isian pertama yang masih kosong. */
-  function kosongPertama(): string | null {
-    for (const it of order.items) {
-      const c = cek[it.id];
-      if (!c.label) return idCek(prefix, it.id, "label");
-      if (it.isLASA && !c.lasa) return idCek(prefix, it.id, "lasa");
-      if (!c.limaBenar) return idCek(prefix, it.id, "limaBenar");
-    }
-    if (narPsi.length > 0 && !petugas2.trim()) return `${prefix}-petugas2`;
-    if (narPsi.length > 0 && !cekGanda) return `${prefix}-npok`;
-    return null;
-  }
-
-  const syarat: SyaratSerah[] = [
-    {
-      key: "obat",
-      label: "Obat diperiksa",
-      ok: siap === order.items.length,
-      keterangan: `${siap}/${order.items.length}`,
-      onPilih: () => { const id = kosongPertama(); if (id) fokus(id); },
-    },
+  const syarat: (SyaratSerah & { fokus?: string })[] = [
+    { key: "obat", label: "Obat diperiksa", ok: kekuranganCek.length === 0, keterangan: `${siap}/${order.items.length}`, fokus: kekuranganCek[0] },
     ...(narPsi.length > 0
-      ? [{
-          key: "np",
-          label: "Cek ganda N/P",
-          ok: npOk,
-          onPilih: () => fokus(!petugas2.trim() ? `${prefix}-petugas2` : `${prefix}-npok`),
-        }]
+      ? [
+          { key: "batch", label: "Batch narkotika dan psikotropika", ok: batchSalah.length === 0, fokus: batchSalah[0] && idBatch(idBatchObat(batchSalah[0].id)) },
+          { key: "np", label: "Cek ganda dua petugas", ok: !!pendamping && cekGanda, fokus: pendamping ? `${prefix}-npok` : `${prefix}-petugas2` },
+        ]
       : []),
+    { key: "penerima", label: "Penerima obat", ok: !galatTerima, fokus: galatTerima ? idPenerima(prefix, galatTerima.medan) : undefined },
     {
       key: "edu",
       label: "Edukasi (dianjurkan)",
       ok: nEdukasi === EDUKASI_ITEMS.length,
       opsional: true,
       keterangan: `${nEdukasi}/${EDUKASI_ITEMS.length}`,
-      onPilih: () => fokus(`${prefix}-edu-${Math.max(0, edukasi.findIndex((v) => !v))}`),
+      fokus: `${prefix}-edu-${Math.max(0, edukasi.findIndex((v) => !v))}`,
     },
   ];
 
   function serahkan() {
     setCoba(true);
-    const id = kosongPertama();
-    if (id) return fokus(id);
-    setKonfirmasi(true);
+    const kurang = syarat.find((s) => !s.ok && !s.opsional);
+    if (kurang?.fokus) fokusIsian(kurang.fokus);
+    else setKonfirmasi(true);
   }
 
   async function kirim() {
     if (sibuk) return;
     setSibuk(true);
-    const lasaItems = order.items.filter((i) => i.isLASA);
-    const ok = await onSubmit(
-      order.id,
-      order.items.map((it) => ({ ...it, labelDicetak: cek[it.id].label })),
-      {
-        waktu: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-        perawatPenerima: "",
-        apoteker: apoteker || "Apoteker",
-        petugas2NAR: narPsi.length > 0 ? petugas2.trim() : undefined,
-        verifikatorAkhir: apoteker || undefined,
-        edukasi: EDUKASI_ITEMS.filter((_, i) => edukasi[i]),
-        semuaLabelDicetak: order.items.every((it) => cek[it.id].label),
-        lasaKonfirmasi: lasaItems.length > 0 ? lasaItems.every((it) => cek[it.id].lasa) : undefined,
-        narDoubleCheck: narPsi.length > 0 ? cekGanda : undefined,
-      },
-    );
+    const ok = await onSubmit(order.id, susunSerah(order, isian, { pendamping, penerima: petugasPenerima }));
     if (ok) tandaiTersimpan(isian);
     setSibuk(false);
-    if (ok) setKonfirmasi(false);
+    setKonfirmasi(false);
   }
-
-  const tandai = (it: FarmasiOrderItem) => coba && !obatSiap(it, cek[it.id]);
 
   return (
     <div className="@container space-y-4">
@@ -166,7 +136,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
         <div className="space-y-3">
           <section aria-labelledby={`${prefix}-siap`}>
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h3 id={`${prefix}-siap`} className="flex-1 text-sm font-semibold text-slate-900">Siapkan & periksa obat</h3>
+              <h3 id={`${prefix}-siap`} className="flex-1 text-sm font-semibold text-slate-900">Siapkan dan periksa obat</h3>
               <Kemajuan n={siap} total={order.items.length} />
             </div>
             <ul className="space-y-2">
@@ -177,22 +147,39 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
                   order={order}
                   item={it}
                   cek={cek[it.id]}
-                  tandaiKurang={tandai(it)}
+                  tandaiKurang={coba && !obatSiap(it, cek[it.id])}
                   onCek={(k, v) => atur((isi) => ({ ...isi, cek: { ...isi.cek, [it.id]: { ...isi.cek[it.id], [k]: v } } }))}
+                  batch={isNarPsi(it) && perluKeluar(it) > 0 ? {
+                    id: idBatchObat(it.id),
+                    baris: batch[it.id] ?? [],
+                    galat: coba ? galatBatchObat(it, isian, hariIni) : null,
+                    onUbah: (baris) => atur((isi) => ({ ...isi, batch: { ...isi.batch, [it.id]: baris } })),
+                  } : null}
                 />
               ))}
             </ul>
           </section>
 
-          <CekGandaNarPsi
+          {narPsi.length > 0 && (
+            <CekGandaNarPsi
+              prefix={prefix}
+              resepId={order.id}
+              items={narPsi}
+              bukti={pendamping}
+              onBukti={catatPendamping}
+              selesai={cekGanda}
+              onSelesai={(v) => ubah({ cekGanda: v })}
+              tandaiKurang={coba}
+            />
+          )}
+          <PenerimaObat
             prefix={prefix}
-            items={narPsi}
-            petugas={petugas2}
-            onPetugas={(v) => ubah({ petugas2: v })}
-            selesai={cekGanda}
-            onSelesai={(v) => ubah({ cekGanda: v })}
-            galatPetugas={coba && narPsi.length > 0 && !petugas2.trim()}
-            galatSelesai={coba && narPsi.length > 0 && !cekGanda}
+            order={order}
+            nilai={penerima}
+            onUbah={(isi) => atur((k) => ({ ...k, penerima: { ...k.penerima, ...isi } }))}
+            galat={coba ? galatTerima : null}
+            bukti={petugasPenerima}
+            onBukti={catatPenerima}
           />
           <EdukasiPasien prefix={prefix} value={edukasi} onChange={(v) => ubah({ edukasi: v })} />
         </div>
@@ -200,9 +187,10 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
         <PanelPenyerahan
           prefix={prefix}
           order={order}
-          syarat={syarat}
+          syarat={syarat.map(({ fokus, ...s }) => ({ ...s, onPilih: () => fokus && fokusIsian(fokus) }))}
           galat={coba}
           apoteker={apoteker}
+          penerima={tulisPenerima(penerima, petugasPenerima)}
           edukasiKurang={nEdukasi < EDUKASI_ITEMS.length}
           konfirmasi={konfirmasi}
           onKonfirmasi={setKonfirmasi}

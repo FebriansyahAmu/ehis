@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Info, Baby, User, AlertCircle, Link2 } from "lucide-react";
+import { Info, Baby, User, AlertCircle, Link2, Droplets } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ObatRecord } from "@/lib/master/obatMock";
 import { Field, TextArea, SectionGroup } from "@/components/master/shared";
@@ -68,6 +68,17 @@ export default function KlinisTab({ draft, onPatch }: KlinisTabProps) {
             value={draft.dosisAnak ?? ""}
             onChange={(v) => onPatch({ dosisAnak: v || undefined })}
             placeholder="Contoh: 25-45 mg/kgBB/hari dibagi 2-3 dosis."
+            rows={2}
+          />
+        </div>
+        <div className="mt-3">
+          <ClinicalField
+            icon={Droplets}
+            iconCls="text-sky-700 bg-sky-50"
+            label="Gangguan ginjal"
+            value={draft.dosisGinjal ?? ""}
+            onChange={(v) => onPatch({ dosisGinjal: v || undefined })}
+            placeholder="Salin dari label obat. Contoh: CrCl 26-50: 1 g tiap 12 jam. CrCl 10-25: 500 mg tiap 12 jam."
             rows={2}
           />
         </div>

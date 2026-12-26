@@ -10,7 +10,9 @@
  */
 
 import { FHIR_SYSTEM, orgIdentifierSystem, toFhirDateTime, type FhirResourceBase } from "../fhirShared";
-import { MEDICATION_CATEGORY_DISPLAY, ORDER_PRIORITY, ROUTE_ATC, lookup, type KategoriResep } from "../conceptMap";
+import { ALASAN_HENTI_FHIR, MEDICATION_CATEGORY_DISPLAY, ORDER_PRIORITY, ROUTE_ATC, lookup, type KategoriResep } from "../conceptMap";
+import { labelSumber } from "@/lib/mar/sumberObat";
+import { labelHenti, type AlasanHenti } from "@/lib/resep/henti";
 
 type FhirRes = FhirResourceBase & Record<string, unknown>;
 type Ref = { ihsId: string; nama: string };
@@ -117,6 +119,7 @@ export interface LocalResepItem {
   aturanPakai: string | null;
   durasiHari: number;
   keterangan: string | null;
+  henti: { alasan: string | null; dipakai: boolean } | null;
 }
 
 export interface MedicationRefs {
@@ -127,8 +130,22 @@ export interface MedicationRefs {
   medication: Ref;
 }
 
-function statusOf(r: LocalResep): string {
+const SISTEM_ALASAN_HENTI = "http://terminology.hl7.org/CodeSystem/medicationrequest-status-reason";
+
+function alasanHentiOf({ henti }: LocalResepItem) {
+  if (!henti) return {};
+  const coding = ALASAN_HENTI_FHIR[henti.alasan as AlasanHenti];
+  return {
+    statusReason: {
+      ...(coding ? { coding: [{ system: SISTEM_ALASAN_HENTI, ...coding }] } : {}),
+      text: labelHenti(henti.alasan),
+    },
+  };
+}
+
+function statusOf(r: LocalResep, { henti }: LocalResepItem): string {
   if (r.deleted) return "entered-in-error";
+  if (henti) return henti.dipakai ? "stopped" : "cancelled";
   if (r.status === "Dibatalkan") return "cancelled";
   if (r.status === "Selesai") return "completed";
   return "active";
@@ -157,7 +174,8 @@ export function toFhirMedicationRequest(
       { system: orgIdentifierSystem("prescription", refs.orgId), use: "official", value: r.id },
       { system: `http://sys-ids.kemkes.go.id/prescription-item/${refs.orgId}`, use: "official", value: `${r.id}-${i.seq}` },
     ],
-    status: statusOf(r),
+    status: statusOf(r, i),
+    ...alasanHentiOf(i),
     intent: "order",
     category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/medicationrequest-category", ...cat }] }],
     priority: lookup(ORDER_PRIORITY, r.prioritas) ?? "routine",
@@ -220,7 +238,7 @@ export function toFhirMedicationDispense(
  * (MAR mencatat jam pemberian, bukan durasi). `dose` hanya bila dosis teks terurai ke UCUM (links/mar.ts).
  */
 export function toFhirMedicationAdministration(
-  m: { dosis: string; rute: string; perawat2: string; catatan: string },
+  m: { dosis: string; rute: string; perawat2: string; sumberObat: string | null; catatan: string },
   plan: { status: "completed" | "not-done" | "entered-in-error"; alasan?: string; waktu: Date },
   medication: FhirRes,
   refs: MedicationRefs & { request: { ihsId: string } },
@@ -229,7 +247,12 @@ export function toFhirMedicationAdministration(
   const route = lookup(ROUTE_ATC, m.rute);
   const when = toFhirDateTime(plan.waktu);
   const inpatient = refs.unit === "RawatInap";
-  const note = [m.catatan.trim(), m.perawat2.trim() ? `Verifikator kedua (HAM): ${m.perawat2.trim()}` : ""].filter(Boolean);
+  const sumber = labelSumber(m.sumberObat);
+  const note = [
+    m.catatan.trim(),
+    m.perawat2.trim() ? `Verifikator kedua (HAM): ${m.perawat2.trim()}` : "",
+    sumber ? `Asal obat: ${sumber}` : "",
+  ].filter(Boolean);
   return {
     resourceType: "MedicationAdministration",
     contained: [{ ...medication, id: "med" }],

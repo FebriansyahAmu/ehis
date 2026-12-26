@@ -5,9 +5,9 @@
 // billing.kasir).
 
 import { pastikanShiftBerjalan } from "./jagaShift";
+import { nomorDokumen } from "./nomorDokumen";
 import * as shiftDal from "@/lib/dal/billing/shiftDal";
 import * as setoranDal from "@/lib/dal/billing/setoranDal";
-import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { namaTampilPegawai, resolveActorNama } from "@/lib/services/actorName";
 import { transaction, type Tx } from "@/lib/db/prisma";
@@ -217,9 +217,7 @@ async function recordSetoran(shiftId: string, input: SetoranInput, actor: Actor)
 
   const penyetor = await resolveActorNama(actor);
   const now = new Date();
-  const periode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const seq = await billingCounterDal.nextSeq("STR", periode);
-  const noSetor = `STR/${periode.slice(0, 4)}/${periode.slice(4)}/${String(seq).padStart(5, "0")}`;
+  const noSetor = await nomorDokumen("STR");
 
   await tolakKembar(setoranDal.create(shiftId, {
     noSetor,

@@ -10,23 +10,27 @@ import { cn } from "@/lib/ui/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import type { FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
+import { isNarPsi, type FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
 
 export function fmtRupiah(n: number): string {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 }
 
-export const satuan = (it: FarmasiOrderItem) => it.satuanObat ?? "Tab";
+export const satuan = (it: FarmasiOrderItem) => it.satuanObat;
 
-export const isNarPsi = (it: FarmasiOrderItem) => it.kategori === "Narkotika" || it.kategori === "Psikotropika";
+export function TeksLasa({ item: { namaObat, mirip } }: { item: FarmasiOrderItem }) {
+  return mirip.length > 0
+    ? <><span className="font-semibold">{namaObat}</span>, bukan <span className="font-semibold">{mirip.join(" atau ")}</span></>
+    : <>Nama dan kemasan <span className="font-semibold">{namaObat}</span> sudah dibandingkan dengan obat yang mirip</>;
+}
 
 // ── Penanda per obat ──────────────────────────────────────────────────────────
 
 const PENANDA = "h-5 gap-1 rounded-md px-1.5 text-[10px] font-semibold ring-1 ring-inset";
 
 export function PenandaObat({ item, pulang, className }: { item: FarmasiOrderItem; pulang?: boolean; className?: string }) {
-  const nonFormularium = item.isFormularium === false;
-  if (!item.isHAM && !item.isLASA && !isNarPsi(item) && !nonFormularium && !pulang) return null;
+  const diLuar = item.isFormularium === null ? "Tidak ada di master Obat" : !item.isFormularium && "Di luar formularium";
+  if (!item.isHAM && !item.isLASA && !isNarPsi(item) && !diLuar && !pulang) return null;
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>
       {item.isHAM && (
@@ -44,11 +48,7 @@ export function PenandaObat({ item, pulang, className }: { item: FarmasiOrderIte
           <ShieldAlert aria-hidden="true" />{item.kategori === "Narkotika" ? "Narkotika" : "Psikotropika"}
         </Badge>
       )}
-      {nonFormularium && (
-        <Badge className={cn(PENANDA, "bg-white text-slate-600 ring-slate-300")} title="Tidak tercantum di formularium RS">
-          Non-formularium
-        </Badge>
-      )}
+      {diLuar && <Badge className={cn(PENANDA, "bg-white text-slate-600 ring-slate-300")}>{diLuar}</Badge>}
       {pulang && (
         <Badge className={cn(PENANDA, "bg-sky-50 text-sky-800 ring-sky-200")} title="Obat untuk dibawa pulang">
           <Home aria-hidden="true" />Obat pulang

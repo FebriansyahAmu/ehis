@@ -13,6 +13,7 @@ import { getLabResultForKunjungan } from "@/lib/api/lab/labResult";
 import { listRadOrders } from "@/lib/api/rad/radOrder";
 import { getRadResultForKunjungan } from "@/lib/api/rad/radResult";
 import type { IGDDiagnosa } from "@/lib/data";
+import { dipakaiPasien, resepBerlaku } from "@/lib/resep/henti";
 import type {
   TVVSummaryItem, HasilLabSummary, HasilRadSummary, ObatSelamaRawat, TindakanResume,
   ObatPulangItem,
@@ -119,18 +120,17 @@ export async function fetchResumeAggregates(
     }
   }
 
-  // Obat selama rawat — flatten item resep non-batal (mulai = tgl order; akhir = + durasi).
-  // Order ber-flag isObatPulang juga dipetakan ke daftar obat pulang (ceklis resume).
   const obatSelamaRawat: ObatSelamaRawat[] = [];
   const obatPulang: ObatPulangItem[] = [];
   if (resepR.status === "fulfilled") {
     for (const order of resepR.value) {
-      if (order.status === "Dibatalkan") continue;
       for (const it of order.items) {
+        if (!dipakaiPasien(order.status, it)) continue;
         const mulai = new Date(order.createdAt);
-        const akhir = it.durasiHari > 0
+        const rencanaAkhir = it.durasiHari > 0 && resepBerlaku(order.status)
           ? new Date(mulai.getTime() + it.durasiHari * 86400000)
           : null;
+        const akhir = it.henti ? new Date(it.henti.pada) : rencanaAkhir;
         obatSelamaRawat.push({
           namaObat: it.namaObat,
           dosis: it.dosisSekali || it.dosis || it.signa || "—",

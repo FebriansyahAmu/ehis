@@ -15,6 +15,7 @@ const STATUS: { value: StatusDaftar; label: string; dot: string }[] = [
   { value: "belum-lunas", label: "Belum lunas", dot: "bg-rose-500" },
   { value: "dibayar-sebagian", label: "Dibayar sebagian", dot: "bg-amber-500" },
   { value: "lunas", label: "Lunas", dot: "bg-emerald-500" },
+  { value: "perlu-dikembalikan", label: "Lebih bayar", dot: "bg-orange-500" },
   { value: "tanpa-biaya", label: "Belum ada biaya", dot: "bg-slate-400" },
 ];
 

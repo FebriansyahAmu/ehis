@@ -54,14 +54,6 @@ export function daftarTanya(golongan: Golongan, pasien: { gender: "L" | "P"; usi
   ];
 }
 
-/** eGFR CKD-EPI 2021 (mL/menit/1,73 m²), dewasa saja. */
-export function hitungEgfr(kreatinin: number | null, usia: number | null, gender: "L" | "P"): number | null {
-  if (!kreatinin || kreatinin <= 0 || usia === null || usia < 18) return null;
-  const p = gender === "P";
-  const r = kreatinin / (p ? 0.7 : 0.9);
-  return Math.round(142 * Math.min(r, 1) ** (p ? -0.241 : -0.302) * Math.max(r, 1) ** -1.2 * 0.9938 ** usia * (p ? 1.012 : 1));
-}
-
 // ── Catatan alergi umum ─────────────────────────────────────────────────────
 
 /** Nama alergen di rekam medis → menyangkut kontras? `golongan` null = tidak jelas golongannya. */

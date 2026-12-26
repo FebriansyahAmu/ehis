@@ -201,7 +201,6 @@ export default function LaporanKasShiftSheet({ shift, paper }: Props) {
       <SignatureBlock
         leftSlot={{ label: "Petugas Kasir", name: shift.kasirNama }}
         rightSlot={{ label: "Supervisor / Verifikator", name: shift.supervisor ?? "(........................)" }}
-        lokasi="Jakarta"
         tanggalISO={shift.tutupAt ?? shift.bukaAt}
       />
 

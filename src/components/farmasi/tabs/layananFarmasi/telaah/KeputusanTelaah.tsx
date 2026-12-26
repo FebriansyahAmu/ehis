@@ -1,10 +1,6 @@
 "use client";
 
-// Panel keputusan telaah (lengket di wadah lebar): ringkasan syarat yang bisa diklik → fokus ke
-// butir kosong, pilihan Setujui / Kembalikan (radio), alasan wajib saat dikembalikan, catatan,
-// lalu Simpan. Tombol simpan tidak dinonaktifkan untuk memblokir validasi — galat ditampilkan
-// & fokus dipindah; tombol hanya terkunci selama permintaan berjalan.
-
+import type { ReactNode } from "react";
 import { CheckCircle2, CornerUpLeft, Loader2, UserCheck } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { cn } from "@/lib/ui/utils";
@@ -29,7 +25,7 @@ const PILIHAN: { value: HasilTelaah; label: string; ket: string; ikon: typeof Ch
 ];
 
 export default function KeputusanTelaah({
-  prefix, syarat, hasil, onHasil, alasan, onAlasan, catatan, onCatatan,
+  prefix, syarat, hasil, onHasil, alasan, onAlasan, catatan, onCatatan, alasanAlergi,
   galatHasil, galatAlasan, galatSyarat, apoteker, sibuk, onSimpan,
 }: {
   prefix: string;
@@ -40,6 +36,7 @@ export default function KeputusanTelaah({
   onAlasan: (v: string) => void;
   catatan: string;
   onCatatan: (v: string) => void;
+  alasanAlergi: ReactNode;
   galatHasil: boolean;
   galatAlasan: boolean;
   galatSyarat: boolean;
@@ -132,8 +129,10 @@ export default function KeputusanTelaah({
           </div>
         )}
 
+        {hasil === "Disetujui" && alasanAlergi}
+
         <div className="space-y-1">
-          <Label htmlFor={`${prefix}-catatan`} className="text-[11px] text-slate-600">Catatan apoteker <span className="font-normal text-slate-400">· opsional</span></Label>
+          <Label htmlFor={`${prefix}-catatan`} className="text-[11px] text-slate-600">Catatan apoteker <span className="font-normal text-slate-500">(opsional)</span></Label>
           <Textarea
             id={`${prefix}-catatan`}
             value={catatan}

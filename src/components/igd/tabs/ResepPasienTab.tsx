@@ -5,31 +5,33 @@ import { AlertCircle, Building2, Calendar, CheckCircle2, FileText, Phone, Pill, 
 import type { IGDPatientDetail } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
-  OBAT_CATALOG, SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS,
-  KATEGORI_BADGE, type ObatCatalog, obatTersediaToCatalog,
-  getAlergiObatRefs, matchAlergiObatRef, mergeAlergiRefs, type AlergiObatRef,
+  SIGNA_OPTIONS, ATURAN_WAKTU, RUTE_OPTIONS,
+  KATEGORI_BADGE,
   applyStokDepo,
   tteResep,
 } from "@/components/shared/resep/resepShared";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type IsianObat } from "@/components/shared/resep/isianResep";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
+import { useAlergiObat } from "@/components/shared/resep/useAlergiObat";
 import { useDepoFarmasi } from "@/components/shared/resep/useDepoFarmasi";
 import { useFormResep } from "@/components/shared/resep/useFormResep";
+import { useKatalogObat } from "@/components/shared/resep/useKatalogObat";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { KeadaanOrder } from "@/components/shared/medical-records/order/KeadaanOrder";
 import { adalahUuid } from "@/lib/core/uuid";
 import { Select } from "@/components/shared/inputs/Select";
 import {
   KondisiKlinisPanel, AlergiObatBanner, AlergiMatchWarning,
 } from "@/components/shared/resep/ResepKlinisPanel";
-import { getAlergi } from "@/lib/api/asesmenMedis/asesmenAlergi";
+import { matchAlergiObatRef } from "@/lib/alergi/cocokAlergi";
 import { createResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
 import { toast } from "@/lib/ui/toastStore";
-import { listObatTersedia } from "@/lib/api/master/obatTersedia";
 import { listStokKlinis, type StokKlinisRow } from "@/lib/api/inventory/stock";
 import { useSession } from "@/contexts/SessionContext";
 import ObatSearch from "@/components/shared/resep/ObatSearch";
 import ResepCetakModal from "@/components/shared/resep/ResepCetakModal";
 import RiwayatOrderResep from "@/components/shared/resep/RiwayatOrderResep";
+import { useResepKunjungan } from "@/components/shared/resep/useResepKunjungan";
 import type { ResepCetakData } from "@/components/shared/resep/ResepCetakTemplate";
 import TteBarcode from "@/components/shared/resep/TteBarcode";
 import { BarisObat } from "./resep/BarisObat";
@@ -81,8 +83,10 @@ export default function ResepPasienTab({
   const order = useFormResep(patient.id, OBAT_KOSONG);
   const { obat: form, items, catatan, kondisi } = order.isian;
   const depo = useDepoFarmasi(order.isian.depo, "IGD");
+  const resep = useResepKunjungan(patient.id, order.versiRiwayat);
   const [periksaHam, setPeriksaHam] = useState(false);
-  const [dbAlergiRefs, setDbAlergiRefs] = useState<AlergiObatRef[]>([]);
+  const { katalog, ...muatanKatalog } = useKatalogObat(patient.id);
+  const alergi = useAlergiObat({ kunjunganId: patient.id, noRM: patient.noRM, catatan: patient.riwayatAlergi });
   // Resep tertanda-tangan (TTE) hasil order → dipakai layar sukses + cetak.
   const [signedOrder, setSignedOrder] = useState<ResepCetakData | null>(null);
   const [showCetak, setShowCetak] = useState(false);
@@ -93,17 +97,6 @@ export default function ResepPasienTab({
 
   const riwayat = RIWAYAT_MOCK[patient.noRM] ?? [];
 
-  // Katalog cari-obat = obat ter-formularium DB (obat-tersedia). Fallback OBAT_CATALOG mock bila
-  // kosong/unauth (mis. formularium belum di-set / pasien demo). Obat tampil HANYA bila Aktif &
-  // sudah dipetakan ke formularium ≥1 ruangan (Mapping Hub → Formularium).
-  const [obatKatalog, setObatKatalog] = useState<ObatCatalog[]>([]);
-  useEffect(() => {
-    const ac = new AbortController();
-    listObatTersedia({}, ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setObatKatalog(rows.map(obatTersediaToCatalog)); })
-      .catch(() => {});
-    return () => ac.abort();
-  }, []);
   // Overlay stok ADVISORY: saldo Obat di depo terpilih (tidak memfilter/menggagalkan peresepan).
   // Penjaga stok sesungguhnya ada di dispensing Farmasi (movement OUT anti-negatif).
   const depoId = depo.id;
@@ -117,43 +110,20 @@ export default function ResepPasienTab({
     return () => ac.abort();
   }, [depoId]);
 
-  const obatSource = useMemo(() => {
-    const base = obatKatalog.length ? obatKatalog : OBAT_CATALOG;
-    return depoId && stokDepo?.depoId === depoId ? applyStokDepo(base, stokDepo.map) : base;
-  }, [obatKatalog, stokDepo, depoId]);
+  const obatSource = useMemo(
+    () => (depoId && stokDepo?.depoId === depoId ? applyStokDepo(katalog, stokDepo.map) : katalog),
+    [katalog, stokDepo, depoId],
+  );
 
-  // Tarik alergi NYATA pasien dari rekam medis (Asesmen Medis → Alergi) bila kunjungan terpersist.
-  // (Pasien demo non-UUID → lewati; state awal sudah []; halaman remount per pasien.)
-  useEffect(() => {
-    if (!adalahUuid(patient.id)) return;
-    const ac = new AbortController();
-    getAlergi(patient.id, ac.signal)
-      .then((dto) => {
-        if (ac.signal.aborted) return;
-        setDbAlergiRefs(
-          dto.items
-            .filter((it) => it.category === "Obat")
-            .map((it) => ({
-              allergen: it.allergen,
-              reactions: it.reactions,
-              severity: it.severity,
-              bzaKode: it.bzaKode ?? undefined,
-            })),
-        );
-      })
-      .catch(() => {}); // diam — fallback ke mock/teks bebas
-    return () => ac.abort();
-  }, [patient.id]);
-
-  // Referensi alergi obat = DB (rekam medis) ⊕ teks bebas/mock anamnesis. DPJP kontak → "-".
-  const alergiRefs     = mergeAlergiRefs(dbAlergiRefs, getAlergiObatRefs(patient.noRM, patient.riwayatAlergi));
-  const alergiObat     = alergiRefs.map((r) => r.allergen);
   const dpjpKontak     = (patient as { dpjpKontak?: string }).dpjpKontak?.trim() || "-";
-  const formAlergiHit  = form.namaObat ? matchAlergiObatRef(form.namaObat, alergiRefs) : null;
+  const formAlergiHit  = form.namaObat ? matchAlergiObatRef(form.namaObat, alergi.daftar) : null;
 
   const copyOrderToForm = (o: ResepOrderDTO) => {
-    order.tambahBaris(...salinanOrder(o));
-    toast.success("Disalin ke resep", `${o.items.length} item dari order ${o.depoNama}`);
+    const salinan = salinanOrder(o);
+    if (salinan.length === 0) return toast.warning("Tidak ada yang disalin", "Semua obat di resep ini sudah dihentikan");
+    order.tambahBaris(...salinan);
+    const berhenti = o.items.length - salinan.length;
+    toast.success("Disalin ke resep", [`${salinan.length} obat dari ${o.depoNama}`, berhenti && `${berhenti} obat yang dihentikan tidak ikut`].filter(Boolean).join(". "));
   };
 
   const copyFromHistory = (asal: RiwayatResepItem) => order.tambahBaris(barisResep(asal, asal.id));
@@ -298,6 +268,8 @@ export default function ResepPasienTab({
         />
       )}
       <KeadaanOrder nama="Resep" order={order} />
+      <GalatMuatan sebutan="Alergi pasien" adaData={alergi.daftar.length > 0} galat={alergi.galat} onUlang={() => void alergi.muat()} />
+      <GalatMuatan sebutan="Daftar obat" adaData={muatanKatalog.adaData} galat={muatanKatalog.galat} onUlang={() => void muatanKatalog.muat()} />
       {/* ── Prescriber info header ── */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -381,7 +353,7 @@ export default function ResepPasienTab({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* ── Left: kondisi klinis + form ── */}
         <div className="flex flex-col gap-3">
-          <KondisiKlinisPanel gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
+          <KondisiKlinisPanel kunjunganId={patient.id} gender={patient.gender} value={kondisi} onChange={(nilai) => order.ubah({ kondisi: nilai })} />
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="mb-3 text-xs font-semibold text-slate-700">
@@ -389,14 +361,14 @@ export default function ResepPasienTab({
             </p>
 
             <div className="flex flex-col gap-3">
-              <AlergiObatBanner allergens={alergiObat} />
+              <AlergiObatBanner daftar={alergi.daftar} />
 
               <Field label="Cari Obat" required>
                 <ObatSearch
                   value={form.namaObat}
                   onSelect={order.pilihObat}
                   catalog={obatSource}
-                  showStock={obatKatalog.length === 0}
+                  showStock={muatanKatalog.contoh}
                 />
               </Field>
 
@@ -564,7 +536,7 @@ export default function ResepPasienTab({
                       index={i}
                       onRemove={() => order.hapusBaris(item.id)}
                       onEdit={order.ubahBaris}
-                      alergiHit={matchAlergiObatRef(item.namaObat, alergiRefs)}
+                      alergiHit={matchAlergiObatRef(item.namaObat, alergi.daftar)}
                     />
                   ))}
                 </div>
@@ -586,7 +558,7 @@ export default function ResepPasienTab({
       </div>
 
       {/* ── Riwayat order resep (status pemenuhan Farmasi: belum diterima / diproses / selesai) ── */}
-      <RiwayatOrderResep kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} refreshKey={order.versiRiwayat} />
+      <RiwayatOrderResep kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} resep={resep} />
 
       {/* ── Riwayat resep (template copy-dari-kunjungan lalu) ── */}
       {riwayat.length > 0 && (

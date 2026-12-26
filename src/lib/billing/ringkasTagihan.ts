@@ -14,6 +14,7 @@ export function ringkasTagihan(
 ): RingkasanTagihanDTO {
   const berstatus = (status: Parameters<typeof cocokStatus>[0]) => baris.filter((b) => cocokStatus(status, b));
   const belumLunas = berstatus("belum-lunas");
+  const lebih = berstatus("perlu-dikembalikan");
   return {
     semua: angka(baris),
     perStatus: {
@@ -21,8 +22,11 @@ export function ringkasTagihan(
       "dibayar-sebagian": angka(berstatus("dibayar-sebagian")),
       lunas: angka(berstatus("lunas")),
       "tanpa-biaya": angka(berstatus("tanpa-biaya")),
+      "perlu-dikembalikan": angka(lebih),
     },
+    lebihBayar: lebih.reduce((jumlah, b) => jumlah + b.lebihBayar, 0),
     terbesar: belumLunas.toSorted((a, b) => b.sisa - a.sisa).slice(0, terbesar),
+    terlebih: lebih.toSorted((a, b) => b.lebihBayar - a.lebihBayar).slice(0, terbesar),
     terpotong,
   };
 }

@@ -114,7 +114,7 @@ export default function RegisterNarPsiPane() {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-slate-900">Register narkotika &amp; psikotropika</h2>
-          <p className="text-[11px] text-muted-foreground">UU 35/2009 · UU 5/1997 · PMK 3/2015 · rekap SIPNAP</p>
+          <p className="text-[11px] text-muted-foreground">UU 35/2009 · UU 5/1997 · Permenkes 5/2023 · rekap SIPNAP</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">

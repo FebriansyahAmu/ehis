@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { Lock, Wallet } from "lucide-react";
+import { HandCoins, Lock, Wallet } from "lucide-react";
 import { BadgeNada } from "@/components/bpjs/shared/vclaimUi";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import type { BillingKunjunganRowDTO } from "@/lib/api/billing/cariTagihan";
 import { rp } from "@/lib/billing/rupiah";
 import { cn } from "@/lib/ui/utils";
-import { NADA_PENJAMIN, STATUS_BAYAR, hrefBayar, hrefTagihan, penjaminTagihan, tempatRawat } from "./petaTagihan";
+import { NADA_PENJAMIN, STATUS_BAYAR, hrefBayar, hrefRefund, hrefTagihan, penjaminTagihan, tempatRawat } from "./petaTagihan";
 
 const TANGGAL = new Intl.DateTimeFormat("id-ID", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -24,7 +24,7 @@ const BARIS = cn(
 );
 
 function BarisTagihan({ tagihan, bolehBayar }: { tagihan: BillingKunjunganRowDTO; bolehBayar: boolean }) {
-  const { kunjunganId, pasien, waktuKunjungan, sisa } = tagihan;
+  const { kunjunganId, pasien, waktuKunjungan, sisa, lebihBayar } = tagihan;
   const penjamin = penjaminTagihan(tagihan.penjaminTipe);
   const status = STATUS_BAYAR[tagihan.billingStatus];
 
@@ -57,6 +57,7 @@ function BarisTagihan({ tagihan, bolehBayar }: { tagihan: BillingKunjunganRowDTO
       </td>
       <td data-label="Sisa" className={cn(SEL, ANGKA, "text-sm font-semibold", sisa > 0 ? "text-slate-900" : "text-muted-foreground")}>
         {rp(sisa)}
+        {lebihBayar > 0 && <p className="text-xs font-medium text-amber-800">lebih bayar {rp(lebihBayar)}</p>}
       </td>
       <td data-label="Status" className={SEL}>
         <span className="flex flex-wrap items-center gap-1.5">
@@ -78,6 +79,14 @@ function BarisTagihan({ tagihan, bolehBayar }: { tagihan: BillingKunjunganRowDTO
               <Link href={hrefBayar(kunjunganId)}>
                 <Wallet aria-hidden="true" />
                 Bayar<span className="sr-only"> tagihan {pasien.nama}</span>
+              </Link>
+            </Button>
+          )}
+          {lebihBayar > 0 && (
+            <Button asChild size="xs" variant="outline" className={cn(SENTUH, "z-10 bg-white")}>
+              <Link href={hrefRefund(kunjunganId)}>
+                <HandCoins aria-hidden="true" />
+                Kembalikan<span className="sr-only"> uang {pasien.nama}</span>
               </Link>
             </Button>
           )}

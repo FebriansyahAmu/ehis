@@ -58,7 +58,7 @@ export const barisResep = (obat: IsianObat, asalId?: string): BarisResep => ({
 });
 
 export const salinanOrder = (order: ResepOrderDTO): BarisResep[] =>
-  order.items.map((it) =>
+  order.items.filter((it) => !it.henti).map((it) =>
     barisResep({
       ...it,
       dosis: it.dosis ?? "",

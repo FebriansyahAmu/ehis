@@ -7,7 +7,10 @@
 
 import * as defaultDal from "@/lib/dal/asesmenMedis/asesmenAlergiDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import { kenaliAlergen } from "@/lib/alergi/kenaliAlergen";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { kodeZat } from "@/lib/services/alergi/alergiPasienService";
+import { muatKamusObat } from "@/lib/services/alergi/kamusObat";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type {
@@ -33,7 +36,7 @@ function toItemDTO(a: NonNullAlergi): AlergiItemDTO {
     status: a.status as AlergiStatus,
     keterangan: a.keterangan,
     snomedCode: a.snomedCode,
-    bzaKode: a.bzaKode,
+    zatAktif: kodeZat(a),
     pemeriksa: a.pemeriksa,
     createdAt: a.createdAt.toISOString(),
   };
@@ -62,7 +65,10 @@ export function makeAsesmenAlergiService(deps: { dal?: Dal } = {}) {
   /** Tambah 1 alergen (INSERT tunggal). Menambah alergen ⇒ NKA tak lagi benar → bersihkan. */
   async function addItem(kunjunganId: string, input: AlergiItemInput, actor: Actor): Promise<AlergiItemDTO> {
     await assertKunjungan(kunjunganId);
-    const pemeriksa = await resolveActorNama(actor);
+    const [pemeriksa, zatAktif] = await Promise.all([
+      resolveActorNama(actor),
+      input.category === "Obat" ? muatKamusObat().then((kamus) => kenaliAlergen(input.allergen, input.zatAktif, kamus).zatAktif) : [],
+    ]);
 
     const row = await dal.createItem({
       kunjunganId,
@@ -73,7 +79,8 @@ export function makeAsesmenAlergiService(deps: { dal?: Dal } = {}) {
       status: input.status,
       keterangan: input.keterangan ?? null,
       snomedCode: input.snomedCode ?? null,
-      bzaKode: input.bzaKode ?? null,
+      bzaKode: zatAktif[0] ?? null,
+      zatAktif,
       pemeriksa,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,

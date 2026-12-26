@@ -32,6 +32,7 @@ import { hitungRingkasan, type ResepItem } from "./landing/farmasiLanding";
 import { INGATAN_FARMASI, muatFarmasi, resepBaru, type DataFarmasi } from "./landing/muatFarmasi";
 import { RingkasanFarmasi, type TujuanRingkasan } from "./landing/RingkasanFarmasi";
 import { INGATAN_SARING, SARING_AWAL, type PenandaResep, type SaringResep, type SaringTahap } from "./landing/saringResep";
+import { TindakLanjut } from "./landing/tindakLanjut/TindakLanjut";
 import { WorklistResep } from "./landing/WorklistResep";
 import { WorklistBmhp } from "./landing/WorklistBmhp";
 import { AntreanFarmasi } from "./antrean/AntreanFarmasi";
@@ -125,8 +126,13 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
     if (busyId) return false;
     setBusyId(o.id);
     try {
-      const dto = await receiveFarmasiBmhp(o.id);
-      toast.success("BMHP dikeluarkan", `${dto.noOrder} · stok keluar dari ${dto.depoNama || "depo"}`);
+      const { order, stokKurang } = await receiveFarmasiBmhp(o.id);
+      const depo = order.depoNama || "depo";
+      if (stokKurang.length === 0) toast.success("BMHP dikeluarkan", `${order.noOrder} · stok keluar dari ${depo}`);
+      else {
+        const kurang = stokKurang.map((s) => `${s.nama} kurang ${s.kurang} ${s.satuan}`).join(", ");
+        toast.warning("BMHP dikeluarkan, stoknya tidak cukup", `${kurang}. Periksa tanggal kedaluwarsa dan hitung ulang stok ${depo}`);
+      }
       await muat();
       return true;
     } catch (e) {
@@ -226,6 +232,7 @@ export default function FarmasiPageView({ hariIniServer }: { hariIniServer: stri
         {!gagalTotal && (
           <>
             <RingkasanFarmasi siap={siap} r={ringkasan} onPilih={pilihRingkasan} />
+            {can("ancillary.farmasi.serah", "read") && <TindakLanjut bisaUbah={bolehKeluarkan} />}
 
             <Tabs ref={tabsRef} value={view} onValueChange={(v) => setView(v as View)} className="scroll-mt-4 gap-3">
               {/* Tab bergulir (tidak membungkus baris); garis bawah tab aktif di bottom-0 agar tak terpotong. */}

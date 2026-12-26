@@ -8,16 +8,18 @@
 import { Check, CornerUpLeft, History } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { FarmasiOrder, FarmasiOrderItem, SerahTerima, TelaahData } from "@/components/farmasi/farmasiShared";
+import type { FarmasiOrder, TelaahIsi } from "@/components/farmasi/farmasiShared";
 import type { FarmasiOrderCallbacks } from "@/components/farmasi/FarmasiOrderTabs";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { useNilaiIngat } from "@/hooks/useNilaiIngat";
 import { makeIngatan } from "@/lib/ingatan/ingatan";
+import type { FarmasiDispensingBody } from "@/lib/schemas/resep/resep";
 import { DRAF_TELAAH, bisaDitelaah } from "./layananFarmasi/telaah/isianTelaah";
 import TelaahPane from "./layananFarmasi/telaah/TelaahPane";
 import DispensingPane from "./layananFarmasi/dispensing/DispensingPane";
 import { DRAF_SERAH, bisaDiserahkan } from "./layananFarmasi/dispensing/isianSerah";
 import DokumenPane from "./layananFarmasi/DokumenPane";
+import { PeringatanDihentikan } from "./layananFarmasi/ObatDihentikan";
 import RiwayatResepPane from "./layananFarmasi/RiwayatResepPane";
 
 type Langkah = "telaah" | "dispensing" | "dokumen" | "riwayat";
@@ -62,14 +64,14 @@ export default function LayananFarmasiTab({ order, callbacks }: Props) {
   const tandaTelaah: Tanda = order.telaah?.result === "Disetujui" ? "selesai" : order.telaah?.result === "Dikembalikan" ? "kembali" : null;
   const tandaSerah: Tanda = order.status === "Selesai" ? "selesai" : null;
 
-  async function telaah(orderId: string, data: TelaahData) {
+  async function telaah(orderId: string, data: TelaahIsi) {
     const ok = await callbacks.onTelaahSubmit(orderId, data);
     if (ok && data.result === "Disetujui") setAktif("dispensing");
     return ok;
   }
 
-  async function serahkan(orderId: string, items: FarmasiOrderItem[], st: SerahTerima) {
-    const ok = await callbacks.onDispensasiSubmit(orderId, items, st);
+  async function serahkan(orderId: string, isi: FarmasiDispensingBody) {
+    const ok = await callbacks.onDispensasiSubmit(orderId, isi);
     if (ok) setAktif("dokumen");
     return ok;
   }
@@ -101,6 +103,7 @@ export default function LayananFarmasiTab({ order, callbacks }: Props) {
         subjek={order.id}
         alasan="Resep ini sudah diproses, jadi isian ini tidak bisa disimpan lagi."
       />
+      <PeringatanDihentikan obat={order.obatDihentikan ?? []} />
 
       {/* forceMount + disembunyikan saat tidak aktif → isian telaah/penyiapan bertahan antartab. */}
       <TabsContent value="telaah" forceMount className="data-[state=inactive]:hidden">

@@ -10,7 +10,7 @@ type AtauSemua<T> = T | typeof SEMUA;
 export const PERIODE = [SEMUA, "hari-ini", "7-hari", "bulan-ini", "rentang"] as const;
 export type Periode = (typeof PERIODE)[number];
 
-export const STATUS_DAFTAR = ["belum-lunas", "dibayar-sebagian", "lunas", "tanpa-biaya"] as const satisfies readonly StatusTagihan[];
+export const STATUS_DAFTAR = ["belum-lunas", "dibayar-sebagian", "lunas", "perlu-dikembalikan", "tanpa-biaya"] as const satisfies readonly StatusTagihan[];
 export type StatusDaftar = (typeof STATUS_DAFTAR)[number];
 
 export interface SaringanLayar {

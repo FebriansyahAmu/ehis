@@ -58,6 +58,11 @@ model User {
   lastLoginAt      DateTime? @map("last_login_at") @db.Timestamptz(3)
   lastLoginIp      String?   @map("last_login_ip")
 
+  pinHash           String?   @map("pin_hash")
+  pinDiaturAt       DateTime? @map("pin_diatur_at") @db.Timestamptz(3)
+  pinGagal          Int       @default(0) @map("pin_gagal")
+  pinTerkunciSampai DateTime? @map("pin_terkunci_sampai") @db.Timestamptz(3)
+
   /// WAJIB: setiap akun harus pegawai terdaftar (zero orphan account).
   /// Provisioning: validasi NIK → resolve pegawai → set pegawaiId. Dokter? = pegawai.practitionerId.
   pegawaiId String  @unique @map("pegawai_id") @db.Uuid

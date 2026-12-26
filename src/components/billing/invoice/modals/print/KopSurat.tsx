@@ -37,7 +37,7 @@ export default function KopSurat() {
         {/* Identity */}
         <div className="flex-1 text-center">
           <p className="text-[11px] uppercase tracking-[0.2em] text-slate-600">
-            Pemerintah {rs.kepemilikan === "Pemerintah Pusat" ? "Republik Indonesia" : "Provinsi DKI Jakarta"}
+            Pemerintah {rs.kepemilikan === "Pemerintah Pusat" ? "Republik Indonesia" : `Provinsi ${rs.alamat.provinsi}`}
           </p>
           <h1 className="mt-0.5 text-[20px] font-bold uppercase leading-tight tracking-wide text-slate-900">
             {rs.nama}

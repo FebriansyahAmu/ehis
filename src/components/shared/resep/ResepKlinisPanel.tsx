@@ -1,7 +1,10 @@
 "use client";
 
 import { Activity, Baby, AlertTriangle, Droplets, ShieldAlert } from "lucide-react";
+import { GinjalTerakhir } from "@/components/shared/ginjal/GinjalTerakhir";
 import { Select } from "@/components/shared/inputs/Select";
+import type { AlergiObatRef } from "@/lib/alergi/cocokAlergi";
+import { adalahUuid } from "@/lib/core/uuid";
 import { cn } from "@/lib/utils";
 import {
   GINJAL_OPTIONS, MENYUSUI_OPTIONS, KEHAMILAN_OPTIONS, KONDISI_NETRAL,
@@ -15,8 +18,9 @@ function isNetral(field: keyof KondisiKlinis, v: string) {
 }
 
 export function KondisiKlinisPanel({
-  gender, value, onChange,
+  kunjunganId, gender, value, onChange,
 }: {
+  kunjunganId?: string;
   gender?: "L" | "P";
   value: KondisiKlinis;
   onChange: (next: KondisiKlinis) => void;
@@ -44,6 +48,7 @@ export function KondisiKlinisPanel({
             options={[...GINJAL_OPTIONS]}
             className={cn(!isNetral("ginjal", value.ginjal) && "border-amber-300 bg-amber-50/40")}
           />
+          {kunjunganId && adalahUuid(kunjunganId) && <GinjalTerakhir kunjunganId={kunjunganId} />}
         </div>
 
         {showWanita && (
@@ -84,19 +89,19 @@ export function KondisiKlinisPanel({
   );
 }
 
-// ── Banner alergi obat (dari anamnesis) ───────────────────
-
-export function AlergiObatBanner({ allergens }: { allergens: string[] }) {
-  if (allergens.length === 0) return null;
+export function AlergiObatBanner({ daftar }: { daftar: readonly AlergiObatRef[] }) {
+  if (daftar.length === 0) return null;
+  const takDikenal = daftar.filter((a) => a.dikenali === false).map((a) => a.allergen);
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2">
-      <ShieldAlert size={13} className="mt-0.5 shrink-0 text-rose-500" />
+    <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px]/relaxed text-rose-900">
+      <ShieldAlert aria-hidden="true" size={13} className="mt-0.5 shrink-0 text-rose-600" />
       <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-rose-600">Alergi Obat Tercatat</p>
-        <p className="text-[11px] text-rose-700">
-          {allergens.join(" · ")}
-          <span className="ml-1 font-normal text-rose-400">— sistem memperingatkan bila obat sejenis dipilih</span>
-        </p>
+        <p><span className="font-semibold">Alergi pasien:</span> {daftar.map((a) => a.allergen).join(", ")}</p>
+        {takDikenal.length > 0 && (
+          <p className="mt-0.5 font-medium text-amber-900">
+            {takDikenal.join(", ")} belum dikenali di Master Obat, jadi tidak bisa diperiksa otomatis. Pastikan sendiri isi obatnya.
+          </p>
+        )}
       </div>
     </div>
   );

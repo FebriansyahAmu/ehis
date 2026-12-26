@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Pill, BookOpen } from "lucide-react";
+import { adalahUuid } from "@/lib/core/uuid";
 import type { ResepRIItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { type ResepPatient } from "@/components/shared/resep/resepShared";
@@ -27,7 +28,7 @@ export default function ResepTab({ patient }: Props) {
   const [items,        setItems]        = useState<ResepRIItem[]>(patient.resepRI?.items ?? []);
   const [showPIOModal, setShowPIOModal] = useState(false);
 
-  const activeItems = items.filter((i) => i.aktif);
+  const activeItems = adalahUuid(patient.kunjunganId ?? "") ? [] : items.filter((i) => i.aktif);
   const pioPending  = getPIOLogsForRM(patient.noRM).filter((l) => l.status === "Pending").length;
 
   function handleSendOrder(draft: ResepRIItem[]) { setItems((p) => [...draft, ...p]); }

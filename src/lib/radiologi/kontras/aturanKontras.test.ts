@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bacaAlergen, daftarTanya, hitungEgfr, nilaiSkrining, peringatanZat, saranPencegahan, syaratKeputusan, tingkatTertinggi,
+  bacaAlergen, daftarTanya, nilaiSkrining, peringatanZat, saranPencegahan, syaratKeputusan, tingkatTertinggi,
   type IsianSkrining, type ReaksiRingkas,
 } from "./aturanKontras";
 import { nilaiGejala, zatPengganti } from "./katalogKontras";
@@ -82,11 +82,6 @@ describe("keputusan, zat, dan ginjal", () => {
     expect(peringatanZat("iopamidol", [reaksi()], false)).toBe(null);
     expect(peringatanZat("gadodiamid", [], true)?.wajibAlasan).toBe(true);
     expect(peringatanZat("gadobutrol", [], true)).toBe(null);
-  });
-  it("eGFR CKD-EPI 2021 dewasa", () => {
-    expect(hitungEgfr(1, 50, "L")).toBe(92);
-    expect(hitungEgfr(1, 50, "P")).toBe(69);
-    expect(hitungEgfr(1, 10, "L")).toBe(null);
   });
   it("alergen rekam medis", () => {
     expect(bacaAlergen("Omnipaque 350")).toEqual({ kontras: true, golongan: "Iodium", zat: "iohexol" });

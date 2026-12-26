@@ -48,6 +48,7 @@ export default function ChargeStickyFooter({ detail, onApplyDiskonInvoice, onFin
         {dskInv > 0  && <BreakdownItem label="Diskon Invoice" value={-dskInv}  tone="emerald" />}
         {ppnPct > 0  && <BreakdownItem label={`PPN ${ppnPct}%`} value={ppn} />}
         {materai > 0 && <BreakdownItem label="Materai" value={materai} />}
+        {detail.totalKoreksi > 0 && <BreakdownItem label="Nota koreksi" value={-detail.totalKoreksi} tone="emerald" />}
       </div>
 
       {/* Main totals + actions */}

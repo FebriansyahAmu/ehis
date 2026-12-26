@@ -64,20 +64,6 @@ export const listAlergiPasien = (patientId: string, tx?: Tx) =>
 export const listAlergiAwal = (pasienId: string, tx?: Tx) =>
   db(tx).pasienAlergiAwal.findMany({ where: { pasienId }, orderBy: { createdAt: "desc" } });
 
-/** Kreatinin serum (mg/dL) dari hasil Lab tervalidasi terbaru pasien, lintas kunjungan. */
-export const kreatininTerakhir = (patientId: string, tx?: Tx) =>
-  db(tx).labResultValue.findFirst({
-    where: {
-      nama: { contains: "kreatinin", mode: "insensitive" },
-      NOT: { nama: { contains: "urin", mode: "insensitive" } },
-      satuan: { equals: "mg/dL", mode: "insensitive" },
-      nilai: { not: null },
-      result: { validatedAt: { not: null }, order: { deletedAt: null, kunjungan: { patientId, deletedAt: null } } },
-    },
-    orderBy: { result: { validatedAt: "desc" } },
-    select: { nilai: true, satuan: true, result: { select: { validatedAt: true } } },
-  });
-
 export type SkriningEntity = NonNullable<Awaited<ReturnType<typeof skriningTerakhir>>>;
 export type PemberianEntity = NonNullable<Awaited<ReturnType<typeof findPemberian>>>;
 export type ReaksiEntity = NonNullable<Awaited<ReturnType<typeof findReaksi>>>;

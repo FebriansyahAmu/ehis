@@ -35,6 +35,36 @@ export async function kunciDraft(id: string, tx: Tx): Promise<InvoiceDraft | nul
   return baris ?? null;
 }
 
+export interface InvoiceFinal extends InvoiceDraft {
+  id: string;
+  finalizedAt: Date;
+  totalFinal: number;
+  totalKoreksi: number;
+}
+
+export async function kunciFinal(kunjunganId: string, tx: Tx): Promise<InvoiceFinal | null> {
+  const [baris] = await tx.$queryRaw<InvoiceFinal[]>`
+    SELECT id::text, finalized_at AS "finalizedAt", total_final AS "totalFinal", total_koreksi AS "totalKoreksi",
+           diskon_invoice AS "diskonInvoice", materai, ppn_pct AS "ppnPct"
+    FROM billing.invoice
+    WHERE kunjungan_id = ${kunjunganId}::uuid AND status = 'Final'
+    FOR NO KEY UPDATE`;
+  return baris ?? null;
+}
+
+export function tambahKoreksi(id: string, nilai: number, tx: Tx) {
+  return tx.invoice.update({
+    where: { id },
+    data: { totalKoreksi: { increment: nilai }, version: { increment: 1 } },
+    select: { id: true },
+  });
+}
+
+export async function tandaiBerubah(kunjunganId: string, tx: Tx): Promise<boolean> {
+  await tx.invoice.updateMany({ where: { kunjunganId, status: "Draft" }, data: { version: { increment: 1 } } });
+  return (await tx.invoice.count({ where: { kunjunganId, status: "Final" } })) === 0;
+}
+
 export interface AdjustmentData {
   diskonInvoice: number;
   materai: number;
@@ -91,6 +121,7 @@ export async function setFinal(
       finalizedBy: stamp.finalizedBy,
       finalizedByUserId: stamp.finalizedByUserId,
       totalFinal: stamp.totalFinal,
+      totalKoreksi: 0,
       version: { increment: 1 },
     },
   });
@@ -115,6 +146,7 @@ export async function setDraft(
       finalizedBy: null,
       finalizedByUserId: null,
       totalFinal: null,
+      totalKoreksi: 0,
       version: { increment: 1 },
     },
   });

@@ -157,6 +157,8 @@ function Rincian({ kunjunganId, tagihan, galat, muat, ganti }: RincianProps) {
             sisa={tagihan.sisa}
             status={tagihan.status}
             payments={detail.payments}
+            koreksi={tagihan.koreksi}
+            lebihBayar={tagihan.lebihBayar}
             onChanged={() => void muat()}
           />
         )}

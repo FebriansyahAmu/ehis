@@ -210,6 +210,8 @@ model Kunjungan {
   giziAsuhan               GiziAsuhan[]
   giziAsupan               GiziAsupan[]
   marEntries               MarEntry[]
+  penggantianObat          PenggantianObat[]
+  instruksiObat            ResepItemInstruksi[]
   konsultasi               Konsultasi[]
   dischargeAsesmen         DischargeAsesmen[]
   dischargeEdukasi         DischargeEdukasi[]

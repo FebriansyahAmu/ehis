@@ -20,9 +20,10 @@ interface Props {
   onUbah: (nilai: Alasan) => void;
   contoh: string;
   tercatatDi: string;
+  catatanWajib?: boolean;
 }
 
-export function PilihAlasan({ daftar, nilai, onUbah, contoh, tercatatDi }: Props) {
+export function PilihAlasan({ daftar, nilai, onUbah, contoh, tercatatDi, catatanWajib = false }: Props) {
   const id = useId();
   return (
     <>
@@ -44,7 +45,7 @@ export function PilihAlasan({ daftar, nilai, onUbah, contoh, tercatatDi }: Props
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-catatan`} className="text-[11px] font-medium text-muted-foreground">
-          Catatan <span className="font-normal">(opsional)</span>
+          Catatan <span className="font-normal">({catatanWajib ? "wajib diisi" : "opsional"})</span>
         </Label>
         <Textarea
           id={`${id}-catatan`}
@@ -52,6 +53,7 @@ export function PilihAlasan({ daftar, nilai, onUbah, contoh, tercatatDi }: Props
           onChange={(e) => onUbah({ ...nilai, catatan: e.target.value })}
           rows={2}
           maxLength={MAKS_CATATAN}
+          aria-required={catatanWajib}
           placeholder={contoh}
           aria-describedby={`${id}-bantu`}
           className="min-h-16 resize-none rounded-xl border-0 bg-slate-100 text-xs shadow-none focus-visible:bg-white focus-visible:ring-ring/40 md:text-xs"

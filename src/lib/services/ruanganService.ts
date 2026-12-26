@@ -8,10 +8,12 @@
 // bed ≤ kapasitas · root RS read-only · optimistic concurrency (version).
 // TODO(GAP-B infra): cache-aside Redis (invalidate getTree saat CUD) + audit emit — infra belum ada.
 
-import { transaction } from "@/lib/db/prisma";
+import { transaction, type Tx } from "@/lib/db/prisma";
+import { menyimpanStok } from "@/lib/dal/inventory/stockDal";
 import * as defaultDal from "@/lib/dal/ruanganDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
+import { tempatObat, tempatStok } from "@/lib/ruangan/tempatObat";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   CreateUnitInput, UpdateUnitInput,
@@ -239,6 +241,12 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
     return toLocationDTO(created);
   }
 
+  async function pastikanTanpaStok(id: string, tx: Tx): Promise<void> {
+    if (await menyimpanStok(id, tx)) {
+      throw Errors.forbiddenState("Ruangan ini masih menyimpan stok. Pindahkan atau sesuaikan stoknya di Inventory dulu");
+    }
+  }
+
   async function updateRuangan(id: string, input: UpdateRuanganInput, _actor: Actor): Promise<LocationDTO> {
     const updated = await transaction(async (tx) => {
       const loc = await dal.findLocation(id, tx);
@@ -252,6 +260,12 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
         const org = await dal.findOrg(input.parentId, tx);
         if (!org) throw Errors.validation("Unit induk tidak ditemukan");
       }
+      const jenis = input.locationType ?? loc.locationType;
+      if (tempatObat(jenis) && loc.beds.length > 0) {
+        throw Errors.validation("Tempat simpan obat tidak punya bed. Hapus atau pindahkan bednya dulu");
+      }
+      const berhentiMenyimpan = jenis !== loc.locationType && !tempatStok(jenis);
+      if ((loc.active && input.active === false) || berhentiMenyimpan) await pastikanTanpaStok(id, tx);
 
       const count = await dal.updateLocationWithVersion(id, input.expectedVersion, ruanganPatch(input), tx);
       if (count === 0) throw Errors.conflictVersion();
@@ -268,6 +282,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
       if (!loc) throw Errors.notFound("Ruangan tidak ditemukan");
       const beds = await dal.countBedsOfLocation(id, tx);
       if (beds > 0) throw Errors.forbiddenState("Ruangan masih memiliki bed — hapus bed dulu");
+      await pastikanTanpaStok(id, tx);
       const count = await dal.softDeleteLocation(id, expectedVersion, clock.now(), tx);
       if (count === 0) throw Errors.conflictVersion();
     });

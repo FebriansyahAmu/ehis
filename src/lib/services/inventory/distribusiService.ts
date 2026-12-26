@@ -11,6 +11,7 @@ import * as distribusiDal from "@/lib/dal/inventory/distribusiDal";
 import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
+import { pastikanBerlaku } from "@/lib/services/inventory/stokBerlaku";
 import { Errors } from "@/lib/errors/appError";
 import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
@@ -97,6 +98,7 @@ export function makeDistribusiService() {
         const ok = await stockDal.reserveBalanceGuarded({ itemJenis: l.itemJenis as ItemJenis, itemId: l.itemId, locationId: input.fromLocationId }, l.qtyMinta, tx);
         if (!ok) throw Errors.conflict("Stok tersedia di sumber tidak mencukupi untuk direservasi");
       }
+      await pastikanBerlaku(input.fromLocationId, input.lines.map(({ qtyMinta, ...l }) => ({ ...l, qty: qtyMinta })), tx);
       const noDokumen = await nextDocNo("DST", tx);
       const lines: DistribusiLineData[] = input.lines.map((l) => ({ itemJenis: l.itemJenis, itemId: l.itemId, qtyMinta: l.qtyMinta, qtyKeluar: 0 }));
       return distribusiDal.createRequest(

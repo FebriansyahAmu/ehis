@@ -24,7 +24,7 @@ export interface AlergiSebelumnyaItemDTO {
   status: AlergiStatus;
   keterangan: string | null;
   snomedCode: string | null;
-  bzaKode: string | null;
+  zatAktif: string[];
 }
 
 export interface AlergiSebelumnyaDTO {

@@ -47,7 +47,7 @@ export default function KopSuratEklaim({ variant = "full" }: Props) {
               {rs.kepemilikan === "Pemerintah Pusat"
                 ? "Pemerintah Republik Indonesia"
                 : rs.kepemilikan === "Pemerintah Daerah"
-                  ? "Pemerintah Provinsi DKI Jakarta"
+                  ? `Pemerintah Provinsi ${rs.alamat.provinsi}`
                   : rs.kepemilikan}
             </p>
           )}

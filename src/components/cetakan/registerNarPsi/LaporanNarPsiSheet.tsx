@@ -104,7 +104,7 @@ export function LaporanNarPsiSheet({
       <p className="mt-3 text-[9.5px] leading-snug">
         Stok awal dihitung dari ledger Inventory per awal bulan (zona waktu RS); pengeluaran resep tercatat saat obat
         diserahkan. {data.berjalan && "Bulan masih berjalan — stok akhir = saldo saat laporan dibuat. "}
-        Dasar: UU 35/2009 · UU 5/1997 · PMK 3/2015. Dilaporkan melalui SIPNAP paling lambat tanggal 10 bulan berikutnya.
+        Dasar: UU 35/2009 · UU 5/1997 · Permenkes 5/2023. Dilaporkan melalui SIPNAP paling lambat tanggal 10 bulan berikutnya.
       </p>
 
       <div className="mt-6 flex justify-end">

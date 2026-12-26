@@ -1,11 +1,7 @@
-"use client";
-
-// Telaah yang sudah tersimpan (hanya-baca): hasil, apoteker & waktu, alasan/catatan, substitusi,
-// serta jawaban per aspek — butir yang tidak dicentang saat itu ikut terlihat.
-
 import { CheckCircle2, CircleSlash, CornerUpLeft } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { TELAAH_GROUPS, type FarmasiOrder, type TelaahData, type TelaahGroupKey } from "@/components/farmasi/farmasiShared";
+import { RincianGinjal } from "@/components/shared/ginjal/RingkasanGinjal";
 import { Info } from "../layananShared";
 
 const LULUS_KEY: Record<TelaahGroupKey, keyof TelaahData["checks"]> = {
@@ -43,6 +39,25 @@ export default function TelaahTersimpan({ order, telaah }: { order: FarmasiOrder
           {telaah.alasanKembali && <Info label="Alasan dikembalikan">{telaah.alasanKembali}</Info>}
           {telaah.catatan && <Info label="Catatan apoteker">{telaah.catatan}</Info>}
         </dl>
+      )}
+
+      {telaah.alasanAlergi && (
+        <section aria-labelledby="telaah-alergi" className="rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3 text-xs/relaxed text-rose-950">
+          <h3 id="telaah-alergi" className="font-semibold">Disetujui walau cocok dengan alergi pasien</h3>
+          <ul>
+            {telaah.alergi.map(({ namaObat, allergen, dasar }) => (
+              <li key={`${namaObat}-${allergen}`}>{namaObat}: alergi {allergen}{dasar === "golongan" && " (satu golongan)"}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5"><span className="font-medium">Alasan:</span> {telaah.alasanAlergi}</p>
+        </section>
+      )}
+
+      {telaah.fungsiGinjal && (
+        <section aria-labelledby="telaah-ginjal" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs/relaxed text-slate-700">
+          <h3 id="telaah-ginjal" className="font-semibold text-slate-900">Fungsi ginjal saat ditelaah</h3>
+          <RincianGinjal fungsi={telaah.fungsiGinjal} />
+        </section>
       )}
 
       {telaah.substitusi && telaah.substitusi.length > 0 && (

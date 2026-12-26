@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
+import { useFokusAsal } from "@/hooks/useFokusAsal";
 
 export type HasilSimpan = Promise<string | null> | null;
 
@@ -37,6 +38,7 @@ export function DialogIsian({
 }) {
   const [galat, setGalat] = useState<string | null>(null);
   const [mengirim, setMengirim] = useState(false);
+  const fokusAsal = useFokusAsal();
 
   async function kirim() {
     if (mengirim) return;
@@ -57,12 +59,14 @@ export function DialogIsian({
   return (
     <Dialog open={buka} onOpenChange={ubahBuka}>
       <DialogContent
+        {...fokusAsal}
         data-accent="emerald"
         className="max-h-[90dvh] overflow-y-auto rounded-xl border-0 p-5 sm:max-w-md"
       >
         <form
           noValidate
           className="flex min-w-0 flex-col gap-4"
+          onChange={() => setGalat(null)}
           onSubmit={(e) => {
             e.preventDefault();
             void kirim();

@@ -17,15 +17,14 @@ import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import * as tarifKamarDal from "@/lib/dal/master/tarifKamarDal";
 import * as tarifAdministrasiDal from "@/lib/dal/master/tarifAdministrasiDal";
 import * as paketLayananDal from "@/lib/dal/master/paketLayananDal";
-import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
+import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { Errors } from "@/lib/errors/appError";
 import type {
   BillingProjectionDTO, BillingChargeDTO, BillingSourceModul, BillingCoverage,
   BillingKunjunganRowDTO,
 } from "@/lib/schemas/billing/projection";
 
-// Order dengan status terminal-batal → dikecualikan dari akumulasi tagihan.
-const CANCELLED = new Set(["Dibatalkan", "Ditolak"]);
+const CANCELLED = new Set(["Dibatalkan", "Ditolak", "Dikembalikan"]);
 const isLive = (status: string) => !CANCELLED.has(status);
 
 // Tarif akomodasi per hari, per kelas — FALLBACK bila master TarifKamar belum di-set (kelas tsb).
@@ -128,9 +127,10 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
   const k = await kunjunganDal.findById(kunjunganId);
   if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
 
-  const [tindakan, resep, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
+  const [tindakan, resep, obatDitagih, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
     tindakanDal.list(kunjunganId),
     resepDal.listByKunjungan(kunjunganId),
+    billingReadDal.petaObatDitagih(kunjunganId),
     labDal.listByKunjungan(kunjunganId),
     radDal.listByKunjungan(kunjunganId),
     bmhpDal.listByKunjungan(kunjunganId),
@@ -165,8 +165,9 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
 
   // ── Resep (obat) → 1 charge per item baris ──
   for (const o of resep) {
-    if (!isLive(o.status)) continue;
     for (const it of o.items) {
+      const jumlah = obatDitagih.get(it.id);
+      if (!jumlah) continue;
       items.push({
         id: `resep-${it.id}`,
         tanggalISO: iso(o.createdAt),
@@ -174,7 +175,7 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
         sourceModul: "Farmasi",
         sourceRef: `resep:${o.id}:${it.id}`,
         kategori: "Obat & BMHP",
-        qty: it.jumlah,
+        qty: jumlah,
         satuan: "pcs",
         hargaSatuan: it.harga ?? 0,
         coverage,
@@ -345,8 +346,10 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
     const invoice = invoiceMap.get(k.id);
     const kotor = t.subtotal + akom + admin + paket;
-    const total = invoice?.totalFinal
-      ?? totalTagihan(Math.max(0, kotor - (reduksiMap.get(k.id) ?? 0)), invoice ?? TANPA_PENYESUAIAN);
+    const totalFinal = invoice?.totalFinal ?? null;
+    const total = totalFinal === null
+      ? totalTagihan(Math.max(0, kotor - (reduksiMap.get(k.id) ?? 0)), invoice ?? TANPA_PENYESUAIAN)
+      : totalFinal - (invoice?.totalKoreksi ?? 0);
     // Tarif RS bruto (E-Klaim C-D03): sebelum diskon pasien, tetapi baris yang di-void tidak ikut.
     const bruto = Math.max(0, kotor - (voidMap.get(k.id) ?? 0));
     const dibayar = paidMap.get(k.id) ?? 0;
@@ -371,7 +374,8 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
       itemCount: t.n,
       dibayar,
       sisa: sisaTagihan(total, dibayar),
-      billingStatus: statusBayar({ bruto, total, dibayar }),
+      lebihBayar: lebihBayar(totalFinal !== null, total, dibayar),
+      billingStatus: statusBayar({ bruto: Math.max(bruto, totalFinal ?? 0), total, dibayar }),
       lifecycle: invoice?.status === "Final" ? "Final" : "Draft",
     };
   });

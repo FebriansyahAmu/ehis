@@ -5,8 +5,9 @@ import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
   ResepOrderBody, ResepOrderDTO, ResepOrderFarmasiDTO, FarmasiResepQuery, FarmasiTelaahBody,
-  FarmasiDispensingBody,
+  FarmasiDispensingBody, HentiObatInput, InstruksiObatDTO, LanjutObatInput,
 } from "@/lib/schemas/resep/resep";
+import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 
 export type {
   ResepOrderBody, ResepOrderDTO, ResepOrderFarmasiDTO, FarmasiResepQuery, FarmasiTelaahBody,
@@ -40,6 +41,60 @@ export async function cancelResep(
 ): Promise<ResepOrderDTO> {
   const { data } = await api.post<ResepOrderDTO>(`${base(kunjunganId)}/${encodeURIComponent(resepId)}/cancel`, {}, { signal });
   emitRecordChange(kunjunganId, "order");
+  return data;
+}
+
+export async function hentikanObat(
+  kunjunganId: string,
+  resepId: string,
+  itemId: string,
+  input: HentiObatInput,
+): Promise<ResepOrderDTO> {
+  const { data } = await api.post<ResepOrderDTO>(
+    `${base(kunjunganId)}/${encodeURIComponent(resepId)}/item/${encodeURIComponent(itemId)}/hentikan`,
+    input,
+  );
+  emitRecordChange(kunjunganId, "order");
+  return data;
+}
+
+export async function lanjutkanObat(
+  kunjunganId: string,
+  resepId: string,
+  itemId: string,
+  input: LanjutObatInput,
+  idempotencyKey: string,
+): Promise<ResepOrderDTO> {
+  const { data } = await api.post<ResepOrderDTO>(
+    `${base(kunjunganId)}/${encodeURIComponent(resepId)}/item/${encodeURIComponent(itemId)}/lanjutkan`,
+    input,
+    { idempotencyKey },
+  );
+  return data;
+}
+
+export async function konfirmasiInstruksi(kunjunganId: string, instruksiId: string): Promise<InstruksiObatDTO> {
+  const { data } = await api.post<InstruksiObatDTO>(`${base(kunjunganId)}/instruksi/${encodeURIComponent(instruksiId)}/konfirmasi`, {});
+  return data;
+}
+
+export async function listPenerimaResep(resepId: string, signal?: AbortSignal): Promise<PetugasPilihanDTO[]> {
+  const { data } = await api.get<PetugasPilihanDTO[]>(`/farmasi/resep/${encodeURIComponent(resepId)}/penerima`, { signal });
+  return data;
+}
+
+export async function konfirmasiPenerimaResep(resepId: string, input: KonfirmasiPetugasInput): Promise<BuktiPetugasDTO> {
+  const { data } = await api.post<BuktiPetugasDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/penerima`, input);
+  return data;
+}
+
+export async function konfirmasiPendampingResep(resepId: string, input: KonfirmasiPetugasInput): Promise<BuktiPetugasDTO> {
+  const { data } = await api.post<BuktiPetugasDTO>(`/farmasi/resep/${encodeURIComponent(resepId)}/petugas`, input);
+  return data;
+}
+
+export async function listPendampingResep(resepId: string, signal?: AbortSignal): Promise<PetugasPilihanDTO[]> {
+  const { data } = await api.get<PetugasPilihanDTO[]>(`/farmasi/resep/${encodeURIComponent(resepId)}/petugas`, { signal });
   return data;
 }
 

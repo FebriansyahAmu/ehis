@@ -91,3 +91,8 @@ export interface BmhpOrderFarmasiDTO extends BmhpOrderDTO {
   namaPasien: string;
   unit: string;        // "IGD" | "Rawat Inap" | "Rawat Jalan"
 }
+
+export interface BmhpDikeluarkanDTO {
+  order: BmhpOrderFarmasiDTO;
+  stokKurang: { nama: string; satuan: string; kurang: number }[];
+}

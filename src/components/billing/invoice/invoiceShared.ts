@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { KelasFilter, PenjaminTipe, UnitFilter } from "@/components/billing/tagihan/tagihanShared";
 import type { StatusBayar } from "@/lib/billing/hitungTagihan";
+import type { NotaKoreksiDTO } from "@/lib/schemas/billing/notaKoreksi";
 
 // ── Core types ──────────────────────────────────────────
 
@@ -109,6 +110,8 @@ export interface InvoiceDetail {
   alasanDiskonInvoice?: string;
   ppnPct?: number;          // 0 untuk RS pemerintah
   materai?: number;         // nominal Rp
+  totalKoreksi: number;
+  koreksi: NotaKoreksiDTO[];
   // ── Pembayaran ──
   dibayar: number;             // derived dari sum(payments) — disimpan untuk fallback header
   payments: PaymentRecord[];   // BL2.3

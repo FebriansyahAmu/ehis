@@ -633,6 +633,7 @@ model AsesmenAlergi {
   keterangan String?
   snomedCode String? @map("snomed_code")
   bzaKode    String? @map("bza_kode") // kode BZA (zat aktif KFA) bila allergen dipilih dari Katalog Obat → pelinkan resep
+  zatAktif   String[] @default([]) @map("zat_aktif")
 
   // ── Pencatat + author (dari actor) ──
   pemeriksa       String
@@ -1060,6 +1061,11 @@ model ResepTelaah {
   justifikasiNonFormularium Json?    @map("justifikasi_non_formularium") // {itemId: alasan}
   lasaKonfirmasi            Boolean? @map("lasa_konfirmasi")
 
+  alergi       Json?
+  alasanAlergi String? @map("alasan_alergi")
+
+  fungsiGinjal Json? @map("fungsi_ginjal")
+
   // ── Apoteker penelaah + author (dari actor) ──
   apoteker        String
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -1071,13 +1077,6 @@ model ResepTelaah {
   @@map("resep_telaah")
   @@schema("medicalrecord")
 }
-
-// ── Dispensing & Serah Obat (SNARS PKPO 5/6 · SatuSehat MedicationDispense) ────────────
-//  1 baris = 1 penyiapan+penyerahan obat oleh Apoteker. Append-only (dispensing ulang = baris
-//  baru, latest by createdAt = berlaku). Mengubah status order (Ditelaah → Selesai) di transaksi
-//  milik Service. FHIR-ready (MedicationDispense): performer=apoteker, item=ResepItem order (tanpa
-//  LOT/ED — tak dicatat), edukasi=dosageInstruction/note, double-check NAR/PSI (PMK 3/2015).
-//  Adapter emit MedicationDispense = modul /ehis-fhir.
 
 model ResepDispensing {
   id String @id @default(uuid(7)) @db.Uuid
@@ -1091,9 +1090,20 @@ model ResepDispensing {
   semuaLabelDicetak Boolean  @default(false) @map("semua_label_dicetak")
   lasaKonfirmasi    Boolean? @map("lasa_konfirmasi")
 
-  // ── Double-check Narkotika/Psikotropika (PMK 3/2015) ──
   petugas2Nar    String?  @map("petugas2_nar")
   narDoubleCheck Boolean? @map("nar_double_check")
+
+  petugas2NarPegawaiId String? @map("petugas2_nar_pegawai_id") @db.Uuid
+  petugas2NarProfesi   String? @map("petugas2_nar_profesi")
+  petugas2NarBukti     String? @unique @map("petugas2_nar_bukti") @db.Uuid
+
+  penerimaJenis     String? @map("penerima_jenis")
+  penerimaNama      String? @map("penerima_nama")
+  penerimaHubungan  String? @map("penerima_hubungan")
+  penerimaPegawaiId String? @map("penerima_pegawai_id") @db.Uuid
+  penerimaBukti     String? @unique @map("penerima_bukti") @db.Uuid
+
+  batch ResepDispensingBatch[]
 
   // ── Apoteker penyerah + author (dari actor) ──
   apoteker        String
@@ -1104,6 +1114,88 @@ model ResepDispensing {
 
   @@index([resepOrderId, createdAt])
   @@map("resep_dispensing")
+  @@schema("medicalrecord")
+}
+
+model ResepDispensingBatch {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  dispensingId String          @map("dispensing_id") @db.Uuid
+  dispensing   ResepDispensing @relation(fields: [dispensingId], references: [id], onDelete: Cascade)
+  resepItemId  String          @map("resep_item_id") @db.Uuid
+
+  batchId     String?   @map("batch_id") @db.Uuid
+  batchNo     String    @map("batch_no")
+  kedaluwarsa DateTime? @db.Date
+  jumlah      Int
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([dispensingId])
+  @@index([resepItemId])
+  @@index([batchNo])
+  @@map("resep_dispensing_batch")
+  @@schema("medicalrecord")
+}
+
+model ResepItemInstruksi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  resepItemId String    @map("resep_item_id") @db.Uuid
+  resepItem   ResepItem @relation(fields: [resepItemId], references: [id], onDelete: Cascade)
+
+  jenis         String
+  berlakuSampai DateTime? @map("berlaku_sampai") @db.Timestamptz(3)
+
+  sumber          String
+  dokter          String
+  dokterPegawaiId String? @map("dokter_pegawai_id") @db.Uuid
+
+  pencatat        String
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  dikonfirmasiAt     DateTime? @map("dikonfirmasi_at") @db.Timestamptz(3)
+  dikonfirmasiUserId String?   @map("dikonfirmasi_user_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([resepItemId, createdAt])
+  @@index([kunjunganId])
+  @@map("resep_item_instruksi")
+  @@schema("medicalrecord")
+}
+
+model PenggantianObat {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  resepItemId String    @map("resep_item_id") @db.Uuid
+
+  namaObat    String    @map("nama_obat")
+  jumlah      Int
+  lewat       String
+  tempatId    String?   @map("tempat_id") @db.Uuid
+  batchNo     String?   @map("batch_no")
+  kedaluwarsa DateTime? @db.Date
+
+  petugas             String
+  pendamping          String?
+  pendampingProfesi   String? @map("pendamping_profesi")
+  pendampingPegawaiId String? @map("pendamping_pegawai_id") @db.Uuid
+  pendampingBukti     String? @unique @map("pendamping_bukti") @db.Uuid
+
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId])
+  @@index([resepItemId])
+  @@map("penggantian_obat")
   @@schema("medicalrecord")
 }
 
@@ -1190,6 +1282,17 @@ model ResepItem {
   keterangan  String?
   isHAM       Boolean @default(false) @map("is_ham")
   harga       Int? // snapshot harga satuan (rupiah) saat order; null = belum bertarif. Biaya baris = harga × jumlah
+
+  dihentikanAt        DateTime? @map("dihentikan_at") @db.Timestamptz(3)
+  dihentikanOleh      String?   @map("dihentikan_oleh")
+  dihentikanUserId    String?   @map("dihentikan_user_id") @db.Uuid
+  dihentikanPegawaiId String?   @map("dihentikan_pegawai_id") @db.Uuid
+  alasanHenti         String?   @map("alasan_henti")
+  catatanHenti        String?   @map("catatan_henti")
+  hentiSebelumSerah   Boolean   @default(false) @map("henti_sebelum_serah")
+  troliTerbuka        Boolean   @default(false) @map("troli_terbuka")
+
+  instruksi ResepItemInstruksi[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -2676,7 +2779,22 @@ model MarEntry {
   waktuPemberian String? @map("waktu_pemberian") // "HH:mm" — hanya saat Diberikan
   perawat        String // pemberi/pencatat = actor login
   perawat2       String  @default("") @map("perawat2") // verifikator ke-2 (wajib HAM + Diberikan)
+  sumberObat     String? @map("sumber_obat")
   catatan        String  @default("")
+
+  perawat2PegawaiId String? @map("perawat2_pegawai_id") @db.Uuid
+  perawat2Bukti     String? @unique @map("perawat2_bukti") @db.Uuid
+
+  jumlah     Int?
+  sisa       String?
+  sisaJumlah Decimal? @map("sisa_jumlah") @db.Decimal(10, 3)
+  sisaSatuan String?  @map("sisa_satuan")
+  sisaCara   String?  @map("sisa_cara")
+
+  tempatId   String? @map("tempat_id") @db.Uuid
+  tempatNama String? @map("tempat_nama")
+
+  batch MarEntryBatch[]
 
   // ── Author (dari actor) ──
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -2685,7 +2803,27 @@ model MarEntry {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([kunjunganId, tanggal]) // grid MAR per hari
+  @@index([resepItemId])
   @@map("mar_entry")
+  @@schema("medicalrecord")
+}
+
+model MarEntryBatch {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  marEntryId String   @map("mar_entry_id") @db.Uuid
+  entri      MarEntry @relation(fields: [marEntryId], references: [id], onDelete: Cascade)
+
+  batchId     String?   @map("batch_id") @db.Uuid
+  batchNo     String    @map("batch_no")
+  kedaluwarsa DateTime? @db.Date
+  jumlah      Int
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([marEntryId])
+  @@index([batchNo])
+  @@map("mar_entry_batch")
   @@schema("medicalrecord")
 }
 
@@ -2937,6 +3075,11 @@ model PengembalianObat {
   apotekerPenerima String    @default("") @map("apoteker_penerima") // actor verify (Apoteker)
   verifiedAt       DateTime? @map("verified_at") @db.Timestamptz(3)
 
+  apotekerUserId String? @map("apoteker_user_id") @db.Uuid
+  saksi          String?
+  saksiPegawaiId String? @map("saksi_pegawai_id") @db.Uuid
+  saksiBukti     String? @unique @map("saksi_bukti") @db.Uuid
+
   authorUserId    String? @map("author_user_id") @db.Uuid
   authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
 
@@ -2970,9 +3113,14 @@ model PengembalianObatItem {
   kondisi String @default("Baik") // Baik | Rusak | Kadaluarsa (Zod)
   alasan  String @default("Pasien Pulang")
 
+  jumlahDiterima  Int?    @map("jumlah_diterima")
+  kondisiDiterima String? @map("kondisi_diterima")
+  dikreditkan     Boolean @default(false)
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([pengembalianId])
+  @@index([resepItemId])
   @@map("pengembalian_obat_item")
   @@schema("medicalrecord")
 }

@@ -4,13 +4,13 @@
 
 import { route, reply } from "@/lib/http/route";
 import { FarmasiResepIdParam } from "@/lib/schemas/resep/resep";
-import { resepService } from "@/lib/services/resep/resepService";
+import { rincianFarmasiService } from "@/lib/services/resep/rincianFarmasiService";
 
 export const GET = route({
   resource: "ancillary.farmasi.telaah",
   action: "read",
   scopeKunjungan: false,
   params: FarmasiResepIdParam,
-  handler: async ({ params, actor }) => reply(await resepService.getFarmasiOne(params.id, actor)),
+  handler: async ({ params, actor }) => reply(await rincianFarmasiService.rincian(params.id, actor)),
   aksesLog: (o) => ({ kunjunganId: o.kunjunganId }), // log akses RM (pasien/unit diturunkan)
 });

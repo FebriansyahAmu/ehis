@@ -1,55 +1,37 @@
-// Zod schema + DTO — Pengembalian Obat pasien pulang (PMK 72/2016 Ps. 20; tab Pasien Pulang RI,
-// sub Kembalian Obat). Vocab mirror pengembalianShared FE → zero-refactor wiring.
-// perawatPenyerah/apotekerPenerima TIDAK dikirim client (actor login, Service). Workflow:
-// Draft (editable) → Diverifikasi (Apoteker, stamp sekali). jumlahKembalikan ≤ sisa per item.
-
 import { z } from "zod";
+import type { NotaTerbitDTO } from "@/lib/schemas/billing/notaKoreksi";
+import { BuktiPetugas } from "@/lib/schemas/petugas/petugasPilihan";
 
-export const KondisiObat = ["Baik", "Rusak", "Kadaluarsa"] as const;
-export const AlasanKembalian = ["Pasien Pulang", "Ganti Terapi", "Obat Berlebih", "Reaksi Obat", "Lainnya"] as const;
+export const KONDISI_OBAT = ["Baik", "Rusak", "Kadaluarsa"] as const;
+export type KondisiObat = (typeof KONDISI_OBAT)[number];
 
-const TGL = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD");
+export const ALASAN_KEMBALI = ["Pasien Pulang", "Ganti Terapi", "Obat Berlebih", "Reaksi Obat", "Lainnya"] as const;
+export type AlasanKembali = (typeof ALASAN_KEMBALI)[number];
 
-// ── 1 item kembalian (snapshot ResepItem + isian) ──────────────────────────────
-export const PengembalianItemInput = z.object({
-  resepItemId: z.string().uuid().optional(),
-  namaObat: z.string().trim().min(1, "Nama obat wajib").max(300),
-  satuan: z.string().trim().max(40).default("Unit"),
-  isHAM: z.boolean().default(false),
-  isNarPsi: z.boolean().default(false),
-  jumlahDispensasi: z.coerce.number().int().min(0).max(99999).default(0),
-  jumlahDiberikan: z.coerce.number().int().min(0).max(99999).default(0),
-  jumlahKembalikan: z.coerce.number().int().min(0).max(99999).default(0),
-  kondisi: z.enum(KondisiObat).default("Baik"),
-  alasan: z.enum(AlasanKembalian).default("Pasien Pulang"),
-}).refine(
-  (i) => i.jumlahKembalikan <= Math.max(0, i.jumlahDispensasi - i.jumlahDiberikan),
-  { message: "Jumlah kembalikan melebihi sisa (dispensasi − diberikan)", path: ["jumlahKembalikan"] },
-);
-export type PengembalianItemInput = z.infer<typeof PengembalianItemInput>;
-
-// ── Buat dokumen (POST /kunjungan/:id/pengembalian) ─────────────────────────────
-export const PengembalianCreateInput = z.object({
-  resepOrderId: z.string().uuid().optional(), // soft-ref order resep sumber
-  noResepRef: z.string().trim().max(80).default(""),
-  tanggal: TGL,
-  catatan: z.string().trim().max(2000).default(""),
-  items: z.array(PengembalianItemInput).min(1, "Minimal 1 item obat"),
+export const PengembalianInput = z.object({
+  catatan: z.string().trim().max(2000, "Catatan paling banyak 2.000 huruf").default(""),
+  items: z.array(z.object({
+    resepItemId: z.string().uuid("Obat tidak valid"),
+    jumlah: z.number({ message: "Isi jumlahnya" }).int("Isi jumlah dalam angka bulat").min(1, "Isi jumlahnya").max(9999),
+    kondisi: z.enum(KONDISI_OBAT, { message: "Pilih kondisinya" }),
+    alasan: z.enum(ALASAN_KEMBALI, { message: "Pilih alasannya" }),
+  })).min(1, "Pilih obat yang dikembalikan").max(100),
 });
-export type PengembalianCreateInput = z.infer<typeof PengembalianCreateInput>;
+export type PengembalianInput = z.infer<typeof PengembalianInput>;
 
-// ── Ubah draft (PATCH /kunjungan/:id/pengembalian/:itemId) — replace-all items ──
-export const PengembalianUpdateInput = z.object({
-  tanggal: TGL.optional(),
-  catatan: z.string().trim().max(2000).optional(),
-  items: z.array(PengembalianItemInput).min(1, "Minimal 1 item obat"),
+export const PeriksaPengembalianInput = z.object({
+  items: z.array(z.object({
+    id: z.string().uuid(),
+    jumlah: z.number({ message: "Isi jumlah yang diterima" }).int("Isi jumlah dalam angka bulat").min(0).max(9999),
+    kondisi: z.enum(KONDISI_OBAT),
+  })).min(1).max(100),
+  buktiSaksi: BuktiPetugas.optional(),
 });
-export type PengembalianUpdateInput = z.infer<typeof PengembalianUpdateInput>;
+export type PeriksaPengembalianInput = z.infer<typeof PeriksaPengembalianInput>;
 
 export const IdParam = z.object({ id: z.string().uuid() });
 export const ItemParam = z.object({ id: z.string().uuid(), itemId: z.string().uuid() });
 
-// ── DTO (mirror PengembalianRecord FE) ──────────────────────────────────────────
 export interface PengembalianItemDTO {
   id: string;
   resepItemId: string | null;
@@ -57,23 +39,49 @@ export interface PengembalianItemDTO {
   satuan: string;
   isHAM: boolean;
   isNarPsi: boolean;
-  jumlahDispensasi: number;
-  jumlahDiberikan: number;
-  jumlahKembalikan: number;
+  jumlah: number;
   kondisi: string;
   alasan: string;
+  diterima: { jumlah: number; kondisi: string; dikreditkan: boolean } | null;
 }
 
 export interface PengembalianDTO {
   id: string;
-  resepOrderId: string | null;
-  noResepRef: string;
-  tanggal: string;
-  status: string; // Draft | Diverifikasi
+  menunggu: boolean;
   catatan: string;
-  perawatPenyerah: string;
-  apotekerPenerima: string;
-  verifiedAt: string | null; // ISO
+  penyerah: string;
+  penerima: string | null;
+  saksi: string | null;
+  diperiksa: string | null;
   items: PengembalianItemDTO[];
-  createdAt: string; // ISO
+  createdAt: string;
+}
+
+export interface HasilPeriksaDTO extends PengembalianDTO {
+  nota: NotaTerbitDTO | null;
+}
+
+export interface ObatBisaKembaliDTO {
+  resepItemId: string;
+  namaObat: string;
+  satuan: string;
+  isHAM: boolean;
+  isNarPsi: boolean;
+  diserahkan: string;
+  jumlahDiserahkan: number;
+  sudahKembali: number;
+  maks: number;
+}
+
+export interface PengembalianKunjunganDTO {
+  dokumen: PengembalianDTO[];
+  bisaDikembalikan: ObatBisaKembaliDTO[];
+}
+
+export interface PengembalianMasukDTO extends PengembalianDTO {
+  kunjunganId: string;
+  noKunjungan: string;
+  noRM: string;
+  namaPasien: string;
+  ruangan: string | null;
 }

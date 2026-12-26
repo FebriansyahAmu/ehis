@@ -9,6 +9,7 @@ import type { LayananUnitEdgeDTO } from "@/lib/schemas/master/layananUnit";
 import type { LayananUnitLabEdgeDTO } from "@/lib/schemas/master/layananUnitLab";
 import type { LayananUnitRadEdgeDTO } from "@/lib/schemas/master/layananUnitRad";
 import type { AnyNode, LocationNode, LocationType } from "@/components/master/ruangan/ruanganShared";
+import { tempatObat } from "@/lib/ruangan/tempatObat";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -149,7 +150,7 @@ function unitShort(kode: string, nama: string): string {
  */
 export function unitsFromTree(tree: AnyNode[]): LayananUnit[] {
   return tree
-    .filter((n): n is LocationNode => n.type === "Location" && n.active !== false)
+    .filter((n): n is LocationNode => n.type === "Location" && n.active !== false && !tempatObat((n as LocationNode).locationType))
     .map((n) => ({
       id: n.id,
       kode: n.kode,

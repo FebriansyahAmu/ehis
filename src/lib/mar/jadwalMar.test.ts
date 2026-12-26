@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  dinasPada, galatPemberian, halanganCatat, jadwalObat, jamShift, jamWajib, kunciDosis, peringatanWaktu, rentangShift, sebelumResep, waktuNyata,
+  dinasPada, dosisBerakhir, galatPemberian, halanganCatat, jadwalObat, jamShift, jamWajib, kunciDosis, peringatanWaktu, perluSumber,
+  rentangShift, sebelumResep, sesudahBerakhir, waktuNyata,
 } from "./jadwalMar";
 
 const MALAM = { tanggal: "2026-12-26", shift: "Malam" } as const;
@@ -103,5 +104,55 @@ describe("batas pencatatan", () => {
   it("jadwal harus sesuai aturan pakai, kecuali obat tanpa jam tetap", () => {
     expect(galatPemberian({ ...beri, jadwal: "09:00" }, obat("3×1"), "2026-12-26T09:12")).toContain("aturan pakai");
     expect(galatPemberian({ ...beri, jadwal: "09:00" }, obat("PRN"), "2026-12-26T09:12")).toBeNull();
+  });
+});
+
+describe("obat yang berakhir", () => {
+  const berakhir = (pada: string) => ({ signa: "6×1", dipesan: "2026-12-20T09:00", akhir: { pada } });
+  const beri = (waktuPemberian: string) => ({ ...PAGI, jadwal: "12:00", status: "Diberikan", waktuPemberian });
+
+  it("dosis sesudah dihentikan tidak ditagih lagi", () => {
+    const obat = berakhir("2026-12-26T10:00");
+    expect(jamWajib(obat, PAGI)).toEqual(["08:00"]);
+    expect(dosisBerakhir(obat, PAGI, "08:00")).toBe(false);
+    expect(dosisBerakhir(obat, PAGI, "12:00")).toBe(true);
+  });
+
+  it("obatnya hilang dari shift yang mulai sesudah dihentikan", () => {
+    const obat = berakhir("2026-12-26T10:00");
+    expect(sesudahBerakhir(obat, PAGI)).toBe(false);
+    expect(sesudahBerakhir(obat, { tanggal: "2026-12-26", shift: "Siang" })).toBe(true);
+    expect(sesudahBerakhir(berakhir("2026-12-26T15:00"), { tanggal: "2026-12-26", shift: "Siang" })).toBe(true);
+  });
+
+  it("pemberian yang terjadi sebelum dihentikan masih bisa disusulkan", () => {
+    const obat = berakhir("2026-12-26T12:10");
+    expect(galatPemberian(beri("12:05"), obat, "2026-12-26T12:30")).toBeNull();
+    expect(galatPemberian(beri("12:10"), obat, "2026-12-26T12:30")).toBeNull();
+    expect(peringatanWaktu(PAGI, "12:05", obat)).toBeNull();
+  });
+
+  it("pemberian yang terlanjur terjadi sesudahnya tetap tercatat, asal kejadiannya ditulis", () => {
+    const obat = berakhir("2026-12-26T12:10");
+    expect(galatPemberian(beri("12:20"), obat, "2026-12-26T12:30")).toContain("tulis kejadiannya");
+    expect(galatPemberian({ ...beri("12:20"), catatan: " " }, obat, "2026-12-26T12:30")).toContain("tulis kejadiannya");
+    expect(galatPemberian({ ...beri("12:20"), catatan: "Belum tahu dihentikan, dr. Sari dikabari" }, obat, "2026-12-26T12:30")).toBeNull();
+    expect(peringatanWaktu(PAGI, "12:20", obat)).toBe("sesudah obatnya berakhir");
+  });
+
+  it("dosis yang tidak lagi berlaku tidak dicatat ditunda atau ditolak", () => {
+    const ditunda = { ...PAGI, jadwal: "12:00", status: "Ditunda" };
+    expect(galatPemberian(ditunda, berakhir("2026-12-26T10:00"), "2026-12-26T12:30")).toContain("tidak perlu dicatat");
+    expect(galatPemberian({ ...ditunda, jadwal: "08:00" }, berakhir("2026-12-26T10:00"), "2026-12-26T12:30")).toBeNull();
+    expect(galatPemberian({ ...ditunda, menggantikan: "m-1" }, berakhir("2026-12-26T10:00"), "2026-12-26T12:30")).toBeNull();
+  });
+});
+
+describe("asal obat", () => {
+  it("ditanyakan selama Farmasi belum menyerahkan obatnya pada jam itu", () => {
+    const obat = { signa: "3×1", dipesan: "2026-12-26T06:00" };
+    expect(perluSumber(obat, PAGI, "08:00")).toBe(true);
+    expect(perluSumber({ ...obat, diserahkan: "2026-12-26T09:00" }, PAGI, "08:00")).toBe(true);
+    expect(perluSumber({ ...obat, diserahkan: "2026-12-26T09:00" }, PAGI, "09:00")).toBe(false);
   });
 });

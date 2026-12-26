@@ -4,10 +4,18 @@
 // Lihat medicalrecord.ResepOrder / ResepItem.
 
 import { z } from "zod";
+import type { DasarCocok } from "@/lib/alergi/cocokAlergi";
+import type { FungsiGinjal } from "@/lib/ginjal/fungsiGinjal";
+import { KATEGORI_OBAT } from "@/lib/obat/golongan";
+import { ALASAN_HENTI } from "@/lib/resep/henti";
+import { PILIHAN_GANDA } from "@/lib/resep/obatGanda";
+import type { JenisPenerima } from "@/lib/resep/penerima";
+import type { FungsiGinjalPasienDTO } from "@/lib/schemas/ginjal/fungsiGinjal";
+import { BuktiPetugas } from "@/lib/schemas/petugas/petugasPilihan";
 
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
 
-export const KategoriObatEnum = z.enum(["Reguler", "Narkotika", "Psikotropika"]);
+export const KategoriObatEnum = z.enum(KATEGORI_OBAT);
 export const PrioritasEnum = z.enum(["CITO", "Segera", "Rutin"]);
 
 // ── Item input ───────────────────────────────────────────────────────────────
@@ -41,6 +49,7 @@ export const ResepOrderInput = z.object({
   isObatPulang: z.boolean().default(false),
   penulisKontak: optStr,
   items: z.array(ResepItemInput).min(1, "Resep minimal berisi 1 obat"),
+  ganda: z.array(z.object({ itemId: z.string().uuid(), pilihan: z.enum(PILIHAN_GANDA) })).max(50).default([]),
 });
 export type ResepOrderInput = z.infer<typeof ResepOrderInput>;
 /** Bentuk pra-parse (field ber-default opsional) — dipakai pemanggil API/FE. */
@@ -53,6 +62,45 @@ export const ResepCancelParams = z.object({
   resepId: z.string().uuid("Order resep tidak valid"),
 });
 export type ResepCancelParams = z.infer<typeof ResepCancelParams>;
+
+export const HentiObatParams = ResepCancelParams.extend({ itemId: z.string().uuid("Obat tidak valid") });
+export type HentiObatParams = z.infer<typeof HentiObatParams>;
+
+export const HentiObatInput = z
+  .object({
+    alasan: z.enum(ALASAN_HENTI),
+    catatan: z.string().trim().max(500, "Keterangan paling banyak 500 huruf").optional().transform((v) => v || undefined),
+  })
+  .refine((v) => v.alasan !== "Lainnya" || !!v.catatan, { message: "Tulis alasan penghentiannya", path: ["catatan"] });
+export type HentiObatInput = z.infer<typeof HentiObatInput>;
+
+const Hari = z.number({ message: "Isi jumlah hari" }).int("Isi jumlah hari dalam angka bulat").min(1, "Paling sedikit 1 hari").max(30, "Paling lama 30 hari");
+
+export const LanjutObatInput = z.object({ hari: Hari });
+export type LanjutObatInput = z.infer<typeof LanjutObatInput>;
+
+const DariDokter = {
+  resepItemId: z.string().uuid("Obat tidak valid"),
+  sumber: z.enum(["Lisan", "Telepon"], { message: "Pilih cara instruksi diterima" }),
+  dokterId: z.string().uuid("Pilih dokter yang memberi instruksi"),
+  dibacaUlang: z.literal(true, { message: "Bacakan ulang instruksinya ke dokter, lalu centang" }),
+};
+
+export const InstruksiObatInput = z
+  .discriminatedUnion("jenis", [
+    z.object({
+      ...DariDokter,
+      jenis: z.literal("Henti"),
+      alasan: z.enum(ALASAN_HENTI, { message: "Pilih alasannya" }),
+      catatan: z.string().trim().max(500, "Keterangan paling banyak 500 huruf").optional().transform((v) => v || undefined),
+    }),
+    z.object({ ...DariDokter, jenis: z.literal("Lanjut"), hari: Hari }),
+  ])
+  .refine((v) => v.jenis !== "Henti" || v.alasan !== "Lainnya" || !!v.catatan, { message: "Tulis alasan penghentiannya", path: ["catatan"] });
+export type InstruksiObatInput = z.infer<typeof InstruksiObatInput>;
+
+export const InstruksiObatParams = z.object({ id: z.string().uuid("Kunjungan tidak valid"), instruksiId: z.string().uuid("Instruksi tidak valid") });
+export type InstruksiObatParams = z.infer<typeof InstruksiObatParams>;
 
 // ── Param order Farmasi (POST /farmasi/resep/:id/receive|telaah|dispensing · GET /:id) ─────
 //  Lintas-kunjungan (penunjang berdiri-sendiri), by order id.
@@ -93,34 +141,70 @@ export const FarmasiTelaahInput = z.object({
   substitusi: z.array(TelaahSubstitusiItem).optional(),
   justifikasiNonFormularium: z.record(z.string(), z.string()).optional(),
   lasaKonfirmasi: z.boolean().optional(),
+  alasanAlergi: z.string().trim().max(1000, "Alasan paling banyak 1.000 huruf").optional().transform((v) => v || undefined),
 });
 export type FarmasiTelaahInput = z.infer<typeof FarmasiTelaahInput>;
 export type FarmasiTelaahBody = z.input<typeof FarmasiTelaahInput>;
 
-// ── Body dispensing & serah (POST /farmasi/resep/:id/dispensing) ───────────────
+export const PenerimaObat = z.discriminatedUnion("jenis", [
+  z.object({ jenis: z.literal("Petugas"), bukti: BuktiPetugas }),
+  z.object({ jenis: z.literal("Pasien") }),
+  z.object({
+    jenis: z.literal("Keluarga"),
+    nama: z.string().trim().min(3, "Isi nama penerimanya").max(120),
+    hubungan: z.string().trim().min(2, "Isi hubungannya dengan pasien").max(60),
+  }),
+]);
+export type PenerimaObat = z.infer<typeof PenerimaObat>;
+
+export const BatchObat = z.object({
+  batchNo: z.string().trim().min(1, "Isi nomor batch").max(60),
+  kedaluwarsa: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Isi tanggal kedaluwarsa"),
+  jumlah: z.number().int().min(1).max(9999),
+});
+
+const BatchDiserahkan = BatchObat.extend({ itemId: z.string().uuid() });
+
 export const FarmasiDispensingInput = z.object({
   edukasi: z.array(z.string()).default([]),
   semuaLabelDicetak: z.boolean().default(false),
   lasaKonfirmasi: z.boolean().optional(),
-  petugas2Nar: optStr,
+  itemIds: z.array(z.string().uuid()).min(1, "Pilih obat yang diserahkan"),
+  penerima: PenerimaObat,
+  batch: z.array(BatchDiserahkan).max(200).default([]),
+  buktiPendamping: BuktiPetugas.optional(),
   narDoubleCheck: z.boolean().optional(),
 });
 export type FarmasiDispensingInput = z.infer<typeof FarmasiDispensingInput>;
 export type FarmasiDispensingBody = z.input<typeof FarmasiDispensingInput>;
 
-// ── DTO dispensing (snapshot tersimpan) ────────────────────────────────────────
+export interface BatchObatDTO {
+  itemId: string;
+  batchNo: string;
+  kedaluwarsa: string | null;
+  jumlah: number;
+}
+
 export interface ResepDispensingDTO {
   id: string;
   edukasi: string[];
   semuaLabelDicetak: boolean;
   lasaKonfirmasi: boolean | null;
   petugas2Nar: string | null;
+  petugas2Profesi: string | null;
   narDoubleCheck: boolean | null;
+  penerima: { jenis: JenisPenerima; nama: string; hubungan: string | null } | null;
+  batch: BatchObatDTO[];
   apoteker: string;
   createdAt: string; // ISO
 }
 
-// ── DTO telaah (snapshot tersimpan) ────────────────────────────────────────────
+export interface AlergiDitelaahDTO {
+  namaObat: string;
+  allergen: string;
+  dasar: DasarCocok;
+}
+
 export interface ResepTelaahDTO {
   id: string;
   hasil: string; // Disetujui / Dikembalikan
@@ -133,6 +217,9 @@ export interface ResepTelaahDTO {
   substitusi: TelaahSubstitusiItem[] | null;
   justifikasiNonFormularium: Record<string, string> | null;
   lasaKonfirmasi: boolean | null;
+  alergi: AlergiDitelaahDTO[];
+  alasanAlergi: string | null;
+  fungsiGinjal: FungsiGinjal | null;
   apoteker: string;
   createdAt: string; // ISO
 }
@@ -165,6 +252,44 @@ export interface ResepItemDTO {
   isHAM: boolean;
   /** Snapshot harga satuan (Rp) saat order. null = belum bertarif. Biaya baris = harga × jumlah. */
   harga: number | null;
+  henti: HentiObatDTO | null;
+  diberikan?: boolean;
+  batas: BatasObatDTO | null;
+  instruksi: InstruksiObatDTO[];
+}
+
+export interface BatasObatDTO {
+  sampai: string;
+  otomatis: boolean;
+}
+
+export interface InstruksiObatDTO {
+  id: string;
+  jenis: "Henti" | "Lanjut";
+  berlakuSampai: string | null;
+  sumber: string;
+  dokter: string;
+  dokterPegawaiId: string | null;
+  pencatat: string;
+  pada: string;
+  dikonfirmasi: string | null;
+}
+
+export interface ObatGandaDTO {
+  itemId: string;
+  namaObat: string;
+  dosis: string | null;
+  signa: string | null;
+  dipesan: string;
+  penulis: string;
+}
+
+export interface HentiObatDTO {
+  pada: string;
+  oleh: string;
+  alasan: string;
+  catatan: string | null;
+  sebelumSerah: boolean;
 }
 
 export interface ResepOrderDTO {
@@ -191,8 +316,42 @@ export interface ResepOrderDTO {
   createdAt: string; // ISO
 }
 
-/** Order untuk worklist Farmasi — header + pasien (join kunjungan) + items + telaah terkini. */
-export interface ResepOrderFarmasiDTO extends ResepOrderDTO {
+export interface AcuanObatDTO {
+  satuan: string | null;
+  formularium: boolean;
+  lasa: boolean;
+  mirip: string[];
+  dosisGinjal: string | null;
+}
+
+export interface ResepItemFarmasiDTO extends ResepItemDTO {
+  acuan: AcuanObatDTO | null;
+  alergi: { allergen: string; dasar: DasarCocok }[];
+  stok: number | null;
+  sudahDiganti: number;
+  sisaTroli: number;
+  saranBatch: Omit<BatchObatDTO, "itemId">[];
+}
+
+export interface AlergiPasienDTO {
+  daftar: {
+    allergen: string; kategori: string; severity: string; status: string; reactions: string[];
+    zatAktif: string[]; namaZat: string[]; dikenali: boolean;
+  }[];
+  dinyatakanTidakAda: boolean;
+}
+
+export interface KondisiPasienDTO extends FungsiGinjalPasienDTO {
+  ruangan: string | null;
+}
+
+export interface ResepOrderFarmasiDTO extends Omit<ResepOrderDTO, "items"> {
+  items: ResepItemFarmasiDTO[];
+  tanggalLahir: string | null;
+  jenisKelamin: string;
+  kondisi: KondisiPasienDTO | null;
+  alergi: AlergiPasienDTO | null;
+  jenisPenerima: JenisPenerima[];
   noOrder: string;     // = noKunjungan order ref (snapshot tampil)
   noRM: string;
   namaPasien: string;

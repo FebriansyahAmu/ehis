@@ -1,20 +1,16 @@
 "use client";
 
-// Kartu stok satu obat N/P untuk bulan terpilih: alur saldo (awal → masuk/keluar/penyesuaian → akhir)
-// + mutasi berurutan waktu dengan saldo berjalan. Baris Keluar dari dispensing resep menampilkan
-// identitas legal (pasien · No. RM · dokter · apoteker · petugas cek ganda). Narkotika tanpa cek ganda
-// tercatat disorot amber (PMK 3/2015). Saringan jenis = grup tombol.
-// Komponen shadcn: Sheet · Empty.
-
 import { useMemo, useState } from "react";
 import { ArrowRight, FileText, ShieldCheck, TriangleAlert, User } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Segmen } from "@/components/shared/landing/Segmen";
+import { adalahUuid } from "@/lib/core/uuid";
 import { cn } from "@/lib/ui/utils";
 import type { RegisterNpMutasiDTO, RegisterNpObatDTO } from "@/lib/schemas/farmasi/registerNarPsi";
 import { GolonganBadge, StatusStokBadge } from "./RekapNarPsi";
-import { MUTASI_CFG, angka, bertanda, fmtWaktu, labelBulan } from "./narPsiShared";
+import { MUTASI_CFG, angka, bertanda, fmtTanggal, fmtWaktu, labelBulan } from "./narPsiShared";
+import { SisaDibuang } from "./SisaDibuang";
 
 type SaringJenis = "semua" | "masuk" | "keluar" | "lain";
 
@@ -114,6 +110,8 @@ function Isi({ o, bulan, lokasiNama }: { o: RegisterNpObatDTO; bulan: string; lo
           </ol>
         )}
 
+        <SisaDibuang sisa={o.sisaDibuang} />
+
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Kartu stok dibaca dari ledger Inventory. Penerimaan, transfer, dan stok opname dicatat di modul Inventory;
           pengeluaran ke pasien tercatat otomatis saat resep diserahkan.
@@ -153,7 +151,7 @@ function BarisMutasi({ m, satuan, narkotika }: { m: RegisterNpMutasiDTO; satuan:
           <span className={cn("rounded-md px-1.5 py-px text-[10px] font-medium ring-1 ring-inset", cfg.badge)}>
             {m.pembalikan ? "Pembatalan serah" : cfg.label}
           </span>
-          {m.refNo && (
+          {m.refNo && !adalahUuid(m.refNo) && (
             <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-slate-500">
               <FileText aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate tabular-nums">{m.refNo}</span>
@@ -169,6 +167,7 @@ function BarisMutasi({ m, satuan, narkotika }: { m: RegisterNpMutasiDTO; satuan:
             <span className="tabular-nums">{m.resep.noRM}</span>
             <span>· {m.resep.dokter}</span>
             {m.resep.apoteker && <span>· diserahkan {m.resep.apoteker}</span>}
+            {m.resep.penerima && <span>· diterima {m.resep.penerima}</span>}
             {m.resep.petugas2 && (
               <span className="inline-flex items-center gap-0.5 text-emerald-700">
                 <ShieldCheck aria-hidden="true" className="size-3" />cek ganda {m.resep.petugas2}
@@ -183,6 +182,11 @@ function BarisMutasi({ m, satuan, narkotika }: { m: RegisterNpMutasiDTO; satuan:
         ) : (
           <p className="mt-1 truncate text-[11px] text-muted-foreground">
             {m.petugas}{m.alasan && <> · {m.alasan}</>}
+          </p>
+        )}
+        {m.batch.length > 0 && (
+          <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
+            Batch {m.batch.map(({ batchNo, kedaluwarsa }) => (kedaluwarsa ? `${batchNo} (ED ${fmtTanggal(kedaluwarsa)})` : batchNo)).join(", ")}
           </p>
         )}
       </div>

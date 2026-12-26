@@ -15,7 +15,7 @@ import { BAYAR_AWAL, type LayarBayar, type PilihanTagihan } from "../layarKasir"
 import type { PembayaranTercatat } from "../pembayaran/catatPembayaran";
 import { DRAF_BAYAR, DRAF_REFUND } from "../pembayaran/isianPembayaran";
 import { IsianTertahan } from "../pembayaran/IsianTertahan";
-import { HasilCari, SisaTerbesar } from "./DaftarBelumLunas";
+import { HasilCari, PerluDikembalikan, SisaTerbesar } from "./DaftarBelumLunas";
 import QuickSearchInput from "./QuickSearchInput";
 import RecentPaymentsFeed from "./RecentPaymentsFeed";
 import { TagihanTerpilih } from "./TagihanTerpilih";
@@ -42,6 +42,7 @@ export default function QuickBayarPanel({ shift, terakhir, layar, onLayar, onTer
 
   const pilih = (tagihan: PilihanTagihan) => onLayar({ cari, pilihan: tagihan });
   const bayar = ({ kunjunganId }: { kunjunganId: string }) => pilih({ id: kunjunganId, mode: "bayar" });
+  const kembalikan = ({ kunjunganId }: { kunjunganId: string }) => pilih({ id: kunjunganId, mode: "refund" });
 
   function selesai(tercatat: PembayaranTercatat) {
     if (tercatat.state.sisa <= 0) onLayar(BAYAR_AWAL);
@@ -88,7 +89,14 @@ export default function QuickBayarPanel({ shift, terakhir, layar, onLayar, onTer
               jenis={[DRAF_BAYAR, DRAF_REFUND]}
               onLanjut={({ kunci, subjek }) => pilih({ id: subjek, mode: kunci === DRAF_REFUND.kunci(subjek) ? "refund" : "bayar" })}
             />
-            {q ? <HasilCari q={q} onPilih={bayar} /> : <SisaTerbesar onPilih={bayar} />}
+            {q ? (
+              <HasilCari q={q} onPilih={bayar} />
+            ) : (
+              <>
+                <PerluDikembalikan onPilih={kembalikan} />
+                <SisaTerbesar onPilih={bayar} />
+              </>
+            )}
           </>
         )}
       </div>

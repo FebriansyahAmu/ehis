@@ -189,10 +189,10 @@ export function mapResepToOrder(d: ResepOrderDTO): Order {
       detail: [it.dosis, it.signa, it.rute, it.jumlah ? `×${it.jumlah}` : null]
         .filter(Boolean)
         .join(" · ") || undefined,
-      keterangan: it.keterangan ?? undefined,
+      keterangan: it.henti ? `Dihentikan ${it.henti.oleh}: ${it.henti.alasan}` : it.keterangan ?? undefined,
       isSpecial: it.isHAM,
       // Biaya baris = harga satuan × jumlah (snapshot katalog Obat saat order).
-      harga: it.harga != null ? it.harga * it.jumlah : undefined,
+      harga: it.harga != null && d.status !== "Dikembalikan" && !it.henti?.sebelumSerah ? it.harga * it.jumlah : undefined,
     })),
   };
 }

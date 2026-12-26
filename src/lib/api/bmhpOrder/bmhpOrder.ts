@@ -4,7 +4,7 @@
 import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
-  BmhpOrderBody, BmhpOrderDTO, BmhpOrderFarmasiDTO, FarmasiBmhpQuery,
+  BmhpDikeluarkanDTO, BmhpOrderBody, BmhpOrderDTO, BmhpOrderFarmasiDTO, FarmasiBmhpQuery,
 } from "@/lib/schemas/bmhpOrder/bmhpOrder";
 
 export type { BmhpOrderBody, BmhpOrderDTO, BmhpOrderFarmasiDTO, FarmasiBmhpQuery };
@@ -51,8 +51,7 @@ export async function listFarmasiBmhp(
   return data;
 }
 
-/** POST — Depo Farmasi menerima order BMHP (Menunggu → Selesai) + keluarkan stok (OUT). */
-export async function receiveFarmasiBmhp(bmhpOrderId: string, signal?: AbortSignal): Promise<BmhpOrderFarmasiDTO> {
-  const { data } = await api.post<BmhpOrderFarmasiDTO>(`/farmasi/bmhp/${encodeURIComponent(bmhpOrderId)}/receive`, {}, { signal });
+export async function receiveFarmasiBmhp(bmhpOrderId: string, signal?: AbortSignal): Promise<BmhpDikeluarkanDTO> {
+  const { data } = await api.post<BmhpDikeluarkanDTO>(`/farmasi/bmhp/${encodeURIComponent(bmhpOrderId)}/receive`, {}, { signal });
   return data;
 }

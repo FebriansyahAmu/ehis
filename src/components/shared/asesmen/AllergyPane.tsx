@@ -31,7 +31,7 @@ function dtoItemToEntry(it: AlergiItemDTO): AllergyEntry {
   return {
     id: it.id, category: it.category, allergen: it.allergen, reactions: it.reactions,
     severity: it.severity, status: it.status, keterangan: it.keterangan ?? "",
-    snomedCode: it.snomedCode ?? undefined, bzaKode: it.bzaKode ?? undefined,
+    snomedCode: it.snomedCode ?? undefined, zatAktif: it.zatAktif,
   };
 }
 
@@ -39,14 +39,14 @@ function dtoItemToEntry(it: AlergiItemDTO): AllergyEntry {
 function toInput(d: {
   category: AllergyCategory; allergen: string; reactions: string[];
   severity: AllergySeverity; status: AllergyStatus;
-  keterangan?: string | null; snomedCode?: string | null; bzaKode?: string | null;
+  keterangan?: string | null; snomedCode?: string | null; zatAktif?: string[];
 }) {
   return {
     category: d.category, allergen: d.allergen.trim(), reactions: d.reactions,
     severity: d.severity, status: d.status,
     keterangan: d.keterangan?.trim() || undefined,
     snomedCode: d.snomedCode || undefined,
-    bzaKode: d.bzaKode || undefined,
+    zatAktif: d.zatAktif ?? [],
   };
 }
 
@@ -92,11 +92,11 @@ export function AllergyCard({ entry, onDelete, deleting }: { entry: AllergyEntry
               </span>
             </p>
           )}
-          {entry.bzaKode && (
+          {!!entry.zatAktif?.length && (
             <p className="mt-1.5 flex items-center gap-1">
               <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-500 ring-1 ring-sky-100">BZA</span>
-              <span className="font-mono text-[10px] text-sky-700">{entry.bzaKode}</span>
-              <span className="text-[10px] text-slate-400">— zat aktif KFA (tertaut peresepan)</span>
+              <span className="text-[10px] text-sky-800 tabular-nums">{entry.zatAktif.join(", ")}</span>
+              <span className="text-[10px] text-slate-600">zat aktif KFA, dipakai peringatan resep</span>
             </p>
           )}
           {entry.keterangan && (
@@ -185,8 +185,8 @@ export default function AllergyPane({ noRM, kunjunganId, onComplete }: AllergyPa
   const [form, setForm] = useState<{
     category: AllergyCategory; allergen: string; reactions: string[];
     severity: AllergySeverity; status: AllergyStatus;
-    keterangan: string; snomedCode: string; bzaKode: string;
-  }>({ category: "Obat", allergen: "", reactions: [], severity: "Sedang", status: "Terkonfirmasi", keterangan: "", snomedCode: "", bzaKode: "" });
+    keterangan: string; snomedCode: string; zatAktif: string[];
+  }>({ category: "Obat", allergen: "", reactions: [], severity: "Sedang", status: "Terkonfirmasi", keterangan: "", snomedCode: "", zatAktif: [] });
 
   // Muat daftar alergi aktif + NKA + riwayat alergi (kunjungan lain) dari DB. Demo → mock.
   useEffect(() => {
@@ -228,7 +228,7 @@ export default function AllergyPane({ noRM, kunjunganId, onComplete }: AllergyPa
     setF("reactions", form.reactions.includes(r) ? form.reactions.filter(x => x !== r) : [...form.reactions, r]);
 
   const canAdd = form.allergen.trim() !== "" && form.reactions.length > 0;
-  const resetForm = () => setForm(p => ({ ...p, allergen: "", reactions: [], keterangan: "", snomedCode: "", bzaKode: "" }));
+  const resetForm = () => setForm(p => ({ ...p, allergen: "", reactions: [], keterangan: "", snomedCode: "", zatAktif: [] }));
 
   // Riwayat alergi yang BELUM ada di daftar kunjungan ini (dedup per allergen).
   const haveAllergen = new Set(entries.map(e => e.allergen.trim().toLowerCase()));
@@ -437,9 +437,9 @@ export default function AllergyPane({ noRM, kunjunganId, onComplete }: AllergyPa
                 {form.category === "Obat" ? (
                   <ObatAllergenInput
                     value={form.allergen}
-                    bzaKode={form.bzaKode}
+                    zatAktif={form.zatAktif}
                     obatList={obatList}
-                    onChange={(allergen, bzaKode) => setForm(p => ({ ...p, allergen, bzaKode }))}
+                    onChange={(allergen, zatAktif) => setForm(p => ({ ...p, allergen, zatAktif }))}
                   />
                 ) : (
                   <>

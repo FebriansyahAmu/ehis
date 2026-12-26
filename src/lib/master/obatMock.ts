@@ -147,6 +147,7 @@ export interface ObatRecord {
   dosisDewasa?: string;
   /** Dosis lazim anak / pediatrik */
   dosisAnak?: string;
+  dosisGinjal?: string;
   efekSamping?: string;
   /** Interaksi obat yang penting (free text, satu per baris) */
   interaksiObat?: string;

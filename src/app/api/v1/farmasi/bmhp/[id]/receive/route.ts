@@ -13,5 +13,5 @@ export const POST = route({
   scopeKunjungan: false,
   params: BmhpOrderIdParam,
   handler: async ({ params, actor }) =>
-    reply(await bmhpOrderService.receive(params.id, actor), { message: "Order BMHP diterima — barang dikeluarkan dari depo" }),
+    reply(await bmhpOrderService.receive(params.id, actor), { message: "Order BMHP diterima" }),
 });

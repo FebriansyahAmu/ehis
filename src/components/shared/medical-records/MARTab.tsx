@@ -1,25 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardCheck, Pill, ShieldAlert } from "lucide-react";
+import { Ban, ClipboardCheck, Pill, ShieldAlert } from "lucide-react";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { Segmen, SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/contexts/SessionContext";
-import type { MarEntryInput } from "@/lib/api/mar/mar";
+import { useCan } from "@/components/auth/Can";
+import { catatInstruksiObat, type MarEntryInput, type MarObatDTO } from "@/lib/api/mar/mar";
+import { adalahUuid } from "@/lib/core/uuid";
 import type { RawatInapPatientDetail } from "@/lib/data";
-import { dinasPada, halanganCatat, jamWajib, rentangShift, sebelumResep, SHIFT_MAR, type Dinas } from "@/lib/mar/jadwalMar";
+import { kirimSekali } from "@/lib/draf/kirimSekali";
+import {
+  dinasPada, halanganCatat, jamWajib, menitDari, rentangShift, sebelumResep, sesudahBerakhir, SHIFT_MAR, type Dinas,
+} from "@/lib/mar/jadwalMar";
+import { kodeGanda } from "@/lib/resep/obatBerjalan";
+import type { InstruksiObatInput } from "@/lib/schemas/resep/resep";
 import { tambahHari } from "@/lib/sep/pulangSep";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { DialogCatatMar, type SasaranCatat } from "./mar/DialogCatatMar";
-import { obatContoh, tulisHari, tulisWaktu } from "./mar/marShared";
+import { DialogInstruksi } from "./mar/DialogInstruksi";
+import { obatContoh, tulisAkhir, tulisHari, tulisWaktu } from "./mar/marShared";
 import { TabelMar } from "./mar/TabelMar";
 import { useMar } from "./mar/useMar";
 
 const JUMLAH_HARI = 7;
+const MENIT_SEHARI = 1440;
 
 function Angka({ label, nilai, dari, nada }: { label: string; nilai: number; dari?: number; nada?: "awas" }) {
   return (
@@ -34,9 +43,11 @@ function Angka({ label, nilai, dari, nada }: { label: string; nilai: number; dar
 
 export default function MARTab({ patient }: { patient: RawatInapPatientDetail }) {
   const { session } = useSession();
-  const { data, galat, memuat, muat, catat, kini } = useMar(patient.id, (patient.resepRI?.items ?? []).map(obatContoh));
+  const { data, galat, memuat, muat, catat, kini } = useMar(patient.id, (patient.resepRI?.items ?? []).filter((i) => i.aktif).map(obatContoh));
   const [pilihan, setPilihan] = useState<Dinas | null>(null);
   const [sasaran, setSasaran] = useState<SasaranCatat | null>(null);
+  const [diinstruksi, setDiinstruksi] = useState<MarObatDTO | null>(null);
+  const bisaInstruksi = useCan()("clinical.keperawatan", "create") && adalahUuid(patient.id);
 
   const berjalan = dinasPada(kini);
   const dinas = pilihan ?? berjalan;
@@ -44,17 +55,32 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
   const { mulai, akhir } = rentangShift(dinas);
   const halangan = halanganCatat(dinas, kini);
 
-  const semuaObat = (data?.obat ?? []).filter((o) => o.aktif);
+  const semuaObat = data?.obat ?? [];
   const entri = (data?.entri ?? []).filter((e) => e.tanggal === dinas.tanggal && e.shift === dinas.shift);
-  const obat = semuaObat.filter((o) => !sebelumResep(o, dinas) || entri.some((e) => e.resepItemId === o.id));
+  const obat = semuaObat.filter((o) => (!sebelumResep(o, dinas) && !sesudahBerakhir(o, dinas)) || entri.some((e) => e.resepItemId === o.id));
+  const baruBerakhir = sedangDinas
+    ? semuaObat.filter((o) => o.akhir && !obat.includes(o) && menitDari(kini) - menitDari(o.akhir.pada) <= MENIT_SEHARI)
+    : [];
+  const ganda = kodeGanda(semuaObat.filter((o) => !o.akhir));
   const dosis = obat.flatMap((o) => jamWajib(o, dinas).map((jadwal) => ({ ...o, jadwal })));
   const belum = dosis.filter((d) => !entri.some((e) => e.resepItemId === d.id && e.jadwal === d.jadwal));
   const diberikan = entri.filter((e) => e.status === "Diberikan").length;
   const hamBelum = sedangDinas ? belum.filter((d) => d.isHAM).length : 0;
 
+  function buka(terpilih: SasaranCatat) {
+    setSasaran(terpilih);
+    void muat();
+  }
+
   async function simpan(isian: MarEntryInput) {
     await catat(isian);
     toast.success("Pemberian obat dicatat", sasaran?.obat.namaObat);
+  }
+
+  async function catatInstruksi(isian: InstruksiObatInput) {
+    await kirimSekali(`instruksi-obat:${isian.resepItemId}`, isian, (isi, id) => catatInstruksiObat(patient.id, isi, id));
+    toast.success(isian.jenis === "Henti" ? "Obat dihentikan" : `Dilanjutkan ${isian.hari} hari`, diinstruksi?.namaObat);
+    await muat();
   }
 
   return (
@@ -96,8 +122,20 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
       {hamBelum > 0 && (
         <p role="status" className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed font-medium text-rose-900">
           <ShieldAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          {hamBelum} dosis obat High Alert belum dicatat di shift ini. Pemberiannya wajib dicek dua perawat.
+          {hamBelum} dosis obat High Alert belum dicatat di shift ini. Pemberiannya wajib dicek dua orang.
         </p>
+      )}
+
+      {baruBerakhir.length > 0 && (
+        <div role="status" className="flex items-start gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs/relaxed text-slate-800">
+          <Ban aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-medium">Berakhir dalam 24 jam terakhir, jangan diberikan lagi</p>
+            <ul>
+              {baruBerakhir.map((o) => o.akhir && <li key={o.id}>{o.namaObat}. {tulisAkhir(o.akhir)}</li>)}
+            </ul>
+          </div>
+        </div>
       )}
 
       {data && obat.length > 0 && (
@@ -108,8 +146,9 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
             <Angka label="Dosis terjadwal belum dicatat" nilai={belum.length} dari={dosis.length} nada={sedangDinas ? "awas" : undefined} />
           </dl>
           <TabelMar
-            obat={obat} entri={entri} dinas={dinas} halangan={halangan} lewat={kini > akhir}
-            onPilih={(o, jadwal, e) => setSasaran({ obat: o, dinas, jadwal, entri: e })}
+            obat={obat} entri={entri} dinas={dinas} kini={kini} ganda={ganda} halangan={halangan} lewat={kini > akhir}
+            onPilih={(o, jadwal, e) => buka({ obat: o, dinas, jadwal, entri: e })}
+            onInstruksi={bisaInstruksi && sedangDinas ? setDiinstruksi : undefined}
           />
           {halangan && <p className="text-[11px] text-muted-foreground">{halangan}.</p>}
         </>
@@ -122,7 +161,7 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
             <EmptyTitle className="text-sm">{semuaObat.length > 0 ? "Belum ada obat pada shift ini" : "Belum ada obat rawat inap"}</EmptyTitle>
             <EmptyDescription className="text-xs">
               {semuaObat.length > 0
-                ? "Semua obat pasien ini diresepkan sesudah shift ini berakhir."
+                ? "Obat pasien ini diresepkan sesudah shift ini berakhir, atau sudah dihentikan sebelum shift ini mulai."
                 : "Obat muncul di sini sesudah dokter membuat resep. Obat pulang tidak ditampilkan."}
             </EmptyDescription>
           </EmptyHeader>
@@ -131,9 +170,12 @@ export default function MARTab({ patient }: { patient: RawatInapPatientDetail })
 
       {sasaran && (
         <DialogCatatMar
-          sasaran={sasaran} kini={kini} perawat={session?.namaTampil ?? "Perawat"}
+          kunjunganId={patient.id} sasaran={sasaran} obat={semuaObat.find((o) => o.id === sasaran.obat.id) ?? sasaran.obat} kini={kini} perawat={session?.namaTampil ?? "Perawat"}
           onCatat={simpan} onTutup={() => setSasaran(null)}
         />
+      )}
+      {diinstruksi && (
+        <DialogInstruksi kunjunganId={patient.id} obat={diinstruksi} onCatat={catatInstruksi} onTutup={() => setDiinstruksi(null)} />
       )}
     </div>
   );

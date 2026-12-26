@@ -125,7 +125,6 @@ export default function KwitansiSheet({ detail, payment, paper }: Props) {
           hint: detail.pasien.nama,
         }}
         rightSlot={{ label: "Petugas Kasir", name: payment.kasir }}
-        lokasi="Jakarta"
         tanggalISO={payment.tanggalISO}
       />
 

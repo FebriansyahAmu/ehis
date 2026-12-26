@@ -78,6 +78,8 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
 export const TABEL_IKUT_ORDER: Readonly<Record<string, string>> = {
   resep_telaah: "resep_order",
   resep_dispensing: "resep_order",
+  resep_item_instruksi: "resep_order",
+  penggantian_obat: "resep_order",
   lab_result: "lab_order",
   rad_result: "rad_order",
   rad_akuisisi: "rad_order",

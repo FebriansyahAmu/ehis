@@ -9,7 +9,7 @@ import * as stockDal from "@/lib/dal/inventory/stockDal";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { nextDocNo } from "@/lib/services/inventory/docNo";
 import { Errors } from "@/lib/errors/appError";
-import { rsDayKey } from "@/lib/time/rsTime";
+import { rsDayKey, rsTanggal } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { ReceiptEntity, GRStatus } from "@/lib/dal/inventory/receiptDal";
 import type {
@@ -101,6 +101,9 @@ export function makeReceiptService() {
     const petugas = (await receiptDal.findPegawaiNama(actor.pegawaiId))?.namaLengkap ?? "Petugas Gudang";
     const vendor = await receiptDal.findVendorHidup(input.vendorId);
     if (!vendor) throw Errors.validation("Rekanan tidak ditemukan");
+    if (!(await stockDal.listFarmasiLocations()).some((l) => l.id === input.toLocationId)) {
+      throw Errors.validation("Barang dari rekanan diterima di gudang atau depo farmasi, lalu dipindahkan ke ruangan lewat Transfer");
+    }
     if (vendor.status !== "Aktif") throw Errors.validation(`Rekanan ${vendor.nama} nonaktif — aktifkan dulu di menu Rekanan`);
     const row = await transaction(async (tx) => {
       const noDokumen = await nextDocNo("GRN", tx);
@@ -143,6 +146,11 @@ export function makeReceiptService() {
 
       const ctx = { petugas: r.petugas, actorId: actor.userId, refType: "GRN", refNo: r.noDokumen, refId: r.id };
       for (const l of r.items) {
+        const ada = await stockDal.getBatch({ itemJenis: l.itemJenis, itemId: l.itemId, locationId: r.toLocationId, batchNo: l.batchNo }, tx);
+        if (ada && ada.qtyOnHand > 0 && ada.expiryDate?.getTime() !== l.expiryDate?.getTime()) {
+          const tercatat = ada.expiryDate ? `kedaluwarsa ${rsTanggal(ada.expiryDate)}` : "tanpa tanggal kedaluwarsa";
+          throw Errors.conflict(`Batch ${l.batchNo} sudah ada di stok ${tercatat}. Cocokkan dengan kemasannya, lalu batalkan draf ini dan catat ulang`);
+        }
         await movementService.postMovement(
           { jenis: "IN", itemJenis: l.itemJenis, itemId: l.itemId, toLocationId: r.toLocationId, batchNo: l.batchNo, expiryDate: l.expiryDate, qty: l.qty },
           ctx, tx,

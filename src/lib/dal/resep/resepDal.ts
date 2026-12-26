@@ -51,8 +51,13 @@ export interface CreateResepOrderData {
   items: CreateResepItemData[];
 }
 
+const denganInstruksi = {
+  orderBy: { createdAt: "asc" as const },
+  include: { instruksi: { orderBy: { createdAt: "asc" as const } } },
+};
+
 const withItems = {
-  items: { orderBy: { createdAt: "asc" as const } },
+  items: denganInstruksi,
   kunjungan: { select: { unit: true } },
 };
 
@@ -92,8 +97,26 @@ export function findById(id: string, tx?: Tx) {
   return db(tx).resepOrder.findUnique({ where: { id }, include: withItems });
 }
 
+export function listUntukMar(kunjunganId: string, tx?: Tx) {
+  return db(tx).resepOrder.findMany({
+    where: { kunjunganId, deletedAt: null, isObatPulang: false },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+      items: denganInstruksi,
+      telaahs: { orderBy: { createdAt: "desc" }, take: 1, select: { hasil: true, apoteker: true, alasanKembali: true, createdAt: true } },
+      dispensings: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+    },
+  });
+}
+
 const latestTelaah = { telaahs: { orderBy: { createdAt: "desc" as const }, take: 1 } };
-const latestDispensing = { dispensings: { orderBy: { createdAt: "desc" as const }, take: 1 } };
+const latestDispensing = {
+  dispensings: { orderBy: { createdAt: "desc" as const }, take: 1, include: { batch: { orderBy: { createdAt: "asc" as const } } } },
+};
 
 const withKunjungan = {
   ...withItems,
@@ -103,7 +126,9 @@ const withKunjungan = {
     select: {
       unit: true,
       noKunjungan: true,
-      pasien: { select: { noRm: true, nama: true } },
+      patientId: true,
+      ruanganId: true,
+      pasien: { select: { noRm: true, nama: true, tanggalLahir: true, gender: true } },
     },
   },
 };
@@ -167,6 +192,66 @@ export async function cancel(id: string, kunjunganId: string, dari: string[], tx
   return r.count;
 }
 
+export async function kunci(id: string, kunjunganId: string, tx: Tx) {
+  await tx.$queryRaw`
+    SELECT id FROM medicalrecord.resep_order
+    WHERE id = ${id}::uuid AND kunjungan_id = ${kunjunganId}::uuid
+    FOR NO KEY UPDATE`;
+  return tx.resepOrder.findFirst({ where: { id, kunjunganId, deletedAt: null }, include: withItems });
+}
+
+export interface HentiItemData {
+  dihentikanAt: Date;
+  dihentikanOleh: string;
+  dihentikanUserId: string;
+  dihentikanPegawaiId: string | null;
+  alasanHenti: string;
+  catatanHenti: string | null;
+  hentiSebelumSerah: boolean;
+}
+
+export async function hentikanItem(itemId: string, data: HentiItemData, tx: Tx) {
+  const { count } = await tx.resepItem.updateMany({ where: { id: itemId, dihentikanAt: null }, data });
+  return count;
+}
+
+export interface CreateInstruksiData {
+  id?: string;
+  kunjunganId: string;
+  resepItemId: string;
+  jenis: "Henti" | "Lanjut";
+  berlakuSampai?: Date | null;
+  sumber: string;
+  dokter: string;
+  dokterPegawaiId: string | null;
+  pencatat: string;
+  authorUserId: string;
+  authorPegawaiId: string | null;
+  dikonfirmasiAt: Date | null;
+  dikonfirmasiUserId: string | null;
+}
+
+export function createInstruksi(data: CreateInstruksiData, tx: Tx) {
+  return tx.resepItemInstruksi.create({ data });
+}
+
+export async function findResepIdByItem(itemId: string, tx?: Tx): Promise<string | null> {
+  const item = await db(tx).resepItem.findUnique({ where: { id: itemId }, select: { resepOrderId: true } });
+  return item?.resepOrderId ?? null;
+}
+
+export function findInstruksi(id: string, kunjunganId: string, tx?: Tx) {
+  return db(tx).resepItemInstruksi.findFirst({ where: { id, kunjunganId } });
+}
+
+export async function konfirmasiInstruksi(id: string, dikonfirmasiAt: Date, dikonfirmasiUserId: string, tx?: Tx) {
+  const { count } = await db(tx).resepItemInstruksi.updateMany({
+    where: { id, dikonfirmasiAt: null },
+    data: { dikonfirmasiAt, dikonfirmasiUserId },
+  });
+  return count;
+}
+
 export async function softDelete(id: string, tx?: Tx) {
   const r = await db(tx).resepOrder.updateMany({
     where: { id, deletedAt: null },
@@ -190,19 +275,24 @@ export interface CreateResepTelaahData {
   substitusi?: unknown | null;
   justifikasiNonFormularium?: unknown | null;
   lasaKonfirmasi?: boolean | null;
+  alergi?: unknown;
+  alasanAlergi?: string | null;
+  fungsiGinjal?: unknown;
   apoteker: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
 }
 
 export function createTelaah(data: CreateResepTelaahData, tx?: Tx) {
-  const { answers, substitusi, justifikasiNonFormularium, ...rest } = data;
+  const { answers, substitusi, justifikasiNonFormularium, alergi, fungsiGinjal, ...rest } = data;
   return db(tx).resepTelaah.create({
     data: {
       ...rest,
       answers: (answers ?? {}) as Json,
       substitusi: jsonOrDbNull(substitusi as Json | null | undefined),
       justifikasiNonFormularium: jsonOrDbNull(justifikasiNonFormularium as Json | null | undefined),
+      alergi: jsonOrDbNull(alergi as Json | null | undefined),
+      fungsiGinjal: jsonOrDbNull(fungsiGinjal as Json | null | undefined),
     },
   });
 }
@@ -216,14 +306,23 @@ export interface CreateResepDispensingData {
   semuaLabelDicetak: boolean;
   lasaKonfirmasi?: boolean | null;
   petugas2Nar?: string | null;
+  petugas2NarPegawaiId?: string | null;
+  petugas2NarProfesi?: string | null;
+  petugas2NarBukti?: string | null;
   narDoubleCheck?: boolean | null;
+  penerimaJenis: string;
+  penerimaNama: string;
+  penerimaHubungan?: string | null;
+  penerimaPegawaiId?: string | null;
+  penerimaBukti?: string | null;
   apoteker: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
+  batch: { resepItemId: string; batchId: string | null; batchNo: string; kedaluwarsa: Date | null; jumlah: number }[];
 }
 
-export function createDispensing(data: CreateResepDispensingData, tx?: Tx) {
-  return db(tx).resepDispensing.create({ data });
+export function createDispensing({ batch, ...data }: CreateResepDispensingData, tx?: Tx) {
+  return db(tx).resepDispensing.create({ data: { ...data, batch: { create: batch } } });
 }
 
 const PEMILIK = { authorUserId: true } as const;
@@ -236,6 +335,7 @@ export function findKirimanDispensing(id: string, resepOrderId: string) {
   return db().resepDispensing.findFirst({ where: { id, resepOrderId }, select: PEMILIK });
 }
 
+export type InstruksiEntity = NonNullable<Awaited<ReturnType<typeof findInstruksi>>>;
 export type ResepOrderEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
 export type ResepOrderFarmasiEntity = NonNullable<Awaited<ReturnType<typeof findByIdWithKunjungan>>>;
 export type ResepTelaahEntity = ResepOrderFarmasiEntity["telaahs"][number];

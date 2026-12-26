@@ -13,12 +13,16 @@ export type JenisJadwal = "terjadwal" | "tanpaJam" | "prn";
 export interface ObatMar {
   signa: string;
   dipesan: string;
+  diserahkan?: string;
+  akhir?: { pada: string };
 }
 
 export interface Pemberian extends Dinas {
   jadwal: string;
   status: string;
   waktuPemberian?: string;
+  catatan?: string;
+  menggantikan?: string;
 }
 
 const JAM_DINAS: Record<ShiftMar, { terawal: string; mulai: string; akhir: string; terakhir: string }> = {
@@ -71,10 +75,19 @@ export const urutJam = (shift: ShiftMar, jam: Iterable<string>): string[] => {
 export const jamShift = (signa: string, shift: ShiftMar): string[] =>
   urutJam(shift, jadwalObat(signa).jam.filter((jam) => dinasPada(`2000-01-01T${jam}`).shift === shift));
 
-export const jamWajib = ({ signa, dipesan }: ObatMar, dinas: Dinas): string[] =>
-  jamShift(signa, dinas.shift).filter((jam) => waktuNyata(dinas, jam) >= dipesan);
+const sudahBerakhir = ({ akhir }: ObatMar, waktu: string): boolean => !!akhir && waktu >= akhir.pada;
+
+export const dosisBerakhir = (obat: ObatMar, dinas: Dinas, jam: string): boolean => sudahBerakhir(obat, waktuNyata(dinas, jam));
+
+export const jamWajib = (obat: ObatMar, dinas: Dinas): string[] =>
+  jamShift(obat.signa, dinas.shift).filter((jam) => waktuNyata(dinas, jam) >= obat.dipesan && !dosisBerakhir(obat, dinas, jam));
 
 export const sebelumResep = ({ dipesan }: ObatMar, dinas: Dinas): boolean => rentangShift(dinas).akhir <= dipesan;
+
+export const sesudahBerakhir = (obat: ObatMar, dinas: Dinas): boolean => sudahBerakhir(obat, rentangShift(dinas).mulai);
+
+export const perluSumber = ({ diserahkan }: ObatMar, dinas: Dinas, jam: string): boolean =>
+  diserahkan === undefined || waktuNyata(dinas, jam) < diserahkan;
 
 export function halanganCatat(dinas: Dinas, kini: string): string | null {
   if (kini < waktuNyata(dinas, JAM_DINAS[dinas.shift].terawal)) return `Shift ${dinas.shift} belum mulai`;
@@ -92,11 +105,24 @@ export function galatWaktu(dinas: Dinas, jam: string | undefined, kini: string):
   return menitDari(nyata) > menitDari(kini) + TOLERANSI_MENIT ? "Jam pemberian belum lewat" : null;
 }
 
-export function peringatanWaktu(dinas: Dinas, jam: string, { dipesan }: ObatMar): string | null {
+const sesudahAkhir = ({ akhir }: ObatMar, waktu: string): boolean => !!akhir && waktu > akhir.pada;
+
+export function peringatanWaktu(dinas: Dinas, jam: string, obat: ObatMar): string | null {
   const nyata = waktuNyata(dinas, jam);
   const { mulai, akhir } = rentangShift(dinas);
-  if (nyata < dipesan) return "sebelum resepnya dibuat";
+  if (sesudahAkhir(obat, nyata)) return "sesudah obatnya berakhir";
+  if (nyata < obat.dipesan) return "sebelum resepnya dibuat";
   return nyata < mulai || nyata > akhir ? `di luar jam shift ${dinas.shift}` : null;
+}
+
+export function galatBerakhir(p: Pemberian, obat: ObatMar): string | null {
+  const jam = obat.akhir?.pada.slice(11);
+  if (p.status !== "Diberikan") {
+    return !p.menggantikan && dosisBerakhir(obat, p, p.jadwal) ? `Obat ini berakhir pukul ${jam}, jadi dosis sesudahnya tidak perlu dicatat` : null;
+  }
+  return p.waktuPemberian && !p.catatan?.trim() && sesudahAkhir(obat, waktuNyata(p, p.waktuPemberian))
+    ? `Obat ini berakhir pukul ${jam}. Bila terlanjur diberikan, tulis kejadiannya di catatan dan laporkan ke dokter`
+    : null;
 }
 
 export function galatPemberian(p: Pemberian, obat: ObatMar, kini: string): string | null {
@@ -106,7 +132,7 @@ export function galatPemberian(p: Pemberian, obat: ObatMar, kini: string): strin
   if (jadwalObat(obat.signa).jenis === "terjadwal" && !jamShift(obat.signa, p.shift).includes(p.jadwal)) {
     return "Jam jadwalnya tidak ada di aturan pakai obat ini";
   }
-  return p.status === "Diberikan" ? galatWaktu(p, p.waktuPemberian, kini) : null;
+  return (p.status === "Diberikan" ? galatWaktu(p, p.waktuPemberian, kini) : null) ?? galatBerakhir(p, obat);
 }
 
 export const kunciDosis = (p: Dinas & { resepItemId: string; jadwal: string }): string =>

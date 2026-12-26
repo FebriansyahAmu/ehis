@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { SearchX, WalletCards } from "lucide-react";
+import { HandCoins, SearchX, WalletCards } from "lucide-react";
 import { useDaftarHalaman } from "@/hooks/useDaftarHalaman";
 import { useMuatIngat } from "@/hooks/useMuatIngat";
 import { getRingkasanTagihan, type BillingKunjunganRowDTO } from "@/lib/api/billing/cariTagihan";
+import { rp } from "@/lib/billing/rupiah";
 import { MAKS_RINGKASAN } from "@/lib/billing/saringanTagihan";
-import { INGATAN_HASIL_CARI, INGATAN_TERBESAR, idKunjungan, sumberBelumLunas } from "../daftarKasir";
+import { INGATAN_HASIL_CARI, INGATAN_LEBIH, INGATAN_TERBESAR, idKunjungan, sumberBelumLunas } from "../daftarKasir";
 import { DaftarPilihan } from "../pembayaran/DaftarPilihan";
+import { KepalaDaftar } from "../pembayaran/KepalaDaftar";
 import OutstandingResultRow from "./OutstandingResultRow";
 
 const LAYAR = "quick";
@@ -13,6 +15,8 @@ const SARAN = 6;
 const ANGKA = new Intl.NumberFormat("id-ID");
 
 const muatTerbesar = (signal: AbortSignal) => getRingkasanTagihan({ status: "belum-lunas", penjamin: "umum", terbesar: SARAN }, signal);
+
+const muatLebih = (signal: AbortSignal) => getRingkasanTagihan({ status: "perlu-dikembalikan", terbesar: SARAN }, signal);
 
 type OnPilih = (tagihan: BillingKunjunganRowDTO) => void;
 
@@ -39,6 +43,28 @@ export function SisaTerbesar({ onPilih }: { onPilih: OnPilih }) {
     >
       {(tagihan) => <OutstandingResultRow row={tagihan} onSelect={() => onPilih(tagihan)} />}
     </DaftarPilihan>
+  );
+}
+
+export function PerluDikembalikan({ onPilih }: { onPilih: OnPilih }) {
+  const { data } = useMuatIngat(INGATAN_LEBIH, LAYAR, muatLebih);
+  if (!data?.terlebih.length) return null;
+  const { jumlah } = data.perStatus["perlu-dikembalikan"];
+  return (
+    <section aria-label="Uang pasien yang perlu dikembalikan" className="flex flex-col gap-3 rounded-xl bg-amber-50 p-3">
+      <KepalaDaftar
+        ikon={HandCoins}
+        judul="Uang pasien yang perlu dikembalikan"
+        ket={`${ANGKA.format(jumlah)} tagihan final dibayar lebih, seluruhnya ${rp(data.lebihBayar)}`}
+      />
+      <ul className="flex flex-col gap-2">
+        {data.terlebih.map((tagihan) => (
+          <li key={tagihan.kunjunganId}>
+            <OutstandingResultRow row={tagihan} onSelect={() => onPilih(tagihan)} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

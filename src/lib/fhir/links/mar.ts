@@ -20,6 +20,7 @@ export interface MarRow {
   status: string;
   waktuPemberian: string | null;
   perawat2: string;
+  sumberObat: string | null;
   catatan: string;
   authorPegawaiId: string | null;
   createdAt: Date;

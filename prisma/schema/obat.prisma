@@ -42,6 +42,7 @@ model Obat {
   kontraindikasi String?
   dosisDewasa    String? @map("dosis_dewasa")
   dosisAnak      String? @map("dosis_anak")
+  dosisGinjal    String? @map("dosis_ginjal")
   efekSamping    String? @map("efek_samping")
   interaksiObat  String? @map("interaksi_obat")
   catatanKhusus  String? @map("catatan_khusus")

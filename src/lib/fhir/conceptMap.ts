@@ -10,6 +10,7 @@
  * Aman diimpor client maupun server (tanpa I/O).
  */
 
+import type { AlasanHenti } from "@/lib/resep/henti";
 import type { DisposisiJenis } from "@/lib/schemas/disposisi/disposisi";
 
 export interface Coding {
@@ -421,6 +422,13 @@ export const ALLERGY_CATEGORY: Record<AlergiKategori, "medication" | "food" | "e
 };
 
 // ── Obat (L18/L20) ──────────────────────────────────────────
+
+export const ALASAN_HENTI_FHIR: Partial<Record<AlasanHenti, { code: string; display: string }>> = {
+  EfekSamping: { code: "sintol", display: "Suspected intolerance" },
+  Alergi: { code: "salg", display: "Allergy" },
+  Interaksi: { code: "sddi", display: "Drug interacts with another drug" },
+  Duplikasi: { code: "sdupther", display: "Duplicate therapy" },
+};
 
 /** Rute pemberian lokal → kode rute ATC (`http://www.whocc.no/atc`, dipakai contoh resmi). */
 export const ROUTE_ATC: Record<string, Coding> = {

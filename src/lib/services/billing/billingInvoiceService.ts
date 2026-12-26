@@ -9,10 +9,13 @@ import * as invoiceItemDal from "@/lib/dal/billing/invoiceItemDal";
 import * as itemAdjustmentDal from "@/lib/dal/billing/itemAdjustmentDal";
 import * as auditLogDal from "@/lib/dal/billing/auditLogDal";
 import * as paymentDal from "@/lib/dal/billing/paymentDal";
-import * as billingCounterDal from "@/lib/dal/billing/billingCounterDal";
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
 import { billingProjectionService } from "./billingProjectionService";
-import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
+import { catatAudit, type AuditMeta } from "./catatAudit";
+import { listKoreksi } from "./koreksiTagihanService";
+import { nomorDokumen } from "./nomorDokumen";
+import { nilaiBersih, rincianBersih, rincianFinal } from "./rincianTagihan";
+import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { pastikanKwitansiBisaBatal, pastikanShiftBerjalan } from "./jagaShift";
 import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
@@ -20,14 +23,12 @@ import { Errors } from "@/lib/errors/appError";
 import { simpanSekali } from "@/lib/errors/unik";
 import { rsEndOfDay, rsStartOfDay } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
-import type { Prisma } from "@/generated/prisma/client";
 import type { InvoiceEntity } from "@/lib/dal/billing/invoiceDal";
-import type { InvoiceItemData, InvoiceItemEntity } from "@/lib/dal/billing/invoiceItemDal";
+import type { InvoiceItemData } from "@/lib/dal/billing/invoiceItemDal";
 import type { AuditLogEntity } from "@/lib/dal/billing/auditLogDal";
 import type { PaymentEntity } from "@/lib/dal/billing/paymentDal";
 import type { BillingChargeDTO } from "@/lib/schemas/billing/projection";
-import type { AuditEventDTO, AuditDiffDTO, AuditTargetDTO } from "@/lib/schemas/billing/audit";
-import type { ItemAdjustmentEntity } from "@/lib/dal/billing/itemAdjustmentDal";
+import type { AuditEventDTO, AuditDiffDTO } from "@/lib/schemas/billing/audit";
 import type {
   PaymentInput, PaymentDTO, InvoiceStateDTO, RecentPaymentDTO, PaymentSummaryDTO,
   InvoiceAdjustmentInput, BillingRingkasDTO, InvoiceFinalizeInput, InvoiceReopenInput,
@@ -37,25 +38,6 @@ import type {
 const SUDAH_DIBATALKAN = "Pembayaran sudah dibatalkan sebelumnya";
 const SUDAH_FINAL = "Tagihan sudah difinalisasi — batalkan finalisasi untuk menyesuaikan";
 const TERCATAT_LALU_BATAL = "Pembayaran ini sudah tercatat lalu dibatalkan. Kirim sekali lagi bila uangnya memang diterima lagi.";
-
-// Audit trail — jejak immutable (billing.AuditLog). Ditulis dalam tx aksi; aktor server-resolved.
-interface AuditMeta { diff?: AuditDiffDTO[]; target?: AuditTargetDTO }
-interface AuditEntry {
-  action: string; summary: string;
-  amount?: number | null; reason?: string | null; noKwitansi?: string | null; meta?: AuditMeta;
-}
-async function writeAudit(
-  tx: Tx | undefined, invoiceId: string, kunjunganId: string,
-  actor: Actor, actorNama: string, e: AuditEntry,
-): Promise<void> {
-  await auditLogDal.create({
-    invoiceId, kunjunganId, action: e.action, actorNama,
-    actorRole: actor.roles[0] ?? null, actorUserId: actor.userId,
-    summary: e.summary, amount: e.amount ?? null, reason: e.reason ?? null,
-    noKwitansi: e.noKwitansi ?? null,
-    meta: e.meta ? (e.meta as unknown as Prisma.InputJsonValue) : undefined,
-  }, tx);
-}
 
 function toAuditDTO(r: AuditLogEntity): AuditEventDTO {
   const meta = (r.meta ?? {}) as AuditMeta;
@@ -74,36 +56,10 @@ function toAuditDTO(r: AuditLogEntity): AuditEventDTO {
   };
 }
 
-function periodeNow(): { periode: string; yyyy: string; mm: string } {
-  const d = new Date();
-  const yyyy = String(d.getFullYear());
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return { periode: `${yyyy}${mm}`, yyyy, mm };
-}
-
-const pad5 = (n: number) => String(n).padStart(5, "0");
-
 function ageFrom(tglLahir: Date | null): number {
   if (!tglLahir) return 0;
   const ms = Date.now() - tglLahir.getTime();
   return ms > 0 ? Math.floor(ms / (365.25 * 24 * 3600 * 1000)) : 0;
-}
-
-/** Baris snapshot beku (InvoiceItem) → bentuk charge UI (BillingChargeDTO). */
-function toChargeFromSnapshot(it: InvoiceItemEntity): BillingChargeDTO {
-  return {
-    id: it.id,
-    tanggalISO: it.tanggal.toISOString(),
-    nama: it.nama,
-    sourceModul: it.sourceModul as BillingChargeDTO["sourceModul"],
-    sourceRef: it.sourceRef,
-    kategori: it.kategori as BillingChargeDTO["kategori"],
-    qty: it.qty,
-    satuan: it.satuan,
-    hargaSatuan: it.hargaSatuan,
-    coverage: it.coverage as BillingChargeDTO["coverage"],
-    untariffed: it.untariffed,
-  };
 }
 
 /** Charge proyeksi → data baris snapshot (ditulis saat finalize). */
@@ -122,37 +78,11 @@ function toSnapshotData(c: BillingChargeDTO): InvoiceItemData {
   };
 }
 
-/** Net 1 baris charge sesudah overlay penyesuaian: 0 bila void, else gross − diskonItem. */
-function itemNet(it: BillingChargeDTO): number {
-  if (it.voided) return 0;
-  return Math.max(0, it.qty * it.hargaSatuan - (it.diskonItem ?? 0));
-}
-
 /** Rp reduksi aktual saat SET penyesuaian (dari gross baris). void = seluruh gross. */
 function computeReduksi(jenis: string, mode: string | null, nilai: number, gross: number): number {
   if (jenis === "void") return gross;
   if (mode === "pct") return Math.min(gross, Math.round((gross * nilai) / 100));
   return Math.min(gross, nilai); // rp
-}
-
-/** Overlay penyesuaian per-baris ke daftar charge (cocokkan sourceRef). reduksi = snapshot saat set. */
-function applyItemAdjustments(
-  items: BillingChargeDTO[], adjMap: Map<string, ItemAdjustmentEntity>,
-): BillingChargeDTO[] {
-  if (adjMap.size === 0) return items;
-  return items.map((it) => {
-    const a = adjMap.get(it.sourceRef);
-    if (!a) return it;
-    if (a.jenis === "void") return { ...it, voided: true, voidReason: a.alasan ?? undefined };
-    const gross = it.qty * it.hargaSatuan;
-    return { ...it, diskonItem: Math.min(gross, a.reduksi), alasanDiskon: a.alasan ?? undefined };
-  });
-}
-
-async function rincianBersih(baris: BillingChargeDTO[], invoiceId: string | undefined, tx?: Tx) {
-  const penyesuaian = invoiceId ? await itemAdjustmentDal.listByInvoice(invoiceId, tx) : [];
-  const items = applyItemAdjustments(baris, new Map(penyesuaian.map((a) => [a.sourceRef, a])));
-  return { items, subtotal: items.reduce((jumlah, it) => jumlah + itemNet(it), 0) };
 }
 
 async function pastikanMasihDraft(invoiceId: string, tx: Tx) {
@@ -189,27 +119,26 @@ async function susunPembayaran(payments: PaymentEntity[]): Promise<PaymentDTO[]>
 async function buildState(
   kunjunganId: string, invoice: InvoiceEntity | null, payments: PaymentEntity[],
 ): Promise<InvoiceStateDTO> {
-  const [proj, headers, pembayaran] = await Promise.all([
+  const isFinal = invoice?.status === "Final";
+  const [proj, headers, pembayaran, final, koreksi] = await Promise.all([
     billingProjectionService.projectByKunjungan(kunjunganId),
     billingReadDal.findKunjunganHeaders([kunjunganId]),
     susunPembayaran(payments),
+    isFinal ? rincianFinal(invoice.id) : null,
+    listKoreksi(invoice),
   ]);
   const hdr = headers[0];
 
   // Charge: Draft = proyeksi HIDUP (proj) · Final = SNAPSHOT beku (InvoiceItem). Header
   // (pasien/unit/penjamin/kelas/SEP) selalu dari proyeksi (identitas tak dibekukan).
-  const isFinal = invoice?.status === "Final";
-  const baris = isFinal && invoice
-    ? (await invoiceItemDal.listByInvoice(invoice.id)).map(toChargeFromSnapshot)
-    : proj.items;
-
-  const { items, subtotal } = await rincianBersih(baris, invoice?.id);
+  const { items, subtotal } = final ?? (await rincianBersih(proj.items, invoice?.id));
   const bruto = items.filter((it) => !it.voided).reduce((jumlah, it) => jumlah + it.qty * it.hargaSatuan, 0);
   const untariffedCount = items.filter((it) => it.untariffed && !it.voided).length;
 
   const dibayar = payments.filter((p) => !p.voided).reduce((s, p) => s + p.nominal, 0);
   const { diskonInvoice, materai, ppnPct } = invoice ?? TANPA_PENYESUAIAN;
-  const grandTotal = totalTagihan(subtotal, { diskonInvoice, materai, ppnPct });
+  const totalKoreksi = invoice?.totalKoreksi ?? 0;
+  const grandTotal = totalTagihan(subtotal, { diskonInvoice, materai, ppnPct }) - totalKoreksi;
 
   return {
     invoiceId: invoice?.id ?? null,
@@ -238,7 +167,8 @@ async function buildState(
     subtotal,
     untariffedCount,
     diskonInvoice, materai, ppnPct,
-    grandTotal, dibayar, sisa: sisaTagihan(grandTotal, dibayar),
+    koreksi, totalKoreksi,
+    grandTotal, dibayar, sisa: sisaTagihan(grandTotal, dibayar), lebihBayar: lebihBayar(isFinal, grandTotal, dibayar),
     payments: pembayaran,
     version: invoice?.version ?? 0,
   };
@@ -261,17 +191,21 @@ async function getRingkas(kunjunganId: string): Promise<BillingRingkasDTO> {
   // Breakdown per kategori dari item proyeksi — NET sesudah penyesuaian per-baris (Σ = subtotal).
   const map = new Map<string, number>();
   for (const it of s.items) {
-    map.set(it.kategori, (map.get(it.kategori) ?? 0) + itemNet(it));
+    map.set(it.kategori, (map.get(it.kategori) ?? 0) + nilaiBersih(it));
+  }
+  for (const { kategori, nilai } of s.koreksi.flatMap((nota) => nota.items)) {
+    map.set(kategori, Math.max(0, (map.get(kategori) ?? 0) - nilai));
   }
   return {
     invoiceId: s.invoiceId,
     status: s.status,
     lifecycle: s.lifecycle,
     penjaminTipe: s.penjaminTipe,
-    subtotal: s.subtotal,
+    subtotal: Math.max(0, s.subtotal - s.totalKoreksi),
     grandTotal: s.grandTotal,
     dibayar: s.dibayar,
     sisa: s.sisa,
+    lebihBayar: s.lebihBayar,
     untariffedCount: s.untariffedCount,
     byKategori: [...map.entries()].map(([kategori, total]) => ({ kategori, total })),
   };
@@ -281,15 +215,13 @@ async function getRingkas(kunjunganId: string): Promise<BillingRingkasDTO> {
 async function resolveInvoice(kunjunganId: string, kasirNama: string, actor: Actor): Promise<InvoiceEntity> {
   const existing = await invoiceDal.findByKunjungan(kunjunganId);
   if (existing) return existing;
-  const { periode, yyyy, mm } = periodeNow();
   try {
     return await transaction(async (tx) => {
-      const seq = await billingCounterDal.nextSeq("INV", periode, tx);
-      const noInvoice = `INV/${yyyy}/${mm}/${pad5(seq)}`;
+      const noInvoice = await nomorDokumen("INV", tx);
       const created = await invoiceDal.create(
         { kunjunganId, noInvoice, createdBy: kasirNama, authorUserId: actor.userId }, tx,
       );
-      await writeAudit(tx, created.id, kunjunganId, actor, kasirNama, {
+      await catatAudit(tx, created.id, kunjunganId, actor, kasirNama, {
         action: "invoice.create",
         summary: "Draft invoice dibuka",
         meta: { target: { type: "invoice", id: created.id, label: noInvoice } },
@@ -325,9 +257,7 @@ async function catatPembayaran(
   return transaction(async (tx) => {
     await pastikanUangBolehBerubah(kunjunganId, { perubahan: nominal, tagihan }, tx);
     if (input.shiftId) await pastikanShiftBerjalan(input.shiftId, actor, tx);
-    const { periode, yyyy, mm } = periodeNow();
-    const seq = await billingCounterDal.nextSeq("KW", periode, tx);
-    const noKwitansi = `KW/${yyyy}/${mm}/${pad5(seq)}`;
+    const noKwitansi = await nomorDokumen("KW", tx);
     const payment = await paymentDal.create({
       id: permintaanId,
       invoiceId: invoice.id,
@@ -344,7 +274,7 @@ async function catatPembayaran(
       bukti: input.bukti ?? null,
       catatan: input.catatan ?? null,
     }, tx);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, kasir, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, kasir, {
       action: isRefund ? "payment.refund" : "payment.add",
       summary: `${input.kategori} via ${input.metode}`,
       amount: input.nominal,
@@ -399,7 +329,7 @@ async function setAdjustment(
     if (before.diskonInvoice !== input.diskonInvoice) diff.push({ field: "Diskon Invoice", before: before.diskonInvoice, after: input.diskonInvoice, isMoney: true });
     if (before.materai !== input.materai) diff.push({ field: "Materai", before: before.materai, after: input.materai, isMoney: true });
     if (before.ppnPct !== input.ppnPct) diff.push({ field: "PPN %", before: before.ppnPct, after: input.ppnPct });
-    await writeAudit(tx, invoice.id, kunjunganId, actor, kasir, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, kasir, {
       action: "invoice.diskon",
       summary: "Penyesuaian invoice diperbarui",
       amount: input.diskonInvoice || null,
@@ -428,7 +358,7 @@ async function voidPayment(
     await pastikanKwitansiBisaBatal(payment, tx);
     const count = await paymentDal.voidGuarded(paymentId, invoice.id, { voidReason: alasan, voidedBy }, tx);
     if (count === 0) throw Errors.validation(SUDAH_DIBATALKAN);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, voidedBy, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, voidedBy, {
       action: "payment.void",
       summary: `Pembayaran ${payment.noKwitansi} dibatalkan`,
       amount: Math.abs(payment.nominal),
@@ -450,6 +380,7 @@ async function voidPayment(
 async function finalizeInvoice(
   kunjunganId: string, input: InvoiceFinalizeInput, actor: Actor,
 ): Promise<InvoiceStateDTO> {
+  const sebelum = await invoiceDal.findByKunjungan(kunjunganId);
   const proj = await billingProjectionService.projectByKunjungan(kunjunganId); // 404 guard + baris snapshot
   if (proj.subtotal <= 0) throw Errors.validation("Tidak ada tagihan untuk difinalisasi");
   if (proj.untariffedCount > 0 && !input.force) {
@@ -468,13 +399,13 @@ async function finalizeInvoice(
     const count = await invoiceDal.setFinal(
       invoice.id,
       { finalizedBy: nama, finalizedByUserId: actor.userId, totalFinal: totalTagihan(subtotal, penyesuaian) },
-      input.expectedVersion,
+      input.expectedVersion ?? sebelum?.version,
       tx,
     );
     if (count === 0) throw Errors.conflictVersion("Invoice telah diubah — muat ulang lalu coba lagi");
     await invoiceItemDal.deleteByInvoice(invoice.id, tx); // idempoten (Draft harusnya kosong)
     await invoiceItemDal.createMany(invoice.id, proj.items.map(toSnapshotData), tx);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, nama, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, nama, {
       action: "invoice.finalize",
       summary: `Tagihan difinalisasi · ${proj.items.length} baris dibekukan`,
       amount: proj.subtotal,
@@ -504,7 +435,7 @@ async function reopenInvoice(
     const count = await invoiceDal.setDraft(invoice.id, input.expectedVersion, tx);
     if (count === 0) throw Errors.conflictVersion("Invoice telah diubah — muat ulang lalu coba lagi");
     await invoiceItemDal.deleteByInvoice(invoice.id, tx);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, nama, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, nama, {
       action: "invoice.reopen",
       summary: "Finalisasi dibatalkan · charge kembali proyeksi",
       reason: input.alasan,
@@ -545,7 +476,7 @@ async function setItemAdjustment(
       actorNama: nama,
       actorUserId: actor.userId,
     }, tx);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, nama, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, nama, {
       action: isVoid ? "item.void" : "item.diskon",
       summary: isVoid ? `Void baris: ${line.nama}` : `Diskon baris: ${line.nama}`,
       amount: reduksi,
@@ -569,7 +500,7 @@ async function removeItemAdjustment(
     const existing = await itemAdjustmentDal.findBySourceRef(invoice.id, sourceRef, tx);
     if (!existing) throw Errors.notFound("Penyesuaian baris tidak ditemukan");
     await itemAdjustmentDal.deleteBySourceRef(invoice.id, sourceRef, tx);
-    await writeAudit(tx, invoice.id, kunjunganId, actor, nama, {
+    await catatAudit(tx, invoice.id, kunjunganId, actor, nama, {
       action: existing.jenis === "void" ? "item.unvoid" : "item.diskon.hapus",
       summary: existing.jenis === "void" ? "Void baris dipulihkan" : "Diskon baris dihapus",
       amount: existing.reduksi,   // nilai yang dikembalikan ke tagihan

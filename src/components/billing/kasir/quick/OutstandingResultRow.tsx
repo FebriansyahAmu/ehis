@@ -10,7 +10,8 @@ const SISA_BESAR = 5_000_000;
 const TANGGAL = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
 export default function OutstandingResultRow({ row, onSelect }: { row: BillingKunjunganRowDTO; onSelect: () => void }) {
-  const { pasien } = row;
+  const { pasien, sisa, lebihBayar } = row;
+  const lebih = lebihBayar > 0;
 
   return (
     <article className="relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white px-3 py-2.5 shadow-xs ring-1 ring-slate-200 transition-shadow hover:ring-amber-400">
@@ -32,11 +33,11 @@ export default function OutstandingResultRow({ row, onSelect }: { row: BillingKu
         </p>
       </div>
       <p className="text-right text-xs text-muted-foreground tabular-nums">
-        Sisa
-        <span className={cn("block text-sm font-bold", row.sisa > SISA_BESAR ? "text-rose-700" : "text-amber-800")}>
-          {fmtRupiah(row.sisa)}
+        {lebih ? "Lebih bayar" : "Sisa"}
+        <span className={cn("block text-sm font-bold", sisa > SISA_BESAR ? "text-rose-700" : "text-amber-800")}>
+          {fmtRupiah(lebih ? lebihBayar : sisa)}
         </span>
-        dari {fmtRupiah(row.total)}
+        dari {lebih ? "tagihan " : ""}{fmtRupiah(row.total)}
       </p>
       <Button asChild variant="outline" size="xs" className={cn(SENTUH, "z-10 bg-white")}>
         <Link href={hrefTagihan(row.kunjunganId)}>

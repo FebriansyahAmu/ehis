@@ -23,7 +23,15 @@ const BATAS = 80;
 type Jenis = "semua" | "Obat" | "BMHP";
 
 export const kunciBarang = (r: Pick<InvStockRowDTO, "itemJenis" | "itemId">) => `${r.itemJenis}:${r.itemId}`;
-export const tersedia = (r: Pick<InvStockRowDTO, "qty" | "qtyReserved">) => Math.max(0, r.qty - r.qtyReserved);
+
+type StokBarang = Pick<InvStockRowDTO, "qty" | "qtyReserved" | "batchLewat">;
+
+const jumlahLewat = ({ batchLewat }: StokBarang): number => batchLewat.reduce((n, b) => n + b.qty, 0);
+
+export const tersedia = (r: StokBarang): number => Math.max(0, Math.min(r.qty - r.qtyReserved, r.qty - jumlahLewat(r)));
+
+export const bisaDipindah = (r: StokBarang, batchLewat: string | null): number =>
+  batchLewat ? Math.max(0, Math.min(r.batchLewat.find((b) => b.batchNo === batchLewat)?.qty ?? 0, r.qty - r.qtyReserved)) : tersedia(r);
 
 export default function KatalogBarang({
   mode,
@@ -36,7 +44,7 @@ export default function KatalogBarang({
   catatan,
   petunjuk,
 }: {
-  mode: "penerimaan" | "transfer";
+  mode: "penerimaan" | "transfer" | "distribusi";
   /** null = lokasi belum dipilih. */
   lokasiNama: string | null;
   /** null = sedang dimuat. */
@@ -63,7 +71,8 @@ export default function KatalogBarang({
   const tampil = cocok.slice(0, BATAS);
   const jmlObat = semua.filter((r) => r.itemJenis === "Obat").length;
 
-  const bisaDitambah = (r: InvStockRowDTO) => (mode === "penerimaan" ? true : !dipilih.has(kunciBarang(r)) && tersedia(r) > 0);
+  const bisaDitambah = (r: InvStockRowDTO) =>
+    mode === "penerimaan" || (!dipilih.has(kunciBarang(r)) && (mode === "transfer" ? r.qty - r.qtyReserved : tersedia(r)) > 0);
   const tambah = (r: InvStockRowDTO) => {
     if (bisaDitambah(r)) onTambah(r);
   };
@@ -164,7 +173,7 @@ export default function KatalogBarang({
                         {catatan?.get(kunci) && <span className="truncate text-[11px] font-medium text-amber-800 tabular-nums">{catatan.get(kunci)}</span>}
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-0.5 text-[11px] tabular-nums">
-                        {mode === "transfer" ? (
+                        {mode !== "penerimaan" ? (
                           <span className={cn(sisa === 0 ? "text-rose-700" : "text-foreground")}>
                             Tersedia <span className="font-semibold">{angka(sisa)}</span> {r.satuan}
                           </span>
@@ -174,7 +183,8 @@ export default function KatalogBarang({
                           </span>
                         )}
                         {mode === "penerimaan" && r.hargaSatuan > 0 && <span className="text-muted-foreground">{rp(r.hargaSatuan)}</span>}
-                        {mode === "transfer" && r.qtyReserved > 0 && <span className="text-muted-foreground">{angka(r.qtyReserved)} direservasi</span>}
+                        {mode !== "penerimaan" && r.qtyReserved > 0 && <span className="text-muted-foreground">{angka(r.qtyReserved)} direservasi</span>}
+                        {mode !== "penerimaan" && r.batchLewat.length > 0 && <span className="text-rose-700">{angka(jumlahLewat(r))} kedaluwarsa</span>}
                       </span>
                       <span
                         aria-hidden="true"

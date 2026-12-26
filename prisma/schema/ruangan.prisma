@@ -47,6 +47,8 @@ enum LocationType {
   Farmasi
   Gudang_Farmasi
   Gudang
+  Troli_Emergensi
+  Stok_Ruangan
 
   @@schema("master")
 }

@@ -6,9 +6,11 @@ import * as defaultDal from "@/lib/dal/inventory/stockDal";
 import { transaction } from "@/lib/db/prisma";
 import { movementService } from "@/lib/services/inventory/movementService";
 import { Errors } from "@/lib/errors/appError";
+import { lewatKedaluwarsa } from "@/lib/inventory/bagiBatch";
+import { rsDayKey } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type {
-  InvLocationDTO, InvStockRowDTO, InvItemDetailDTO, InvItemJenis,
+  BatchLewatDTO, InvLocationDTO, InvStockRowDTO, InvItemDetailDTO, InvItemJenis,
   SetStockPolicyInput, StockPolicyDTO, AdjustStockInput, AdjustStockResultDTO,
   StokKlinisRow, StokKlinisStatus,
 } from "@/lib/schemas/inventory/stock";
@@ -27,18 +29,29 @@ function tipeFromLocType(t: string): "Gudang" | "Depo" | "Unit" {
   return "Unit";
 }
 
+const kunciBarang = ({ itemJenis, itemId }: { itemJenis: string; itemId: string }): string => `${itemJenis}:${itemId}`;
+
 export function makeStockService(deps: { dal?: Dal } = {}) {
   const dal = deps.dal ?? defaultDal;
 
-  /** Lokasi farmasi (Depo/Gudang) — pilihan dropdown Daftar Barang. */
+  async function muatBatchLewat(locationId: string): Promise<Map<string, BatchLewatDTO[]>> {
+    const lewat = new Map<string, BatchLewatDTO[]>();
+    for (const { batchNo, expiryDate, qtyOnHand, ...barang } of await dal.listBatchLewat(locationId, rsDayKey(new Date()))) {
+      if (!expiryDate) continue;
+      const milik = lewat.get(kunciBarang(barang)) ?? [];
+      lewat.set(kunciBarang(barang), [...milik, { batchNo, kedaluwarsa: expiryDate.toISOString().slice(0, 10), qty: qtyOnHand }]);
+    }
+    return lewat;
+  }
+
   async function listLocations(): Promise<InvLocationDTO[]> {
-    const rows = await dal.listFarmasiLocations();
+    const rows = await dal.listTempatStok();
     return rows.map((r) => ({ id: r.id, kode: r.kode, nama: r.nama, tipe: tipeFromLocType(r.locationType) }));
   }
 
   /** Saldo per item di satu lokasi + snapshot katalog → baris Daftar Barang. */
   async function listStock(locationId: string): Promise<InvStockRowDTO[]> {
-    const balances = await dal.listBalancesByLocation(locationId);
+    const [balances, lewat] = await Promise.all([dal.listBalancesByLocation(locationId), muatBatchLewat(locationId)]);
     const obatIds = balances.filter((b) => b.itemJenis === "Obat").map((b) => b.itemId);
     const bmhpIds = balances.filter((b) => b.itemJenis === "BMHP").map((b) => b.itemId);
     const [obat, bmhp] = await Promise.all([dal.findObatByIds(obatIds), dal.findBmhpByIds(bmhpIds)]);
@@ -47,13 +60,14 @@ export function makeStockService(deps: { dal?: Dal } = {}) {
 
     const out: InvStockRowDTO[] = [];
     for (const b of balances) {
+      const batchLewat = lewat.get(kunciBarang(b)) ?? [];
       if (b.itemJenis === "Obat") {
         const o = obatMap.get(b.itemId);
         if (!o) continue; // katalog terhapus → lewati
         out.push({
           itemJenis: "Obat", itemId: b.itemId, kode: o.kode, nama: o.namaGenerik, kategori: o.kategori,
           satuan: o.satuanTerkecil ?? "—", isHAM: o.isHAM, hargaSatuan: o.hargaSatuan,
-          qty: b.qtyOnHand, qtyReserved: b.qtyReserved, min: b.min, max: b.max, reorderPoint: b.reorderPoint,
+          qty: b.qtyOnHand, qtyReserved: b.qtyReserved, batchLewat, min: b.min, max: b.max, reorderPoint: b.reorderPoint,
         });
       } else {
         const m = bmhpMap.get(b.itemId);
@@ -61,7 +75,7 @@ export function makeStockService(deps: { dal?: Dal } = {}) {
         out.push({
           itemJenis: "BMHP", itemId: b.itemId, kode: m.kode, nama: m.nama, kategori: m.kategori,
           satuan: m.satuan, isSteril: m.isSteril, hargaSatuan: m.hargaSatuan,
-          qty: b.qtyOnHand, qtyReserved: b.qtyReserved, min: b.min, max: b.max, reorderPoint: b.reorderPoint,
+          qty: b.qtyOnHand, qtyReserved: b.qtyReserved, batchLewat, min: b.min, max: b.max, reorderPoint: b.reorderPoint,
         });
       }
     }
@@ -150,24 +164,33 @@ export function makeStockService(deps: { dal?: Dal } = {}) {
       dal.listBalancesByLocation(lokasiId),
       dal.listBatchesByLocation(lokasiId),
     ]);
+    const hariIni = rsDayKey(new Date());
     const edByItem = new Map<string, string>(); // itemId → ED terdekat (YYYY-MM-DD)
+    const lewat = new Map<string, number>();
     for (const b of batches) {
       if (b.itemJenis !== jenis || !b.expiryDate) continue;
       const iso = b.expiryDate.toISOString().slice(0, 10);
+      if (lewatKedaluwarsa(iso, hariIni)) {
+        lewat.set(b.itemId, (lewat.get(b.itemId) ?? 0) + b.qtyOnHand);
+        continue;
+      }
       const cur = edByItem.get(b.itemId);
       if (!cur || iso < cur) edByItem.set(b.itemId, iso);
     }
     return balances
       .filter((b) => b.itemJenis === jenis)
-      .map((b) => ({
-        itemId: b.itemId,
-        qtyOnHand: b.qtyOnHand,
-        qtyReserved: b.qtyReserved,
-        available: Math.max(0, b.qtyOnHand - b.qtyReserved),
-        reorderPoint: b.reorderPoint,
-        status: stokKlinisStatus(b.qtyOnHand, b.reorderPoint),
-        nearestED: edByItem.get(b.itemId) ?? null,
-      }));
+      .map((b) => {
+        const layak = b.qtyOnHand - (lewat.get(b.itemId) ?? 0);
+        return {
+          itemId: b.itemId,
+          qtyOnHand: layak,
+          qtyReserved: b.qtyReserved,
+          available: Math.max(0, layak - b.qtyReserved),
+          reorderPoint: b.reorderPoint,
+          status: stokKlinisStatus(layak, b.reorderPoint),
+          nearestED: edByItem.get(b.itemId) ?? null,
+        };
+      });
   }
 
   return { listLocations, listStock, itemDetail, setPolicy, adjust, listStokKlinis };

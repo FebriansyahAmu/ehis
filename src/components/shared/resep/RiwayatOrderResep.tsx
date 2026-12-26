@@ -1,17 +1,14 @@
 "use client";
 
-// Riwayat Order Resep — daftar order resep yang sudah dikirim pada kunjungan ini + status
-// pemenuhan Farmasi (Belum Diterima / Diproses / Selesai). Read-only, advisory untuk klinisi.
-// Sumber: GET /kunjungan/:id/resep (listResep). Pasien demo (non-UUID) → panel disembunyikan.
-
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ClipboardList, RefreshCw, Loader2, ChevronDown, ShieldCheck, Pill, Clock, Copy, Ban } from "lucide-react";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { cn } from "@/lib/utils";
+import { waktuSingkat } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
-import { listResep, cancelResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
+import { cancelResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
+import type { ResepKunjungan } from "./useResepKunjungan";
 import { resepOrderBucket, resepOrderStatusCfg, resepOrderRowBg, type ResepOrderBucket } from "./resepShared";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const FILTERS: { key: ResepOrderBucket | "all"; label: string }[] = [
   { key: "all", label: "Semua" },
@@ -20,28 +17,19 @@ const FILTERS: { key: ResepOrderBucket | "all"; label: string }[] = [
   { key: "selesai", label: "Selesai" },
 ];
 
-function fmtWaktu(iso: string): string {
-  return new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
 export default function RiwayatOrderResep({
   kunjunganId,
+  resep: { data, galat, memuat, muat, perbarui, tersimpan },
   onCopy,
   canWrite = false,
-  refreshKey = 0,
 }: {
   kunjunganId: string;
+  resep: ResepKunjungan;
   /** Salin item order ke form resep (re-prescribe). Absen → tombol Salin disembunyikan. */
   onCopy?: (order: ResepOrderDTO) => void;
   /** Boleh membatalkan order (DPJP penulis = clinical.resep:update). Default false → tombol Batalkan disembunyikan. */
   canWrite?: boolean;
-  /** Naikkan untuk memaksa refetch (mis. pasca-kirim order). */
-  refreshKey?: number;
 }) {
-  const isPersisted = UUID_RE.test(kunjunganId);
-  const [orders, setOrders] = useState<ResepOrderDTO[]>([]);
-  const [loading, setLoading] = useState(isPersisted);
-  const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<ResepOrderBucket | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -50,10 +38,9 @@ export default function RiwayatOrderResep({
   async function doCancel(o: ResepOrderDTO) {
     setCancelingId(o.id);
     try {
-      await cancelResep(kunjunganId, o.id);
+      perbarui(await cancelResep(kunjunganId, o.id));
       toast.success("Order resep dibatalkan", `${o.depoNama} — ${o.items.length} item`);
       setConfirmId(null);
-      await refetch();
     } catch (e) {
       toast.error("Gagal membatalkan order", e instanceof Error ? e.message : undefined);
     } finally {
@@ -61,37 +48,15 @@ export default function RiwayatOrderResep({
     }
   }
 
-  async function refetch(signal?: AbortSignal) {
-    try {
-      const rows = await listResep(kunjunganId, signal);
-      if (!signal?.aborted) setOrders(rows);
-    } catch {
-      /* diam — panel advisory, kegagalan tak menghalangi peresepan */
-    } finally {
-      if (!signal?.aborted) { setLoading(false); setBusy(false); }
-    }
-  }
-
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    void refetch(ac.signal);
-    return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kunjunganId, refreshKey]);
-
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: orders.length, belum: 0, proses: 0, selesai: 0, lain: 0 };
-    for (const o of orders) c[resepOrderBucket(o.status)]++;
+    const c: Record<string, number> = { all: data?.length ?? 0, belum: 0, proses: 0, selesai: 0, lain: 0 };
+    for (const o of data ?? []) c[resepOrderBucket(o.status)]++;
     return c;
-  }, [orders]);
+  }, [data]);
 
-  const filtered = useMemo(
-    () => (filter === "all" ? orders : orders.filter((o) => resepOrderBucket(o.status) === filter)),
-    [orders, filter],
-  );
-
-  if (!isPersisted) return null;
+  if (!tersimpan) return null;
+  const orders = data ?? [];
+  const filtered = filter === "all" ? orders : orders.filter((o) => resepOrderBucket(o.status) === filter);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -108,11 +73,11 @@ export default function RiwayatOrderResep({
         </div>
         <button
           type="button"
-          onClick={() => { setBusy(true); void refetch(); }}
-          disabled={busy || loading}
+          onClick={() => void muat()}
+          disabled={memuat}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
         >
-          <RefreshCw size={12} className={cn(busy && "animate-spin")} /> Muat ulang
+          <RefreshCw size={12} className={cn(memuat && "animate-spin")} /> Muat ulang
         </button>
       </div>
 
@@ -136,9 +101,11 @@ export default function RiwayatOrderResep({
         ))}
       </div>
 
+      {galat && <div className="p-3"><GalatMuatan sebutan="Riwayat order resep" adaData={!!data} galat={galat} onUlang={() => void muat()} /></div>}
+
       {/* List */}
       <div className="divide-y divide-slate-50">
-        {loading ? (
+        {!data ? memuat && (
           <div className="flex items-center justify-center gap-2 py-8 text-slate-400">
             <Loader2 size={15} className="animate-spin" /> <span className="text-xs">Memuat order…</span>
           </div>
@@ -168,15 +135,14 @@ export default function RiwayatOrderResep({
                         <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", cfg.badge)}>{cfg.label}</span>
                       </div>
                       <p className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
-                        <span className="inline-flex items-center gap-1"><Clock size={10} /> {fmtWaktu(o.createdAt)}</span>
+                        <span className="inline-flex items-center gap-1"><Clock size={10} /> {waktuSingkat(o.createdAt)}</span>
                         <span className="inline-flex items-center gap-1"><Pill size={10} /> {o.items.length} item</span>
                         {o.tteSignedAt && <span className="inline-flex items-center gap-1 text-emerald-600"><ShieldCheck size={10} /> TTE</span>}
                       </p>
                     </div>
                   </button>
 
-                  {o.bisaDibatalkan && (
-                    confirmId === o.id ? (
+                  {confirmId === o.id ? (
                       <div className="flex shrink-0 items-center gap-1">
                         <span className="mr-0.5 text-[10px] font-medium text-rose-600">Batalkan?</span>
                         <button type="button" onClick={() => doCancel(o)} disabled={cancelingId === o.id}
@@ -188,7 +154,7 @@ export default function RiwayatOrderResep({
                           Tidak
                         </button>
                       </div>
-                    ) : (
+                  ) : (
                       <div className="flex shrink-0 items-center gap-1">
                         {onCopy && (
                           <button type="button" onClick={() => onCopy(o)} title="Salin item ke form resep"
@@ -196,14 +162,13 @@ export default function RiwayatOrderResep({
                             <Copy size={11} /> Salin
                           </button>
                         )}
-                        {canWrite && (
+                        {canWrite && o.bisaDibatalkan && (
                           <button type="button" onClick={() => setConfirmId(o.id)} title="Batalkan order"
                             className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50">
                             <Ban size={11} /> Batalkan
                           </button>
                         )}
                       </div>
-                    )
                   )}
 
                   <button type="button" onClick={() => setOpenId(open ? null : o.id)} aria-label="Detail order"
@@ -227,8 +192,11 @@ export default function RiwayatOrderResep({
                           {o.items.map((it) => (
                             <tr key={it.id} className="border-b border-slate-50 last:border-0">
                               <td className="px-2.5 py-1.5">
-                                <span className="font-medium text-slate-800">{it.namaObat}</span>
+                                <span className={cn("font-medium", it.henti ? "text-slate-500 line-through" : "text-slate-800")}>{it.namaObat}</span>
                                 {it.isHAM && <span className="ml-1 rounded bg-red-600 px-1 py-0.5 text-[8px] font-black uppercase text-white">HAM</span>}
+                                {it.henti && (
+                                  <span className="block text-slate-600">Dihentikan {waktuSingkat(it.henti.pada)} oleh {it.henti.oleh}, {it.henti.alasan.toLowerCase()}</span>
+                                )}
                               </td>
                               <td className="px-2.5 py-1.5 text-slate-500">{[it.signa, it.rute].filter(Boolean).join(" · ") || "—"}</td>
                               <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700">{it.jumlah}</td>

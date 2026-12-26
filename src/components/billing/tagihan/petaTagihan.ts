@@ -46,3 +46,4 @@ export const tempatRawat = ({ unit, kelas }: { unit: string; kelas: string | nul
 export const hrefTagihan = (kunjunganId: string): string => `/ehis-billing/tagihan/kunjungan/${encodeURIComponent(kunjunganId)}`;
 export const hrefBayar = (kunjunganId: string): string =>
   `/ehis-billing/pembayaran?tab=quick&invoice=${encodeURIComponent(kunjunganId)}`;
+export const hrefRefund = (kunjunganId: string): string => `${hrefBayar(kunjunganId)}&mode=refund`;

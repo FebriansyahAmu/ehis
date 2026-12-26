@@ -1,6 +1,6 @@
 import type { StatusBayar } from "./hitungTagihan";
 
-export const STATUS_TAGIHAN = ["belum-lunas", "dibayar-sebagian", "lunas", "tanpa-biaya", "menunggu-deposit"] as const;
+export const STATUS_TAGIHAN = ["belum-lunas", "dibayar-sebagian", "lunas", "tanpa-biaya", "perlu-dikembalikan", "menunggu-deposit"] as const;
 export type StatusTagihan = (typeof STATUS_TAGIHAN)[number];
 
 export const PENJAMIN_TAGIHAN = ["umum", "penjamin", "bpjs", "asuransi", "jamkesda"] as const;
@@ -30,6 +30,7 @@ export interface SaringanTagihan {
 interface BarisBayar {
   billingStatus: StatusBayar;
   dibayar: number;
+  lebihBayar: number;
 }
 
 const COCOK: Record<StatusTagihan, (baris: BarisBayar) => boolean> = {
@@ -37,6 +38,7 @@ const COCOK: Record<StatusTagihan, (baris: BarisBayar) => boolean> = {
   "dibayar-sebagian": ({ billingStatus }) => billingStatus === "Lunas Sebagian",
   lunas: ({ billingStatus }) => billingStatus === "Lunas",
   "tanpa-biaya": ({ billingStatus }) => billingStatus === "Draft",
+  "perlu-dikembalikan": ({ lebihBayar }) => lebihBayar > 0,
   "menunggu-deposit": ({ dibayar }) => dibayar <= 0,
 };
 

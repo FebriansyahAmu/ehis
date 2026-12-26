@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TANPA_PENYESUAIAN, sisaTagihan, statusBayar, totalTagihan } from "./hitungTagihan";
+import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "./hitungTagihan";
 
 describe("totalTagihan", () => {
   it("sama dengan subtotal bila tidak ada penyesuaian", () => {
@@ -32,5 +32,13 @@ describe("statusBayar", () => {
   it("menganggap tagihan lunas saat diskon menutup sisanya", () => {
     const total = totalTagihan(100_000, { diskonInvoice: 10_000, ppnPct: 0, materai: 0 });
     expect([statusBayar({ bruto: 100_000, total, dibayar: 90_000 }), sisaTagihan(total, 90_000)]).toEqual(["Lunas", 0]);
+  });
+});
+
+describe("lebihBayar", () => {
+  it("hanya dihitung dari tagihan yang sudah final", () => {
+    expect(lebihBayar(true, 60_000, 100_000)).toBe(40_000);
+    expect(lebihBayar(true, 100_000, 100_000)).toBe(0);
+    expect(lebihBayar(false, 60_000, 500_000)).toBe(0);
   });
 });

@@ -30,6 +30,7 @@ export interface ObatData {
   kontraindikasi?: string | null;
   dosisDewasa?: string | null;
   dosisAnak?: string | null;
+  dosisGinjal?: string | null;
   efekSamping?: string | null;
   interaksiObat?: string | null;
   catatanKhusus?: string | null;

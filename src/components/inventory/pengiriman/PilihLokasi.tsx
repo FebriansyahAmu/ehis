@@ -13,7 +13,7 @@ import { GalatSederhana } from "@/components/shared/GalatMuat";
 import type { InvLocationDTO } from "@/lib/api/inventory/stock";
 import { cn } from "@/lib/ui/utils";
 
-const TIPE: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Unit" };
+const TIPE: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Persediaan ruangan" };
 const RADIO = "bg-white text-emerald-600 data-[state=checked]:border-emerald-600 [&_svg]:fill-emerald-600";
 
 export default function PilihLokasi({

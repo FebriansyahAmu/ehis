@@ -309,6 +309,9 @@ function FooterTotals({ summary }: { summary: ChargeSummary }) {
       {summary.materai > 0 && (
         <TotalRow label="Materai" value={fmtRupiah(summary.materai)} />
       )}
+      {summary.totalKoreksi > 0 && (
+        <TotalRow label="Nota koreksi" value={`− ${fmtRupiah(summary.totalKoreksi)}`} tone="rose" />
+      )}
       <TotalRow label="Grand Total" value={fmtRupiah(summary.grandTotal)} emphasis />
       {summary.dibayar > 0 && (
         <TotalRow label="Sudah Dibayar" value={`− ${fmtRupiah(summary.dibayar)}`} tone="emerald" />

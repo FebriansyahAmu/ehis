@@ -1,156 +1,221 @@
-// pengembalianService — Pengembalian Obat pasien pulang (PMK 72/2016 Ps. 20).
-// Workflow: Draft (perawat/dokter isi & koreksi) → Diverifikasi (stamp sekali).
-// perawatPenyerah = actor create · apotekerPenerima = actor verify — keduanya server-otoritatif.
-// VERIFIKASI HANYA APOTEKER — RBAC route coarse (clinical.pengembalian:update dimiliki
-// Dokter/Perawat juga utk koreksi Draft), refinement per-aksi di Service (pola careplan
-// verify Dokter-only / MAR verifikator HAM). Bypass isSuperuser||isGlobal.
-// RBAC clinical.pengembalian di Route; ABAC careUnit di route() (Apoteker lolos via
-// isAncillaryActor). Stok kembali ke depo (Inventory IN) = fase later.
-
-import * as defaultDal from "@/lib/dal/pengembalian/pengembalianDal";
-import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { transaction } from "@/lib/db/prisma";
-import { resolveActorNama } from "@/lib/services/actorName";
-import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
-import type { PengembalianEntity } from "@/lib/dal/pengembalian/pengembalianDal";
-import {
-  type PengembalianCreateInput, type PengembalianUpdateInput,
-  type PengembalianDTO, type PengembalianItemInput,
+import { systemClock, type Clock } from "@/lib/core/clock";
+import { tandaiBerubah } from "@/lib/dal/billing/invoiceDal";
+import { findLocationNames } from "@/lib/dal/inventory/stockDal";
+import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import * as defaultDal from "@/lib/dal/pengembalian/pengembalianDal";
+import { petaTroli } from "@/lib/dal/resep/troliDal";
+import { transaction, type Tx } from "@/lib/db/prisma";
+import { Errors } from "@/lib/errors/appError";
+import { tolakKembar } from "@/lib/errors/unik";
+import { narkotikaPsikotropika } from "@/lib/obat/golongan";
+import { tujuanKembali } from "@/lib/petugas/tujuanBukti";
+import type {
+  HasilPeriksaDTO, ObatBisaKembaliDTO, PengembalianDTO, PengembalianInput, PengembalianKunjunganDTO, PengembalianMasukDTO, PeriksaPengembalianInput,
 } from "@/lib/schemas/pengembalian/pengembalian";
+import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
+import { resolveActorNama } from "@/lib/services/actorName";
+import { koreksiPengembalian, type ObatDikreditkan } from "@/lib/services/billing/koreksiTagihanService";
+import { masukkanObat } from "@/lib/services/inventory/masukObatService";
+import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
+import { acuanObatService } from "@/lib/services/obat/acuanObatService";
+import {
+  listPetugasKedua, PENDAMPING_NARKOTIKA, petugasKeduaService, petugasKeduaWajib,
+} from "@/lib/services/petugasKedua/petugasKeduaService";
+import { muatBatchPasien } from "@/lib/services/resep/batchPasien";
+import { rsDayKey } from "@/lib/time/rsTime";
 
-type Dal = typeof defaultDal;
+const TIDAK_ADA = "Pengembalian obat tidak ditemukan";
+const SUDAH_DIPERIKSA = "Pengembalian ini sudah diperiksa Farmasi, jadi tidak bisa diubah lagi";
 
-function toDTO(e: PengembalianEntity): PengembalianDTO {
-  return {
-    id: e.id,
-    resepOrderId: e.resepOrderId ?? null,
-    noResepRef: e.noResepRef,
-    tanggal: e.tanggal,
-    status: e.status,
-    catatan: e.catatan,
-    perawatPenyerah: e.perawatPenyerah,
-    apotekerPenerima: e.apotekerPenerima,
-    verifiedAt: e.verifiedAt ? e.verifiedAt.toISOString() : null,
-    items: e.items.map((i) => ({
-      id: i.id,
-      resepItemId: i.resepItemId ?? null,
-      namaObat: i.namaObat,
-      satuan: i.satuan,
-      isHAM: i.isHAM,
-      isNarPsi: i.isNarPsi,
-      jumlahDispensasi: i.jumlahDispensasi,
-      jumlahDiberikan: i.jumlahDiberikan,
-      jumlahKembalikan: i.jumlahKembalikan,
-      kondisi: i.kondisi,
-      alasan: i.alasan,
-    })),
-    createdAt: e.createdAt.toISOString(),
-  };
-}
-
-const toItemData = (i: PengembalianItemInput) => ({
-  resepItemId: i.resepItemId ?? null,
-  namaObat: i.namaObat,
-  satuan: i.satuan,
-  isHAM: i.isHAM,
-  isNarPsi: i.isNarPsi,
-  jumlahDispensasi: i.jumlahDispensasi,
-  jumlahDiberikan: i.jumlahDiberikan,
-  jumlahKembalikan: i.jumlahKembalikan,
-  kondisi: i.kondisi,
-  alasan: i.alasan,
+const toDTO = (e: defaultDal.PengembalianEntity): PengembalianDTO => ({
+  id: e.id,
+  menunggu: e.status === "Draft",
+  catatan: e.catatan,
+  penyerah: e.perawatPenyerah,
+  penerima: e.apotekerPenerima || null,
+  saksi: e.saksi,
+  diperiksa: e.verifiedAt?.toISOString() ?? null,
+  items: e.items.map((i) => ({
+    id: i.id,
+    resepItemId: i.resepItemId,
+    namaObat: i.namaObat,
+    satuan: i.satuan,
+    isHAM: i.isHAM,
+    isNarPsi: i.isNarPsi,
+    jumlah: i.jumlahKembalikan,
+    kondisi: i.kondisi,
+    alasan: i.alasan,
+    diterima: i.jumlahDiterima === null ? null : {
+      jumlah: i.jumlahDiterima,
+      kondisi: i.kondisiDiterima ?? i.kondisi,
+      dikreditkan: i.dikreditkan,
+    },
+  })),
+  createdAt: e.createdAt.toISOString(),
 });
 
-export function makePengembalianService(deps: { dal?: Dal } = {}) {
-  const dal = deps.dal ?? defaultDal;
-
-  async function assertKunjungan(kunjunganId: string) {
-    const k = await kunjunganDal.findById(kunjunganId);
-    if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return k;
+export function makePengembalianService({ dal = defaultDal, clock = systemClock }: { dal?: typeof defaultDal; clock?: Clock } = {}) {
+  async function pastikanKunjungan(kunjunganId: string): Promise<void> {
+    if (!(await kunjunganDal.findById(kunjunganId))) throw Errors.notFound("Kunjungan tidak ditemukan");
   }
 
-  async function assertMilik(kunjunganId: string, itemId: string): Promise<PengembalianEntity> {
-    const row = await dal.findById(itemId);
-    if (!row || row.kunjunganId !== kunjunganId || row.deletedAt) {
-      throw Errors.notFound("Dokumen pengembalian tidak ditemukan");
-    }
-    return row;
+  async function muat(id: string, kunjunganId?: string, tx?: Tx): Promise<defaultDal.PengembalianEntity> {
+    const dokumen = await dal.findById(id, tx);
+    if (!dokumen || (kunjunganId && dokumen.kunjunganId !== kunjunganId)) throw Errors.notFound(TIDAK_ADA);
+    return dokumen;
   }
 
-  /** GET — daftar pengembalian aktif per kunjungan (terbaru dulu). */
-  async function list(kunjunganId: string, _actor: Actor): Promise<PengembalianDTO[]> {
-    await assertKunjungan(kunjunganId);
-    const rows = await dal.list(kunjunganId);
-    return rows.map(toDTO);
+  async function muatObat(kunjunganId: string, tx?: Tx): Promise<ObatBisaKembaliDTO[]> {
+    const obat = await dal.listObatDiserahkan(kunjunganId, tx);
+    const ids = obat.map((o) => o.id);
+    const [acuan, troli] = await Promise.all([acuanObatService.peta(obat.map((o) => o.kodeObat), tx), petaTroli(ids, tx)]);
+    return obat.map((o) => {
+      const { dipakai = 0, kembali: sudahKembali = 0 } = troli.get(o.id) ?? {};
+      const jumlahDiserahkan = Math.max(o.jumlah - dipakai, 0);
+      return {
+        resepItemId: o.id,
+        namaObat: o.namaObat,
+        satuan: acuan.get(o.kodeObat)?.satuan?.toLowerCase() ?? "unit",
+        isHAM: o.isHAM,
+        isNarPsi: narkotikaPsikotropika(o.kategori),
+        diserahkan: (o.order.dispensings[0]?.createdAt ?? o.order.updatedAt).toISOString(),
+        jumlahDiserahkan,
+        sudahKembali,
+        maks: Math.max(jumlahDiserahkan - sudahKembali, 0),
+      };
+    });
   }
 
-  /** POST — buat dokumen Draft; perawatPenyerah = actor login. */
-  async function create(
-    kunjunganId: string, input: PengembalianCreateInput, actor: Actor,
-  ): Promise<PengembalianDTO> {
-    await assertKunjungan(kunjunganId);
+  async function daftar(kunjunganId: string, _actor: Actor): Promise<PengembalianKunjunganDTO> {
+    await pastikanKunjungan(kunjunganId);
+    const [dokumen, obat] = await Promise.all([dal.list(kunjunganId), muatObat(kunjunganId)]);
+    return { dokumen: dokumen.map(toDTO), bisaDikembalikan: obat };
+  }
+
+  async function simpan(kunjunganId: string, { catatan, items }: PengembalianInput, actor: Actor, permintaanId?: string) {
+    await pastikanKunjungan(kunjunganId);
     const perawatPenyerah = await resolveActorNama(actor);
-    const row = await dal.create({
-      kunjunganId,
-      resepOrderId: input.resepOrderId ?? null,
-      noResepRef: input.noResepRef,
-      tanggal: input.tanggal,
-      catatan: input.catatan,
-      perawatPenyerah,
-      authorUserId: actor.userId,
-      authorPegawaiId: actor.pegawaiId,
-      items: input.items.map(toItemData),
-    });
-    return toDTO(row);
-  }
-
-  /** PATCH — koreksi Draft (replace-all items + header), atomik; terkunci pasca-verifikasi. */
-  async function update(
-    kunjunganId: string, itemId: string, input: PengembalianUpdateInput, actor: Actor,
-  ): Promise<PengembalianDTO> {
-    void actor;
-    await assertKunjungan(kunjunganId);
-    await assertMilik(kunjunganId, itemId);
-    const row = await transaction(async (tx) => {
-      const n = await dal.updateDraftHeader(itemId, {
-        ...(input.tanggal ? { tanggal: input.tanggal } : {}),
-        ...(input.catatan !== undefined ? { catatan: input.catatan } : {}),
+    return transaction(async (tx) => {
+      await kunjunganDal.kunci(kunjunganId, tx);
+      const tersedia = new Map((await muatObat(kunjunganId, tx)).map((o) => [o.resepItemId, o]));
+      if (new Set(items.map((i) => i.resepItemId)).size < items.length) throw Errors.validation("Satu obat cukup dicatat sekali");
+      const baris = items.map(({ resepItemId, jumlah, kondisi, alasan }) => {
+        const obat = tersedia.get(resepItemId);
+        if (!obat) throw Errors.validation("Obat ini belum pernah diserahkan ke pasien, jadi tidak bisa dikembalikan");
+        if (jumlah > obat.maks) throw Errors.validation(`${obat.namaObat} paling banyak bisa dikembalikan ${obat.maks} ${obat.satuan}`);
+        const { namaObat, satuan, isHAM, isNarPsi, jumlahDiserahkan } = obat;
+        return {
+          resepItemId, namaObat, satuan, isHAM, isNarPsi, jumlahDispensasi: jumlahDiserahkan, jumlahKembalikan: jumlah, kondisi, alasan,
+        };
+      });
+      return dal.create({
+        id: permintaanId,
+        kunjunganId,
+        tanggal: rsDayKey(clock.now()),
+        catatan,
+        perawatPenyerah,
+        authorUserId: actor.userId,
+        authorPegawaiId: actor.pegawaiId,
+        items: baris,
       }, tx);
-      if (n === 0) throw Errors.forbiddenState("Dokumen sudah diverifikasi — tidak bisa diubah");
-      await dal.replaceItems(itemId, input.items.map(toItemData), tx);
-      const fresh = await dal.findById(itemId, tx);
-      if (!fresh) throw Errors.notFound("Dokumen pengembalian tidak ditemukan");
-      return fresh;
     });
-    return toDTO(row);
   }
 
-  /** POST /verify — verifikasi penerimaan fisik. HANYA APOTEKER (refinement Service). */
-  async function verify(kunjunganId: string, itemId: string, actor: Actor): Promise<PengembalianDTO> {
-    await assertKunjungan(kunjunganId);
-    await assertMilik(kunjunganId, itemId);
-    if (!actor.isSuperuser && !actor.isGlobal && !actor.roles.includes("Apoteker")) {
-      throw Errors.forbidden("Verifikasi penerimaan pengembalian hanya oleh Apoteker");
+  async function buat(kunjunganId: string, input: PengembalianInput, actor: Actor, permintaanId?: string): Promise<PengembalianDTO> {
+    return simpanKiriman(
+      async () => toDTO(await simpan(kunjunganId, input, actor, permintaanId)),
+      async () => {
+        const tersimpan = tolakTerhapus(await kirimanMilik(permintaanId, actor, (id) => dal.findById(id)), "Pengembalian obat");
+        return tersimpan && toDTO(tersimpan);
+      },
+    );
+  }
+
+  async function batalkan(kunjunganId: string, id: string, _actor: Actor): Promise<void> {
+    await muat(id, kunjunganId);
+    if ((await dal.batalkan(id)) === 0) throw Errors.conflict(SUDAH_DIPERIKSA);
+  }
+
+  async function daftarMasuk(_actor: Actor): Promise<PengembalianMasukDTO[]> {
+    const dokumen = await dal.listMenunggu();
+    const ruangan = [...new Set(dokumen.map((d) => d.kunjungan.ruanganId).filter((id): id is string => !!id))];
+    const nama = new Map((await findLocationNames(ruangan)).map((l) => [l.id, l.nama]));
+    return dokumen.map((d) => ({
+      ...toDTO(d),
+      kunjunganId: d.kunjunganId,
+      noKunjungan: d.kunjungan.noKunjungan,
+      noRM: d.kunjungan.pasien.noRm,
+      namaPasien: d.kunjungan.pasien.nama,
+      ruangan: nama.get(d.kunjungan.ruanganId ?? "") ?? null,
+    }));
+  }
+
+  async function listSaksi(id: string, actor: Actor): Promise<PetugasPilihanDTO[]> {
+    await muat(id);
+    return listPetugasKedua(PENDAMPING_NARKOTIKA, actor, {});
+  }
+
+  async function konfirmasiSaksi(id: string, input: KonfirmasiPetugasInput, actor: Actor): Promise<BuktiPetugasDTO> {
+    await muat(id);
+    return petugasKeduaService.konfirmasi(input, PENDAMPING_NARKOTIKA, tujuanKembali(id), actor);
+  }
+
+  async function periksa(id: string, input: PeriksaPengembalianInput, actor: Actor): Promise<HasilPeriksaDTO> {
+    const awal = await muat(id);
+    const [apoteker, saksi] = await Promise.all([
+      resolveActorNama(actor),
+      input.buktiSaksi ? petugasKeduaService.terima(input.buktiSaksi, PENDAMPING_NARKOTIKA, tujuanKembali(id), actor) : null,
+    ]);
+    if (!saksi && awal.items.some((i) => i.isNarPsi)) {
+      throw petugasKeduaWajib(PENDAMPING_NARKOTIKA, "pengembalian narkotika dan psikotropika");
     }
-    const apoteker = await resolveActorNama(actor);
-    const n = await dal.verify(itemId, apoteker);
-    if (n === 0) throw Errors.forbiddenState("Dokumen sudah diverifikasi");
-    const fresh = await dal.findById(itemId);
-    if (!fresh) throw Errors.notFound("Dokumen pengembalian tidak ditemukan");
-    return toDTO(fresh);
+    return transaction(async (tx) => {
+      await kunjunganDal.kunci(awal.kunjunganId, tx);
+      const masihDraft = await tandaiBerubah(awal.kunjunganId, tx);
+      const diterima = await tolakKembar(dal.terima(id, {
+        apotekerPenerima: apoteker,
+        apotekerUserId: actor.userId,
+        verifiedAt: clock.now(),
+        saksi: saksi?.nama ?? null,
+        saksiPegawaiId: saksi?.pegawaiId ?? null,
+        saksiBukti: saksi?.bukti ?? null,
+      }, tx), "Konfirmasi saksi sudah dipakai. Minta konfirmasi sekali lagi.");
+      if (diterima === 0) throw Errors.conflict(SUDAH_DIPERIKSA);
+      const obat = await terimaObat(awal, input.items, { petugas: apoteker, actorId: actor.userId }, tx);
+      const nota = masihDraft
+        ? null
+        : await koreksiPengembalian({ kunjunganId: awal.kunjunganId, pengembalianId: id, obat }, apoteker, actor, tx);
+      return { ...toDTO(await muat(id, undefined, tx)), nota };
+    });
   }
 
-  /** DELETE — hapus Draft (soft-delete; dokumen terverifikasi tidak boleh hilang). */
-  async function remove(kunjunganId: string, itemId: string, _actor: Actor): Promise<void> {
-    await assertKunjungan(kunjunganId);
-    await assertMilik(kunjunganId, itemId);
-    const n = await dal.softDeleteDraft(itemId);
-    if (n === 0) throw Errors.forbiddenState("Dokumen sudah diverifikasi — tidak bisa dihapus");
+  async function terimaObat(
+    { items }: defaultDal.PengembalianEntity, hasil: PeriksaPengembalianInput["items"], oleh: { petugas: string; actorId: string }, tx: Tx,
+  ): Promise<ObatDikreditkan[]> {
+    const resepItemIds = items.map((i) => i.resepItemId).filter((id): id is string => !!id);
+    const [asal, batchPasien] = await Promise.all([dal.listAsalObat(resepItemIds, tx), muatBatchPasien(resepItemIds, tx)]);
+    const dikreditkan: ObatDikreditkan[] = [];
+    for (const item of items) {
+      const dihitung = hasil.find((h) => h.id === item.id);
+      if (!dihitung) throw Errors.validation(`Isi jumlah ${item.namaObat} yang diterima`);
+      if (dihitung.jumlah > item.jumlahKembalikan) {
+        throw Errors.validation(`${item.namaObat} tidak bisa diterima lebih dari ${item.jumlahKembalikan} ${item.satuan}`);
+      }
+      const obat = asal.find((a) => a.id === item.resepItemId);
+      const layak = dihitung.kondisi === "Baik" && dihitung.jumlah > 0 && !!obat;
+      if (layak) {
+        await masukkanObat({
+          tempat: { kode: obat.order.depoKode }, kodeObat: obat.kodeObat, jumlah: dihitung.jumlah, ...batchPasien(obat.id),
+        }, { refType: "RESEP_RETUR", refId: obat.resepOrderId, ...oleh }, tx);
+        dikreditkan.push({ resepOrderId: obat.resepOrderId, resepItemId: obat.id, jumlah: dihitung.jumlah });
+      }
+      await dal.terimaItem(item.id, { jumlahDiterima: dihitung.jumlah, kondisiDiterima: dihitung.kondisi, dikreditkan: layak }, tx);
+    }
+    return dikreditkan;
   }
 
-  return { list, create, update, verify, remove };
+  return { daftar, buat, batalkan, daftarMasuk, listSaksi, konfirmasiSaksi, periksa };
 }
 
 export const pengembalianService = makePengembalianService();

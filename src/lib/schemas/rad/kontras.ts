@@ -151,7 +151,7 @@ export interface AlergiPasienDTO {
   kontras: { golongan: Golongan | null; zat: string | null } | null;
 }
 
-export interface KreatininDTO { nilai: number; satuan: string; at: string }
+export interface KreatininDTO { nilai: number; satuan: string; at: string; tulisan: string | null }
 
 export interface KontrasDTO {
   kunjunganId: string;
@@ -161,4 +161,5 @@ export interface KontrasDTO {
   alergi: AlergiPasienDTO[];
   /** Kreatinin serum tervalidasi terbaru dari Lab EHIS. */
   kreatinin: KreatininDTO | null;
+  kreatininTakTerbaca: string | null;
 }

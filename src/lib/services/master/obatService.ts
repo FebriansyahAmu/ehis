@@ -106,6 +106,7 @@ function toDTO(e: ObatEntity): ObatDTO {
     kontraindikasi: nu(e.kontraindikasi),
     dosisDewasa: nu(e.dosisDewasa),
     dosisAnak: nu(e.dosisAnak),
+    dosisGinjal: nu(e.dosisGinjal),
     efekSamping: nu(e.efekSamping),
     interaksiObat: nu(e.interaksiObat),
     catatanKhusus: nu(e.catatanKhusus),
@@ -148,6 +149,7 @@ function createToData(input: CreateObatInput): ObatData {
     kontraindikasi: input.kontraindikasi ?? null,
     dosisDewasa: input.dosisDewasa ?? null,
     dosisAnak: input.dosisAnak ?? null,
+    dosisGinjal: input.dosisGinjal ?? null,
     efekSamping: input.efekSamping ?? null,
     interaksiObat: input.interaksiObat ?? null,
     catatanKhusus: input.catatanKhusus ?? null,
@@ -191,6 +193,7 @@ function updateToPatch(input: UpdateObatInput): ObatPatch {
   setDefined(p, "kontraindikasi", input.kontraindikasi ?? null);
   setDefined(p, "dosisDewasa", input.dosisDewasa ?? null);
   setDefined(p, "dosisAnak", input.dosisAnak ?? null);
+  setDefined(p, "dosisGinjal", input.dosisGinjal ?? null);
   setDefined(p, "efekSamping", input.efekSamping ?? null);
   setDefined(p, "interaksiObat", input.interaksiObat ?? null);
   setDefined(p, "catatanKhusus", input.catatanKhusus ?? null);

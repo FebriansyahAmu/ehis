@@ -5,6 +5,7 @@
  */
 
 import type { BadgeTone } from "@/components/bpjs/shared/badge";
+import { adalahUuid } from "@/lib/core/uuid";
 import { inventoryNav, type NavItem } from "@/lib/navigation";
 import { localYmd } from "@/lib/time/localTime";
 import type { InvMovementRow, StokStatus } from "@/lib/schemas/inventory/dashboard";
@@ -94,10 +95,19 @@ const DOKUMEN: Record<string, string> = {
   DST: "Distribusi",
   OPN: "Stok opname",
   ADJ: "Penyesuaian",
+  RESEP_DISPENSING: "Penyerahan resep",
+  RESEP_RETUR: "Obat dikembalikan",
+  PENGGANTIAN_OBAT: "Pengisian troli",
+  PENARIKAN_TROLI: "Penarikan isi troli",
+  MAR: "Pemberian obat",
+  MAR_KOREKSI: "Koreksi pemberian obat",
+  BMHP_ORDER: "BMHP pasien",
 };
 
-export function labelDokumen(refType: string | null): string | null {
-  return refType ? (DOKUMEN[refType] ?? refType) : null;
+export function tulisDokumen({ refType, refNo }: Pick<InvMovementRow, "refType" | "refNo">): string | null {
+  const jenis = refType ? (DOKUMEN[refType] ?? refType) : null;
+  const nomor = refNo && !adalahUuid(refNo) ? refNo : null;
+  return [jenis, nomor].filter(Boolean).join(" ") || null;
 }
 
 /** Jumlah bertanda untuk tampilan: masuk "+", keluar "−", transfer tanpa tanda, koreksi = delta. */

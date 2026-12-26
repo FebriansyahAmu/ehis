@@ -46,9 +46,11 @@ import VentilatorTab       from "@/components/shared/medical-records/ventilator/
 import TerapiTab           from "@/components/shared/medical-records/terapi/TerapiTab";
 import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
+import { InstruksiSesudahPulang } from "@/components/shared/resep/berjalan/InstruksiSesudahPulang";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
 import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { DRAF_KEMBALI } from "@/components/farmasi/pengembalian/isianKembali";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
 import { DRAF_ORDER_BMHP } from "@/components/shared/medical-records/orderBmhp/isianOrderBmhp";
@@ -95,7 +97,7 @@ const LAYANAN: TabDef[] = [
   { id: "mutasi",       label: "Mutasi",               icon: BedDouble,      done: true  },
   { id: "rujukan-keluar", label: "Rujukan Keluar",     icon: Send,           done: true, draf: [DRAF_RUJUKAN_KELUAR] },
   { id: "discharge",    label: "Discharge Planning",   icon: LogOut,         done: true  },
-  { id: "pasien-pulang",label: "Pasien Pulang",        icon: DoorOpen,       done: true  },
+  { id: "pasien-pulang",label: "Pasien Pulang",        icon: DoorOpen,       done: true, draf: [DRAF_KEMBALI] },
   { id: "konseling",    label: "Konseling Obat",       icon: BookOpen,       done: true  },
 ];
 
@@ -293,6 +295,7 @@ export default function RIRecordTabs({
             </p>
           </div>
         )}
+        {locked && <InstruksiSesudahPulang kunjunganId={patient.id} />}
         {locked && (
           <DrafTerkunci draf={DRAF_IKUT_TERKUNCI} subjek={patient.id} onDibuang={() => setDibuang((n) => n + 1)} className="mb-4" />
         )}

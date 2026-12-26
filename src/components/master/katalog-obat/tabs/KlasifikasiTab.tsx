@@ -100,7 +100,7 @@ export default function KlasifikasiTab({ draft, allObat, onPatch }: KlasifikasiT
       {/* Golongan Obat */}
       <SectionGroup
         title="Golongan Legal"
-        desc="Klasifikasi menurut UU 35/2009 + PMK 3/2015. Narkotika/Psikotropika WAJIB tercatat di register."
+        desc="Klasifikasi menurut UU 35/2009 + Permenkes 5/2023. Narkotika/Psikotropika WAJIB tercatat di register."
       >
         <Field
           label="Golongan Obat"

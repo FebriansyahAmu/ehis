@@ -24,7 +24,7 @@ import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { STATUS_OPNAME, hrefSesi } from "./opnameShared";
 
-const TIPE: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Unit" };
+const TIPE: Record<InvLocationDTO["tipe"], string> = { Gudang: "Gudang", Depo: "Depo farmasi", Unit: "Persediaan ruangan" };
 const RADIO = "text-emerald-600 data-[state=checked]:border-emerald-600 [&_svg]:fill-emerald-600";
 
 type Muat = { ok: true; list: InvLocationDTO[] } | { ok: false; pesan: string };
