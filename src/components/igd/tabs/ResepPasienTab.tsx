@@ -30,6 +30,7 @@ import { useSession } from "@/contexts/SessionContext";
 import ObatSearch from "@/components/shared/resep/ObatSearch";
 import ResepCetakModal from "@/components/shared/resep/ResepCetakModal";
 import RiwayatOrderResep from "@/components/shared/resep/RiwayatOrderResep";
+import { useResepKunjungan } from "@/components/shared/resep/useResepKunjungan";
 import type { ResepCetakData } from "@/components/shared/resep/ResepCetakTemplate";
 import TteBarcode from "@/components/shared/resep/TteBarcode";
 import { BarisObat } from "./resep/BarisObat";
@@ -81,6 +82,7 @@ export default function ResepPasienTab({
   const order = useFormResep(patient.id, OBAT_KOSONG);
   const { obat: form, items, catatan, kondisi } = order.isian;
   const depo = useDepoFarmasi(order.isian.depo, "IGD");
+  const resep = useResepKunjungan(patient.id, order.versiRiwayat);
   const [periksaHam, setPeriksaHam] = useState(false);
   const [dbAlergiRefs, setDbAlergiRefs] = useState<AlergiObatRef[]>([]);
   // Resep tertanda-tangan (TTE) hasil order → dipakai layar sukses + cetak.
@@ -152,8 +154,11 @@ export default function ResepPasienTab({
   const formAlergiHit  = form.namaObat ? matchAlergiObatRef(form.namaObat, alergiRefs) : null;
 
   const copyOrderToForm = (o: ResepOrderDTO) => {
-    order.tambahBaris(...salinanOrder(o));
-    toast.success("Disalin ke resep", `${o.items.length} item dari order ${o.depoNama}`);
+    const salinan = salinanOrder(o);
+    if (salinan.length === 0) return toast.warning("Tidak ada yang disalin", "Semua obat di resep ini sudah dihentikan");
+    order.tambahBaris(...salinan);
+    const berhenti = o.items.length - salinan.length;
+    toast.success("Disalin ke resep", [`${salinan.length} obat dari ${o.depoNama}`, berhenti && `${berhenti} obat yang dihentikan tidak ikut`].filter(Boolean).join(". "));
   };
 
   const copyFromHistory = (asal: RiwayatResepItem) => order.tambahBaris(barisResep(asal, asal.id));
@@ -586,7 +591,7 @@ export default function ResepPasienTab({
       </div>
 
       {/* ── Riwayat order resep (status pemenuhan Farmasi: belum diterima / diproses / selesai) ── */}
-      <RiwayatOrderResep kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} refreshKey={order.versiRiwayat} />
+      <RiwayatOrderResep kunjunganId={patient.id} onCopy={copyOrderToForm} canWrite={canOrder} resep={resep} />
 
       {/* ── Riwayat resep (template copy-dari-kunjungan lalu) ── */}
       {riwayat.length > 0 && (

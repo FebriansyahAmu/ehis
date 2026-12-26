@@ -20,6 +20,9 @@ export const tanggalJam = (iso: string | null | undefined): string => toLocalInp
 export const jamLokal = (input: string | Date): string =>
   toLocalInputValue(input instanceof Date ? input.toISOString() : input).slice(11);
 
+export const waktuSingkat = (iso: string): string =>
+  new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 export function waktuBerzona(iso: string | null | undefined): string {
   const nilai = tanggalJam(iso);
   return nilai && `${nilai} ${labelPerangkat(new Date(iso!))}`;

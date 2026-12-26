@@ -1,5 +1,6 @@
 import type { KategoriObat, DecisionRekonsiliasi, ResepRIItem } from "@/lib/data";
 import { ALLERGY_MOCK, type AllergySeverity } from "@/components/shared/asesmen/asesmenShared";
+import { kategoriGolongan } from "@/lib/obat/golongan";
 import { namaObatResep } from "@/lib/resep/namaObat";
 import type { ObatTersediaDTO } from "@/lib/schemas/master/obatTersedia";
 import type { StokKlinisRow, StokKlinisStatus } from "@/lib/api/inventory/stock";
@@ -121,8 +122,6 @@ export const DECISION_CONFIG: Record<DecisionRekonsiliasi, { cls: string; dot: s
 // ── DB obat ter-formularium (obat-tersedia) → ObatCatalog (sumber pencarian resep) ──
 // `obat-tersedia` hanya mengembalikan obat AKTIF yang sudah masuk formularium ≥1 ruangan
 // (Mapping Hub → Formularium). Stok tak tersedia di formularium → 0 (badge stok dimatikan).
-const GOLONGAN_NARKO = /narkotik/i;
-const GOLONGAN_PSIKO = /psikotrop/i;
 export interface TteResep {
   token: string;
   signedBy: string;
@@ -137,12 +136,6 @@ export const tteResep = ({ tteToken, tteSignedBy, tteSignedAt }: {
   tteToken && tteSignedBy && tteSignedAt ? { token: tteToken, signedBy: tteSignedBy, signedAt: tteSignedAt } : null;
 
 export function obatTersediaToCatalog(o: ObatTersediaDTO): ObatCatalog {
-  const g = `${o.golongan ?? ""} ${o.kategori ?? ""}`;
-  const kategori: KategoriObat = GOLONGAN_NARKO.test(g)
-    ? "Narkotika"
-    : GOLONGAN_PSIKO.test(g)
-      ? "Psikotropika"
-      : "Reguler";
   return {
     obatId: o.id,
     kode: o.kode,
@@ -150,7 +143,7 @@ export function obatTersediaToCatalog(o: ObatTersediaDTO): ObatCatalog {
     dosis: o.kekuatan || "",
     satuan: o.satuanTerkecil ?? "",
     stok: 0,
-    kategori,
+    kategori: kategoriGolongan(o.golongan),
     isHAM: o.isHAM,
     harga: o.hargaSatuan ?? undefined,
   };

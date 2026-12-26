@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
+import { useBerkala } from "@/hooks/useBerkala";
 import { useMuat } from "@/hooks/useMuat";
 import { addMarEntry, getMar, type MarEntryDTO, type MarEntryInput, type MarObatDTO } from "@/lib/api/mar/mar";
+import { adalahUuid } from "@/lib/core/uuid";
 import { ditolakServer, kirimSekali } from "@/lib/draf/kirimSekali";
 import { kunciDosis, menitDari } from "@/lib/mar/jadwalMar";
 import { toLocalInputValue } from "@/lib/time/localTime";
 import { obatHam } from "./marShared";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DETAK_MS = 30_000;
+const SEGARKAN_MS = 60_000;
 
 interface DataMar {
   obat: MarObatDTO[];
@@ -28,9 +30,9 @@ function useSaat(): number {
 }
 
 export function useMar(kunjunganId: string, contoh: MarObatDTO[]) {
-  const nyata = UUID.test(kunjunganId);
-  const ambil = useCallback(async (signal: AbortSignal): Promise<DataMar> => {
-    const { items, entries, kini } = await getMar(kunjunganId, signal);
+  const nyata = adalahUuid(kunjunganId);
+  const ambil = useCallback(async (signal: AbortSignal, _: DataMar | null, latar: boolean): Promise<DataMar> => {
+    const { items, entries, kini } = await getMar(kunjunganId, signal, latar);
     return {
       obat: items.map((o) => ({ ...o, isHAM: o.isHAM || obatHam(o.namaObat) })),
       entri: entries,
@@ -39,8 +41,9 @@ export function useMar(kunjunganId: string, contoh: MarObatDTO[]) {
   }, [kunjunganId]);
   const [awal] = useState<DataMar>(() => ({ obat: contoh, entri: [], selisihMenit: 0 }));
   const ambilContoh = useCallback(async (_: AbortSignal, lama: DataMar | null) => lama ?? awal, [awal]);
-  const { data, terkini, galat, memuat, muat, ganti } = useMuat<DataMar>(nyata ? ambil : ambilContoh, nyata ? null : awal);
+  const { data, terkini, galat, memuat, muat, segarkan, ganti } = useMuat<DataMar>(nyata ? ambil : ambilContoh, nyata ? null : awal);
   const saat = useSaat();
+  useBerkala(segarkan, SEGARKAN_MS);
 
   async function kirim(isian: MarEntryInput): Promise<MarEntryDTO> {
     try {
@@ -52,7 +55,7 @@ export function useMar(kunjunganId: string, contoh: MarObatDTO[]) {
   }
 
   async function catat(isian: MarEntryInput): Promise<void> {
-    const entri = nyata ? await kirim(isian) : { ...isian, id: kunciDosis(isian) };
+    const entri = nyata ? await kirim(isian) : { ...isian, id: kunciDosis(isian), perawat2Id: isian.verifikatorId };
     const lama = terkini.current;
     if (!lama) return;
     const kunci = kunciDosis(entri);

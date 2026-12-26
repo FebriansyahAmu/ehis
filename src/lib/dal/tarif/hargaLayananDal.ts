@@ -40,6 +40,6 @@ export function listBmhp(ids: string[], tx?: Tx) {
 export function listObat(kode: string[], tx?: Tx) {
   return db(tx).obat.findMany({
     where: { kode: { in: kode }, deletedAt: null },
-    select: { kode: true, namaGenerik: true, namaDagang: true, kekuatan: true, isHAM: true, hargaSatuan: true },
+    select: { kode: true, namaGenerik: true, namaDagang: true, kekuatan: true, golongan: true, isHAM: true, hargaSatuan: true },
   });
 }

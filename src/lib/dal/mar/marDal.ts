@@ -17,6 +17,8 @@ export interface CreateMarEntryData extends DosisMar {
   waktuPemberian?: string | null;
   perawat: string;
   perawat2: string;
+  perawat2PegawaiId: string | null;
+  sumberObat: string | null;
   catatan: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
@@ -37,6 +39,16 @@ export function entriTerakhir({ kunjunganId, resepItemId, tanggal, shift, jadwal
     where: { kunjunganId, resepItemId, tanggal, shift, jadwal },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export async function itemDiberikan(kunjunganId: string, tx?: Tx): Promise<Set<string>> {
+  const terakhir = await db(tx).marEntry.findMany({
+    where: { kunjunganId },
+    orderBy: { createdAt: "desc" },
+    distinct: ["resepItemId", "tanggal", "shift", "jadwal"],
+    select: { resepItemId: true, status: true },
+  });
+  return new Set(terakhir.filter((e) => e.status === "Diberikan").map((e) => e.resepItemId));
 }
 
 export function createEntry(data: CreateMarEntryData, tx?: Tx) {

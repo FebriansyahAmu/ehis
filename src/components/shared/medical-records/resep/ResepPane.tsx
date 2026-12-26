@@ -30,7 +30,9 @@ import { listObatTersedia } from "@/lib/api/master/obatTersedia";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { adalahUuid } from "@/lib/core/uuid";
+import { ObatBerjalan } from "@/components/shared/resep/berjalan/ObatBerjalan";
 import RiwayatOrderResep from "@/components/shared/resep/RiwayatOrderResep";
+import { useResepKunjungan } from "@/components/shared/resep/useResepKunjungan";
 import { KeadaanOrder } from "../order/KeadaanOrder";
 
 // ── Types ─────────────────────────────────────────────────
@@ -258,6 +260,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const order = useFormResep(patient.kunjunganId ?? patient.noRM, OBAT_KOSONG);
   const { obat: form, items: draftItems, kondisi } = order.isian;
   const depo = useDepoFarmasi(order.isian.depo, patient.unitLabel);
+  const resep = useResepKunjungan(patient.kunjunganId ?? "", order.versiRiwayat);
   const [periksaHam,     setPeriksaHam]     = useState(false);
   const [dbAlergiRefs,   setDbAlergiRefs]    = useState<AlergiObatRef[]>([]);
   const [obatKatalog,    setObatKatalog]     = useState<ObatCatalog[]>([]);
@@ -317,8 +320,11 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
   const copyAll = (asal: ResepRIItem[]) => order.tambahBaris(...asal.map((b) => barisResep(b, b.id)));
 
   function copyOrderToForm(o: ResepOrderDTO) {
-    order.tambahBaris(...salinanOrder(o));
-    toast.success("Disalin ke resep", `${o.items.length} item dari order ${o.depoNama}`);
+    const salinan = salinanOrder(o);
+    if (salinan.length === 0) return toast.warning("Tidak ada yang disalin", "Semua obat di resep ini sudah dihentikan");
+    order.tambahBaris(...salinan);
+    const berhenti = o.items.length - salinan.length;
+    toast.success("Disalin ke resep", [`${salinan.length} obat dari ${o.depoNama}`, berhenti && `${berhenti} obat yang dihentikan tidak ikut`].filter(Boolean).join(". "));
   }
 
   function kirimResep() {
@@ -359,6 +365,9 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         />
       )}
       <KeadaanOrder nama="Resep" order={order} />
+      {patient.unitLabel === "Rawat Inap" && (
+        <ObatBerjalan kunjunganId={patient.kunjunganId ?? ""} resep={resep} bisaHentikan={canCancelOrder} />
+      )}
 
       {/* Prescriber info bar */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
@@ -592,7 +601,7 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
         kunjunganId={patient.kunjunganId ?? ""}
         onCopy={copyOrderToForm}
         canWrite={canCancelOrder}
-        refreshKey={order.versiRiwayat}
+        resep={resep}
       />
 
       {/* Riwayat order lokal (template copy-dari-kunjungan; demo/mock) — kosong utk pasien DB */}

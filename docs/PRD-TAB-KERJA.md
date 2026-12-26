@@ -4,7 +4,7 @@ Untuk pengembang EHIS dan penanggung jawab alur loket. Dokumen ini menjelaskan a
 
 | | |
 |---|---|
-| Status | Ditutup 2026-12-26. Tahap 1–6b, pencarian tagihan, kas shift, dan harga order di `main`. Celah keselamatan sesudahnya dikerjakan di `fix/tanggal-mar-dan-rujukan-lab`. Tahap 6c dan 6d ditunda, dicatat di [Sisa celah](#sisa-celah) |
+| Status | Ditutup 2026-12-26. Tahap 1–6b, pencarian tagihan, kas shift, dan harga order di `main`. Celah keselamatan sesudahnya dikerjakan di `fix/tanggal-mar-dan-rujukan-lab` dan `feat/keamanan-obat-rawat-inap`. Tahap 6c dan 6d ditunda, dicatat di [Sisa celah](#sisa-celah) |
 | Dibuat | 2026-12-25 |
 | Pengguna | Petugas loket (Registrasi dan Antrean), kasir, apoteker, dokter, perawat, serta petugas laboratorium dan radiologi |
 | Dokumen terkait | [ENGINEERING-RULES.md](ENGINEERING-RULES.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md) |
@@ -345,12 +345,12 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G52 | Penyesuaian tagihan yang ditolak karena bentrok, lalu disimpan ulang, menghapus perubahan petugas lain | Materai atau diskon hilang tanpa disadari | Selesai, tahap 6a |
 | TK-G53 | Kasir, Deposit, dan Daftar Tagihan hanya mengenal 100 kunjungan terbaru, dan pencariannya menyaring yang 100 itu | Tagihan lama yang belum lunas tidak bisa ditemukan di kasir | Selesai. Pencarian, saringan, dan angka ringkasan dihitung server |
 | TK-G54 | Farmasi: Monitoring Terapi, Pelaporan ESO, dan Masalah Terkait Obat tidak pernah tersimpan. Informasi Obat masih data contoh | Catatan apoteker hilang saat halaman ditutup | Belum |
-| TK-G55 | Penyerahan narkotika dan psikotropika tidak diwajibkan cek ganda oleh server, dan nama petugas keduanya teks bebas ([SG-26](SECURITY-GAP.md)) | Penyerahan bisa tercatat tanpa petugas kedua yang nyata | Belum |
+| TK-G55 | Penyerahan narkotika dan psikotropika tidak diwajibkan cek ganda oleh server, dan nama petugas keduanya teks bebas ([SG-26](SECURITY-GAP.md)) | Penyerahan bisa tercatat tanpa petugas kedua yang nyata | Selesai, `feat/keamanan-obat-rawat-inap`. Petugas kedua dipilih dari data pegawai farmasi, tidak boleh sama dengan yang menyerahkan, dan server menolak penyerahan tanpanya. Golongan obat dibaca dari master Obat, bukan dari browser |
 | TK-G56 | Tutup shift mengisi kas yang dihitung dengan jumlah yang diharapkan | Kasir bisa menutup shift tanpa menghitung | Selesai. Isiannya kosong, angka pembanding dan selisih tampil sesudah kasir selesai mengisi. Selisih wajib dijelaskan, diperiksa juga di server |
 | TK-G57 | Membatalkan kwitansi dari shift yang sudah ditutup tidak mengubah laporan kas shift itu | Laporan setoran berbeda dengan daftar pembayaran | Selesai. Kwitansi dari shift yang sudah ditutup tidak bisa dibatalkan. Koreksinya transaksi baru di shift berjalan: Refund, atau Terima Pembayaran untuk refund yang keliru |
 | TK-G58 | Dua permintaan buka shift yang tiba bersamaan dari akun yang sama sama-sama diterima | Satu kasir punya dua shift buka | Selesai. Database hanya menerima satu shift buka per akun dan satu per counter |
 | TK-G59 | Tombol **Buat Tagihan** di Daftar Tagihan tidak melakukan apa pun | Tombol mati | Selesai. Tombol ini dan aksi lain yang tidak berfungsi (cetak massal, kirim klaim, empat dari lima menu baris) dihapus |
-| TK-G60 | Diskon pada satu baris tagihan tetap mengurangi total di daftar walau order barisnya sudah dibatalkan. Rincian tagihan sudah benar | Total di daftar bisa lebih kecil daripada rincian, hanya untuk tagihan yang belum difinalisasi | Belum. Perlu mencocokkan diskon dengan baris yang masih ada |
+| TK-G60 | Diskon pada satu baris tagihan tetap mengurangi total di daftar walau order barisnya sudah dibatalkan. Rincian tagihan sudah benar | Total di daftar bisa lebih kecil daripada rincian, hanya untuk tagihan yang belum difinalisasi | Sebagian. Resep sudah benar (`feat/keamanan-obat-rawat-inap`), tindakan, lab, radiologi, dan BMHP belum. Perlu mencocokkan diskon dengan baris yang masih ada |
 | TK-G61 | Angka ringkasan tagihan dihitung dari paling banyak 5.000 kunjungan terbaru yang cocok dengan saringan | Rumah sakit dengan kunjungan lebih banyak melihat angka bertanda **+** sampai memilih rentang tanggal | Belum. Perlu total per tagihan yang disimpan, bukan dihitung ulang |
 | TK-G62 | Kas seharusnya di laci dikurangi semua refund, termasuk yang dikembalikan lewat transfer | Kasir yang menghitung dengan benar terlihat kelebihan uang | Selesai bersama TK-G56. Refund tunai dihitung dan disimpan sendiri |
 | TK-G63 | Petugas dengan izin kasir bisa menutup shift milik kasir lain lewat API ([SG-27](SECURITY-GAP.md)) | Shift orang lain tertutup dengan hitungan kas yang salah | Selesai. Hanya pemilik shift |
@@ -396,10 +396,21 @@ Untuk rekam medis, uji acak pada 3.356 tenaga kesehatan menemukan tingkat order 
 | TK-G103 | Simpan tanda vital dan entri cairan (intake output) tidak membawa nomor permintaan | Kiriman ulang sesudah sambungan putus mencatat pengukuran atau volume dua kali, dan keseimbangan cairan ikut salah | Belum |
 | TK-G104 | IWL yang diisi manual hanya berlaku selama tab terbuka, dan tidak dipakai di Riwayat | Keseimbangan cairan di Ringkasan dan Riwayat bisa berbeda | Belum. Perlu kolom di server |
 | TK-G105 | Bila data cairan gagal dimuat, petugas hanya melihat pesan singkat lalu daftar kosong | Cairan yang sudah dicatat terlihat belum dicatat | Belum |
-| TK-G106 | Dokter tidak bisa menghentikan obat rawat inap yang resepnya sudah ditelaah. Tombol di Riwayat hanya membatalkan resep yang belum ditelaah | Obat yang sudah dihentikan tetap diminta di MAR sampai pasien pulang | Belum. Perlu aksi Hentikan per obat, dengan dokter dan waktunya |
+| TK-G106 | Dokter tidak bisa menghentikan obat rawat inap yang resepnya sudah ditelaah. Tombol di Riwayat hanya membatalkan resep yang belum ditelaah | Obat yang sudah dihentikan tetap diminta di MAR sampai pasien pulang | Selesai, `feat/keamanan-obat-rawat-inap`. Dokter menghentikan per obat dari daftar **Obat berjalan**, dengan alasan. MAR berhenti memintanya sejak jam itu dan menyebut siapa yang menghentikan. Pemberian yang terlanjur terjadi sesudahnya tetap bisa dicatat, asal kejadiannya ditulis |
 | TK-G107 | Jam shift berbeda di tiap modul: MAR 07.00, 15.00, 22.00, implementasi keperawatan 06.00, 14.00, 21.00. Pengaturan shift di Profil RS tidak dibaca keduanya | Catatan pukul 06.30 masuk shift Malam di MAR, tetapi shift Pagi di implementasi keperawatan | Belum. Perlu satu jam shift yang disepakati |
-| TK-G108 | Verifikator kedua obat High Alert di MAR diketik bebas. Server hanya menolak nama yang sama dengan pencatat | Pengecekan dua perawat bisa ditulis tanpa orangnya ikut mengecek (mirip [SG-26](SECURITY-GAP.md)) | Belum. Pilih dari perawat ruangan, atau minta PIN |
-| TK-G109 | Obat tampil di MAR sejak resep dibuat, sebelum Farmasi menyerahkannya | Perawat bisa mencatat pemberian obat yang belum diterima | Belum. Sudah lama dicatat di [TECH_DEBT](../TECH_DEBT.md), "Gate dispensasi selesai" |
+| TK-G108 | Verifikator kedua obat High Alert di MAR diketik bebas. Server hanya menolak nama yang sama dengan pencatat | Pengecekan dua perawat bisa ditulis tanpa orangnya ikut mengecek (mirip [SG-26](SECURITY-GAP.md)) | Selesai, `feat/keamanan-obat-rawat-inap`. Dipilih dari data pegawai, perawat ruangan di urutan atas. Bukti kehadirannya masih TK-G118 |
+| TK-G109 | Obat tampil di MAR sejak resep dibuat, sebelum Farmasi menyerahkannya | Perawat bisa mencatat pemberian obat yang belum diterima | Selesai, `feat/keamanan-obat-rawat-inap`. Obat yang belum diserahkan dikelompokkan sendiri beserta tahap Farmasinya. Bila sudah diberikan dari troli emergensi atau stok ruangan, asal obatnya wajib dipilih |
+| TK-G110 | Peringatan alergi saat Farmasi menelaah resep dibaca dari data contoh, jadi pasien nyata tidak pernah memunculkannya ([farmasiShared](../src/components/farmasi/farmasiShared.ts)) | Apoteker menyetujui obat yang pasiennya alergi, karena layarnya tidak memperingatkan | Belum. Paling penting. Server mengirim alergi aktif pasien bersama resepnya |
+| TK-G111 | LASA, formularium, stok, dan harga di layar Farmasi berasal dari data contoh atau tebakan dari nama obat | Obat yang mirip nama atau kosong stoknya lolos tanpa tanda | Belum. Semuanya sudah ada di master Obat dan Inventory |
+| TK-G112 | Nomor batch dan tanggal kedaluwarsa tidak dicatat saat narkotika dan psikotropika diserahkan | Catatan penyerahan tidak memenuhi Permenkes 5/2023 Pasal 86 ayat (2) huruf g | Belum. Diambil dari batch di Inventory |
+| TK-G113 | Obat dari troli emergensi atau stok ruangan tidak mengurangi stok, tidak diminta gantinya, dan tidak ditagih bila resepnya lalu dihentikan atau dibatalkan | Troli kosong saat dibutuhkan, dan obat yang sudah dipakai tidak tertagih | Belum. Asal obat sekarang sudah tercatat, tinggal diteruskan ke Inventory dan tagihan |
+| TK-G114 | Sisa narkotika yang tidak habis dipakai tidak punya catatan pemusnahan dan saksi | Selisih narkotika tidak bisa dijelaskan saat pemeriksaan | Belum |
+| TK-G115 | Nama perawat yang menerima obat dari Farmasi tidak dicatat | Obat yang hilang antara depo dan ruangan tidak bisa ditelusuri | Belum |
+| TK-G116 | Pengembalian obat tidak mengurangi tagihan dan tidak menambah stok | Pasien membayar obat yang sudah dikembalikan | Belum |
+| TK-G117 | Perawat tidak bisa mencatat instruksi dokter lewat telepon untuk menghentikan obat | Obat tetap berjalan di MAR sampai dokternya membuka aplikasi | Belum. Pola TBAK di tab Terapi bisa dipakai |
+| TK-G118 | Petugas kedua dipilih dari daftar tanpa bukti ia ikut mengecek | Pengecekan ganda bisa ditulis satu orang | Belum. Perlu keputusan: PIN, atau konfirmasi dari akun petugas kedua |
+| TK-G119 | Obat yang melewati lama pemakaiannya, atau ada di dua resep yang sama-sama berjalan, tetap diminta di MAR | Antibiotik 3 hari diteruskan sampai hari ke-7, atau dosisnya ganda | Sebagian. Dokter dan perawat mendapat peringatan. Berhenti otomatis perlu kebijakan rumah sakit |
+| TK-G120 | Narkotika tidak bisa diserahkan bila hanya satu petugas farmasi yang terdaftar | Shift malam dengan satu apoteker tertahan, dan layarnya menjelaskan sebabnya | Perlu keputusan: siapa pendamping di luar petugas farmasi |
 
 ### Sisa celah
 
@@ -407,9 +418,9 @@ Pekerjaan tab kerja ditutup di sini. Yang tersisa, menurut dampaknya:
 
 | Kelompok | Celah |
 |---|---|
-| Keselamatan pasien | TK-G101 (tinggal isi nilai anak), G103, G105, G106, G108, G109, G107, G55, G96, G94, G54, G104 |
-| Tagihan | TK-G60, G61 |
-| Menunggu keputusan | TK-G92 (batas tanda vital), G95 (harga saat penjamin diganti), dan G64–G71 |
+| Keselamatan pasien | TK-G101 (tinggal isi nilai anak), **G110**, G111, G113, G117, G103, G105, G107, G114, G115, G96, G94, G54, G104 |
+| Tagihan dan kepatuhan | TK-G112, G116, G60, G61 |
+| Menunggu keputusan | TK-G92 (batas tanda vital), G95 (harga saat penjamin diganti), G118 (bukti petugas kedua), G119 (berhenti otomatis), G120 (pendamping saat petugas farmasi hanya satu), dan G64–G71 |
 | Draf form lain | TK-G84 (tahap 6c), G40 (tahap 6d) |
 | Data belum nyata atau tidak lengkap | TK-G7, G28, G47, G97 |
 | Kenyamanan dan sesi | TK-G8, G19, G45, G46 |

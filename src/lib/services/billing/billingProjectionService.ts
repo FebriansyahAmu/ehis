@@ -24,8 +24,7 @@ import type {
   BillingKunjunganRowDTO,
 } from "@/lib/schemas/billing/projection";
 
-// Order dengan status terminal-batal → dikecualikan dari akumulasi tagihan.
-const CANCELLED = new Set(["Dibatalkan", "Ditolak"]);
+const CANCELLED = new Set(["Dibatalkan", "Ditolak", "Dikembalikan"]);
 const isLive = (status: string) => !CANCELLED.has(status);
 
 // Tarif akomodasi per hari, per kelas — FALLBACK bila master TarifKamar belum di-set (kelas tsb).
@@ -167,6 +166,7 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
   for (const o of resep) {
     if (!isLive(o.status)) continue;
     for (const it of o.items) {
+      if (it.hentiSebelumSerah) continue;
       items.push({
         id: `resep-${it.id}`,
         tanggalISO: iso(o.createdAt),

@@ -1095,6 +1095,8 @@ model ResepDispensing {
   petugas2Nar    String?  @map("petugas2_nar")
   narDoubleCheck Boolean? @map("nar_double_check")
 
+  petugas2NarPegawaiId String? @map("petugas2_nar_pegawai_id") @db.Uuid
+
   // ── Apoteker penyerah + author (dari actor) ──
   apoteker        String
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -1190,6 +1192,14 @@ model ResepItem {
   keterangan  String?
   isHAM       Boolean @default(false) @map("is_ham")
   harga       Int? // snapshot harga satuan (rupiah) saat order; null = belum bertarif. Biaya baris = harga × jumlah
+
+  dihentikanAt        DateTime? @map("dihentikan_at") @db.Timestamptz(3)
+  dihentikanOleh      String?   @map("dihentikan_oleh")
+  dihentikanUserId    String?   @map("dihentikan_user_id") @db.Uuid
+  dihentikanPegawaiId String?   @map("dihentikan_pegawai_id") @db.Uuid
+  alasanHenti         String?   @map("alasan_henti")
+  catatanHenti        String?   @map("catatan_henti")
+  hentiSebelumSerah   Boolean   @default(false) @map("henti_sebelum_serah")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -2676,7 +2686,10 @@ model MarEntry {
   waktuPemberian String? @map("waktu_pemberian") // "HH:mm" — hanya saat Diberikan
   perawat        String // pemberi/pencatat = actor login
   perawat2       String  @default("") @map("perawat2") // verifikator ke-2 (wajib HAM + Diberikan)
+  sumberObat     String? @map("sumber_obat")
   catatan        String  @default("")
+
+  perawat2PegawaiId String? @map("perawat2_pegawai_id") @db.Uuid
 
   // ── Author (dari actor) ──
   authorUserId    String? @map("author_user_id") @db.Uuid

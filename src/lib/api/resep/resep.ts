@@ -5,8 +5,9 @@ import { api } from "@/lib/api/client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
   ResepOrderBody, ResepOrderDTO, ResepOrderFarmasiDTO, FarmasiResepQuery, FarmasiTelaahBody,
-  FarmasiDispensingBody,
+  FarmasiDispensingBody, HentiObatInput,
 } from "@/lib/schemas/resep/resep";
+import type { PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 
 export type {
   ResepOrderBody, ResepOrderDTO, ResepOrderFarmasiDTO, FarmasiResepQuery, FarmasiTelaahBody,
@@ -40,6 +41,25 @@ export async function cancelResep(
 ): Promise<ResepOrderDTO> {
   const { data } = await api.post<ResepOrderDTO>(`${base(kunjunganId)}/${encodeURIComponent(resepId)}/cancel`, {}, { signal });
   emitRecordChange(kunjunganId, "order");
+  return data;
+}
+
+export async function hentikanObat(
+  kunjunganId: string,
+  resepId: string,
+  itemId: string,
+  input: HentiObatInput,
+): Promise<ResepOrderDTO> {
+  const { data } = await api.post<ResepOrderDTO>(
+    `${base(kunjunganId)}/${encodeURIComponent(resepId)}/item/${encodeURIComponent(itemId)}/hentikan`,
+    input,
+  );
+  emitRecordChange(kunjunganId, "order");
+  return data;
+}
+
+export async function listPendampingResep(resepId: string, signal?: AbortSignal): Promise<PetugasPilihanDTO[]> {
+  const { data } = await api.get<PetugasPilihanDTO[]>(`/farmasi/resep/${encodeURIComponent(resepId)}/petugas`, { signal });
   return data;
 }
 

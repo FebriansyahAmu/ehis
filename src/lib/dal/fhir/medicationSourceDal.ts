@@ -16,6 +16,7 @@ export function listResep(kunjunganId: string, tx?: Tx) {
         select: {
           id: true, kodeObat: true, namaObat: true, dosis: true, dosisSekali: true, signa: true, jumlah: true,
           rute: true, aturanPakai: true, durasiHari: true, keterangan: true,
+          dihentikanAt: true, alasanHenti: true, hentiSebelumSerah: true,
         },
       },
       dispensings: {
@@ -37,7 +38,7 @@ export function listMar(kunjunganId: string, tx?: Tx) {
     orderBy: { createdAt: "asc" },
     select: {
       id: true, resepItemId: true, dosis: true, rute: true, tanggal: true, shift: true, jadwal: true, status: true,
-      waktuPemberian: true, perawat2: true, catatan: true, authorPegawaiId: true, createdAt: true,
+      waktuPemberian: true, perawat2: true, sumberObat: true, catatan: true, authorPegawaiId: true, createdAt: true,
     },
   });
 }

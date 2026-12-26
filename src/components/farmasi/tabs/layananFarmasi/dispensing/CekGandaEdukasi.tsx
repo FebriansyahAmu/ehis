@@ -3,18 +3,20 @@
 // Cek ganda narkotika/psikotropika (dua petugas) dan edukasi pasien saat penyerahan (PMK 72/2016:
 // penyerahan disertai pemberian informasi obat).
 
+import { useCallback } from "react";
 import { GraduationCap, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { FarmasiOrderItem } from "@/components/farmasi/farmasiShared";
+import { PilihPetugasKedua } from "@/components/shared/petugas/PilihPetugasKedua";
+import { listPendampingResep } from "@/lib/api/resep/resep";
 import { Bagian, BarisCentang, Kemajuan, PenandaObat } from "../layananShared";
 import { EDUKASI_ITEMS } from "./isianSerah";
 
 export function CekGandaNarPsi({
-  prefix, items, petugas, onPetugas, selesai, onSelesai, galatPetugas, galatSelesai,
+  prefix, resepId, items, petugas, onPetugas, selesai, onSelesai, galatPetugas, galatSelesai,
 }: {
   prefix: string;
+  resepId: string;
   items: FarmasiOrderItem[];
   petugas: string;
   onPetugas: (v: string) => void;
@@ -23,15 +25,14 @@ export function CekGandaNarPsi({
   galatPetugas: boolean;
   galatSelesai: boolean;
 }) {
-  if (items.length === 0) return null;
-  const idPetugas = `${prefix}-petugas2`;
+  const ambil = useCallback((signal: AbortSignal) => listPendampingResep(resepId, signal), [resepId]);
   return (
     <Bagian
       id={`${prefix}-np`}
       ikon={ShieldCheck}
       judul="Cek ganda narkotika / psikotropika"
       keterangan="Jumlah & identitas dihitung bersama petugas kedua, lalu tercatat di register N/P."
-      className={selesai && petugas.trim() ? "border-emerald-200" : undefined}
+      className={selesai && petugas ? "border-emerald-200" : undefined}
     >
       <ul className="mb-3 space-y-1.5" aria-label="Obat narkotika/psikotropika">
         {items.map((it) => (
@@ -41,24 +42,17 @@ export function CekGandaNarPsi({
           </li>
         ))}
       </ul>
-      <div className="grid gap-3 @2xl:grid-cols-2 @2xl:items-end">
-        <div className="space-y-1">
-          <Label htmlFor={idPetugas} className="text-[11px] text-slate-600">
-            Petugas pendamping <span aria-hidden="true" className="text-rose-600">*</span>
-          </Label>
-          <Input
-            id={idPetugas}
-            required
-            autoComplete="off"
-            value={petugas}
-            onChange={(e) => onPetugas(e.target.value)}
-            aria-invalid={galatPetugas || undefined}
-            aria-describedby={galatPetugas ? `${idPetugas}-galat` : undefined}
-            placeholder="Nama apoteker / TTK kedua"
-            className="h-8 md:text-xs"
-          />
-          {galatPetugas && <p id={`${idPetugas}-galat`} className="text-[11px] text-rose-700">Isi nama petugas pendamping.</p>}
-        </div>
+      <div className="grid gap-3 @2xl:grid-cols-2 @2xl:items-start">
+        <PilihPetugasKedua
+          id={`${prefix}-petugas2`}
+          label="Petugas pendamping"
+          ket="Apoteker atau tenaga teknis kefarmasian yang ikut menghitung"
+          kosong="Belum ada apoteker atau tenaga teknis kefarmasian lain. Daftarkan dulu di Master Pengguna"
+          galat={galatPetugas ? "Pilih petugas pendamping" : null}
+          nilai={petugas}
+          ambil={ambil}
+          onPilih={onPetugas}
+        />
         <BarisCentang id={`${prefix}-npok`} checked={selesai} onChange={onSelesai} invalid={galatSelesai}>
           Cek ganda sudah dilakukan bersama petugas pendamping
         </BarisCentang>

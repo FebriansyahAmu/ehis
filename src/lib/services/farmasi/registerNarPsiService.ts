@@ -9,6 +9,7 @@
 
 import * as defaultDal from "@/lib/dal/farmasi/registerNarPsiDal";
 import { Errors } from "@/lib/errors/appError";
+import { kategoriGolongan } from "@/lib/obat/golongan";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
 import type {
   MutasiJenis, NarPsiKategori, RegisterNarPsiDTO, RegisterNarPsiQuery, RegisterNpMutasiDTO,
@@ -22,9 +23,8 @@ const REF_DISPENSING = "RESEP_DISPENSING";
 const REF_PEMBALIKAN = `${REF_DISPENSING}_REVERSAL`;
 
 function kategoriOf(golongan: string | null): NarPsiKategori | null {
-  if (golongan?.startsWith("Narkotika")) return "Narkotika";
-  if (golongan?.startsWith("Psikotropika")) return "Psikotropika";
-  return null;
+  const kategori = kategoriGolongan(golongan);
+  return kategori === "Reguler" ? null : kategori;
 }
 
 function bulanBerikut(bulan: string): string {

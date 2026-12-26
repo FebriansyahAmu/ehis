@@ -1,7 +1,7 @@
 // Test murni link obat S4b (docs/fhir-mapping L19 · L21).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { toFhirMedicationAdministration } from "../adapters/medication";
+import { toFhirMedicationAdministration, toFhirMedicationRequest, type LocalResepItem } from "../adapters/medication";
 import { toFhirPengkajianResep } from "../adapters/pengkajianResep";
 import { doseOf, marLocalId, marRencanaOf, marSlotsOf, waktuBeri, type MarRow } from "./mar";
 import { LINK_BY_ID } from "./registry";
@@ -60,7 +60,7 @@ describe("L19 pengkajian resep → QuestionnaireResponse Q0007", () => {
 
 const mar = (p: Partial<MarRow>): MarRow => ({
   id: "M", resepItemId: "I1", dosis: "500 mg", rute: "PO", tanggal: "2026-01-02", shift: "Pagi", jadwal: "08:00", status: "Diberikan",
-  waktuPemberian: "08:30", perawat2: "", catatan: "", authorPegawaiId: null, createdAt: new Date("2026-01-02T02:00:00Z"), ...p,
+  waktuPemberian: "08:30", perawat2: "", sumberObat: null, catatan: "", authorPegawaiId: null, createdAt: new Date("2026-01-02T02:00:00Z"), ...p,
 });
 
 describe("L21 MAR → MedicationAdministration", () => {
@@ -125,5 +125,27 @@ describe("L21 MAR → MedicationAdministration", () => {
 describe("registry S4b obat", () => {
   it("L19 · L21 aktif", () => {
     expect([LINK_BY_ID.L19.status, LINK_BY_ID.L21.status]).toEqual(["aktif", "aktif"]);
+  });
+});
+
+describe("obat yang dihentikan", () => {
+  const resep = { id: "R1", status: "Selesai", prioritas: "Rutin", isObatPulang: false, createdAt: new Date("2026-01-02T02:00:00Z"), deleted: false };
+  const obat = {
+    id: "I1", seq: 1, namaObat: "Obat", dosis: "500 mg", dosisSekali: null, signa: "3×1", jumlah: 9, rute: "PO", aturanPakai: null, durasiHari: 3, keterangan: null,
+  };
+  const rujukan = {
+    orgId: "O1", unit: "RawatInap", patient: { ihsId: "P1", nama: "Pasien" }, encounter: { ihsId: "E1" }, medication: { ihsId: "MED1", nama: "Obat" },
+  } as const;
+  const permintaan = (henti: LocalResepItem["henti"]) => toFhirMedicationRequest(resep, { ...obat, henti }, rujukan, {});
+
+  it("sudah pernah dipakai = stopped, belum pernah = cancelled", () => {
+    expect(permintaan(null)).toMatchObject({ status: "completed" });
+    expect(permintaan(null)).not.toHaveProperty("statusReason");
+    expect(permintaan({ alasan: "Alergi", dipakai: true })).toMatchObject({ status: "stopped", statusReason: { coding: [{ code: "salg" }], text: "Alergi" } });
+    expect(permintaan({ alasan: "Alergi", dipakai: false })).toMatchObject({ status: "cancelled" });
+  });
+
+  it("alasan tanpa kode resmi dikirim sebagai teks", () => {
+    expect(permintaan({ alasan: "TerapiSelesai", dipakai: true }).statusReason).toEqual({ text: "Terapi selesai" });
   });
 });

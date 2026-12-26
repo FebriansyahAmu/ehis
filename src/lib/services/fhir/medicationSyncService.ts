@@ -111,7 +111,12 @@ export async function syncMedication(
         continue;
       }
       const obatLocal: LocalObat = { id: o.id, namaGenerik: o.namaGenerik, namaDagang: o.namaDagang, status: o.status, kfa };
-      const item = { ...it, seq: idx + 1 };
+      const slotMar = marByItem.get(it.id) ?? [];
+      const henti = it.dihentikanAt && {
+        alasan: it.alasanHenti,
+        dipakai: !it.hentiSebelumSerah || slotMar.some((s) => s.status === "Diberikan"),
+      };
+      const item = { ...it, seq: idx + 1, henti };
 
       // ── Paket Request ──
       const reqMedId = `${it.id}:med`;
@@ -126,12 +131,12 @@ export async function syncMedication(
         toFhirMedicationRequest(local, item, refs, { requester: pracOf(r.authorPegawaiId), reason }), deleted);
       if (!mrIhs) continue; // dispense & administration butuh MedicationRequest
       if (!deleted) {
-        addSectionRef(out.sections, section, "MedicationRequest", mrIhs);
+        if (!henti || henti.dipakai) addSectionRef(out.sections, section, "MedicationRequest", mrIhs);
         mrIhsResep.push(mrIhs);
       }
 
       // ── L21 Pemberian obat (MAR) — 1 MedicationAdministration per slot, Medication contained ──
-      for (const slot of marByItem.get(it.id) ?? []) {
+      for (const slot of slotMar) {
         const localId = marLocalId(slot);
         const rencana = marRencanaOf(slot);
         if (rencana.aksi === "tahan") {
@@ -156,6 +161,7 @@ export async function syncMedication(
       }
 
       // ── Paket Dispense (per dispensing) ──
+      if (it.hentiSebelumSerah) continue;
       const dispProduct = kfaProductOf(kfa, "dispense");
       for (const d of r.dispensings) {
         const localId = `${d.id}:${it.id}`;

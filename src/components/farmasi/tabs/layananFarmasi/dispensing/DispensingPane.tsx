@@ -2,7 +2,6 @@
 
 // Siapkan & serahkan obat. Per obat: label & etiket, konfirmasi LASA, 5 benar (dikerjakan satu obat
 // sekaligus, sesuai alur kerja depo) → cek ganda N/P bila ada → edukasi → konfirmasi penyerahan.
-// Kontrak `onSubmit(orderId, items, serahTerima)` sama dengan sebelumnya.
 
 import { useId, useState } from "react";
 import { Ban, ClipboardCheck, CornerUpLeft, Inbox } from "lucide-react";
@@ -65,14 +64,14 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
   const apoteker = useSession().session?.namaTampil ?? "";
 
   const { isian, lanjutan, atur, ubah, mulaiDari, tandaiTersimpan } = useIsianDraf(DRAF_SERAH, order.id, serahKosong(order));
-  const { cek, edukasi, petugas2, cekGanda } = isian;
+  const { cek, edukasi, petugas2Id, cekGanda } = isian;
   const [coba, setCoba] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [sibuk, setSibuk] = useState(false);
 
   const narPsi = order.items.filter(isNarPsi);
   const siap = order.items.filter((i) => obatSiap(i, cek[i.id])).length;
-  const npOk = narPsi.length === 0 || (!!petugas2.trim() && cekGanda);
+  const npOk = narPsi.length === 0 || (!!petugas2Id && cekGanda);
   const nEdukasi = edukasi.filter(Boolean).length;
 
   /** id isian pertama yang masih kosong. */
@@ -83,7 +82,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
       if (it.isLASA && !c.lasa) return idCek(prefix, it.id, "lasa");
       if (!c.limaBenar) return idCek(prefix, it.id, "limaBenar");
     }
-    if (narPsi.length > 0 && !petugas2.trim()) return `${prefix}-petugas2`;
+    if (narPsi.length > 0 && !petugas2Id) return `${prefix}-petugas2`;
     if (narPsi.length > 0 && !cekGanda) return `${prefix}-npok`;
     return null;
   }
@@ -101,7 +100,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
           key: "np",
           label: "Cek ganda N/P",
           ok: npOk,
-          onPilih: () => fokus(!petugas2.trim() ? `${prefix}-petugas2` : `${prefix}-npok`),
+          onPilih: () => fokus(!petugas2Id ? `${prefix}-petugas2` : `${prefix}-npok`),
         }]
       : []),
     {
@@ -132,7 +131,7 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
         waktu: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
         perawatPenerima: "",
         apoteker: apoteker || "Apoteker",
-        petugas2NAR: narPsi.length > 0 ? petugas2.trim() : undefined,
+        petugas2Id: narPsi.length > 0 ? petugas2Id : undefined,
         verifikatorAkhir: apoteker || undefined,
         edukasi: EDUKASI_ITEMS.filter((_, i) => edukasi[i]),
         semuaLabelDicetak: order.items.every((it) => cek[it.id].label),
@@ -184,16 +183,19 @@ function FormSerah({ order, onSubmit }: Pick<Props, "order" | "onSubmit">) {
             </ul>
           </section>
 
-          <CekGandaNarPsi
-            prefix={prefix}
-            items={narPsi}
-            petugas={petugas2}
-            onPetugas={(v) => ubah({ petugas2: v })}
-            selesai={cekGanda}
-            onSelesai={(v) => ubah({ cekGanda: v })}
-            galatPetugas={coba && narPsi.length > 0 && !petugas2.trim()}
-            galatSelesai={coba && narPsi.length > 0 && !cekGanda}
-          />
+          {narPsi.length > 0 && (
+            <CekGandaNarPsi
+              prefix={prefix}
+              resepId={order.id}
+              items={narPsi}
+              petugas={petugas2Id}
+              onPetugas={(v) => ubah({ petugas2Id: v })}
+              selesai={cekGanda}
+              onSelesai={(v) => ubah({ cekGanda: v })}
+              galatPetugas={coba && !petugas2Id}
+              galatSelesai={coba && !cekGanda}
+            />
+          )}
           <EdukasiPasien prefix={prefix} value={edukasi} onChange={(v) => ubah({ edukasi: v })} />
         </div>
 

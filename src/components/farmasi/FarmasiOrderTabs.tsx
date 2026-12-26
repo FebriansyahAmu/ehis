@@ -104,10 +104,6 @@ export default function FarmasiOrderTabs({
   useKirimanTersimpan({ draf: DRAF_TELAAH, subjek: order.id, nama: "Telaah" }, (id) => id === order.telaah?.id);
   useKirimanTersimpan({ draf: DRAF_SERAH, subjek: order.id, nama: "Penyerahan obat" }, (id) => id === order.serahTerima?.id);
 
-  // Transisi status persist ke DB (medicalrecord.ResepOrder). Snapshot telaah/serah/lot
-  // di-overlay client-side (fondasi: belum dipersist) agar tampil selama sesi. mapDbResepOrder
-  // membangun ulang order dari DTO segar → overlay data isian + catatan yang sudah ada.
-
   async function handleTelaahSubmit(id: string, data: TelaahData): Promise<boolean> {
     try {
       const body: FarmasiTelaahBody = {
@@ -139,20 +135,16 @@ export default function FarmasiOrderTabs({
   async function handleDispensasiSubmit(id: string, items: FarmasiOrderItem[], serahTerima: SerahTerima): Promise<boolean> {
     try {
       const body: FarmasiDispensingBody = {
+        itemIds:           items.map((i) => i.id),
         edukasi:           serahTerima.edukasi,
         semuaLabelDicetak: serahTerima.semuaLabelDicetak,
         lasaKonfirmasi:    serahTerima.lasaKonfirmasi,
-        petugas2Nar:       serahTerima.petugas2NAR,
+        petugas2NarId:     serahTerima.petugas2Id,
         narDoubleCheck:    serahTerima.narDoubleCheck,
       };
       const dto  = await kirimPasti(DRAF_SERAH.kunci(id), body, (isi, idPermintaan) => dispensingFarmasiResep(id, isi, idPermintaan));
-      const next: FarmasiOrder = {
-        ...mapDbResepOrder(dto),
-        items, serahTerima, telaah: order.telaah, catatan: order.catatan,
-      };
-      onOrderChange(next);
-      // Billing = PROYEKSI order server-side (billingProjectionService) → tak perlu ingest client.
-      toast.success("Obat diserahkan", `${next.noOrder} selesai`);
+      onOrderChange({ ...mapDbResepOrder(dto), catatan: order.catatan });
+      toast.success("Obat diserahkan", `${dto.noOrder} selesai`);
       return true;
     } catch (e) {
       toast.error("Penyerahan belum tercatat", pesanKirim(e));

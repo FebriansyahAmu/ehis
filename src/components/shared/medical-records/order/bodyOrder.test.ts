@@ -67,6 +67,12 @@ describe("resep", () => {
     expect(body.items[0]).toMatchObject({ aturanPakai: undefined, durasiHari: 1 });
   });
 
+  it("obat yang sudah dihentikan tidak ikut disalin", () => {
+    const henti = { pada: "2026-12-26T01:00:00Z", oleh: "dr. Sari", alasan: "Alergi", catatan: null, sebelumSerah: false };
+    const order = { items: [{ ...morfin, id: "a", henti }, { ...morfin, id: "b", namaObat: "Parasetamol", henti: null }] } as unknown as ResepOrderDTO;
+    expect(salinanOrder(order).map((b) => b.namaObat)).toEqual(["Parasetamol"]);
+  });
+
   it("salinan memakai id baru, dan yang disalin dari riwayat tercatat asalnya", () => {
     const order = { items: [{ ...morfin, id: "lama", harga: 5_000, keterangan: null }] } as unknown as ResepOrderDTO;
     const [baris] = salinanOrder(order);

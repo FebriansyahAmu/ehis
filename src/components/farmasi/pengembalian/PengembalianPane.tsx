@@ -36,6 +36,7 @@ import {
   type AlasanKembalian,
   type StatusPengembalian,
 } from "./pengembalianShared";
+import { sudahDiserahkan } from "@/lib/resep/henti";
 import { localYmd } from "@/lib/time/localTime";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -512,7 +513,7 @@ export default function PengembalianPane({ noRM, kunjunganId }: { noRM: string; 
     if (!showCreate || !isPersisted || !kunjunganId || resepList !== null) return;
     const ac = new AbortController();
     listResep(kunjunganId, ac.signal)
-      .then((rows) => setResepList(rows.filter((o) => o.status !== "Dibatalkan")))
+      .then((rows) => setResepList(rows.filter((o) => sudahDiserahkan(o.status))))
       .catch(() => setResepList([]));
     return () => ac.abort();
   }, [showCreate, isPersisted, kunjunganId, resepList]);
@@ -538,7 +539,7 @@ export default function PengembalianPane({ noRM, kunjunganId }: { noRM: string; 
         noResepRef: order.tteToken ?? `RESEP-${order.id.slice(0, 8).toUpperCase()}`,
         tanggal: localYmd(new Date()),
         catatan: "",
-        items: order.items.map((it) => ({
+        items: order.items.filter((it) => !it.henti?.sebelumSerah).map((it) => ({
           resepItemId: it.id,
           namaObat: it.namaObat,
           satuan: "Unit",
@@ -548,7 +549,7 @@ export default function PengembalianPane({ noRM, kunjunganId }: { noRM: string; 
           jumlahDiberikan: it.jumlah,
           jumlahKembalikan: 0,
           kondisi: "Baik" as const,
-          alasan: "Pasien Pulang" as const,
+          alasan: it.henti ? "Ganti Terapi" as const : "Pasien Pulang" as const,
         })),
       });
       await refetch();

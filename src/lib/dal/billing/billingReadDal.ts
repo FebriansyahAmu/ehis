@@ -27,8 +27,8 @@ export function aggregateOrderTotals(kunjunganIds: string[]) {
         GROUP BY kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga * i.jumlah), 0)::bigint, COUNT(*)::bigint
-        FROM medicalrecord.resep_order o JOIN medicalrecord.resep_item i ON i.resep_order_id = o.id
-        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak')
+        FROM medicalrecord.resep_order o JOIN medicalrecord.resep_item i ON i.resep_order_id = o.id AND NOT i.henti_sebelum_serah
+        WHERE o.kunjungan_id = ANY(${kunjunganIds}::uuid[]) AND o.deleted_at IS NULL AND o.status NOT IN ('Dibatalkan', 'Ditolak', 'Dikembalikan')
         GROUP BY o.kunjungan_id
       UNION ALL
       SELECT o.kunjungan_id, COALESCE(SUM(i.harga), 0)::bigint, COUNT(*)::bigint
@@ -62,6 +62,13 @@ export function aggregateItemAdjustment(kunjunganIds: string[]) {
       FROM billing.item_adjustment a
       JOIN billing.invoice i ON i.id = a.invoice_id
       WHERE i.kunjungan_id = ANY(${kunjunganIds}::uuid[])
+        AND NOT EXISTS (
+          SELECT 1
+            FROM medicalrecord.resep_order o JOIN medicalrecord.resep_item r ON r.resep_order_id = o.id
+            WHERE o.kunjungan_id = i.kunjungan_id
+              AND a.source_ref = 'resep:' || o.id || ':' || r.id
+              AND (r.henti_sebelum_serah OR o.status IN ('Dibatalkan', 'Ditolak', 'Dikembalikan'))
+        )
       GROUP BY i.kunjungan_id;
   `;
 }

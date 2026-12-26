@@ -26,7 +26,7 @@ perawat · perawat2 (verifikator HAM) · catatan) — latest-wins per obat × ta
 | `request` | MedicationRequest item (L18) via `resepItemId` |
 | `dosage.route` | ATC route `http://www.whocc.no/atc` |
 | `dosage.dose` | nilai + UCUM (dosis teks → perlu terurai) |
-| `note` | catatan · verifikator kedua HAM (nama) |
+| `note` | catatan · verifikator kedua HAM (nama) · asal obat bila bukan dari Farmasi |
 
 `localId` = `<resepItemId>:<tanggal dinas>:<shift>:<jadwal>` (**jadwal dosis**, bukan id entri — MarEntry append-only, tiap koreksi = baris baru;
 dengan kunci slot, koreksi = PUT resource yang sama).

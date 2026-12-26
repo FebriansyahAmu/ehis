@@ -63,6 +63,7 @@ export function DialogIsian({
         <form
           noValidate
           className="flex min-w-0 flex-col gap-4"
+          onChange={() => setGalat(null)}
           onSubmit={(e) => {
             e.preventDefault();
             void kirim();

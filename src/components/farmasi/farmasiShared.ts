@@ -52,6 +52,15 @@ export interface FarmasiOrderItem {
   satuanObat?:    string;
 }
 
+export interface ObatDihentikan {
+  id: string;
+  namaObat: string;
+  pada: string;
+  oleh: string;
+  alasan: string;
+  sebelumSerah: boolean;
+}
+
 export interface TelaahCheck {
   administratif: boolean;
   farmasetis:    boolean;
@@ -79,6 +88,7 @@ export interface SerahTerima {
   apoteker:          string;
   catatan?:          string;
   petugas2NAR?:      string;
+  petugas2Id?:       string;
   verifikatorAkhir?: string;
   // detail dispensing (untuk persist → MedicationDispense)
   edukasi?:           string[];
@@ -123,6 +133,7 @@ export interface FarmasiOrder {
   isObatPulang?:  boolean;
   hasHAM:         boolean;
   items:          FarmasiOrderItem[];
+  obatDihentikan?: ObatDihentikan[];
   telaah?:        TelaahData;
   serahTerima?:   SerahTerima;
   catatan?:       CatatanFarmasi[];
@@ -614,8 +625,14 @@ function telaahFromDTO(t: ResepTelaahDTO): TelaahData {
   };
 }
 
+const obatDihentikan = ({ items }: ResepOrderFarmasiDTO): ObatDihentikan[] =>
+  items.flatMap(({ id, namaObat, henti }) => (henti
+    ? [{ id, namaObat, pada: henti.pada, oleh: henti.oleh, alasan: [henti.alasan, henti.catatan].filter(Boolean).join(", "), sebelumSerah: henti.sebelumSerah }]
+    : []));
+
 export function mapDbResepOrder(o: ResepOrderFarmasiDTO): FarmasiOrder {
-  const items: FarmasiOrderItem[] = o.items.map((it) => ({
+  const disiapkan = o.status === "Dibatalkan" ? o.items : o.items.filter((it) => !it.henti?.sebelumSerah);
+  const items: FarmasiOrderItem[] = disiapkan.map((it) => ({
     id:            it.id,
     namaObat:      it.namaObat,
     kodeObat:      it.kodeObat || `RX-${it.id}`,
@@ -651,6 +668,7 @@ export function mapDbResepOrder(o: ResepOrderFarmasiDTO): FarmasiOrder {
     isObatPulang:  o.isObatPulang,
     hasHAM:        items.some((i) => i.isHAM),
     items,
+    obatDihentikan: obatDihentikan(o),
     telaah:        o.telaah ? telaahFromDTO(o.telaah) : undefined,
     serahTerima:   o.dispensing ? serahFromDispensing(o.dispensing) : undefined,
     alergiPasien:  getPatientAllergies(o.noRM),

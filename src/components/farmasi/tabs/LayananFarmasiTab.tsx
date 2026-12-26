@@ -18,6 +18,7 @@ import TelaahPane from "./layananFarmasi/telaah/TelaahPane";
 import DispensingPane from "./layananFarmasi/dispensing/DispensingPane";
 import { DRAF_SERAH, bisaDiserahkan } from "./layananFarmasi/dispensing/isianSerah";
 import DokumenPane from "./layananFarmasi/DokumenPane";
+import { PeringatanDihentikan } from "./layananFarmasi/ObatDihentikan";
 import RiwayatResepPane from "./layananFarmasi/RiwayatResepPane";
 
 type Langkah = "telaah" | "dispensing" | "dokumen" | "riwayat";
@@ -101,6 +102,7 @@ export default function LayananFarmasiTab({ order, callbacks }: Props) {
         subjek={order.id}
         alasan="Resep ini sudah diproses, jadi isian ini tidak bisa disimpan lagi."
       />
+      <PeringatanDihentikan obat={order.obatDihentikan ?? []} />
 
       {/* forceMount + disembunyikan saat tidak aktif → isian telaah/penyiapan bertahan antartab. */}
       <TabsContent value="telaah" forceMount className="data-[state=inactive]:hidden">

@@ -4,10 +4,12 @@
 // Lihat medicalrecord.ResepOrder / ResepItem.
 
 import { z } from "zod";
+import { KATEGORI_OBAT } from "@/lib/obat/golongan";
+import { ALASAN_HENTI } from "@/lib/resep/henti";
 
 const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined));
 
-export const KategoriObatEnum = z.enum(["Reguler", "Narkotika", "Psikotropika"]);
+export const KategoriObatEnum = z.enum(KATEGORI_OBAT);
 export const PrioritasEnum = z.enum(["CITO", "Segera", "Rutin"]);
 
 // ── Item input ───────────────────────────────────────────────────────────────
@@ -53,6 +55,17 @@ export const ResepCancelParams = z.object({
   resepId: z.string().uuid("Order resep tidak valid"),
 });
 export type ResepCancelParams = z.infer<typeof ResepCancelParams>;
+
+export const HentiObatParams = ResepCancelParams.extend({ itemId: z.string().uuid("Obat tidak valid") });
+export type HentiObatParams = z.infer<typeof HentiObatParams>;
+
+export const HentiObatInput = z
+  .object({
+    alasan: z.enum(ALASAN_HENTI),
+    catatan: z.string().trim().max(500, "Keterangan paling banyak 500 huruf").optional().transform((v) => v || undefined),
+  })
+  .refine((v) => v.alasan !== "Lainnya" || !!v.catatan, { message: "Tulis alasan penghentiannya", path: ["catatan"] });
+export type HentiObatInput = z.infer<typeof HentiObatInput>;
 
 // ── Param order Farmasi (POST /farmasi/resep/:id/receive|telaah|dispensing · GET /:id) ─────
 //  Lintas-kunjungan (penunjang berdiri-sendiri), by order id.
@@ -102,7 +115,8 @@ export const FarmasiDispensingInput = z.object({
   edukasi: z.array(z.string()).default([]),
   semuaLabelDicetak: z.boolean().default(false),
   lasaKonfirmasi: z.boolean().optional(),
-  petugas2Nar: optStr,
+  itemIds: z.array(z.string().uuid()).min(1, "Pilih obat yang diserahkan"),
+  petugas2NarId: z.string().uuid("Petugas pendamping tidak valid").optional(),
   narDoubleCheck: z.boolean().optional(),
 });
 export type FarmasiDispensingInput = z.infer<typeof FarmasiDispensingInput>;
@@ -165,6 +179,16 @@ export interface ResepItemDTO {
   isHAM: boolean;
   /** Snapshot harga satuan (Rp) saat order. null = belum bertarif. Biaya baris = harga × jumlah. */
   harga: number | null;
+  henti: HentiObatDTO | null;
+  diberikan?: boolean;
+}
+
+export interface HentiObatDTO {
+  pada: string;
+  oleh: string;
+  alasan: string;
+  catatan: string | null;
+  sebelumSerah: boolean;
 }
 
 export interface ResepOrderDTO {

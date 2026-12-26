@@ -18,7 +18,7 @@ export interface CekObat {
 export interface IsianSerah {
   cek: Record<string, CekObat>;
   edukasi: boolean[];
-  petugas2: string;
+  petugas2Id: string;
   cekGanda: boolean;
 }
 
@@ -29,7 +29,7 @@ export const bisaDiserahkan = ({ status }: FarmasiOrder): boolean => status === 
 export const serahKosong = ({ items }: FarmasiOrder): IsianSerah => ({
   cek: Object.fromEntries(items.map((i) => [i.id, { label: !!i.labelDicetak, lasa: false, limaBenar: false }])),
   edukasi: EDUKASI_ITEMS.map(() => false),
-  petugas2: "",
+  petugas2Id: "",
   cekGanda: false,
 });
 

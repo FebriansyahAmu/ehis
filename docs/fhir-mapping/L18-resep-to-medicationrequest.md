@@ -27,7 +27,7 @@ Usulan: ikuti resmi. `localId` Medication = `<resepItemId>:med`.
 | Elemen | Aturan |
 |---|---|
 | `identifier*` | 2 identifier: `…/prescription/{Org_id}` (per resep, `use` official) + `…/prescription-item/{Org_id}` (per item) [V] |
-| `status*` | `completed` setelah dispensing; `active` sebelum · dibatalkan → `cancelled` |
+| `status*` | `completed` setelah dispensing; `active` sebelum · dibatalkan → `cancelled` · obat dihentikan → `stopped` bila pernah dipakai pasien, `cancelled` bila belum, dengan `statusReason` (FG-170) |
 | `intent` | `order` |
 | `category` | `outpatient` (RJ/IGD) · `inpatient` (RI) · `discharge` (obat pulang) ✅ |
 | `medicationReference*` | Medication paket ini |
