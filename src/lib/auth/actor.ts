@@ -105,10 +105,12 @@ export async function getServerActor(): Promise<Actor> {
   }
 }
 
+export const punyaIzin = (actor: Actor, resource: string, action: string): boolean =>
+  actor.isSuperuser || actor.permissions.has("*") || actor.permissions.has(`${resource}:${action}`);
+
 /** RBAC assert (FLOWS §6). Lempar FORBIDDEN bila role tak punya izin.
  *  Bypass HANYA untuk superuser (Admin) — BUKAN `isGlobal` (itu ABAC unit-scope, bukan RBAC). */
 export function assertCan(actor: Actor, resource: string, action: string): void {
-  if (actor.isSuperuser || actor.permissions.has("*")) return;
-  if (actor.permissions.has(`${resource}:${action}`)) return;
+  if (punyaIzin(actor, resource, action)) return;
   throw Errors.forbidden(`Tidak punya izin ${resource}:${action}`);
 }

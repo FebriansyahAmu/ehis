@@ -1,137 +1,87 @@
 "use client";
 
-/**
- * Beranda Master — landing dashboard untuk modul EHIS Master.
- *
- * Sengaja TIDAK pakai `MasterPageLayout` (yang asumsi 2-panel list+detail).
- * Halaman ini = dashboard 12-kolom dengan:
- *   - Hero (eyebrow + title + description + timestamp pill)
- *   - KPIStrip (5 hero cards)
- *   - Grid 12: kiri (lg:col-span-8) = QuickNavGrid · kanan (lg:col-span-4) = Coverage + RecentEdits
- *
- */
+import { LayoutGrid, RotateCw } from "lucide-react";
+import { Halaman, KepalaHalaman, SENTUH } from "@/components/antrean/shared/antreanUi";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMuatIngat } from "@/hooks/useMuatIngat";
+import { useSegarSaatTerlihat } from "@/hooks/useSegarSaatTerlihat";
+import { getBerandaMaster } from "@/lib/api/master/beranda";
+import { makeIngatan } from "@/lib/ingatan/ingatan";
+import { susunKesiapan } from "@/lib/master/beranda/kesiapan";
+import type { BerandaMasterDTO } from "@/lib/schemas/master/beranda";
+import { jamLokal } from "@/lib/time/localTime";
+import { cn } from "@/lib/ui/utils";
+import { KartuIzinPraktik } from "./KartuIzinPraktik";
+import { KartuKesiapan } from "./KartuKesiapan";
+import { KartuKomposisi } from "./KartuKomposisi";
+import { KartuSkor } from "./KartuSkor";
+import { MenuMaster } from "./MenuMaster";
+import { KartuPerubahan } from "./perubahan/KartuPerubahan";
+import { RingkasanMaster } from "./RingkasanMaster";
 
-import { useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Database, Clock } from "lucide-react";
-import { useDiPeramban } from "@/hooks/useDiPeramban";
-import { cn } from "@/lib/utils";
-import { getBerandaStats } from "./berandaShared";
-import KPIStrip from "./KPIStrip";
-import QuickNavGrid from "./QuickNavGrid";
-import MappingCoveragePanel from "./MappingCoveragePanel";
-import RecentEditsPanel from "./RecentEditsPanel";
-
-// ── Skeleton ────────────────────────────────────────────
-
-function Bone({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-lg bg-slate-100", className)} />;
+interface BerandaTerkini extends BerandaMasterDTO {
+  waktu: number;
 }
 
-function PageSkeleton() {
+const ingatan = makeIngatan<BerandaTerkini>({ maks: 1 });
+const ambil = async (signal: AbortSignal): Promise<BerandaTerkini> => ({ ...(await getBerandaMaster(signal)), waktu: Date.now() });
+
+function KerangkaBeranda() {
   return (
-    <div className="flex h-full flex-col gap-4 p-4 sm:p-6">
-      {/* hero */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-2">
-          <Bone className="h-3 w-32" />
-          <Bone className="h-6 w-56" />
-          <Bone className="h-3 w-80" />
-        </div>
-        <Bone className="h-8 w-28" />
+    <div aria-busy="true" aria-label="Memuat beranda master" className="@container flex flex-col gap-4">
+      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <Skeleton className="h-72 rounded-xl" />
+        <Skeleton className="h-72 rounded-xl" />
       </div>
-      {/* kpi */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => <Bone key={i} className="h-24 rounded-xl" />)}
+      <Skeleton className="h-64 rounded-xl" />
+      <Skeleton className="h-80 rounded-xl" />
+    </div>
+  );
+}
+
+const BUTIR_SKOR = 3;
+const BUTIR_SKOR_TANPA_IZIN = 5;
+
+function IsiBeranda({ data }: { data: BerandaMasterDTO }) {
+  const { izinPraktik, perubahan } = data;
+  const kesiapan = susunKesiapan(data.kesiapan);
+  const komposisi = <KartuKomposisi komposisi={data.komposisi} />;
+  return (
+    <div className="@container flex flex-col gap-4">
+      <div className={cn("grid grid-cols-1 gap-4", kesiapan.length > 0 && "@4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]")}>
+        <KartuSkor kesiapan={kesiapan} maks={izinPraktik ? BUTIR_SKOR + izinPraktik.perluDiurus.length : BUTIR_SKOR_TANPA_IZIN} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <RingkasanMaster jumlah={data.jumlah} />
+          {izinPraktik ? <KartuIzinPraktik izin={izinPraktik} /> : komposisi}
+        </div>
       </div>
-      {/* body */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
-          {Array.from({ length: 4 }).map((_, i) => <Bone key={i} className="h-32 rounded-xl" />)}
-        </div>
-        <div className="flex flex-col gap-3 lg:col-span-4">
-          <Bone className="h-72 rounded-xl" />
-          <Bone className="h-80 rounded-xl" />
-        </div>
+      <KartuKesiapan kesiapan={kesiapan} />
+      <div className={cn("grid grid-cols-1 items-start gap-4", izinPraktik && perubahan && "@4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+        {perubahan && <KartuPerubahan perubahan={perubahan} />}
+        {izinPraktik && komposisi}
       </div>
     </div>
   );
 }
 
-// ── Page ────────────────────────────────────────────────
-
 export default function BerandaMasterPage() {
-  const loaded = useDiPeramban();
-  const stats = useMemo(() => getBerandaStats(), []);
-
-  const timestamp = useMemo(() => {
-    const d = new Date();
-    return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-  }, []);
+  const { data, terkini, galat, memuat, muat } = useMuatIngat(ingatan, "beranda", ambil);
+  useSegarSaatTerlihat(terkini, muat);
 
   return (
-    <div className="flex h-full flex-col">
-      <AnimatePresence mode="wait">
-        {!loaded ? (
-          <motion.div key="skel" exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="h-full">
-            <PageSkeleton />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="page"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.25 }}
-            className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
-          >
-            {/* ── Hero ──────────────────────────────────── */}
-            <motion.header
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-              className="flex items-start justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 ring-1 ring-violet-100">
-                    <Database size={12} className="text-violet-600" />
-                  </span>
-                  <p className="text-[11px] font-semibold uppercase tracking-widest text-violet-600">
-                    EHIS Master · Beranda
-                  </p>
-                </div>
-                <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                  Pusat Data Master
-                </h1>
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-[13px]">
-                  Kelola semua data master rumah sakit dari satu tempat — sumber daya, katalog klinis,
-                  reference standar, template, workflow, mapping antar entitas, dan konfigurasi.
-                  Setiap perubahan tersinkron otomatis ke workflow klinis di seluruh modul EHIS.
-                </p>
-              </div>
-              <div className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10.5px] text-slate-600 shadow-sm sm:flex">
-                <Clock size={11} className="text-slate-400" />
-                <span className="font-medium">Snapshot</span>
-                <span className="font-mono tabular-nums font-bold text-slate-800">{timestamp}</span>
-              </div>
-            </motion.header>
-
-            {/* ── KPI Strip ─────────────────────────────── */}
-            <KPIStrip stats={stats} />
-
-            {/* ── Body Grid ─────────────────────────────── */}
-            <div className="grid min-h-0 grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="min-w-0 lg:col-span-8">
-                <QuickNavGrid />
-              </div>
-              <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4">
-                <MappingCoveragePanel />
-                <RecentEditsPanel />
-              </aside>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <Halaman>
+      <KepalaHalaman ikon={LayoutGrid} judul="Beranda master" deskripsi="Kelengkapan, isi, dan perubahan data acuan rumah sakit">
+        {data && <span className="text-[11px] text-muted-foreground tabular-nums">Diperbarui {jamLokal(data.dihitungAt)}</span>}
+        <Button type="button" variant="outline" size="xs" onClick={() => void muat()} className={SENTUH}>
+          <RotateCw aria-hidden="true" className={cn(memuat && "motion-safe:animate-spin")} />
+          Muat ulang
+        </Button>
+      </KepalaHalaman>
+      {galat && <GalatSederhana judul="Beranda belum bisa diperbarui" pesan={galat} onUlang={() => void muat()} />}
+      {data ? <IsiBeranda data={data} /> : !galat && <KerangkaBeranda />}
+      <MenuMaster jumlah={data?.jumlah ?? {}} />
+    </Halaman>
   );
 }

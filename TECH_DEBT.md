@@ -205,7 +205,6 @@
 ### Harga order dan kiriman ulang *(2026-12-26, branch `fix/harga-order-server`)*
 > Celah tab kerja yang tersisa: [PRD-TAB-KERJA, Sisa celah](docs/PRD-TAB-KERJA.md#sisa-celah).
 - [ ] **Berkas tidak terpakai** — `rawat-inap/tabs/handover/{HandoverForm,HandoverCard,handoverShared}`, `rawat-inap/tabs/keperawatan/` (2 berkas), dan `igd/tabs/pasienPulang/SBARTransferPanel.tsx` tidak diimpor layar mana pun. Serah Terima memakai `shared/medical-records/handover/`.
-- [ ] **Data contoh lab** — [labCatalogMock](src/lib/master/labCatalogMock.ts) hanya dipakai Beranda Master untuk jumlah pemeriksaan. Ganti dengan jumlah dari server, lalu hapus.
 - [ ] **Order lama** — harga, nama pembuat, dan nama penanda tangan order sebelum branch ini tidak diubah.
 
 ### Implementasi asuhan keperawatan *(2026-12-20, branch `feat/keperawatan-implementasi`)*
@@ -336,7 +335,7 @@
 - [x] **Edit pegawai: isian opsional bisa dikosongkan** (2026-12-27). NIK masih hanya bisa dibaca, koreksinya belum ada layarnya.
 - [ ] **Unit Kerja multi-pilih = seed interim (keputusan terkunci → [BACKEND-AUTH §2.3](docs/BACKEND-AUTH.md))** — field Unit Kerja di [FormPegawai](src/components/master/pengguna/pegawai/FormPegawai.tsx) boleh lebih dari satu, disimpan koma-join ke `master.Pegawai.unitKerja` (satu String) via `pisahUnitKerja`/`gabungUnitKerja` ([unitKerja.ts](src/lib/pengguna/unitKerja.ts)). **Best-practice resolution (2026-06-06):** ada **2 lapisan beda** — `unitKerja` (penempatan HR, konvensi 1 home) vs `auth.UserUnitScope` (cakupan akses operasional ABAC, sumber kebenaran, editor = Mapping Hub SDM Assignment). Multi-select sekarang berperan **seed-only**. **Wave-2 (saat auth runtime):** (a) pindahkan pemilih multi ke **wizard Step 3 "Unit Akses"** → tulis `UserUnitScope` (seed-on-provision, sekali-tulis); (b) `unitKerja` balik **single home**; (c) ~~migrasi kosakata SDM Assignment dari `UNIT_LIST`/`POLI_LIST` legacy~~ **✅ 2026-06-06 — SDM Assignment kini tabel sendiri `master.PenugasanRuangan` (Pegawai⇄Location/ruangan), terpisah dari UserUnitScope; mock UNIT_LIST/POLI_LIST dibuang**; (d) `actor` baca `UserUnitScope`. **Catatan:** `UserUnitScope` (akses, level Unit) ≠ `PenugasanRuangan` (operasional, level Ruangan) — dua tabel beda tujuan. Risiko interim: koma-join tak joinable ("siapa di unit X") — diterima karena bukan kontrol akses. Lihat juga "UserUnitScope belum diisi" di atas + Mapping Hub bidirectional sync.
 - [ ] **Akun yang pernah dihapus menahan username dan pegawainya** — indeks unik `auth.users` tidak memperhatikan `deleted_at`. Layar tidak lagi menghapus akun, jadi hanya berlaku untuk baris lama.
-- [ ] **Angka di Beranda Master berasal dari data bawaan** — [berandaShared](src/components/master/beranda/berandaShared.ts) masih menghitung dari berkas contoh, bukan dari server. Angka pengguna sudah dihapus dari sana.
+> Celah modul Master yang lebih besar: [GAP-MASTER](docs/GAP-MASTER.md).
 
 ---
 
