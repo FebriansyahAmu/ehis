@@ -70,6 +70,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       jenisKelamin: p.jenisKelamin,
       statusPegawai: p.statusPegawai,
       profesi: p.profesi,
+      spesialistik: p.spesialistik,
       unitKerja: p.unitKerja,
       practitionerId: p.practitionerId,
       isDokter: isDokter(p),
@@ -119,16 +120,26 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   // ── Operasi domain ─────────────────────────────────────────────────────────
-  /** Tambah pegawai. NIK & NIP unik (cek dulu utk pesan ramah; DB unique = backstop). */
+  async function pastikanUnik(
+    { nik, nip, email }: { nik?: string; nip?: string; email?: string | null },
+    pemilikId?: string,
+  ): Promise<void> {
+    const kembar = async (medan: string, cari: Promise<{ id: string } | null>, pesan: string) => {
+      const ada = await cari;
+      if (ada && ada.id !== pemilikId) throw Errors.conflict(pesan, { fields: { [medan]: pesan } });
+    };
+    if (nik) await kembar("nik", dal.findByNikHash(hashPii(nik)), "NIK sudah terdaftar pada pegawai lain");
+    if (nip) await kembar("nip", dal.findByNip(nip), `NIP ${nip} sudah dipakai pegawai lain`);
+    if (email) await kembar("email", dal.findByEmail(email), "Email sudah dipakai pegawai lain");
+  }
+
   async function createPegawai(input: CreatePegawaiInput, _actor: Actor): Promise<PegawaiDTO> {
-    const nikHash = hashPii(input.nik);
-    if (await dal.findByNikHash(nikHash)) throw Errors.conflict("NIK sudah terdaftar pada pegawai lain");
-    if (await dal.findByNip(input.nip)) throw Errors.conflict(`NIP ${input.nip} sudah dipakai pegawai lain`);
+    await pastikanUnik(input);
 
     const created = await dal.create({
       nip: input.nip,
       nikEnc: encryptPii(input.nik),
-      nikHash,
+      nikHash: hashPii(input.nik),
       namaLengkap: input.namaLengkap,
       gelarDepan: input.gelarDepan,
       gelarBelakang: input.gelarBelakang,
@@ -165,6 +176,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       status: query.status,
       profesi: query.profesi,
       aktif: query.aktif === undefined ? undefined : query.aktif === "true",
+      tanpaAkun: query.akun === "belum",
       cursor: query.cursor,
       limit: query.limit,
     });
@@ -176,15 +188,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pegawai tidak ditemukan");
 
-    // Uniqueness saat NIK/NIP diganti (abaikan bila menunjuk dirinya sendiri).
-    if (input.nik) {
-      const dup = await dal.findByNikHash(hashPii(input.nik));
-      if (dup && dup.id !== id) throw Errors.conflict("NIK sudah terdaftar pada pegawai lain");
-    }
-    if (input.nip) {
-      const dup = await dal.findByNip(input.nip);
-      if (dup && dup.id !== id) throw Errors.conflict(`NIP ${input.nip} sudah dipakai pegawai lain`);
-    }
+    await pastikanUnik(input, id);
 
     // Profesi efektif setelah patch (input bisa skip → pakai existing). Bila bukan
     // "Dokter Spesialis" → spesialistik dipaksa null (kosongkan); bila ya → pass-through
@@ -200,12 +204,12 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       jenisKelamin: input.jenisKelamin,
       agama: input.agama,
       tempatLahir: input.tempatLahir,
-      tanggalLahir: toDate(input.tanggalLahir, { noFuture: true }),
+      tanggalLahir: input.tanggalLahir === null ? null : toDate(input.tanggalLahir, { noFuture: true }),
       statusPegawai: input.statusPegawai,
       profesi: input.profesi,
       spesialistik: spesialistikPatch,
       unitKerja: input.unitKerja,
-      tglMasuk: toDate(input.tglMasuk),
+      tglMasuk: input.tglMasuk === null ? null : toDate(input.tglMasuk),
       alamat: input.alamat,
       noHp: input.noHp,
       email: input.email,

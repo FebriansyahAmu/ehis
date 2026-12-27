@@ -108,7 +108,6 @@ export function dokterDtoToSDM(d: DokterListItemDTO): SDMItem {
   };
 }
 
-/** Klasifikasi tampilan dari master.Pegawai.profesi (PROFESI_OPTS penggunaShared, acuan SISDMK). */
 export function profesiToCategory(profesi: string | null): SDMCategory {
   switch (profesi) {
     case "Dokter":

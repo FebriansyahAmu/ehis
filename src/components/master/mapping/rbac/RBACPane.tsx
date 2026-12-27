@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Lock, ShieldCheck, KeyRound, Search, Save, Loader2, RotateCcw, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { type UserRole } from "@/components/master/pengguna/penggunaShared";
+import { type UserRole } from "@/lib/pengguna/peran";
 import { fetchRbacMatrix, saveRoleGrants } from "@/lib/api/rbac";
 import { ApiError } from "@/lib/api/client";
 import {

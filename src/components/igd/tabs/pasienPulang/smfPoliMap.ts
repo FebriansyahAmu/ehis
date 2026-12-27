@@ -1,6 +1,5 @@
 // Pemetaan Spesialistik (SMF, label HR di master.Pegawai) → kode poli BPJS (poliKontrol SPRI).
 //
-// Kunci = nilai `SPESIALISTIK_OPTS` (penggunaShared) yang tersimpan di Pegawai.spesialistik.
 // Nilai = { kode, nama } poli tujuan BPJS. SMF pasien rawat inap diturunkan dari DPJP terpilih
 // (DPJP = Dokter ber-spesialistik) → poliKontrol = peta ini.
 //

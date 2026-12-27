@@ -62,6 +62,7 @@ function makeDal(over: Record<string, unknown> = {}) {
     findById: vi.fn(),
     findByNikHash: vi.fn().mockResolvedValue(null),
     findByNip: vi.fn().mockResolvedValue(null),
+    findByEmail: vi.fn().mockResolvedValue(null),
     list: vi.fn(),
     updateWithVersion: vi.fn(),
     replaceKontakDarurat: vi.fn().mockResolvedValue(undefined),
@@ -128,9 +129,14 @@ describe("createPegawai", () => {
     expect(dal.create).not.toHaveBeenCalled();
   });
 
-  it("NIP duplikat → CONFLICT", async () => {
-    const { svc } = build({ findByNip: vi.fn().mockResolvedValue({ id: "other" }) });
-    await rejectsCode(svc.createPegawai(baseCreate, actor), "CONFLICT");
+  it.each([
+    ["nip", { findByNip: vi.fn().mockResolvedValue({ id: "other" }) }],
+    ["email", { findByEmail: vi.fn().mockResolvedValue({ id: "other" }) }],
+  ])("%s duplikat → CONFLICT yang menunjuk isiannya", async (medan, dalOver) => {
+    const { svc } = build(dalOver);
+    await expect(svc.createPegawai({ ...baseCreate, email: "budi@rs.id" }, actor)).rejects.toMatchObject({
+      code: "CONFLICT", details: { fields: { [medan]: expect.any(String) } },
+    });
   });
 
   it("tanggal lahir di masa depan → VALIDATION", async () => {
@@ -227,6 +233,18 @@ describe("updatePegawai", () => {
     });
     await svc.updatePegawai("p1", { namaLengkap: "Budi Baru", expectedVersion: 0 }, actor);
     expect(dal.replaceKontakDarurat).not.toHaveBeenCalled();
+  });
+
+  it("null mengosongkan isian, dan yang tidak dikirim dibiarkan", async () => {
+    const { svc, dal } = build({
+      findById: vi.fn().mockResolvedValue(makeEntity()),
+      updateWithVersion: vi.fn().mockResolvedValue(1),
+    });
+    await svc.updatePegawai("p1", { noHp: null, email: null, tanggalLahir: null, expectedVersion: 0 }, actor);
+    const patch = dal.updateWithVersion.mock.calls[0][2];
+    expect(patch).toMatchObject({ noHp: null, email: null, tanggalLahir: null });
+    expect(patch.alamat).toBeUndefined();
+    expect(patch.tglMasuk).toBeUndefined();
   });
 });
 

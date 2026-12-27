@@ -1,9 +1,5 @@
-// REST: /api/v1/auth/users/:id — ubah kredensial akun (provisioning).
-//   PATCH → ganti username dan/atau reset password (patch parsial, minimal 1 field).
-// Peran + status di endpoint terpisah (/:id/roles). Route TIPIS: auth→RBAC→Zod→envelope→error.
-
-import { route, reply } from "@/lib/http/route";
-import { UserIdParam, UpdateUserInput } from "@/lib/schemas/user";
+import { reply, route } from "@/lib/http/route";
+import { UpdateUserInput, UserIdParam } from "@/lib/schemas/user";
 import { userService } from "@/lib/services/userService";
 
 export const PATCH = route({

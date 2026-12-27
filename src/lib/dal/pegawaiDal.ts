@@ -47,22 +47,22 @@ export interface UpdatePegawaiData {
   nikHash?: string;
   nip?: string;
   namaLengkap?: string;
-  gelarDepan?: string;
-  gelarBelakang?: string;
+  gelarDepan?: string | null;
+  gelarBelakang?: string | null;
   jenisKelamin?: JenisKelamin;
-  agama?: string;
-  tempatLahir?: string;
-  tanggalLahir?: Date;
+  agama?: string | null;
+  tempatLahir?: string | null;
+  tanggalLahir?: Date | null;
   statusPegawai?: StatusPegawai;
-  profesi?: string;
-  spesialistik?: string | null; // null = kosongkan; undefined = skip
-  unitKerja?: string;
-  tglMasuk?: Date;
-  alamat?: string;
-  noHp?: string;
-  email?: string;
-  foto?: string;
-  practitionerId?: string | null; // null = lepas tautan; undefined = skip
+  profesi?: string | null;
+  spesialistik?: string | null;
+  unitKerja?: string | null;
+  tglMasuk?: Date | null;
+  alamat?: string | null;
+  noHp?: string | null;
+  email?: string | null;
+  foto?: string | null;
+  practitionerId?: string | null;
   isActive?: boolean;
 }
 
@@ -81,6 +81,7 @@ const listSelect = {
   jenisKelamin: true,
   statusPegawai: true,
   profesi: true,
+  spesialistik: true,
   unitKerja: true,
   practitionerId: true,
   isActive: true,
@@ -111,23 +112,31 @@ export function findByNikHash(nikHash: string, tx?: Tx) {
   return db(tx).pegawai.findFirst({ where: { nikHash, deletedAt: null }, select: { id: true } });
 }
 
-/** Uniqueness NIP. */
 export function findByNip(nip: string, tx?: Tx) {
   return db(tx).pegawai.findFirst({ where: { nip, deletedAt: null }, select: { id: true } });
 }
 
+export function findByEmail(email: string, tx?: Tx) {
+  return db(tx).pegawai.findFirst({ where: { email, deletedAt: null }, select: { id: true } });
+}
+
+export function hitungTanpaAkun(tx?: Tx): Promise<number> {
+  return db(tx).pegawai.count({ where: { deletedAt: null, isActive: true, user: { is: null } } });
+}
+
 /** List + search nama/NIP (trigram ILIKE). Cursor by id (orderBy createdAt,id desc). */
 export async function list(
-  params: { q?: string; status?: StatusPegawai; profesi?: string; aktif?: boolean; cursor?: string; limit: number },
+  params: { q?: string; status?: StatusPegawai; profesi?: string; aktif?: boolean; tanpaAkun?: boolean; cursor?: string; limit: number },
   tx?: Tx,
 ) {
-  const { q, status, profesi, aktif, cursor, limit } = params;
+  const { q, status, profesi, aktif, tanpaAkun, cursor, limit } = params;
   const rows = await db(tx).pegawai.findMany({
     where: {
       deletedAt: null,
       ...(status ? { statusPegawai: status } : {}),
       ...(profesi ? { profesi } : {}),
       ...(aktif !== undefined ? { isActive: aktif } : {}),
+      ...(tanpaAkun ? { user: { is: null } } : {}),
       ...(q
         ? {
             OR: [
