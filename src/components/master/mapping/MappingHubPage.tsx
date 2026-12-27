@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { useDiPeramban } from "@/hooks/useDiPeramban";
+import { useParamUrl } from "@/hooks/useParamUrl";
 import { cn } from "@/lib/utils";
 import {
   SUBPAGE_REGISTRY, type SubpageKey, getSubpage,
@@ -14,9 +14,6 @@ import type { PenugasanRuanganDTO } from "@/lib/api/penugasanRuangan";
 import type { TindakanDTO } from "@/lib/schemas/master/tindakan";
 import type { LabTestDTO } from "@/lib/schemas/master/labTest";
 import type { RadCatalogDTO } from "@/lib/schemas/master/radCatalog";
-import type { LayananUnitRadEdgeDTO } from "@/lib/schemas/master/layananUnitRad";
-import type { LayananUnitEdgeDTO } from "@/lib/schemas/master/layananUnit";
-import type { LayananUnitLabEdgeDTO } from "@/lib/schemas/master/layananUnitLab";
 import type { TarifTindakanDTO } from "@/lib/schemas/master/tarifTindakan";
 import type { TarifLabTestDTO } from "@/lib/schemas/master/tarifLabTest";
 import type { TarifRadCatalogDTO } from "@/lib/schemas/master/tarifRadCatalog";
@@ -61,8 +58,6 @@ function PageSkeleton() {
 
 // ── Page ───────────────────────────────────────────────────
 
-const VALID_KEYS = new Set<SubpageKey>(SUBPAGE_REGISTRY.map((s) => s.key));
-
 interface MappingHubPageProps {
   /** Tree Ruangan dari SSR — diteruskan ke SDM Assignment (API-RULES §6.1). */
   initialTree?: AnyNode[];
@@ -72,18 +67,9 @@ interface MappingHubPageProps {
   initialPegawai?: PegawaiListItemDTO[];
   /** Penugasan ruangan dari SSR — diteruskan ke SDM Assignment (assignment map). */
   initialPenugasan?: PenugasanRuanganDTO[];
-  /** Katalog tindakan dari SSR — diteruskan ke Layanan Unit (baris matrix). */
   initialTindakan?: TindakanDTO[];
-  /** Katalog laboratorium dari SSR — diteruskan ke Layanan Unit (baris grup Lab). */
   initialLab?: LabTestDTO[];
-  /** Katalog radiologi dari SSR — diteruskan ke Layanan Unit (baris grup Rad). */
   initialRad?: RadCatalogDTO[];
-  /** Edge mapping Tindakan dari SSR — diteruskan ke Layanan Unit (seed map persist). */
-  initialLayanan?: LayananUnitEdgeDTO[];
-  /** Edge mapping Lab dari SSR — diteruskan ke Layanan Unit (seed map persist). */
-  initialLayananLab?: LayananUnitLabEdgeDTO[];
-  /** Edge mapping Radiologi dari SSR — diteruskan ke Layanan Unit (seed map persist). */
-  initialLayananRad?: LayananUnitRadEdgeDTO[];
   /** Edge tarif tindakan dari SSR — diteruskan ke Tarif Matrix (seed map persist). */
   initialTarif?: TarifTindakanDTO[];
   /** Edge tarif lab dari SSR — diteruskan ke Tarif Matrix grup Lab (seed map persist). */
@@ -100,30 +86,11 @@ interface MappingHubPageProps {
   initialFormulariumBmhp?: FormulariumBmhpEdgeDTO[];
 }
 
-export default function MappingHubPage({ initialTree, initialDokters, initialPegawai, initialPenugasan, initialTindakan, initialLab, initialRad, initialLayanan, initialLayananLab, initialLayananRad, initialTarif, initialTarifLab, initialTarifRad, initialObat, initialFormularium, initialBmhp, initialFormulariumBmhp }: MappingHubPageProps = {}) {
-  const searchParams = useSearchParams();
-  const initialKey = (() => {
-    const param = searchParams?.get("sub") as SubpageKey | null;
-    return param && VALID_KEYS.has(param) ? param : "sdm";
-  })();
-
-  const [activeKey, setActiveKey] = useState<SubpageKey>(initialKey);
-  const [loaded, setLoaded] = useState(false);
+export default function MappingHubPage(props: MappingHubPageProps) {
+  const [sub, setSub] = useParamUrl("sub");
+  const activeKey = SUBPAGE_REGISTRY.find((s) => s.key === sub)?.key ?? "sdm";
+  const loaded = useDiPeramban();
   const { density, setDensity, mounted } = useDensity();
-
-  // Sync state when URL query changes (e.g., deep-link from Penjamin Page)
-  useEffect(() => {
-    const param = searchParams?.get("sub") as SubpageKey | null;
-    if (param && VALID_KEYS.has(param) && param !== activeKey) {
-      setActiveKey(param);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoaded(true), 500);
-    return () => clearTimeout(t);
-  }, []);
 
   // Hindari flash dengan default density saat server-side / sebelum mount
   const dataDensity = mounted ? density : "comfortable";
@@ -165,7 +132,7 @@ export default function MappingHubPage({ initialTree, initialDokters, initialPeg
 
             {/* Body: Sidebar + Content */}
             <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
-              <MappingHubSidebar activeKey={activeKey} onSelect={setActiveKey} />
+              <MappingHubSidebar activeKey={activeKey} onSelect={setSub} />
 
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <AnimatePresence mode="wait">
@@ -177,7 +144,7 @@ export default function MappingHubPage({ initialTree, initialDokters, initialPeg
                     transition={{ duration: 0.2 }}
                     className="flex min-h-0 flex-1 flex-col"
                   >
-                    {renderPane(activeKey, initialTree, initialDokters, initialPegawai, initialPenugasan, initialTindakan, initialLab, initialRad, initialLayanan, initialLayananLab, initialLayananRad, initialTarif, initialTarifLab, initialTarifRad, initialObat, initialFormularium, initialBmhp, initialFormulariumBmhp)}
+                    {renderPane(activeKey, props)}
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -189,32 +156,13 @@ export default function MappingHubPage({ initialTree, initialDokters, initialPeg
   );
 }
 
-function renderPane(
-  key: SubpageKey,
-  initialTree?: AnyNode[],
-  initialDokters?: DokterListItemDTO[],
-  initialPegawai?: PegawaiListItemDTO[],
-  initialPenugasan?: PenugasanRuanganDTO[],
-  initialTindakan?: TindakanDTO[],
-  initialLab?: LabTestDTO[],
-  initialRad?: RadCatalogDTO[],
-  initialLayanan?: LayananUnitEdgeDTO[],
-  initialLayananLab?: LayananUnitLabEdgeDTO[],
-  initialLayananRad?: LayananUnitRadEdgeDTO[],
-  initialTarif?: TarifTindakanDTO[],
-  initialTarifLab?: TarifLabTestDTO[],
-  initialTarifRad?: TarifRadCatalogDTO[],
-  initialObat?: ObatDTO[],
-  initialFormularium?: FormulariumEdgeDTO[],
-  initialBmhp?: BmhpDTO[],
-  initialFormulariumBmhp?: FormulariumBmhpEdgeDTO[],
-) {
+function renderPane(key: SubpageKey, props: MappingHubPageProps) {
   if (key === "sdm")
-    return <SDMAssignmentPane initialTree={initialTree} initialDokters={initialDokters} initialPegawai={initialPegawai} initialPenugasan={initialPenugasan} />;
-  if (key === "kewenangan")  return <KewenanganPane initialDokters={initialDokters} />;
-  if (key === "layanan")     return <LayananUnitPane tindakan={initialTindakan} lab={initialLab} rad={initialRad} tree={initialTree} layanan={initialLayanan} layananLab={initialLayananLab} layananRad={initialLayananRad} />;
-  if (key === "tarif")       return <TarifHubPane tindakan={initialTindakan} lab={initialLab} rad={initialRad} tree={initialTree} tarif={initialTarif} tarifLab={initialTarifLab} tarifRad={initialTarifRad} />;
-  if (key === "formularium") return <KetersediaanFarmasiPane obat={initialObat} formularium={initialFormularium} bmhp={initialBmhp} formulariumBmhp={initialFormulariumBmhp} tree={initialTree} />;
+    return <SDMAssignmentPane initialTree={props.initialTree} initialDokters={props.initialDokters} initialPegawai={props.initialPegawai} initialPenugasan={props.initialPenugasan} />;
+  if (key === "kewenangan")  return <KewenanganPane initialDokters={props.initialDokters} />;
+  if (key === "layanan")     return <LayananUnitPane />;
+  if (key === "tarif")       return <TarifHubPane tindakan={props.initialTindakan} lab={props.initialLab} rad={props.initialRad} tree={props.initialTree} tarif={props.initialTarif} tarifLab={props.initialTarifLab} tarifRad={props.initialTarifRad} />;
+  if (key === "formularium") return <KetersediaanFarmasiPane obat={props.initialObat} formularium={props.initialFormularium} bmhp={props.initialBmhp} formulariumBmhp={props.initialFormulariumBmhp} tree={props.initialTree} />;
   if (key === "penjamin-ruangan") return <PenjaminRuanganPane />;
   if (key === "dpjp-bpjs")   return <DpjpBpjsPane />;
   if (key === "rbac")        return <RBACPane />;

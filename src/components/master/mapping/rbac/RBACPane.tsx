@@ -176,14 +176,14 @@ function PaneHeader({
       transition={{ duration: 0.3 }}
       className="shrink-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="m-base font-bold text-slate-900">RBAC — Role × Permission</h2>
           <p className="mt-0.5 m-tiny text-slate-500">
             Atur CRUD + Export per modul untuk setiap role. Tersimpan ke DB & langsung berlaku (sesi aktif ≤30m).
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Stat icon={ShieldCheck} label="Role"        value={`${totalRoles}`}                cls="bg-slate-100 text-slate-700" />
           <Stat icon={Lock}        label="Permission"  value={`${totalPermissions}`}          cls="bg-sky-50 text-sky-600" />
           <Stat icon={KeyRound}    label="Aktif Role"  value={`${activeGranted}/${activeTotal} (${pct}%)`} cls="bg-emerald-50 text-emerald-600" />

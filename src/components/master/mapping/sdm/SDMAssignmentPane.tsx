@@ -297,7 +297,7 @@ function PaneHeader({
             ada SDM dipilih.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Stat icon={Users}     label="Total SDM"   value={stats.totalSDM}        cls="bg-teal-50 text-teal-600" />
           <Stat icon={Link2}     label="Assignment" value={stats.totalAssignments} cls="bg-emerald-50 text-emerald-600" />
           <Stat icon={Building2} label="Ruangan Aktif" value={stats.unitsWithSDM}  cls="bg-sky-50 text-sky-600" />

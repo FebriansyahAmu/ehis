@@ -1,7 +1,7 @@
 // Zod schema + DTO Formularium Unit (master/Mapping Hub).
 // Link Obat ⇄ Ruangan(Location): "obat apa masuk formularium di ruangan mana" — universal lintas
 // penjamin. Input = pasangan id; kode ruangan dibaca via join (read-only di DTO) supaya matriks FE
-// bisa nge-key kolom by kode. Bentuk PERSIS layananUnit.ts. Lihat formularium.prisma.
+// bisa nge-key kolom by kode. Lihat formularium.prisma.
 
 import { z } from "zod";
 

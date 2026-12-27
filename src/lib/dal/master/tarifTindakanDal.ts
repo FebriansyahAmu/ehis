@@ -1,6 +1,6 @@
 // tarifTindakanDal — akses Prisma MURNI domain master/TarifTindakan (FLOWS §2).
 // Edge (tindakan × penjaminKode × jenisRuangan) → harga. UPSERT by triple; list keyset cursor.
-// Terima `tx?`. Selaras layananUnitDal.
+// Terima `tx?`.
 
 import { db, type Tx } from "@/lib/db/prisma";
 

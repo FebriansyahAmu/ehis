@@ -1,5 +1,5 @@
 // API master/tarif-tindakan (browser) — Mapping Hub Tarif Matrix (Tindakan × Penjamin × Jenis Ruangan).
-// Tipe DI-REUSE dari schema server. Endpoint: /api/v1/master/tarif-tindakan (+ /:id). Selaras layananUnit.ts.
+// Tipe DI-REUSE dari schema server. Endpoint: /api/v1/master/tarif-tindakan (+ /:id).
 
 import { api } from "@/lib/api/client";
 import type { UpsertTarifInput, TarifTindakanDTO } from "@/lib/schemas/master/tarifTindakan";

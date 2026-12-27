@@ -5,25 +5,21 @@ import {
 import type { TindakanDTO } from "@/lib/schemas/master/tindakan";
 import type { LabTestDTO } from "@/lib/schemas/master/labTest";
 import type { RadCatalogDTO } from "@/lib/schemas/master/radCatalog";
-import type { LayananUnitEdgeDTO } from "@/lib/schemas/master/layananUnit";
-import type { LayananUnitLabEdgeDTO } from "@/lib/schemas/master/layananUnitLab";
-import type { LayananUnitRadEdgeDTO } from "@/lib/schemas/master/layananUnitRad";
-import type { AnyNode, LocationNode, LocationType } from "@/components/master/ruangan/ruanganShared";
+import type { AnyNode, LocationNode } from "@/components/master/ruangan/ruanganShared";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
 
 // ── Types ─────────────────────────────────────────────────
 
-/** Map rowId → array of unit kode yang boleh lakukan baris ini (tindakan ATAU tes lab). */
 export type LayananMap = Record<string, string[]>;
 
-/** Kolom matrix Layanan Unit — diturunkan dari Location (Ruangan) master. */
 export interface LayananUnit {
-  /** Location.id — dipakai persist grant/revoke (FK ke master.LayananUnit). */
   id: string;
   kode: string;
   nama: string;
   short: string;
   category: "Klinis" | "Poli" | "Penunjang";
+  unitId: string;
+  unitNama: string;
 }
 
 /** Warna per jenis unit — dipakai header kolom matrix + panel tree filter (sumber tunggal). */
@@ -33,16 +29,10 @@ export const UNIT_CATEGORY_CFG: Record<
 > = {
   Klinis:    { label: "Klinis",    bg: "bg-rose-50",   text: "text-rose-700",   border: "border-rose-200",   dot: "bg-rose-500" },
   Poli:      { label: "Poli",      bg: "bg-sky-50",    text: "text-sky-700",    border: "border-sky-200",    dot: "bg-sky-500" },
-  Penunjang: { label: "Penunjang", bg: "bg-violet-50", text: "text-violet-700", border: "border-violet-200", dot: "bg-violet-500" },
+  Penunjang: { label: "Penunjang", bg: "bg-amber-50",  text: "text-amber-800",  border: "border-amber-200",  dot: "bg-amber-500" },
 };
 
 export const UNIT_CATEGORY_ORDER: LayananUnit["category"][] = ["Klinis", "Poli", "Penunjang"];
-
-// ── Baris matriks: Tindakan + Lab + Radiologi terpadu ─────--
-// Matriks Layanan Unit memetakan TIGA jenis baris ke kolom ruangan: katalog Tindakan (per kategori),
-// katalog Laboratorium (grup "Tindakan Laboratorium"), dan katalog Radiologi (grup "Tindakan
-// Radiologi"). Semua disatukan jadi `LayananRow` agar Matrix/MobileView agnostik jenis. `kind`
-// menentukan endpoint persist (tindakan vs lab vs rad).
 
 export type RowKind = "tindakan" | "lab" | "rad";
 
@@ -132,7 +122,7 @@ export function groupRowsByKategori(rows: LayananRow[]): Map<RowKategori, Layana
 
 // ── Derive dari master ────────────────────────────────────
 
-function unitCategory(lt: LocationType): LayananUnit["category"] {
+export function unitCategory(lt: string): LayananUnit["category"] {
   if (lt === "Rawat_Jalan") return "Poli";
   if (lt === "Penunjang" || lt === "Laboratorium" || lt === "Radiologi") return "Penunjang";
   return "Klinis"; // IGD/ICU/HCU/Isolasi/Rawat_Inap/OK/Farmasi/Gudang
@@ -149,6 +139,7 @@ function unitShort(kode: string, nama: string): string {
  * pola SDM Assignment (`ruanganFromTree`). Organization (Unit) & Bed tidak masuk.
  */
 export function unitsFromTree(tree: AnyNode[]): LayananUnit[] {
+  const namaUnit = new Map(tree.map((n) => [n.id, n.name]));
   return tree
     .filter((n): n is LocationNode => n.type === "Location" && n.active !== false && !tempatObat((n as LocationNode).locationType))
     .map((n) => ({
@@ -157,6 +148,8 @@ export function unitsFromTree(tree: AnyNode[]): LayananUnit[] {
       nama: n.name,
       short: unitShort(n.kode, n.name),
       category: unitCategory(n.locationType),
+      unitId: n.parentId ?? "",
+      unitNama: namaUnit.get(n.parentId ?? "") ?? "Tanpa unit",
     }))
     .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
 }
@@ -169,84 +162,6 @@ export function tindakanRecordsFromDTO(dtos: TindakanDTO[]): TindakanRecord[] {
     kompleksitas: d.kompleksitas ?? null,
     spesialisDefault: d.spesialisDefault as TindakanRecord["spesialisDefault"],
   }));
-}
-
-// ── Edge persist (master.LayananUnit + master.LayananUnitLab) ──────────────────
-// Edge terpadu lintas-jenis: tindakan (layanan_unit) & lab (layanan_unit_lab) dinormalisasi ke
-// bentuk yang sama (`rowId` + `kind`) supaya map/index/cache satu jalur. `kind` menentukan
-// endpoint persist saat grant/revoke.
-
-export interface LayananEdge {
-  /** id edge (untuk revoke). */
-  id: string;
-  /** tindakanId atau labTestId — kunci baris di map. */
-  rowId: string;
-  kind: RowKind;
-  ruanganKode: string;
-}
-
-export function tindakanToEdge(e: LayananUnitEdgeDTO): LayananEdge {
-  return { id: e.id, rowId: e.tindakanId, kind: "tindakan", ruanganKode: e.ruanganKode };
-}
-
-export function labToEdge(e: LayananUnitLabEdgeDTO): LayananEdge {
-  return { id: e.id, rowId: e.labTestId, kind: "lab", ruanganKode: e.ruanganKode };
-}
-
-export function radToEdge(e: LayananUnitRadEdgeDTO): LayananEdge {
-  return { id: e.id, rowId: e.radCatalogId, kind: "rad", ruanganKode: e.ruanganKode };
-}
-
-/** Kunci index edge: `${rowId}|${ruanganKode}` → id edge (untuk revoke). */
-export function edgeKey(rowId: string, unitKode: string): string {
-  return `${rowId}|${unitKode}`;
-}
-
-/**
- * Seed `LayananMap` + index id-edge dari edge terpadu (`/master/layanan-unit` + `.../lab`).
- * `validUnitKodes` (bila ada) menyaring ke kode kolom aktif — cegah edge ke ruangan non-aktif
- * mengotori statistik/granted. Map di-key by `ruanganKode` (selaras kolom matrix).
- */
-export function mapFromEdges(
-  edges: LayananEdge[],
-  validUnitKodes?: Set<string>,
-): { map: LayananMap; index: Map<string, string> } {
-  const map: LayananMap = {};
-  const index = new Map<string, string>();
-  for (const e of edges) {
-    if (validUnitKodes && !validUnitKodes.has(e.ruanganKode)) continue;
-    (map[e.rowId] ??= []).push(e.ruanganKode);
-    index.set(edgeKey(e.rowId, e.ruanganKode), e.id);
-  }
-  return { map, index };
-}
-
-// ── Cache edge per-sesi (module-scoped, client-only) ──────
-// Pane Layanan Unit di-unmount→remount tiap ganti sub-page Mapping Hub (AnimatePresence). Prop
-// SSR adalah snapshot yang BEKU saat page-load → seed remount darinya bikin edit sesi ini "muncul
-// lalu hilang" (flicker) saat reconcile. Cache ini menyimpan state edge TERKINI yang diketahui
-// klien (di-update tiap reconcile & tiap grant/revoke sukses) → seed remount pakai data terbaru,
-// bukan snapshot basi. Hanya di-import komponen client → aman (per-tab, bukan server).
-let edgeCache: Map<string, LayananEdge> | null = null;
-
-/** Baca cache edge terkini (null bila belum pernah di-isi → caller fallback ke SSR snapshot). */
-export function readEdgeCache(): LayananEdge[] | null {
-  return edgeCache ? [...edgeCache.values()] : null;
-}
-
-/** Ganti seluruh isi cache dgn snapshot server (dipanggil saat reconcile sukses). */
-export function writeEdgeCache(edges: LayananEdge[]): void {
-  edgeCache = new Map(edges.map((e) => [edgeKey(e.rowId, e.ruanganKode), e]));
-}
-
-/** Tambah/replace satu edge (grant sukses). */
-export function cacheEdge(edge: LayananEdge): void {
-  (edgeCache ??= new Map()).set(edgeKey(edge.rowId, edge.ruanganKode), edge);
-}
-
-/** Hapus satu edge dari cache (revoke sukses). */
-export function uncacheEdge(rowId: string, unitKode: string): void {
-  edgeCache?.delete(edgeKey(rowId, unitKode));
 }
 
 /** Set/unset keberadaan satu kode di array (imutabel). */

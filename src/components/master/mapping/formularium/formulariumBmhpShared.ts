@@ -9,14 +9,14 @@ import {
   type LayananMap, type LayananUnit,
   UNIT_CATEGORY_CFG, UNIT_CATEGORY_ORDER, unitsFromTree,
   setPresence, hasLayanan, countUnitPerRow, countRowsPerUnit, countAllLayanan,
-  FARMASI_LOCATION_TYPES, pharmacyUnitsFromTree, pharmacyTreeNodes,
+  FARMASI_LOCATION_TYPES, pharmacyUnitsFromTree,
 } from "./formulariumShared";
 
 export type { LayananMap, LayananUnit };
 export {
   UNIT_CATEGORY_CFG, UNIT_CATEGORY_ORDER, unitsFromTree,
   setPresence, hasLayanan, countUnitPerRow, countRowsPerUnit, countAllLayanan,
-  FARMASI_LOCATION_TYPES, pharmacyUnitsFromTree, pharmacyTreeNodes,
+  FARMASI_LOCATION_TYPES, pharmacyUnitsFromTree,
 };
 
 // ── Edge index (key `${bmhpId}|${ruanganKode}` → id edge, untuk revoke) ─────────

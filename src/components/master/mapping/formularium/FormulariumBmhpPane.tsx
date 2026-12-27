@@ -19,11 +19,11 @@ import { ApiError } from "@/lib/api/client";
 import { toast } from "@/lib/ui/toastStore";
 import {
   type LayananMap,
-  countAllLayanan, pharmacyUnitsFromTree, pharmacyTreeNodes, mapFromEdges, edgeKey, setPresence,
+  countAllLayanan, pharmacyUnitsFromTree, countRowsPerUnit, mapFromEdges, edgeKey, setPresence,
   readEdgeCache, writeEdgeCache, cacheEdge, uncacheEdge,
 } from "./formulariumBmhpShared";
 import FormulariumBmhpMatrix from "./FormulariumBmhpMatrix";
-import LayananUnitTreePanel from "../layanan/LayananUnitTreePanel";
+import { PanelKolom } from "../kolom/PanelKolom";
 
 interface Props {
   /** Katalog BMHP dari SSR (API /master/bmhp). Absen → client fetch. */
@@ -57,7 +57,7 @@ export default function FormulariumBmhpPane({ bmhp, tree, formularium }: Props) 
 
   // Kolom unit = HANYA Location berjenis Farmasi / Gudang Farmasi (lihat formulariumShared).
   const units = useMemo(() => pharmacyUnitsFromTree(nodes), [nodes]);
-  const treeNodes = useMemo(() => pharmacyTreeNodes(nodes), [nodes]);
+  const jumlahPerKode = useMemo(() => new Map(units.map((u) => [u.kode, countRowsPerUnit(map, u.kode)])), [units, map]);
   const kodeToId = useMemo(() => new Map(units.map((u) => [u.kode, u.id])), [units]);
   const visibleUnits = useMemo(() => units.filter((u) => !hiddenUnits.has(u.kode)), [units, hiddenUnits]);
 
@@ -196,30 +196,6 @@ export default function FormulariumBmhpPane({ bmhp, tree, formularium }: Props) 
     void applyChanges(changes);
   };
 
-  // ── Visibilitas kolom (panel tree) ──────────────────────
-  const toggleUnitVisible = (kode: string) =>
-    setHiddenUnits((prev) => {
-      const next = new Set(prev);
-      if (next.has(kode)) next.delete(kode);
-      else next.add(kode);
-      return next;
-    });
-
-  const setUnitsVisible = (kodes: string[], visible: boolean) =>
-    setHiddenUnits((prev) => {
-      const next = new Set(prev);
-      for (const k of kodes) {
-        if (visible) next.delete(k);
-        else next.add(k);
-      }
-      return next;
-    });
-
-  const showOnlyUnits = (kodes: string[]) => {
-    const keep = new Set(kodes);
-    setHiddenUnits(new Set(units.filter((u) => !keep.has(u.kode)).map((u) => u.kode)));
-  };
-
   const toggleKategoriVisibility = (cat: BmhpKategori) =>
     setVisibleKategori((prev) => {
       const next = new Set(prev);
@@ -234,20 +210,17 @@ export default function FormulariumBmhpPane({ bmhp, tree, formularium }: Props) 
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         {loaded && units.length > 0 && (
-          <LayananUnitTreePanel
-            nodes={treeNodes}
-            units={units}
-            map={map}
-            hiddenUnits={hiddenUnits}
-            onToggleUnit={toggleUnitVisible}
-            onSetUnits={setUnitsVisible}
-            onShowOnly={showOnlyUnits}
-            onShowAll={() => setHiddenUnits(new Set())}
-            onHideAll={() => setHiddenUnits(new Set(units.map((u) => u.kode)))}
+          <PanelKolom
+            kolom={units}
+            jumlah={jumlahPerKode}
+            satuan="BMHP"
+            tersembunyi={hiddenUnits}
+            onUbah={setHiddenUnits}
+            className="hidden w-64 shrink-0 rounded-2xl border border-slate-200 shadow-sm lg:flex"
           />
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {/* Toolbar */}
           <motion.div
             initial={{ opacity: 0, y: -4 }}

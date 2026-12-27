@@ -9,9 +9,6 @@ import { bmhpService } from "@/lib/services/master/bmhpService";
 import { formulariumBmhpService } from "@/lib/services/master/formulariumBmhpService";
 import { formulariumService } from "@/lib/services/master/formulariumService";
 import { labTestService } from "@/lib/services/master/labTestService";
-import { layananUnitLabService } from "@/lib/services/master/layananUnitLabService";
-import { layananUnitRadService } from "@/lib/services/master/layananUnitRadService";
-import { layananUnitService } from "@/lib/services/master/layananUnitService";
 import { obatService } from "@/lib/services/master/obatService";
 import { radCatalogService } from "@/lib/services/master/radCatalogService";
 import { tarifLabTestService } from "@/lib/services/master/tarifLabTestService";
@@ -33,7 +30,7 @@ export default async function Page() {
   const [
     pohon, dokter, pegawai, penugasan,
     tindakan, lab, rad, obat, bmhp,
-    layanan, layananLab, layananRad, formularium, formulariumBmhp,
+    formularium, formulariumBmhp,
     tarif, tarifLab, tarifRad,
   ] = await Promise.all([
     muat("master.ruangan", (actor) => ruanganService.getTree(actor)),
@@ -45,9 +42,6 @@ export default async function Page() {
     muat("master.katalog", () => radCatalogService.list({ status: "Aktif", limit: 500 })),
     muat("master.katalog", () => obatService.list({ limit: 300 })),
     muat("master.katalog", () => bmhpService.list({ limit: 300 })),
-    muat("master.mapping", () => layananUnitService.list({ limit: 1000 })),
-    muat("master.mapping", () => layananUnitLabService.list({ limit: 1000 })),
-    muat("master.mapping", () => layananUnitRadService.list({ limit: 1000 })),
     muat("master.mapping", () => formulariumService.list({ limit: 2000 })),
     muat("master.mapping", () => formulariumBmhpService.list({ limit: 2000 })),
     muat("master.tarif", () => tarifTindakanService.list({ limit: 2000 })),
@@ -65,9 +59,6 @@ export default async function Page() {
         initialTindakan={tindakan?.items}
         initialLab={lab?.items}
         initialRad={rad?.items}
-        initialLayanan={layanan?.items}
-        initialLayananLab={layananLab?.items}
-        initialLayananRad={layananRad?.items}
         initialTarif={tarif?.items}
         initialTarifLab={tarifLab?.items}
         initialTarifRad={tarifRad?.items}
