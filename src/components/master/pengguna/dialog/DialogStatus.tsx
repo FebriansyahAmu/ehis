@@ -2,10 +2,14 @@ import { useId, useState } from "react";
 import { Catatan } from "@/components/antrean/shared/antreanUi";
 import { DOT } from "@/components/bpjs/shared/badge";
 import { DialogIsian, type HasilSimpan } from "@/components/shared/DialogIsian";
+import { Medan } from "@/components/shared/Medan";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
 import { updateUser, type UserListItemDTO } from "@/lib/api/users";
-import { StatusAkun } from "@/lib/schemas/user";
+import { galatIsian } from "@/lib/schemas/galatIsian";
+import { ALASAN_STATUS_MAKS, StatusAkun, UpdateUserInput } from "@/lib/schemas/user";
+import { fokusMedan, kunciMedan } from "@/lib/ui/fokusMedan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
 import { STATUS_AKUN, pesanAkun } from "../akun/akunUi";
@@ -24,10 +28,20 @@ export function DialogStatus({ akun, buka, onBuka, onTersimpan }: {
 }) {
   const id = useId();
   const [status, setStatus] = useState(akun.status);
+  const [alasan, setAlasan] = useState("");
+  const [galat, setGalat] = useState<string | undefined>();
+  const ditutup = status !== akun.status && status !== "Active";
 
   function simpan(): HasilSimpan {
     if (status === akun.status) return Promise.resolve(null);
-    return updateUser(akun.id, { status }).then((baru) => {
+    const perubahan = { status, alasan: ditutup ? alasan.trim() || undefined : undefined };
+    const salah = galatIsian(UpdateUserInput.safeParse(perubahan));
+    setGalat(salah.alasan);
+    if (salah.alasan) {
+      fokusMedan(id, salah);
+      return null;
+    }
+    return updateUser(akun.id, perubahan).then((baru) => {
       toast.success(`Akun ${STATUS_AKUN[baru.status].label.toLowerCase()}`, baru.namaTampil);
       onTersimpan(baru);
       return null;
@@ -61,8 +75,27 @@ export function DialogStatus({ akun, buka, onBuka, onTersimpan }: {
           );
         })}
       </RadioGroup>
-      {akun.status === "Active" && status !== "Active" && (
-        <Catatan nada="amber">Akun ini langsung tidak bisa masuk lagi. Pekerjaan yang sedang terbuka di komputernya berakhir paling lama 30 menit lagi.</Catatan>
+      {ditutup && (
+        <div data-medan={kunciMedan(id, "alasan")}>
+          <Medan id={`${id}-alasan`} label="Alasan" galat={galat} ket="Tersimpan di riwayat akun">
+            {(atribut) => (
+              <Textarea
+                {...atribut}
+                rows={2}
+                maxLength={ALASAN_STATUS_MAKS}
+                value={alasan}
+                onChange={(e) => {
+                  setAlasan(e.target.value);
+                  setGalat(undefined);
+                }}
+                className="text-xs md:text-xs"
+              />
+            )}
+          </Medan>
+        </div>
+      )}
+      {ditutup && akun.status === "Active" && (
+        <Catatan nada="amber">Akun ini langsung tidak bisa masuk lagi, dan pekerjaan yang sedang terbuka di komputernya ikut berhenti.</Catatan>
       )}
     </DialogIsian>
   );

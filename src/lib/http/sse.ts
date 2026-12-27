@@ -11,7 +11,11 @@ const HEADER = {
   "X-Content-Type-Options": "nosniff",
 };
 
-export function aliranSse(signal: AbortSignal, mulai: (kirim: KirimPeristiwa) => () => void): Response {
+export function aliranSse(
+  signal: AbortSignal,
+  mulai: (kirim: KirimPeristiwa) => () => void,
+  masihBerlaku: () => Promise<boolean>,
+): Response {
   const penyandi = new TextEncoder();
   let akhiri = () => {};
 
@@ -24,7 +28,7 @@ export function aliranSse(signal: AbortSignal, mulai: (kirim: KirimPeristiwa) =>
         pengendali.enqueue(penyandi.encode(`event: ${peristiwa}\ndata: ${data}\n\n`));
       };
       const berhenti = mulai(kirim);
-      const detak = setInterval(() => kirim("detak", "1"), DETAK_MS);
+      const detak = setInterval(() => void berdetak(), DETAK_MS);
       const umur = setTimeout(tutup, UMUR_MS);
       kirim("detak", "1");
 
@@ -36,6 +40,10 @@ export function aliranSse(signal: AbortSignal, mulai: (kirim: KirimPeristiwa) =>
         signal.removeEventListener("abort", tutup);
         berhenti();
       };
+      async function berdetak() {
+        if (await masihBerlaku().catch(() => true)) kirim("detak", "1");
+        else tutup();
+      }
       function tutup() {
         if (selesai) return;
         akhiri();

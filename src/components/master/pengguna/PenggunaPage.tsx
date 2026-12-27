@@ -65,7 +65,7 @@ export default function PenggunaPage() {
     void muatRingkasan();
     setVersi((lama) => lama + 1);
   }
-  useSegarSaatTerlihat(muatan.terkini, muatSemua);
+  useSegarSaatTerlihat(muatan.terkini, () => !sandiBaru.buka && muatSemua());
 
   function pilihUbin(tujuan: TujuanRingkasan) {
     if (tujuan === "belum") return setTab("belum");
@@ -79,8 +79,17 @@ export default function PenggunaPage() {
     else dialog.tampilkan({ jenis: aksi, akun });
   }
 
+  const perbaruiDetail = (akun: UserListItemDTO) => detail.perbarui((lama) => (lama.id === akun.id ? akun : lama));
+
   function akunBerubah(akun: UserListItemDTO) {
-    detail.perbarui((lama) => (lama.id === akun.id ? akun : lama));
+    perbaruiDetail(akun);
+    muatSemua();
+  }
+
+  function tutupSandiBaru(buka: boolean) {
+    sandiBaru.setBuka(buka);
+    if (buka || !sandiBaru.isi) return;
+    perbaruiDetail(sandiBaru.isi.akun);
     muatSemua();
   }
 
@@ -144,10 +153,7 @@ export default function PenggunaPage() {
           awal={isi.pegawai}
           hak={hak}
           onPegawaiTersimpan={muatSemua}
-          onAkunDibuat={(akun, sandi) => {
-            sandiBaru.tampilkan({ akun, sandi, akunBaru: true });
-            muatSemua();
-          }}
+          onAkunDibuat={(akun, sandi) => sandiBaru.tampilkan({ akun, sandi, akunBaru: true })}
         />
       )}
       {isi?.jenis === "pegawai" && (
@@ -170,13 +176,10 @@ export default function PenggunaPage() {
           {...propsDialog}
           akun={isi.akun}
           sendiri={isi.akun.id === hak.pelaku.userId}
-          onTersimpan={(akun, sandi) => {
-            akunBerubah(akun);
-            sandiBaru.tampilkan({ akun, sandi, akunBaru: false });
-          }}
+          onTersimpan={(akun, sandi) => sandiBaru.tampilkan({ akun, sandi, akunBaru: false })}
         />
       )}
-      {sandiBaru.isi && <DialogSandiBaru hasil={sandiBaru.isi} buka={sandiBaru.buka} onBuka={sandiBaru.setBuka} />}
+      {sandiBaru.isi && <DialogSandiBaru hasil={sandiBaru.isi} buka={sandiBaru.buka} onBuka={tutupSandiBaru} />}
     </Halaman>
   );
 }

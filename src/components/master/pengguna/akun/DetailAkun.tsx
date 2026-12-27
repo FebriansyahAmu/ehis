@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import { Info, LockKeyhole, TriangleAlert } from "lucide-react";
+import { History, IdCard, Info, LockKeyhole, TriangleAlert } from "lucide-react";
+import { DeretTab, type OpsiTab } from "@/components/antrean/shared/antreanUi";
 import { BADGE } from "@/components/bpjs/shared/badge";
 import CopyValueButton from "@/components/shared/CopyValueButton";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import type { UserListItemDTO } from "@/lib/api/users";
 import { perhatianAkun } from "@/lib/pengguna/akun";
 import { cfgPeran } from "@/lib/pengguna/peran";
@@ -12,9 +14,15 @@ import { jamLokal, tanggalInstan, waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { AvatarNama, STATUS_AKUN } from "./akunUi";
 import { AKSI_AKUN } from "./MenuAkun";
+import { RiwayatAkun } from "./RiwayatAkun";
 import type { AksiAkun, HakAkun } from "./useHakAkun";
 
 const CATATAN = "flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs/relaxed";
+const PANEL = "relative min-h-0 flex-1 overflow-y-auto px-5 py-4";
+const TAB: readonly OpsiTab<"rincian" | "riwayat">[] = [
+  { value: "rincian", label: "Rincian", ikon: IdCard },
+  { value: "riwayat", label: "Riwayat", ikon: History },
+];
 
 function Bagian({ judul, children }: { judul: string; children: ReactNode }) {
   return (
@@ -39,7 +47,7 @@ function IsiDetail({ akun, hak }: { akun: UserListItemDTO; hak: HakAkun }) {
   const perhatian = perhatianAkun(akun);
   const halangan = hak.halangan(akun);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
         <div className={cn("rounded-xl px-3 py-2.5 text-xs", BADGE[status.nada])}>
           <p className="font-semibold">{status.label}</p>
@@ -129,7 +137,15 @@ export function DetailAkun({ akun, buka, onBuka, hak, onAksi }: {
             </div>
           </div>
         </SheetHeader>
-        <IsiDetail akun={akun} hak={hak} />
+        <Tabs key={akun.id} defaultValue="rincian" activationMode="manual" className="min-h-0 flex-1 gap-0">
+          <DeretTab label="Bagian akun" opsi={TAB} />
+          <TabsContent value="rincian" className={PANEL}>
+            <IsiDetail akun={akun} hak={hak} />
+          </TabsContent>
+          <TabsContent value="riwayat" className={PANEL}>
+            <RiwayatAkun akun={akun} />
+          </TabsContent>
+        </Tabs>
         {aksi.length > 0 && (
           <SheetFooter className="grid grid-cols-1 gap-1.5 border-t border-slate-100 px-5 py-3 min-[24rem]:grid-cols-2">
             {aksi.map(({ aksi: a, label, ikon: Ikon }) => (

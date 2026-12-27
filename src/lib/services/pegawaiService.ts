@@ -9,6 +9,7 @@ import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { usiaTahun } from "@/lib/pasien/usia";
+import { akunPegawaiService } from "@/lib/services/pengguna/akunPegawaiService";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   CreatePegawaiInput,
@@ -22,9 +23,10 @@ import type { PegawaiEntity, PegawaiListEntity, UpdatePegawaiData } from "@/lib/
 type Dal = typeof defaultDal;
 type NonNullEntity = NonNullable<PegawaiEntity>;
 
-export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
+export function makePegawaiService(deps: { clock?: Clock; dal?: Dal; akunPegawai?: typeof akunPegawaiService } = {}) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
+  const akunPegawai = deps.akunPegawai ?? akunPegawaiService;
 
   // ── Helpers ─────────────────────────────────────────────────────────────---
   /** Parse ISO date (UTC eksplisit, deterministik). `noFuture` utk tanggal lahir. */
@@ -184,7 +186,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   /** Ubah pegawai. Version guard (optimistic concurrency). NIK/NIP unik dijaga. */
-  async function updatePegawai(id: string, input: UpdatePegawaiInput, _actor: Actor): Promise<PegawaiDTO> {
+  async function updatePegawai(id: string, input: UpdatePegawaiInput, actor: Actor): Promise<PegawaiDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pegawai tidak ditemukan");
 
@@ -225,21 +227,30 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       if (input.kontakDarurat !== undefined) await dal.replaceKontakDarurat(id, input.kontakDarurat, tx);
       const fresh = await dal.findById(id, tx);
       if (!fresh) throw Errors.notFound("Pegawai tidak ditemukan");
+      const berhenti = existing.isActive && !fresh.isActive;
+      await akunPegawai.selaraskan(
+        { pegawaiId: id, unitLama: existing.unitKerja, unitBaru: fresh.unitKerja, alasanBerhenti: berhenti ? "Data pegawainya dinonaktifkan" : null },
+        actor,
+        tx,
+      );
       return fresh;
     });
     return toDTO(updated);
   }
 
-  /**
-   * Soft-delete pegawai (version guard). TODO(cross-domain): bila pegawai punya akun
-   * login (auth.User.pegawaiId), cegah/handle via use-case orchestrator agar tidak
-   * meninggalkan akun yatim (FLOWS §"zero orphan account") — domain ini tetap murni.
-   */
-  async function deletePegawai(id: string, expectedVersion: number, _actor: Actor): Promise<void> {
+  async function deletePegawai(id: string, expectedVersion: number, actor: Actor): Promise<void> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pegawai tidak ditemukan");
-    const count = await dal.softDeleteWithVersion(id, expectedVersion, clock.now());
-    if (count === 0) throw Errors.conflictVersion();
+    await transaction(async (tx) => {
+      const count = await dal.softDeleteWithVersion(id, expectedVersion, clock.now(), tx);
+      if (count === 0) throw Errors.conflictVersion();
+      const { unitKerja } = existing;
+      await akunPegawai.selaraskan(
+        { pegawaiId: id, unitLama: unitKerja, unitBaru: unitKerja, alasanBerhenti: "Data pegawainya dihapus" },
+        actor,
+        tx,
+      );
+    });
   }
 
   return { createPegawai, getPegawai, listPegawai, updatePegawai, deletePegawai };

@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { getServerActor, type Actor } from "@/lib/auth/actor";
+import { actorHalaman } from "@/lib/auth/actorHalaman";
 import { careNav, navItemVisible, navScopeFrom, type Can, type NavItem } from "@/lib/navigation";
 
 // Guard SERVER per-LAYANAN dalam modul Care. `requireModule("care")` (di ehis-care/layout)
@@ -27,12 +27,7 @@ export async function requireCareService(href: string): Promise<void> {
   const item = careItemByHref(href);
   if (!item) return; // bukan layanan ber-gate (mis. Beranda) → cukup gate modul
 
-  let actor: Actor;
-  try {
-    actor = await getServerActor();
-  } catch {
-    redirect("/"); // tak ada sesi valid (enforce) → login
-  }
+  const actor = await actorHalaman();
   const can: Can = (r, a) => actor.isSuperuser || actor.permissions.has("*") || actor.permissions.has(`${r}:${a}`);
   if (!navItemVisible(item, can, navScopeFrom(actor))) {
     redirect("/ehis-care");

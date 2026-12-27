@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SANDI_MAKS, SANDI_MIN } from "@/lib/pengguna/sandi";
 
 const PERAN_MAKS = 20;
+export const ALASAN_STATUS_MAKS = 200;
 
 export const StatusAkun = z.enum(["Active", "Suspended", "Locked"], "Pilih status akunnya");
 export type StatusAkun = z.infer<typeof StatusAkun>;
@@ -29,8 +30,15 @@ export const UpdateUserInput = z
     password: Sandi.optional(),
     roles: DaftarPeran.optional(),
     status: StatusAkun.optional(),
+    alasan: z.string().trim().min(5, "Alasan paling sedikit 5 huruf").max(ALASAN_STATUS_MAKS).optional(),
   })
-  .refine((isi) => Object.values(isi).some((nilai) => nilai !== undefined), { message: "Tidak ada yang diubah" });
+  .refine(({ username, password, roles, status }) => [username, password, roles, status].some((nilai) => nilai !== undefined), {
+    message: "Tidak ada yang diubah",
+  })
+  .refine(({ status, alasan }) => status === undefined || status === "Active" || alasan !== undefined, {
+    path: ["alasan"],
+    message: "Isi alasannya",
+  });
 export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
 
 export const UserIdParam = z.object({ id: z.uuid("Akun tidak dikenal") });

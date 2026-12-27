@@ -1,3 +1,4 @@
+import { sesiMasihBerlaku } from "@/lib/auth/actor";
 import { route } from "@/lib/http/route";
 import { aliranSse } from "@/lib/http/sse";
 import { DisplayPoliQuery } from "@/lib/schemas/antrean/display";
@@ -9,10 +10,13 @@ export const GET = route({
   action: "read",
   query: DisplayPoliQuery,
   handler: ({ req, query }) =>
-    aliranSse(req.signal, (kirim) =>
-      siaranPoli.langganan(
-        (data) => kirim("display", data),
-        (isi) => pilihPoli(isi, query.poli),
-      ),
+    aliranSse(
+      req.signal,
+      (kirim) =>
+        siaranPoli.langganan(
+          (data) => kirim("display", data),
+          (isi) => pilihPoli(isi, query.poli),
+        ),
+      () => sesiMasihBerlaku(req),
     ),
 });

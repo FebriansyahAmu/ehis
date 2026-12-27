@@ -34,7 +34,7 @@ export function DialogAkun({ akun, buka, onBuka, pelaku, onTersimpan }: {
     const perubahan = { username: gantiUsername ? username : undefined, roles: gantiPeran ? roles : undefined };
     void kirim(galatIsian(UpdateUserInput.safeParse(perubahan)), async () => {
       const baru = await updateUser(akun.id, perubahan);
-      toast.success("Akun diperbarui", gantiPeran ? "Peran baru berlaku paling lama 30 menit lagi, atau setelah masuk ulang" : baru.namaTampil);
+      toast.success("Akun diperbarui", gantiPeran ? "Hak aksesnya langsung berlaku. Menunya ikut berubah setelah halaman dimuat ulang" : baru.namaTampil);
       onTersimpan(baru);
       onBuka(false);
     });

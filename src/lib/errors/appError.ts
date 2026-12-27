@@ -45,7 +45,7 @@ export class AppError extends Error {
 // ── Factory helpers (ringkas & konsisten) ──────────────────────────────────────
 export const Errors = {
   validation: (msg = "Input tidak valid", details?: unknown) => new AppError("VALIDATION", msg, details),
-  unauthenticated: (msg = "Sesi tidak valid") => new AppError("UNAUTHENTICATED", msg),
+  unauthenticated: (msg = "Sesi tidak valid", details?: unknown) => new AppError("UNAUTHENTICATED", msg, details),
   forbidden: (msg = "Akses ditolak") => new AppError("FORBIDDEN", msg),
   /** Resource tak ada ATAU di luar scope (hide existence → anti-IDOR, FLOWS §6). */
   notFound: (msg = "Data tidak ditemukan") => new AppError("NOT_FOUND", msg),

@@ -73,8 +73,9 @@ function makeDal(over: Record<string, unknown> = {}) {
 
 function build(dalOver: Record<string, unknown> = {}) {
   const dal = makeDal(dalOver);
-  const svc = makePegawaiService({ clock: fixedClock(NOW), dal: dal as unknown as typeof PegawaiDalNS });
-  return { svc, dal };
+  const akunPegawai = { selaraskan: vi.fn().mockResolvedValue(undefined) };
+  const svc = makePegawaiService({ clock: fixedClock(NOW), dal: dal as unknown as typeof PegawaiDalNS, akunPegawai });
+  return { svc, dal, akunPegawai };
 }
 
 const baseCreate: CreatePegawaiInput = {
@@ -256,19 +257,23 @@ describe("deletePegawai", () => {
   });
 
   it("version stale → CONFLICT_VERSION", async () => {
-    const { svc } = build({
+    const { svc, akunPegawai } = build({
       findById: vi.fn().mockResolvedValue(makeEntity()),
       softDeleteWithVersion: vi.fn().mockResolvedValue(0),
     });
     await rejectsCode(svc.deletePegawai("p1", 0, actor), "CONFLICT_VERSION");
+    expect(akunPegawai.selaraskan).not.toHaveBeenCalled();
   });
 
-  it("happy → softDelete dipanggil dgn waktu dari clock", async () => {
-    const { svc, dal } = build({
+  it("happy → softDelete dipanggil dgn waktu dari clock, akunnya ikut ditutup", async () => {
+    const { svc, dal, akunPegawai } = build({
       findById: vi.fn().mockResolvedValue(makeEntity()),
       softDeleteWithVersion: vi.fn().mockResolvedValue(1),
     });
     await svc.deletePegawai("p1", 0, actor);
-    expect(dal.softDeleteWithVersion).toHaveBeenCalledWith("p1", 0, new Date(NOW));
+    expect(dal.softDeleteWithVersion).toHaveBeenCalledWith("p1", 0, new Date(NOW), expect.anything());
+    expect(akunPegawai.selaraskan).toHaveBeenCalledWith(
+      { pegawaiId: "p1", unitLama: "RI", unitBaru: "RI", alasanBerhenti: "Data pegawainya dihapus" }, actor, expect.anything(),
+    );
   });
 });

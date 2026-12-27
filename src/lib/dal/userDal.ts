@@ -41,6 +41,7 @@ const akunSelect = {
       unitKerja: true,
       profesi: true,
       spesialistik: true,
+      isActive: true,
     },
   },
 } as const satisfies Prisma.UserSelect;

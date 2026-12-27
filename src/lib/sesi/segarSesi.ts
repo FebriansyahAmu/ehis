@@ -72,6 +72,8 @@ export async function pulihkanSesi(sejak: number, signal?: AbortSignal): Promise
   return hasil === "habis" ? mintaMasukLagi(signal) : hasil === "segar";
 }
 
+export const segarkanDiam = async (sejak: number): Promise<boolean> => !menungguMasuk() && (await segarkan(sejak)) === "segar";
+
 export function jagaSesi(): () => void {
   const berhentiMenjawab = siapMenjawab();
   let diperiksa = 0;

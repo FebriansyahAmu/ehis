@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 //  MODUL: AUTH  (Postgres schema "auth")  ·  Acuan: docs/BACKEND-AUTH.md
 //  Identitas · multi-role RBAC · ABAC unit-scope · sesi hybrid (refresh token).
-//  Access JWT = stateless (tak ada tabel) · revocation = Redis (jti + tokenVersion).
+//  Access JWT = stateless (tak ada tabel).
 //
 //  Konvensi (FLOWS §9): PK uuid v7 @db.Uuid · timestamptz UTC · citext (CI) ·
 //  camelCase model + @@map snake_case · soft-delete.
@@ -43,7 +43,6 @@ model User {
   passwordHash String @map("password_hash")
 
   status             UserStatus @default(Active)
-  /// Bump = revoke SEMUA sesi user (dicek per-request via Redis). BACKEND-AUTH §3.
   tokenVersion       Int        @default(0) @map("token_version")
   mustChangePassword Boolean    @default(true) @map("must_change_password")
 
@@ -75,6 +74,7 @@ model User {
   roles         UserRole[]
   unitScopes    UserUnitScope[]
   refreshTokens RefreshToken[]
+  riwayat       RiwayatAkun[]
 
   @@index([status])
   @@map("users")
@@ -171,7 +171,7 @@ model UserUnitScope {
 }
 
 // ── Sesi hybrid: Refresh token (rotating + reuse detection) ───────────────────
-//  Access token = JWT pendek (30m) STATELESS — tidak disimpan. Revocation via Redis.
+//  Access token = JWT pendek (30m) STATELESS — tidak disimpan.
 //  Refresh token = 3h (idle, sliding) — disimpan HASH-nya, rotasi tiap pakai.
 
 model RefreshToken {
@@ -198,6 +198,23 @@ model RefreshToken {
   @@index([userId, revokedAt])
   @@index([familyId])
   @@map("refresh_tokens")
+  @@schema("auth")
+}
+
+model RiwayatAkun {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  akunId    String   @map("akun_id") @db.Uuid
+  akun      User     @relation(fields: [akunId], references: [id], onDelete: Restrict)
+  jenis     String
+  sebelum   String[] @default([])
+  sesudah   String[] @default([])
+  alasan    String?
+  olehId    String   @map("oleh_id") @db.Uuid
+  olehNama  String   @map("oleh_nama")
+  dicatatAt DateTime @default(now()) @map("dicatat_at") @db.Timestamptz(3)
+
+  @@index([akunId, dicatatAt(sort: Desc), id(sort: Desc)])
+  @@map("riwayat_akun")
   @@schema("auth")
 }
 

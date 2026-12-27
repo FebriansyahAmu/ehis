@@ -1,7 +1,7 @@
 // authService — autentikasi & sesi runtime (login/refresh/logout/revoke/changePassword).
 // Acuan: docs/BACKEND-AUTH.md §3/§4.3. Tak impor prisma langsung (pakai `transaction` + DAL).
 // Lapisan sesi = custom JWT (jose). Redis DITUNDA → rate-limit Redis & blocklist jti belum;
-// lockout pakai DB (failedLoginCount/lockedUntil); revoke ditegakkan saat refresh (DB).
+// lockout pakai DB (failedLoginCount/lockedUntil).
 
 import { randomUUID } from "node:crypto";
 import { transaction } from "@/lib/db/prisma";
@@ -117,11 +117,15 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     if (hasil === "nonaktif") throw Errors.forbidden("Akun tidak aktif. Hubungi administrator.");
     if (hasil === "salah") throw Errors.unauthenticated("Username atau password salah");
 
-    const { token } = await transaction(async (tx) => {
+    const { terkini, token } = await transaction(async (tx) => {
       await dal.resetFailedLogin(u.id, ctx.ip ?? null, at, tx);
-      return issueSession(u, ctx, tx, at, randomUUID());
+      const terkini = await dal.findAuthById(u.id, tx);
+      if (terkini?.status !== "Active" || terkini.passwordHash !== u.passwordHash) {
+        throw Errors.unauthenticated("Username atau password salah");
+      }
+      return { terkini, ...(await issueSession(terkini, ctx, tx, at, randomUUID())) };
     });
-    return { session: await buildSession(u), ...token };
+    return { session: await buildSession(terkini), ...token };
   }
 
   const baruDiganti = (row: RefreshRow, at: Date): boolean =>
@@ -137,20 +141,21 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     // Reuse detection: token sudah-revoked dipakai lagi → indikasi pencurian.
     if (row.revokedAt) {
       await transaction(async (tx) => {
-        await dal.revokeFamily(row.familyId, at, tx);
+        if (!(await dal.keluargaAktif(row.familyId, tx))) return;
         await dal.bumpTokenVersion(row.userId, tx);
+        await dal.revokeFamily(row.familyId, at, tx);
       });
       throw Errors.unauthenticated("Sesi dicabut. Silakan masuk kembali.");
     }
     if (row.expiresAt <= at) throw Errors.unauthenticated("Sesi kedaluwarsa. Silakan masuk kembali.");
 
-    const u = await dal.findAuthById(row.userId);
-    if (!u || u.status !== "Active") throw Errors.unauthenticated("Akun tidak aktif");
-
-    const token = await transaction(async (tx) => {
-      const terbit = await issueSession(u, ctx, tx, at, row.familyId);
-      if (!(await dal.gantiRefresh(row.id, terbit.refreshId, at, tx))) throw Errors.conflict("Sesi baru saja disegarkan");
-      return terbit.token;
+    const { u, token } = await transaction(async (tx) => {
+      await dal.tahanAkun(row.userId, tx);
+      const u = await dal.findAuthById(row.userId, tx);
+      if (u?.status !== "Active") throw Errors.unauthenticated("Akun tidak aktif");
+      const { refreshId, token } = await issueSession(u, ctx, tx, at, row.familyId);
+      if (!(await dal.gantiRefresh(row.id, refreshId, at, tx))) throw Errors.conflict("Sesi baru saja disegarkan");
+      return { u, token };
     });
     return { session: await buildSession(u), ...token };
   }

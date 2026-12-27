@@ -11,6 +11,7 @@ import { fixedClock } from "@/lib/core/clock";
 import { verifyPassword } from "@/lib/crypto/password";
 import type * as AuthDal from "@/lib/dal/authDal";
 import type * as PegawaiDal from "@/lib/dal/pegawaiDal";
+import type * as RiwayatDal from "@/lib/dal/pengguna/riwayatAkunDal";
 import type * as UserDal from "@/lib/dal/userDal";
 import { makeUserService } from "@/lib/services/userService";
 
@@ -18,7 +19,7 @@ const KINI = new Date("2026-12-27T01:00:00.000Z");
 const SANDI = "ruang-kerja-7";
 const PEGAWAI = {
   namaLengkap: "Budi Santoso", gelarDepan: "dr.", gelarBelakang: "Sp.JP", email: null, nip: "P-1", unitKerja: "IGD", profesi: "Dokter Spesialis",
-  spesialistik: "Jantung (Sp.JP)",
+  spesialistik: "Jantung (Sp.JP)", isActive: true,
 };
 
 const akun = (id: string, roles: string[], lain: Partial<UserDal.AkunEntity> = {}): UserDal.AkunEntity => ({
@@ -41,14 +42,16 @@ function bangun(isi: UserDal.AkunEntity[], tertukar: { username?: string; pegawa
     ubah: vi.fn(),
   };
   const authDal = { bumpTokenVersion: vi.fn(), revokeAllUserRefresh: vi.fn() };
+  const riwayatDal = { catat: vi.fn(), list: vi.fn() };
   const pegawai = tertukar.pegawai === undefined ? { isActive: true } : tertukar.pegawai;
   const svc = makeUserService({
     dal: dal as unknown as typeof UserDal,
     authDal: authDal as unknown as typeof AuthDal,
+    riwayatDal: riwayatDal as unknown as typeof RiwayatDal,
     pegawaiDal: { findById: vi.fn(async () => pegawai) } as unknown as typeof PegawaiDal,
     clock: fixedClock(KINI),
   });
-  return { svc, dal, authDal };
+  return { svc, dal, authDal, riwayatDal };
 }
 
 const ADMIN = akun("admin", ["Admin"]);
@@ -59,13 +62,16 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("createUser", () => {
   it("membuat akun beserta perannya sekaligus, dengan kata sandi ter-hash", async () => {
-    const { svc, dal } = bangun([ADMIN]);
+    const { svc, dal, riwayatDal } = bangun([ADMIN]);
     const dto = await svc.createUser(BARU, pelaku("admin"));
     const dikirim = dal.create.mock.calls[0][0];
     expect(dikirim.roleIds).toEqual(["r-Dokter"]);
     expect(verifyPassword(SANDI, dikirim.passwordHash)).toBe(true);
     expect(dto).toMatchObject({ username: "budi.santoso", roles: ["Dokter"], namaTampil: "dr. Budi Santoso, Sp.JP", spesialistik: "Jantung (Sp.JP)" });
     expect(JSON.stringify(dto)).not.toContain("scrypt");
+    expect(riwayatDal.catat).toHaveBeenCalledWith(
+      "budi.santoso", [{ jenis: "dibuat", sebelum: [], sesudah: ["Dokter"] }], { olehId: "admin", olehNama: "dr. Budi Santoso, Sp.JP", dicatatAt: KINI }, expect.anything(),
+    );
   });
 
   it("menunjuk isian username saat namanya sudah dipakai", async () => {
@@ -105,12 +111,29 @@ describe("createUser", () => {
 describe("updateUser", () => {
   const DEWI = akun("dewi", ["Perawat"]);
 
-  it("mengubah peran dan username dalam satu simpanan tanpa memutus sesi", async () => {
-    const { svc, dal, authDal } = bangun([ADMIN, DEWI]);
+  it("mengubah peran dan username dalam satu simpanan, dan hanya menyegarkan sesinya", async () => {
+    const { svc, dal, authDal, riwayatDal } = bangun([ADMIN, DEWI]);
     await svc.updateUser("dewi", { username: "dewi.lestari", roles: ["Perawat", "Kasir"] }, pelaku("admin"));
     expect(dal.replaceRoles).toHaveBeenCalledWith("dewi", ["r-Perawat", "r-Kasir"], expect.anything());
     expect(dal.ubah).toHaveBeenCalledWith("dewi", expect.objectContaining({ username: "dewi.lestari" }), expect.anything());
+    expect(authDal.bumpTokenVersion).toHaveBeenCalledWith("dewi", expect.anything());
     expect(authDal.revokeAllUserRefresh).not.toHaveBeenCalled();
+    expect(riwayatDal.catat.mock.calls[0][1]).toEqual([
+      { jenis: "username", sebelum: ["dewi"], sesudah: ["dewi.lestari"] },
+      { jenis: "peran", sebelum: ["Perawat"], sesudah: ["Perawat", "Kasir"] },
+    ]);
+  });
+
+  it("username saja tidak menyentuh sesi", async () => {
+    const { svc, authDal } = bangun([ADMIN, DEWI]);
+    await svc.updateUser("dewi", { username: "dewi.lestari" }, pelaku("admin"));
+    expect(authDal.bumpTokenVersion).not.toHaveBeenCalled();
+  });
+
+  it("akun milik pegawai yang sudah tidak aktif tidak bisa diaktifkan lagi", async () => {
+    const { svc, dal } = bangun([ADMIN, akun("lama", ["Perawat"], { status: "Locked", pegawai: { ...PEGAWAI, isActive: false } })]);
+    await expect(svc.updateUser("lama", { status: "Active" }, pelaku("admin"))).rejects.toMatchObject({ code: "FORBIDDEN_STATE" });
+    expect(dal.ubah).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -142,8 +165,10 @@ describe("updateUser", () => {
   });
 
   it("menerima nilai yang sama tanpa menganggapnya perubahan", async () => {
-    const { svc, dal } = bangun([ADMIN]);
+    const { svc, dal, riwayatDal } = bangun([ADMIN]);
     await svc.updateUser("admin", { roles: ["Admin"], status: "Active", username: "admin" }, pelaku("admin"));
+    expect(riwayatDal.catat).not.toHaveBeenCalled();
+    expect(dal.ubah).not.toHaveBeenCalled();
     expect(dal.replaceRoles).not.toHaveBeenCalled();
     expect(dal.findByUsername).not.toHaveBeenCalled();
   });
