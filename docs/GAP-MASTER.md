@@ -1,0 +1,96 @@
+# Celah modul Master
+
+Daftar celah di modul Master (`/ehis-master`) dan data yang dipakai modul lain dari sana. Untuk pengembang EHIS dan pengelola data master rumah sakit.
+
+Status 2026-12-27, branch `feat/master-beranda-redesign`: **2 dari 22 celah selesai**. Sisanya menunggu ditinjau. MG-01 sudah berdampak ke petugas hari ini, jadi sebaiknya dikerjakan lebih dulu.
+
+Tingkat: **T** pelayanan atau tagihan bisa salah · **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil atau perapian.
+
+## Daftar periksa
+
+Selesai:
+
+- [x] MG-20 Beranda Master berisi angka contoh
+- [x] MG-21 Deret saringan melebar keluar layar ponsel
+
+Menunggu ditinjau:
+
+- [ ] MG-01 Nama DPJP tidak tampil di Rawat Inap dan tidak bisa diganti di Revisi SPRI
+- [ ] MG-02 Daftar master berhenti di halaman pertama
+- [ ] MG-03 Tindakan belum punya tarif Rawat Jalan
+- [ ] MG-04 Tab Tindakan menampilkan tindakan semua ruangan
+- [ ] MG-05 Penjamin & Kontrak tidak tersimpan
+- [ ] MG-06 Discharge Klasifikasi, Operasional Klinis, dan Workflow Edukasi tidak tersimpan
+- [ ] MG-07 Template Form tidak tersimpan
+- [ ] MG-08 Skala Umum tidak tersimpan
+- [ ] MG-09 Faskes Rujukan (PPK) tidak tersimpan
+- [ ] MG-10 Mapping Penjamin × Ruangan tidak tersimpan
+- [ ] MG-11 Kewenangan Klinis belum berfungsi
+- [ ] MG-12 Masa berlaku SIP belum menahan apa pun
+- [ ] MG-13 Batas dan sifat obat di katalog tidak dipakai saat resep
+- [ ] MG-14 Isian katalog yang tidak dibaca modul lain
+- [ ] MG-15 Pencarian KFA masih memakai daftar contoh
+- [ ] MG-16 Kode faskes rumah sakit diganti kode contoh bila kosong
+- [ ] MG-17 Dua belas halaman Master tanpa penjaga di halamannya
+- [ ] MG-18 Perubahan master tidak mencatat siapa pengubahnya
+- [ ] MG-19 Skor ICU dan bundle HAI tidak tersimpan (di luar Master)
+- [ ] MG-22 Dokter tetap aktif sesudah pegawainya dinonaktifkan
+
+## Berdampak ke pelayanan atau tagihan
+
+| Kode | Tingkat | Celah | Akibat | Solusi | Contoh nyata |
+|---|:---:|---|---|---|---|
+| MG-01 | T | [Rawat Inap](../src/components/rawat-inap/RawatInapPageView.tsx) dan [Revisi SPRI](../src/components/registration/admisi/SpriEditModal.tsx) meminta 200 dokter sekaligus, sedangkan server menerima paling banyak 50. Permintaannya ditolak dan galatnya tidak ditampilkan | DPJP di daftar pasien tertulis belum ditetapkan, dan pilihan DPJP di Revisi SPRI kosong | Pakai pemilih dokter bersama yang mencari di server, dan tampilkan galat bila gagal | DPJP di SPRI salah pilih. Petugas admisi membuka Revisi SPRI, tetapi tidak ada dokter yang bisa dipilih, sehingga SPRI dibatalkan lalu dibuat ulang |
+| MG-02 | T | Halaman Master dan Mapping Hub memuat satu halaman data saja, dan pencariannya hanya mencari di data yang sudah dimuat. Batasnya: dokter dan pegawai 50 · penugasan 100 · tindakan dan lab 200 · obat, BMHP, dan keperawatan 300 · radiologi 500 · tautan layanan 1.000 · tarif dan ketersediaan obat 2.000 | Data ke-51 dan seterusnya tidak terlihat, tidak bisa dicari, dan bisa dikira belum ada | Pencarian dan saringan di server seperti halaman Pengguna, dengan tombol Muat lagi. Mapping Hub memuat per ruangan atau per kategori | Rumah sakit punya 420 obat. Obat ke-301 tidak ditemukan di katalog, lalu dibuat lagi. Stok dan harganya terpecah di dua baris |
+| MG-03 | T | Tidak satu pun tindakan punya tarif Rawat Jalan (0 dari 3), dan tindakan tidak memakai tarif IGD sebagai cadangan seperti lab dan radiologi | Tindakan di poli tercatat tanpa harga dan tidak menambah tagihan | Isi tarif Rawat Jalan di Mapping Hub → Tarif. Beranda sekarang menandainya. **Perlu keputusan:** bolehkah tindakan tanpa harga disimpan | Dokter bedah menjahit luka di poli. Tindakannya tercatat, tetapi pasien hanya membayar administrasi |
+| MG-04 | S | Tab Tindakan mengambil semua tindakan yang dipakai di ruangan mana pun, tanpa menyaring ruangan pasien | Tindakan yang tidak dilayani di ruangan itu tetap bisa dipilih, dan pengaturan Layanan Unit tidak berpengaruh | Kirim ruangan kunjungan ke `GET /master/tindakan-tersedia`. Servernya sudah menerima saringan itu. **Perlu keputusan:** disembunyikan, atau tampil dengan tanda | Kateterisasi jantung muncul di pilihan poli umum |
+| MG-11 | T | [Kewenangan Klinis](../src/components/master/mapping/kewenangan) memakai daftar tindakan contoh, tidak tersimpan, dan tidak diperiksa saat tindakan dicatat | Tidak ada yang menahan atau mengingatkan bila tindakan dikerjakan di luar kewenangan klinis dokternya | Simpan rincian kewenangan klinis per dokter beserta masa berlakunya, lalu periksa saat tindakan disimpan. **Perlu keputusan:** ditolak, atau diingatkan | Saat akreditasi, surveior meminta bukti bahwa pemasang akses vena sentral memang berwenang |
+| MG-12 | T | Tanggal SIP hanya ditampilkan. Dokter dengan SIP yang sudah lewat tetap bisa dijadwalkan, menjadi DPJP, dan menandatangani | Pelayanan oleh dokter yang izin praktiknya sudah habis tidak terdeteksi, dan klaimnya bisa dipersoalkan | Beranda sekarang menampilkan SIP yang lewat dan yang habis dalam 90 hari. **Perlu keputusan:** peringatan saat menjadwalkan, atau ditahan | SIP dokter anak habis 20 Desember, sedangkan jadwal praktiknya masih dibuka di anjungan sampai Januari |
+| MG-13 | T | Batas jumlah per kunjungan, tanda obat terbatas, dan tanda rantai dingin di Katalog Obat hanya tersimpan. Resep, telaah, dan penyerahan tidak membacanya | Aturan yang diisi Farmasi tidak pernah berlaku | Peringatkan saat resep ditulis dan ditelaah. Tanda rantai dingin tampil di penyiapan dan di etiket | Batas parasetamol diisi 30 tablet, tetapi resep 100 tablet lewat tanpa peringatan |
+| MG-16 | T | Rujukan keluar mengambil kode faskes dari pengaturan BPJS di server, bukan dari Profil RS. Bila pengaturan itu kosong, dipakai kode contoh `0301R001` ([rujukanEksternalService](../src/lib/services/rujukanEksternal/rujukanEksternalService.ts)) | Surat rujukan terbit dengan kode faskes lain, tanpa peringatan | Pakai satu sumber kode faskes, dan tolak penerbitan sampai kodenya diisi | Pemasangan baru yang pengaturan BPJS-nya belum diisi menerbitkan rujukan dengan kode faskes contoh, walaupun Profil RS-nya sudah benar |
+| MG-22 | T | Menonaktifkan atau menghapus pegawai tidak menyentuh profil dokternya. Jadwal, anjungan, dan layar antrean hanya melihat status praktik dokter | Dokter yang sudah keluar tetap ditawarkan ke pasien di anjungan. Beranda sudah tidak menghitungnya sebagai dokter aktif | Hentikan status praktik dan jadwalnya dalam transaksi yang sama saat pegawai dinonaktifkan, seperti akunnya | Dokter mata pindah rumah sakit dan data pegawainya dinonaktifkan. Senin depan pasien masih bisa mengambil nomor untuk dokter itu |
+| MG-19 | T | Skor ICU (SOFA dan APACHE) dan bundle HAI di Rawat Inap belum dikirim ke server | Isiannya hilang saat halaman dimuat ulang | Simpan sebagai catatan klinis seperti penilaian lain | Perawat ICU mengisi SOFA pagi hari. Siangnya dokter membuka rekam medis, dan skornya sudah tidak ada |
+
+## Halaman yang belum menyimpan ke server
+
+Isian di halaman ini hilang saat dimuat ulang. Di Beranda, menunya tampil tanpa jumlah.
+
+| Kode | Tingkat | Halaman | Akibat | Solusi | Contoh nyata |
+|---|:---:|---|---|---|---|
+| MG-05 | S | Penjamin & Kontrak | Kontrak asuransi, diskon, dan masa berlakunya tidak dipakai kasir | Simpan ke database, lalu pakai kodenya di tarif dan tagihan | Kontrak asuransi berakhir Juni, tetapi pasiennya tetap didaftarkan dengan penjamin itu |
+| MG-06 | S | Discharge Klasifikasi, Operasional Klinis, dan Workflow Edukasi | Discharge Planning, diet, dan edukasi di rekam medis sudah punya daftar sendiri di kode, jadi perubahan di halaman ini tidak berpengaruh | **Perlu keputusan:** hapus bagian yang sudah tergantikan, termasuk diet, lalu simpan sisanya ke database | Petugas menambah topik edukasi di Master, tetapi topiknya tidak muncul di rekam medis |
+| MG-07 | S | Template Form | Tidak ada layar yang membacanya | **Perlu keputusan:** formulir mana yang benar-benar perlu diubah rumah sakit sendiri | Komite medik mengubah formulir asesmen, tetapi formulir di layar dokter tetap sama |
+| MG-08 | R | Skala Umum | Skala klinis yang dipakai sudah ada di Skala Risiko dan Skala Penyakit | **Perlu keputusan:** hapus halamannya, atau pindahkan isinya ke Skala Risiko | Petugas mengubah skala di sini dan mengira tab Penilaian ikut berubah |
+| MG-09 | R | Faskes Rujukan (PPK) | Rujukan keluar sudah memakai daftar faskes dari V-Claim | **Perlu keputusan:** hapus halamannya, atau pakai untuk rujukan pasien umum | Alamat rumah sakit tujuan diperbarui di sini, tetapi surat rujukannya tidak berubah |
+| MG-10 | S | Mapping Penjamin × Ruangan | Isinya sama dengan pemetaan kelas di Aplicares, yang juga belum tersimpan | Satukan menjadi satu pemetaan kelas BPJS yang tersimpan di server | Kelas ruangan dipetakan di dua tempat dengan hasil berbeda, lalu ketersediaan tempat tidur yang dikirim salah |
+
+## Keamanan dan perapian
+
+| Kode | Tingkat | Celah | Akibat | Solusi | Contoh nyata |
+|---|:---:|---|---|---|---|
+| MG-17 | S | Dua belas halaman tidak memakai `requireNavMenu`: discharge, icd, jejak-akses, operasional, penjamin, ppk, profil-rs, skala-umum, tarif, template-form, triase-igd, dan workflow-edukasi | Datanya tetap aman karena API memeriksa izin. Kerangka halamannya terbuka lewat alamat langsung, lalu tampil galat | Tambahkan `requireNavMenu` di tiap `page.tsx` | Apoteker mengetik alamat Jejak Akses dan melihat halaman kosong berisi galat, bukan pesan tidak punya akses |
+| MG-18 | T | Tarif, katalog, ruangan, jadwal, dan pemetaan hanya menyimpan waktu perubahan terakhir, tanpa nama pengubah dan nilai lamanya. Hanya Profil RS yang mencatat pengubahnya. Tarif, jadwal, dan pemetaan yang dihapus hilang tanpa bekas | Beranda bisa menunjukkan apa yang terakhir berubah dan kapan, tetapi tidak siapa, dari nilai berapa, dan perubahan sebelum itu | Tabel riwayat master yang hanya bisa ditambah, ditulis dalam transaksi yang sama seperti `auth.riwayat_akun`. Mulai dari tarif dan harga obat | Tarif tindakan turun dari Rp 500.000 menjadi Rp 50.000. Tidak ada yang tahu siapa yang mengubah dan berapa tarif sebelumnya |
+| MG-14 | R | Spesialis bawaan dan unit bawaan tindakan tidak dibaca modul lain. Dari semua Status Enum, hanya hubungan keluarga yang dipakai, yaitu di Informed Consent | Petugas mengisi data yang tidak berpengaruh | Pakai di pilihan yang bersangkutan, atau hapus isiannya | Petugas menambah moda transportasi di Status Enum, tetapi pilihan di lembar transfer pasien tidak bertambah |
+| MG-15 | S | Pencarian KFA di Katalog Obat memakai daftar contoh | Obat yang tidak ada di daftar itu tidak bisa dipetakan. Kini 17 dari 29 obat berkode KFA | Sambungkan ke layanan KFA SATUSEHAT lewat server | Obat baru tidak ditemukan saat dicari, sehingga resepnya tidak pernah terkirim ke SATUSEHAT |
+
+## Data yang perlu dilengkapi rumah sakit
+
+Ini bukan kesalahan program. Beranda Master menghitungnya langsung dari database, lengkap dengan akibatnya dan tautan ke halaman pengisiannya. Keadaan database lokal pada 2026-12-27:
+
+| Data | Terisi | Akibat bila kosong |
+|---|---:|---|
+| LOINC tes lab, parameter lab, dan radiologi | 0 dari 38 · 0 dari 88 · 0 dari 24 | Permintaan dan hasilnya tidak terkirim ke SATUSEHAT |
+| STR dan SIP dokter | 0 dari 7 | Izin praktik tidak bisa dipantau |
+| Kode DPJP BPJS | 1 dari 6 | SEP terbit tanpa kode DPJP |
+| Jadwal dokter per poliklinik | 2 dari 6 | Dokternya tidak muncul di anjungan |
+| Kode KFA obat | 17 dari 29 | Resepnya tidak terkirim ke SATUSEHAT |
+| Acuan dosis ginjal obat | 0 dari 29 | Telaah tidak bisa membandingkan dosis dengan fungsi ginjal. Belum dihitung di Beranda, lihat TK-G132 di [PRD-TAB-KERJA](PRD-TAB-KERJA.md#sisa-celah) |
+
+STR berlaku seumur hidup sejak [UU 17/2023](https://www.kemkes.go.id/id/str-dokter-seumur-hidup-syarat-pemenuhan-kompetensi-tetap-berlaku), jadi yang diperiksa hanya nomornya. SIP berlaku 5 tahun, jadi masa berlakunya ikut diperiksa.
+
+## Yang sudah ditutup
+
+| Kode | Celah | Cara kerja sekarang |
+|---|---|---|
+| MG-20 | Semua angka, cakupan mapping, dan aktivitas di Beranda Master adalah contoh yang ditulis di kode | `GET /master/beranda` menghitung dari database menurut izin akun ([berandaMasterService](../src/lib/services/master/beranda/berandaMasterService.ts)). Aturan kelengkapan ada di [kesiapan.ts](../src/lib/master/beranda/kesiapan.ts), dan tarif diperiksa dengan aturan yang sama seperti tagihan |
+| MG-21 | Deret saringan di kepala kartu melebar keluar layar pada lebar 390 px. Kepala kartu yang sama dipakai di Antrean, BPJS, Billing, E-Klaim, Farmasi, dan Inventory | [KepalaKartu](../src/components/bpjs/shared/daftarUi.tsx) membatasi lebarnya, dan deretnya bergulir di dalam kartu |
