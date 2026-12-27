@@ -1,5 +1,5 @@
 // API master/formularium (browser) — Mapping Hub Formularium Unit (Obat ⇄ Ruangan). Tipe DI-REUSE
-// dari schema server. Endpoint: /api/v1/master/formularium (+ /:id). Bentuk persis layananUnit.ts.
+// dari schema server. Endpoint: /api/v1/master/formularium (+ /:id).
 
 import { api } from "@/lib/api/client";
 import type { GrantFormulariumInput, FormulariumEdgeDTO } from "@/lib/schemas/master/formularium";

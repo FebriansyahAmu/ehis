@@ -1,7 +1,6 @@
 // tarifTindakanService — business rules domain master/TarifTindakan (FLOWS §2). Mapping Hub → Tarif.
 // Edge (tindakan × penjaminKode × jenisRuangan) → harga. UPSERT idempoten by triple; remove = hard
 // delete. `list` ACTOR-LESS → Server Component boleh panggil (SSR hybrid, API-RULES §6.1).
-// Selaras layananUnitService.
 
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/master/tarifTindakanDal";

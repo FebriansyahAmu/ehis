@@ -1,6 +1,6 @@
 // formulariumDal — akses Prisma MURNI domain master/FormulariumObat (FLOWS §2).
 // Join table Obat ⇄ Location → HARD delete (tak ada soft-delete/version). Reads meng-INCLUDE
-// location (kode dibaca dari sana, BUKAN diduplikasi). Terima `tx?`. Bentuk persis layananUnitDal.
+// location (kode dibaca dari sana, BUKAN diduplikasi). Terima `tx?`.
 
 import { db, type Tx } from "@/lib/db/prisma";
 

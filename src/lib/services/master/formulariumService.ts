@@ -2,7 +2,7 @@
 // Link Obat ⇄ Ruangan (Mapping Hub → Formularium). Tak import prisma langsung (pakai `transaction`
 // + DAL). Grant idempoten (pasangan unik). Revoke = hard delete. DTO edge ramping (id + pasangan +
 // kode ruangan dari join). `list` ACTOR-LESS → dipanggil langsung Server Component (SSR hybrid,
-// API-RULES §6.1). Bentuk persis layananUnitService.
+// API-RULES §6.1).
 
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/master/formulariumDal";

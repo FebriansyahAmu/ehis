@@ -33,26 +33,6 @@ export function pharmacyUnitsFromTree(nodes: AnyNode[]): LayananUnit[] {
   return unitsFromTree(nodes.filter((n) => n.type !== "Location" || isFarmasiLoc(n)));
 }
 
-/**
- * Subset tree untuk panel kiri: buang Location non-farmasi + Organization yang tak punya
- * keturunan lokasi farmasi (cegah header unit kosong). Pertahankan hierarki Org di atas lokasi.
- */
-export function pharmacyTreeNodes(nodes: AnyNode[]): AnyNode[] {
-  const byId = new Map(nodes.map((n) => [n.id, n] as const));
-  const keepOrg = new Set<string>();
-  for (const loc of nodes) {
-    if (!isFarmasiLoc(loc)) continue;
-    let pid: string | null = loc.parentId ?? null;
-    while (pid && !keepOrg.has(pid)) {
-      keepOrg.add(pid);
-      pid = byId.get(pid)?.parentId ?? null;
-    }
-  }
-  return nodes.filter((n) =>
-    (n.type === "Organization" && keepOrg.has(n.id)) || isFarmasiLoc(n),
-  );
-}
-
 // ── Edge index (key `${obatId}|${ruanganKode}` → id edge, untuk revoke) ────────
 export function edgeKey(obatId: string, unitKode: string): string {
   return `${obatId}|${unitKode}`;
