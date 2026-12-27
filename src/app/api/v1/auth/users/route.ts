@@ -1,9 +1,4 @@
-// REST: /api/v1/auth/users — provisioning akun (FLOWS §16). Login/JWT belum dibangun.
-//   GET  ?q=&cursor=&limit=  → list akun (cursor pagination)
-//   POST                     → buat akun tertaut pegawai (roles di-set via /:id/roles).
-// Route TIPIS: auth→RBAC→Zod→envelope→error ditangani route().
-
-import { route, reply, paginated } from "@/lib/http/route";
+import { paginated, reply, route } from "@/lib/http/route";
 import { CreateUserInput, ListUsersQuery } from "@/lib/schemas/user";
 import { userService } from "@/lib/services/userService";
 

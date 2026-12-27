@@ -3,7 +3,7 @@
 // Alamat = kode+nama wilayah Kemendagri (master.Wilayah) — flat + kodeWilayah dotted leaf.
 // Tanggal lahir diketik (DD/MM/YYYY) — bukan date picker: tanggal lahir jauh di masa lalu.
 
-import { tanggalAda } from "@/lib/pasien/nik";
+export { keTeksTanggal, uraiTanggalLahir } from "@/lib/pasien/tanggalLahir";
 
 /** Mode identitas pasien — menentukan field wajib & jalur dedup di server. */
 export type IdentitasMode = "WNI" | "WNA" | "Anonim";
@@ -116,43 +116,6 @@ export function formatUmur(iso: string): string | null {
   if (years === 0 && days > 0) parts.push(`${days} hari`);
   return parts.length ? parts.join(" ") : "0 hari";
 }
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const hariIniYmd = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-
-export type HasilTanggal = { ok: true; ymd: string } | { ok: false; pesan: string };
-
-/**
- * Baca tanggal lahir ketikan: "12/03/1990" · "12-3-1990" · "12.03.1990" · "12031990" · "1990-03-12".
- * Tahun wajib 4 digit (2 digit ambigu untuk tanggal lahir). null = kosong.
- */
-export function uraiTanggalLahir(teks: string): HasilTanggal | null {
-  const s = teks.trim();
-  if (!s) return null;
-  const contoh = "contoh 12/03/1990";
-  let d: number, m: number, y: number;
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  const bagian = s.split(/[\s/.\-]+/).filter(Boolean);
-  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-  else if (/^\d{8}$/.test(s)) [d, m, y] = [Number(s.slice(0, 2)), Number(s.slice(2, 4)), Number(s.slice(4))];
-  else if (bagian.length === 3 && bagian.every((b) => /^\d+$/.test(b))) {
-    if (bagian[2].length !== 4) return { ok: false, pesan: `Tulis tahun 4 digit — ${contoh}` };
-    [d, m, y] = bagian.map(Number);
-  } else return { ok: false, pesan: `Format tanggal tidak dikenali — ${contoh}` };
-
-  if (m < 1 || m > 12) return { ok: false, pesan: `Bulan harus 01–12 — ${contoh}` };
-  if (!tanggalAda(y, m, d)) return { ok: false, pesan: "Tanggal tersebut tidak ada di kalender" };
-  if (y < 1900) return { ok: false, pesan: "Tahun lahir sebelum 1900 — periksa kembali" };
-  const ymd = `${y}-${pad(m)}-${pad(d)}`;
-  if (ymd > hariIniYmd()) return { ok: false, pesan: "Tanggal lahir tidak boleh di masa depan" };
-  return { ok: true, ymd };
-}
-
-/** "1990-03-12" → "12/03/1990". */
-export const keTeksTanggal = (ymd: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
-};
 
 const RE_TELP = /^[0-9+\-()\s]{6,20}$/;
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

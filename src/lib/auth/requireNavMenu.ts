@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { getServerActor, type Actor } from "@/lib/auth/actor";
+import { actorHalaman } from "@/lib/auth/actorHalaman";
 import { navItemVisible, type Can, type NavGroup, type NavItem } from "@/lib/navigation";
 
 // Guard SERVER per-MENU modul (pola requireCareService). `requireModule` di layout hanya memeriksa gerbang
@@ -21,12 +21,7 @@ export async function requireNavMenu(nav: readonly NavGroup[], href: string, kem
   const item = itemByHref(nav, href);
   if (!item?.perm) return; // Beranda / item tanpa perm → cukup gerbang modul
 
-  let actor: Actor;
-  try {
-    actor = await getServerActor();
-  } catch {
-    redirect("/"); // tak ada sesi valid (enforce) → login
-  }
+  const actor = await actorHalaman();
   const can: Can = (r, a) => actor.isSuperuser || actor.permissions.has("*") || actor.permissions.has(`${r}:${a}`);
   if (!navItemVisible(item, can)) redirect(kembaliKe);
 }

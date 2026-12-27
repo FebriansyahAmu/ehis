@@ -22,7 +22,7 @@ interface KPI {
 
 function buildKpis(s: BerandaStats): KPI[] {
   return [
-    { icon: Users,       label: "Sumber Daya",      value: s.sdm,            sub: "Dokter + Pengguna",            tone: { bg: "bg-teal-50",    text: "text-teal-700",    ring: "ring-teal-100",    bar: "bg-teal-500"    } },
+    { icon: Users,       label: "Sumber Daya",      value: s.sdm,            sub: "Dokter",                       tone: { bg: "bg-teal-50",    text: "text-teal-700",    ring: "ring-teal-100",    bar: "bg-teal-500"    } },
     { icon: Layers3,     label: "Katalog Klinis",   value: s.katalog,        sub: "Obat · Tindakan · Penunjang",  tone: { bg: "bg-sky-50",     text: "text-sky-700",     ring: "ring-sky-100",     bar: "bg-sky-500"     } },
     { icon: BookMarked,  label: "Reference",        value: s.reference,      sub: "ICD · Asesmen · SDKI · Skala", tone: { bg: "bg-rose-50",    text: "text-rose-700",    ring: "ring-rose-100",    bar: "bg-rose-500"    } },
     { icon: Network,     label: "Mapping Coverage", value: `${s.mapping}%`,  sub: "Avg cell terisi (8 matriks)",  tone: { bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-100", bar: "bg-emerald-500" } },

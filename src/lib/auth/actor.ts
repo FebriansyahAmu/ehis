@@ -2,8 +2,6 @@
 // FLOWS §6: AuthN/RBAC di Route guard; ABAC unit-scope + IDOR di Service via scopeBy(actor).
 //
 // Lapisan sesi = custom JWT (jose) — lihat lib/auth/jwt.ts. Redis DITUNDA:
-//   • revocation per-request (jti blocklist + tokenVersion) BELUM → access kedaluwarsa ≤30m
-//     membatasi window; revoke instan ditegakkan saat refresh (DB). (BACKEND-AUTH §5 degradasi.)
 //   • permission di-expand dari roles via rbacCache (in-process, pengganti cache Redis perm:{}).
 //
 // Gate bertahap (BACKEND-AUTH §8): AUTH_ENFORCE=false (default) → request tanpa sesi valid
@@ -12,9 +10,10 @@
 // aktif (SG-03, lib/auth/enforce.ts) → DEV actor tak pernah dipakai di production.
 
 import { cookies } from "next/headers";
-import { Errors } from "@/lib/errors/appError";
+import { AppError, Errors } from "@/lib/errors/appError";
 import { verifyAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
+import { periksaSesi } from "@/lib/auth/periksaSesi";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
 import { readCookie, ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookies";
 import { isAuthEnforced } from "@/lib/auth/enforce";
@@ -66,15 +65,10 @@ async function actorFromClaims(claims: AccessPayload): Promise<Actor> {
 
 /** Pilih: actor dari token (bila valid) → else 401 (enforce) → else DEV (transisi). */
 async function resolve(token: string | null): Promise<Actor> {
-  if (token) {
-    try {
-      return await actorFromClaims(await verifyAccessToken(token));
-    } catch {
-      // token basi/invalid: enforce → tolak; transisi → fall-through ke DEV.
-      if (enforce()) throw Errors.unauthenticated();
-    }
-  }
-  if (enforce()) throw Errors.unauthenticated();
+  const claims = token ? await verifyAccessToken(token).catch(() => null) : null;
+  const hasil = claims ? await periksaSesi(claims) : "berakhir";
+  if (claims && hasil === "berlaku") return actorFromClaims(claims);
+  if (enforce()) throw Errors.unauthenticated(undefined, hasil === "berubah" ? { sesiBerubah: true } : undefined);
   return DEV_ACTOR;
 }
 
@@ -85,6 +79,18 @@ export async function getActor(req: Request): Promise<Actor> {
     readCookie(req, ACCESS_COOKIE) ??
     (bearer?.toLowerCase().startsWith("bearer ") ? bearer.slice(7).trim() : null);
   return resolve(token);
+}
+
+export const sesiDitolak = (e: unknown): boolean => e instanceof AppError && e.code === "UNAUTHENTICATED";
+
+export async function sesiMasihBerlaku(req: Request): Promise<boolean> {
+  try {
+    await getActor(req);
+    return true;
+  } catch (e) {
+    if (sesiDitolak(e)) return false;
+    throw e;
+  }
 }
 
 /** Actor untuk konteks SERVER tanpa Request (Server Component / SSR Service-call). */

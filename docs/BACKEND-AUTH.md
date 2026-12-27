@@ -5,9 +5,9 @@
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** — terutama §6 (Authz 4 lapis). Bila konflik, FLOWS menang.
 > **Terkait:** [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md) (B0/B1.9 RBAC) · memori `project_backend_stack`.
-> Sumber RBAC existing (frontend mock): [rbacShared.ts](../src/components/master/mapping/rbac/rbacShared.ts) · [penggunaShared.ts](../src/components/master/pengguna/penggunaShared.ts).
+> Label dan warna peran di layar: [peran.ts](../src/lib/pengguna/peran.ts) · [rbacShared.ts](../src/components/master/mapping/rbac/rbacShared.ts).
 >
-> **Model auth:** **hybrid** — JWT access pendek + DB refresh rotating + (Redis revocation ⏳ ditunda).
+> **Model auth:** **hybrid** — JWT access pendek + DB refresh rotating + status dan versi sesi dicocokkan ke database tiap permintaan (simpanan 5 detik di memori, 2026-12-27).
 > **Lapisan sesi:** **custom JWT (`jose`)** — bukan Auth.js v5 (keputusan ulang 2026-06-07 §10 #7).
 > **Status:** ✅ **AKTIF & ditegakkan (`AUTH_ENFORCE=true`, 2026-06-07)** — login/refresh/logout/me · JWT issue/verify · refresh rotation + reuse detection · lockout DB · RBAC seed (96 perm/183 grant) · proxy optimistic · FE wiring (SessionContext/Navbar). Akun `superadmin` (Admin global) terverifikasi; smoke-test enforce lulus. Tersisa: ABAC `requireScope` (sebelum modul klinis) + `AUTH_SECRET` prod + hardening (Redis/argon2id/audit) — lihat §11.
 
@@ -17,7 +17,7 @@
 
 **Auth OWNS:**
 - Identitas user (`User`), kredensial (argon2id), status akun (aktif/suspend/lock).
-- Sesi: access JWT pendek + refresh token DB (rotating) + revocation Redis.
+- Sesi: access JWT pendek + refresh token DB (rotating) + pemeriksaan sesi ke database.
 - **Enforcement** authz 4 lapis (FLOWS §6): AuthN · RBAC · ABAC/unit-scope · IDOR helper.
 - Guard helpers yang dipakai semua domain: `requireAuth` · `requirePermission` · `requireScope`.
 - `proxy.ts` (optimistic redirect) + Auth.js v5 wiring.
@@ -44,7 +44,7 @@
 | roles → **`UserRole` (M:N)** | **multi-role** (keputusan terkunci). Permission efektif = **union** semua role per leaf/action (§2.2) |
 | `dokterId` FK→Practitioner nullable | link untuk role klinis (Dokter/SpPK/SpRad) |
 | `status` enum | `Active`\|`Suspended`\|`Locked` |
-| `tokenVersion` int default 0 | **bump = revoke semua sesi** (dicek per-request via Redis) |
+| `tokenVersion` int default 0 | **bump = semua access token lama ditolak** (dicek tiap permintaan ke database, simpanan 5 detik) |
 | `mfaEnabled` bool · `mfaSecret` (encrypted) nullable | TOTP — **DITUNDA pasca-MVP**; field disiapkan (forward-compat) |
 | `failedLoginCount` int · `lockedUntil` datetime nullable | brute-force lockout |
 | `lastLoginAt` · `createdAt`/`updatedAt`/`deletedAt` | soft-delete |
@@ -77,11 +77,12 @@
 | `revokedAt` nullable · `replacedById` nullable | rotasi/cabut |
 | `ip` · `userAgent` · `createdAt` · `lastUsedAt` | audit sesi (UU PDP) |
 
-### 2.5 Redis (bukan tabel)
-- `revoked:jti:{jti}` → blocklist access token (TTL = sisa umur token).
-- `tokenVersion:{userId}` → cache versi (cek cepat per-request; bump saat revoke).
-- `rl:login:{ip|username}` → counter rate-limit login.
-- `perm:{roleId}` → cache RBACMap role (invalidate saat Mapping Hub update).
+### 2.5 Pemeriksaan sesi dan riwayat akun (2026-12-27)
+- [periksaSesi](../src/lib/auth/periksaSesi.ts) mencocokkan `status` dan `tokenVersion` di token dengan database. Hasilnya disimpan di memori paling lama 5 detik per akun, dan permintaan yang bersamaan berbagi satu pembacaan. Simpanan yang tidak cocok selalu dibaca ulang sebelum menolak, jadi token baru langsung diterima.
+- Token yang ditolak karena versinya berubah (peran, unit kerja, atau kata sandi) dijawab 401 dengan `details.sesiBerubah`. Permintaan biasa menyegarkan sesi seperti biasa. Permintaan berkala (`tanpaPulihSesi`) menyegarkan sekali tanpa membuka dialog masuk ([segarkanDiam](../src/lib/sesi/segarSesi.ts)), jadi layar yang memuat ulang sendiri tidak berhenti.
+- Database yang gagal dibaca = galat server, bukan "sesi habis", supaya petugas tidak diminta masuk lagi tanpa sebab. Penjaga halaman memakai [actorHalaman](../src/lib/auth/actorHalaman.ts): dialihkan ke halaman masuk hanya bila sesinya ditolak, selain itu tampil [halaman galat](../src/app/error.tsx) dengan tombol Coba lagi.
+- `auth.riwayat_akun` menyimpan perubahan akun dan hanya bisa ditambah. **Kode baru yang mengubah peran, status, kata sandi, atau unit kerja wajib memanggil `catat` di [pengubahAkun](../src/lib/services/pengguna/pengubahAkun.ts)** di transaksi yang sama. `catat` menulis riwayat, menaikkan `tokenVersion`, dan mencabut token penyegar bila perlu.
+- Belum ada: blocklist per token sesudah keluar (SG-43) dan batas percobaan masuk per IP.
 
 ---
 
@@ -101,11 +102,11 @@ Login (kredensial) ─▶ Active ─(access exp 30m)─▶ Refresh(rotate) ─�
 - terbitkan **refresh token** (random, simpan **hash** di `RefreshToken`, set cookie httpOnly),
 - catat `lastLoginAt` + emit audit `LOGIN`. Rate-limit + reset `failedLoginCount`.
 
-**Per request (jalur panas)** — verify signature JWT (in-memory) → **1 cek Redis**: `jti` tak di-blocklist **dan** `tokenVersion` cocok → lolos. (≈ secepat JWT murni, tetap bisa dicabut.)
+**Per request (jalur panas)** — verify signature JWT (in-memory) → status akun aktif **dan** `tokenVersion` cocok dengan database (§2.5) → lolos. Paling banyak satu pembacaan per akun tiap 5 detik per proses.
 
-**Refresh** — access expired → kirim refresh → cek hash di DB + belum revoked + belum expired → **rotasi**: terbitkan refresh baru, `revokedAt` yang lama, link `replacedById`. **Reuse detection:** bila refresh sudah-revoked dipakai lagi → indikasi pencurian → revoke seluruh `familyId` + bump `tokenVersion`.
+**Refresh** — access expired → kirim refresh → cek hash di DB + belum revoked + belum expired → **rotasi**: terbitkan refresh baru, `revokedAt` yang lama, link `replacedById`. **Reuse detection:** bila refresh sudah-revoked dipakai lagi → indikasi pencurian → revoke seluruh `familyId` + bump `tokenVersion`. Bila keluarganya sudah tercabut semua (keluar, kata sandi baru, ditangguhkan), token itu hanya ditolak dan perangkat lain tidak terganggu.
 
-**Revoke instan** — logout 1 device: blocklist `jti` + revoke refresh. Revoke semua (pecat/ganti password/breach): **bump `tokenVersion`** (DB+Redis) → semua access invalid + hapus refresh user.
+**Revoke instan** — logout 1 device: revoke refresh (access token lama masih berlaku sampai habis masanya, SG-43). Revoke semua (akun ditangguhkan, dinonaktifkan, pegawai dihapus, kata sandi baru): **bump `tokenVersion`** + cabut refresh → ditolak paling lama 5 detik kemudian. Peran atau unit kerja berubah: bump saja, jadi sesi disegarkan sendiri dengan hak yang baru.
 
 **Lockout** — `failedLoginCount ≥ N` → set `lockedUntil` (backoff). Rate-limit Redis per IP+username.
 
@@ -171,9 +172,9 @@ Emit ke **BACKEND-AUDIT**: `LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `REFRESH`, `REVOKE
 |---|---|
 | Brute-force login | rate-limit Redis + `failedLoginCount`→`lockedUntil` (backoff) |
 | Refresh token dicuri & dipakai ulang | reuse detection (familyId revoked) → cabut semua sesi user |
-| Pecat staf / ganti password | `revokeAllSessions` → bump `tokenVersion` (instan) |
+| Pecat staf / ganti password | akun ikut nonaktif saat pegawainya dihapus atau dinonaktifkan ([akunPegawaiService](../src/lib/services/pengguna/akunPegawaiService.ts)) · bump `tokenVersion` + cabut refresh (≤ 5 detik) |
 | RBAC matrix berubah di Mapping Hub | invalidate cache `perm:{roleId}` |
-| **Redis down** | **graceful degradation** (terkunci): signature JWT tetap divalidasi (stateless); revoke-check di-skip → fall back JWT-only + **alert keras** + (opsional) cek `tokenVersion` ke DB untuk aksi sensitif. Risiko dibatasi TTL 30m. Revoke pada **refresh** tetap ketat (hit DB). **Bukan** fail-closed global (life-safety). |
+| **Database tidak menjawab** | Permintaan gagal dengan galat server dan bisa dicoba lagi, sesi tidak dianggap habis. Redis tidak dipakai. |
 | Clock skew JWT | toleransi kecil; `clock` injectable |
 
 ---
@@ -197,7 +198,7 @@ Legenda: `[x]` selesai · `[~]` sebagian/diadaptasi · `[ ]` belum · ⏳ sengaj
 - [x] Seed: Role (9) ✅ · **Permission (96) + RolePermission (183)** ✅ dari `rbacShared` ([seed_rbac](../prisma/migrations/20260607120000_seed_rbac/migration.sql) + [add_sdm_perms](../prisma/migrations/20260607130000_rbac_add_sdm_perms/migration.sql) — selaras resource-key route: `registration.pasien` · `master.pegawai` · `master.penugasan-ruangan`) · `unitScoped` Kasir/Registrasi → global ✅. **Akun `superadmin` (Admin global) ada ✅ (bootstrap beres)** · password **scrypt** (argon2id ⏳).
 
 ### AUTH1 — Core hybrid
-- [~] `lib/auth`: hash **scrypt** ✅ (argon2id ⏳ swap) · JWT issue/verify (`jose`, inject `clock`) ✅ · refresh rotation + **reuse detection** ✅ · **Redis revoke (`jti`/`tokenVersion`) ⏳ DITUNDA** (revoke ditegakkan saat refresh/DB; window ≤30m, §5).
+- [~] `lib/auth`: hash **scrypt** ✅ (argon2id ⏳ swap) · JWT issue/verify (`jose`, inject `clock`) ✅ · refresh rotation + **reuse detection** ✅ · **pencabutan sesi lewat database** ✅ (2026-12-27, ≤ 5 detik, §2.5).
 - [~] `authService` login/refresh/logout/revokeAll/changePassword ✅ · **lockout DB** ✅ · **rate-limit Redis ⏳ ditunda**.
 - [x] `authDal`.
 
@@ -230,11 +231,11 @@ Legenda: `[x]` selesai · `[~]` sebagian/diadaptasi · `[ ]` belum · ⏳ sengaj
 2. ✅ **TTL** — access **30 menit** · refresh **3 jam** (idle timeout, sliding saat rotasi).
 3. ✅ **MFA DITUNDA** pasca-MVP — field `mfaEnabled`/`mfaSecret` tetap di schema (forward-compat), enforcement nanti.
 4. ✅ **Unit-scope least-privilege** — `Role.unitScoped` flag: role global (Admin/Registrasi/Kasir) bypass; role scoped (Perawat/Dokter) **wajib ≥1 unit**, kosong = tolak data klinis.
-5. ✅ **Redis down = graceful degradation** — validasi JWT-only + alert + (opsional) `tokenVersion` ke DB untuk aksi sensitif; **bukan** fail-closed global (life-safety). Risiko dibatasi TTL 30m.
+5. ✅ **Pencabutan sesi dibaca dari database, bukan Redis** (diganti **2026-12-27**) — setiap permintaan memang sudah memerlukan database, jadi tidak ada titik gagal baru. Lebih dari satu proses server tetap aman, karena tiap proses membaca ulang paling lama 5 detik sekali.
 6. ⏳ **SSO/LDAP** — **terbuka** (Credentials lokal dulu; SSO menyusul bila RS punya IdP).
 7. ✅ **Lapisan sesi = custom JWT (`jose`), BUKAN Auth.js v5** (keputusan ulang **2026-06-07**). Manfaat Auth.js tipis di arsitektur ini (mekanisme berat sudah custom + Redis ditunda); SSO nanti ditambah di belakang seam `getActor`. Mengganti §4.7 awal.
 8. ✅ **Gate bertahap `AUTH_ENFORCE`** (env, **2026-06-07**) — satu sakelar menyatukan enforcement server (`getActor` → 401) + proxy redirect. `false` (default) = transisi/dev terbuka (fallback DEV actor); `true` = proteksi nyata. Cegah lockout pra-bootstrap. **Interim — dihapus saat auth wajib di prod.**
-9. ⏳ **Redis ditunda** (**2026-06-07**, belum di-setup) — revoke instan (`jti` blocklist), rate-limit, cache `perm:` ditunda; degradasi terkendali (§5): revoke via refresh/DB, window access ≤30m.
+9. ⏳ **Redis ditunda** (**2026-06-07**, belum di-setup) — blocklist `jti` (SG-43), rate-limit, cache `perm:` ditunda. Pencabutan sesi lewat database (§2.5).
 10. ✅ **`isSuperuser` ≠ `isGlobal`** (**2026-06-07**, [lib/auth/superuser.ts](../src/lib/auth/superuser.ts)) — bypass RBAC penuh = **`isSuperuser`** (HANYA role Admin, dari `SUPERUSER_ROLE_KEYS`); `assertCan` & `SessionContext.can()` pakai ini. **`isGlobal`** (dari `unitScoped=false`) kembali ke makna aslinya: bypass **unit-scope (ABAC)** saja, BUKAN RBAC. Sebelumnya tertukar → role global (Registrasi/Kasir) keliru bypass seluruh RBAC; kini ditegakkan benar (Fase 1 [TODO-RBAC-MODUL](../TODO-RBAC-MODUL.md)).
 
 ---

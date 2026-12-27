@@ -2,6 +2,7 @@
 // userDal (provisioning). Terima `tx?` (transaksi dimiliki Service). HANYA schema `auth`
 // (identitas pegawai untuk display via relasi User.pegawai). Acuan: docs/BACKEND-AUTH.md §4.4.
 
+import type { UserStatus } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
 
 // Identitas + otorisasi + state keamanan untuk login & rebuild sesi.
@@ -34,6 +35,14 @@ export function findAuthById(id: string, tx?: Tx) {
   return db(tx).user.findFirst({ where: { id, deletedAt: null }, select: authSelect });
 }
 
+export function findKeadaan(id: string, tx?: Tx): Promise<{ status: UserStatus; tokenVersion: number } | null> {
+  return db(tx).user.findFirst({ where: { id, deletedAt: null }, select: { status: true, tokenVersion: true } });
+}
+
+export async function tahanAkun(id: string, tx: Tx): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM auth.users WHERE id = ${id}::uuid FOR SHARE`;
+}
+
 /** Flat (roleKey × kode permission) untuk rbacCache. Hanya role aktif. */
 export async function loadRolePermissions(tx?: Tx): Promise<{ roleKey: string; kode: string }[]> {
   const rows = await db(tx).rolePermission.findMany({
@@ -59,7 +68,6 @@ export function resetFailedLogin(userId: string, ip: string | null, now: Date, t
   });
 }
 
-/** Bump = revoke SEMUA sesi user (dicek saat refresh selama Redis ditunda). */
 export function bumpTokenVersion(userId: string, tx?: Tx) {
   return db(tx).user.update({
     where: { id: userId },
@@ -110,6 +118,10 @@ export async function gantiRefresh(id: string, penggantiId: string, now: Date, t
 }
 
 /** Reuse detection: cabut seluruh family (token dicuri & dipakai ulang). */
+export async function keluargaAktif(familyId: string, tx?: Tx): Promise<boolean> {
+  return (await db(tx).refreshToken.count({ where: { familyId, revokedAt: null } })) > 0;
+}
+
 export function revokeFamily(familyId: string, now: Date, tx?: Tx) {
   return db(tx).refreshToken.updateMany({
     where: { familyId, revokedAt: null },

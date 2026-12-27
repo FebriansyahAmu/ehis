@@ -1,77 +1,58 @@
-// Zod schema + DTO User/akun (auth, sisi PROVISIONING saja — login/JWT belum dibangun).
-// Vocab status = enum Prisma auth.UserStatus (Active/Suspended/Locked). Frontend memetakan
-// Aktif/Suspended/Non_Aktif → enum ini di API client (lihat src/lib/api/users.ts).
-
 import { z } from "zod";
+import { SANDI_MAKS, SANDI_MIN } from "@/lib/pengguna/sandi";
 
-export const UserStatus = z.enum(["Active", "Suspended", "Locked"]);
+const PERAN_MAKS = 20;
+export const ALASAN_STATUS_MAKS = 200;
+
+export const StatusAkun = z.enum(["Active", "Suspended", "Locked"], "Pilih status akunnya");
+export type StatusAkun = z.infer<typeof StatusAkun>;
 
 const Username = z
-  .string()
+  .string("Isi username")
   .trim()
-  .min(3, "Username minimal 3 karakter")
-  .max(60)
-  .regex(/^[a-z0-9.]+$/, "Hanya huruf kecil, angka, titik");
+  .min(3, "Username paling sedikit 3 karakter")
+  .max(60, "Username paling banyak 60 karakter")
+  .regex(/^[a-z0-9.]+$/, "Pakai huruf kecil, angka, dan titik");
+const Sandi = z.string("Isi kata sandi").min(SANDI_MIN, `Kata sandi paling sedikit ${SANDI_MIN} karakter`).max(SANDI_MAKS, `Kata sandi paling banyak ${SANDI_MAKS} karakter`);
+const DaftarPeran = z.array(z.string().trim().min(1).max(40)).min(1, "Pilih paling sedikit satu peran").max(PERAN_MAKS);
 
-const Password = z.string().min(8, "Password minimal 8 karakter").max(200);
-const PegawaiId = z.string().uuid("pegawaiId tidak valid");
-
-// ── Create akun (POST /auth/users) — tertaut 1 pegawai (zero orphan account). Roles kosong;
-//    di-set di langkah assignRoles. ──
 export const CreateUserInput = z.object({
-  pegawaiId: PegawaiId,
+  pegawaiId: z.uuid("Pegawai tidak dikenal"),
   username: Username,
-  password: Password,
-  mustChangePassword: z.boolean().default(true),
+  password: Sandi,
+  roles: DaftarPeran,
 });
+export type CreateUserInput = z.infer<typeof CreateUserInput>;
 
-// ── Assign peran + status (PATCH /auth/users/:id/roles) — roles = KEY role (mis. "Dokter"). ──
-export const AssignRolesInput = z.object({
-  roles: z.array(z.string().trim().min(1)).min(1, "Pilih minimal 1 peran").max(9),
-  status: UserStatus.optional(),
-});
-
-// ── Update kredensial akun (PATCH /auth/users/:id) — ubah username dan/atau reset password.
-//    Patch parsial: kirim hanya field yang berubah; minimal 1. Password di-hash di Service. ──
 export const UpdateUserInput = z
   .object({
     username: Username.optional(),
-    password: Password.optional(),
-    mustChangePassword: z.boolean().optional(),
+    password: Sandi.optional(),
+    roles: DaftarPeran.optional(),
+    status: StatusAkun.optional(),
+    alasan: z.string().trim().min(5, "Alasan paling sedikit 5 huruf").max(ALASAN_STATUS_MAKS).optional(),
   })
-  .refine((d) => d.username !== undefined || d.password !== undefined || d.mustChangePassword !== undefined, {
-    message: "Tak ada perubahan kredensial",
+  .refine(({ username, password, roles, status }) => [username, password, roles, status].some((nilai) => nilai !== undefined), {
+    message: "Tidak ada yang diubah",
+  })
+  .refine(({ status, alasan }) => status === undefined || status === "Active" || alasan !== undefined, {
+    path: ["alasan"],
+    message: "Isi alasannya",
   });
+export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
 
-export const UserIdParam = z.object({ id: z.string().uuid("ID tidak valid") });
+export const UserIdParam = z.object({ id: z.uuid("Akun tidak dikenal") });
 
-// ── List akun (GET /auth/users) ───────────────────────────────────────────────
 export const ListUsersQuery = z.object({
-  q: z.string().trim().min(1).max(120).optional(), // username / nama / NIP
-  cursor: z.string().optional(),
+  q: z.string().trim().min(1).max(120).optional(),
+  status: StatusAkun.optional(),
+  peran: z.string().trim().min(1).max(40).optional(),
+  unit: z.string().trim().min(1).max(60).optional(),
+  cursor: z.uuid("Halaman tidak dikenal").optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type ListUsersQuery = z.infer<typeof ListUsersQuery>;
 
-export type CreateUserInput = z.infer<typeof CreateUserInput>;
-export type AssignRolesInput = z.infer<typeof AssignRolesInput>;
-export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
-export type UserStatusValue = z.infer<typeof UserStatus>;
-
-// ── DTO (tak pernah bocorkan passwordHash/tokenVersion) ────────────────────────
-export interface UserDTO {
-  id: string;
-  username: string;
-  status: UserStatusValue;
-  mustChangePassword: boolean;
-  pegawaiId: string;
-  /** namaTampil pegawai tertaut (display) — diisi Service via master.Pegawai. */
-  namaTampil: string;
-  roles: string[]; // key role (mis. ["Dokter","SpPK"])
-  createdAt: string;
-}
-
-/** Item ringkas untuk tabel Pengguna — gabung identitas pegawai (display). */
 export interface UserListItemDTO {
   id: string;
   username: string;
@@ -79,12 +60,18 @@ export interface UserListItemDTO {
   namaTampil: string;
   email: string | null;
   nip: string;
-  /** Unit kerja pegawai (nama, gabungan dipisah koma) dari master.Pegawai — display kolom Unit. */
+  profesi: string | null;
+  spesialistik: string | null;
   unitKerja: string | null;
   roles: string[];
-  status: UserStatusValue;
-  mustChangePassword: boolean;
-  isDokter: boolean;
+  status: StatusAkun;
+  terkunciSampai: string | null;
   lastLoginAt: string | null;
   createdAt: string;
+}
+
+export interface RingkasanAkunDTO {
+  status: Record<StatusAkun, number>;
+  administrator: number;
+  belumBerakun: number;
 }

@@ -1,38 +1,36 @@
-// userDal — akses Prisma MURNI domain auth (sisi provisioning). Tak ada aturan bisnis.
-// Terima `tx?` (transaksi dimiliki Service). passwordHash sudah di-hash Service sebelum sampai sini.
-// Modular-monolith: HANYA schema `auth`. Identitas pegawai (master.Pegawai) diakses Service via pegawaiDal.
-
+import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
-
-type UserStatus = "Active" | "Suspended" | "Locked";
+import type { StatusAkun } from "@/lib/schemas/user";
 
 export interface CreateUserData {
   pegawaiId: string;
   username: string;
   passwordHash: string;
-  mustChangePassword: boolean;
-  status?: UserStatus;
+  roleIds: string[];
 }
 
 export interface UpdateUserData {
   username?: string;
+  status?: StatusAkun;
   passwordHash?: string;
-  mustChangePassword?: boolean;
 }
 
-// Relasi standar: roles (+ role utk ambil key). Anti over-fetch (tanpa permissions/tokens).
-const detailInclude = { roles: { include: { role: true } } } as const;
+export interface SaringanAkun {
+  q?: string;
+  status?: StatusAkun;
+  peran?: string;
+  unit?: string;
+}
 
-// Kolom list: identitas akun + peran (key) + identitas pegawai tertaut (display). Tanpa hash/token.
-const listSelect = {
+const akunSelect = {
   id: true,
   username: true,
   status: true,
-  mustChangePassword: true,
+  lockedUntil: true,
   lastLoginAt: true,
   createdAt: true,
   pegawaiId: true,
-  roles: { select: { role: { select: { key: true } } } },
+  roles: { select: { role: { select: { key: true } } }, orderBy: { assignedAt: "asc" } },
   pegawai: {
     select: {
       namaLengkap: true,
@@ -41,90 +39,95 @@ const listSelect = {
       email: true,
       nip: true,
       unitKerja: true,
-      practitionerId: true,
       profesi: true,
+      spesialistik: true,
+      isActive: true,
     },
   },
-} as const;
+} as const satisfies Prisma.UserSelect;
 
-export type UserEntity = Awaited<ReturnType<typeof findById>>;
-export type UserListEntity = Awaited<ReturnType<typeof list>>["items"][number];
+export type AkunEntity = Prisma.UserGetPayload<{ select: typeof akunSelect }>;
 
-// ── Create ─────────────────────────────────────────────────────────────────---
-export function create(data: CreateUserData, tx?: Tx) {
+const mengandung = (kata: string) => ({ contains: kata, mode: "insensitive" as const });
+
+function dimana({ q, status, peran, unit }: SaringanAkun): Prisma.UserWhereInput {
+  return {
+    deletedAt: null,
+    status,
+    roles: peran ? { some: { role: { key: peran } } } : undefined,
+    pegawai: unit ? { unitKerja: mengandung(unit) } : undefined,
+    OR: q
+      ? [{ username: mengandung(q) }, { pegawai: { namaLengkap: mengandung(q) } }, { pegawai: { nip: mengandung(q) } }]
+      : undefined,
+  };
+}
+
+export function create({ roleIds, ...data }: CreateUserData, tx?: Tx): Promise<AkunEntity> {
   return db(tx).user.create({
-    data: {
-      pegawaiId: data.pegawaiId,
-      username: data.username,
-      passwordHash: data.passwordHash,
-      mustChangePassword: data.mustChangePassword,
-      ...(data.status ? { status: data.status } : {}),
-    },
-    include: detailInclude,
+    data: { ...data, mustChangePassword: true, roles: { create: roleIds.map((roleId) => ({ roleId })) } },
+    select: akunSelect,
   });
 }
 
-// ── Reads (soft-delete difilter) ──────────────────────────────────────────────
-export function findById(id: string, tx?: Tx) {
-  return db(tx).user.findFirst({ where: { id, deletedAt: null }, include: detailInclude });
+export function findById(id: string, tx?: Tx): Promise<AkunEntity | null> {
+  return db(tx).user.findFirst({ where: { id, deletedAt: null }, select: akunSelect });
 }
 
-/** Uniqueness username (citext → CI di DB). */
-export function findByUsername(username: string, tx?: Tx) {
-  return db(tx).user.findFirst({ where: { username, deletedAt: null }, select: { id: true } });
+export function findByUsername(username: string, tx?: Tx): Promise<{ id: string } | null> {
+  return db(tx).user.findFirst({ where: { username }, select: { id: true } });
 }
 
-/** 1 pegawai : 1 akun — cegah provisioning ganda. */
-export function findByPegawaiId(pegawaiId: string, tx?: Tx) {
-  return db(tx).user.findFirst({ where: { pegawaiId, deletedAt: null }, select: { id: true } });
+export function findByPegawaiId(pegawaiId: string, tx?: Tx): Promise<{ id: string } | null> {
+  return db(tx).user.findFirst({ where: { pegawaiId }, select: { id: true } });
 }
 
-/** Resolve KEY role → baris Role aktif (utk peta key→id saat assign). */
-export function findRolesByKeys(keys: string[], tx?: Tx) {
+export function findRolesByKeys(keys: string[], tx?: Tx): Promise<{ id: string; key: string }[]> {
   return db(tx).role.findMany({ where: { key: { in: keys }, isActive: true }, select: { id: true, key: true } });
 }
 
-/** List akun + cari (username / nama pegawai / NIP). Cursor by id (orderBy createdAt,id desc). */
-export async function list(params: { q?: string; cursor?: string; limit: number }, tx?: Tx) {
-  const { q, cursor, limit } = params;
+export async function list(
+  { cursor, limit, ...saringan }: SaringanAkun & { cursor?: string; limit: number },
+  tx?: Tx,
+): Promise<{ items: AkunEntity[]; nextCursor: string | null }> {
   const rows = await db(tx).user.findMany({
-    where: {
-      deletedAt: null,
-      ...(q
-        ? {
-            OR: [
-              { username: { contains: q, mode: "insensitive" as const } },
-              { pegawai: { namaLengkap: { contains: q, mode: "insensitive" as const } } },
-              { pegawai: { nip: { contains: q, mode: "insensitive" as const } } },
-            ],
-          }
-        : {}),
-    },
-    select: listSelect,
+    where: dimana(saringan),
+    select: akunSelect,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  const items = rows.slice(0, limit);
+  return { items, nextCursor: rows.length > limit ? items[items.length - 1].id : null };
 }
 
-// ── Mutations (dipanggil dalam transaksi Service) ─────────────────────────────
-/** Ganti seluruh peran user (delete-then-insert). */
-export async function replaceRoles(userId: string, roleIds: string[], tx?: Tx): Promise<void> {
-  const c = db(tx);
-  await c.userRole.deleteMany({ where: { userId } });
-  if (roleIds.length) {
-    await c.userRole.createMany({ data: roleIds.map((roleId) => ({ userId, roleId })) });
-  }
+export async function hitungStatus(tx?: Tx): Promise<{ status: StatusAkun; jumlah: number }[]> {
+  const baris = await db(tx).user.groupBy({ by: ["status"], where: { deletedAt: null }, _count: { _all: true } });
+  return baris.map(({ status, _count }) => ({ status, jumlah: _count._all }));
 }
 
-export function updateStatus(userId: string, status: UserStatus, tx?: Tx) {
-  return db(tx).user.update({ where: { id: userId }, data: { status } });
+export function hitungPeranAktif(kunci: readonly string[], tx?: Tx): Promise<number> {
+  return db(tx).user.count({
+    where: { deletedAt: null, status: "Active", roles: { some: { role: { key: { in: [...kunci] } } } } },
+  });
 }
 
-/** Ubah kredensial (username / passwordHash / mustChangePassword). Field undefined → tak diubah. */
-export function updateCredentials(userId: string, data: UpdateUserData, tx?: Tx) {
-  return db(tx).user.update({ where: { id: userId }, data, include: detailInclude });
+export async function kunciPemilikPeran(kunci: readonly string[], tx: Tx): Promise<void> {
+  await tx.$queryRaw`
+    SELECT u.id FROM auth.users u
+    WHERE EXISTS (
+      SELECT 1 FROM auth.user_roles ur JOIN auth.roles r ON r.id = ur.role_id
+      WHERE ur.user_id = u.id AND r.key = ANY(${[...kunci]}::text[])
+    )
+    ORDER BY u.id
+    FOR NO KEY UPDATE OF u`;
+}
+
+export async function replaceRoles(userId: string, roleIds: string[], tx: Tx): Promise<void> {
+  await tx.userRole.deleteMany({ where: { userId, roleId: { notIn: roleIds } } });
+  await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId, roleId })), skipDuplicates: true });
+}
+
+export async function ubah(userId: string, { passwordHash, ...data }: UpdateUserData, tx: Tx): Promise<void> {
+  const sandiBaru = passwordHash ? { passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null } : {};
+  await tx.user.update({ where: { id: userId }, data: { ...data, ...sandiBaru } });
 }

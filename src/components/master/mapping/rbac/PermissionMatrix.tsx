@@ -4,7 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronRight, CheckCheck, Square, Folder } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ROLE_CFG, type UserRole } from "@/components/master/pengguna/penggunaShared";
+import { ROLE_CFG, type UserRole } from "@/lib/pengguna/peran";
 import {
   type RBACMap, type CrudAction,
   PERMISSION_TREE, ACTION_CFG, type PermissionLeaf, type PermissionModule,

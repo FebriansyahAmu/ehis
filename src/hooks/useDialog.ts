@@ -5,6 +5,7 @@ export function useDialog<T>() {
   return {
     ...dialog,
     tampilkan: (isi: T) => setDialog(({ ke }) => ({ isi, buka: true, ke: ke + 1 })),
+    perbarui: (ubah: (isi: T) => T) => setDialog((lama) => (lama.isi === null ? lama : { ...lama, isi: ubah(lama.isi) })),
     setBuka: (buka: boolean) => setDialog((lama) => ({ ...lama, buka })),
   };
 }

@@ -9,6 +9,7 @@ import { encryptPii, hashPii, decryptPii, maskPii } from "@/lib/crypto/pii";
 import { Errors } from "@/lib/errors/appError";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { usiaTahun } from "@/lib/pasien/usia";
+import { akunPegawaiService } from "@/lib/services/pengguna/akunPegawaiService";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   CreatePegawaiInput,
@@ -22,9 +23,10 @@ import type { PegawaiEntity, PegawaiListEntity, UpdatePegawaiData } from "@/lib/
 type Dal = typeof defaultDal;
 type NonNullEntity = NonNullable<PegawaiEntity>;
 
-export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
+export function makePegawaiService(deps: { clock?: Clock; dal?: Dal; akunPegawai?: typeof akunPegawaiService } = {}) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
+  const akunPegawai = deps.akunPegawai ?? akunPegawaiService;
 
   // ── Helpers ─────────────────────────────────────────────────────────────---
   /** Parse ISO date (UTC eksplisit, deterministik). `noFuture` utk tanggal lahir. */
@@ -70,6 +72,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       jenisKelamin: p.jenisKelamin,
       statusPegawai: p.statusPegawai,
       profesi: p.profesi,
+      spesialistik: p.spesialistik,
       unitKerja: p.unitKerja,
       practitionerId: p.practitionerId,
       isDokter: isDokter(p),
@@ -119,16 +122,26 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   // ── Operasi domain ─────────────────────────────────────────────────────────
-  /** Tambah pegawai. NIK & NIP unik (cek dulu utk pesan ramah; DB unique = backstop). */
+  async function pastikanUnik(
+    { nik, nip, email }: { nik?: string; nip?: string; email?: string | null },
+    pemilikId?: string,
+  ): Promise<void> {
+    const kembar = async (medan: string, cari: Promise<{ id: string } | null>, pesan: string) => {
+      const ada = await cari;
+      if (ada && ada.id !== pemilikId) throw Errors.conflict(pesan, { fields: { [medan]: pesan } });
+    };
+    if (nik) await kembar("nik", dal.findByNikHash(hashPii(nik)), "NIK sudah terdaftar pada pegawai lain");
+    if (nip) await kembar("nip", dal.findByNip(nip), `NIP ${nip} sudah dipakai pegawai lain`);
+    if (email) await kembar("email", dal.findByEmail(email), "Email sudah dipakai pegawai lain");
+  }
+
   async function createPegawai(input: CreatePegawaiInput, _actor: Actor): Promise<PegawaiDTO> {
-    const nikHash = hashPii(input.nik);
-    if (await dal.findByNikHash(nikHash)) throw Errors.conflict("NIK sudah terdaftar pada pegawai lain");
-    if (await dal.findByNip(input.nip)) throw Errors.conflict(`NIP ${input.nip} sudah dipakai pegawai lain`);
+    await pastikanUnik(input);
 
     const created = await dal.create({
       nip: input.nip,
       nikEnc: encryptPii(input.nik),
-      nikHash,
+      nikHash: hashPii(input.nik),
       namaLengkap: input.namaLengkap,
       gelarDepan: input.gelarDepan,
       gelarBelakang: input.gelarBelakang,
@@ -165,6 +178,7 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       status: query.status,
       profesi: query.profesi,
       aktif: query.aktif === undefined ? undefined : query.aktif === "true",
+      tanpaAkun: query.akun === "belum",
       cursor: query.cursor,
       limit: query.limit,
     });
@@ -172,19 +186,11 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   /** Ubah pegawai. Version guard (optimistic concurrency). NIK/NIP unik dijaga. */
-  async function updatePegawai(id: string, input: UpdatePegawaiInput, _actor: Actor): Promise<PegawaiDTO> {
+  async function updatePegawai(id: string, input: UpdatePegawaiInput, actor: Actor): Promise<PegawaiDTO> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pegawai tidak ditemukan");
 
-    // Uniqueness saat NIK/NIP diganti (abaikan bila menunjuk dirinya sendiri).
-    if (input.nik) {
-      const dup = await dal.findByNikHash(hashPii(input.nik));
-      if (dup && dup.id !== id) throw Errors.conflict("NIK sudah terdaftar pada pegawai lain");
-    }
-    if (input.nip) {
-      const dup = await dal.findByNip(input.nip);
-      if (dup && dup.id !== id) throw Errors.conflict(`NIP ${input.nip} sudah dipakai pegawai lain`);
-    }
+    await pastikanUnik(input, id);
 
     // Profesi efektif setelah patch (input bisa skip → pakai existing). Bila bukan
     // "Dokter Spesialis" → spesialistik dipaksa null (kosongkan); bila ya → pass-through
@@ -200,12 +206,12 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       jenisKelamin: input.jenisKelamin,
       agama: input.agama,
       tempatLahir: input.tempatLahir,
-      tanggalLahir: toDate(input.tanggalLahir, { noFuture: true }),
+      tanggalLahir: input.tanggalLahir === null ? null : toDate(input.tanggalLahir, { noFuture: true }),
       statusPegawai: input.statusPegawai,
       profesi: input.profesi,
       spesialistik: spesialistikPatch,
       unitKerja: input.unitKerja,
-      tglMasuk: toDate(input.tglMasuk),
+      tglMasuk: input.tglMasuk === null ? null : toDate(input.tglMasuk),
       alamat: input.alamat,
       noHp: input.noHp,
       email: input.email,
@@ -221,21 +227,30 @@ export function makePegawaiService(deps: { clock?: Clock; dal?: Dal } = {}) {
       if (input.kontakDarurat !== undefined) await dal.replaceKontakDarurat(id, input.kontakDarurat, tx);
       const fresh = await dal.findById(id, tx);
       if (!fresh) throw Errors.notFound("Pegawai tidak ditemukan");
+      const berhenti = existing.isActive && !fresh.isActive;
+      await akunPegawai.selaraskan(
+        { pegawaiId: id, unitLama: existing.unitKerja, unitBaru: fresh.unitKerja, alasanBerhenti: berhenti ? "Data pegawainya dinonaktifkan" : null },
+        actor,
+        tx,
+      );
       return fresh;
     });
     return toDTO(updated);
   }
 
-  /**
-   * Soft-delete pegawai (version guard). TODO(cross-domain): bila pegawai punya akun
-   * login (auth.User.pegawaiId), cegah/handle via use-case orchestrator agar tidak
-   * meninggalkan akun yatim (FLOWS §"zero orphan account") — domain ini tetap murni.
-   */
-  async function deletePegawai(id: string, expectedVersion: number, _actor: Actor): Promise<void> {
+  async function deletePegawai(id: string, expectedVersion: number, actor: Actor): Promise<void> {
     const existing = await dal.findById(id);
     if (!existing) throw Errors.notFound("Pegawai tidak ditemukan");
-    const count = await dal.softDeleteWithVersion(id, expectedVersion, clock.now());
-    if (count === 0) throw Errors.conflictVersion();
+    await transaction(async (tx) => {
+      const count = await dal.softDeleteWithVersion(id, expectedVersion, clock.now(), tx);
+      if (count === 0) throw Errors.conflictVersion();
+      const { unitKerja } = existing;
+      await akunPegawai.selaraskan(
+        { pegawaiId: id, unitLama: unitKerja, unitBaru: unitKerja, alasanBerhenti: "Data pegawainya dihapus" },
+        actor,
+        tx,
+      );
+    });
   }
 
   return { createPegawai, getPegawai, listPegawai, updatePegawai, deletePegawai };

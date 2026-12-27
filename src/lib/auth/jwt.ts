@@ -1,6 +1,5 @@
 // Access JWT — terbit & verifikasi (jose, HS256). Acuan: docs/BACKEND-AUTH.md §3.
-// STATELESS: token tak disimpan; verify = signature + exp (in-memory). Umur pendek (30m)
-// membatasi window pasca-revoke selama Redis blocklist ditunda (lihat actor.ts/§5 degradasi).
+// STATELESS: token tak disimpan; verify = signature + exp (in-memory).
 // Clock injectable (FLOWS §14) → deterministik saat diuji.
 
 import { SignJWT, jwtVerify } from "jose";

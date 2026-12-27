@@ -60,6 +60,8 @@ function makeDal(over: Record<string, unknown> = {}) {
     findRefreshById: vi.fn().mockResolvedValue({ ...AKTIF, id: "r2" }),
     revokeRefresh: vi.fn().mockResolvedValue(undefined),
     gantiRefresh: vi.fn().mockResolvedValue(true),
+    tahanAkun: vi.fn().mockResolvedValue(undefined),
+    keluargaAktif: vi.fn().mockResolvedValue(true),
     revokeFamily: vi.fn().mockResolvedValue(undefined),
     revokeAllUserRefresh: vi.fn().mockResolvedValue(undefined),
     touchRefresh: vi.fn().mockResolvedValue(undefined),
@@ -124,6 +126,16 @@ describe("login", () => {
     await rejectsCode(svc.login({ username: "x", password: "y" }), "FORBIDDEN");
   });
 
+  it.each([
+    ["kata sandinya baru saja diatur ulang", { passwordHash: "scrypt$baru" }],
+    ["akunnya baru saja ditangguhkan", { status: "Suspended" }],
+  ])("tidak membuka sesi bila %s", async (_, terkini) => {
+    verify.mockReturnValue(true);
+    const { svc, dal } = build({ findAuthById: vi.fn().mockResolvedValue(makeUser(terkini)) });
+    await rejectsCode(svc.login({ username: "budi.santoso", password: "benar" }), "UNAUTHENTICATED");
+    expect(dal.createRefresh).not.toHaveBeenCalled();
+  });
+
   it("username tak ada → UNAUTHENTICATED (pesan generik)", async () => {
     const { svc } = build({ findByUsername: vi.fn().mockResolvedValue(null) });
     await rejectsCode(svc.login({ username: "hantu", password: "y" }), "UNAUTHENTICATED");
@@ -143,6 +155,18 @@ describe("refresh", () => {
     expect(dal.bumpTokenVersion).toHaveBeenCalledWith("u1", expect.anything());
   });
 
+  it("token lama yang keluarganya sudah dicabut tidak mengganggu perangkat lain", async () => {
+    const { svc, dal } = build({
+      findRefreshByHash: vi.fn().mockResolvedValue({
+        id: "r1", familyId: "f1", userId: "u1",
+        revokedAt: new Date("2026-06-06T23:00:00Z"), expiresAt: new Date("2026-06-07T02:00:00Z"),
+      }),
+      keluargaAktif: vi.fn().mockResolvedValue(false),
+    });
+    await rejectsCode(svc.refresh("perangkat-lama"), "UNAUTHENTICATED");
+    expect(dal.bumpTokenVersion).not.toHaveBeenCalled();
+  });
+
   it("token kedaluwarsa → UNAUTHENTICATED", async () => {
     const { svc } = build({
       findRefreshByHash: vi.fn().mockResolvedValue({
@@ -158,6 +182,16 @@ describe("refresh", () => {
     expect(dal.createRefresh).toHaveBeenCalledWith(expect.objectContaining({ familyId: "f1" }), expect.anything());
     expect(dal.gantiRefresh).toHaveBeenCalledWith("r1", "r2", NOW, expect.anything());
     expect(r.accessToken).toBe("AT");
+  });
+
+  it("memakai data akun yang dibaca sesudah barisnya ditahan", async () => {
+    const { svc, dal } = build({ findRefreshByHash: vi.fn().mockResolvedValue(AKTIF) });
+    await svc.refresh("valid");
+    expect(dal.tahanAkun.mock.invocationCallOrder[0]).toBeLessThan(dal.findAuthById.mock.invocationCallOrder[0]);
+    await rejectsCode(
+      build({ findRefreshByHash: vi.fn().mockResolvedValue(AKTIF), findAuthById: vi.fn().mockResolvedValue(makeUser({ status: "Suspended" })) }).svc.refresh("valid"),
+      "UNAUTHENTICATED",
+    );
   });
 
   it("token yang baru saja diganti tab lain → CONFLICT tanpa mencabut sesi", async () => {

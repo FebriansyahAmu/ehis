@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { ShieldCheck, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ROLE_CFG, type UserRole } from "@/components/master/pengguna/penggunaShared";
+import { ROLE_CFG, type UserRole } from "@/lib/pengguna/peran";
 import { type RBACMap, ROLE_ORDER, countTotalGrants } from "./rbacShared";
 
 interface RoleListPanelProps {

@@ -5,47 +5,11 @@ import { api } from "@/lib/api/client";
 import type {
   CreatePegawaiInput, UpdatePegawaiInput, PegawaiDTO, PegawaiListItemDTO,
 } from "@/lib/schemas/pegawai";
-import type { PegawaiFormData } from "@/components/master/pengguna/penggunaShared";
 
 export type { PegawaiDTO, PegawaiListItemDTO, UpdatePegawaiInput };
 
-/** Buang string kosong → undefined (field opsional di Zod menolak "" pada beberapa kasus). */
-const opt = (v?: string): string | undefined => {
-  const t = v?.trim();
-  return t ? t : undefined;
-};
-
-/**
- * PegawaiFormData (wizard) → CreatePegawaiInput (kontrak server).
- * `isDokter` TIDAK dikirim — server menurunkannya dari `profesi`/practitionerId.
- * `tglMasuk` sudah dibuang dari form → tak dikirim.
- */
-export function pegawaiFormToCreateInput(d: PegawaiFormData): CreatePegawaiInput {
-  const k = d.kontakDarurat;
-  return {
-    nik: d.nik,
-    nip: d.nip.trim(),
-    namaLengkap: d.namaLengkap.trim(),
-    gelarDepan: opt(d.gelarDepan),
-    gelarBelakang: opt(d.gelarBelakang),
-    jenisKelamin: d.jenisKelamin,
-    agama: opt(d.agama),
-    tempatLahir: opt(d.tempatLahir),
-    tanggalLahir: opt(d.tanggalLahir),
-    statusPegawai: d.statusPegawai,
-    profesi: opt(d.profesi),
-    spesialistik: d.profesi === "Dokter Spesialis" ? opt(d.spesialistik) : undefined,
-    unitKerja: opt(d.unitKerja),
-    alamat: opt(d.alamat),
-    noHp: opt(d.noHp),
-    email: opt(d.email),
-    kontakDarurat: k && k.nama.trim() ? [{ nama: k.nama, hubungan: k.hubungan, noHp: k.noHp }] : undefined,
-  };
-}
-
-/** POST /master/pegawai — tambah pegawai (server dedup NIK/NIP). Mengembalikan DTO (mask NIK). */
-export async function createPegawai(input: PegawaiFormData, signal?: AbortSignal): Promise<PegawaiDTO> {
-  const { data } = await api.post<PegawaiDTO>("/master/pegawai", pegawaiFormToCreateInput(input), { signal });
+export async function createPegawai(input: CreatePegawaiInput, signal?: AbortSignal): Promise<PegawaiDTO> {
+  const { data } = await api.post<PegawaiDTO>("/master/pegawai", input, { signal });
   return data;
 }
 
@@ -70,6 +34,7 @@ export interface ListPegawaiParams {
   status?: string;
   profesi?: string; // exact (mis. "Perawat") — picker tenaga
   aktif?: "true" | "false";
+  akun?: "belum";
   cursor?: string;
   limit?: number;
 }

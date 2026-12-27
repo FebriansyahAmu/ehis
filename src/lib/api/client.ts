@@ -9,7 +9,7 @@
 //  • Mendukung AbortSignal → batalkan in-flight saat unmount (anti memory leak / set-state-after-unmount).
 
 import { uuidBaru } from "@/lib/core/uuid";
-import { pulihkanSesi } from "@/lib/sesi/segarSesi";
+import { pulihkanSesi, segarkanDiam } from "@/lib/sesi/segarSesi";
 
 const BASE = "/api/v1";
 
@@ -70,6 +70,11 @@ export interface ApiResult<T> {
   status: number;
 }
 
+async function sesiBerubah(res: Response): Promise<boolean> {
+  const isi = await res.clone().json().catch(() => null);
+  return isi?.error?.details?.sesiBerubah === true;
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -107,8 +112,11 @@ async function request<T>(
   }
 
   // Access JWT kedaluwarsa → coba rotasi refresh sekali, lalu ulangi request asli.
-  if (res.status === 401 && !isRetry && !opts.tanpaPulihSesi && !NO_REFRESH.has(path)) {
-    if (await pulihkanSesi(dikirim, opts.signal)) return request<T>(method, path, opts, true);
+  if (res.status === 401 && !isRetry && !NO_REFRESH.has(path)) {
+    const pulih = opts.tanpaPulihSesi
+      ? (await sesiBerubah(res)) && (await segarkanDiam(dikirim))
+      : await pulihkanSesi(dikirim, opts.signal);
+    if (pulih) return request<T>(method, path, opts, true);
   }
 
   let json: unknown;

@@ -1,4 +1,4 @@
-import { ROLE_CFG, type UserRole } from "@/components/master/pengguna/penggunaShared";
+import { ROLE_CFG, type UserRole } from "@/lib/pengguna/peran";
 
 // ── Types ─────────────────────────────────────────────────
 
