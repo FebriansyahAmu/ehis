@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/ui/utils";
-import { UNIT_CATEGORY_CFG, UNIT_CATEGORY_ORDER, type LayananUnit } from "../layanan/layananShared";
+import { UNIT_CATEGORY_CFG, UNIT_CATEGORY_ORDER } from "./kategoriRuangan";
 import { kelompokkanKolom, sembunyikan, tampilkanHanya, type KolomRuangan } from "./kolomRuangan";
 
 interface Props<K extends KolomRuangan> {
@@ -171,12 +171,11 @@ function BarisKolom({
   onFokus: () => void;
 }) {
   const id = useId();
-  const kategori: LayananUnit["category"] = kolom.category;
   return (
     <li className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-slate-50">
       <Checkbox id={id} checked={tampil} onCheckedChange={(v) => onUbah(v === true)} />
       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-0.5">
-        <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", tampil ? UNIT_CATEGORY_CFG[kategori].dot : "bg-slate-300")} />
+        <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", tampil ? UNIT_CATEGORY_CFG[kolom.category].dot : "bg-slate-300")} />
         <span className={cn("line-clamp-2 m-xs", tampil ? "text-slate-800" : "text-slate-500")} title={kolom.nama}>
           {kolom.nama}
         </span>

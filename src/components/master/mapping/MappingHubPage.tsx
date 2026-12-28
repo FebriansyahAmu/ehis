@@ -17,16 +17,12 @@ import type { RadCatalogDTO } from "@/lib/schemas/master/radCatalog";
 import type { TarifTindakanDTO } from "@/lib/schemas/master/tarifTindakan";
 import type { TarifLabTestDTO } from "@/lib/schemas/master/tarifLabTest";
 import type { TarifRadCatalogDTO } from "@/lib/schemas/master/tarifRadCatalog";
-import type { ObatDTO } from "@/lib/schemas/master/obat";
-import type { FormulariumEdgeDTO } from "@/lib/schemas/master/formularium";
-import type { BmhpDTO } from "@/lib/schemas/master/bmhp";
-import type { FormulariumBmhpEdgeDTO } from "@/lib/schemas/master/formulariumBmhp";
 import MappingHubSidebar from "./MappingHubSidebar";
 import SDMAssignmentPane from "./sdm/SDMAssignmentPane";
 import KewenanganPane from "./kewenangan/KewenanganPane";
 import LayananUnitPane from "./layanan/LayananUnitPane";
 import TarifHubPane from "./tarif/TarifHubPane";
-import KetersediaanFarmasiPane from "./formularium/KetersediaanFarmasiPane";
+import KetersediaanFarmasiPane from "./farmasi/KetersediaanFarmasiPane";
 import PenjaminRuanganPane from "./penjamin-ruangan/PenjaminRuanganPane";
 import DpjpBpjsPane from "./dpjp/DpjpBpjsPane";
 import RBACPane from "./rbac/RBACPane";
@@ -76,14 +72,6 @@ interface MappingHubPageProps {
   initialTarifLab?: TarifLabTestDTO[];
   /** Edge tarif rad dari SSR — diteruskan ke Tarif Matrix grup Rad (seed map persist). */
   initialTarifRad?: TarifRadCatalogDTO[];
-  /** Katalog obat dari SSR — diteruskan ke Ketersediaan Farmasi sub Obat (baris matrix). */
-  initialObat?: ObatDTO[];
-  /** Edge formularium Obat dari SSR — diteruskan ke Ketersediaan Farmasi sub Obat (seed map). */
-  initialFormularium?: FormulariumEdgeDTO[];
-  /** Katalog BMHP dari SSR — diteruskan ke Ketersediaan Farmasi sub BMHP (baris matrix). */
-  initialBmhp?: BmhpDTO[];
-  /** Edge ketersediaan BMHP dari SSR — diteruskan ke Ketersediaan Farmasi sub BMHP (seed map). */
-  initialFormulariumBmhp?: FormulariumBmhpEdgeDTO[];
 }
 
 export default function MappingHubPage(props: MappingHubPageProps) {
@@ -124,7 +112,7 @@ export default function MappingHubPage(props: MappingHubPageProps) {
                 <h1 className="mt-0.5 m-lg font-bold text-slate-900">Mapping Hub</h1>
                 <p className="mt-0.5 m-xs text-slate-500">
                   Satu pintu untuk mengelola semua relasi antar entitas master — penugasan SDM,
-                  kewenangan klinis, tarif, dan formularium.
+                  kewenangan klinis, tarif, dan ketersediaan farmasi.
                 </p>
               </div>
               <DensityToggle density={density} onChange={setDensity} />
@@ -162,7 +150,7 @@ function renderPane(key: SubpageKey, props: MappingHubPageProps) {
   if (key === "kewenangan")  return <KewenanganPane initialDokters={props.initialDokters} />;
   if (key === "layanan")     return <LayananUnitPane />;
   if (key === "tarif")       return <TarifHubPane tindakan={props.initialTindakan} lab={props.initialLab} rad={props.initialRad} tree={props.initialTree} tarif={props.initialTarif} tarifLab={props.initialTarifLab} tarifRad={props.initialTarifRad} />;
-  if (key === "formularium") return <KetersediaanFarmasiPane obat={props.initialObat} formularium={props.initialFormularium} bmhp={props.initialBmhp} formulariumBmhp={props.initialFormulariumBmhp} tree={props.initialTree} />;
+  if (key === "formularium") return <KetersediaanFarmasiPane />;
   if (key === "penjamin-ruangan") return <PenjaminRuanganPane />;
   if (key === "dpjp-bpjs")   return <DpjpBpjsPane />;
   if (key === "rbac")        return <RBACPane />;

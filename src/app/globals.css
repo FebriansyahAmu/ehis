@@ -31,6 +31,7 @@
 
 /* ── Tailwind v4 dark variant (class-based for toggle) ──── */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant pas-layar (@media (min-width: 64rem) and (min-height: 54rem));
 
 /* ── shadcn/ui tokens (docs/ENGINEERING-RULES.md §4) ────────
  * Kelas semantik (bg-primary, text-muted-foreground, border-border, …) hanya dipakai komponen

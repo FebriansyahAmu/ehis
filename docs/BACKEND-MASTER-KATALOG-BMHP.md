@@ -207,8 +207,8 @@ function formatBmhpKode(periode: string, seq: number) { return `BHP-${periode}${
 
 - **Mapping Hub — Ketersediaan Farmasi (sub BMHP) ✅ 2026-06-19:** grant BMHP⇄Location via tabel
   **terpisah** `master.FormulariumBmhp` (BUKAN reuse `FormulariumObat`) — "daftar standar depo per
-  lokasi farmasi". Endpoint `/master/formularium-bmhp` (+`/:id`, gate `master.mapping`). FE = sub-pane
-  BMHP (segmented Obat|BMHP) di [Ketersediaan Farmasi](../src/components/master/mapping/formularium/).
+  lokasi farmasi". Endpoint `GET`/`PATCH /master/ketersediaan-farmasi` (gate `master.mapping`, sejak 2026-12-29). FE = tab
+  BMHP di [Ketersediaan Farmasi](../src/components/master/mapping/farmasi/KetersediaanFarmasiPane.tsx).
   Detail → [BACKEND-MAPPING.md §6b](BACKEND-MAPPING.md#6b-bmhp-daftar-standar-depo--2026-06-19).
 - **Klinis (Tindakan/paket):** BMHP melekat ke tindakan → endpoint baca `GET /master/bmhp-tersedia`
   (mirror [obat-tersedia](../src/app/api/v1/master/obat-tersedia/route.ts), gate **`clinical.tindakan:read`**)

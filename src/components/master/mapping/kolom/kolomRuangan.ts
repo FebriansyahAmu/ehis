@@ -1,7 +1,14 @@
-import { unitTerdekat } from "@/lib/master/layananUnit/ruangan";
-import type { LayananUnit } from "../layanan/layananShared";
+import { unitTerdekat } from "@/lib/master/matriks/ruangan";
+import type { UnitCategory } from "./kategoriRuangan";
 
-export type KolomRuangan = Pick<LayananUnit, "id" | "kode" | "nama" | "category" | "unitId" | "unitNama">;
+export interface KolomRuangan {
+  id: string;
+  kode: string;
+  nama: string;
+  category: UnitCategory;
+  unitId: string;
+  unitNama: string;
+}
 
 export interface KelompokKolom<K extends KolomRuangan> {
   unitId: string;

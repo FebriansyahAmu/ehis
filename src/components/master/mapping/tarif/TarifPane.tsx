@@ -30,7 +30,7 @@ import {
   type RowKategori, type RowKind,
   ROW_KATEGORI_CFG, ROW_KATEGORI_ORDER,
   rowsFromTindakan, rowsFromLab, rowsFromRad, tindakanRecordsFromDTO,
-} from "../layanan/layananShared";
+} from "./barisTarif";
 import {
   type TarifMap, type TarifCell, type TarifInput, type JenisRuanganTier, type TarifPenjamin,
   TARIF_PENJAMIN, tiersFromTree, validTiersForPenjamin, mapFromEdges, getCell, setCell, clearCell,

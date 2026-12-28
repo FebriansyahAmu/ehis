@@ -20,7 +20,8 @@ const HREF = {
   penugasan: "/ehis-master/mapping?sub=sdm",
   layanan: "/ehis-master/mapping?sub=layanan",
   tarif: "/ehis-master/mapping?sub=tarif",
-  persediaan: "/ehis-master/mapping?sub=formularium",
+  obatDepo: "/ehis-master/mapping?sub=formularium",
+  bmhpDepo: "/ehis-master/mapping?sub=formularium&katalog=bmhp",
   dpjp: "/ehis-master/mapping?sub=dpjp-bpjs",
   dokter: "/ehis-master/dokter",
   jadwal: "/ehis-master/jadwal-dokter",
@@ -65,11 +66,11 @@ export const ATURAN_KESIAPAN = {
   },
   obatDepo: {
     kelompok: "layanan", label: "Obat tersedia di depo", satuan: "obat",
-    akibat: "Tidak muncul saat dokter menulis resep", izin: "master.katalog", href: HREF.persediaan,
+    akibat: "Tidak muncul saat dokter menulis resep", izin: "master.katalog", href: HREF.obatDepo,
   },
   bmhpDepo: {
     kelompok: "layanan", label: "BMHP tersedia di depo", satuan: "BMHP",
-    akibat: "Tidak muncul di order BMHP", izin: "master.katalog", href: HREF.persediaan,
+    akibat: "Tidak muncul di order BMHP", izin: "master.katalog", href: HREF.bmhpDepo,
   },
   tindakanTarif: {
     kelompok: "tarif", label: "Tindakan bertarif", satuan: "tindakan",

@@ -217,6 +217,6 @@ Per sub-domain, layering **Route → Service → DAL → Prisma** (API-RULES):
 
 1. **Role baru `Logistik`** vs cukup grant `inventory.*` ke Apoteker + Admin? (default usul: buat role `Logistik`.)
 2. **Cakupan lokasi stok:** semua `Location` (Gudang + Depo Farmasi + ruangan unit) atau hanya kategori Farmasi/Gudang? (usul: Location bertanda "menyimpan stok" — butuh flag/inferensi dari kategori.)
-3. **BMHP ter-assign location:** ✅ `master.FormulariumBmhp` + `/master/formularium-bmhp` **sudah ada** (2026-06-19, Mapping Hub → Ketersediaan Farmasi sub BMHP). **Sisa:** FE picker "Daftar Barang" BMHP belum baca filter lokasi → sementara masih tampil seluruh katalog BMHP aktif.
+3. **BMHP ter-assign location:** ✅ `master.FormulariumBmhp` + `/master/ketersediaan-farmasi` **sudah ada** (2026-06-19, endpoint diganti 2026-12-29, Mapping Hub → Ketersediaan Farmasi sub BMHP). **Sisa:** FE picker "Daftar Barang" BMHP belum baca filter lokasi → sementara masih tampil seluruh katalog BMHP aktif.
 4. **Nama modul UI:** "EHIS Inventory" / "EHIS Logistik" / "EHIS Gudang"? (usul: **Inventory**.)
 5. **Hapus `depoMock.ts`** saat cabut Distribusi — pastikan tak ada konsumen lain.

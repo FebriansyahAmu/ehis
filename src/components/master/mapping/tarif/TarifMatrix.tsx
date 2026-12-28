@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import {
   type LayananRow, type RowKategori,
   ROW_KATEGORI_CFG, ROW_KATEGORI_ORDER, groupRowsByKategori,
-} from "../layanan/layananShared";
+} from "./barisTarif";
 import { fmtRupiahShort } from "@/lib/master/penjaminMock";
 import {
   type TarifMap, type TarifCell, type TarifInput, type JenisRuanganTier, TIER_GROUP_CFG, getCell,
