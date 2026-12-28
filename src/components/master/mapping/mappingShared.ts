@@ -68,7 +68,7 @@ export const SUBPAGE_REGISTRY: SubpageConfig[] = [
     desc: "Obat & BMHP × Lokasi Farmasi",
     icon: Pill,
     status: "ready",
-    accent: { bg: "bg-violet-50", text: "text-violet-700", ring: "ring-violet-200" },
+    accent: { bg: "bg-teal-50", text: "text-teal-700", ring: "ring-teal-200" },
   },
   {
     key: "penjamin-ruangan",

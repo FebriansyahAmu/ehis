@@ -90,7 +90,6 @@ function tierKeyOf(lt: LocationType, kelas: LocationKelas | null | undefined): s
   return lt; // IGD | ICU | HCU | Isolasi | OK → key = enum
 }
 
-/** Derive daftar tier (distinct) dari master Ruangan tree — analog unitsFromTree (Layanan Unit). */
 export function tiersFromTree(tree: AnyNode[]): JenisRuanganTier[] {
   const keys = new Set<string>();
   for (const n of tree) {
@@ -234,9 +233,6 @@ export function calcStats(
     max: Math.max(...values),
   };
 }
-
-// Konversi DTO → TindakanRecord baris matrix → pakai tindakanRecordsFromDTO dari layananShared
-// (federasi tindakan+lab). Tak diduplikasi di sini lagi.
 
 export function roundIDR(n: number): number {
   return Math.max(0, Math.round(n / 500) * 500);

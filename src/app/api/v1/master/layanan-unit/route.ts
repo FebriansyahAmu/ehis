@@ -1,6 +1,6 @@
 import { route } from "@/lib/http/route";
-import { PerubahanLayananInput } from "@/lib/schemas/master/layananUnit/matriks";
-import { matriksLayananService } from "@/lib/services/master/layananUnit/matriksLayananService";
+import { PerubahanLayananInput } from "@/lib/schemas/master/matriks/matriks";
+import { matriksLayananService } from "@/lib/services/master/matriks/matriksService";
 
 export const GET = route({
   resource: "master.mapping",
