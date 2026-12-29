@@ -1,7 +1,7 @@
 # FHIR / SatuSehat — RULES (kontrak menulis panggilan ke SatuSehat)
 
 > **Baca SEBELUM menulis/mengubah integrasi SatuSehat apa pun.** Aturan kanonik; menang bila konflik
-> dengan kebiasaan lama FE mock. Roadmap eksekusi: [TODO-FHIR.md](../TODO-FHIR.md).
+> dengan kebiasaan lama FE mock. Roadmap eksekusi: [TODO-FHIR.md](../.docs/TODO-FHIR.md).
 > Pola layering umum: [docs/BACKEND-FLOWS.md](BACKEND-FLOWS.md) · [docs/API-RULES.md](API-RULES.md).
 > Kembar pola: [docs/BPJS-WS-RULES.md](BPJS-WS-RULES.md) (connector spine yang di-mirror di sini).
 > **Status: DESAIN (belum ada kode).** Skema & signature di bawah = rancangan untuk direview, bukan implementasi.
@@ -154,7 +154,7 @@ Swap mock→real = ganti isi connector (`SATUSEHAT_MODE`) → **Route & FE tak b
 - `SATUSEHAT_MODE=mock|sandbox|prod`. `mock` = parity dev/CI (shape sama, tanpa jaringan; connector menolak
   jalan → adapter mock di service, pola `callBpjs` menolak `mode=mock`).
 - **Sandbox dulu** (`api-satusehat-stg.dto.kemkes.go.id`). **Write ke prod DILARANG** sebelum sandbox hijau.
-- Base host & path: [TODO-FHIR.md §0](../TODO-FHIR.md). Config `import "server-only"` + Zod + `blankToUndef`
+- Base host & path: [TODO-FHIR.md §0](../.docs/TODO-FHIR.md). Config `import "server-only"` + Zod + `blankToUndef`
   (pola [config.ts](../src/lib/bpjs/server/config.ts)).
 
 ## R14 — Jangan log payload sensitif
@@ -186,7 +186,7 @@ Swap mock→real = ganti isi connector (`SATUSEHAT_MODE`) → **Route & FE tak b
 
 ## R16 — Bundle transaction: satu Bundle per Service Module, urut-referensi
 
-- Kirim **`Bundle type=transaction`** per unit sesuai komposisi resmi ([TODO-FHIR.md §1e](../TODO-FHIR.md)):
+- Kirim **`Bundle type=transaction`** per unit sesuai komposisi resmi ([TODO-FHIR.md §1e](../.docs/TODO-FHIR.md)):
   Rawat Jalan (`AMB`) · IGD (`EMER`, +triase) · Rawat Inap (`IMP`) · Kefarmasian (2-fase).
 - Referensi antar-entry pakai `fullUrl: urn:uuid:<x>` + `request.method/url`. Urutan mengikuti alur klinis
   (Patient → Encounter → anamnesis → pemeriksaan → penalaran → rencana → penunjang → tindakan → obat → Composition).

@@ -4,8 +4,8 @@
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** (core rules · tech · best practices). Bila konflik, FLOWS menang.
 > **1 file per grup pengerjaan** master (`BACKEND-MASTER-<GRUP>.md`). File ini = grup **Katalog Klinis** (Obat · **Tindakan** · Lab · Radiologi · **ICD** · SDKI). Peta seluruh grup → [BACKEND-MASTER-SUMBER-DAYA §0](BACKEND-MASTER-SUMBER-DAYA.md#0-peta-grup-master-urut-frontend-ehis-master).
-> **Dokumen terkait:** [API-RULES](API-RULES.md) (resep endpoint) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC) · [TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md) (federasi billable-service — **konsumen** katalog ini).
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md#b12-katalog-klinis).
+> **Dokumen terkait:** [API-RULES](API-RULES.md) (resep endpoint) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC) · [TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md) (federasi billable-service — **konsumen** katalog ini).
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md#b12-katalog-klinis).
 >
 > **Stack:** PostgreSQL · Prisma (`@@schema("master")`) · layered **Route→Service→DAL→Prisma** · Redis cache-aside (menyusul) · Auth.js RBAC.
 > **Status:** **Katalog Tindakan ✅ backend + FE wired (2026-06-12)** — schema + migrasi + Zod + DAL + Service + 4 endpoint + client + page swap SSR-hybrid; kode ICD-9 **opsional**; 16 kategori (11 awal + 5 tambahan); **dikonsumsi Mapping Hub → Layanan Unit** (§A.8). · **ICD-10/9 ✅ backend + wired (2026-06-07)** — lihat §B. · **Katalog Lab ✅ backend + FE wired (2026-06-12)** — model **Tes→Parameter** (panel): `LabTest`+`LabParameter` (rujukan numerik per-parameter = JSONB) + migrasi + Zod + DAL (nested **replace-all**) + Service + 4 endpoint + client + **form rewrite** (tab Parameter · **Satuan combobox** riset · **DiscardDialog** · field **KODE dihapus**) + SSR-hybrid; **seeded 38 tes / 88 parameter** standar (PMK 43/2013 · NCEP ATP III · WHO · SAMHSA) — §C. · **Katalog Obat ✅ backend + FE wired + seeded (2026-06-13)** — schema flat + **pemetaan KFA = blok JSONB** (POA/POV/Rute/Bentuk Sediaan + BZA/dosis, interop FHIR SatuSehat) + migrasi + Zod + DAL + Service + 4 endpoint + client + SSR-hybrid; **OBAT_MOCK dihapus** (data → `obatSeed.ts`), **seeded 28 obat / 17 ter-KFA / 4 LASA**; konsumen mock (Formularium · Distribusi · Beranda · billing `priceResolver`) **dimigrasi off mock** — §C.1. · **Katalog Radiologi ✅ backend + FE wired + seeded (2026-06-17)** — schema `RadCatalog` (leaf, blok tat/persiapan/kontras/DRL/reporting = **JSONB**, kode `RAD-NNNN` **auto-gen** counter) + migrasi + Zod + DAL + Service + 4 endpoint + client + SSR-hybrid (DiscardDialog) + **form: Kode read-only "Auto" · Kode ICD-9 OPSIONAL (manual/dropdown master ICD) · modalitas FHIR SatuSehat + subtype**; **`RAD_KATALOG_MOCK` dihapus** (data → `radCatalogSeed.ts`), **seeded 24 pemeriksaan** (8 modalitas XR/CT/MR/RF/US/MG/DXA/NM); konsumen `OrderRadTab` + Beranda **dimigrasi off mock** — §C.4.
@@ -14,7 +14,7 @@
 
 ## 0. Cakupan grup
 
-Grup **Katalog Klinis** (`/ehis-master` → menu "Katalog Klinis"). Tiap sub-master **berdiri sendiri** (field domain spesifik) — JANGAN disatukan ke satu tabel; federasi lintas-katalog dilakukan di layer **chargemaster** (lihat [TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md), Opsi A).
+Grup **Katalog Klinis** (`/ehis-master` → menu "Katalog Klinis"). Tiap sub-master **berdiri sendiri** (field domain spesifik) — JANGAN disatukan ke satu tabel; federasi lintas-katalog dilakukan di layer **chargemaster** (lihat [TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md), Opsi A).
 
 | Sub-master | Route FE | Mock / tipe FE | Status backend |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Grup **Katalog Klinis** (`/ehis-master` → menu "Katalog Klinis"). Tiap sub-mas
 | Katalog Radiologi | `/ehis-master/katalog-radiologi` | [radCatalogMock.ts](../src/lib/master/radCatalogMock.ts) `RadCatalogRecord` (tipe) + [radCatalogSeed.ts](../src/lib/master/radCatalogSeed.ts) (data) | ✅ wired (§C.4) — modalitas FHIR + JSONB, seeded 24 |
 | Katalog Keperawatan (SDKI/SLKI/SIKI) | `/ehis-master/katalog-keperawatan` | [sdkiMock.ts](../src/lib/master/sdkiMock.ts) (tipe) + [sdkiSeed.ts](../src/lib/master/sdkiSeed.ts) (data) | ✅ (§C.3) |
 
-> **Pemisahan klinis vs billable (penting):** katalog di sini = **data domain klinis** (Tindakan: kompleksitas/KPTL/ICD-9 · Lab: nilai rujukan/delta · Rad: template/persiapan). Layer **tarif/billable** (harga × penjamin × kelas, `unitTerkait`) hidup di **chargemaster terpisah** yang **mer-referensi** item katalog via `(sourceType, sourceId)` — bukan kolom di katalog ini. Lihat [TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md).
+> **Pemisahan klinis vs billable (penting):** katalog di sini = **data domain klinis** (Tindakan: kompleksitas/KPTL/ICD-9 · Lab: nilai rujukan/delta · Rad: template/persiapan). Layer **tarif/billable** (harga × penjamin × kelas, `unitTerkait`) hidup di **chargemaster terpisah** yang **mer-referensi** item katalog via `(sourceType, sourceId)` — bukan kolom di katalog ini. Lihat [TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md).
 
 ---
 
@@ -44,7 +44,7 @@ Grup **Katalog Klinis** (`/ehis-master` → menu "Katalog Klinis"). Tiap sub-mas
 - **Relasi default** (seed Mapping Hub): `spesialisDefault[]` (kewenangan) + `unitDefault[]` (layanan unit).
 
 **TIDAK owns (delegasi/konsumen):**
-- **Tarif/harga** (per penjamin × kelas) → **chargemaster** ([TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md)); baris tarif merujuk `sourceType=tindakan, sourceId`.
+- **Tarif/harga** (per penjamin × kelas) → **chargemaster** ([TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md)); baris tarif merujuk `sourceType=tindakan, sourceId`.
 - **Kewenangan dokter** (`Dokter × Tindakan`) & **Layanan unit** (`Tindakan × Unit`) → **Mapping Hub** (FK ke tindakan dari sana); katalog hanya kasih **seed default**.
 - **Pencatatan tindakan pasien** (yang benar-benar dilakukan) → domain klinis (`medicalrecord`/`Order`).
 
@@ -136,7 +136,7 @@ Mapping Hub **Layanan Unit** (`Tindakan × Unit → boleh dilakukan`) kini **kon
 - **Kolom** = **Location (Ruangan) aktif** dari master Unit & Ruangan — selaras pola SDM Assignment (`ruanganFromTree`: filter `type==="Location" && active`).
 - **Dimuat klien** lewat `GET /master/layanan-unit` (sejak 2026-12-28), dengan data terakhir dari ingatan di memori. Rincian di [BACKEND-MAPPING §2](BACKEND-MAPPING.md).
 
-> **⚠️ Gap kode unit (CM2):** `tindakan.unitDefault` (kode curated tab Relasi, mis. `IGD`) **≠** kode Location (`IGD-TRI`) → seed default Layanan Unit di-**scope** ke kode unit valid agar stat granted akurat; default cell mulai kosong, admin map manual. Penyelarasan kode Relasi↔Location = kerja **chargemaster CM2** ([TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md)). **Kewenangan Klinis tetap Tindakan-only** (tak ikut federasi).
+> **⚠️ Gap kode unit (CM2):** `tindakan.unitDefault` (kode curated tab Relasi, mis. `IGD`) **≠** kode Location (`IGD-TRI`) → seed default Layanan Unit di-**scope** ke kode unit valid agar stat granted akurat; default cell mulai kosong, admin map manual. Penyelarasan kode Relasi↔Location = kerja **chargemaster CM2** ([TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md)). **Kewenangan Klinis tetap Tindakan-only** (tak ikut federasi).
 
 #### A.8.1 Persistensi mapping — `master.LayananUnit` (backend ✅ 2026-06-12)
 
@@ -251,7 +251,7 @@ Matriks Layanan Unit kini punya **tabel persist** (sebelumnya state-only). Join 
 
 **Seed terverifikasi (DB):** `27 diagnosa lintas 5 kategori` · JSONB blok resolve (D.0077 Nyeri Akut → dataMayor/SLKI/SIKI) · `nextSdkiSeq`→149→`D.0149` · unique kode (23505) tolak duplikat.
 
-**Konsumen klinis ✅ (2026-06-14):** tab **Keperawatan IGD** kini fetch template dari DB via `GET /master/sdki-template` (gate `clinical.keperawatan:read`, `sdkiService.listTemplate()`) → "Katalog Keperawatan (Template)". `SDKI_CATALOG` (15 entri di [keperawatanShared.ts](../src/components/shared/medical-records/keperawatanShared.ts)) tinggal **fallback offline**. Asuhan tersimpan ke `medicalrecord.AsuhanKeperawatan` (lihat [TODO-CLINICAL.md](../TODO-CLINICAL.md) Domain 9). **Sisa:** wiring RI/RJ · import penuh dataset PPNI (149/119/240) = bulk-import (analog ICD) · tests Service+DAL.
+**Konsumen klinis ✅ (2026-06-14):** tab **Keperawatan IGD** kini fetch template dari DB via `GET /master/sdki-template` (gate `clinical.keperawatan:read`, `sdkiService.listTemplate()`) → "Katalog Keperawatan (Template)". `SDKI_CATALOG` (15 entri di [keperawatanShared.ts](../src/components/shared/medical-records/keperawatanShared.ts)) tinggal **fallback offline**. Asuhan tersimpan ke `medicalrecord.AsuhanKeperawatan` (lihat [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md) Domain 9). **Sisa:** wiring RI/RJ · import penuh dataset PPNI (149/119/240) = bulk-import (analog ICD) · tests Service+DAL.
 
 ---
 

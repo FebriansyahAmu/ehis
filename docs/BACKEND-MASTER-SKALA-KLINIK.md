@@ -4,8 +4,8 @@
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** (core rules · tech · best practices). Bila konflik, FLOWS menang.
 > **1 file per grup pengerjaan** master (`BACKEND-MASTER-<GRUP>.md`). File ini = grup **Skala Klinis** (Skala Risiko · Skala Umum · Skala Penyakit · **Triase IGD**). Peta seluruh grup → [BACKEND-MASTER-SUMBER-DAYA §0](BACKEND-MASTER-SUMBER-DAYA.md#0-peta-grup-master-urut-frontend-ehis-master).
-> **Dokumen domain terkait:** [TODO-CLINICAL.md](../TODO-CLINICAL.md) (domain `medicalrecord.Triase` — **konsumen** matrix ini) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC) · [API-RULES](API-RULES.md) (resep endpoint).
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md).
+> **Dokumen domain terkait:** [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md) (domain `medicalrecord.Triase` — **konsumen** matrix ini) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC) · [API-RULES](API-RULES.md) (resep endpoint).
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md).
 >
 > **Stack:** PostgreSQL · Prisma (`@@schema("master")`) · layered **Route→Service→DAL→Prisma** · Redis cache-aside · Auth.js RBAC.
 > **Status:** **Triase IGD ✅ backend + FE wired (2026-06-08)** — SK0 RBAC + TR1–TR8 selesai (schema 4 tabel + migration + seed DEFAULT-IGD · Zod · DAL · Service single-default · 7 endpoint · client · master page swap ke API · klinis CriteriaTable fetch default) · **TR8b** banyak kriteria/sel · **TR8c** riset kriteria (ESI/ATS/CTAS/MTS/PMK) + `tipeNilai`/`satuan` + 4 parameter best-practice → DB enriched **12 param · 131 sel** (§A.10). Sisa: **TR9** keputusan vokabuler level (§A.8.1) · **TR10** tests. · **Skala Risiko ✅ backend + FE wired (2026-06-15)** — `master.SkalaInstrument` (kategori "Risiko") + counter kode `SR-NNNN` + RBAC `master.skala` + 4 endpoint CRUD + seed 5 instrumen (Barthel/Morse/Braden/NRS/MUST) + master page swap ke API (kode auto, DiscardDialog). **Skala Umum/Penyakit 📋** (reuse `SkalaInstrument`, scope SU/SP — §B).
@@ -46,7 +46,7 @@ Grup **Skala Klinis** (`/ehis-master` → menu "Skala Klinis", [navigation.ts:31
 - **Sel kriteria** (matrix cell): deskripsi klinis per (parameter × level). Mock = `parameter.values: Record<levelKode, string>`.
 
 **TIDAK owns (delegasi/konsumen):**
-- **Hasil triase pasien** (level final yang dipilih, TTV saat triase, perawat penilai, waktu) → **`medicalrecord.Triase`** (append-only, lihat [TODO-CLINICAL.md](../TODO-CLINICAL.md)). Master hanya menyediakan **panduan**; tak menyimpan kejadian pasien.
+- **Hasil triase pasien** (level final yang dipilih, TTV saat triase, perawat penilai, waktu) → **`medicalrecord.Triase`** (append-only, lihat [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md)). Master hanya menyediakan **panduan**; tak menyimpan kejadian pasien.
 - **Pointer level di kunjungan** (`encounter.Kunjungan.triaseLevel` — cache int 1..4 untuk board IGD "Belum Triase") → domain `encounter`, di-set oleh service `medicalrecord.Triase`.
 - **Skoring TTV / NEWS2 / GCS** → Skala Umum (§B) + `medicalrecord.Observation` (domain berikutnya).
 
@@ -206,7 +206,7 @@ Dua kosakata berbeda → **harus diputuskan** sebelum konsumsi penuh:
 - **Opsi 1 (rekomendasi awal):** master matrix tetap sebagai **referensi tampilan** (P1–P4 di record TIDAK terikat slug master). Map manual P1↔resusitasi/emergency, P2↔urgent, dst. di lapisan tampilan saja. Cepat, tak ubah schema klinis. **Risiko:** dua sumber level bisa drift.
 - **Opsi 2 (lebih bersih, lebih mahal):** `medicalrecord.Triase.triageLevel` mereferensi `TriaseLevel.kode` (atau `id`) dari protokol default — single vocabulary. Hilangkan enum P1–P4 hardcode. **Butuh:** migrasi enum→FK + penyesuaian board IGD (`encounter.Kunjungan.triaseLevel` int 1..4 → derive dari `prioritas` level). **Risiko:** lebih invasif, sentuh board.
 
-**Belum diputuskan** — catat di [TODO-CLINICAL.md](../TODO-CLINICAL.md) Domain 1 Triase sebagai blocker konsumsi penuh. Sampai diputuskan, konsumsi matrix (A.8 langkah 1–3) **tetap bisa jalan** untuk tampilan; hanya pemetaan level final yang menunggu keputusan.
+**Belum diputuskan** — catat di [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md) Domain 1 Triase sebagai blocker konsumsi penuh. Sampai diputuskan, konsumsi matrix (A.8 langkah 1–3) **tetap bisa jalan** untuk tampilan; hanya pemetaan level final yang menunggu keputusan.
 
 ### A.9 Task checklist (Triase IGD)
 

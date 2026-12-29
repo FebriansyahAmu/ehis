@@ -5,7 +5,7 @@
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** (core rules · tech · best practices). Bila konflik, FLOWS menang.
 > **1 file per grup pengerjaan** master (`BACKEND-MASTER-<GRUP>.md`). File ini = grup **Template & Enum** (menu sidebar `/ehis-master` → "Template & Enum"). Peta seluruh grup → [BACKEND-MASTER-SUMBER-DAYA §0](BACKEND-MASTER-SUMBER-DAYA.md#0-peta-grup-master-urut-frontend-ehis-master).
 > **Dokumen terkait:** [API-RULES](API-RULES.md) (resep endpoint) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC) · [BACKEND-MASTER-KATALOG-KLINIS](BACKEND-MASTER-KATALOG-KLINIS.md) (preseden katalog leaf) · [BACKEND-MASTER-SKALA-KLINIK](BACKEND-MASTER-SKALA-KLINIK.md) (preseden JSONB-block + counter).
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md).
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md).
 >
 > **Stack:** PostgreSQL · Prisma (`@@schema("master")`) · layered **Route→Service→DAL→Prisma** · Redis cache-aside (menyusul) · Auth.js RBAC.
 > **Status:** 🟢 **TE1 ✅ (2026-06-17) · TE2 ✅ (2026-06-30) · TE3 📋 PLANNED.** Eksekusi **per tab** (TE1 → TE2 → TE3), tiap tab = vertical slice lengkap (schema+migrasi → Zod → DAL → Service → endpoint → seed → page SSR-hybrid → wiring klinis).

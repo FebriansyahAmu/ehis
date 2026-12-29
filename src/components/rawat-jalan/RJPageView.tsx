@@ -20,7 +20,6 @@ import {
 } from "@/lib/api/kunjungan";
 import { listKonsultasiWorklist, type KonsultasiWorklistDTO } from "@/lib/api/konsultasi/konsultasi";
 import { listRuanganSaya } from "@/lib/api/penugasanRuangan";
-import { listDpjpTersedia } from "@/lib/api/master/dpjpTersedia";
 import { localYmd } from "@/lib/time/localTime";
 import type { RJPoli } from "@/lib/data";
 import { rjPoliStrict } from "./rjLiveApi";
@@ -90,7 +89,6 @@ export default function RJPageView() {
   const [memuat, setMemuat] = useState(true);
   const [waktu, setWaktu] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [dokterNama, setDokterNama] = useState<Record<string, string>>({});
   const [milik, setMilik] = useState<ReadonlySet<RJPoli> | null>(null);
   const { data: tertinggal, galat: galatTertinggal, memuat: memuatTertinggal, muat: muatTertinggal } = useBelumSelesai();
 
@@ -163,15 +161,6 @@ export default function RJPageView() {
 
   useEffect(() => () => ctrlRef.current?.abort(), []);
 
-  // Nama DPJP (dpjpId → nama) — sekali.
-  useEffect(() => {
-    const ac = new AbortController();
-    listDpjpTersedia(ac.signal)
-      .then((rows) => { if (!ac.signal.aborted) setDokterNama(Object.fromEntries(rows.map((d) => [d.dokterId, d.nama]))); })
-      .catch(() => { /* kartu tampil "DPJP belum ditetapkan" */ });
-    return () => ac.abort();
-  }, []);
-
   // Poli penugasan user login (SDM Assignment). Superuser/global/tanpa penugasan poli → null.
   useEffect(() => {
     if (!session || session.isSuperuser || session.isGlobal) return;
@@ -188,10 +177,10 @@ export default function RJPageView() {
   }, [session]);
 
   const hariIni = localYmd(new Date(now));
-  const items = useMemo(() => (data?.kunjungan ?? []).map((k) => toItem(k, dokterNama, hariIni)), [data, dokterNama, hariIni]);
+  const items = useMemo(() => (data?.kunjungan ?? []).map((k) => toItem(k, hariIni)), [data, hariIni]);
   const itemTertinggal = useMemo(
-    () => tertinggal?.daftar.map((k) => toItem(k, dokterNama, hariIni)) ?? null,
-    [tertinggal, dokterNama, hariIni],
+    () => tertinggal?.daftar.map((k) => toItem(k, hariIni)) ?? null,
+    [tertinggal, hariIni],
   );
   const praLayanan = useMemo(() => items.filter((it) => diOrderMasuk(it.order)), [items]);
   const pascaLayanan = useMemo(() => items.filter((it) => !diOrderMasuk(it.order)), [items]);

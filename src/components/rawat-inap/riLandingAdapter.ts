@@ -1,12 +1,14 @@
 // Adapter landing Rawat Inap: KunjunganListItemDTO (worklist DB) → model tampilan census
-// (RawatInapPatient) & kartu order masuk (RIOrder). Ruangan/bed/DPJP diresolusi dari master
-// (tree ruangan · alokasi bed aktif · daftar dokter). Murni — tanpa fetch.
+// (RawatInapPatient) & kartu order masuk (RIOrder). Ruangan dan bed diresolusi dari master
+// (tree ruangan · alokasi bed aktif). Murni — tanpa fetch.
 
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { LocationNode, BedSubRecord } from "@/components/master/ruangan/ruanganShared";
 import type { RawatInapPatient, RIKelas, RIPenjamin, RIStatus } from "@/lib/data";
 import { riKelasOf, toRIPenjamin, ageFrom, hariKeFrom, isToday } from "./riLandingShared";
+
+const TANPA_DPJP = "Belum ditetapkan";
 
 const KELAS_SET = new Set<RIKelas>(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"]);
 
@@ -34,15 +36,10 @@ export interface Lookups {
   roomById: Map<string, LocationNode>;
   bedByIdCode: Map<string, BedSubRecord>;
   allocByKunjungan: Map<string, BedAllocationDTO>;
-  dokterById: Map<string, { namaTampil: string; spesialisLabel: string }>;
 }
 
 /** Bangun lookup sekali per muat. Mutasi Diajukan → 2 alokasi per kunjungan: pakai yang DITEMPATI. */
-export function buildLookups(
-  rooms: LocationNode[],
-  allocs: BedAllocationDTO[],
-  dokter: { id: string; namaTampil: string; spesialisLabel: string }[],
-): Lookups {
+export function buildLookups(rooms: LocationNode[], allocs: BedAllocationDTO[]): Lookups {
   const allocByKunjungan = new Map<string, BedAllocationDTO>();
   for (const a of allocs) {
     const cur = allocByKunjungan.get(a.kunjunganId);
@@ -54,7 +51,7 @@ export function buildLookups(
     roomById.set(r.id, r);
     for (const b of r.beds) bedByIdCode.set(b.id, b);
   }
-  return { roomById, bedByIdCode, allocByKunjungan, dokterById: new Map(dokter.map((d) => [d.id, d])) };
+  return { roomById, bedByIdCode, allocByKunjungan };
 }
 
 /**
@@ -70,7 +67,6 @@ export function toPatient(k: KunjunganListItemDTO, L: Lookups): RawatInapPatient
   const room = k.ruanganId ? L.roomById.get(k.ruanganId) : undefined;
   const alloc = L.allocByKunjungan.get(k.id);
   const bed = alloc ? L.bedByIdCode.get(alloc.bedId) : undefined;
-  const dok = k.dpjpId ? L.dokterById.get(k.dpjpId) : undefined;
 
   // Lifecycle kunjungan → status board (klinis Kritis/Observasi belum terderivasi dari worklist).
   // selesaiAt terisi = sudah diselesaikan: hari ini → "Pulang Hari Ini", lebih lama → "Selesai".
@@ -85,8 +81,7 @@ export function toPatient(k: KunjunganListItemDTO, L: Lookups): RawatInapPatient
     ruangan: room?.name ?? "—",
     kelas: kelasDari(k, room),
     noBed: bed?.kode ?? alloc?.bedId?.slice(0, 6) ?? "—",
-    dpjp: dok?.namaTampil ?? "Belum ditetapkan",
-    spesialis: dok?.spesialisLabel ?? "—",
+    dpjp: k.dpjpNama ?? TANPA_DPJP,
     diagnosis: k.diagnosaMasuk ?? "—",
     kodeIcd: k.kodeIcdMasuk ?? "—",
     admitDate: k.waktuKunjungan,
@@ -103,7 +98,6 @@ export function toOrder(k: KunjunganListItemDTO, L: Lookups): RIOrder {
   const room = k.ruanganId ? L.roomById.get(k.ruanganId) : undefined;
   const alloc = L.allocByKunjungan.get(k.id);
   const bed = alloc ? L.bedByIdCode.get(alloc.bedId) : undefined;
-  const dok = k.dpjpId ? L.dokterById.get(k.dpjpId) : undefined;
 
   return {
     id: k.id,
@@ -118,7 +112,7 @@ export function toOrder(k: KunjunganListItemDTO, L: Lookups): RIOrder {
     titipan: k.titipan,
     kelasHak: k.kelasHak,
     bedKode: bed?.kode ?? null,
-    dpjp: dok?.namaTampil ?? "Belum ditetapkan",
+    dpjp: k.dpjpNama ?? TANPA_DPJP,
     admitDate: k.waktuKunjungan,
     penjamin: toRIPenjamin(k.penjaminTipe),
     sepNoSep: k.sep?.noSep ?? null,

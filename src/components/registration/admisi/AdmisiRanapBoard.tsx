@@ -6,7 +6,7 @@
 // (modal Pendaftaran Kunjungan Baru pra-isi RI; konsumsi SPRI setelah terdaftar).
 // Data: GET /spri · aksi: PATCH /spri/:id/revisi. Accent teal (selaras modul Registrasi).
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -17,8 +17,13 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import { listSpri, reviseSpri, type SpriDTO } from "@/lib/api/spri/spri";
-import { SpriEditModal, SpriCancelDialog } from "./SpriEditModal";
+import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { useMuat } from "@/hooks/useMuat";
+import { BatalkanSpriDialog } from "./BatalkanSpriDialog";
+import { RevisiSpriDialog } from "./RevisiSpriDialog";
 import SpriCreateModal from "./SpriCreateModal";
+
+const ambilSpri = (signal: AbortSignal) => listSpri({}, signal);
 
 function fmtDate(ymd: string): string {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -32,31 +37,15 @@ const STATUS_CFG: Record<string, { label: string; badge: string; dot: string }> 
 };
 
 export default function AdmisiRanapBoard() {
-  const [rows, setRows] = useState<SpriDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, galat, muat, ganti } = useMuat(ambilSpri);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [editTarget, setEditTarget] = useState<SpriDTO | null>(null);
+  const [idRevisi, setIdRevisi] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<SpriDTO | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  const refetch = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const data = await listSpri({}, signal);
-      if (!signal?.aborted) setRows(data);
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return;
-      toast.error("Gagal memuat worklist admisi", e instanceof ApiError ? e.message : undefined);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const ac = new AbortController();
-    void refetch(ac.signal);
-    return () => ac.abort();
-  }, [refetch]);
+  const rows = useMemo(() => data ?? [], [data]);
+  const revisi = rows.find((s) => s.id === idRevisi);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -79,12 +68,23 @@ export default function AdmisiRanapBoard() {
       const dto = await reviseSpri(id);
       if (dto.noReferensi) toast.success("No. Referensi terbit", `${dto.noReferensi}`);
       else toast.info("BPJS masih bermasalah", "Referensi belum terbit — coba lagi nanti.");
-      await refetch();
+      await muat();
     } catch (e) {
       toast.error("Gagal mengirim ulang SPRI", e instanceof ApiError ? e.message : undefined);
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function muatTerbaru() {
+    const baru = await listSpri();
+    ganti(baru);
+    if (baru.some((s) => s.id === idRevisi)) {
+      toast.info("Data terbaru sudah dimuat", "Perubahan Anda tetap terpasang. Periksa lagi sebelum menyimpan.");
+      return;
+    }
+    setIdRevisi(null);
+    toast.info("SPRI ini sudah tidak ada di daftar", "SPRI sudah dipakai atau dibatalkan petugas lain.");
   }
 
   return (
@@ -118,7 +118,9 @@ export default function AdmisiRanapBoard() {
         />
       </div>
 
-      {loading ? (
+      {galat && <GalatSederhana judul="Daftar SPRI belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />}
+
+      {!data ? !galat && (
         <div className="flex items-center justify-center gap-2 py-16 text-slate-400">
           <Loader2 size={16} className="animate-spin text-teal-500" /><span className="text-[13px]">Memuat worklist admisi…</span>
         </div>
@@ -130,31 +132,33 @@ export default function AdmisiRanapBoard() {
             <SpriCard
               key={s.id} spri={s} busy={busyId === s.id}
               onRevise={() => doRevise(s.id)}
-              onEdit={() => setEditTarget(s)}
+              onEdit={() => setIdRevisi(s.id)}
               onBatal={() => setCancelTarget(s)}
             />
           ))}
         </div>
       )}
 
-      {editTarget && (
-        <SpriEditModal
-          spri={editTarget}
-          onClose={() => setEditTarget(null)}
-          onSaved={() => { setEditTarget(null); void refetch(); }}
+      {revisi && (
+        <RevisiSpriDialog
+          key={revisi.id}
+          spri={revisi}
+          onTutup={() => setIdRevisi(null)}
+          onTersimpan={() => { setIdRevisi(null); void muat(); }}
+          onMuatTerbaru={muatTerbaru}
         />
       )}
       {cancelTarget && (
-        <SpriCancelDialog
+        <BatalkanSpriDialog
           spri={cancelTarget}
-          onClose={() => setCancelTarget(null)}
-          onCancelled={() => { setCancelTarget(null); void refetch(); }}
+          onTutup={() => setCancelTarget(null)}
+          onBatal={() => { setCancelTarget(null); void muat(); }}
         />
       )}
       {createOpen && (
         <SpriCreateModal
           onClose={() => setCreateOpen(false)}
-          onCreated={() => { setCreateOpen(false); void refetch(); }}
+          onCreated={() => { setCreateOpen(false); void muat(); }}
         />
       )}
     </div>
@@ -201,9 +205,9 @@ function SpriCard({
 
       {/* Body */}
       <div className="flex flex-1 flex-col gap-2 px-3.5 py-3">
-        <Row icon={<Stethoscope size={13} className="text-violet-400" />} label="DPJP">{spri.dpjpNama}</Row>
+        <Row icon={<Stethoscope size={13} className="text-slate-400" />} label="DPJP">{spri.dpjpNama}</Row>
         <Row icon={<BedDouble size={13} className="text-teal-400" />} label="Jenis Rawat">{spri.jenisPerawatan}</Row>
-        <Row icon={<Activity size={13} className="text-violet-400" />} label="SMF / Poli">
+        <Row icon={<Activity size={13} className="text-slate-400" />} label="SMF / Poli">
           {spri.poliNama ? (
             <span>{spri.poliNama} {spri.poliKode && <span className="font-mono text-[10px] text-slate-400">({spri.poliKode})</span>}</span>
           ) : <span className="text-slate-400">—</span>}

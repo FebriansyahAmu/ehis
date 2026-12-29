@@ -7,7 +7,7 @@
 | **Pemilik produk** | _(isi)_ |
 | **Pemilik teknis** | _(isi)_ |
 | **Dasar** | Riset regulasi, akreditasi, dan perbandingan SIMRS (21 Nov 2026) + pemeriksaan repo pada tanggal yang sama |
-| **Dokumen terkait** | [TODO-FHIR.md](../TODO-FHIR.md) · [FHIR-GAP.md](FHIR-GAP.md) · [TODO-EKLAIM.md](../TODO-EKLAIM.md) · [TODO-BPJS-WS.md](../TODO-BPJS-WS.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [TECH_DEBT.md](../TECH_DEBT.md) · [ENGINEERING-RULES.md](ENGINEERING-RULES.md) |
+| **Dokumen terkait** | [TODO-FHIR.md](../.docs/TODO-FHIR.md) · [FHIR-GAP.md](FHIR-GAP.md) · [TODO-EKLAIM.md](../.docs/TODO-EKLAIM.md) · [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md) · [SECURITY-GAP.md](SECURITY-GAP.md) · [TECH_DEBT.md](../TECH_DEBT.md) · [ENGINEERING-RULES.md](ENGINEERING-RULES.md) |
 
 > **Ringkasan.** Regulasi 2026 menggeser syarat SIMRS dari "punya RME" menjadi "RME yang terhubung ke SATUSEHAT, ditandatangani secara sah, dan menjadi dasar klaim JKN". Mulai **Juni 2027** klaim JKN wajib bersumber dari RME terintegrasi SATUSEHAT, dan PP PDP berlaku **16 Januari 2027**. EHIS kuat di data klinis terstruktur, tetapi hampir semua jalur keluarnya (SATUSEHAT, TTE, validasi NIK, E-Klaim, antrean BPJS) masih tiruan. PRD ini menetapkan apa yang harus dibangun, dengan urutan prioritas yang mengikuti tenggat.
 
@@ -88,12 +88,12 @@ Pada 21 November 2026 kami memetakan regulasi dan standar akreditasi terbaru ter
 
 | Area | Kondisi | Rujukan |
 |---|---|---|
-| SATUSEHAT | Sekitar 65% (S1–S6b), mode tiruan, di branch `feat/fhir-*` yang belum di-merge, belum pernah ke sandbox; LOINC 0% | [TODO-FHIR.md](../TODO-FHIR.md) · [FHIR-GAP.md](FHIR-GAP.md) |
-| BPJS V-Claim | Referensi sudah live; semua operasi tulis (SEP, rujukan, rencana kontrol) masih tiruan | [TODO-BPJS-WS.md](../TODO-BPJS-WS.md) |
+| SATUSEHAT | Sekitar 65% (S1–S6b), mode tiruan, di branch `feat/fhir-*` yang belum di-merge, belum pernah ke sandbox; LOINC 0% | [TODO-FHIR.md](../.docs/TODO-FHIR.md) · [FHIR-GAP.md](FHIR-GAP.md) |
+| BPJS V-Claim | Referensi sudah live; semua operasi tulis (SEP, rujukan, rencana kontrol) masih tiruan | [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md) |
 | TTE | QR deterministik tiruan, bukan sertifikat elektronik | [TteQr.tsx](../src/components/shared/TteQr.tsx) |
-| E-Klaim | Tampilan lengkap, data tiruan, belum ada backend | [TODO-EKLAIM.md](../TODO-EKLAIM.md) |
+| E-Klaim | Tampilan lengkap, data tiruan, belum ada backend | [TODO-EKLAIM.md](../.docs/TODO-EKLAIM.md) |
 | Antrean | Tampilan saja, belum ada API maupun model | [src/app/ehis-antrian/](../src/app/ehis-antrian/) |
-| NIK | Hanya kolom; resolve Patient SATUSEHAT masih tiruan | FH2 di [TODO-FHIR.md](../TODO-FHIR.md) |
+| NIK | Hanya kolom; resolve Patient SATUSEHAT masih tiruan | FH2 di [TODO-FHIR.md](../.docs/TODO-FHIR.md) |
 | General consent | Belum ada kolom di skema | TECH_DEBT G-E |
 | PPI isolasi / bundle HAIs | Tampilan RI tanpa persistensi | [ppiIsolasi/](../src/components/rawat-inap/ppiIsolasi/) |
 | Audit log | Hanya untuk billing, BPJS, dan FHIR; belum ada log akses baca | — |
@@ -193,7 +193,7 @@ Setiap epik mengikuti [ENGINEERING-RULES.md](ENGINEERING-RULES.md): branch per f
 | FR-4.4 | Berkas klaim dirakit dari data RME (resume medik, hasil penunjang, SEP, rincian billing final), lalu ditandatangani via E2 |
 | FR-4.5 | Gerbang "No RME, No Claim": klaim hanya bisa dikirim bila Encounter sudah terkirim ke SATUSEHAT (E1), NIK terverifikasi (E3), dan berkas sudah ber-TTE (E2) |
 | FR-4.6 | Klaim dibuat dari invoice billing berstatus Final (Slice 2f), bukan dari proyeksi yang masih berubah |
-| FR-4.7 | Operasi tulis V-Claim nyata (insert SEP) sesuai [TODO-BPJS-WS.md](../TODO-BPJS-WS.md) |
+| FR-4.7 | Operasi tulis V-Claim nyata (insert SEP) sesuai [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md) |
 
 **Kriteria penerimaan:**
 
@@ -372,8 +372,8 @@ Kesimpulannya, EHIS unggul di kualitas data dan arsitektur, tetapi tertinggal di
 ## 14. Lampiran B — Dokumen internal yang perlu diperbarui
 
 - [.claude/STANDARDS.md](../.claude/STANDARDS.md) dan [.claude/GAP_ANALYSIS.md](../.claude/GAP_ANALYSIS.md) masih merujuk SNARS 1.1 dan PMK 269/2008. Perlu diperbarui ke STARKES (KMK 1596/2024), Permenkes 24/2022, dan kode bab baru.
-- [TODO-EKLAIM.md](../TODO-EKLAIM.md) bagian "Standar Grouping iDRG": sesuaikan dengan §4.1 (iDRG untuk koding dan grouping; INA-CBG sebagai acuan tarif selama transisi, bukan "legacy pre-Okt 2025"). Juga ganti rujukan PMK 76/2016. Daftar koreksi lengkap: [EKLAIM-GAP.md §3](EKLAIM-GAP.md#3-koreksi-asumsi-lama-eg-30).
-- [TODO-FHIR.md](../TODO-FHIR.md): tandai FR-1.1 dan FR-1.3 sebagai prasyarat klaim.
+- [TODO-EKLAIM.md](../.docs/TODO-EKLAIM.md) bagian "Standar Grouping iDRG": sesuaikan dengan §4.1 (iDRG untuk koding dan grouping; INA-CBG sebagai acuan tarif selama transisi, bukan "legacy pre-Okt 2025"). Juga ganti rujukan PMK 76/2016. Daftar koreksi lengkap: [EKLAIM-GAP.md §3](EKLAIM-GAP.md#3-koreksi-asumsi-lama-eg-30).
+- [TODO-FHIR.md](../.docs/TODO-FHIR.md): tandai FR-1.1 dan FR-1.3 sebagai prasyarat klaim.
 
 ## 15. Sumber dan kualitas sumber
 

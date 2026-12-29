@@ -4,7 +4,7 @@
 > Menutup gap kontrak registrasi (audit pra-backend): `noKK` · `dataLengkap` · mapping wilayah BPJS↔Kemendagri · **NIK dedup** (cegah double-MRN).
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md).** Bila konflik, FLOWS menang.
-> **Terkait:** [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) (REG0/REG1.1) · [docs/API-ANTREAN.md](API-ANTREAN.md) §6.
+> **Terkait:** [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · [BACKEND-AUTH.md](BACKEND-AUTH.md) · [TODO-REGISTRASI.md](../.docs/TODO-REGISTRASI.md) (REG0/REG1.1) · [docs/API-ANTREAN.md](API-ANTREAN.md) §6.
 > Sumber tipe (frontend mock): [data.ts](../src/lib/data.ts) `PatientMaster` · [registration/types.ts](../src/lib/registration/types.ts) `NewPatientInput`/`BpjsPesertaAutofill` · [registrationStore.ts](../src/lib/registration/registrationStore.ts).
 >
 > **Status:** 📋 Spec. Implementasi belum mulai.

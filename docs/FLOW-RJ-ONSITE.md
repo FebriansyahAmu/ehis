@@ -1,7 +1,7 @@
 # EHIS — Flow Rawat Jalan Onsite (APM) + TaskID BPJS
 
 > Algoritma acuan implementasi alur pendaftaran RJ onsite (kiosk APM) → admisi → poli → farmasi → selesai, dengan emisi TaskID Antrol BPJS (1–7/99).
-> Pendamping: [TODO-ANTREAN.md](../TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) · [docs/API-ANTREAN.md](API-ANTREAN.md) · [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md)
+> Pendamping: [TODO-ANTREAN.md](../.docs/TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../.docs/TODO-REGISTRASI.md) · [docs/API-ANTREAN.md](API-ANTREAN.md) · [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md)
 > **Last updated:** 2026-12-24 (Fase 2: kunjungan untuk hari lain menjadi booking dan pasiennya check-in; Fase 4: pasien mengambil nomor `FA-001` di anjungan farmasi dengan kode booking). **Scope:** channel **Onsite/APM**; booking Mobile JKN masih data contoh.
 
 ---

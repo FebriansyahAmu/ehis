@@ -7,7 +7,7 @@
 >
 > **Sifat:** living document. Update saat ada keputusan arsitektur baru. Tidak ada kode aplikasi di sini — ini kontrak & standar.
 >
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md) · [API-RULES.md](API-RULES.md) (resep endpoint konkret + peta file) · [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · memori `project_backend_stack`, `project_backend_spine_gaps`.
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md) · [API-RULES.md](API-RULES.md) (resep endpoint konkret + peta file) · [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · memori `project_backend_stack`, `project_backend_spine_gaps`.
 > **Status:** 🚧 v1 — fondasi. Terkunci 2026-06-01.
 
 ---

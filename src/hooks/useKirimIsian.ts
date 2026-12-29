@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
+import { pesanGalat } from "@/components/shared/GalatMuat";
 import { galatMedan } from "@/lib/api/galatMedan";
 import type { GalatIsian } from "@/lib/schemas/galatIsian";
 import { fokusMedan } from "@/lib/ui/fokusMedan";
-import { pesanAkun } from "../akun/akunUi";
 
-export function useKirimIsian(id: string) {
+export function useKirimIsian(id: string, pesanUntuk: (e: unknown) => string = pesanGalat) {
   const [galat, setGalat] = useState<GalatIsian>({});
   const [pesan, setPesan] = useState<string | null>(null);
   const [memproses, setMemproses] = useState(false);
@@ -28,7 +28,7 @@ export function useKirimIsian(id: string) {
     try {
       await simpan();
     } catch (e) {
-      setPesan(pesanAkun(e));
+      setPesan(pesanUntuk(e));
       tunjukkan(galatMedan(e));
       onGagal?.(e);
     } finally {

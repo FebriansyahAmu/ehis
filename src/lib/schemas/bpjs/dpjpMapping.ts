@@ -49,6 +49,8 @@ export interface DpjpTersediaDTO {
   pegawaiId: string;
   nama: string;
   spesialisKode: string;
+  spesialistik: string | null;
+  aktif: boolean;
   /** Kode DPJP BPJS dari Mapping Hub DPJP BPJS. null = dokter belum di-map. */
   kodeBpjs: string | null;
 }

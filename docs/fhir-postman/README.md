@@ -3,7 +3,7 @@
 Contoh payload FHIR R4 **verbatim** dari **workspace Postman RESMI SatuSehat**
 (`https://www.postman.com/satusehat/satusehat-public`), ditarik via **Postman API** dari collection yang
 sudah di-fork ke akun kita. Dipakai sebagai **referensi payload** saat membangun adapter `toFhir*`
-([../FHIR-RULES.md](../FHIR-RULES.md) §Adapter · [../FHIR-PAYLOADS.md](../FHIR-PAYLOADS.md) · [../../TODO-FHIR.md](../../TODO-FHIR.md)).
+([../FHIR-RULES.md](../FHIR-RULES.md) §Adapter · [../FHIR-PAYLOADS.md](../FHIR-PAYLOADS.md) · [../../TODO-FHIR.md](../../.docs/TODO-FHIR.md)).
 
 > **Sumber:** collection `00. FHIR Resource - Contoh Penggunaan` (per-resource) + `01/02/03. Pelayanan -
 > Rawat Jalan/Rawat Inap/IGD` (bundle). Diambil 2026-08-19. Ini **data contoh publik** dari SatuSehat —

@@ -39,11 +39,7 @@ export interface RJItem {
   version: number;
 }
 
-export function toItem(
-  dto: KunjunganListItemDTO,
-  dokterNama: Readonly<Record<string, string>>,
-  hariIni: string,
-): RJItem {
+export function toItem(dto: KunjunganListItemDTO, hariIni: string): RJItem {
   const { unit, status, callState } = dto;
   const hari = localYmd(dto.waktuKunjungan);
   return {
@@ -56,7 +52,7 @@ export function toItem(
     umur: ageFrom(dto.pasien.tanggalLahir),
     poli: toRJPoli(dto.poli),
     dpjpId: dto.dpjpId,
-    dokter: dto.dpjpId ? dokterNama[dto.dpjpId] ?? null : null,
+    dokter: dto.dpjpNama,
     keluhan: dto.keluhan?.trim() ?? "",
     penjamin: dto.penjaminTipe as TipePenjamin,
     noSep: dto.sep?.noSep ?? null,

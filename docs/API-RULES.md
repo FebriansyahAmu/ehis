@@ -285,7 +285,7 @@ BACKEND-{DOMAIN}= spesifik domain (apa yang domain lakukan)
 
 - Kontrak lintas-domain: [BACKEND-FLOWS](BACKEND-FLOWS.md) (§2 layering · §4 error · §7 data rules · §16 API · §18 DoD).
 - Domain doc: [BACKEND-ENCOUNTER](BACKEND-ENCOUNTER.md) · [BACKEND-AUTH](BACKEND-AUTH.md) · [BACKEND-PATIENT](BACKEND-PATIENT.md) · [BACKEND-MASTER-SUMBER-DAYA](BACKEND-MASTER-SUMBER-DAYA.md).
-- State proyek: [CLAUDE.md](../CLAUDE.md) · roadmap backend: [TODOS_BACKEND.md](../TODOS_BACKEND.md).
+- State proyek: [CLAUDE.md](../CLAUDE.md) · roadmap backend: [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md).
 
 ---
 

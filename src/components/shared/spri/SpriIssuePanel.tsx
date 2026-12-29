@@ -4,8 +4,7 @@
 // Dipakai lintas konteks agar FORM PENERBITAN SPRI PERSIS SAMA:
 //   · IGD (Pasien Pulang → Rawat Inap) langsung pakai SPRIPanel + roster ruangan;
 //   · Registrasi (Admisi Rawat Inap → Buat SPRI) & Rawat Jalan (Disposisi → Admisi Rawat Inap)
-//     pakai panel ini (tak ada roster ruangan → DPJP dari `dpjp-tersedia`, SMF/poli auto-derive
-//     lewat jembatan `spesialistikFromSpesialisKode`).
+//     pakai panel ini (tak ada roster ruangan → DPJP aktif dari `dpjp-tersedia`).
 //
 // Sumber DPJP dipilih per HAK AKSES (bukan master.dokter — klinisi/loket tak punya master):
 //   · dpjpScope="clinical" → GET /master/dpjp-tersedia (gate clinical.rekammedis:read) — RJ/IGD;
@@ -18,7 +17,7 @@ import type { PetugasDTO } from "@/lib/api/penugasanRuangan";
 import type { SpriInput } from "@/lib/schemas/disposisi/disposisi";
 import type { InsertSPRIPayload } from "@/lib/bpjs/bpjsContracts";
 import type { PulangPatient } from "@/components/igd/tabs/pasienPulang/pasienPulangShared";
-import { spesialistikFromSpesialisKode } from "@/components/igd/tabs/pasienPulang/smfPoliMap";
+import { resolvePoliBpjs } from "@/lib/spri/smfPoli";
 import { listDpjpTersedia, listDpjpTersediaLoket, type DpjpTersediaDTO } from "@/lib/api/master/dpjpTersedia";
 import { useSessionOptional } from "@/contexts/SessionContext";
 import SPRIPanel from "@/components/igd/tabs/pasienPulang/SPRIPanel";
@@ -46,7 +45,7 @@ export default function SpriIssuePanel({
     const ac = new AbortController();
     const fetchDpjp = dpjpScope === "loket" ? listDpjpTersediaLoket : listDpjpTersedia;
     fetchDpjp(ac.signal)
-      .then((rows) => setDpjp(rows))
+      .then((rows) => setDpjp(rows.filter((d) => d.aktif)))
       .catch(() => { /* dropdown DPJP opsional → SPRIPanel tetap tampil */ });
     return () => ac.abort();
   }, [dpjpScope]);
@@ -59,23 +58,24 @@ export default function SpriIssuePanel({
 
   // Pratinjau body RencanaKontrol/InsertSPRI. kodeDokter = kode DPJP BPJS (Mapping Hub) dari DPJP
   // terpilih (kosong bila belum di-map); user = akun login; noKartu ter-mask (server pakai penuh).
-  const payload = useMemo<InsertSPRIPayload>(() => ({
-    noKartu: patient.noBpjs ?? "",
-    kodeDokter: dpjp.find((d) => d.pegawaiId === latest?.dpjpPegawaiId)?.kodeBpjs ?? "",
-    poliKontrol: latest?.poliKode ?? "",
-    tglRencanaKontrol: latest?.tglRencanaRawat ?? "",
-    user: currentUser,
-  }), [patient.noBpjs, latest, dpjp, currentUser]);
+  const payload = useMemo<InsertSPRIPayload>(() => {
+    const dokter = dpjp.find((d) => d.pegawaiId === latest?.dpjpPegawaiId);
+    return {
+      noKartu: patient.noBpjs ?? "",
+      kodeDokter: dokter?.kodeBpjs ?? "",
+      poliKontrol: resolvePoliBpjs(dokter?.spesialistik)?.kode ?? "",
+      tglRencanaKontrol: latest?.tglRencanaRawat ?? "",
+      user: currentUser,
+    };
+  }, [patient.noBpjs, latest, dpjp, currentUser]);
 
   const dokterOptions = useMemo<string[]>(() => dpjp.map((d) => d.nama), [dpjp]);
-  // Roster sintetis dari dpjp-tersedia: spesialistik dijembatani SpesialisKode → label
-  // SPESIALISTIK_OPTS agar SMF/poli auto-derive SPRIPanel bekerja seperti di IGD.
   const roster = useMemo<PetugasDTO[]>(
     () => dpjp.map((d) => ({
       pegawaiId: d.pegawaiId,
       namaTampil: d.nama,
       profesi: "Dokter",
-      spesialistik: spesialistikFromSpesialisKode(d.spesialisKode),
+      spesialistik: d.spesialistik,
       ruanganKode: null,
       ruanganNama: null,
     })),

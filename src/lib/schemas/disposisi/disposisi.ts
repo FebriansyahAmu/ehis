@@ -26,9 +26,6 @@ export const SpriInput = z.object({
   noKartu: z.string().trim().max(40).default(""),
   dpjpNama: z.string().trim().min(1, "DPJP wajib").max(160),
   dpjpPegawaiId: z.string().uuid().optional(),
-  smfSpesialistik: z.string().trim().max(120).optional(),
-  poliKode: z.string().trim().max(20).optional(),
-  poliNama: z.string().trim().max(120).optional(),
   tglRencanaRawat: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
   jenisPerawatan: SpriJenisPerawatan,
   indikasi: z.string().trim().min(1, "Indikasi rawat inap wajib").max(2000),
@@ -92,16 +89,7 @@ export const ConsumeSpriInput = z.object({
 export type ConsumeSpriInput = z.infer<typeof ConsumeSpriInput>;
 
 // ── Edit SPRI (revisi konten + kirim UpdateSPRI ke BPJS bila sudah ada No. Referensi) ──
-export const EditSpriInput = z.object({
-  dpjpNama: z.string().trim().min(1, "DPJP wajib").max(160),
-  dpjpPegawaiId: z.string().uuid().optional(),
-  smfSpesialistik: z.string().trim().max(120).optional(),
-  poliKode: z.string().trim().max(20).optional(),
-  poliNama: z.string().trim().max(120).optional(),
-  tglRencanaRawat: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
-  jenisPerawatan: SpriJenisPerawatan,
-  indikasi: z.string().trim().min(1, "Indikasi rawat inap wajib").max(2000),
-  keterangan: z.string().trim().max(2000).optional(),
+export const EditSpriInput = SpriInput.omit({ noKartu: true, dpjpNama: true }).extend({
   version: z.number().int().nonnegative(),
 });
 export type EditSpriInput = z.infer<typeof EditSpriInput>;

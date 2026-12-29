@@ -15,7 +15,7 @@
 - [ ] Diagnostik editor bersih untuk file yang disentuh
 - [ ] `npm run check:changed` lulus (lint + test file berubah)
 - [ ] Migrasi additive (bila ada) sudah diterapkan & ditandai `migrate resolve`
-- [ ] Dokumen diperbarui (CLAUDE.md / TODO-* / *-GAP.md)
+- [ ] Dokumen diperbarui (CLAUDE.md / TECH_DEBT.md / *-GAP.md)
 - [ ] CI hijau
 
 ## Checklist keamanan (OWASP — [ENGINEERING-RULES §3](../docs/ENGINEERING-RULES.md))

@@ -7,10 +7,10 @@
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** (core rules · tech · best practices). Bila konflik, FLOWS menang.
 > **1 file per grup pengerjaan** master (`BACKEND-MASTER-<GRUP>.md`). File ini = grup **Sumber Daya** (Pegawai · Pengguna · **Unit & Ruangan** · Dokter). Peta seluruh grup → §0.
 > **Dokumen domain terkait:** [BACKEND-ENCOUNTER](BACKEND-ENCOUNTER.md) (consumer `bedId`/`kelas`/`unit`) · [BACKEND-PATIENT](BACKEND-PATIENT.md) (pola `Alamat` kode+nama wilayah) · [BACKEND-AUTH](BACKEND-AUTH.md) (RBAC).
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md) (Phase B1) · memori `project_wilayah_strategy`.
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md) (Phase B1) · memori `project_wilayah_strategy`.
 >
 > **Stack:** PostgreSQL · Prisma (`@@schema("master")`) · layered **Route→Service→DAL→Prisma** · Redis cache-aside · Auth.js RBAC.
-> **Status:** Sub-grup **Pegawai/Pengguna ✅** + **Unit & Ruangan ✅** (SD0–SD5 ter-implementasi & wired + SSR hybrid; **SD6 tests** 📋) · **Dokter 🚧** (DK0–DK5 ✅ schema+contracts+DAL+Service+API+FE wired/SSR hybrid, smoke live OK; **DK6 tests · seed** 📋 → §B) · **Penugasan Ruangan / SDM Assignment 🚧** (PR0–PR2 ✅ schema+API+FE wired/SSR hybrid optimistik; **PR3 tests** 📋 → §C). Lihat [TODOS_BACKEND.md](../TODOS_BACKEND.md#b11-sumber-daya).
+> **Status:** Sub-grup **Pegawai/Pengguna ✅** + **Unit & Ruangan ✅** (SD0–SD5 ter-implementasi & wired + SSR hybrid; **SD6 tests** 📋) · **Dokter 🚧** (DK0–DK5 ✅ schema+contracts+DAL+Service+API+FE wired/SSR hybrid, smoke live OK; **DK6 tests · seed** 📋 → §B) · **Penugasan Ruangan / SDM Assignment 🚧** (PR0–PR2 ✅ schema+API+FE wired/SSR hybrid optimistik; **PR3 tests** 📋 → §C). Lihat [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md#b11-sumber-daya).
 
 ---
 

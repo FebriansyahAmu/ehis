@@ -11,6 +11,7 @@ import type {
   CreatePenugasanInput, ListQuery, PenugasanRuanganDTO, PetugasDTO, KonsultanDTO,
 } from "@/lib/schemas/penugasanRuangan";
 import type { PenugasanEntity } from "@/lib/dal/penugasanRuanganDal";
+import { spesialistikDokter } from "@/lib/spri/smfPoli";
 
 type Dal = typeof defaultDal;
 type NonNullEntity = NonNullable<PenugasanEntity>;
@@ -24,6 +25,9 @@ export function makePenugasanRuanganService(deps: { dal?: Dal } = {}) {
     const belakang = p.gelarBelakang ? `, ${p.gelarBelakang}` : "";
     return `${depan}${p.namaLengkap}${belakang}`;
   }
+
+  const spesialistikPegawai = ({ spesialistik, dokter }: NonNullEntity["pegawai"]): string | null =>
+    spesialistikDokter({ spesialistik, spesialisKode: dokter?.spesialisKode });
 
   function toDTO(e: NonNullEntity): PenugasanRuanganDTO {
     return {
@@ -115,7 +119,7 @@ export function makePenugasanRuanganService(deps: { dal?: Dal } = {}) {
         pegawaiId: r.pegawaiId,
         namaTampil: namaTampil(r.pegawai),
         profesi: r.pegawai.profesi,
-        spesialistik: r.pegawai.spesialistik,
+        spesialistik: spesialistikPegawai(r.pegawai),
         ruanganKode: perRuangan ? r.location.kode : null,
         ruanganNama: perRuangan ? r.location.nama : null,
       });
@@ -134,7 +138,7 @@ export function makePenugasanRuanganService(deps: { dal?: Dal } = {}) {
       pegawaiId: r.pegawaiId,
       namaTampil: namaTampil(r.pegawai),
       profesi: r.pegawai.profesi ?? "",
-      spesialistik: r.pegawai.spesialistik,
+      spesialistik: spesialistikPegawai(r.pegawai),
       ruanganKode: r.location.kode,
       ruanganNama: r.location.nama,
     }));

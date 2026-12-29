@@ -3,7 +3,7 @@
 // Landing Rawat Inap (DB-driven) — orkestrator: ringkasan sorotan · panel tempat tidur per kelas
 // (+ peta tempat tidur layar penuh) · order masuk (Terima/Batalkan) · census pasien.
 // Sumber: GET /kunjungan?unit=RawatInap (aktif + selesai terkini) · tree ruangan · alokasi bed
-// aktif · daftar dokter. Galat muat: data terakhir yang berhasil TETAP tampil + "Coba lagi".
+// aktif. Galat muat: data terakhir yang berhasil TETAP tampil + "Coba lagi".
 // Muat ulang lewat tombol, sesudah aksi, atau otomatis saat tab kembali terlihat > 1 menit.
 // Komponen shadcn: Button · Skeleton · Alert (GalatSederhana).
 
@@ -17,7 +17,6 @@ import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { getTree } from "@/lib/api/ruangan";
 import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
-import { listDokter } from "@/lib/api/dokter";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import type { RawatInapPatient, RIKelas } from "@/lib/data";
@@ -45,14 +44,13 @@ const ID_ORDER = "order-masuk-ri";
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
 async function muatData(signal?: AbortSignal): Promise<Data> {
-  const [worklist, tree, allocs, dokter] = await Promise.all([
+  const [worklist, tree, allocs] = await Promise.all([
     muatWorklistUnit("RawatInap", signal),
     getTree(signal),
     listActiveBedAllocations(undefined, signal),
-    listDokter({ status: "Aktif", limit: 200 }, signal).catch(() => ({ items: [] })),
   ]);
   const rooms = riRoomsFromTree(tree);
-  const L = buildLookups(rooms, allocs, dokter.items);
+  const L = buildLookups(rooms, allocs);
   // Order masuk = belum diterima bangsal (Registered). Census aktif = sudah diterima (InService/Queued).
   const orders = worklist.aktif.filter((k) => k.status === "Registered").map((k) => toOrder(k, L));
   const aktif = worklist.aktif.filter((k) => k.status !== "Registered").map((k) => toPatient(k, L));

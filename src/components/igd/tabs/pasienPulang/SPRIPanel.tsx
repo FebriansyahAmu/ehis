@@ -8,7 +8,7 @@ import type { PetugasDTO } from "@/lib/api/penugasanRuangan";
 import type { SpriInput } from "@/lib/schemas/disposisi/disposisi";
 import { Select, DatePicker } from "@/components/shared/inputs";
 import { type PulangPatient, Field, SectionHeader, textareaCls } from "./pasienPulangShared";
-import { resolvePoliBpjs } from "./smfPoliMap";
+import { resolvePoliBpjs } from "@/lib/spri/smfPoli";
 
 // Jenis ruang perawatan — tingkat perawatan (level of care), bukan kelas BPJS.
 const RUANG_OPTS = ["Perawatan Biasa", "Perawatan Intensif", "Isolasi", "HCU", "ICU"];
@@ -51,15 +51,12 @@ export default function SPRIPanel({ patient, dokterOptions, roster, onChange, su
       noKartu,
       dpjpNama: dpjp.trim(),
       dpjpPegawaiId: dpjpRow?.pegawaiId,
-      smfSpesialistik: spesialistik ?? undefined,
-      poliKode: poli?.kode,
-      poliNama: poli?.nama,
       tglRencanaRawat: tglRawat,
       jenisPerawatan: ruang as SpriInput["jenisPerawatan"],
       indikasi: indikasi.trim(),
       keterangan: keterangan.trim() || undefined,
     };
-  }, [noKartu, dpjp, dpjpRow, spesialistik, poli, tglRawat, ruang, indikasi, keterangan]);
+  }, [noKartu, dpjp, dpjpRow, tglRawat, ruang, indikasi, keterangan]);
 
   // onChange = setter stabil dari parent (useState) → tak memicu loop (spriForm di-memo).
   useEffect(() => { onChange(spriForm); }, [spriForm, onChange]);
@@ -123,7 +120,7 @@ export default function SPRIPanel({ patient, dokterOptions, roster, onChange, su
                 {dpjp.trim() === ""
                   ? "Pilih DPJP untuk menentukan SMF/poli tujuan."
                   : spesialistik
-                  ? `Spesialistik "${spesialistik}" belum dipetakan ke poli BPJS — lengkapi smfPoliMap.`
+                  ? `Spesialistik "${spesialistik}" belum dipetakan ke poli BPJS.`
                   : "DPJP terpilih bukan dokter spesialis (tanpa SMF) — poliKontrol akan dikirim kosong."}
               </p>
             </div>

@@ -1,6 +1,6 @@
 # FHIR / SatuSehat — Referensi Payload (contoh JSON per resource)
 
-> Referensi payload untuk membangun adapter `toFhir*` ([docs/FHIR-RULES.md](FHIR-RULES.md) §Adapter · [TODO-FHIR.md](../TODO-FHIR.md)).
+> Referensi payload untuk membangun adapter `toFhir*` ([docs/FHIR-RULES.md](FHIR-RULES.md) §Adapter · [TODO-FHIR.md](../.docs/TODO-FHIR.md)).
 > Dipakai saat implementasi FH1–FH7. **Status: DESAIN/REFERENSI.**
 
 ## Provenans & disclaimer (baca dulu)
@@ -58,7 +58,7 @@ Bentuk resource (untuk referensi field — **EHIS: `pendaftaran.Pasien`**, simpa
   }]
 }
 ```
-> ⚠️ `administrativeCode` pakai **kode wilayah SatuSehat** (≠ dotted Kemendagri di `master.Wilayah`) → butuh mapping (gunakan `/masterdata/v1/*` SatuSehat, atau tabel mapping). Detail lihat [TODO-FHIR.md §1h](../TODO-FHIR.md).
+> ⚠️ `administrativeCode` pakai **kode wilayah SatuSehat** (≠ dotted Kemendagri di `master.Wilayah`) → butuh mapping (gunakan `/masterdata/v1/*` SatuSehat, atau tabel mapping). Detail lihat [TODO-FHIR.md §1h](../.docs/TODO-FHIR.md).
 
 ### Practitioner — resolve IHS by NIK (GET-only, RS tak create)
 ```
@@ -335,7 +335,7 @@ GET /fhir-r4/v1/Practitioner?identifier=https://fhir.kemkes.go.id/id/nik|7209061
 
 ## C. Bundle transaction (kirim 1 kunjungan sekaligus — [docs/FHIR-RULES.md](FHIR-RULES.md) R16)
 
-Referensi antar-entry pakai `fullUrl: urn:uuid:<x>`; urutan mengikuti Service Module ([TODO-FHIR.md §1e](../TODO-FHIR.md)).
+Referensi antar-entry pakai `fullUrl: urn:uuid:<x>`; urutan mengikuti Service Module ([TODO-FHIR.md §1e](../.docs/TODO-FHIR.md)).
 ```json
 {
   "resourceType": "Bundle",

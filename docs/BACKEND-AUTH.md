@@ -4,7 +4,7 @@
 > enforcement RBAC penuh menyusul bertahap (di awal cukup identitas + audit jalan).
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** — terutama §6 (Authz 4 lapis). Bila konflik, FLOWS menang.
-> **Terkait:** [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md) (B0/B1.9 RBAC) · memori `project_backend_stack`.
+> **Terkait:** [BACKEND-ENCOUNTER.md](BACKEND-ENCOUNTER.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md) (B0/B1.9 RBAC) · memori `project_backend_stack`.
 > Label dan warna peran di layar: [peran.ts](../src/lib/pengguna/peran.ts) · [rbacShared.ts](../src/components/master/mapping/rbac/rbacShared.ts).
 >
 > **Model auth:** **hybrid** — JWT access pendek + DB refresh rotating + status dan versi sesi dicocokkan ke database tiap permintaan (simpanan 5 detik di memori, 2026-12-27).
@@ -213,7 +213,7 @@ Legenda: `[x]` selesai · `[~]` sebagian/diadaptasi · `[ ]` belum · ⏳ sengaj
 
 ### AUTH4 — API & UI
 - [x] Route `/api/v1/auth/*` login/refresh/logout/me ✅ tipis + envelope (mfa ⏳).
-- [~] Login page ✅ (pasca-login → `/ehis-dashboard`) + `SessionContext`/`/me` ✅ + Navbar user+logout ✅ + **silent refresh client (401→refresh→retry)** ✅. **Menu gating via `can()` ✅** (ModuleSwitcher+Sidebar, [TODO-RBAC-MODUL](../TODO-RBAC-MODUL.md) Fase 2c) + **guard server per-modul `requireModule` ✅** (2d) + **aksi gating `<Can>`** ✅ primitif+contoh (2e, rollout iteratif).
+- [~] Login page ✅ (pasca-login → `/ehis-dashboard`) + `SessionContext`/`/me` ✅ + Navbar user+logout ✅ + **silent refresh client (401→refresh→retry)** ✅. **Menu gating via `can()` ✅** (ModuleSwitcher+Sidebar, [TODO-RBAC-MODUL](../.docs/TODO-RBAC-MODUL.md) Fase 2c) + **guard server per-modul `requireModule` ✅** (2d) + **aksi gating `<Can>`** ✅ primitif+contoh (2e, rollout iteratif).
 
 ### AUTH5 — Polish *(MFA DITUNDA pasca-MVP)*
 - [~] Idle timeout refresh 3h ✅ (struktur). **Security headers ❌** · **SSR auto-refresh ❌** — bukan blocker: page SSR sudah `try/catch` → fallback client-fetch + silent-refresh (§11 SHOULD).
@@ -236,7 +236,7 @@ Legenda: `[x]` selesai · `[~]` sebagian/diadaptasi · `[ ]` belum · ⏳ sengaj
 7. ✅ **Lapisan sesi = custom JWT (`jose`), BUKAN Auth.js v5** (keputusan ulang **2026-06-07**). Manfaat Auth.js tipis di arsitektur ini (mekanisme berat sudah custom + Redis ditunda); SSO nanti ditambah di belakang seam `getActor`. Mengganti §4.7 awal.
 8. ✅ **Gate bertahap `AUTH_ENFORCE`** (env, **2026-06-07**) — satu sakelar menyatukan enforcement server (`getActor` → 401) + proxy redirect. `false` (default) = transisi/dev terbuka (fallback DEV actor); `true` = proteksi nyata. Cegah lockout pra-bootstrap. **Interim — dihapus saat auth wajib di prod.**
 9. ⏳ **Redis ditunda** (**2026-06-07**, belum di-setup) — blocklist `jti` (SG-43), rate-limit, cache `perm:` ditunda. Pencabutan sesi lewat database (§2.5).
-10. ✅ **`isSuperuser` ≠ `isGlobal`** (**2026-06-07**, [lib/auth/superuser.ts](../src/lib/auth/superuser.ts)) — bypass RBAC penuh = **`isSuperuser`** (HANYA role Admin, dari `SUPERUSER_ROLE_KEYS`); `assertCan` & `SessionContext.can()` pakai ini. **`isGlobal`** (dari `unitScoped=false`) kembali ke makna aslinya: bypass **unit-scope (ABAC)** saja, BUKAN RBAC. Sebelumnya tertukar → role global (Registrasi/Kasir) keliru bypass seluruh RBAC; kini ditegakkan benar (Fase 1 [TODO-RBAC-MODUL](../TODO-RBAC-MODUL.md)).
+10. ✅ **`isSuperuser` ≠ `isGlobal`** (**2026-06-07**, [lib/auth/superuser.ts](../src/lib/auth/superuser.ts)) — bypass RBAC penuh = **`isSuperuser`** (HANYA role Admin, dari `SUPERUSER_ROLE_KEYS`); `assertCan` & `SessionContext.can()` pakai ini. **`isGlobal`** (dari `unitScoped=false`) kembali ke makna aslinya: bypass **unit-scope (ABAC)** saja, BUKAN RBAC. Sebelumnya tertukar → role global (Registrasi/Kasir) keliru bypass seluruh RBAC; kini ditegakkan benar (Fase 1 [TODO-RBAC-MODUL](../.docs/TODO-RBAC-MODUL.md)).
 
 ---
 

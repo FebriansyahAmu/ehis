@@ -2,31 +2,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/dal/riwayatPasien/riwayatPasienDal", () => ({}));
 vi.mock("@/lib/services/kunjunganService", () => ({ kunjunganService: {} }));
-vi.mock("@/lib/services/actorName", () => ({
-  namaTampilPegawai: (p: { gelarDepan: string; namaLengkap: string }) => `${p.gelarDepan} ${p.namaLengkap}`,
-}));
 
 import type { Actor } from "@/lib/auth/actor";
 import { makeRiwayatPasienService } from "./riwayatPasienService";
 
 const ACTOR = { userId: "u-1" } as Actor;
-const dal = { listNamaDokter: vi.fn(), listNamaRuangan: vi.fn() };
+const dal = { listNamaRuangan: vi.fn() };
 const kunjungan = { getWorklist: vi.fn() };
 const service = makeRiwayatPasienService({ dal: dal as never, kunjungan });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  dal.listNamaDokter.mockResolvedValue([{ id: "d-1", pegawai: { gelarDepan: "dr.", namaLengkap: "Rina", gelarBelakang: null } }]);
   dal.listNamaRuangan.mockResolvedValue([{ id: "r-1", nama: "Bedah" }]);
 });
 
 describe("riwayat pasien", () => {
-  it("membawa nama dokter dan ruangan, dicari sekali untuk seluruh daftar", async () => {
+  it("membawa nama ruangan, dicari sekali untuk seluruh daftar", async () => {
     kunjungan.getWorklist.mockResolvedValue({
       items: [
-        { id: "k-1", dpjpId: "d-1", ruanganId: "r-1" },
-        { id: "k-2", dpjpId: "d-1", ruanganId: null },
-        { id: "k-3", dpjpId: "d-9", ruanganId: "r-9" },
+        { id: "k-1", dpjpNama: "dr. Rina", ruanganId: "r-1" },
+        { id: "k-2", dpjpNama: "dr. Rina", ruanganId: null },
+        { id: "k-3", dpjpNama: null, ruanganId: "r-9" },
       ],
       cursor: null,
     });
@@ -36,7 +32,6 @@ describe("riwayat pasien", () => {
       ["k-2", "dr. Rina", null],
       ["k-3", null, null],
     ]);
-    expect(dal.listNamaDokter.mock.calls).toEqual([[["d-1", "d-9"]]]);
     expect(dal.listNamaRuangan.mock.calls).toEqual([[["r-1", "r-9"]]]);
   });
 

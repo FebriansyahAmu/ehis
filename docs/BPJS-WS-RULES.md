@@ -1,7 +1,7 @@
 # BPJS Web Service — RULES (kontrak menulis panggilan ke BPJS)
 
 > **Baca SEBELUM menulis/mengubah integrasi BPJS apa pun.** Ini aturan kanonik; menang bila
-> konflik dengan kebiasaan lama FE mock. Roadmap eksekusi: [TODO-BPJS-WS.md](../TODO-BPJS-WS.md).
+> konflik dengan kebiasaan lama FE mock. Roadmap eksekusi: [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md).
 > Pola layering umum: [docs/BACKEND-FLOWS.md](BACKEND-FLOWS.md) · [docs/API-RULES.md](API-RULES.md).
 
 ---

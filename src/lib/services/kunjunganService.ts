@@ -19,7 +19,7 @@ import * as diagnosaDal from "@/lib/dal/diagnosa/diagnosaDal";
 import * as disposisiDal from "@/lib/dal/disposisi/disposisiDal";
 import * as spriDal from "@/lib/dal/spri/spriDal";
 import * as paketLayananDal from "@/lib/dal/master/paketLayananDal";
-import { issueSpriRef } from "@/lib/services/spri/spriBpjsMock";
+import { terbitkanSpri } from "@/lib/services/spri/terbitkanSpri";
 import { resolveKodeDpjpBpjs, resolveKodeDpjpBpjsByPegawai } from "@/lib/services/bpjs/referensiDpjp";
 import { makeBpjsService } from "@/lib/services/bpjsService";
 import { makeBedAllocationService } from "@/lib/services/bedAllocationService";
@@ -28,6 +28,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { hariIni } from "@/lib/antrean/aturan/tanggal";
 import { parseClientDateTime, rsDayKey, rsJamDinding, rsParts } from "@/lib/time/rsTime";
 import { dataDisposisi } from "@/lib/services/disposisi/dataDisposisi";
+import { muatNamaDpjp } from "@/lib/services/dokterKunjungan/namaDpjp";
 import { decryptPii, encryptPii, hashPii } from "@/lib/crypto/pii";
 import { halanganDaftar, kelengkapanPasien } from "@/lib/pasien/kelengkapan";
 import { Errors } from "@/lib/errors/appError";
@@ -649,46 +650,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
             authorPegawaiId: actor.pegawaiId,
           }, tx);
 
-          // SPRI (Surat Perintah Rawat Inap) — terbit atomik bersama disposisi Rawat_Inap.
-          // No. Referensi diterbitkan server (mock BPJS); null bila kepesertaan bermasalah →
-          // status MenungguRef (surat tetap terbit, ref diisi via revisi di worklist admisi).
           if (disp.jenis === "Rawat_Inap" && disp.spri) {
-            const s = disp.spri;
-            // No. Kartu PENUH dari penjamin BPJS pasien (FE mengirim nilai ter-mask "0001•••••7890").
-            // Server-authoritative → SPRI joinable di worklist + InsertSPRI nyata kirim kartu valid.
-            let noKartuSpri = s.noKartu;
-            const pt = await patientDal.findById(k.patientId, tx);
-            const enc = pt?.penjamin.find(
-              (p) => (p.tipe === "BPJS_Non_PBI" || p.tipe === "BPJS_PBI") && p.nomorEnc,
-            )?.nomorEnc;
-            if (enc) noKartuSpri = decryptPii(enc);
-
-            const noReferensi = await issueSpriRef({
-              noKartu: noKartuSpri,
-              dpjpPegawaiId: s.dpjpPegawaiId ?? null,
-              poliKontrol: s.poliKode ?? undefined,
-              tglRencanaKontrol: s.tglRencanaRawat,
-              user: pemeriksa,
-              actor: actor.userId,
-              actorRole: actor.roles[0] ?? "registration",
-            });
-            await spriDal.create({
-              kunjunganId: id,
-              noKartu: noKartuSpri,
-              dpjpNama: s.dpjpNama,
-              dpjpPegawaiId: s.dpjpPegawaiId ?? null,
-              smfSpesialistik: s.smfSpesialistik ?? null,
-              poliKode: s.poliKode ?? null,
-              poliNama: s.poliNama ?? null,
-              tglRencanaRawat: new Date(s.tglRencanaRawat),
-              jenisPerawatan: s.jenisPerawatan,
-              indikasi: s.indikasi.trim(),
-              keterangan: s.keterangan?.trim() || null,
-              noReferensi,
-              status: noReferensi ? "Terbit" : "MenungguRef",
-              user: pemeriksa,
-              createdByUserId: actor.userId,
-            }, tx);
+            await terbitkanSpri({ kunjungan: k, spri: disp.spri, penerbit: pemeriksa, actor }, tx);
           }
           patch.selesaiAt = waktuSelesai;
           if (!k.selesaiPertamaAt) patch.selesaiPertamaAt = waktuSelesai; // immutable, sekali
@@ -765,7 +728,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       cursor: query.cursor,
       limit: query.limit,
     });
-    return { items: items.map(toListDTO), cursor: nextCursor };
+    const namaDpjp = await muatNamaDpjp(items.map((k) => k.dpjpId));
+    return { items: items.map((k) => toListDTO(k, namaDpjp(k.dpjpId))), cursor: nextCursor };
   }
 
   return { registerKunjungan, changePenjamin, linkRujukan, setPaket, getKunjungan, getDiagnosaUtama, getWorklist, transition };

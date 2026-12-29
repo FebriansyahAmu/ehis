@@ -5,7 +5,7 @@
 > dengan fondasi arsitektur yang sudah disepakati. Menang bila konflik dengan kebiasaan ad-hoc.
 >
 > Terkait: [docs/BACKEND-FLOWS.md](BACKEND-FLOWS.md) · [docs/API-RULES.md](API-RULES.md) ·
-> [docs/ASSIGNMENT-RULES.md](ASSIGNMENT-RULES.md) · [TODO-CLINICAL.md](../TODO-CLINICAL.md)
+> [docs/ASSIGNMENT-RULES.md](ASSIGNMENT-RULES.md) · [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md)
 
 ---
 
@@ -55,7 +55,7 @@ domain, mis. `clinical.keperawatan`/`clinical.pemeriksaan`) **+ ABAC careUnit** 
 **Reuse domain `medicalrecord.*` yang sudah ada** (dipakai IGD) — jangan bikin tabel paralel khusus RI.
 
 **R6 — Tulis sesuai konvensi domain.** Append-only atau "latest-wins" + soft-delete (lihat pola
-masing-masing domain di [TODO-CLINICAL.md](../TODO-CLINICAL.md)). Tanpa hard-delete. Tulis lewat
+masing-masing domain di [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md)). Tanpa hard-delete. Tulis lewat
 transisi/atomik bila domain menuntut (mis. Disposisi via `complete`).
 
 **R7 — Migrasi additive + anti-drift.** Kolom/tabel baru = nullable/additive, **data-preserving**.
