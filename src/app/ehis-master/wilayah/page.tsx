@@ -1,33 +1,17 @@
 import type { Metadata } from "next";
+import { WilayahPage } from "@/components/master/wilayah/WilayahPage";
 import { requireNavMenu } from "@/lib/auth/requireNavMenu";
+import { kodeWilayahSah } from "@/lib/master/wilayah/kode";
 import { masterNav } from "@/lib/navigation";
-import WilayahBrowser from "@/components/master/wilayah/WilayahBrowser";
+import { rsProfilService } from "@/lib/services/master/rsProfilService";
 import { wilayahService } from "@/lib/services/master/wilayahService";
-import type { WilayahDTO } from "@/lib/schemas/master/wilayah";
 
-export const metadata: Metadata = { title: "Wilayah Kemendagri — Master" };
-
-// Referensi statis (di-seed) → boleh cache lama, tapi ikut pola master (fresh per request;
-// cache-aside di Service saat Redis siap). API-RULES §6.1.
+export const metadata: Metadata = { title: "Wilayah Kemendagri · Master" };
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   await requireNavMenu(masterNav, "/ehis-master/wilayah", "/ehis-master");
-
-  // SSR first paint: provinsi (level 1, 38 baris) + stat jumlah per level. Level lebih dalam
-  // dimuat CLIENT saat induk dipilih (lazy) — hindari muat 91k baris. Gagal → client refetch.
-  let initialProvinces: WilayahDTO[] = [];
-  let stats = { byLevel: {} as Record<number, number>, total: 0 };
-  let prefetched = false;
-  try {
-    [initialProvinces, stats] = await Promise.all([
-      wilayahService.list({ level: 1 }),
-      wilayahService.stats(),
-    ]);
-    prefetched = true;
-  } catch {
-    /* abaikan — fallback ke client fetch saat mount */
-  }
-
-  return <WilayahBrowser initialProvinces={initialProvinces} stats={stats} prefetched={prefetched} />;
+  const [awal, profil] = await Promise.all([wilayahService.isi({}).catch(() => null), rsProfilService.get().catch(() => null)]);
+  const kodeRs = profil?.alamat.kodeWilayah;
+  return <WilayahPage awal={awal} kodeRs={kodeWilayahSah(kodeRs) ? kodeRs : null} />;
 }

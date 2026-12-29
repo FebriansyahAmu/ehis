@@ -18,9 +18,9 @@ export const TOMBOL_BAHAYA = "bg-rose-600 text-white hover:bg-rose-700";
 export { SENTUH };
 
 /** Pembungkus halaman: aksen + jarak yang sama dengan Antrean list. */
-export function Halaman({ children }: { children: ReactNode }) {
+export function Halaman({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-accent="emerald" className="flex flex-col gap-4 p-4 text-foreground sm:p-5">
+    <div data-accent="emerald" className={cn("flex flex-col gap-4 p-4 text-foreground sm:p-5", className)}>
       {children}
     </div>
   );

@@ -1,14 +1,20 @@
 import { useSearchParams } from "next/navigation";
 
-export function gantiParamUrl(perubahan: Readonly<Record<string, string | null>>): void {
+type PerubahanParam = Readonly<Record<string, string | null>>;
+
+function tulisParamUrl(perubahan: PerubahanParam, cara: "pushState" | "replaceState"): void {
   const url = new URL(window.location.href);
   Object.entries(perubahan).forEach(([nama, nilai]) => {
     if (nilai === null) url.searchParams.delete(nama);
     else url.searchParams.set(nama, nilai);
   });
   if (url.search === window.location.search) return;
-  window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  window.history[cara](null, "", `${url.pathname}${url.search}`);
 }
+
+export const gantiParamUrl = (perubahan: PerubahanParam): void => tulisParamUrl(perubahan, "replaceState");
+
+export const tambahRiwayatUrl = (perubahan: PerubahanParam): void => tulisParamUrl(perubahan, "pushState");
 
 export function useParamUrl(nama: string): [string | null, (nilai: string | null) => void] {
   return [useSearchParams().get(nama), (nilai) => gantiParamUrl({ [nama]: nilai })];
