@@ -133,6 +133,7 @@ Frontend Phase 0–3 master sudah selesai 100%. Workload selanjutnya bisa dipili
 - **Density tokens** (`m-mini/m-tiny/m-xs/m-sm/m-base/m-lg`): utility classes berbasis CSS custom properties di `globals.css`. Mengikuti `data-density` attribute (Compact/Comfortable/Cozy). Toggle di Mapping Hub header.
 - **Skeleton hanya selama data benar-benar dimuat** (2026-12-25) — tanpa jeda buatan (`useSkeletonDelay` dihapus). Primitif `Skeleton` baru terlihat sesudah 150 ms, tiap modul punya `loading.tsx` ([KerangkaModul](src/components/layout/KerangkaModul.tsx) / [LayarMemuat](src/components/layout/LayarMemuat.tsx)). Komponen yang hanya bisa tampil di peramban memakai [useDiPeramban](src/hooks/useDiPeramban.ts).
 - **Halaman yang memuat data di server wajib `requireNavMenu`** di `page.tsx`-nya sendiri; penjaga di layout tidak cukup (SG-20). Sumber yang memakai izin lain dimuat lewat [siapkanMuatAwal](src/lib/auth/muatAwal.ts). Penjaga halaman baru membaca pelakunya lewat [actorHalaman](src/lib/auth/actorHalaman.ts), supaya gangguan database tampil sebagai [halaman galat](src/app/error.tsx), bukan halaman masuk.
+- **Kotak gulir wajib `relative`**, juga label yang membungkus input `sr-only` ([ENGINEERING-RULES U9](docs/ENGINEERING-RULES.md)); tanpa itu dialog bisa tampak kosong saat inputnya difokus. `@container` tidak menggantikannya.
 - **MappingSourceBadge** (3 variant: card/banner/inline) untuk cross-link entitas → Mapping Hub sub-page. Tegaskan "source of truth ada di Hub".
 
 ---

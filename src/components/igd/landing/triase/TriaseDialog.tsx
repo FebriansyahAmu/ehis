@@ -28,6 +28,7 @@ import { listPetugasKunjungan } from "@/lib/api/penugasanRuangan";
 import { listTriaseProtocols } from "@/lib/api/triaseProtocol";
 import type { TriaseRecordDTO } from "@/lib/schemas/triaseProtocol";
 import { toast } from "@/lib/ui/toastStore";
+import { cn } from "@/lib/ui/utils";
 import { TRIASE_CFG, type IgdItem } from "../igdLanding";
 import { TriaseLencana } from "../igdUi";
 import { PilihPasienTriase } from "./PilihPasienTriase";
@@ -35,11 +36,15 @@ import { NAMA_MIN, ketSubjek, namaSubjek, type SubjekTriase } from "./subjekTria
 import { SeksiKedatangan, SeksiKeluhan, SeksiSurvey } from "./SeksiTriase";
 import { KeputusanTriase } from "./KeputusanTriase";
 import { StepperTriase } from "./StepperTriase";
-import { KriteriaTriase, levelTerberat } from "./KriteriaTriase";
+import { KriteriaTriase } from "./KriteriaTriase";
+import { levelTerberat, pakaiProtokol, type IsianKriteria } from "./protokolTriase";
 import {
   BAGIAN, WAJIB, bagianLengkap, cekGalat, formDariDto, formKosong, idIsian, isiKosong, keInput, kondisiKritis,
   type Bagian, type FormTriase, type Kunci, type SetForm,
 } from "./triaseForm";
+
+const gulirKe = (el: HTMLElement | null, block: ScrollLogicalPosition) =>
+  el?.scrollIntoView({ block, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 export function TriaseDialog({
   open, pasien, kandidat, now, onClose, onTersimpan,
@@ -109,7 +114,7 @@ function IsiTriase({
   const [subjek, setSubjek] = useState<SubjekTriase | null>(awal ? { jenis: "kunjungan", item: awal } : null);
   const item = subjek?.jenis === "kunjungan" ? subjek.item : null;
   const [form, setForm] = useState<FormTriase>(() => formKosong(awal?.keluhan ?? "", namaSaya));
-  const [dasar, setDasar] = useState<string>(() => JSON.stringify(form));
+  const [dasar, setDasar] = useState<FormTriase>(form);
   const [memuat, setMemuat] = useState(!!awal?.triase);
   const [galatMuat, setGalatMuat] = useState<string | null>(null);
   const [perawat, setPerawat] = useState<string[]>([]);
@@ -144,24 +149,17 @@ function IsiTriase({
   }, [ulangProtokol]);
 
   const set: SetForm = useCallback((k, v) => setForm((f) => ({ ...f, [k]: v })), []);
+  const ubahKriteria = (isian: IsianKriteria) => setForm((f) => ({ ...f, ...isian }));
 
   // Galat tampil sesudah percobaan simpan pertama, lalu mengikuti isian (hilang saat diperbaiki).
   const galat = useMemo<Partial<Record<Kunci, string>>>(() => (dicoba ? cekGalat(form) : {}), [dicoba, form]);
 
   // Protokol efektif: tersimpan (masih aktif) → itu; kosong → protokol bawaan; tersimpan tapi sudah
   // nonaktif → bawaan dengan centang dikosongkan. Diturunkan saat render agar form tidak jadi "berubah".
-  const formEfektif = useMemo<FormTriase>(() => {
-    if (!protokol || protokol.length === 0) return form;
-    if (form.protocolId && protokol.some((p) => p.id === form.protocolId)) return form;
-    const def = protokol.find((p) => p.isDefault) ?? protokol[0];
-    return {
-      ...form,
-      protocolId: def.id, protocolKode: def.kode, protocolNama: def.nama,
-      selectedCriteria: form.protocolId ? [] : form.selectedCriteria,
-    };
-  }, [form, protokol]);
+  const formEfektif = useMemo(() => pakaiProtokol(form, protokol), [form, protokol]);
+  const sidikDasar = useMemo(() => JSON.stringify(pakaiProtokol(dasar, protokol)), [dasar, protokol]);
 
-  const dirty = subjek !== null && JSON.stringify(form) !== dasar;
+  const dirty = subjek !== null && JSON.stringify(formEfektif) !== sidikDasar;
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   useEffect(() => { onSibuk(menyimpan); }, [menyimpan, onSibuk]);
   useEffect(() => { if (konfirmasi) lanjutRef.current?.focus(); }, [konfirmasi]);
@@ -188,7 +186,7 @@ function IsiTriase({
           if (dto) {
             const f = formDariDto(dto, namaRef.current);
             setForm(f);
-            setDasar(JSON.stringify(f));
+            setDasar(f);
           }
           setGalatMuat(null);
         })
@@ -219,7 +217,7 @@ function IsiTriase({
     const f = formKosong(calon.jenis === "kunjungan" ? calon.item.keluhan : "", namaSaya);
     setSubjek(calon);
     setForm(f);
-    setDasar(JSON.stringify(f));
+    setDasar(f);
     setDicoba(false);
     setAktif("kedatangan");
     setMemuat(calon.jenis === "kunjungan" && !!calon.item.triase);
@@ -227,8 +225,7 @@ function IsiTriase({
 
   function lompat(b: Bagian) {
     setAktif(b);
-    const el = document.getElementById(`bagian-${b}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    gulirKe(document.getElementById(`bagian-${b}`), "start");
   }
 
   // Bagian aktif = bagian terakhir yang kepalanya sudah melewati sepertiga atas isi (dibatasi rAF);
@@ -256,7 +253,7 @@ function IsiTriase({
     const target = el.getAttribute("role") === "radiogroup"
       ? el.querySelector<HTMLElement>("[role=radio][data-state=checked], [role=radio]")
       : el;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    gulirKe(el, "center");
     target?.focus({ preventScroll: true });
   }
 
@@ -327,7 +324,7 @@ function IsiTriase({
 
       {!subjek ? (
         <>
-          <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
             <PilihPasienTriase
               kandidat={kandidat}
               now={now}
@@ -351,7 +348,11 @@ function IsiTriase({
           <StepperTriase aktif={aktif} lengkap={lengkap} terisi={terisi} total={WAJIB.length} onLompat={lompat} />
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Isi bergulir */}
-            <div ref={isiRef} onScroll={ikutiGulir} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div
+              ref={isiRef}
+              onScroll={ikutiGulir}
+              className={cn("@container relative min-h-0 flex-1 scroll-pb-16 overflow-y-auto overscroll-contain", kritis && "scroll-pt-20")}
+            >
               {kritis && (
                 <div className="sticky top-0 z-10 bg-white/95 px-4 pt-3 backdrop-blur-sm">
                   <Alert role="alert" className="rounded-lg border-0 bg-rose-50 p-2.5 text-rose-900 [&>svg]:size-4 [&>svg]:text-rose-600">
@@ -392,8 +393,9 @@ function IsiTriase({
                   <SeksiKeluhan {...seksi} lengkap={lengkap("keluhan")} />
                   <SeksiSurvey {...seksi} lengkap={lengkap("survey")} />
                   <KriteriaTriase
-                    {...seksi}
                     f={formEfektif}
+                    onUbah={ubahKriteria}
+                    disabled={kunci}
                     lengkap={lengkap("kriteria")}
                     protokol={protokol}
                     memuat={memuatProtokol}
