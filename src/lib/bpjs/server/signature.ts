@@ -8,7 +8,7 @@ import "server-only";
  * `user_key` (lowercase). Timestamp yang dipakai header HARUS sama dengan yang
  * dipakai derive kunci AES saat decode response (lihat decrypt.ts).
  *
- * Aturan: [docs/BPJS-WS-RULES.md](../../../../docs/BPJS-WS-RULES.md) R6.
+ * Aturan: [.docs/BPJS-WS-RULES.md](../../../../.docs/BPJS-WS-RULES.md) R6.
  */
 
 import { createHmac } from "node:crypto";

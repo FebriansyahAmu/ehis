@@ -1,6 +1,6 @@
 // Seed master.TerminologiLab + master.TerminologiLabJawaban dari Lampiran LOINC Laboratorium RESMI SatuSehat
 // (satusehat.kemkes.go.id/platform/docs/id/terminology/loinc/laboratory/ → 5 file Google Drive .xlsx).
-// File diunduh lokal ke docs/terminologi/loinc-lab/ (di-.gitignore; konten LOINC © Regenstrief — lihat sheet
+// File diunduh lokal ke .docs/terminologi/loinc-lab/ (di-.gitignore; konten LOINC © Regenstrief — lihat sheet
 // "Copyright" di file). Dipakai untuk picker LOINC Katalog Lab + gerbang L16 (Permintaan vs Hasil).
 //
 //   Statistik saja (tanpa tulis DB):  node --env-file=.env prisma/scripts/seed-terminologi-lab.mts --profile
@@ -27,7 +27,7 @@ import path from "node:path";
 
 XLSX.set_fs(fs);
 
-const DIR = process.env.TERMINOLOGI_LAB_DIR ?? "docs/terminologi/loinc-lab";
+const DIR = process.env.TERMINOLOGI_LAB_DIR ?? ".docs/terminologi/loinc-lab";
 const PROFILE = process.argv.includes("--profile");
 
 const SOURCES = [

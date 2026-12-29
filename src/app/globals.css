@@ -1,6 +1,7 @@
 @import "tailwindcss";
 /* Animasi enter/exit primitif shadcn (data-[state=open]:animate-in …). */
 @import "tw-animate-css";
+@source not "../../.docs";
 
 /* ── Design System ──────────────────────────────────────── */
 :root {

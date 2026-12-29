@@ -9,7 +9,7 @@
 - [ ] refactor — tanpa perubahan perilaku
 - [ ] chore / docs
 
-## Definition of Done ([ENGINEERING-RULES §6](../docs/ENGINEERING-RULES.md))
+## Definition of Done (ENGINEERING-RULES §6)
 
 - [ ] Branch dari `main` terbaru, satu topik
 - [ ] Diagnostik editor bersih untuk file yang disentuh
@@ -18,7 +18,7 @@
 - [ ] Dokumen diperbarui (CLAUDE.md / TECH_DEBT.md / *-GAP.md)
 - [ ] CI hijau
 
-## Checklist keamanan (OWASP — [ENGINEERING-RULES §3](../docs/ENGINEERING-RULES.md))
+## Checklist keamanan (OWASP — ENGINEERING-RULES §3)
 
 - [ ] Endpoint baru lewat `route()` dengan `resource` + `action` RBAC yang tepat
 - [ ] Akses data per kunjungan/pasien dicek kepemilikannya (BOLA/IDOR) — `scopeKunjungan` atau cek di Service

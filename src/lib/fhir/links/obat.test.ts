@@ -1,11 +1,11 @@
 // Test murni link obat S4b (docs/fhir-mapping L19 · L21).
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toFhirMedicationAdministration, toFhirMedicationRequest, type LocalResepItem } from "../adapters/medication";
 import { toFhirPengkajianResep } from "../adapters/pengkajianResep";
 import { doseOf, marLocalId, marRencanaOf, marSlotsOf, waktuBeri, type MarRow } from "./mar";
 import { buatJadwalMar } from "@/lib/mar/jadwalMar";
 import { ATURAN_BAWAAN } from "@/lib/shift/jamShift";
+import q0007Resmi from "./contoh/q0007ResmiRawatInap.json";
 import { LINK_BY_ID } from "./registry";
 import { Q0007, Q0007_ITEM_RESEP, Q0007_STRUKTUR, q0007ItemsOf, type QrItem } from "./telaah";
 
@@ -19,11 +19,9 @@ const flat = (items: QrItem[]): Record<string, QrItem> =>
 
 describe("L19 pengkajian resep → QuestionnaireResponse Q0007", () => {
   it("struktur & teks item = contoh Bundle resmi RI (verbatim)", () => {
-    const bundle = JSON.parse(readFileSync("docs/fhir-postman/bundles/bundle-rawat-inap.json", "utf8"));
-    const resmi = bundle.entry.find((e: { resource: { resourceType: string } }) => e.resource.resourceType === "QuestionnaireResponse").resource;
     const kita = [...Q0007_STRUKTUR.map((g) => ({ linkId: g.linkId, text: g.text, item: g.items.map((i) => ({ linkId: i.linkId, text: i.text })) })), Q0007_ITEM_RESEP];
     const bentuk = (items: QrItem[]): unknown => items.map((i) => ({ linkId: i.linkId, text: i.text, ...(i.item ? { item: bentuk(i.item) } : {}) }));
-    expect(bentuk(kita as QrItem[])).toEqual(bentuk(resmi.item));
+    expect(bentuk(kita as QrItem[])).toEqual(q0007Resmi);
   });
   it("lulus semua → 1.x/2.x/3.1 Sesuai, 3.2–3.5 false (makna dibalik)", () => {
     const q = q0007ItemsOf({ id: "T1", answers: lulusSemua });

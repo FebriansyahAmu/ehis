@@ -4,7 +4,7 @@ import "server-only";
  * Error infra connector BPJS (server-only). Berbeda dari `BPJSError`
  * (bpjsShared) yang = jalur NORMAL (network/business code). Yang di sini =
  * kesalahan KONFIGURASI / DECODE → fail-loud (di-throw, ditangkap audit wrapper),
- * bukan Result. Lihat [docs/BPJS-WS-RULES.md](../../../../docs/BPJS-WS-RULES.md) R5/R1.
+ * bukan Result. Lihat [.docs/BPJS-WS-RULES.md](../../../../.docs/BPJS-WS-RULES.md) R5/R1.
  */
 
 /** Konfigurasi server salah/kurang (env hilang saat mode != mock). Fail-fast. */

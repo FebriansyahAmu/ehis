@@ -9,7 +9,7 @@ import "server-only";
  *   (perbaiki payload). 401 → buang token cache + 1× ulang dengan token baru.
  * - Audit (R9) di layer service (`auditedFhirCall`), bukan di sini — connector tak tahu actor/DB.
  *
- * Aturan: [docs/FHIR-RULES.md](../../../../docs/FHIR-RULES.md) R5/R6/R7/R10.
+ * Aturan: [.docs/FHIR-RULES.md](../../../../.docs/FHIR-RULES.md) R5/R6/R7/R10.
  */
 
 import {

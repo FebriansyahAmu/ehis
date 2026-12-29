@@ -6,7 +6,7 @@ import "server-only";
  * Sumber tunggal kredensial + base URL + mode. Dibaca dari `process.env`, divalidasi Zod,
  * **fail-fast** bila kurang saat mode != mock. TIDAK BOLEH ter-import dari komponen client.
  *
- * Aturan: [docs/FHIR-RULES.md](../../../../docs/FHIR-RULES.md) R1/R13.
+ * Aturan: [.docs/FHIR-RULES.md](../../../../.docs/FHIR-RULES.md) R1/R13.
  */
 
 import { z } from "zod";
