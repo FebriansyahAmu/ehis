@@ -7,7 +7,7 @@ import "server-only";
  * divalidasi Zod, **fail-fast** bila kurang saat mode != mock. TIDAK BOLEH
  * ter-import dari komponen client (`import "server-only"` menjaga ini).
  *
- * Aturan: [docs/BPJS-WS-RULES.md](../../../../docs/BPJS-WS-RULES.md) R1/R13.
+ * Aturan: [.docs/BPJS-WS-RULES.md](../../../../.docs/BPJS-WS-RULES.md) R1/R13.
  * Roadmap: [TODO-BPJS-WS.md](../../../../.docs/TODO-BPJS-WS.md) BWS0.1.
  */
 

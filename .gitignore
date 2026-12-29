@@ -58,11 +58,6 @@ tsconfig.check-changed.json
 .agent/
 skills-lock.json
 
-# kamus SNOMED CT dari Kemenkes (lisensi SNOMED + ±150 MB) — di-seed lokal via prisma/scripts/seed-snomed.mts
-/docs/snomend_ct.sql
-
-# lampiran terminologi resmi SatuSehat (LOINC lab, dst.) — unduhan lokal, di-seed via prisma/scripts/seed-*.mts
-/docs/terminologi/
-
 /.piper/
 /.docs/
+/docs/

@@ -2,7 +2,7 @@
  * FH0 — Tipe & konstanta bersama integrasi SatuSehat (FHIR R4).
  *
  * Aman diimpor client maupun server (TANPA secret, tanpa `server-only`). Transport ada di
- * `src/lib/fhir/server/*` (server-only). Aturan: [docs/FHIR-RULES.md](../../../docs/FHIR-RULES.md).
+ * `src/lib/fhir/server/*` (server-only). Aturan: [.docs/FHIR-RULES.md](../../../.docs/FHIR-RULES.md).
  */
 
 import { Ok, Err, type Result } from "@/lib/eklaim/eklaimShared";

@@ -1,0 +1,76 @@
+[
+  {
+    "linkId": "1",
+    "text": "Persyaratan Administrasi",
+    "item": [
+      {
+        "linkId": "1.1",
+        "text": "Apakah nama, umur, jenis kelamin, berat badan dan tinggi badan pasien sudah sesuai?"
+      },
+      {
+        "linkId": "1.2",
+        "text": "Apakah nama, nomor ijin, alamat dan paraf dokter sudah sesuai?"
+      },
+      {
+        "linkId": "1.3",
+        "text": "Apakah tanggal resep sudah sesuai?"
+      },
+      {
+        "linkId": "1.4",
+        "text": "Apakah ruangan/unit asal resep sudah sesuai?"
+      }
+    ]
+  },
+  {
+    "linkId": "2",
+    "text": "Persyaratan Farmasetik",
+    "item": [
+      {
+        "linkId": "2.1",
+        "text": "Apakah nama obat, bentuk dan kekuatan sediaan sudah sesuai?"
+      },
+      {
+        "linkId": "2.2",
+        "text": "Apakah dosis dan jumlah obat sudah sesuai?"
+      },
+      {
+        "linkId": "2.3",
+        "text": "Apakah stabilitas obat sudah sesuai?"
+      },
+      {
+        "linkId": "2.4",
+        "text": "Apakah aturan dan cara penggunaan obat sudah sesuai?"
+      }
+    ]
+  },
+  {
+    "linkId": "3",
+    "text": "Persyaratan Klinis",
+    "item": [
+      {
+        "linkId": "3.1",
+        "text": "Apakah ketepatan indikasi, dosis, dan waktu penggunaan obat sudah sesuai?"
+      },
+      {
+        "linkId": "3.2",
+        "text": "Apakah terdapat duplikasi pengobatan?"
+      },
+      {
+        "linkId": "3.3",
+        "text": "Apakah terdapat alergi dan reaksi obat yang tidak dikehendaki (ROTD)?"
+      },
+      {
+        "linkId": "3.4",
+        "text": "Apakah terdapat kontraindikasi pengobatan?"
+      },
+      {
+        "linkId": "3.5",
+        "text": "Apakah terdapat dampak interaksi obat?"
+      }
+    ]
+  },
+  {
+    "linkId": "4",
+    "text": "Resep yang dilakukan pengkajian resep"
+  }
+]

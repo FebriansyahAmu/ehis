@@ -26,7 +26,7 @@ import pg from "pg";
 import { createReadStream, existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 
-const FILE = process.env.SNOMED_SQL_FILE ?? "docs/snomend_ct.sql";
+const FILE = process.env.SNOMED_SQL_FILE ?? ".docs/snomend_ct.sql";
 const PROFILE = process.argv.includes("--profile");
 const BATCH = 5000;
 

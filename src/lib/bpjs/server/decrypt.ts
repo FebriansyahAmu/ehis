@@ -12,7 +12,7 @@ import "server-only";
  * Kunci: `key = SHA256(consId + consSecret + timestamp)` (32 byte biner),
  * `iv = key[0..16]`. `timestamp` HARUS sama dengan yang dikirim di header request.
  *
- * Aturan: [docs/BPJS-WS-RULES.md](../../../../docs/BPJS-WS-RULES.md) R5.
+ * Aturan: [.docs/BPJS-WS-RULES.md](../../../../.docs/BPJS-WS-RULES.md) R5.
  */
 
 import { createHash, createDecipheriv, createCipheriv } from "node:crypto";

@@ -9,7 +9,7 @@ import "server-only";
  *   TIDAK di-retry. Decode gagal → throw `BpjsDecodeError` (ditangkap audit wrapper).
  * - `timestamp` per attempt dipakai untuk header DAN decode (konsisten).
  *
- * Aturan: [docs/BPJS-WS-RULES.md](../../../../docs/BPJS-WS-RULES.md) R5/R7/R10.
+ * Aturan: [.docs/BPJS-WS-RULES.md](../../../../.docs/BPJS-WS-RULES.md) R5/R7/R10.
  * Audit (R9) + rate-limit (R11) di-hook di layer service (BWS0.5), bukan di sini.
  */
 
