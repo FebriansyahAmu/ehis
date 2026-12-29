@@ -79,6 +79,9 @@
 
 ## 🩺 IGD
 
+- [ ] **Tab Triase rekam medis: centang protokol lama ikut tersimpan atas nama protokol baru (2026-12-30, ditemukan di `fix/igd-triase-dialog-kosong`)** — bila protokol yang dipakai sebelumnya sudah nonaktif, [TriaseTab](src/components/igd/tabs/TriaseTab.tsx) mengganti protokolnya ke bawaan tetapi tidak mengosongkan centangnya. Pakai `pakaiProtokol` dan `ubahCentang` di [protokolTriase](src/components/igd/landing/triase/protokolTriase.ts), seperti dialog Triase.
+- [ ] **Waktu triase pasien terdaftar tidak diperiksa server (2026-12-30)** — `savePra` menolak waktu di masa depan, `save` di [triaseService](src/lib/services/triaseService.ts) tidak. Dialog sudah menolaknya di layar, permintaan langsung ke API belum. Samakan, dan tolak juga waktu sebelum pasien datang.
+- [ ] **Nama perawat triase dikirim dari layar (2026-12-30)** — `perawatTriase` disimpan apa adanya, jadi triase bisa tercatat atas nama perawat lain. Akun yang menyimpan tetap tercatat di `authorUserId`. Pilih dari data pegawai, lalu namanya diturunkan server, seperti dokter di Informed Consent.
 - [ ] **AllergyPane IGD** — masih local, padahal `shared/asesmen/AllergyPane.tsx` sudah ada. Refactor `AsesmenMedisTab` sub-pane Alergi ke thin wrapper.
 - [ ] **PenilaianTab IGD** — audit overlap Morse/Braden/Barthel dengan `PenilaianRisikoPane.tsx` RI. Ekstrak konstanta ke `shared/asesmen/penilaianShared.ts`.
 - [ ] **Selesai ulang — sisa (2026-12-20, `fix/igd-selesai-ulang`)** — (1) "Ubah data kepulangan" lalu memilih Rawat Inap lagi menerbitkan **SPRI kedua**; SPRI lama tidak dibatalkan otomatis (form sengaja tak mengisi ulang Rawat Inap). (2) Isian panel Sembuh/APS/Meninggal (instruksi, obat pulang, penandatangan, konfirmasi) belum ikut terisi dari disposisi lama — panel memegang state sendiri. (3) RJ masih memakai dialog & alur sendiri (`BatalSelesaiRJDialog`); bisa disatukan ke `useSelesaiKunjungan`. (4) Belum diuji di browser/CI.

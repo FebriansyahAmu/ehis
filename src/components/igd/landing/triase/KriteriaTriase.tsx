@@ -8,37 +8,32 @@
 //   Wadah sempit → kartu per parameter: baris level (titik warna) + chip centang membungkus.
 // Di atas tabel: ringkasan centang (level terberat + chip yang bisa dilepas). Opsional — boleh
 // dilewati; protokol gagal dimuat tidak memblokir simpan.
-// Komponen shadcn: Select · Button · Skeleton.
+// Komponen shadcn: Checkbox · Select · Button · Skeleton.
 
 import { useMemo } from "react";
-import { Check, ClipboardList, X } from "lucide-react";
+import { ClipboardList, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TriaseLevelDTO, TriaseRecordDTO } from "@/lib/schemas/triaseProtocol";
 import { cn } from "@/lib/ui/utils";
-import { KepalaBagian, type SeksiProps } from "./SeksiTriase";
+import { KepalaBagian } from "./SeksiTriase";
+import { isianKriteria, levelTerberat, ubahCentang, type IsianKriteria } from "./protokolTriase";
 import { kunciKriteria, type KriteriaTerpilih } from "./triaseForm";
 
 interface Nada { kepala: string; titik: string; pilih: string; kotak: string; lembut: string }
 
 // tone master (TriaseLevelTone) → kelas. "violet" dipetakan ke slate (palet tanpa ungu).
 const NADA: Record<string, Nada> = {
-  "red-dark": { kepala: "bg-red-700 text-white", titik: "bg-red-700", pilih: "bg-red-50 text-red-950 ring-red-300", kotak: "bg-red-700 text-white ring-red-700", lembut: "bg-red-50 text-red-900 ring-red-200" },
-  rose: { kepala: "bg-rose-600 text-white", titik: "bg-rose-600", pilih: "bg-rose-50 text-rose-950 ring-rose-300", kotak: "bg-rose-600 text-white ring-rose-600", lembut: "bg-rose-50 text-rose-900 ring-rose-200" },
-  amber: { kepala: "bg-amber-400 text-amber-950", titik: "bg-amber-500", pilih: "bg-amber-50 text-amber-950 ring-amber-300", kotak: "bg-amber-500 text-white ring-amber-500", lembut: "bg-amber-50 text-amber-900 ring-amber-200" },
-  emerald: { kepala: "bg-emerald-600 text-white", titik: "bg-emerald-600", pilih: "bg-emerald-50 text-emerald-950 ring-emerald-300", kotak: "bg-emerald-600 text-white ring-emerald-600", lembut: "bg-emerald-50 text-emerald-900 ring-emerald-200" },
-  sky: { kepala: "bg-sky-600 text-white", titik: "bg-sky-600", pilih: "bg-sky-50 text-sky-950 ring-sky-300", kotak: "bg-sky-600 text-white ring-sky-600", lembut: "bg-sky-50 text-sky-900 ring-sky-200" },
-  slate: { kepala: "bg-slate-700 text-white", titik: "bg-slate-700", pilih: "bg-slate-100 text-slate-900 ring-slate-400", kotak: "bg-slate-700 text-white ring-slate-700", lembut: "bg-slate-100 text-slate-800 ring-slate-300" },
+  "red-dark": { kepala: "bg-red-700 text-white", titik: "bg-red-700", pilih: "bg-red-50 text-red-950 ring-red-300", kotak: "data-[state=checked]:border-red-700 data-[state=checked]:bg-red-700", lembut: "bg-red-50 text-red-900 ring-red-200" },
+  rose: { kepala: "bg-rose-600 text-white", titik: "bg-rose-600", pilih: "bg-rose-50 text-rose-950 ring-rose-300", kotak: "data-[state=checked]:border-rose-600 data-[state=checked]:bg-rose-600", lembut: "bg-rose-50 text-rose-900 ring-rose-200" },
+  amber: { kepala: "bg-amber-400 text-amber-950", titik: "bg-amber-500", pilih: "bg-amber-50 text-amber-950 ring-amber-300", kotak: "data-[state=checked]:border-amber-500 data-[state=checked]:bg-amber-400 data-[state=checked]:text-amber-950", lembut: "bg-amber-50 text-amber-900 ring-amber-200" },
+  emerald: { kepala: "bg-emerald-600 text-white", titik: "bg-emerald-600", pilih: "bg-emerald-50 text-emerald-950 ring-emerald-300", kotak: "data-[state=checked]:border-emerald-600 data-[state=checked]:bg-emerald-600", lembut: "bg-emerald-50 text-emerald-900 ring-emerald-200" },
+  sky: { kepala: "bg-sky-600 text-white", titik: "bg-sky-600", pilih: "bg-sky-50 text-sky-950 ring-sky-300", kotak: "data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600", lembut: "bg-sky-50 text-sky-900 ring-sky-200" },
+  slate: { kepala: "bg-slate-700 text-white", titik: "bg-slate-700", pilih: "bg-slate-100 text-slate-900 ring-slate-400", kotak: "data-[state=checked]:border-slate-700 data-[state=checked]:bg-slate-700", lembut: "bg-slate-100 text-slate-800 ring-slate-300" },
 };
 const nada = (tone: string): Nada => NADA[tone] ?? NADA.slate;
-
-/** Level paling gawat (prioritas terkecil) di antara kriteria tercentang. */
-export function levelTerberat(p: TriaseRecordDTO | null, sel: readonly KriteriaTerpilih[]): TriaseLevelDTO | null {
-  if (!p || sel.length === 0) return null;
-  const kode = new Set(sel.map((c) => c.levelKode));
-  return [...p.levels].filter((l) => kode.has(l.kode)).sort((a, b) => a.prioritas - b.prioritas)[0] ?? null;
-}
 
 function ChipKriteria({
   c, checked, onToggle, n, disabled, penuh,
@@ -53,23 +48,19 @@ function ChipKriteria({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] leading-snug ring-1 ring-inset transition-colors",
+        "relative flex cursor-pointer items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-[11px] leading-snug ring-1 ring-inset transition-colors",
         "has-focus-visible:ring-2 has-focus-visible:ring-ring",
         penuh ? "w-full" : "max-w-full",
         checked ? cn(n.pilih, "font-medium") : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
-      <input type="checkbox" className="sr-only" checked={checked} onChange={onToggle} disabled={disabled} />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-px flex size-3.5 shrink-0 items-center justify-center rounded-[4px] ring-1 ring-inset transition-colors",
-          checked ? n.kotak : "bg-white ring-slate-300",
-        )}
-      >
-        {checked && <Check className="size-2.5" strokeWidth={3} />}
-      </span>
+      <Checkbox
+        checked={checked}
+        onCheckedChange={onToggle}
+        disabled={disabled}
+        className={cn("mt-px size-3.5 border-slate-300 bg-white shadow-none focus-visible:ring-0 disabled:opacity-100 [&_svg]:size-2.5 [&_svg]:stroke-3", n.kotak)}
+      />
       <span className="min-w-0">
         <span className="sr-only">{c.parameterLabel} · {c.levelLabel}: </span>
         {c.nilai}
@@ -79,8 +70,11 @@ function ChipKriteria({
 }
 
 export function KriteriaTriase({
-  f, set, disabled, lengkap, protokol, memuat, galat, onUlang,
-}: SeksiProps & {
+  f, onUbah, disabled, lengkap, protokol, memuat, galat, onUlang,
+}: {
+  f: IsianKriteria;
+  onUbah: (isian: IsianKriteria) => void;
+  disabled?: boolean;
   lengkap: boolean;
   protokol: TriaseRecordDTO[] | null;
   memuat: boolean;
@@ -92,29 +86,13 @@ export function KriteriaTriase({
   const terberat = levelTerberat(aktif, f.selectedCriteria);
   const nadaLevel = useMemo(() => new Map((aktif?.levels ?? []).map((l) => [l.kode, nada(l.tone)])), [aktif]);
 
-  /** Urutan kirim = urutan matrix (baris parameter → kolom level → butir) agar cetakan rapi. */
-  function urut(list: KriteriaTerpilih[]): KriteriaTerpilih[] {
-    if (!aktif) return list;
-    const ip = new Map(aktif.parameters.map((p, i) => [p.kode, i]));
-    const il = new Map(aktif.levels.map((l, i) => [l.kode, i]));
-    const ib = (c: KriteriaTerpilih) => aktif.parameters.find((p) => p.kode === c.parameterKode)?.values[c.levelKode]?.indexOf(c.nilai) ?? 0;
-    return [...list].sort(
-      (a, b) => (ip.get(a.parameterKode) ?? 0) - (ip.get(b.parameterKode) ?? 0) || (il.get(a.levelKode) ?? 0) - (il.get(b.levelKode) ?? 0) || ib(a) - ib(b),
-    );
-  }
-
   function toggle(c: KriteriaTerpilih) {
-    const k = kunciKriteria(c);
-    set("selectedCriteria", terpilih.has(k) ? f.selectedCriteria.filter((x) => kunciKriteria(x) !== k) : urut([...f.selectedCriteria, c]));
+    if (aktif) onUbah(isianKriteria(aktif, ubahCentang(aktif, f.selectedCriteria, c)));
   }
 
   function gantiProtokol(id: string) {
     const p = protokol?.find((x) => x.id === id);
-    if (!p || p.id === f.protocolId) return;
-    set("protocolId", p.id);
-    set("protocolKode", p.kode);
-    set("protocolNama", p.nama);
-    set("selectedCriteria", []);
+    if (p && p.id !== f.protocolId) onUbah(isianKriteria(p, []));
   }
 
   const sel = (paramKode: string, paramLabel: string, l: TriaseLevelDTO, nilai: string): KriteriaTerpilih => ({
@@ -169,7 +147,7 @@ export function KriteriaTriase({
               {f.selectedCriteria.length > 0 ? `${f.selectedCriteria.length} kriteria dicentang` : "Belum ada kriteria dicentang"}
             </span>
             {f.selectedCriteria.length > 0 && !disabled && (
-              <Button type="button" variant="ghost" size="xs" onClick={() => set("selectedCriteria", [])} className="ml-auto text-slate-600">
+              <Button type="button" variant="ghost" size="xs" onClick={() => onUbah(isianKriteria(aktif, []))} className="ml-auto text-slate-600">
                 Kosongkan
               </Button>
             )}
@@ -209,7 +187,7 @@ export function KriteriaTriase({
             role="region"
             aria-label={`Tabel kriteria ${aktif.nama}`}
             tabIndex={0}
-            className="hidden overflow-x-auto rounded-xl ring-1 ring-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-ring @3xl:block"
+            className="relative isolate hidden overflow-x-auto rounded-xl ring-1 ring-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-ring @3xl:block"
           >
             <table className="w-full min-w-176 border-separate border-spacing-0 text-xs">
               <thead>
