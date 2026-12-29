@@ -92,7 +92,7 @@ Prioritas mengikuti PRD: **P0** wajib untuk klaim bulan layanan Juni 2027 · **P
 
 | ID | Kondisi sekarang | Yang dibutuhkan | Prio | FR |
 |---|---|---|---|---|
-| EG-30 | [TODO-EKLAIM.md](../TODO-EKLAIM.md) memuat asumsi yang keliru (§3) | Tandai bagian yang digantikan dokumen ini; jangan dipakai sebagai acuan backend | P0 | — |
+| EG-30 | [TODO-EKLAIM.md](../.docs/TODO-EKLAIM.md) memuat asumsi yang keliru (§3) | Tandai bagian yang digantikan dokumen ini; jangan dipakai sebagai acuan backend | P0 | — |
 
 ---
 
@@ -124,8 +124,8 @@ terpisah dari kasir, batch & worklist sebagai pola kerja utama.
 | PRD-KEPATUHAN E1 (SATUSEHAT produksi) | Encounter episode terkirim & dapat dicek per kunjungan | EG-21 |
 | PRD-KEPATUHAN E2 (TTE) | Status TTE tersertifikasi resume medik/ringkasan pulang | EG-20 |
 | PRD-KEPATUHAN E3 (NIK) | Status validasi NIK pasien & penanda tangan | EG-21 |
-| [TODO-BPJS-WS.md](../TODO-BPJS-WS.md) | SEP terbit nyata (bukan tiruan) — nomor SEP adalah kunci klaim | EG-03 |
-| [TODO-BILLING-BACKEND.md](../TODO-BILLING-BACKEND.md) G-3 | Jasa dokter sebagai charge | EG-08 |
+| [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md) | SEP terbit nyata (bukan tiruan) — nomor SEP adalah kunci klaim | EG-03 |
+| [TODO-BILLING-BACKEND.md](../.docs/TODO-BILLING-BACKEND.md) G-3 | Jasa dokter sebagai charge | EG-08 |
 | Rekam medis RI | Log ventilator, persalinan/APGAR, transfusi, HD | EG-10, EG-15, EG-17 |
 
 ---

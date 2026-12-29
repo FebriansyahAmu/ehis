@@ -5,12 +5,12 @@
 >
 > **Workflow docs:**
 > - [CLAUDE.md](CLAUDE.md) — current state + module map
-> - [TODO.md](TODO.md) — Master phase roadmap
-> - [TODO-BPJS.md](TODO-BPJS.md) — BPJS integration roadmap (consumer utama V-Claim adapter)
-> - [TODO-EKLAIM.md](TODO-EKLAIM.md) — E-Klaim roadmap (downstream dari SEP yang dibuat di sini)
-> - [TODO-BILLING.md](TODO-BILLING.md) — Billing roadmap (consume billing record per kunjungan)
+> - [TODO.md](.docs/TODO.md) — Master phase roadmap
+> - [TODO-BPJS.md](.docs/TODO-BPJS.md) — BPJS integration roadmap (consumer utama V-Claim adapter)
+> - [TODO-EKLAIM.md](.docs/TODO-EKLAIM.md) — E-Klaim roadmap (downstream dari SEP yang dibuat di sini)
+> - [TODO-BILLING.md](.docs/TODO-BILLING.md) — Billing roadmap (consume billing record per kunjungan)
 > - [TECH_DEBT.md](TECH_DEBT.md) — tech debt registry
-> - [TODOS_BACKEND.md](TODOS_BACKEND.md) — backend roadmap
+> - [TODOS_BACKEND.md](.docs/TODOS_BACKEND.md) — backend roadmap
 >
 > **Last analyzed:** 2026-05-28
 > **Status implementasi:** ✅ Beranda · ✅ Daftar Pasien · ✅ Pasien Baru Modal · ✅ Patient Dashboard · ✅ Kunjungan Detail (8 tab) · ❌ Antrian Harian (placeholder route)
@@ -1609,7 +1609,7 @@ Total **104 business rules** terinventarisasi. Critical highlights:
 
 | Integration | Existing | Implementation | Future Production |
 |---|---|---|---|
-| **BPJS V-Claim — Cek Peserta** | ✅ Mock | `BPJS_MOCK[noKartu\|NIK]` lookup di [sepTypes.ts](src/components/registration/kunjungan/Tabs/sep/sepTypes.ts) | `vClaimAdapter.getPesertaByKartu/Nik` di [/ehis-bpjs](TODO-BPJS.md) BP2 |
+| **BPJS V-Claim — Cek Peserta** | ✅ Mock | `BPJS_MOCK[noKartu\|NIK]` lookup di [sepTypes.ts](src/components/registration/kunjungan/Tabs/sep/sepTypes.ts) | `vClaimAdapter.getPesertaByKartu/Nik` di [/ehis-bpjs](.docs/TODO-BPJS.md) BP2 |
 | **BPJS V-Claim — Insert SEP** | ✅ Mock | UC-REG-70 simulated success setTimeout | `vClaimAdapter.insertSEP` di TODO-BPJS BP3 |
 | **BPJS V-Claim — Rujukan List** | ✅ Mock | `MOCK_RUJUKAN` array di [rujukanTypes.ts](src/components/registration/kunjungan/Tabs/rujukan/rujukanTypes.ts) | `vClaimAdapter.listRujukan` di TODO-BPJS BP4 |
 | **BPJS V-Claim — SEP Ranap Reference** | ✅ Mock | `MOCK_SEP_RANAP` static object | `vClaimAdapter.checkSEP(lastNoSEP)` |
@@ -1626,7 +1626,7 @@ Total **104 business rules** terinventarisasi. Critical highlights:
 
 ### Adapter Contract (target post-BP0)
 
-Semua external call WAJIB via adapter di `src/lib/bpjs/` (lihat [TODO-BPJS.md](TODO-BPJS.md) BP0.4):
+Semua external call WAJIB via adapter di `src/lib/bpjs/` (lihat [TODO-BPJS.md](.docs/TODO-BPJS.md) BP0.4):
 
 ```ts
 // Pattern wajib
@@ -1780,4 +1780,4 @@ async function vClaimListRujukan(noKartu, jenis, config): Promise<Result<Rujukan
 
 **Status:** Modul `/ehis-registration` adalah salah satu modul **paling matang** secara UI (8-tab kunjungan workspace lengkap dengan SEP wizard 4-step). Gap utama di **backend persistence**, **audit trail**, **antrian harian live**, dan **integrasi V-Claim real** (saat ini full mock).
 
-**Cross-link untuk roadmap:** Modul ini akan **consume** services dari [TODO-BPJS.md](TODO-BPJS.md) saat BP0 selesai (vClaimAdapter relocation). Modul akan **provide** data ke [TODO-DASHBOARD.md](TODO-DASHBOARD.md) (KPI strip pasien hari ini) dan [TODO-EKLAIM.md](TODO-EKLAIM.md) (SEP yang terbit di sini jadi input klaim).
+**Cross-link untuk roadmap:** Modul ini akan **consume** services dari [TODO-BPJS.md](.docs/TODO-BPJS.md) saat BP0 selesai (vClaimAdapter relocation). Modul akan **provide** data ke [TODO-DASHBOARD.md](.docs/TODO-DASHBOARD.md) (KPI strip pasien hari ini) dan [TODO-EKLAIM.md](.docs/TODO-EKLAIM.md) (SEP yang terbit di sini jadi input klaim).

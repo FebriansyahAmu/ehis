@@ -1,7 +1,7 @@
 # FHIR / SatuSehat — GAP Register (yang perlu diperbaiki / diverifikasi)
 
-> Catatan berjalan selama pengerjaan [TODO-FHIR.md](../TODO-FHIR.md). Setiap gap = **apa · kenapa · cara tutup**.
-> Gap prasyarat desain (G-1..G-9) tetap di [TODO-FHIR.md §4](../TODO-FHIR.md); file ini untuk temuan **implementasi**.
+> Catatan berjalan selama pengerjaan [TODO-FHIR.md](../.docs/TODO-FHIR.md). Setiap gap = **apa · kenapa · cara tutup**.
+> Gap prasyarat desain (G-1..G-9) tetap di [TODO-FHIR.md §4](../.docs/TODO-FHIR.md); file ini untuk temuan **implementasi**.
 > Tutup gap → ubah status ke ✅ + tanggal (jangan hapus baris, jejak audit).
 
 | Status | Arti |

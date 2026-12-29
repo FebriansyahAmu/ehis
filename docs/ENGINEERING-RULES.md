@@ -124,6 +124,6 @@ Backlog perbaikan keamanan (header, CSRF/Origin, rate-limit login, dll.) → [SE
 3. `npm run check:changed` lulus (tingkat 1).
 4. Checklist keamanan §3 dicek; catatan ancaman bila S11 berlaku.
 5. UI: frontend-design di-invoke, aksesibilitas U7 dicek.
-6. Dokumen diperbarui: CLAUDE.md (baris modul), TODO-* terkait, GAP area (verifikasi tertunda & temuan).
+6. Dokumen diperbarui: CLAUDE.md (baris modul), TODO-* terkait di `.docs/` (lokal, tidak ikut git), GAP area (verifikasi tertunda & temuan).
 7. Rekomendasi commit message diberikan.
 8. PR dibuka, **CI hijau**, squash merge.

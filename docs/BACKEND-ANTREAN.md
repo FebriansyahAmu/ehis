@@ -347,7 +347,7 @@ Dua hal pada infrastruktur:
 - Mengikuti `BPJS_MODE`. Pada mode `mock` tidak ada panggilan keluar. Kolom `didaftarkan_mode` dan `task.mode` mencatat mode saat diterima, dan antrean didaftarkan ulang bila modenya berubah.
 - Ganti `BPJS_MODE` di luar jam pelayanan. Task yang sudah terkirim pada mode lama tidak dikirim ulang.
 
-**Belum diuji ke BPJS:** payload `antrean/add` ([payloadTambah](../src/lib/services/antrean/payloadTambah.ts)) disusun tanpa contoh resmi di repo, jadi perlu dicocokkan dengan dokumen Antrean RS dan diuji di sandbox. Payload `antrean/updatewaktu` sesuai [TODO-ANTREAN.md](../TODO-ANTREAN.md), tetapi field `jenisresep` untuk farmasi dan `antrean/farmasi/add` (nomor antrean farmasi) belum dikirim.
+**Belum diuji ke BPJS:** payload `antrean/add` ([payloadTambah](../src/lib/services/antrean/payloadTambah.ts)) disusun tanpa contoh resmi di repo, jadi perlu dicocokkan dengan dokumen Antrean RS dan diuji di sandbox. Payload `antrean/updatewaktu` sesuai [TODO-ANTREAN.md](../.docs/TODO-ANTREAN.md), tetapi field `jenisresep` untuk farmasi dan `antrean/farmasi/add` (nomor antrean farmasi) belum dikirim.
 
 ## 6. Keamanan
 
@@ -418,7 +418,7 @@ PIPER_URL=http://127.0.0.1:5000
 
 ## 8. Belum ada
 
-Daftar tugasnya, termasuk persiapan pemasangan, ada di [TODO-ANTREAN.md](../TODO-ANTREAN.md#sisa-pekerjaan). Yang berkaitan dengan server:
+Daftar tugasnya, termasuk persiapan pemasangan, ada di [TODO-ANTREAN.md](../.docs/TODO-ANTREAN.md#sisa-pekerjaan). Yang berkaitan dengan server:
 
 - Celah yang masih terbuka di antrean farmasi (tebus resep di hari lain, `antrean/farmasi/add`, Mobile JKN), booking, dan pembatalan kunjungan ada di [GAP-ANTRIAN-FARM.md](GAP-ANTRIAN-FARM.md).
 - Sesi login yang bertahan semalaman untuk TV dan anjungan, penanda prioritas selain pasien baru, cuti dokter per tanggal, dan laporan per periode. Rinciannya di [TECH_DEBT.md](../TECH_DEBT.md) "Modul Antrean: temuan 2026-12-25".

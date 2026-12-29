@@ -335,7 +335,7 @@ bukan konstanta kode.
 | `prosedur_non_bedah` | Tindakan kategori `Prosedur_Non_Bedah`, `Tindakan_Medis`, `Tindakan_Invasif`, `Resusitasi`, `Diagnostik`, `Obstetri`, `Pediatrik`, `Spesialistik` | Ada |
 | `prosedur_bedah` | `Bedah_Minor`, `Bedah_Mayor`, `Bedah_Khusus`, `Prosedur_Bedah`; `Anestesi` (Q-E5) | Ada |
 | `konsultasi` | Tindakan `Konsultasi`; `Administrasi` (Q-E5) | Ada |
-| `tenaga_ahli` | Kategori billing `Jasa Dokter` (visite, jasa spesialis) | Kategori ada, sumber belum ([TODO-BILLING-BACKEND](../TODO-BILLING-BACKEND.md) G-3) |
+| `tenaga_ahli` | Kategori billing `Jasa Dokter` (visite, jasa spesialis) | Kategori ada, sumber belum ([TODO-BILLING-BACKEND](../.docs/TODO-BILLING-BACKEND.md) G-3) |
 | `keperawatan` | Tindakan `Keperawatan` | Ada |
 | `penunjang` | Penunjang bedside non-Lab/Rad (EKG, spirometri, dst.) bila ditagih | Belum ditagih |
 | `radiologi` | Order Radiologi | Ada |

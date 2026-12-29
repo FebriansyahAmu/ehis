@@ -214,7 +214,7 @@ function formatBmhpKode(periode: string, seq: number) { return `BHP-${periode}${
   (mirror [obat-tersedia](../src/app/api/v1/master/obat-tersedia/route.ts), gate **`clinical.tindakan:read`**)
   membaca `FormulariumBmhp` (analog `obat-tersedia` baca `FormulariumObat`). **Phase later.**
 - **Billing/Chargemaster:** BMHP = charge item (harga snapshot) saat dipakai di tindakan — selaras
-  federasi chargemaster ([TODO-CHARGEMASTER.md](../TODO-CHARGEMASTER.md)). **Phase later.**
+  federasi chargemaster ([TODO-CHARGEMASTER.md](../.docs/TODO-CHARGEMASTER.md)). **Phase later.**
 - **Inventory:** picker "Daftar Barang" BMHP per-lokasi dapat baca `FormulariumBmhp` (kini masih
   tampil seluruh katalog tanpa filter lokasi). **Phase later.**
 

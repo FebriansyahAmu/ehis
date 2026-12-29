@@ -34,16 +34,16 @@ Hasil hitung checklist per file (2026-06-10):
 
 | File | Open | Done | Status ringkas |
 |---|---:|---:|---|
-| [TODOS_BACKEND.md](../TODOS_BACKEND.md) | **192** | 5 | Backend = bulk pekerjaan tersisa (B1 katalog, B2 klinis penuh, B3 integrasi, B4 perf). |
-| [TODO-BILLING.md](../TODO-BILLING.md) | 82 | 168 | FE core ✅; BL5 Adjustment, BL7 Reports, seluruh API billing belum. |
-| [TODO-DASHBOARD.md](../TODO-DASHBOARD.md) | 77 | **0** | Modul belum dimulai sama sekali (roadmap DB0–DB7 sudah matang). |
-| [TODO.md](../TODO.md) | 66 | 149 | Sisa = migrasi konsumen hardcode → master + Phase 4 backend. |
-| [TODO-BPJS.md](../TODO-BPJS.md) | 34 | 227 | FE ✅ 100%; sisa = backend transport (HMAC/LZ/secret/circuit-breaker). |
-| [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) | 27 | 40 | Backend RJ+IGD/RI ✅; sisa board loket, SEP existing-kunjungan, tab Aksi mock. |
-| [TODO-ANTREAN.md](../TODO-ANTREAN.md) | 5 | 56 | Hampir selesai; sisa bridge & audit. |
-| [TODO-EKLAIM.md](../TODO-EKLAIM.md) | 4 | 186 | FE ✅; sisa deferred (zod adapter, fixtures). |
-| [TODO-CLINICAL.md](../TODO-CLINICAL.md) | 1 | 41 | Domain Triase ✅; domain klinis berikutnya belum di-checklist-kan (lihat §5.3). |
-| [TODO-RBAC-MODUL.md](../TODO-RBAC-MODUL.md) | 1 | 14 | Sisa rollout `<Can>` per modul. |
+| [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md) | **192** | 5 | Backend = bulk pekerjaan tersisa (B1 katalog, B2 klinis penuh, B3 integrasi, B4 perf). |
+| [TODO-BILLING.md](../.docs/TODO-BILLING.md) | 82 | 168 | FE core ✅; BL5 Adjustment, BL7 Reports, seluruh API billing belum. |
+| [TODO-DASHBOARD.md](../.docs/TODO-DASHBOARD.md) | 77 | **0** | Modul belum dimulai sama sekali (roadmap DB0–DB7 sudah matang). |
+| [TODO.md](../.docs/TODO.md) | 66 | 149 | Sisa = migrasi konsumen hardcode → master + Phase 4 backend. |
+| [TODO-BPJS.md](../.docs/TODO-BPJS.md) | 34 | 227 | FE ✅ 100%; sisa = backend transport (HMAC/LZ/secret/circuit-breaker). |
+| [TODO-REGISTRASI.md](../.docs/TODO-REGISTRASI.md) | 27 | 40 | Backend RJ+IGD/RI ✅; sisa board loket, SEP existing-kunjungan, tab Aksi mock. |
+| [TODO-ANTREAN.md](../.docs/TODO-ANTREAN.md) | 5 | 56 | Hampir selesai; sisa bridge & audit. |
+| [TODO-EKLAIM.md](../.docs/TODO-EKLAIM.md) | 4 | 186 | FE ✅; sisa deferred (zod adapter, fixtures). |
+| [TODO-CLINICAL.md](../.docs/TODO-CLINICAL.md) | 1 | 41 | Domain Triase ✅; domain klinis berikutnya belum di-checklist-kan (lihat §5.3). |
+| [TODO-RBAC-MODUL.md](../.docs/TODO-RBAC-MODUL.md) | 1 | 14 | Sisa rollout `<Can>` per modul. |
 | **Total terlihat** | **~489** | **~876** | + item TECH_DEBT (±70) tidak berbentuk checklist semua. |
 
 ### Masalah struktural TODO (bukan jumlahnya)

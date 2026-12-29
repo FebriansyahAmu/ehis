@@ -6,7 +6,7 @@
 >
 > ⚖️ **Mewarisi [BACKEND-FLOWS.md](BACKEND-FLOWS.md)** (core rules · tech · best practices). Bila konflik, FLOWS menang. Doc ini hanya jelaskan *apa* domain Kunjungan lakukan.
 > **Dokumen domain (per-workflow):** `BACKEND-ENCOUNTER` (ini) · `BACKEND-AUTH` · `BACKEND-PATIENT` · `BACKEND-ANTREAN` · `BACKEND-ORDER` · `BACKEND-BILLING` · `BACKEND-CLAIM` · `BACKEND-REALTIME` · `BACKEND-AUDIT` *(sibling, dibuat bertahap)*.
-> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../TODOS_BACKEND.md) · [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) · [API-ANTREAN.md](API-ANTREAN.md)
+> **Terkait:** [CLAUDE.md](../CLAUDE.md) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md) · [FLOW-RJ-ONSITE.md](FLOW-RJ-ONSITE.md) · [API-ANTREAN.md](API-ANTREAN.md)
 >
 > **Stack:** PostgreSQL · Prisma · long-running Node · layered **Route→Service→DAL→Prisma** · SSE+Redis · Auth.js hybrid.
 > **Status:** 📋 Spec. Schema ✅ (`Kunjungan` + schema `bpjs`). Service/DAL/API belum mulai.

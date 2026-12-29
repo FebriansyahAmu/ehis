@@ -2,7 +2,7 @@
 
 > Kontrak WS modul `/ehis-antrian` yang RS **ekspos** untuk dipanggil Mobile JKN (inbound).
 > Sumber otoritatif payload/response: [contracts/WS-ANTREAN-RS.md](../contracts/WS-ANTREAN-RS.md).
-> Pendamping: [TODO-ANTREAN.md](../TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../TODO-REGISTRASI.md) (REG1.1) · [TODOS_BACKEND.md](../TODOS_BACKEND.md).
+> Pendamping: [TODO-ANTREAN.md](../.docs/TODO-ANTREAN.md) · [TODO-REGISTRASI.md](../.docs/TODO-REGISTRASI.md) (REG1.1) · [TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md).
 > API internal modul Antrean (tabel, status, endpoint): [BACKEND-ANTREAN.md](BACKEND-ANTREAN.md).
 > **Last updated:** 2026-12-23.
 
@@ -58,7 +58,7 @@ Ada **dua arah WS berbeda** (auth berbeda):
 | Sisa Antrean | POST | `POST /antrean/sisa` | `kodebooking` |
 | Batal Antrean | POST | `POST /antrean/batal` | `kodebooking, keterangan` → task 99 |
 | Check in | POST | `POST /antrean/checkin` | `kodebooking, waktu(ms)` |
-| Pasien Baru | POST | `POST /pasien` | peserta ([REG1.1](../TODO-REGISTRASI.md)) → balikan `norm` |
+| Pasien Baru | POST | `POST /pasien` | peserta ([REG1.1](../.docs/TODO-REGISTRASI.md)) → balikan `norm` |
 | Ambil Antrean Farmasi | POST | `POST /antrean-farmasi` | `kodebooking` |
 | Status Antrean Farmasi | POST | `POST /antrean-farmasi/status` | `kodebooking` |
 | Jadwal Operasi RS | POST | `POST /jadwal-operasi/rs` | `tanggalawal, tanggalakhir` *(stub)* |
@@ -90,7 +90,7 @@ Req: `{ kodebooking, keterangan }` → Res: metadata only. → **emit task 99**.
 Req: `{ kodebooking, waktu(ms) }` → Res: metadata only. → **emit task 1 (baru) / 3 (lama)**.
 
 ### 5.6 `POST /pasien` — Pasien Baru
-Req: `BpjsPesertaAutofill` (lihat [REG1.1](../TODO-REGISTRASI.md)).
+Req: `BpjsPesertaAutofill` (lihat [REG1.1](../.docs/TODO-REGISTRASI.md)).
 Res: `{ response:{ norm }, metadata:{ code:200, message:"Harap datang ke admisi untuk melengkapi data rekam medis" } }`
 - ⚠️ Kode wilayah BPJS ≠ Kemendagri (map saat FHIR). `rw`=RT, `rt`=RW (label terbalik).
 
@@ -126,5 +126,5 @@ MJKN → POST /antrean (ulang, kini dgn norm) → Res { kodebooking } ✔
 ---
 
 ## 7. Catatan implementasi
-- Aturan task sudah berjalan di server ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md)); endpoint yang dipanggil Mobile JKN belum ada. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../TODOS_BACKEND.md)).
+- Aturan task sudah berjalan di server ([BACKEND-ANTREAN.md](BACKEND-ANTREAN.md)); endpoint yang dipanggil Mobile JKN belum ada. Adapter auth (`x-token`) + path baku = backend ([TODOS_BACKEND.md](../.docs/TODOS_BACKEND.md)).
 - **Validasi TaskID** di domain. **Jadwal operasi** stub sampai modul Bedah ada.

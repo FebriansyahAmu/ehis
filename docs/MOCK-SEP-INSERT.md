@@ -1,7 +1,7 @@
 # MOCK — Insert SEP (V-Claim `Peserta/sep/2.0/insert`)
 
 > Status: **MOCK server-side** (BPJS V-Claim belum di-hit — belum ada cons-id). Seam siap swap
-> ke `callBpjs` saat sandbox tersedia. Lihat [BPJS-WS-RULES.md](BPJS-WS-RULES.md) · [TODO-BPJS-WS.md](../TODO-BPJS-WS.md).
+> ke `callBpjs` saat sandbox tersedia. Lihat [BPJS-WS-RULES.md](BPJS-WS-RULES.md) · [TODO-BPJS-WS.md](../.docs/TODO-BPJS-WS.md).
 
 ## Layering (Route → Service → Connector)
 
