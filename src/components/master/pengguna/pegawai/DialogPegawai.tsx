@@ -2,6 +2,7 @@ import { useCallback, useId, useState } from "react";
 import { IdCard, RotateCw } from "lucide-react";
 import { KerangkaDaftar } from "@/components/bpjs/shared/daftarUi";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { KerangkaDialog } from "@/components/shared/KerangkaDialog";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { useMuat } from "@/hooks/useMuat";
@@ -9,7 +10,6 @@ import { ApiError } from "@/lib/api/client";
 import { getPegawai, updatePegawai, type PegawaiDTO } from "@/lib/api/pegawai";
 import { dariPegawai, perubahanPegawai } from "@/lib/pengguna/isianPegawai";
 import { toast } from "@/lib/ui/toastStore";
-import { KerangkaDialog } from "../dialog/KerangkaDialog";
 import { FormPegawai } from "./FormPegawai";
 import { useFormPegawai } from "./useFormPegawai";
 

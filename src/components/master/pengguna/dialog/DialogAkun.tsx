@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import { UserCog } from "lucide-react";
 import { Catatan } from "@/components/antrean/shared/antreanUi";
 import { Bagian } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { KerangkaDialog } from "@/components/shared/KerangkaDialog";
+import { useKirimIsian } from "@/hooks/useKirimIsian";
 import { updateUser, type UserListItemDTO } from "@/lib/api/users";
 import { halanganPeranStatus, type PelakuAkun } from "@/lib/pengguna/akun";
 import { peranMenurutProfesi } from "@/lib/pengguna/peran";
@@ -9,10 +11,9 @@ import { galatIsian } from "@/lib/schemas/galatIsian";
 import { UpdateUserInput } from "@/lib/schemas/user";
 import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { toast } from "@/lib/ui/toastStore";
+import { pesanAkun } from "../akun/akunUi";
 import { IsianUsername } from "./IsianAkun";
-import { KerangkaDialog } from "./KerangkaDialog";
 import { PilihPeran } from "./PilihPeran";
-import { useKirimIsian } from "./useKirimIsian";
 
 export function DialogAkun({ akun, buka, onBuka, pelaku, onTersimpan }: {
   akun: UserListItemDTO;
@@ -24,7 +25,7 @@ export function DialogAkun({ akun, buka, onBuka, pelaku, onTersimpan }: {
   const id = useId();
   const [username, setUsername] = useState(akun.username);
   const [roles, setRoles] = useState<string[]>(akun.roles);
-  const { galat, pesan, memproses, lupakanGalat, kirim } = useKirimIsian(id);
+  const { galat, pesan, memproses, lupakanGalat, kirim } = useKirimIsian(id, pesanAkun);
   const halanganPeran = halanganPeranStatus(pelaku, akun);
   const gantiUsername = username !== akun.username;
   const gantiPeran = roles.length !== akun.roles.length || roles.some((r) => !akun.roles.includes(r));

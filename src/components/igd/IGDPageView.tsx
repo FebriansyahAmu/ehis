@@ -2,7 +2,7 @@
 
 // Landing IGD (DB-driven) — orkestrator: ringkasan · tab Order masuk | Pasien di IGD | Ruangan & bed
 // · dialog Triase / Terima / Batalkan. Sumber: GET /kunjungan?unit=IGD (aktif + selesai) · master
-// ruangan tipe IGD · alokasi bed aktif · katalog dokter (DPJP). Galat muat: data terakhir yang
+// ruangan tipe IGD · alokasi bed aktif. Galat muat: data terakhir yang
 // berhasil TETAP tampil. Muat ulang lewat tombol, sesudah aksi, tiap 60 dtk selama tab terlihat, dan
 // saat tab kembali terlihat. Order baru diumumkan (toast + live region); order P1 baru = peringatan.
 // Komponen shadcn: Tabs · Button · Tooltip.
@@ -20,7 +20,6 @@ import { ApiError } from "@/lib/api/client";
 import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { listRuanganByType } from "@/lib/api/ruangan";
-import { listDokter } from "@/lib/api/dokter";
 import { listActiveBedAllocations, type BedAllocationDTO } from "@/lib/api/bedAllocation";
 import { listTriaseBelumTertaut, type TriasePraDTO } from "@/lib/api/triase";
 import { localYmd } from "@/lib/time/localTime";
@@ -78,19 +77,6 @@ async function muatData(signal: AbortSignal, sebelumnya: Data | null): Promise<D
   };
 }
 
-/** Peta Dokter.id → nama tampil (dokter aktif). Endpoint maks 50 per halaman → ikuti cursor. */
-async function muatDokter(signal: AbortSignal): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  let cursor: string | undefined;
-  for (let i = 0; i < 10; i++) {
-    const { items, cursor: next } = await listDokter({ status: "Aktif", limit: 50, cursor }, signal);
-    for (const d of items) map.set(d.id, d.namaTampil);
-    if (!next) break;
-    cursor = next;
-  }
-  return map;
-}
-
 export default function IGDPageView() {
   const { can } = useSession();
   const bolehTriase = can("clinical.igd", "create");
@@ -99,7 +85,6 @@ export default function IGDPageView() {
   const [memuat, setMemuat] = useState(true);
   const [waktu, setWaktu] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [dokter, setDokter] = useState<ReadonlyMap<string, string>>(new Map());
 
   const [view, setView] = useState<View | null>(null); // null = ditentukan sesudah muat pertama
   const [triaseOrder, setTriaseOrder] = useState<SaringTriase>("Semua");
@@ -168,25 +153,17 @@ export default function IGDPageView() {
     };
   }, [muat]);
 
-  // Nama DPJP — sekali; gagal → kartu tampil "DPJP belum ditetapkan".
-  useEffect(() => {
-    const ac = new AbortController();
-    muatDokter(ac.signal).then((m) => { if (!ac.signal.aborted) setDokter(m); }).catch(() => {});
-    return () => ac.abort();
-  }, []);
-
   const rooms = data?.rooms ?? null;
   const alokasi = useMemo(() => data?.alokasi ?? [], [data]);
   const dipakai = useMemo(() => new Set(alokasi.map((a) => a.bedId)), [alokasi]);
   const items = useMemo(() => {
     if (!data) return [];
     const lookup = {
-      dokter,
       ruangan: new Map((data.rooms ?? []).map((r) => [r.id, r.name])),
       bed: petaBed(data.rooms ?? [], data.alokasi),
     };
     return data.kunjungan.map((k) => toItem(k, lookup));
-  }, [data, dokter]);
+  }, [data]);
   const order = useMemo(() => items.filter((it) => it.tahap === "Order"), [items]);
   const pasien = useMemo(() => items.filter((it) => it.tahap !== "Order"), [items]);
   const aktif = useMemo(() => items.filter((it) => it.tahap !== "Selesai"), [items]);

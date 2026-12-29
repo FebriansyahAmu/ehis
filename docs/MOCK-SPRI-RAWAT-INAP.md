@@ -43,32 +43,34 @@ TETAP terbit saat null — referensi diisi via revisi.
 | Item | Lokasi |
 |---|---|
 | **Mock BPJS (issue ref)** | [`src/lib/services/spri/spriBpjsMock.ts`](../src/lib/services/spri/spriBpjsMock.ts) → `issueSpriRef(noKartu)` |
-| Penerbitan atomik (complete) | [`kunjunganService.ts`](../src/lib/services/kunjunganService.ts) blok `action === "complete"` |
+| Penerbitan (complete IGD dan SPRI mandiri) | [`terbitkanSpri.ts`](../src/lib/services/spri/terbitkanSpri.ts), dipanggil [`kunjunganService.ts`](../src/lib/services/kunjunganService.ts) dan [`spriService.ts`](../src/lib/services/spri/spriService.ts) |
+| Dokter, spesialistik, dan poli | [`dpjpSpri.ts`](../src/lib/services/spri/dpjpSpri.ts) (diturunkan server dari `dpjpPegawaiId`) |
 | Lifecycle (worklist/revisi/konsumsi) | [`spriService.ts`](../src/lib/services/spri/spriService.ts) · DAL [`spriDal.ts`](../src/lib/dal/spri/spriDal.ts) |
 | Kontrak | `encounter.Spri` (prisma/schema/encounter.prisma) · Zod `SpriInput`/`SpriDTO` [disposisi.ts](../src/lib/schemas/disposisi/disposisi.ts) |
 | API client | [`src/lib/api/spri/spri.ts`](../src/lib/api/spri/spri.ts) (`listSpri`/`reviseSpri`/`consumeSpri`) |
 | Form IGD | [`SPRIPanel.tsx`](../src/components/igd/tabs/pasienPulang/SPRIPanel.tsx) (form murni; emit `onChange`) |
 | Worklist admisi | [`AdmisiRanapBoard.tsx`](../src/components/registration/admisi/AdmisiRanapBoard.tsx) — tab "Admisi IGD & RI" di Beranda Registrasi ([RegistrationBerandaPage.tsx](../src/components/registration/beranda/RegistrationBerandaPage.tsx)); tab "Admisi RJ" = [`AdmisiRjBoard.tsx`](../src/components/registration/admisi/AdmisiRjBoard.tsx) (riwayat pendaftaran RJ) |
-| SMF→poli | [`smfPoliMap.ts`](../src/components/igd/tabs/pasienPulang/smfPoliMap.ts) (turun dari spesialistik DPJP) |
+| Revisi dan pembatalan | [`RevisiSpriDialog.tsx`](../src/components/registration/admisi/RevisiSpriDialog.tsx) · [`BatalkanSpriDialog.tsx`](../src/components/registration/admisi/BatalkanSpriDialog.tsx) |
+| SMF→poli | [`smfPoli.ts`](../src/lib/spri/smfPoli.ts) (turun dari spesialistik DPJP) |
 
 ## Pemetaan form → kontrak
 
 | Field form (SPRIPanel) | Tujuan | Catatan |
 |---|---|---|
 | DPJP | `Spri.dpjpNama` + `kodeDokter` (produksi) | dari roster ruangan; `dpjpPegawaiId` ikut |
-| (otomatis) spesialistik DPJP → poli | `Spri.poliKode/poliNama` = `poliKontrol` | via `smfPoliMap`; null bila dokter umum |
+| (otomatis) spesialistik DPJP → poli | `Spri.poliKode/poliNama` = `poliKontrol` | server, via `smfPoli`; null bila dokter umum |
 | Tanggal Rencana Rawat | `Spri.tglRencanaRawat` | default hari ini (DatePicker) |
 | Jenis Ruang Perawatan | `Spri.jenisPerawatan` | Perawatan Biasa/Intensif/Isolasi/HCU/ICU |
 | Indikasi / Keterangan | `Spri.indikasi/keterangan` | field RS |
-| (otomatis) `patient.noBpjs` | `Spri.noKartu` | dipakai issueSpriRef |
+| (server) penjamin BPJS pasien | `Spri.noKartu` | dipakai issueSpriRef; nilai dari layar tidak dipakai |
 | (server) issueSpriRef | `Spri.noReferensi` + `status` | Terbit / MenungguRef |
 
 ## ✅ Checklist migrasi ke PRODUKSI (V-Claim insertSPRI)
 
 1. Ganti body `issueSpriRef()` → panggil BFF V-Claim `insertSPRI` (adapter mock sudah ada:
    [`vClaimRencanaKontrol.ts`](../src/lib/bpjs/vClaimRencanaKontrol.ts) `insertSPRI`). Map timeout/error → `null`.
-2. **`kodeDokter`**: tambah pemetaan `Pegawai/Dokter → kode dokter BPJS`; SPRIPanel kirim kode (bukan nama).
-3. **`poliKontrol`**: reconcile kode `smfPoliMap` dgn referensi resmi `getPoliRK`; fallback DPJP dokter umum (tanpa SMF).
+2. **`kodeDokter`**: sudah diambil server dari Mapping Hub → DPJP BPJS menurut `dpjpPegawaiId`. Sisanya: wajibkan dokter yang tertaut saat terbit (MG-32 di [GAP-MASTER](GAP-MASTER.md)).
+3. **`poliKontrol`**: reconcile kode `smfPoli` dgn referensi resmi `getPoliRK`; fallback DPJP dokter umum (tanpa SMF).
 4. **Idempotency**: `issueSpriRef` dipanggil di dalam transaksi `complete` — pertimbangkan idempotency-key / kompensasi bila BPJS sukses tapi tx rollback (mock: tak ada efek samping).
 5. Hapus banner "Mode Demo · Mock SPRI" di SPRIPanel; hapus aturan demo "digit 0 = nonaktif".
 6. (Opsional) Cetak A4 SPRI + QR; tampilkan No. Referensi di dokumen (kosong saat MenungguRef).

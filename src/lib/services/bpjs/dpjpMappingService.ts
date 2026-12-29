@@ -2,6 +2,9 @@
 // Sumbu Dokter↔kode (bukan ×Penjamin). RBAC di Route: master.mapping.
 
 import * as dpjpDal from "@/lib/dal/bpjs/dpjpDal";
+import { DOKTER_PROFESI } from "@/lib/dal/dokterDal";
+import { namaTampilPegawai } from "@/lib/services/actorName";
+import { spesialistikDokter } from "@/lib/spri/smfPoli";
 import { syncRefSpesialis, syncRefDpjp } from "./referensiDpjp";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
@@ -9,9 +12,17 @@ import type {
   DpjpBoardRow, DpjpTersediaDTO, RefDpjpOption, RefDpjpQuery, SyncRefResult,
 } from "@/lib/schemas/bpjs/dpjpMapping";
 
+type DokterBerkode = Awaited<ReturnType<typeof dpjpDal.listDokterWithMapping>>[number];
+
+const masihPraktik = ({ pegawai, statusPraktik }: DokterBerkode): boolean =>
+  statusPraktik === "Aktif" && pegawai.isActive && !pegawai.deletedAt && DOKTER_PROFESI.some((p) => p === pegawai.profesi);
+
 /** Board: semua dokter RS + status mapping. */
 export async function listBoard(): Promise<DpjpBoardRow[]> {
-  return dpjpDal.listDokterWithMapping();
+  const rows = await dpjpDal.listDokterWithMapping();
+  return rows.map(({ dokterId, pegawaiId, pegawai, spesialisKode, mapped }) => ({
+    dokterId, pegawaiId, nama: pegawai.namaLengkap, spesialisKode, mapped,
+  }));
 }
 
 /** Konsumsi klinis: dokter RS + kode DPJP BPJS ter-map (picker kodeDokter payload BPJS).
@@ -21,8 +32,10 @@ export async function listDpjpTersedia(): Promise<DpjpTersediaDTO[]> {
   return rows.map((r) => ({
     dokterId: r.dokterId,
     pegawaiId: r.pegawaiId,
-    nama: r.nama,
+    nama: namaTampilPegawai(r.pegawai),
     spesialisKode: r.spesialisKode,
+    spesialistik: spesialistikDokter({ spesialistik: r.pegawai.spesialistik, spesialisKode: r.spesialisKode }),
+    aktif: masihPraktik(r),
     kodeBpjs: r.mapped?.kode ?? null,
   }));
 }

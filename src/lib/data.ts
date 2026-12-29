@@ -1086,7 +1086,6 @@ export interface RawatInapPatient {
   kelas:     RIKelas;
   noBed:     string;
   dpjp:      string;
-  spesialis: string;
   diagnosis: string;
   kodeIcd:   string;
   admitDate: string;

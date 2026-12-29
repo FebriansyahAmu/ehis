@@ -322,6 +322,7 @@ export interface KunjunganListItemDTO {
   waktuKunjungan: string; // ISO datetime
   poli: string | null;
   dpjpId: string | null;
+  dpjpNama: string | null;
   ruanganId: string | null;
   kelas: string | null;
   kelasHak: string | null; // RI — hak kelas (basis tagihan titipan)
@@ -344,7 +345,6 @@ export interface KunjunganListItemDTO {
 }
 
 export interface KunjunganRiwayatDTO extends KunjunganListItemDTO {
-  dpjpNama: string | null;
   ruanganNama: string | null;
 }
 

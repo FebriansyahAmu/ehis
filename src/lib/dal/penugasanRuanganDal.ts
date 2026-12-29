@@ -16,6 +16,7 @@ const includeRel = {
     select: {
       id: true, nip: true, namaLengkap: true,
       gelarDepan: true, gelarBelakang: true, profesi: true, spesialistik: true,
+      dokter: { select: { spesialisKode: true } },
     },
   },
   location: { select: { id: true, kode: true, nama: true } },

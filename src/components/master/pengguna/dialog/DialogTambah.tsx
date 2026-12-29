@@ -1,8 +1,10 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { Check, UserPlus } from "lucide-react";
 import { Bagian } from "@/components/registration/pasien-baru/pasienBaruShared";
+import { KerangkaDialog } from "@/components/shared/KerangkaDialog";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
+import { useKirimIsian } from "@/hooks/useKirimIsian";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
 import { createPegawai, type PegawaiListItemDTO } from "@/lib/api/pegawai";
 import { createUser, type UserListItemDTO } from "@/lib/api/users";
@@ -16,14 +18,12 @@ import { CreateUserInput } from "@/lib/schemas/user";
 import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
-import { AvatarNama } from "../akun/akunUi";
+import { AvatarNama, pesanAkun } from "../akun/akunUi";
 import type { HakAkun } from "../akun/useHakAkun";
 import { FormPegawai } from "../pegawai/FormPegawai";
 import { useFormPegawai } from "../pegawai/useFormPegawai";
 import { IsianSandi, IsianUsername } from "./IsianAkun";
-import { KerangkaDialog } from "./KerangkaDialog";
 import { PilihPeran } from "./PilihPeran";
-import { useKirimIsian } from "./useKirimIsian";
 
 interface IsianAkun {
   username: string;
@@ -105,7 +105,7 @@ export function DialogTambah({ awal, buka, onBuka, hak, onPegawaiTersimpan, onAk
   const form = useFormPegawai(id, true);
   const [pegawai, setPegawai] = useState(awal);
   const [akun, setAkun] = useState<IsianAkun>(() => (awal ? akunUntuk(awal) : { username: "", password: "", roles: [] }));
-  const pembuatan = useKirimIsian(id);
+  const pembuatan = useKirimIsian(id, pesanAkun);
   useSaatBerubah(pegawai, useCallback(() => judulAkun.current?.focus(), []));
 
   function ubahAkun(patch: Partial<IsianAkun>) {

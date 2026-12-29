@@ -2,7 +2,7 @@
 
 Daftar celah di modul Master (`/ehis-master`) dan data yang dipakai modul lain dari sana. Untuk pengembang EHIS dan pengelola data master rumah sakit.
 
-Status 2026-12-29, branch `feat/master-wilayah-redesign`: **4 dari 30 celah selesai**, dan MG-24 selesai sebagian. Sisanya menunggu ditinjau. MG-01 sudah berdampak ke petugas hari ini, jadi sebaiknya dikerjakan lebih dulu.
+Status 2026-12-30, branch `fix/dpjp-rawat-inap`: **5 dari 33 celah selesai**, dan MG-24 selesai sebagian. Sisanya menunggu ditinjau. MG-31 menghalangi petugas loket mendaftarkan kunjungan, jadi sebaiknya dikerjakan lebih dulu.
 
 Tingkat: **T** pelayanan atau tagihan bisa salah · **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil atau perapian.
 
@@ -10,6 +10,7 @@ Tingkat: **T** pelayanan atau tagihan bisa salah · **S** petugas perlu langkah 
 
 Selesai:
 
+- [x] MG-01 Nama DPJP tidak tampil di Rawat Inap dan tidak bisa diganti di Revisi SPRI
 - [x] MG-20 Beranda Master berisi angka contoh
 - [x] MG-21 Deret saringan melebar keluar layar ponsel
 - [x] MG-23 Layanan Unit membuat seluruh halaman bergulir ke samping
@@ -17,7 +18,6 @@ Selesai:
 
 Menunggu ditinjau:
 
-- [ ] MG-01 Nama DPJP tidak tampil di Rawat Inap dan tidak bisa diganti di Revisi SPRI
 - [ ] MG-02 Daftar master berhenti di halaman pertama
 - [ ] MG-03 Tindakan belum punya tarif Rawat Jalan
 - [ ] MG-04 Tab Tindakan menampilkan tindakan semua ruangan
@@ -43,12 +43,17 @@ Menunggu ditinjau:
 - [ ] MG-27 Melepas obat dari depo tidak memeriksa sisa stoknya
 - [ ] MG-29 Pilihan alamat tidak menjelaskan saat gagal dimuat atau kodenya sudah tidak ada
 - [ ] MG-30 Versi data wilayah tidak tercatat
+- [ ] MG-31 Peran Registrasi tidak bisa memuat ruangan dan dokter saat mendaftarkan kunjungan
+- [ ] MG-32 SPRI baru masih bisa terbit dengan nama dokter yang tidak tertaut
+- [ ] MG-33 Pilihan dokter lain masih menawarkan dokter yang sudah tidak aktif
 
 ## Berdampak ke pelayanan atau tagihan
 
 | Kode | Tingkat | Celah | Akibat | Solusi | Contoh nyata |
 |---|:---:|---|---|---|---|
-| MG-01 | T | [Rawat Inap](../src/components/rawat-inap/RawatInapPageView.tsx) dan [Revisi SPRI](../src/components/registration/admisi/SpriEditModal.tsx) meminta 200 dokter sekaligus, sedangkan server menerima paling banyak 50. Permintaannya ditolak dan galatnya tidak ditampilkan | DPJP di daftar pasien tertulis belum ditetapkan, dan pilihan DPJP di Revisi SPRI kosong | Pakai pemilih dokter bersama yang mencari di server, dan tampilkan galat bila gagal | DPJP di SPRI salah pilih. Petugas admisi membuka Revisi SPRI, tetapi tidak ada dokter yang bisa dipilih, sehingga SPRI dibatalkan lalu dibuat ulang |
+| MG-31 | T | Dialog Daftarkan Kunjungan mengambil ruangan dari `GET /master/ruangan` dan dokter dari `GET /master/dokter` ([DetailUnit](../src/components/registration/patient/modals/daftar-kunjungan/DetailUnit.tsx)). Keduanya hanya boleh dibaca peran Admin, Dokter, dan Perawat | Petugas loket dengan peran Registrasi tidak bisa memilih poli, ruangan, tempat tidur, atau dokter, jadi kunjungan IGD, Rawat Jalan, dan Rawat Inap tidak bisa didaftarkan. Tidak terlihat bila diuji dengan akun administrator | Sediakan pilihan ruangan dan dokter untuk loket dengan izin `registration.kunjungan:read`, seperti `GET /bpjs/dpjp-tersedia`. Izin master tidak perlu ditambah, karena petugas loket tidak perlu membuka data master | Petugas loket baru mendapat peran Registrasi. Pasien pertama sudah di depan loket, tetapi daftar polikliniknya gagal dimuat |
+| MG-32 | S | [Form penerbitan SPRI](../src/components/igd/tabs/pasienPulang/SPRIPanel.tsx) mengisi DPJP dengan nama dokter dari kunjungan. Bila nama itu tidak ada di daftar dokter ruangan, atau daftarnya gagal dimuat, SPRI tetap terbit dengan nama saja. Gagal muat di [SpriIssuePanel](../src/components/shared/spri/SpriIssuePanel.tsx) juga tidak ditampilkan | Kode dokter dan poli ke BPJS terkirim kosong. Petugas admisi baru melihat peringatannya di Revisi SPRI | Wajibkan dokter dari daftar di layar dan server, dan tampilkan galat dengan tombol Coba lagi | Dokter jaga IGD belum ditugaskan ke ruangan IGD. SPRI-nya terbit atas namanya, tetapi ditolak BPJS karena kode dokternya kosong |
+| MG-33 | S | Pilihan dokter di Terbitkan SEP, Update SEP, dan surat kontrol masih memuat dokter yang sudah tidak aktif atau sedang cuti. Server juga menerimanya | Pasien dijadwalkan kontrol ke dokter yang sudah tidak praktik | Saring dengan `aktif` dari `dpjp-tersedia` seperti Revisi SPRI, tetapi dokter yang sudah tersimpan tetap ditampilkan. **Perlu keputusan:** apakah dokter cuti boleh dipilih untuk tanggal sesudah cutinya | Dokter jantung berhenti praktik bulan lalu. Surat kontrol pasien pulang masih terbit atas namanya |
 | MG-02 | T | Halaman Master dan Mapping Hub memuat satu halaman data saja, dan pencariannya hanya mencari di data yang sudah dimuat. Batasnya: dokter dan pegawai 50 · penugasan 100 · tindakan dan lab 200 · obat, BMHP, dan keperawatan 300 · radiologi 500 · tarif 2.000. Layanan Unit dan Ketersediaan Farmasi sudah memuat semuanya | Data ke-51 dan seterusnya tidak terlihat, tidak bisa dicari, dan bisa dikira belum ada | Pencarian dan saringan di server seperti halaman Pengguna, dengan tombol Muat lagi. Mapping Hub memuat per ruangan atau per kategori | Rumah sakit punya 420 obat. Obat ke-301 tidak ditemukan di katalog, lalu dibuat lagi. Stok dan harganya terpecah di dua baris |
 | MG-03 | T | Tidak satu pun tindakan punya tarif Rawat Jalan (0 dari 3), dan tindakan tidak memakai tarif IGD sebagai cadangan seperti lab dan radiologi | Tindakan di poli tercatat tanpa harga dan tidak menambah tagihan | Isi tarif Rawat Jalan di Mapping Hub → Tarif. Beranda sekarang menandainya. **Perlu keputusan:** bolehkah tindakan tanpa harga disimpan | Dokter bedah menjahit luka di poli. Tindakannya tercatat, tetapi pasien hanya membayar administrasi |
 | MG-04 | S | Tab Tindakan dan Informed Consent mengambil semua tindakan yang dipakai di ruangan mana pun, tanpa menyaring ruangan pasien. Server juga tidak memeriksanya saat tindakan disimpan. Tindakan yang hanya dipetakan ke ruangan yang sudah nonaktif ikut ditawarkan | Tindakan yang tidak dilayani di ruangan itu tetap bisa dipilih, dan pengaturan tindakan di Layanan Unit tidak berpengaruh | Kirim ruangan kunjungan ke `GET /master/tindakan-tersedia`, saring ruangan aktif, lalu periksa lagi di server saat disimpan. **Perlu keputusan:** disembunyikan, atau tampil dengan tanda | Kateterisasi jantung hanya dicentang untuk IGD dan Rawat Inap, tetapi tetap muncul di pilihan poli umum |
@@ -106,6 +111,7 @@ STR berlaku seumur hidup sejak [UU 17/2023](https://www.kemkes.go.id/id/str-dokt
 
 | Kode | Celah | Cara kerja sekarang |
 |---|---|---|
+| MG-01 | Ada dua penyebab. Rawat Inap dan Revisi SPRI meminta 200 dokter, sedangkan server menerima paling banyak 50, dan galatnya disembunyikan. Selain itu, peran Registrasi tidak boleh membaca master Dokter. Revisi SPRI juga mengirim id profil dokter sebagai id pegawai tanpa diperiksa server, dan poli dokter lama ikut terbawa | Server mengirim nama DPJP bersama daftar pasien (`dpjpNama`), jadi landing IGD, Rawat Jalan, dan Rawat Inap tidak memuat daftar dokter lagi. [Revisi SPRI](../src/components/registration/admisi/RevisiSpriDialog.tsx) memakai daftar dokter untuk loket, menampilkan galat dan Coba lagi, dan menjaga isian petugas saat datanya diubah petugas lain. Server memeriksa dokternya, lalu menurunkan nama, spesialistik, dan poli sendiri ([dpjpSpri](../src/lib/services/spri/dpjpSpri.ts)). Versi diperiksa sebelum BPJS dipanggil. SPRI yang terlanjur menyimpan id salah diberi peringatan saat direvisi (database lokal: tidak ada) |
 | MG-20 | Semua angka, cakupan mapping, dan aktivitas di Beranda Master adalah contoh yang ditulis di kode | `GET /master/beranda` menghitung dari database menurut izin akun ([berandaMasterService](../src/lib/services/master/beranda/berandaMasterService.ts)). Aturan kelengkapan ada di [kesiapan.ts](../src/lib/master/beranda/kesiapan.ts), dan tarif diperiksa dengan aturan yang sama seperti tagihan |
 | MG-21 | Deret saringan di kepala kartu melebar keluar layar pada lebar 390 px. Kepala kartu yang sama dipakai di Antrean, BPJS, Billing, E-Klaim, Farmasi, dan Inventory | [KepalaKartu](../src/components/bpjs/shared/daftarUi.tsx) membatasi lebarnya, dan deretnya bergulir di dalam kartu |
 | MG-23 | Matriks Layanan Unit melebarkan seluruh halaman. Selain itu: pilih semua mengirim satu permintaan per sel, lab dan radiologi bisa dicentang di ruangan yang tidak berpengaruh, depo tampil sebagai kolom, tautan sesudah 1.000 pertama tidak dimuat, dan tombolnya tampil untuk akun yang hanya boleh melihat | Hanya matriksnya yang bergulir, di dalam kartunya. Satu permintaan per perubahan dalam satu transaksi, aturan ruangan yang sama di layar dan server, dan Urungkan hanya membalik yang benar-benar berubah ([matriksService](../src/lib/services/master/matriks/matriksService.ts), dipakai juga Ketersediaan Farmasi). Kepala SDM Assignment dan RBAC yang melebar di ponsel ikut diperbaiki |

@@ -116,12 +116,22 @@ export function getRefByKode(kode: string, tx?: Tx) {
   return db(tx).refDpjp.findUnique({ where: { kode } });
 }
 
-/** Semua dokter RS + status mapping kode DPJP BPJS (untuk halaman Mapping Hub). */
 export async function listDokterWithMapping(tx?: Tx) {
   const [dokters, mappings] = await Promise.all([
     db(tx).dokter.findMany({
       where: { deletedAt: null },
-      select: { id: true, pegawaiId: true, spesialisKode: true, pegawai: { select: { namaLengkap: true } } },
+      select: {
+        id: true,
+        pegawaiId: true,
+        spesialisKode: true,
+        statusPraktik: true,
+        pegawai: {
+          select: {
+            namaLengkap: true, gelarDepan: true, gelarBelakang: true,
+            spesialistik: true, profesi: true, isActive: true, deletedAt: true,
+          },
+        },
+      },
       orderBy: { pegawai: { namaLengkap: "asc" } },
     }),
     db(tx).dpjpMapping.findMany({ select: { dokterId: true, refDpjp: { select: { kode: true, nama: true } } } }),
@@ -130,8 +140,9 @@ export async function listDokterWithMapping(tx?: Tx) {
   return dokters.map((d) => ({
     dokterId: d.id,
     pegawaiId: d.pegawaiId,
-    nama: d.pegawai.namaLengkap,
     spesialisKode: d.spesialisKode as string,
+    statusPraktik: d.statusPraktik,
+    pegawai: d.pegawai,
     mapped: byDokter.get(d.id) ?? null,
   }));
 }

@@ -8,11 +8,11 @@
 import { transaction } from "@/lib/db/prisma";
 import * as defaultDal from "@/lib/dal/spri/spriDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import * as patientDal from "@/lib/dal/patientDal";
 import * as diagnosaDal from "@/lib/dal/diagnosa/diagnosaDal";
 import { issueSpriRef, updateSpriRef, cancelSpriRef } from "@/lib/services/spri/spriBpjsMock";
 import { resolveActorNama } from "@/lib/services/actorName";
-import { decryptPii } from "@/lib/crypto/pii";
+import { dpjpRevisi } from "@/lib/services/spri/dpjpSpri";
+import { terbitkanSpri } from "@/lib/services/spri/terbitkanSpri";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { SpriEntity } from "@/lib/dal/spri/spriDal";
@@ -20,6 +20,11 @@ import type { SpriDTO, SpriQuery, SpriStatus, ConsumeSpriInput, EditSpriInput, C
 import { BERLAKU } from "@/lib/spri/spriPasien";
 
 type Dal = typeof defaultDal;
+
+const tolakanBpjs = ({ code, message }: { code: string; message: string }) =>
+  Errors.validation(`BPJS menolak permintaan ini (${code}): ${message}`);
+
+const BERUBAH = "SPRI ini baru saja diubah petugas lain. Muat ulang daftarnya, lalu ulangi.";
 
 /** Diagnosa utama IGD asal (sumber diagAwal SEP RI). */
 interface DiagAwal { kode: string; nama: string }
@@ -75,48 +80,12 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
   const dal = deps.dal ?? defaultDal;
 
   /** Buat SPRI mandiri dari worklist Admisi Registrasi (rawat inap terencana, bukan dari IGD).
-   *  Ditautkan ke kunjungan sumber pasien. No. Kartu di-resolusi SERVER dari penjamin BPJS
-   *  pasien (anti-spoof). Penerbitan No. Referensi = mock BPJS (di luar tx — insert tunggal). */
+   *  Ditautkan ke kunjungan sumber pasien. */
   async function create(input: CreateSpriInput, actor: Actor): Promise<SpriDTO> {
     const k = await kunjunganDal.findById(input.kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan sumber tidak ditemukan");
 
-    // No. Kartu PENUH dari penjamin BPJS pasien (server-authoritative; FE tak dipercaya).
-    let noKartu = input.noKartu ?? "";
-    const pt = await patientDal.findById(k.patientId);
-    const enc = pt?.penjamin.find(
-      (p) => (p.tipe === "BPJS_Non_PBI" || p.tipe === "BPJS_PBI") && p.nomorEnc,
-    )?.nomorEnc;
-    if (enc) noKartu = decryptPii(enc);
-
-    const user = await resolveActorNama(actor);
-    const noReferensi = await issueSpriRef({
-      noKartu,
-      dpjpPegawaiId: input.dpjpPegawaiId ?? null,
-      poliKontrol: input.poliKode ?? undefined,
-      tglRencanaKontrol: input.tglRencanaRawat,
-      user,
-      actor: actor.userId,
-      actorRole: actor.roles[0] ?? "registration",
-    });
-
-    const created = await dal.create({
-      kunjunganId: input.kunjunganId,
-      noKartu,
-      dpjpNama: input.dpjpNama,
-      dpjpPegawaiId: input.dpjpPegawaiId ?? null,
-      smfSpesialistik: input.smfSpesialistik ?? null,
-      poliKode: input.poliKode ?? null,
-      poliNama: input.poliNama ?? null,
-      tglRencanaRawat: new Date(input.tglRencanaRawat),
-      jenisPerawatan: input.jenisPerawatan,
-      indikasi: input.indikasi.trim(),
-      keterangan: input.keterangan?.trim() || null,
-      noReferensi,
-      status: noReferensi ? "Terbit" : "MenungguRef",
-      user,
-      createdByUserId: actor.userId,
-    });
+    const created = await terbitkanSpri({ kunjungan: k, spri: input, penerbit: await resolveActorNama(actor), actor });
 
     const fresh = await dal.findByIdWithKunjungan(created.id);
     const diagMap = await resolveDiagAwal([input.kunjunganId]);
@@ -192,33 +161,30 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
     if (!row) throw Errors.notFound("SPRI tidak ditemukan");
     if (row.status === "Dikonsumsi") throw Errors.conflict("SPRI sudah dikonsumsi (admisi dibuat) — tak bisa diubah");
     if (row.status !== "MenungguRef" && row.status !== "Terbit") throw Errors.conflict("SPRI sudah tidak aktif");
+    if (row.version !== input.version) throw Errors.conflictVersion(BERUBAH);
 
-    // BPJS: SPRI yang sudah punya No. Referensi → sinkronkan ke BPJS (UpdateSPRI) lebih dulu.
+    const dpjp = await dpjpRevisi(row, input.dpjpPegawaiId);
     if (row.noReferensi) {
       const ws = await updateSpriRef({
         noReferensi: row.noReferensi,
-        dpjpPegawaiId: input.dpjpPegawaiId ?? null,
-        poliKontrol: input.poliKode ?? undefined,
+        dpjpPegawaiId: dpjp.dpjpPegawaiId,
+        poliKontrol: dpjp.poliKode ?? undefined,
         tglRencanaKontrol: input.tglRencanaRawat,
         user: row.user,
         actor: actor.userId,
         actorRole: actor.roles[0] ?? "registration",
       });
-      if (!ws.ok) throw Errors.validation(ws.error.message, { spriReject: ws.error });
+      if (!ws.ok) throw tolakanBpjs(ws.error);
     }
 
     const n = await dal.updateFields(id, input.version, {
-      dpjpNama: input.dpjpNama,
-      dpjpPegawaiId: input.dpjpPegawaiId ?? null,
-      smfSpesialistik: input.smfSpesialistik ?? null,
-      poliKode: input.poliKode ?? null,
-      poliNama: input.poliNama ?? null,
+      ...dpjp,
       tglRencanaRawat: new Date(input.tglRencanaRawat),
       jenisPerawatan: input.jenisPerawatan,
       indikasi: input.indikasi,
-      keterangan: input.keterangan ?? null,
+      keterangan: input.keterangan || null,
     });
-    if (n === 0) throw Errors.conflict("SPRI berubah / tidak aktif — muat ulang");
+    if (n === 0) throw Errors.conflictVersion(BERUBAH);
     const fresh = await dal.findByIdWithKunjungan(id);
     return toDTO(fresh!);
   }
@@ -238,7 +204,7 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
         actor: actor.userId,
         actorRole: actor.roles[0] ?? "registration",
       });
-      if (!ws.ok) throw Errors.validation(ws.error.message, { spriReject: ws.error });
+      if (!ws.ok) throw tolakanBpjs(ws.error);
     }
     const n = await dal.cancel(id);
     if (n === 0) throw Errors.conflict("SPRI sudah tidak aktif — muat ulang");

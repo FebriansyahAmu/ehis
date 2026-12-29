@@ -23,5 +23,8 @@ export function findDpjp(dokterId: string, tx?: Tx) {
 }
 
 export function findAktif(pegawaiId: string, tx?: Tx) {
-  return db(tx).pegawai.findFirst({ where: { ...DOKTER_AKTIF, id: pegawaiId }, select: NAMA });
+  return db(tx).pegawai.findFirst({
+    where: { ...DOKTER_AKTIF, id: pegawaiId },
+    select: { ...NAMA, spesialistik: true, dokter: { select: { spesialisKode: true } } },
+  });
 }

@@ -20,27 +20,15 @@ import {
 } from "@/lib/api/jadwalKontrol/jadwalKontrol";
 import type { PulangSepDTO } from "@/lib/api/sep/tglPulang";
 import { cekTanggalKontrol, tambahHari } from "@/lib/sep/pulangSep";
-import { resolvePoliBpjs, spesialistikFromSpesialisKode } from "@/components/igd/tabs/pasienPulang/smfPoliMap";
 import BagianForm from "./form/BagianForm";
 import BagianTanggal from "./form/BagianTanggal";
-import BagianPoliDokter, { samaNama, type PoliGrup } from "./form/BagianPoliDokter";
+import BagianPoliDokter, { samaNama } from "./form/BagianPoliDokter";
 import BagianCatatan from "./form/BagianCatatan";
 import PratinjauSurat from "./form/PratinjauSurat";
+import { grupPoli } from "./form/grupPoli";
 import { RingkasanGalat, fmtTgl, pesanGalat } from "./suratKontrolUi";
 
 type Kunci = "tanggal" | "poli" | "dokter";
-
-function grupPoli(list: DpjpTersediaDTO[]): PoliGrup[] {
-  const m = new Map<string, PoliGrup>();
-  for (const d of list) {
-    const p = resolvePoliBpjs(spesialistikFromSpesialisKode(d.spesialisKode));
-    const kode = p?.kode ?? "";
-    const g = m.get(kode) ?? { kode, nama: p?.nama ?? "Poli umum / belum dipetakan", dokter: [] };
-    g.dokter.push(d);
-    m.set(kode, g);
-  }
-  return [...m.values()].sort((a, b) => (a.kode ? 0 : 1) - (b.kode ? 0 : 1) || a.nama.localeCompare(b.nama, "id"));
-}
 
 export default function FormSuratKontrol({
   edit, kunjunganId, pulang, dpjpNama, userNama, bisaTutup, onTutup, onSaved,
@@ -88,7 +76,7 @@ export default function FormSuratKontrol({
     return () => ac.abort();
   }, [dokterList, coba]);
 
-  const grup = useMemo(() => grupPoli(dokterList ?? []), [dokterList]);
+  const grup = useMemo(() => grupPoli(dokterList ?? [], edit), [dokterList, edit]);
 
   // Isi awal: edit = data surat · baru = DPJP pasien + poli-nya, tanggal DIKOSONGKAN (dipilih petugas).
   useEffect(() => {

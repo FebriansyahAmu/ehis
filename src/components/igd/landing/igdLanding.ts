@@ -65,7 +65,6 @@ function tahapDari(status: string): TahapIgd {
 }
 
 export interface Lookup {
-  dokter: ReadonlyMap<string, string>;
   ruangan: ReadonlyMap<string, string>;
   /** kunjunganId → kode bed yang ditempati. */
   bed: ReadonlyMap<string, string>;
@@ -83,7 +82,7 @@ export function toItem(k: KunjunganListItemDTO, l: Lookup): IgdItem {
     tahap: tahapDari(k.status),
     keluhan: k.keluhan?.trim() ?? "",
     dpjpId: k.dpjpId,
-    dokter: (k.dpjpId && l.dokter.get(k.dpjpId)) || null,
+    dokter: k.dpjpNama,
     ruanganId: k.ruanganId,
     ruangan: (k.ruanganId && l.ruangan.get(k.ruanganId)) || null,
     bed: l.bed.get(k.id) ?? null,

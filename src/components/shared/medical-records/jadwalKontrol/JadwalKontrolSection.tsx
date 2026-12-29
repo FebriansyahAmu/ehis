@@ -22,7 +22,7 @@ import {
   listJadwalKontrol, createJadwalKontrol, updateJadwalKontrol, deleteJadwalKontrol, listSepTerbit,
   type JadwalKontrolDTO, type SepTerbitDTO,
 } from "@/lib/api/jadwalKontrol/jadwalKontrol";
-import { SMF_POLI_MAP } from "@/components/igd/tabs/pasienPulang/smfPoliMap";
+import { SMF_POLI_MAP } from "@/lib/spri/smfPoli";
 import RencanaKontrolPayloadModal from "./RencanaKontrolPayloadModal";
 import { tanggalJam } from "@/lib/time/localTime";
 

@@ -11,8 +11,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/ui/utils";
 import type { DpjpTersediaDTO } from "@/lib/api/master/dpjpTersedia";
 import BagianForm from "./BagianForm";
-
-export interface PoliGrup { kode: string; nama: string; dokter: DpjpTersediaDTO[] }
+import type { PoliGrup } from "./grupPoli";
 
 export const samaNama = (a: string, b: string) =>
   a.toLowerCase().replace(/[^a-z]/g, "") === b.toLowerCase().replace(/[^a-z]/g, "");
