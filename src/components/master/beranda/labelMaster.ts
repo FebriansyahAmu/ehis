@@ -3,10 +3,9 @@ import { LOCATION_TYPE_LABEL } from "@/components/master/ruangan/ruanganShared";
 import type { JenisKomposisi } from "@/lib/master/beranda/komposisi";
 import { GOLONGAN_CFG } from "@/lib/master/obatMock";
 import { SPESIALIS_LABEL } from "@/lib/schemas/dokter";
+import { angka } from "@/lib/ui/angka";
 
-const ANGKA = new Intl.NumberFormat("id-ID");
-
-export const angka = (n: number): string => ANGKA.format(n);
+export { angka };
 
 const GOLONGAN_LABEL = Object.fromEntries(Object.entries(GOLONGAN_CFG).map(([kunci, { label }]) => [kunci, label]));
 

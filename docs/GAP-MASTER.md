@@ -2,7 +2,7 @@
 
 Daftar celah di modul Master (`/ehis-master`) dan data yang dipakai modul lain dari sana. Untuk pengembang EHIS dan pengelola data master rumah sakit.
 
-Status 2026-12-29, branch `feat/master-ketersediaan-farmasi-redesign`: **3 dari 27 celah selesai**, dan MG-24 selesai sebagian. Sisanya menunggu ditinjau. MG-01 sudah berdampak ke petugas hari ini, jadi sebaiknya dikerjakan lebih dulu.
+Status 2026-12-29, branch `feat/master-wilayah-redesign`: **4 dari 30 celah selesai**, dan MG-24 selesai sebagian. Sisanya menunggu ditinjau. MG-01 sudah berdampak ke petugas hari ini, jadi sebaiknya dikerjakan lebih dulu.
 
 Tingkat: **T** pelayanan atau tagihan bisa salah · **S** petugas perlu langkah tambahan · **R** ketidaknyamanan kecil atau perapian.
 
@@ -13,6 +13,7 @@ Selesai:
 - [x] MG-20 Beranda Master berisi angka contoh
 - [x] MG-21 Deret saringan melebar keluar layar ponsel
 - [x] MG-23 Layanan Unit membuat seluruh halaman bergulir ke samping
+- [x] MG-28 Pencarian wilayah tidak menemukan 16 kota dan kabupaten
 
 Menunggu ditinjau:
 
@@ -40,6 +41,8 @@ Menunggu ditinjau:
 - [ ] MG-25 Sub-tab Mapping Hub lain tidak memeriksa izin ubah di layar
 - [ ] MG-26 Obat yang hanya ada di gudang tetap bisa diresepkan ke depo
 - [ ] MG-27 Melepas obat dari depo tidak memeriksa sisa stoknya
+- [ ] MG-29 Pilihan alamat tidak menjelaskan saat gagal dimuat atau kodenya sudah tidak ada
+- [ ] MG-30 Versi data wilayah tidak tercatat
 
 ## Berdampak ke pelayanan atau tagihan
 
@@ -81,6 +84,8 @@ Isian di halaman ini hilang saat dimuat ulang. Di Beranda, menunya tampil tanpa 
 | MG-15 | S | Pencarian KFA di Katalog Obat memakai daftar contoh | Obat yang tidak ada di daftar itu tidak bisa dipetakan. Kini 17 dari 29 obat berkode KFA | Sambungkan ke layanan KFA SATUSEHAT lewat server | Obat baru tidak ditemukan saat dicari, sehingga resepnya tidak pernah terkirim ke SATUSEHAT |
 | MG-24 | S | Ubah massal di Tarif Matrix mengirim satu permintaan untuk tiap sel, semuanya bersamaan. Ketersediaan Farmasi sudah memakai satu permintaan (2026-12-29) | Server menerima ratusan permintaan sekaligus. Bila sebagian gagal, sebagian sel tersimpan dan sebagian tidak | Satu permintaan dalam satu transaksi seperti `PATCH /master/layanan-unit` | Tarif naik 10% untuk 300 tindakan. Jaringan terputus di tengah, dan hanya 180 tindakan yang memakai tarif baru |
 | MG-25 | R | Di Mapping Hub, hanya Layanan Unit dan Ketersediaan Farmasi yang memeriksa izin ubah sebelum menampilkan tombolnya. Sub-tab lain menampilkan tombol yang sama untuk semua yang bisa membuka halamannya | Datanya aman karena server menolak, tetapi petugas baru tahu sesudah menekan | Pakai `useCan` di tiap sub-tab, dan tampilkan keterangan hanya lihat | Petugas dengan izin lihat saja mengubah tarif, lalu angkanya kembali seperti semula dengan pesan galat |
+| MG-29 | S | Pilihan alamat bertingkat ([WilayahCascade](../src/components/shared/inputs/WilayahCascade.tsx), dipakai Pasien Baru dan Profil RS) tidak menampilkan apa pun saat daftarnya gagal dimuat. Alamat tersimpan yang kode desanya sudah tidak ada di data terbaru juga tidak ditandai, desanya hanya tampil kosong | Petugas mengira kabupaten itu tidak punya kecamatan, lalu menyimpan alamat tanpa kecamatan dan desa. Pendaftaran pasien itu ke SATUSEHAT tertahan karena kode wilayahnya kurang | Pakai pencarian wilayah yang baru (`GET /wilayah/cari`): cukup ketik nama desanya, tingkat di atasnya terisi sendiri. Tampilkan galat dengan tombol Coba lagi, dan tandai kode yang sudah tidak ada | Jaringan putus sesaat ketika kota dipilih. Pilihan kecamatan kosong, dan alamat pasien tersimpan sampai kota saja |
+| MG-30 | R | Data wilayah diunduh skrip [seed-wilayah](../prisma/scripts/seed-wilayah.mts) dari cabang terbaru di GitHub, dan versinya tidak disimpan di database. Dasar hukum di halaman Wilayah ditulis di kode | Dua pemasangan bisa memakai data yang berbeda tanpa ketahuan, dan keterangan di halaman tidak ikut berubah saat datanya diperbarui. Pada 2026-12-29 isinya masih sama persis dengan sumbernya (91.599 baris) | Kunci unduhan ke satu versi, simpan versi dan tanggalnya di database, lalu tampilkan di halaman | Kemendagri menerbitkan keputusan baru sesudah pemekaran. Server utama diperbarui, server cadangan tidak, dan tidak ada yang tahu datanya berbeda |
 
 ## Data yang perlu dilengkapi rumah sakit
 
@@ -104,3 +109,4 @@ STR berlaku seumur hidup sejak [UU 17/2023](https://www.kemkes.go.id/id/str-dokt
 | MG-20 | Semua angka, cakupan mapping, dan aktivitas di Beranda Master adalah contoh yang ditulis di kode | `GET /master/beranda` menghitung dari database menurut izin akun ([berandaMasterService](../src/lib/services/master/beranda/berandaMasterService.ts)). Aturan kelengkapan ada di [kesiapan.ts](../src/lib/master/beranda/kesiapan.ts), dan tarif diperiksa dengan aturan yang sama seperti tagihan |
 | MG-21 | Deret saringan di kepala kartu melebar keluar layar pada lebar 390 px. Kepala kartu yang sama dipakai di Antrean, BPJS, Billing, E-Klaim, Farmasi, dan Inventory | [KepalaKartu](../src/components/bpjs/shared/daftarUi.tsx) membatasi lebarnya, dan deretnya bergulir di dalam kartu |
 | MG-23 | Matriks Layanan Unit melebarkan seluruh halaman. Selain itu: pilih semua mengirim satu permintaan per sel, lab dan radiologi bisa dicentang di ruangan yang tidak berpengaruh, depo tampil sebagai kolom, tautan sesudah 1.000 pertama tidak dimuat, dan tombolnya tampil untuk akun yang hanya boleh melihat | Hanya matriksnya yang bergulir, di dalam kartunya. Satu permintaan per perubahan dalam satu transaksi, aturan ruangan yang sama di layar dan server, dan Urungkan hanya membalik yang benar-benar berubah ([matriksService](../src/lib/services/master/matriks/matriksService.ts), dipakai juga Ketersediaan Farmasi). Kepala SDM Assignment dan RBAC yang melebar di ponsel ikut diperbaiki |
+| MG-28 | Pencarian di halaman Wilayah mengambil 40 baris pertama menurut kode, jadi 16 dari 514 kota dan kabupaten tidak pernah muncul bila dicari dengan namanya, misalnya Kota Padang (urutan ke-194). Selain itu: jawaban lama bisa menimpa yang baru, gagal muat ditulis "Tidak ada data", dan pilihan hilang saat halaman dimuat ulang | Hasil dibagi per tingkat dan diurutkan menurut kecocokan nama, lengkap dengan jalur wilayahnya dan jumlah yang ditemukan ([wilayahDal](../src/lib/dal/master/wilayahDal.ts)). Kode bisa dicari dengan atau tanpa titik. Wilayah dan pencarian tersimpan di alamat halaman |

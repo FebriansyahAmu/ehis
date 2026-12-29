@@ -1,32 +1,53 @@
-// Zod query + DTO — Master Referensi Wilayah Kemendagri (schema "master").
-// Reference read-only (di-seed dari cahyadsn/wilayah). Dikonsumsi cascading picker
-// (alamat pasien · lokasiLaka KLL · alamat RS). Kode BPJS berbeda → referensi terpisah.
-
 import { z } from "zod";
+import { BATAS_CARI_WILAYAH } from "@/lib/master/wilayah/cari";
+import { POLA_KODE_WILAYAH, tingkatKode, TINGKAT_TERDALAM, type Tingkat } from "@/lib/master/wilayah/kode";
 
-// Kode dotted Kemendagri: "11" / "11.01" / "11.01.01" / "11.01.01.2001".
-const KODE = z.string().trim().regex(/^\d{2}(\.\d{2,4})*$/, "Kode wilayah tidak valid").max(13);
+const Kode = z.string().trim().regex(POLA_KODE_WILAYAH, "Kode wilayah tidak valid");
+const KodeInduk = Kode.refine((kode) => tingkatKode(kode) < TINGKAT_TERDALAM, "Desa dan kelurahan tidak punya wilayah di bawahnya");
+const NomorTingkat = z.coerce.number().int().min(1).max(TINGKAT_TERDALAM);
 
-// ── Query (GET /api/v1/wilayah) ───────────────────────────────────────────────
-// Mode:
-//   (default, tanpa filter)   → provinsi (level 1)
-//   ?parentKode=31            → anak langsung provinsi 31 (kab/kota)
-//   ?q=jakarta[&level=2]      → cari nama (opsional dibatasi level)
-//   ?ancestorsOf=31.71.01.1001 → rantai leluhur (prov→kab→kec→desa) untuk rekonstruksi picker
 export const WilayahQuery = z.object({
-  level: z.coerce.number().int().min(1).max(4).optional(),
-  parentKode: KODE.optional(),
-  q: z.string().trim().max(100).optional(),
-  ancestorsOf: KODE.optional(),
+  level: NomorTingkat.optional(),
+  parentKode: Kode.optional(),
+  ancestorsOf: Kode.optional(),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
 });
 export type WilayahQuery = z.infer<typeof WilayahQuery>;
 
-// ── DTO (response) ────────────────────────────────────────────────────────────
+export const IsiWilayahQuery = z.object({ induk: KodeInduk.optional() });
+export type IsiWilayahQuery = z.infer<typeof IsiWilayahQuery>;
+
+export const CariWilayahQuery = z.object({
+  q: z.string().trim().min(BATAS_CARI_WILAYAH.min, "Ketik paling sedikit 2 huruf").max(BATAS_CARI_WILAYAH.maks),
+  tingkat: NomorTingkat.optional(),
+  di: KodeInduk.optional(),
+});
+export type CariWilayahQuery = z.infer<typeof CariWilayahQuery>;
+
 export interface WilayahDTO {
-  kode: string;        // dotted Kemendagri (PK)
-  nama: string;        // nama (level 2 sudah membawa prefix "Kabupaten"/"Kota")
-  level: number;       // 1 Prov · 2 Kab/Kota · 3 Kec · 4 Desa/Kel
+  kode: string;
+  nama: string;
+  level: number;
   parentKode: string | null;
-  kodeFlat: string;    // tanpa titik — FHIR administrativeCode / BPS
+  kodeFlat: string;
+}
+
+export type JumlahTingkat = Partial<Record<Tingkat, number>>;
+
+export interface WilayahAnakDTO extends WilayahDTO {
+  jumlahAnak: number;
+}
+
+export interface IsiWilayahDTO {
+  anak: WilayahAnakDTO[];
+  jumlah: JumlahTingkat;
+}
+
+export interface WilayahCariDTO extends WilayahDTO {
+  jalur: string[];
+}
+
+export interface HasilCariWilayahDTO {
+  hasil: WilayahCariDTO[];
+  jumlah: JumlahTingkat;
 }
