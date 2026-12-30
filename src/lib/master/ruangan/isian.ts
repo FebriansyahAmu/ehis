@@ -1,7 +1,7 @@
 import type { BedSubRecord, LocationNode, OrganizationNode } from "@/components/master/ruangan/ruanganShared";
-import type {
-  CreateBedInput, CreateRuanganInput, CreateUnitInput, UpdateBedInput, UpdateRuanganInput, UpdateUnitInput,
-} from "@/lib/schemas/ruangan";
+import { tempatObat } from "@/lib/ruangan/tempatObat";
+import type { BedInput, CreateRuanganInput, CreateUnitInput, UpdateRuanganInput, UpdateUnitInput } from "@/lib/schemas/ruangan";
+import { gpsInput } from "./koordinat";
 
 const isiAtauNull = (v?: string): string | null => v?.trim() || null;
 
@@ -15,7 +15,7 @@ export function unitBaru(n: OrganizationNode): CreateUnitInput {
     telp: isiAtauNull(n.telp) ?? undefined,
     email: isiAtauNull(n.email) ?? undefined,
     alamat: n.ikutAlamatRs ? null : n.alamat,
-    gps: n.gps,
+    gps: gpsInput(n.gps),
   };
 }
 
@@ -30,9 +30,16 @@ export function unitUbah(n: OrganizationNode): UpdateUnitInput {
     telp: isiAtauNull(n.telp),
     email: isiAtauNull(n.email),
     alamat: n.ikutAlamatRs ? null : n.alamat,
-    gps: n.gps ?? null,
+    gps: gpsInput(n.gps),
   };
 }
+
+const isianBed = (b: BedSubRecord): BedInput => ({
+  id: b.baru ? undefined : b.id,
+  nama: b.name,
+  kode: b.kode,
+  status: b.status,
+});
 
 export function ruanganBaru(n: LocationNode): CreateRuanganInput {
   return {
@@ -40,10 +47,11 @@ export function ruanganBaru(n: LocationNode): CreateRuanganInput {
     nama: n.name,
     kode: n.kode,
     locationType: n.locationType,
-    kelas: n.kelas,
+    kelas: tempatObat(n.locationType) ? "—" : n.kelas,
     kapasitas: n.kapasitas,
     overrideAlamat: !!n.alamatOverride,
     alamatOverride: n.alamatOverride,
+    beds: n.beds.map(isianBed),
   };
 }
 
@@ -55,9 +63,3 @@ export function ruanganUbah(n: LocationNode): UpdateRuanganInput {
     alamatOverride: n.alamatOverride ?? null,
   };
 }
-
-export const isianBed = (b: BedSubRecord): CreateBedInput & UpdateBedInput => ({
-  nama: b.name,
-  kode: b.kode,
-  status: b.status,
-});

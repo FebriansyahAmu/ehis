@@ -35,8 +35,8 @@ const LINTANG = "Latitude antara -90 dan 90";
 const BUJUR = "Longitude antara -180 dan 180";
 
 export const GpsInput = z.object({
-  lat: z.number().min(-90, LINTANG).max(90, LINTANG),
-  lng: z.number().min(-180, BUJUR).max(180, BUJUR),
+  lat: z.number({ error: "Isi Latitude dengan angka, atau kosongkan keduanya" }).min(-90, LINTANG).max(90, LINTANG),
+  lng: z.number({ error: "Isi Longitude dengan angka, atau kosongkan keduanya" }).min(-180, BUJUR).max(180, BUJUR),
 });
 
 const kode = z.string().trim().min(1, "Kode wajib").max(30);
@@ -54,7 +54,7 @@ export const CreateUnitInput = z.object({
   telp: z.string().trim().max(30).optional(),
   email: z.string().trim().email("Email tidak valid").max(120).optional(),
   alamat: AlamatInput.nullish(),
-  gps: GpsInput.optional(),
+  gps: GpsInput.nullish(),
 });
 
 // Patch: semua opsional, parentId tetap uuid bila dikirim (pindah cabang → anti-cycle di Service).
@@ -71,16 +71,23 @@ export const UpdateUnitInput = z.object({
   gps: GpsInput.nullable().optional(), // null → hapus koordinat
 });
 
+const BedBaru = z.object({ nama, kode: kode.toUpperCase(), status: BedStatus.default("active") });
+export const BedInput = BedBaru.extend({ id: z.uuid("ID bed tidak valid").optional() });
+
 // ── Ruangan (Location) ────────────────────────────────────────────────────────
+const KAPASITAS_MAKS = 50;
+const kapasitas = z.number().int().min(1).max(KAPASITAS_MAKS);
+
 export const CreateRuanganInput = z.object({
   parentId: z.string().uuid("parentId (Unit) tidak valid"), // FE LocationNode.parentId = Organization
   nama,
   kode,
   locationType: LocationType,
   kelas: LocationKelas.default("—"),
-  kapasitas: z.number().int().min(1).max(50).default(1),
+  kapasitas: kapasitas.default(1),
   overrideAlamat: z.boolean().default(false),
   alamatOverride: AlamatInput.optional(),
+  beds: z.array(BedBaru).max(KAPASITAS_MAKS).default([]),
 });
 
 export const UpdateRuanganInput = z.object({
@@ -90,28 +97,15 @@ export const UpdateRuanganInput = z.object({
   kode: kode.optional(),
   locationType: LocationType.optional(),
   kelas: LocationKelas.optional(),
-  kapasitas: z.number().int().min(1).max(50).optional(),
+  kapasitas: kapasitas.optional(),
   active: z.boolean().optional(),
   overrideAlamat: z.boolean().optional(),
   alamatOverride: AlamatInput.nullable().optional(),
-});
-
-// ── Bed (sub-resource Ruangan) ────────────────────────────────────────────────
-export const CreateBedInput = z.object({
-  nama,
-  kode,
-  status: BedStatus.default("active"),
-});
-
-export const UpdateBedInput = z.object({
-  nama: nama.optional(),
-  kode: kode.optional(),
-  status: BedStatus.optional(),
+  beds: z.array(BedInput).max(KAPASITAS_MAKS).optional(),
 });
 
 // ── Params & query ────────────────────────────────────────────────────────────
 export const IdParam = z.object({ id: z.string().uuid("ID tidak valid") });
-export const BedIdParam = z.object({ bedId: z.string().uuid("ID bed tidak valid") });
 /// GET /api/v1/master/ruangan?view=tree → seluruh pohon (default). `locationType` → list datar
 /// Ruangan tipe tsb (mis. IGD utk pendaftaran), tanpa Bed nested (anti over-fetch).
 export const RuanganQuery = z.object({
@@ -128,8 +122,7 @@ export type CreateUnitInput = z.infer<typeof CreateUnitInput>;
 export type UpdateUnitInput = z.infer<typeof UpdateUnitInput>;
 export type CreateRuanganInput = z.infer<typeof CreateRuanganInput>;
 export type UpdateRuanganInput = z.infer<typeof UpdateRuanganInput>;
-export type CreateBedInput = z.infer<typeof CreateBedInput>;
-export type UpdateBedInput = z.infer<typeof UpdateBedInput>;
+export type BedInput = z.infer<typeof BedInput>;
 
 // ── DTO output (mirror FE OrganizationNode/LocationNode/BedSubRecord → zero-refactor) ──
 // Tree = ARRAY DATAR (Org & Location ber-parentId; Bed nested di LocationDTO.beds[]) —

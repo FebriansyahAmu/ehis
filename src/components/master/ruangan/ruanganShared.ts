@@ -43,8 +43,8 @@ export interface Alamat {
 }
 
 export interface GPS {
-  lat: number;
-  lng: number;
+  lat: number | string;
+  lng: number | string;
 }
 
 export interface OrganizationNode {
@@ -78,6 +78,7 @@ export interface BedSubRecord {
   name: string;
   kode: string;
   status: BedStatus;
+  baru?: boolean;
 }
 
 export interface LocationNode {

@@ -158,7 +158,7 @@ export function WilayahCascade({ value, onChange }: Props) {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {LEVELS.map((lv) => {
           const c = cfg[lv.key];
           return (

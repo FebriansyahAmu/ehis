@@ -3,19 +3,20 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, Plus, Building2 } from "lucide-react";
+import type { JenisNodeBaru } from "@/lib/master/ruangan/nodeBaru";
 import { type AnyNode, getChildren, countAllBeds } from "./ruanganShared";
-import TreeNode, { type AddKind } from "./TreeNode";
+import TreeNode from "./TreeNode";
 
 interface TreePanelProps {
   nodes: AnyNode[];
   selectedId: string | null;
+  berdraf: string | null;
   onSelect: (id: string) => void;
-  onAddRoot: () => void;
-  onAddChild: (parent: AnyNode, kind: AddKind) => void;
+  onTambah: (jenis: JenisNodeBaru, induk?: AnyNode) => void;
 }
 
 export default function TreePanel({
-  nodes, selectedId, onSelect, onAddRoot, onAddChild,
+  nodes, selectedId, berdraf, onSelect, onTambah,
 }: TreePanelProps) {
   const [search, setSearch] = useState("");
 
@@ -64,7 +65,7 @@ export default function TreePanel({
         </div>
         <button
           type="button"
-          onClick={onAddRoot}
+          onClick={() => onTambah("unit")}
           title="Tambah Unit langsung di bawah RS Induk"
           className="flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.98]"
         >
@@ -90,7 +91,7 @@ export default function TreePanel({
       {/* Tree */}
       <div className="relative flex-1 overflow-y-auto px-2 pb-3 pt-1">
         {rootNodes.length === 0 ? (
-          <EmptyState onAddRoot={onAddRoot} />
+          <EmptyState onAddRoot={() => onTambah("unit")} />
         ) : visibleIds && visibleIds.size === 0 ? (
           <p className="px-3 py-8 text-center text-[11px] text-slate-400">
             Tidak ada hasil untuk &quot;{search}&quot;
@@ -109,8 +110,9 @@ export default function TreePanel({
                 nodes={filteredNodes}
                 depth={0}
                 selectedId={selectedId}
+                berdraf={berdraf}
                 onSelect={onSelect}
-                onAddChild={onAddChild}
+                onAddChild={onTambah}
               />
             ))}
           </motion.div>

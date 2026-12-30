@@ -16,14 +16,14 @@ import { Field, FormSection, fieldCls } from "./OrganizationForm";
 import { Select, type SelectOption } from "@/components/shared/inputs/Select";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
 import { KakiNode } from "./KakiNode";
-import { useFormNode } from "./useFormNode";
+import { LanjutanNode } from "./LanjutanNode";
+import { useFormNode, type AksiNode } from "./useFormNode";
 
 interface LocationFormProps {
   node: LocationNode;
   parentName: string;
   nodes: AnyNode[];
-  onSave: (next: LocationNode) => void | Promise<void>;
-  onDelete: (node: AnyNode) => void | Promise<void>;
+  aksi: AksiNode;
 }
 
 // "Penunjang" sengaja TIDAK ditawarkan (deprecated) — dipecah jadi Laboratorium + Radiologi.
@@ -44,9 +44,9 @@ const KELAS_OPTIONS_SELECT: SelectOption[] = KELAS_OPTIONS.map((k) => ({
 }));
 
 export default function LocationForm({
-  node, parentName, nodes, onSave, onDelete,
+  node, parentName, nodes, aksi,
 }: LocationFormProps) {
-  const { id, form, dirty, memproses, galat, ubah, simpan, tanda, medan } = useFormNode<LocationNode>(node, galatRuangan, onSave);
+  const { id, form, baru, lanjutan, galat, kaki, ubah, mulaiUlang, simpan, tanda, medan } = useFormNode<LocationNode>(node, galatRuangan, aksi);
 
   const ancestors = useMemo(() => getAncestors(nodes, node), [nodes, node]);
   const alamatUnit = getEffectiveAlamat(nodes, { ...node, alamatOverride: undefined });
@@ -60,10 +60,10 @@ export default function LocationForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void simpan({ ...form, kelas: penyimpanObat ? "—" : form.kelas });
+    void simpan();
   };
 
-  const canDelete = form.beds.length === 0;
+  const canDelete = !baru && node.beds.length === 0;
   const penyimpanObat = tempatObat(form.locationType);
 
   return (
@@ -99,7 +99,7 @@ export default function LocationForm({
         {canDelete && (
           <button
             type="button"
-            onClick={() => onDelete(node)}
+            onClick={() => aksi.hapus(node)}
             className="flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50"
           >
             <Trash2 size={11} />
@@ -107,6 +107,8 @@ export default function LocationForm({
           </button>
         )}
       </div>
+
+      <LanjutanNode lanjutan={lanjutan} node={form} onUlang={mulaiUlang} />
 
       {/* Section: Identitas */}
       <FormSection title="Identitas Ruangan">
@@ -132,7 +134,7 @@ export default function LocationForm({
               placeholder="R2606001"
             />
           </Field>
-          <Field label="Jenis Ruangan" required>
+          <Field label="Jenis Ruangan" required {...medan("locationType")}>
             <Select
               value={form.locationType}
               onChange={(v) => update("locationType", v as LocationType)}
@@ -198,7 +200,7 @@ export default function LocationForm({
         />
       )}
 
-      <KakiNode dirty={dirty} memproses={memproses} galat={galat} />
+      <KakiNode {...kaki} />
     </form>
   );
 }

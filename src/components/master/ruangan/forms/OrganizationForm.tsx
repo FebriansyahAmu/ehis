@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
-  ArrowUpRight, Building2, MapPin, Trash2, ChevronDown, ChevronRight,
+  ArrowUpRight, Building2, MapPin, Trash2, ChevronRight,
   Hospital, Lock, ToggleLeft, ToggleRight,
 } from "lucide-react";
 import { ALAMAT_KOSONG } from "@/lib/master/ruangan/alamat";
@@ -16,26 +15,25 @@ import {
 } from "../ruanganShared";
 import { BagianAlamat } from "./alamat/BagianAlamat";
 import { RincianAlamat } from "./alamat/RincianAlamat";
+import { BagianGps } from "./BagianGps";
 import { KakiNode } from "./KakiNode";
-import { useFormNode } from "./useFormNode";
+import { LanjutanNode } from "./LanjutanNode";
+import { useFormNode, type AksiNode } from "./useFormNode";
 
 interface OrganizationFormProps {
   node: OrganizationNode;
   nodes: AnyNode[];
   childCount: number;
-  onSave: (next: OrganizationNode) => void | Promise<void>;
-  onDelete: (node: AnyNode) => void | Promise<void>;
+  aksi: AksiNode;
 }
 
 const ORG_TYPE_OPTIONS: OrgType[] = ["dept", "dept-clin", "team", "prov"];
 
 export default function OrganizationForm({
-  node, nodes, childCount, onSave, onDelete,
+  node, nodes, childCount, aksi,
 }: OrganizationFormProps) {
   const alamatRs = getRSRoot(nodes)?.alamat ?? ALAMAT_KOSONG;
-  const [gpsOpen, setGpsOpen] = useState(!!node.gps);
-  const { id, form, dirty, memproses, galat, ubah, simpan, tanda, medan } = useFormNode<OrganizationNode>(node, galatUnit, onSave);
-  const gpsTampil = gpsOpen || !!galat["gps.lat"] || !!galat["gps.lng"];
+  const { id, form, baru, lanjutan, galat, kaki, ubah, mulaiUlang, simpan, tanda, medan } = useFormNode<OrganizationNode>(node, galatUnit, aksi);
 
   const isRoot = isRSRoot(node);
   const ancestors = useMemo(() => getAncestors(nodes, node), [nodes, node]);
@@ -45,7 +43,7 @@ export default function OrganizationForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void simpan(form);
+    void simpan();
   };
 
   const headerCfg = isRoot
@@ -70,10 +68,10 @@ export default function OrganizationForm({
           </div>
           {ancestors.length > 1 && <Breadcrumb ancestors={ancestors} />}
         </div>
-        {!isRoot && childCount === 0 && (
+        {!isRoot && !baru && childCount === 0 && (
           <button
             type="button"
-            onClick={() => onDelete(node)}
+            onClick={() => aksi.hapus(node)}
             className="flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50"
           >
             <Trash2 size={11} />
@@ -83,6 +81,7 @@ export default function OrganizationForm({
       </div>
 
       {isRoot && <RSRootBanner />}
+      <LanjutanNode lanjutan={lanjutan} node={form} onUlang={mulaiUlang} />
 
       {/* Section: Identitas */}
       <FormSection title="Identitas Unit">
@@ -208,64 +207,10 @@ export default function OrganizationForm({
         )}
       </FormSection>
 
-      {/* Section: GPS (collapsible) */}
-      <div className="rounded-xl border border-slate-200 bg-white">
-        <button
-          type="button"
-          onClick={() => setGpsOpen(!gpsTampil)}
-          aria-expanded={gpsTampil}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
-        >
-          <span className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-slate-500">
-              <MapPin size={11} />
-            </span>
-            <span className="text-[11px] font-bold text-slate-800">Koordinat GPS</span>
-            <span className="text-[10px] text-slate-400">(opsional)</span>
-          </span>
-          <motion.span animate={{ rotate: gpsTampil ? 180 : 0 }} transition={{ duration: 0.15 }}>
-            <ChevronDown size={13} className="text-slate-400" />
-          </motion.span>
-        </button>
-        {gpsTampil && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-slate-100 px-3.5 pb-3.5 pt-3"
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Latitude" {...medan("gps.lat")}>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.gps?.lat ?? ""}
-                  onChange={(e) => update("gps", { lat: parseFloat(e.target.value) || 0, lng: form.gps?.lng ?? 0 })}
-                  disabled={isRoot}
-                  {...tanda("gps.lat")}
-                  className={cn(fieldCls, "font-mono")}
-                  placeholder="-6.1944"
-                />
-              </Field>
-              <Field label="Longitude" {...medan("gps.lng")}>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.gps?.lng ?? ""}
-                  onChange={(e) => update("gps", { lat: form.gps?.lat ?? 0, lng: parseFloat(e.target.value) || 0 })}
-                  disabled={isRoot}
-                  {...tanda("gps.lng")}
-                  className={cn(fieldCls, "font-mono")}
-                  placeholder="106.8229"
-                />
-              </Field>
-            </div>
-          </motion.div>
-        )}
-      </div>
+      <BagianGps id={id} nilai={form.gps} terkunci={isRoot} galat={galat} onUbah={(gps) => ubah({ gps })} />
 
       {/* Submit */}
-      {!isRoot && <KakiNode dirty={dirty} memproses={memproses} galat={galat} />}
+      {!isRoot && <KakiNode {...kaki} />}
     </form>
   );
 }
