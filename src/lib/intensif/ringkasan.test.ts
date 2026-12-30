@@ -1,38 +1,50 @@
 import { describe, expect, it } from "vitest";
 import type { BedIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO } from "@/lib/schemas/intensif/papan";
-import { hitungBed, hitungPasien, pasienDi, saringRuangan } from "./ringkasan";
+import { daftarPenghuni, hitungPasien, pilihPasien, type PilihanPasien } from "./ringkasan";
 
 const pasien = (nama: string, isi: Partial<PasienIntensifDTO> = {}): PasienIntensifDTO => ({
-  kunjunganId: nama, nama, noRm: nama, gender: "L", usia: null, dpjpNama: null, belumDiadmisi: false, bisaDibuka: true, hariKe: 1,
+  kunjunganId: nama, nama, noRm: `RM-${nama}`, gender: "L", usia: null, dpjpNama: null, belumDiadmisi: false, bisaDibuka: true, hariKe: 1,
   ventilator: null, vasoaktif: [], tandaVital: null, pantauan: { jatuhTempoAt: "", lewatMenit: 0 }, pindahKe: null, ...isi,
 });
-const bed = (status: BedIntensifDTO["status"], isi: PasienIntensifDTO | null = null): BedIntensifDTO =>
-  ({ id: isi?.nama ?? status, kode: "", status, pasien: isi, atasNama: null });
-const ruangan = (id: string, isi: Partial<RuanganIntensifDTO>): RuanganIntensifDTO => ({ id, nama: id, jenis: "ICU", bed: [], tanpaBed: [], ...isi });
+const terlambat = (lewatMenit: number) => ({ jatuhTempoAt: "", lewatMenit });
+const bed = (nama: string, isi: PasienIntensifDTO | null = null): BedIntensifDTO =>
+  ({ id: nama, kode: nama, nama, state: isi ? "occupied" : "available", pasien: isi, atasNama: null });
+const ruangan = (id: string, isi: Partial<RuanganIntensifDTO>): RuanganIntensifDTO => ({ id, nama: id.toUpperCase(), jenis: "ICU", bed: [], tanpaBed: [], ...isi });
 
-const JOKO = pasien("Joko", { ventilator: { invasif: true, mulaiAt: "" }, pantauan: { jatuhTempoAt: "", lewatMenit: 12 } });
-const SITI = pasien("Siti", { pindahKe: "Melati" });
-const RINA = pasien("Rina", { ventilator: { invasif: false, mulaiAt: "" } });
-const SEMUA = [
-  ruangan("icu", { bed: [bed("terisi", JOKO), bed("terisi", SITI), bed("kosong"), bed("dipesan"), bed("nonaktif")] }),
-  ruangan("hcu", { bed: [bed("kosong"), bed("terisi")], tanpaBed: [RINA] }),
-];
+const JOKO = pasien("Joko", { ventilator: { invasif: true, mulaiAt: "" }, pantauan: terlambat(12), hariKe: 2 });
+const SITI = pasien("Siti", { pindahKe: "Melati", dpjpNama: "dr. Budi", hariKe: 5 });
+const RINA = pasien("Rina", { ventilator: { invasif: false, mulaiAt: "" }, pantauan: terlambat(90) });
+const SEMUA = daftarPenghuni([
+  ruangan("icu", { bed: [bed("Bed 1", SITI), bed("Bed 2"), bed("Bed 3", JOKO)] }),
+  ruangan("hcu", { bed: [bed("Bed 1")], tanpaBed: [RINA] }),
+]);
+
+const nama = (pilihan: Partial<PilihanPasien>) =>
+  pilihPasien(SEMUA, { saringan: null, ruanganId: null, cari: "", urut: "bed", ...pilihan }).map(({ pasien: p }) => p.nama);
 
 describe("ringkasan perawatan intensif", () => {
-  it("menghitung bed yang bisa dipakai tanpa bed nonaktif", () => {
-    expect(hitungBed(SEMUA)).toEqual({ terisi: 3, dipesan: 1, total: 6 });
-    expect(hitungBed([])).toEqual({ terisi: 0, dipesan: 0, total: 0 });
+  it("menyusun pasien menurut bed, termasuk yang belum tercatat di bed", () => {
+    expect(SEMUA.map(({ pasien: p, bed: b, ruangan: r }) => [p.nama, b, r.nama])).toEqual([
+      ["Siti", "Bed 1", "ICU"], ["Joko", "Bed 3", "ICU"], ["Rina", null, "HCU"],
+    ]);
   });
 
-  it("menghitung pasien per keadaan, termasuk yang belum tercatat di bed", () => {
-    expect(hitungPasien(SEMUA)).toEqual({ ventilator: 2, terlambat: 1, keluar: 1 });
+  it("menghitung pasien per keadaan", () => {
+    expect(hitungPasien(SEMUA)).toEqual({ ventilator: 2, terlambat: 2, keluar: 1 });
   });
 
-  it("menyaring pasien dan membuang ruangan yang tidak punya pasien yang cocok", () => {
-    const nama = (saringan: Parameters<typeof saringRuangan>[1]) => saringRuangan(SEMUA, saringan).map((r) => [r.id, pasienDi(r).map((p) => p.nama)]);
-    expect(nama("ventilator")).toEqual([["icu", ["Joko"]], ["hcu", ["Rina"]]]);
-    expect(nama("terlambat")).toEqual([["icu", ["Joko"]]]);
-    expect(nama("keluar")).toEqual([["icu", ["Siti"]]]);
-    expect(saringRuangan(SEMUA, null)).toEqual(SEMUA);
+  it("menyaring menurut keadaan, ruangan, dan kata kunci", () => {
+    expect(nama({ saringan: "ventilator" })).toEqual(["Joko", "Rina"]);
+    expect(nama({ saringan: "ventilator", ruanganId: "icu" })).toEqual(["Joko"]);
+    expect(nama({ saringan: "keluar" })).toEqual(["Siti"]);
+    expect(nama({ cari: "budi" })).toEqual(["Siti"]);
+    expect(nama({ cari: "rm-rina" })).toEqual(["Rina"]);
+    expect(nama({ cari: "bed 3" })).toEqual(["Joko"]);
+  });
+
+  it("mengurutkan pantauan yang paling terlambat dulu, rawat terlama, dan nama", () => {
+    expect(nama({ urut: "terlambat" })).toEqual(["Rina", "Joko", "Siti"]);
+    expect(nama({ urut: "lama" })).toEqual(["Siti", "Joko", "Rina"]);
+    expect(nama({ urut: "nama" })).toEqual(["Joko", "Rina", "Siti"]);
   });
 });

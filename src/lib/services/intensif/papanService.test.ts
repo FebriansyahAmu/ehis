@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 
 vi.mock("@/lib/dal/intensif/papanDal", () => ({}));
+vi.mock("@/lib/dal/master/rsProfilDal", () => ({}));
+vi.mock("@/lib/dal/master/acuanObatDal", () => ({}));
 vi.mock("@/lib/services/dokterKunjungan/namaDpjp", () => ({ muatNamaDpjp: vi.fn() }));
 
+import { susunPenilaiBatas, type PenilaiBatas } from "@/lib/services/obat/batasObatService";
 import { makePapanService } from "./papanService";
 
 const KINI = new Date("2026-12-31T04:00:00.000Z");
@@ -13,8 +16,10 @@ const dal = {
   listPasien: vi.fn(), listRuangan: vi.fn(), listAdmisi: vi.fn(), listPindah: vi.fn(),
   listAlokasi: vi.fn(), listTandaVital: vi.fn(), listObat: vi.fn(),
 };
+const muatBatas = vi.fn<(kodeObat: readonly string[]) => Promise<PenilaiBatas>>(async () => susunPenilaiBatas(["HighAlert"], new Map()));
 const layanan = makePapanService({
   dal: dal as never,
+  muatBatas,
   namaDpjp: async () => (id) => (id ? `dr. ${id}` : null),
 });
 
@@ -28,14 +33,18 @@ const pasien = (id: string, isi: object = {}) => ({
   id, unit: "RawatInap", areaRawat: "Intensif", dpjpId: "Budi", pasien: orang(id), ruanganId: "icu", dilayaniAt: jam("01:00"),
   waktuKunjungan: jam("00:30"), ventilasi: [], mutasi: [], ...isi,
 });
-const bed = (id: string, kode: string, status = "active") => ({ id, kode, status });
+const bed = (id: string, nama: string, status = "active") => ({ id, kode: id.toUpperCase(), nama, status });
 const ruangan = (id: string, isi: object = {}) => ({ id, nama: id.toUpperCase(), locationType: "ICU", active: true, deletedAt: null, beds: [], ...isi });
-const resep = (namaObat: string, kunjunganId: string, isi: object = {}) => ({
-  namaObat, rute: "Intravena", durasiHari: 1, order: { kunjunganId, status: "Selesai", createdAt: jam("01:00"), kunjungan: { unit: "RawatInap" }, ...isi },
+const resep = (namaObat: string, kunjunganId: string, isi: object = {}, obat: object = {}) => ({
+  kodeObat: namaObat, namaObat, kategori: "Keras", isHAM: false, rute: "Intravena", durasiHari: 1, instruksi: [], ...obat,
+  order: { kunjunganId, status: "Selesai", createdAt: jam("01:00"), kunjungan: { unit: "RawatInap" }, ...isi },
 });
 const alokasi = (bedId: string, kunjunganId: string, status = "Occupied") => ({ bedId, kunjunganId, status, kunjungan: { pasien: { nama: kunjunganId } } });
 
-beforeEach(() => Object.values(dal).forEach((f) => f.mockReset().mockResolvedValue([])));
+beforeEach(() => {
+  muatBatas.mockClear();
+  Object.values(dal).forEach((f) => f.mockReset().mockResolvedValue([]));
+});
 
 describe("papan perawatan intensif", () => {
   it("menampilkan bed terisi, dipesan, kosong, dan nonaktif menurut nomornya", async () => {
@@ -43,8 +52,8 @@ describe("papan perawatan intensif", () => {
     dal.listPasien.mockResolvedValue([pasien("Joko")]);
     dal.listAlokasi.mockResolvedValue([alokasi("b2", "Joko"), alokasi("b10", "Siti", "Reserved")]);
     const { ruangan: [icu] } = await layanan.papan(ICU, KINI);
-    expect(icu.bed.map((b) => [b.kode, b.status, b.atasNama])).toEqual([
-      ["Bed 1", "kosong", null], ["Bed 2", "terisi", "Joko"], ["Bed 3", "nonaktif", null], ["Bed 10", "dipesan", "Siti"],
+    expect(icu.bed.map((b) => [b.nama, b.state, b.atasNama])).toEqual([
+      ["Bed 1", "available", null], ["Bed 2", "occupied", "Joko"], ["Bed 3", "inactive", null], ["Bed 10", "reserved", "Siti"],
     ]);
     expect(icu.tanpaBed).toEqual([]);
   });
@@ -100,6 +109,27 @@ describe("papan perawatan intensif", () => {
     expect((await layanan.papan(ICU, KINI)).ruangan[0].tanpaBed[0].vasoaktif).toEqual(["Norepinefrin"]);
   });
 
+  it("tidak menampilkan obat rawat inap yang sudah berhenti otomatis, kecuali diperpanjang", async () => {
+    const KEMARIN = { createdAt: new Date("2026-12-30T01:00:00.000Z") };
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([pasien("Joko")]);
+    dal.listObat.mockResolvedValue([
+      resep("Norepinefrin 4 mg", "Joko", KEMARIN, { isHAM: true }),
+      resep("Vasopresin 20 IU", "Joko", KEMARIN, { isHAM: true, instruksi: [{ jenis: "Lanjut", berlakuSampai: jam("23:00") }] }),
+      resep("Dobutamin 250 mg", "Joko", KEMARIN),
+    ]);
+    expect((await layanan.papan(ICU, KINI)).ruangan[0].tanpaBed[0].vasoaktif).toEqual(["Dobutamin", "Vasopresin"]);
+  });
+
+  it("hanya memeriksa batas pemakaian obat vasoaktif", async () => {
+    dal.listObat.mockResolvedValue([resep("Parasetamol 500 mg", "Joko")]);
+    await layanan.papan(ICU, KINI);
+    expect(muatBatas).not.toHaveBeenCalled();
+    dal.listObat.mockResolvedValue([resep("Parasetamol 500 mg", "Joko"), resep("Dopamin 200 mg", "Joko")]);
+    await layanan.papan(ICU, KINI);
+    expect(muatBatas).toHaveBeenCalledWith(["Dopamin 200 mg"]);
+  });
+
   it("tidak mengirim diagnosis dan NIK", async () => {
     dal.listRuangan.mockResolvedValue([ruangan("icu")]);
     dal.listPasien.mockResolvedValue([pasien("Joko", { diagnosaMasuk: "Syok sepsis", pasien: { ...orang("Joko"), nik: "7371" } })]);
@@ -128,7 +158,7 @@ describe("papan perawatan intensif", () => {
       pindah("Tono", { dariRuanganId: "icu" }),
     ]);
     const { menunggu } = await layanan.papan(ICU, KINI);
-    expect(menunggu.map(({ nama, asal, bedKode, cara, bisaDiterima }) => [nama, asal, bedKode, cara.jenis, bisaDiterima])).toEqual([
+    expect(menunggu.map(({ nama, asal, bedNama, cara, bisaDiterima }) => [nama, asal, bedNama, cara.jenis, bisaDiterima])).toEqual([
       ["Joko", "Melati", null, "pindah", true],
       ["Siti", "Dari IGD", "Bed 1", "admisi", true],
       ["Rina", "IGD", null, "pindah", false],

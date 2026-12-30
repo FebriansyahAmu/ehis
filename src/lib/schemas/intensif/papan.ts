@@ -1,4 +1,5 @@
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
+import type { KeadaanBed } from "@/lib/ruangan/okupansi";
 import type { KunjunganListItemDTO } from "@/lib/schemas/kunjungan";
 
 export interface IdentitasIntensifDTO {
@@ -21,12 +22,11 @@ export interface PasienIntensifDTO extends IdentitasIntensifDTO {
   pindahKe: string | null;
 }
 
-export type StatusBedIntensif = "kosong" | "dipesan" | "terisi" | "nonaktif";
-
 export interface BedIntensifDTO {
   id: string;
   kode: string;
-  status: StatusBedIntensif;
+  nama: string;
+  state: KeadaanBed;
   pasien: PasienIntensifDTO | null;
   atasNama: string | null;
 }
@@ -48,7 +48,7 @@ export interface MenungguIntensifDTO extends IdentitasIntensifDTO {
   cara: { jenis: "admisi"; kunjungan: AdmisiIntensifDTO } | { jenis: "pindah"; mutasiId: string };
   asal: string;
   ruanganNama: string;
-  bedKode: string | null;
+  bedNama: string | null;
   sejakAt: string;
   bisaDiterima: boolean;
 }

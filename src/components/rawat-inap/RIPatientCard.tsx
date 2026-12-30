@@ -11,8 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { alamatRekam } from "@/lib/kunjungan/alamatRekam";
 import { cn } from "@/lib/ui/utils";
 import type { RawatInapPatient, RIKelas } from "@/lib/data";
-import { RI_KELAS_CFG, RI_PENJAMIN_LABEL, fmtTgl, inisial, isToday } from "./riLandingShared";
-import { KelasChip } from "./riUi";
+import { KelasChip } from "@/components/shared/bed/KelasChip";
+import { NADA_KELAS } from "@/components/shared/bed/nadaBed";
+import { RI_PENJAMIN_LABEL, fmtTgl, inisial, isToday } from "./riLandingShared";
 
 function useAlamatRekam({ id, diIntensif }: RawatInapPatient): string {
   const bolehIntensif = useCan()("clinical.intensif", "read");
@@ -27,14 +28,14 @@ function TautanRekam({ p, className }: { p: RawatInapPatient; className: string 
 export function StatusPasien({ p }: { p: RawatInapPatient }) {
   if (p.status === "Pulang Hari Ini") return <Badge className="h-5 bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-800">Pulang hari ini</Badge>;
   if (p.status === "Selesai") return <Badge className="h-5 bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">Selesai</Badge>;
-  if (p.diIntensif) return <Badge variant="outline" className="h-5 border-slate-300 px-1.5 text-[10px] font-medium text-slate-700">Di {RI_KELAS_CFG[p.kelas].label}</Badge>;
+  if (p.diIntensif) return <Badge variant="outline" className="h-5 border-slate-300 px-1.5 text-[10px] font-medium text-slate-700">Di {NADA_KELAS[p.kelas].label}</Badge>;
   if (isToday(p.admitDate)) return <Badge className="h-5 bg-sky-100 px-1.5 text-[10px] font-medium text-sky-800">Baru masuk</Badge>;
   return null;
 }
 
 function Titipan({ p }: { p: RawatInapPatient }) {
   if (!p.titipan) return null;
-  const hak = p.kelasHak ? RI_KELAS_CFG[p.kelasHak as RIKelas]?.label ?? p.kelasHak : null;
+  const hak = p.kelasHak ? NADA_KELAS[p.kelasHak as RIKelas]?.label ?? p.kelasHak : null;
   return (
     <Badge className="h-5 gap-1 bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800" title={hak ? `Pasien titipan — tagihan mengikuti hak ${hak}` : "Pasien titipan"}>
       <ArrowLeftRight aria-hidden="true" /> Titipan
@@ -134,8 +135,8 @@ export function TabelPasien({ rows }: { rows: RawatInapPatient[] }) {
               <td className="px-3 py-2">
                 <p className="font-semibold text-slate-900 tabular-nums">{p.noBed}</p>
                 <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                  <span aria-hidden="true" className={cn("size-1.5 rounded-full", RI_KELAS_CFG[p.kelas].dot)} />
-                  <span className="truncate">{RI_KELAS_CFG[p.kelas].label} · {p.ruangan}</span>
+                  <span aria-hidden="true" className={cn("size-1.5 rounded-full", NADA_KELAS[p.kelas].dot)} />
+                  <span className="truncate">{NADA_KELAS[p.kelas].label} · {p.ruangan}</span>
                 </p>
               </td>
               <td className="hidden max-w-72 px-3 py-2 @3xl:table-cell">

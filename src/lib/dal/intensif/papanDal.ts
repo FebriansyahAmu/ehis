@@ -40,7 +40,7 @@ export function listRuangan() {
       locationType: true,
       active: true,
       deletedAt: true,
-      beds: { where: { deletedAt: null }, select: { id: true, kode: true, status: true } },
+      beds: { where: { deletedAt: null }, select: { id: true, kode: true, nama: true, status: true } },
     },
     orderBy: { nama: "asc" },
   });
@@ -93,9 +93,13 @@ export function listObat(kunjunganIds: string[]) {
       order: { kunjunganId: { in: kunjunganIds }, isObatPulang: false, deletedAt: null },
     },
     select: {
+      kodeObat: true,
       namaObat: true,
+      kategori: true,
+      isHAM: true,
       rute: true,
       durasiHari: true,
+      instruksi: { select: { jenis: true, berlakuSampai: true }, orderBy: { createdAt: "asc" } },
       order: { select: { kunjunganId: true, status: true, createdAt: true, kunjungan: { select: { unit: true } } } },
     },
   });

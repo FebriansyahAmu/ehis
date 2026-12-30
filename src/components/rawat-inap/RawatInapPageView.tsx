@@ -21,15 +21,17 @@ import { getTree } from "@/lib/api/ruangan";
 import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
-import type { RawatInapPatient, RIKelas } from "@/lib/data";
+import type { RawatInapPatient } from "@/lib/data";
+import { usePetaBed } from "@/components/shared/bed/usePetaBed";
+import { hitungBed } from "@/lib/ruangan/okupansi";
 import RIBoard, { dirawatDiBangsal, type CensusStatus } from "./RIBoard";
 import { RIBedInfoPanel } from "./RIBedInfoPanel";
-import { RIBedMapModal, type PetaState, type PetaStatus } from "./RIBedMapModal";
+import { RIBedMapModal } from "./RIBedMapModal";
 import { OrderIntensif } from "./OrderIntensif";
 import { RIOrderInbox } from "./RIOrderInbox";
 import { RingkasanRI } from "./RingkasanRI";
 import { buildLookups, toOrder, toPatient, type RIOrder } from "./riLandingAdapter";
-import { type BedItem, buildBedItems, countBeds, riRoomsFromTree, isToday } from "./riLandingShared";
+import { type BedItem, buildBedItems, riRoomsFromTree, isToday } from "./riLandingShared";
 
 interface Data {
   kunjungan: KunjunganListItemDTO[];
@@ -76,7 +78,7 @@ export function RawatInapPageView() {
   const [waktu, setWaktu] = useState(0);
   const [menerima, setMenerima] = useState<string | null>(null);
   const [status, setStatus] = useState<CensusStatus>("Aktif");
-  const [peta, setPeta] = useState<PetaState>({ buka: false, kelas: "Semua", status: "all", kunci: 0 });
+  const { peta, bukaPeta, onOpenChange } = usePetaBed();
   const waktuRef = useRef(0);
   const ctrlRef = useRef<AbortController | null>(null);
   const censusRef = useRef<HTMLElement>(null);
@@ -133,10 +135,6 @@ export function RawatInapPageView() {
   const bolehIntensif = useCan()("clinical.intensif", "read");
   const pembatalan = usePembatalan(data?.kunjungan ?? [], () => void muat());
 
-  const bukaPeta = useCallback((kelas: RIKelas | "Semua", st: PetaStatus = "all") => {
-    setPeta((p) => ({ buka: true, kelas, status: st, kunci: p.kunci + 1 }));
-  }, []);
-
   function saringCensus(s: CensusStatus) {
     setStatus(s);
     censusRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -147,7 +145,7 @@ export function RawatInapPageView() {
     if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.focus({ preventScroll: true }); }
   }
 
-  const beds = useMemo(() => (data ? countBeds(data.bedItems) : null), [data]);
+  const beds = useMemo(() => (data ? hitungBed(data.bedItems) : null), [data]);
   const pasienRi = useMemo(() => new Set(data?.patients.map((p) => p.id) ?? []), [data]);
   const pulangHariIni = data?.patients.filter((p) => p.status === "Pulang Hari Ini").length ?? 0;
   const siap = data !== null;
@@ -204,11 +202,11 @@ export function RawatInapPageView() {
             masukHariIni={data?.masukHariIni ?? 0}
             order={orderBangsal.length}
             pulangHariIni={pulangHariIni}
-            aksi={{ bukaPeta: (s) => bukaPeta("Semua", s), saringCensus, lihatOrder }}
+            aksi={{ bukaPeta: () => bukaPeta(), bukaPetaTersedia: () => bukaPeta({ status: "available" }), saringCensus, lihatOrder }}
           />
 
           {siap ? (
-            <RIBedInfoPanel items={data.bedItems} jumlahBangsal={data.jumlahBangsal} onBukaPeta={(k) => bukaPeta(k)} />
+            <RIBedInfoPanel items={data.bedItems} jumlahBangsal={data.jumlahBangsal} onBukaPeta={(kelompok) => bukaPeta({ kelompok })} />
           ) : (
             <Skeleton className="h-44 rounded-xl bg-white" />
           )}
@@ -245,7 +243,7 @@ export function RawatInapPageView() {
         <RIBedMapModal
           items={data.bedItems}
           peta={peta}
-          onOpenChange={(buka) => setPeta((p) => ({ ...p, buka }))}
+          onOpenChange={onOpenChange}
           pasienRi={pasienRi}
         />
       )}

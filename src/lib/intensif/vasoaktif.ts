@@ -27,4 +27,6 @@ function zatVasoaktif({ namaObat, rute }: ObatDiresepkan): string[] {
   return kata.some((k) => BIUS_LOKAL.test(k)) ? [] : kata.flatMap((k) => ZAT.get(k) ?? []);
 }
 
+export const termasukVasoaktif = (obat: ObatDiresepkan): boolean => zatVasoaktif(obat).length > 0;
+
 export const daftarVasoaktif = (obat: readonly ObatDiresepkan[]): string[] => [...new Set(obat.flatMap(zatVasoaktif))].sort();

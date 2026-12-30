@@ -75,13 +75,13 @@ function susunRuangan(r: BarisRuangan, bahan: BahanPapan, konteks: Konteks): Rua
   const penghuni = new Map(bahan.pasien.filter((p) => p.ruanganId === r.id).map((p) => [p.id, susunPasien(p, jenis, bahan, konteks)]));
   if (!aktif && penghuni.size === 0) return [];
 
-  const bed = r.beds.map(({ id, kode, status }): BedIntensifDTO => {
-    const alokasi = bahan.alokasi.filter((a) => a.bedId === id);
+  const bed = r.beds.map(({ status, ...identitasBed }): BedIntensifDTO => {
+    const alokasi = bahan.alokasi.filter((a) => a.bedId === identitasBed.id);
     const ditempati = alokasi.find((a) => a.status === "Occupied");
-    if (ditempati) return { id, kode, status: "terisi", pasien: penghuni.get(ditempati.kunjunganId) ?? null, atasNama: ditempati.kunjungan.pasien.nama };
+    if (ditempati) return { ...identitasBed, state: "occupied", pasien: penghuni.get(ditempati.kunjunganId) ?? null, atasNama: ditempati.kunjungan.pasien.nama };
     const dipesan = alokasi.find((a) => a.status === "Reserved");
-    if (dipesan) return { id, kode, status: "dipesan", pasien: null, atasNama: dipesan.kunjungan.pasien.nama };
-    return { id, kode, status: aktif && status === "active" ? "kosong" : "nonaktif", pasien: null, atasNama: null };
+    if (dipesan) return { ...identitasBed, state: "reserved", pasien: null, atasNama: dipesan.kunjungan.pasien.nama };
+    return { ...identitasBed, state: aktif && status === "active" ? "available" : "inactive", pasien: null, atasNama: null };
   });
 
   const berbed = new Set(bed.map((b) => b.pasien?.kunjunganId));
@@ -89,7 +89,7 @@ function susunRuangan(r: BarisRuangan, bahan: BahanPapan, konteks: Konteks): Rua
     id: r.id,
     nama: r.nama,
     jenis,
-    bed: bed.toSorted((a, b) => angkaDulu.compare(a.kode, b.kode)),
+    bed: bed.toSorted((a, b) => angkaDulu.compare(a.nama, b.nama) || angkaDulu.compare(a.kode, b.kode)),
     tanpaBed: [...penghuni.values()].filter((p) => !berbed.has(p.kunjunganId)),
   }];
 }
@@ -98,7 +98,8 @@ function susunMenunggu(bahan: BahanPapan, konteks: Konteks): MenungguIntensifDTO
   const { petugas } = konteks;
   const ruangan = new Map(bahan.ruangan.map((r) => [r.id, r]));
   const bedDipesan = new Map(bahan.alokasi.filter((a) => a.status === "Reserved").map((a) => [a.kunjunganId, a.bedId]));
-  const kodeBed = new Map(bahan.ruangan.flatMap((r) => r.beds).map((b) => [b.id, b.kode]));
+  const namaBed = new Map(bahan.ruangan.flatMap((r) => r.beds).map((b) => [b.id, b.nama]));
+  const bedUntuk = (kunjunganId: string) => namaBed.get(bedDipesan.get(kunjunganId) ?? "") ?? null;
 
   const admisi = bahan.admisi.map((k): MenungguIntensifDTO => ({
     ...identitas(k, bahan, konteks),
@@ -117,7 +118,7 @@ function susunMenunggu(bahan: BahanPapan, konteks: Konteks): MenungguIntensifDTO
     },
     asal: k.asalMasuk ?? "Pendaftaran",
     ruanganNama: ruangan.get(k.ruanganId ?? "")?.nama ?? "",
-    bedKode: kodeBed.get(bedDipesan.get(k.id) ?? "") ?? null,
+    bedNama: bedUntuk(k.id),
     sejakAt: k.waktuKunjungan.toISOString(),
     bisaDiterima: dalamCakupan(petugas, k),
   }));
@@ -127,7 +128,7 @@ function susunMenunggu(bahan: BahanPapan, konteks: Konteks): MenungguIntensifDTO
     cara: { jenis: "pindah", mutasiId: m.id },
     asal: m.dariRuanganNama ?? LABEL_AREA[m.kunjungan.areaRawat],
     ruanganNama: m.keRuanganNama,
-    bedKode: m.keBedKode,
+    bedNama: bedUntuk(m.kunjungan.id) ?? m.keBedKode,
     sejakAt: m.diajukanAt.toISOString(),
     bisaDiterima: dalamCakupan(petugas, m.kunjungan),
   }));
