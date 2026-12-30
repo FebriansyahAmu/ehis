@@ -1,10 +1,14 @@
 export const POLA_KODE_WILAYAH = /^\d{2}(?:\.\d{2}(?:\.\d{2}(?:\.\d{4})?)?)?$/;
 
+const POLA_KODE_DATAR = /^\d{2}(?:\d{2}(?:\d{2}(?:\d{4})?)?)?$/;
+
 export const TINGKAT = [1, 2, 3, 4] as const;
 export type Tingkat = (typeof TINGKAT)[number];
 export const TINGKAT_TERDALAM: Tingkat = 4;
 
 export const kodeWilayahSah = (kode: string | null | undefined): kode is string => !!kode && POLA_KODE_WILAYAH.test(kode);
+
+export const kodeWilayahAlamatSah = (kode: string): boolean => kode === "" || POLA_KODE_WILAYAH.test(kode) || POLA_KODE_DATAR.test(kode);
 
 export function jalurKode(kode: string): string[] {
   if (!kode) return [];

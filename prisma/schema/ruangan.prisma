@@ -94,6 +94,7 @@ model Organization {
   email String? @db.Citext
 
   // ── Alamat (embedded; kode+nama wilayah Kemendagri — pola PasienAlamat) ──
+  overrideAlamat Boolean @default(false) @map("override_alamat")
   alamat        String? // jalan / teks
   rtRw          String? @map("rt_rw")
   kodePos       String? @map("kode_pos")

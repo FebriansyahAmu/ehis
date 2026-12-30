@@ -33,6 +33,7 @@ export interface CreateOrgData extends AlamatData {
   email?: string | null;
   gpsLat?: number | null;
   gpsLng?: number | null;
+  overrideAlamat?: boolean;
 }
 export type UpdateOrgData = Partial<CreateOrgData>;
 
@@ -105,6 +106,9 @@ export function findLokasiAktif(kode: string, locationType: LocationType, tx?: T
 }
 
 // ── Reads detail ───────────────────────────────────────────────────────────────
+export function findRootOrg(tx?: Tx) {
+  return db(tx).organization.findFirst({ where: { isRoot: true, deletedAt: null } });
+}
 export function findOrg(id: string, tx?: Tx) {
   return db(tx).organization.findFirst({ where: { id, deletedAt: null } });
 }
@@ -210,25 +214,23 @@ export interface RootIdentityData {
 const ALAMAT_KEYS = ["alamat", "kodePos", "provinsiNama", "kotaNama", "kecamatanNama", "kelurahanNama", "kelurahanKode"] as const;
 
 /**
- * Selaraskan Organization root dengan Profil RS. Sub-unit yang alamatnya masih SAMA PERSIS dengan
- * alamat root lama (salinan warisan saat dibuat) ikut dipindah ke alamat baru; sub-unit beralamat
- * sendiri tidak disentuh. Ruangan mewarisi alamat unitnya saat runtime (overrideAlamat=false).
+ * Selaraskan Organization root dengan Profil RS. Sub-unit yang mengikuti alamat RS
+ * (overrideAlamat=false) ikut dipindah; sub-unit beralamat sendiri tidak disentuh. Ruangan mewarisi alamat unitnya saat runtime (overrideAlamat=false).
  * Tak ada perubahan → tidak menulis (version tak naik).
  */
 export async function syncRootIdentity(d: RootIdentityData, tx?: Tx): Promise<{ root: number; units: number }> {
-  const root = await db(tx).organization.findFirst({ where: { isRoot: true, deletedAt: null } });
+  const root = await findRootOrg(tx);
   if (!root) return { root: 0, units: 0 };
 
   const alamatBaru = Object.fromEntries(ALAMAT_KEYS.map((k) => [k, d[k]])) as Pick<RootIdentityData, (typeof ALAMAT_KEYS)[number]>;
-  const alamatLama = Object.fromEntries(ALAMAT_KEYS.map((k) => [k, root[k]])) as typeof alamatBaru;
-  const alamatBerubah = ALAMAT_KEYS.some((k) => (alamatLama[k] ?? null) !== (alamatBaru[k] ?? null));
+  const alamatBerubah = ALAMAT_KEYS.some((k) => (root[k] ?? null) !== (alamatBaru[k] ?? null));
   const identitasBerubah =
     root.kode !== d.kode || root.nama !== d.nama || (root.telp ?? null) !== d.telp || (root.email ?? null) !== d.email;
 
   let units = 0;
   if (alamatBerubah) {
     const res = await db(tx).organization.updateMany({
-      where: { isRoot: false, deletedAt: null, rtRw: root.rtRw, ...alamatLama },
+      where: { isRoot: false, deletedAt: null, overrideAlamat: false },
       data: { ...alamatBaru, provinsiKode: null, kotaKode: null, kecamatanKode: null, version: { increment: 1 } },
     });
     units = res.count;

@@ -4,14 +4,20 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowUpRight, Building2, MapPin, Save, Trash2, ChevronDown, ChevronRight,
+  ArrowUpRight, Building2, MapPin, Trash2, ChevronDown, ChevronRight,
   Hospital, Lock, ToggleLeft, ToggleRight,
 } from "lucide-react";
+import { ALAMAT_KOSONG } from "@/lib/master/ruangan/alamat";
+import { galatUnit } from "@/lib/master/ruangan/periksa";
 import { cn } from "@/lib/utils";
 import {
-  type OrganizationNode, type AnyNode, type Alamat, type OrgType,
-  PROVINSI_LIST, KOTA_BY_PROVINSI, ORG_TYPE_CFG, getAncestors, isRSRoot,
+  type OrganizationNode, type AnyNode, type OrgType,
+  ORG_TYPE_CFG, getAncestors, getRSRoot, isRSRoot,
 } from "../ruanganShared";
+import { BagianAlamat } from "./alamat/BagianAlamat";
+import { RincianAlamat } from "./alamat/RincianAlamat";
+import { KakiNode } from "./KakiNode";
+import { useFormNode } from "./useFormNode";
 
 interface OrganizationFormProps {
   node: OrganizationNode;
@@ -26,41 +32,20 @@ const ORG_TYPE_OPTIONS: OrgType[] = ["dept", "dept-clin", "team", "prov"];
 export default function OrganizationForm({
   node, nodes, childCount, onSave, onDelete,
 }: OrganizationFormProps) {
-  const [form, setForm] = useState<OrganizationNode>(node);
+  const alamatRs = getRSRoot(nodes)?.alamat ?? ALAMAT_KOSONG;
   const [gpsOpen, setGpsOpen] = useState(!!node.gps);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { id, form, dirty, memproses, galat, ubah, simpan, tanda, medan } = useFormNode<OrganizationNode>(node, galatUnit, onSave);
+  const gpsTampil = gpsOpen || !!galat["gps.lat"] || !!galat["gps.lng"];
 
   const isRoot = isRSRoot(node);
   const ancestors = useMemo(() => getAncestors(nodes, node), [nodes, node]);
 
-  const update = <K extends keyof OrganizationNode>(key: K, value: OrganizationNode[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    setDirty(true);
-  };
+  const update = <K extends keyof OrganizationNode>(key: K, value: OrganizationNode[K]) =>
+    ubah({ [key]: value } as Partial<OrganizationNode>);
 
-  const updateAlamat = <K extends keyof Alamat>(key: K, value: Alamat[K]) => {
-    setForm((f) => ({ ...f, alamat: { ...f.alamat, [key]: value } }));
-    setDirty(true);
-  };
-
-  const kotaList = useMemo(() => {
-    const prov = PROVINSI_LIST.find((p) => p.nama === form.alamat.provinsi);
-    return prov ? KOTA_BY_PROVINSI[prov.kode] ?? [] : [];
-  }, [form.alamat.provinsi]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    try {
-      await onSave(form);
-      setDirty(false); // hanya reset bila sukses — gagal → tetap dirty untuk retry
-    } catch {
-      /* error sudah di-surface parent (alert) */
-    } finally {
-      setSaving(false);
-    }
+    void simpan(form);
   };
 
   const headerCfg = isRoot
@@ -68,7 +53,7 @@ export default function OrganizationForm({
     : { bg: "bg-teal-50", ring: "ring-teal-100", text: "text-teal-600", label: "Unit / Organisasi", Icon: Building2 };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       {/* Header + breadcrumb */}
       <div className="flex items-start justify-between">
         <div className="min-w-0 flex-1">
@@ -102,42 +87,46 @@ export default function OrganizationForm({
       {/* Section: Identitas */}
       <FormSection title="Identitas Unit">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Nama Unit" required>
+          <Field label="Nama Unit" required {...medan("nama")}>
             <input
               type="text"
               value={form.name}
               onChange={(e) => update("name", e.target.value)}
               required
               disabled={isRoot}
+              {...tanda("nama")}
               className={fieldCls}
               placeholder="Mis. Instalasi Rawat Inap"
             />
           </Field>
-          <Field label="Kode Unit" hint={isRoot ? undefined : "Kode unik otomatis — boleh diubah"}>
+          <Field label="Kode Unit" hint={isRoot ? undefined : "Kode unik otomatis — boleh diubah"} {...medan("kode")}>
             <input
               type="text"
               value={form.kode}
               onChange={(e) => update("kode", e.target.value.toUpperCase())}
               disabled={isRoot}
+              {...tanda("kode")}
               className={cn(fieldCls, "font-mono uppercase")}
               placeholder="UN2606001"
             />
           </Field>
-          <Field label="Telepon">
+          <Field label="Telepon" {...medan("telp")}>
             <input
               type="tel"
               value={form.telp}
               onChange={(e) => update("telp", e.target.value)}
               disabled={isRoot}
+              {...tanda("telp")}
               className={fieldCls}
             />
           </Field>
-          <Field label="Email">
+          <Field label="Email" {...medan("email")}>
             <input
               type="email"
               value={form.email ?? ""}
               onChange={(e) => update("email", e.target.value)}
               disabled={isRoot}
+              {...tanda("email")}
               className={fieldCls}
             />
           </Field>
@@ -199,82 +188,32 @@ export default function OrganizationForm({
 
       {/* Section: Alamat */}
       <FormSection title="Alamat" icon={<MapPin size={11} />}>
-        <div className="grid grid-cols-1 gap-3">
-          <Field label="Jalan / Nomor">
-            <input
-              type="text"
-              value={form.alamat.jalan}
-              onChange={(e) => updateAlamat("jalan", e.target.value)}
-              disabled={isRoot}
-              className={fieldCls}
-              placeholder="Jl. Harapan Sehat No. 1"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Provinsi">
-              <select
-                value={form.alamat.provinsi}
-                onChange={(e) => {
-                  updateAlamat("provinsi", e.target.value);
-                  updateAlamat("kota", "");
-                }}
-                disabled={isRoot}
-                className={selectCls}
-              >
-                <option value="">— Pilih Provinsi —</option>
-                {PROVINSI_LIST.map((p) => (
-                  <option key={p.kode} value={p.nama}>{p.nama}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Kota / Kabupaten">
-              <select
-                value={form.alamat.kota}
-                onChange={(e) => updateAlamat("kota", e.target.value)}
-                disabled={isRoot || kotaList.length === 0}
-                className={cn(selectCls, (isRoot || kotaList.length === 0) && "cursor-not-allowed opacity-60")}
-              >
-                <option value="">— Pilih Kota —</option>
-                {kotaList.map((k) => (
-                  <option key={k.kode} value={k.nama}>{k.nama}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Kecamatan">
-              <input type="text" value={form.alamat.kecamatan} onChange={(e) => updateAlamat("kecamatan", e.target.value)} disabled={isRoot} className={fieldCls} />
-            </Field>
-            <Field label="Kelurahan">
-              <input type="text" value={form.alamat.kelurahan} onChange={(e) => updateAlamat("kelurahan", e.target.value)} disabled={isRoot} className={fieldCls} />
-            </Field>
-            <Field label="Kode Pos">
-              <input type="text" value={form.alamat.kodePos} onChange={(e) => updateAlamat("kodePos", e.target.value)} disabled={isRoot} className={cn(fieldCls, "font-mono")} inputMode="numeric" />
-            </Field>
-          </div>
-
-          <Field label="Kode Wilayah Kemendagri" hint="10 digit — dipakai untuk pelaporan & integrasi eksternal">
-            <input
-              type="text"
-              value={form.alamat.kodeWilayah}
-              onChange={(e) => updateAlamat("kodeWilayah", e.target.value)}
-              disabled={isRoot}
-              className={cn(fieldCls, "font-mono")}
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="3171010001"
-            />
-          </Field>
-        </div>
+        {isRoot ? (
+          <RincianAlamat alamat={form.alamat} />
+        ) : (
+          <BagianAlamat
+            id={id}
+            medan="alamat"
+            sumber={{
+              label: "Ikuti alamat rumah sakit",
+              ket: "Diambil dari Profil RS, dan ikut berubah saat alamat di sana diubah. Matikan bila unit ini berada di alamat lain.",
+              kosong: "Alamat di Profil RS belum diisi. Unit ini tetap bisa disimpan, dan alamatnya terisi sendiri sesudah Profil RS dilengkapi.",
+              alamat: alamatRs,
+              tautan: { href: "/ehis-master/profil-rs", label: "Buka Profil RS" },
+            }}
+            nilai={{ ikut: !!form.ikutAlamatRs, alamat: form.alamat }}
+            galat={galat}
+            onUbah={({ ikut, alamat }) => ubah({ ikutAlamatRs: ikut, alamat })}
+          />
+        )}
       </FormSection>
 
       {/* Section: GPS (collapsible) */}
       <div className="rounded-xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() => setGpsOpen((v) => !v)}
+          onClick={() => setGpsOpen(!gpsTampil)}
+          aria-expanded={gpsTampil}
           className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
         >
           <span className="flex items-center gap-2">
@@ -284,11 +223,11 @@ export default function OrganizationForm({
             <span className="text-[11px] font-bold text-slate-800">Koordinat GPS</span>
             <span className="text-[10px] text-slate-400">(opsional)</span>
           </span>
-          <motion.span animate={{ rotate: gpsOpen ? 180 : 0 }} transition={{ duration: 0.15 }}>
+          <motion.span animate={{ rotate: gpsTampil ? 180 : 0 }} transition={{ duration: 0.15 }}>
             <ChevronDown size={13} className="text-slate-400" />
           </motion.span>
         </button>
-        {gpsOpen && (
+        {gpsTampil && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -296,24 +235,26 @@ export default function OrganizationForm({
             className="overflow-hidden border-t border-slate-100 px-3.5 pb-3.5 pt-3"
           >
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Latitude">
+              <Field label="Latitude" {...medan("gps.lat")}>
                 <input
                   type="number"
                   step="any"
                   value={form.gps?.lat ?? ""}
                   onChange={(e) => update("gps", { lat: parseFloat(e.target.value) || 0, lng: form.gps?.lng ?? 0 })}
                   disabled={isRoot}
+                  {...tanda("gps.lat")}
                   className={cn(fieldCls, "font-mono")}
                   placeholder="-6.1944"
                 />
               </Field>
-              <Field label="Longitude">
+              <Field label="Longitude" {...medan("gps.lng")}>
                 <input
                   type="number"
                   step="any"
                   value={form.gps?.lng ?? ""}
                   onChange={(e) => update("gps", { lat: form.gps?.lat ?? 0, lng: parseFloat(e.target.value) || 0 })}
                   disabled={isRoot}
+                  {...tanda("gps.lng")}
                   className={cn(fieldCls, "font-mono")}
                   placeholder="106.8229"
                 />
@@ -324,26 +265,7 @@ export default function OrganizationForm({
       </div>
 
       {/* Submit */}
-      {!isRoot && (
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <p className="text-[10px] text-slate-400">
-            {saving ? "Menyimpan…" : dirty ? "Perubahan belum disimpan" : "Tidak ada perubahan"}
-          </p>
-          <button
-            type="submit"
-            disabled={!dirty || saving}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-sm transition",
-              dirty && !saving
-                ? "bg-teal-600 text-white hover:bg-teal-700 active:scale-[0.98]"
-                : "cursor-not-allowed bg-slate-100 text-slate-400",
-            )}
-          >
-            <Save size={12} />
-            {saving ? "Menyimpan…" : "Simpan Perubahan"}
-          </button>
-        </div>
-      )}
+      {!isRoot && <KakiNode dirty={dirty} memproses={memproses} galat={galat} />}
     </form>
   );
 }
@@ -388,27 +310,36 @@ function Breadcrumb({ ancestors }: { ancestors: AnyNode[] }) {
 // ── Shared Field Components (re-used by Location/Bed forms via export) ──
 
 export const fieldCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-100 aria-invalid:border-rose-400 aria-invalid:ring-2 aria-invalid:ring-rose-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
 
 export const selectCls = cn(fieldCls, "appearance-none bg-no-repeat bg-[right_8px_center] pr-7 cursor-pointer");
 
 export function Field({
-  label, hint, required, children,
+  label, hint, required, id, galat, children,
 }: {
   label: string;
   hint?: string;
   required?: boolean;
+  id?: string;
+  galat?: string;
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-        {label}
-        {required && <span className="text-rose-500">*</span>}
-      </span>
-      {children}
-      {hint && <span className="text-[9px] text-slate-400">{hint}</span>}
-    </label>
+    <div data-medan={id} className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1">
+        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          {label}
+          {required && <span className="text-rose-500">*</span>}
+        </span>
+        {children}
+        {hint && !galat && <span className="text-[9px] text-slate-400">{hint}</span>}
+      </label>
+      {galat && (
+        <p id={id && `${id}-galat`} className="text-[11px] text-rose-700">
+          {galat}
+        </p>
+      )}
+    </div>
   );
 }
 

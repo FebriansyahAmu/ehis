@@ -53,15 +53,43 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
   function alamatToDb(a?: AlamatInput | null): AlamatData {
     if (!a) return {};
     return {
-      alamat: a.jalan ?? null,
-      kodePos: a.kodePos ?? null,
-      provinsiNama: a.provinsi ?? null,
-      kotaNama: a.kota ?? null,
-      kecamatanNama: a.kecamatan ?? null,
-      kelurahanNama: a.kelurahan ?? null,
-      kelurahanKode: a.kodeWilayah ?? null,
+      alamat: a.jalan || null,
+      rtRw: null,
+      kodePos: a.kodePos || null,
+      provinsiKode: null,
+      provinsiNama: a.provinsi || null,
+      kotaKode: null,
+      kotaNama: a.kota || null,
+      kecamatanKode: null,
+      kecamatanNama: a.kecamatan || null,
+      kelurahanKode: a.kodeWilayah || null,
+      kelurahanNama: a.kelurahan || null,
     };
   }
+
+  async function alamatRs(tx: Tx): Promise<AlamatData> {
+    const rs = await dal.findRootOrg(tx);
+    if (!rs) return {};
+    return {
+      alamat: rs.alamat,
+      rtRw: rs.rtRw,
+      kodePos: rs.kodePos,
+      provinsiKode: rs.provinsiKode,
+      provinsiNama: rs.provinsiNama,
+      kotaKode: rs.kotaKode,
+      kotaNama: rs.kotaNama,
+      kecamatanKode: rs.kecamatanKode,
+      kecamatanNama: rs.kecamatanNama,
+      kelurahanKode: rs.kelurahanKode,
+      kelurahanNama: rs.kelurahanNama,
+    };
+  }
+
+  const alamatUnit = async (a: AlamatInput | null | undefined, tx: Tx): Promise<AlamatData & { overrideAlamat: boolean }> => ({
+    ...(a ? alamatToDb(a) : await alamatRs(tx)),
+    overrideAlamat: !!a,
+  });
+
   /** Kolom DB → FE Alamat (DTO). String non-null (FE Alamat tak nullable). */
   function alamatToFe(src: AlamatData): AlamatDTO {
     return {
@@ -87,7 +115,6 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
     setDefined(d, "telp", input.telp);
     setDefined(d, "email", input.email);
     if (input.gps !== undefined) { d.gpsLat = input.gps?.lat ?? null; d.gpsLng = input.gps?.lng ?? null; }
-    if (input.alamat !== undefined) Object.assign(d, alamatToDb(input.alamat));
     return d;
   }
 
@@ -122,6 +149,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
       telp: o.telp ?? "",
       email: o.email ?? undefined,
       alamat: alamatToFe(o),
+      ikutAlamatRs: !o.isRoot && !o.overrideAlamat,
       gps: o.gpsLat !== null && o.gpsLng !== null ? { lat: o.gpsLat, lng: o.gpsLng } : undefined,
       parentId: o.parentId,
       isRoot: o.isRoot,
@@ -178,19 +206,21 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
 
   // ── Unit (Organization) ───────────────────────────────────────────────────────
   async function createUnit(input: CreateUnitInput, _actor: Actor): Promise<OrganizationDTO> {
-    const parent = await dal.findOrg(input.parentId);
-    if (!parent) throw Errors.validation("Unit induk tidak ditemukan");
-    const created = await dal.createOrg({
-      parentId: input.parentId,
-      kode: input.kode.toUpperCase(),
-      nama: input.nama,
-      orgType: orgTypeToDb(input.orgType),
-      active: input.active,
-      telp: input.telp ?? null,
-      email: input.email ?? null,
-      gpsLat: input.gps?.lat ?? null,
-      gpsLng: input.gps?.lng ?? null,
-      ...alamatToDb(input.alamat),
+    const created = await transaction(async (tx) => {
+      const parent = await dal.findOrg(input.parentId, tx);
+      if (!parent) throw Errors.validation("Unit induk tidak ditemukan");
+      return dal.createOrg({
+        parentId: input.parentId,
+        kode: input.kode.toUpperCase(),
+        nama: input.nama,
+        orgType: orgTypeToDb(input.orgType),
+        active: input.active,
+        telp: input.telp ?? null,
+        email: input.email ?? null,
+        gpsLat: input.gps?.lat ?? null,
+        gpsLng: input.gps?.lng ?? null,
+        ...(await alamatUnit(input.alamat, tx)),
+      }, tx);
     });
     return toOrgDTO(created);
   }
@@ -203,7 +233,8 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
       if (org.version !== input.expectedVersion) throw Errors.conflictVersion();
       if (input.parentId && input.parentId !== org.parentId) await assertNoCycle(id, input.parentId);
 
-      const count = await dal.updateOrgWithVersion(id, input.expectedVersion, unitPatch(input), tx);
+      const alamat = input.alamat === undefined ? {} : await alamatUnit(input.alamat, tx);
+      const count = await dal.updateOrgWithVersion(id, input.expectedVersion, { ...unitPatch(input), ...alamat }, tx);
       if (count === 0) throw Errors.conflictVersion();
       const fresh = await dal.findOrg(id, tx);
       if (!fresh) throw Errors.internal("Gagal memuat unit setelah update");

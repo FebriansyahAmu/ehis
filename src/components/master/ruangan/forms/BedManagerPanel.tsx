@@ -8,6 +8,8 @@ import {
   type BedSubRecord, type BedStatus,
   BED_STATUS_CFG, newId, genKode,
 } from "../ruanganShared";
+import type { GalatIsian } from "@/lib/schemas/galatIsian";
+import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { fieldCls } from "./OrganizationForm";
 import ConfirmDialog from "../ConfirmDialog";
 
@@ -16,13 +18,15 @@ interface BedManagerPanelProps {
   kapasitas: number;
   /** Kode bed existing RS-wide (untuk sequence kode bed unik "BD2606001"). */
   existingBedKodes: string[];
+  id: string;
+  galat: GalatIsian;
   onChange: (beds: BedSubRecord[]) => void;
 }
 
 const STATUS_OPTIONS: BedStatus[] = ["active", "inactive", "suspended"];
 
 export default function BedManagerPanel({
-  beds, kapasitas, existingBedKodes, onChange,
+  beds, kapasitas, existingBedKodes, id, galat, onChange,
 }: BedManagerPanelProps) {
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -182,10 +186,13 @@ export default function BedManagerPanel({
       ) : (
         <div className="flex flex-col gap-2">
           <AnimatePresence initial={false}>
-            {beds.map((bed) => (
+            {beds.map((bed, i) => (
               <BedRow
                 key={bed.id}
                 bed={bed}
+                medan={kunciMedan(id, `beds.${i}`)}
+                galatNama={galat[`beds.${i}.nama`]}
+                galatKode={galat[`beds.${i}.kode`]}
                 onChange={(patch) => handleUpdate(bed.id, patch)}
                 onRemove={() => setConfirmBed(bed)}
               />
@@ -212,11 +219,14 @@ export default function BedManagerPanel({
 
 interface BedRowProps {
   bed: BedSubRecord;
+  medan: string;
+  galatNama?: string;
+  galatKode?: string;
   onChange: (patch: Partial<BedSubRecord>) => void;
   onRemove: () => void;
 }
 
-function BedRow({ bed, onChange, onRemove }: BedRowProps) {
+function BedRow({ bed, medan, galatNama, galatKode, onChange, onRemove }: BedRowProps) {
   return (
     <motion.div
       layout
@@ -233,19 +243,14 @@ function BedRow({ bed, onChange, onRemove }: BedRowProps) {
             <BedSingle size={12} />
           </span>
           <div className="grid flex-1 grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={bed.name}
-              onChange={(e) => onChange({ name: e.target.value })}
-              placeholder="Nama"
-              className={fieldCls}
-            />
-            <input
-              type="text"
-              value={bed.kode}
-              onChange={(e) => onChange({ kode: e.target.value.toUpperCase() })}
-              placeholder="Kode"
-              className={cn(fieldCls, "font-mono uppercase")}
+            <IsianBed medan={`${medan}.nama`} label="Nama bed" nilai={bed.name} galat={galatNama} onUbah={(name) => onChange({ name })} />
+            <IsianBed
+              medan={`${medan}.kode`}
+              label="Kode bed"
+              nilai={bed.kode}
+              galat={galatKode}
+              onUbah={(kode) => onChange({ kode: kode.toUpperCase() })}
+              className="font-mono uppercase"
             />
           </div>
         </div>
@@ -286,5 +291,36 @@ function BedRow({ bed, onChange, onRemove }: BedRowProps) {
         </button>
       </div>
     </motion.div>
+  );
+}
+
+function IsianBed({
+  medan, label, nilai, galat, onUbah, className,
+}: {
+  medan: string;
+  label: string;
+  nilai: string;
+  galat?: string;
+  onUbah: (nilai: string) => void;
+  className?: string;
+}) {
+  return (
+    <div data-medan={medan} className="flex min-w-0 flex-col gap-1">
+      <input
+        type="text"
+        value={nilai}
+        onChange={(e) => onUbah(e.target.value)}
+        placeholder={label}
+        aria-label={label}
+        aria-invalid={galat ? true : undefined}
+        aria-describedby={galat ? `${medan}-galat` : undefined}
+        className={cn(fieldCls, className)}
+      />
+      {galat && (
+        <p id={`${medan}-galat`} className="text-[11px] text-rose-700">
+          {galat}
+        </p>
+      )}
+    </div>
   );
 }
