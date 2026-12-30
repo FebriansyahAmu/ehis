@@ -56,6 +56,7 @@ export default function BedManagerPanel({
     if (!newName.trim() || !newKode.trim()) return;
     const next: BedSubRecord = {
       id: newId("bed"),
+      baru: true,
       name: newName.trim(),
       kode: newKode.trim().toUpperCase(),
       status: "active",
@@ -76,7 +77,7 @@ export default function BedManagerPanel({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+    <div data-medan={kunciMedan(id, "beds")} className="rounded-xl border border-slate-200 bg-white p-3.5">
       {/* Header */}
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -109,6 +110,12 @@ export default function BedManagerPanel({
         </button>
       </div>
 
+      {galat.beds && (
+        <p role="alert" className="mb-2.5 text-[11px] text-rose-700">
+          {galat.beds}
+        </p>
+      )}
+
       {/* Capacity warning */}
       {overCapacity && (
         <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5">
@@ -129,7 +136,14 @@ export default function BedManagerPanel({
             transition={{ duration: 0.18 }}
             className="mb-3 overflow-hidden"
           >
-            <div className="flex flex-col gap-2 rounded-lg border border-dashed border-teal-300 bg-teal-50/40 p-3 sm:flex-row sm:items-end">
+            <div
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                handleAdd();
+              }}
+              className="flex flex-col gap-2 rounded-lg border border-dashed border-teal-300 bg-teal-50/40 p-3 sm:flex-row sm:items-end"
+            >
               <div className="flex-1">
                 <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
                   Nama Bed
@@ -207,7 +221,7 @@ export default function BedManagerPanel({
         name={confirmBed?.name ?? ""}
         kode={confirmBed?.kode}
         icon={BedSingle}
-        message={<>Bed ini akan dihapus dari ruangan. Pastikan tidak sedang dipakai pasien.</>}
+        message="Bed ini dihapus saat ruangannya disimpan. Bed yang sedang dipakai atau dipesan pasien tidak bisa dihapus."
         onConfirm={confirmRemove}
         onCancel={() => setConfirmBed(null)}
       />

@@ -59,7 +59,7 @@ describe("alamat unit", () => {
 
   it("bed yang salah disebut di barisnya, bukan di nama ruangan", () => {
     const beds = [{ id: "b1", name: "Bed 1", kode: "BD1", status: "active" as const }, { id: "b2", name: " ", kode: "", status: "active" as const }];
-    expect(galatRuangan(ruangan({ beds }))).toEqual({ "beds.1.nama": "Nama wajib", "beds.1.kode": "Kode wajib" });
+    expect(galatRuangan(ruangan({ beds, kapasitas: 2 }))).toEqual({ "beds.1.nama": "Nama wajib", "beds.1.kode": "Kode wajib" });
     expect(galatRuangan(ruangan({ beds: beds.slice(0, 1) }))).toEqual({});
   });
 

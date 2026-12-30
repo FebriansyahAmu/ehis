@@ -39,6 +39,14 @@ export function listActive(bedIds?: string[], tx?: Tx) {
   });
 }
 
+export async function bedDipakai(bedIds: string[], tx?: Tx): Promise<string[]> {
+  const alokasi = await db(tx).bedAllocation.findMany({
+    where: { bedId: { in: bedIds }, status: { in: ACTIVE } },
+    select: { bedId: true },
+  });
+  return alokasi.map((a) => a.bedId);
+}
+
 /** Alokasi aktif milik satu kunjungan (untuk flip Occupied / release). */
 export function findActiveByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).bedAllocation.findFirst({

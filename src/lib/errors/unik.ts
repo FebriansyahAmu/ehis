@@ -3,11 +3,11 @@ import { Errors } from "@/lib/errors/appError";
 export const melanggarUnik = (e: unknown): boolean =>
   typeof e === "object" && e !== null && "code" in e && e.code === "P2002";
 
-export async function tolakKembar<T>(aksi: Promise<T>, pesan: string): Promise<T> {
+export async function tolakKembar<T>(aksi: Promise<T>, pesan: string, details?: unknown): Promise<T> {
   try {
     return await aksi;
   } catch (e) {
-    throw melanggarUnik(e) ? Errors.conflict(pesan) : e;
+    throw melanggarUnik(e) ? Errors.conflict(pesan, details) : e;
   }
 }
 

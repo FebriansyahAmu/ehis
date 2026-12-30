@@ -52,7 +52,8 @@ export const Errors = {
   conflict: (msg = "Data sudah ada", details?: unknown) => new AppError("CONFLICT", msg, details),
   conflictVersion: (msg = "Data telah diubah pihak lain, muat ulang") =>
     new AppError("CONFLICT_VERSION", msg),
-  forbiddenState: (msg = "Transisi status tidak diperbolehkan") => new AppError("FORBIDDEN_STATE", msg),
+  forbiddenState: (msg = "Transisi status tidak diperbolehkan", details?: unknown) =>
+    new AppError("FORBIDDEN_STATE", msg, details),
   rateLimited: (msg = "Terlalu banyak permintaan, coba lagi sebentar lagi", details?: unknown) =>
     new AppError("RATE_LIMITED", msg, details),
   /** Layanan eksternal (BPJS, SatuSehat, …) gagal/tak terjangkau — pesan aman, detail di log server. */

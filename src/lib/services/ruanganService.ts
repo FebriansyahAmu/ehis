@@ -13,35 +13,43 @@ import { menyimpanStok } from "@/lib/dal/inventory/stockDal";
 import * as defaultDal from "@/lib/dal/ruanganDal";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { Errors } from "@/lib/errors/appError";
-import { tempatObat, tempatStok } from "@/lib/ruangan/tempatObat";
+import { tolakKembar } from "@/lib/errors/unik";
+import { tempatStok } from "@/lib/ruangan/tempatObat";
+import { makeBedRuangan } from "@/lib/services/master/ruangan/bedRuangan";
 import type { Actor } from "@/lib/auth/actor";
 import type {
   CreateUnitInput, UpdateUnitInput,
   CreateRuanganInput, UpdateRuanganInput,
-  CreateBedInput, UpdateBedInput,
   AlamatInput, OrganizationDTO, LocationDTO, BedDTO, AlamatDTO, RuanganTreeDTO,
 } from "@/lib/schemas/ruangan";
 import type {
-  OrgEntity, LocationEntity, LocationListEntity, BedEntity, AlamatData,
+  OrgEntity, LocationEntity, LocationListEntity, AlamatData,
   UpdateOrgData, UpdateLocationData,
 } from "@/lib/dal/ruanganDal";
 
 type Dal = typeof defaultDal;
 type Org = NonNullable<OrgEntity>;
 type Loc = NonNullable<LocationEntity>;
-type Bed = NonNullable<BedEntity>;
-type Bed_ = Loc["beds"][number];
+type Bed = Loc["beds"][number];
 
 const MAX_DEPTH = 32; // jaga anti-cycle walk dari loop tak terbatas (data korup).
+
+const kodeKembar = <T>(simpan: Promise<T>, pemakai: string): Promise<T> => {
+  const pesan = `Kode ini sudah dipakai ${pemakai} lain`;
+  return tolakKembar(simpan, pesan, { fields: { kode: pesan } });
+};
 
 /** Set target[key] HANYA bila value !== undefined → patch parsial (field tak dikirim diabaikan). */
 function setDefined<T, K extends keyof T>(target: T, key: K, value: T[K] | undefined): void {
   if (value !== undefined) target[key] = value;
 }
 
-export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
+export function makeRuanganService(
+  deps: { clock?: Clock; dal?: Dal; alokasi?: Parameters<typeof makeBedRuangan>[0]["alokasi"] } = {},
+) {
   const clock = deps.clock ?? systemClock;
   const dal = deps.dal ?? defaultDal;
+  const bedRuangan = makeBedRuangan({ dal, clock, alokasi: deps.alokasi });
 
   // ── Vocab mapping FE ⇄ DB ──────────────────────────────────────────────────--
   const orgTypeToDb = (t: string) => (t === "dept-clin" ? "dept_clin" : t) as "prov" | "dept" | "dept_clin" | "team";
@@ -156,7 +164,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
       version: o.version,
     };
   }
-  function toBedDTO(b: Bed | Bed_): BedDTO {
+  function toBedDTO(b: Bed): BedDTO {
     return { id: b.id, name: b.nama, kode: b.kode, status: b.status };
   }
   function toLocationDTO(l: Loc | LocationListEntity): LocationDTO {
@@ -209,7 +217,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
     const created = await transaction(async (tx) => {
       const parent = await dal.findOrg(input.parentId, tx);
       if (!parent) throw Errors.validation("Unit induk tidak ditemukan");
-      return dal.createOrg({
+      return kodeKembar(dal.createOrg({
         parentId: input.parentId,
         kode: input.kode.toUpperCase(),
         nama: input.nama,
@@ -220,7 +228,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
         gpsLat: input.gps?.lat ?? null,
         gpsLng: input.gps?.lng ?? null,
         ...(await alamatUnit(input.alamat, tx)),
-      }, tx);
+      }, tx), "unit");
     });
     return toOrgDTO(created);
   }
@@ -234,7 +242,7 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
       if (input.parentId && input.parentId !== org.parentId) await assertNoCycle(id, input.parentId);
 
       const alamat = input.alamat === undefined ? {} : await alamatUnit(input.alamat, tx);
-      const count = await dal.updateOrgWithVersion(id, input.expectedVersion, { ...unitPatch(input), ...alamat }, tx);
+      const count = await kodeKembar(dal.updateOrgWithVersion(id, input.expectedVersion, { ...unitPatch(input), ...alamat }, tx), "unit");
       if (count === 0) throw Errors.conflictVersion();
       const fresh = await dal.findOrg(id, tx);
       if (!fresh) throw Errors.internal("Gagal memuat unit setelah update");
@@ -256,20 +264,30 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
   }
 
   // ── Ruangan (Location) ─────────────────────────────────────────────────────---
-  async function createRuangan(input: CreateRuanganInput, _actor: Actor): Promise<LocationDTO> {
-    const org = await dal.findOrg(input.parentId);
-    if (!org) throw Errors.validation("Unit induk tidak ditemukan");
-    const created = await dal.createLocation({
-      organizationId: input.parentId,
-      kode: input.kode.toUpperCase(),
-      nama: input.nama,
-      locationType: input.locationType,
-      kelas: kelasToDb(input.kelas),
-      kapasitas: input.kapasitas,
-      overrideAlamat: input.overrideAlamat,
-      ...(input.overrideAlamat ? alamatToDb(input.alamatOverride) : {}),
+  async function muatRuangan(id: string, tx: Tx): Promise<LocationDTO> {
+    const loc = await dal.findLocation(id, tx);
+    if (!loc) throw Errors.internal("Gagal memuat ruangan setelah disimpan");
+    return toLocationDTO(loc);
+  }
+
+  async function createRuangan(input: CreateRuanganInput, actor: Actor): Promise<LocationDTO> {
+    return transaction(async (tx) => {
+      const org = await dal.findOrg(input.parentId, tx);
+      if (!org) throw Errors.validation("Unit induk tidak ditemukan");
+      await bedRuangan.periksa(input, [], input.beds, tx);
+      const created = await kodeKembar(dal.createLocation({
+        organizationId: input.parentId,
+        kode: input.kode.toUpperCase(),
+        nama: input.nama,
+        locationType: input.locationType,
+        kelas: kelasToDb(input.kelas),
+        kapasitas: input.kapasitas,
+        overrideAlamat: input.overrideAlamat,
+        ...(input.overrideAlamat ? alamatToDb(input.alamatOverride) : {}),
+      }, tx), "ruangan");
+      await bedRuangan.simpan(created.id, [], input.beds, actor, tx);
+      return muatRuangan(created.id, tx);
     });
-    return toLocationDTO(created);
   }
 
   async function pastikanTanpaStok(id: string, tx: Tx): Promise<void> {
@@ -278,33 +296,25 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
     }
   }
 
-  async function updateRuangan(id: string, input: UpdateRuanganInput, _actor: Actor): Promise<LocationDTO> {
-    const updated = await transaction(async (tx) => {
+  async function updateRuangan(id: string, input: UpdateRuanganInput, actor: Actor): Promise<LocationDTO> {
+    return transaction(async (tx) => {
       const loc = await dal.findLocation(id, tx);
       if (!loc) throw Errors.notFound("Ruangan tidak ditemukan");
       if (loc.version !== input.expectedVersion) throw Errors.conflictVersion();
-      // Kapasitas baru tak boleh di bawah jumlah bed terpasang.
-      if (input.kapasitas !== undefined && input.kapasitas < loc.beds.length) {
-        throw Errors.validation(`Kapasitas (${input.kapasitas}) < jumlah bed terpasang (${loc.beds.length})`);
-      }
       if (input.parentId) {
         const org = await dal.findOrg(input.parentId, tx);
         if (!org) throw Errors.validation("Unit induk tidak ditemukan");
       }
       const jenis = input.locationType ?? loc.locationType;
-      if (tempatObat(jenis) && loc.beds.length > 0) {
-        throw Errors.validation("Tempat simpan obat tidak punya bed. Hapus atau pindahkan bednya dulu");
-      }
+      await bedRuangan.periksa({ id, locationType: jenis, kapasitas: input.kapasitas ?? loc.kapasitas }, loc.beds, input.beds, tx);
       const berhentiMenyimpan = jenis !== loc.locationType && !tempatStok(jenis);
       if ((loc.active && input.active === false) || berhentiMenyimpan) await pastikanTanpaStok(id, tx);
 
-      const count = await dal.updateLocationWithVersion(id, input.expectedVersion, ruanganPatch(input), tx);
+      const count = await kodeKembar(dal.updateLocationWithVersion(id, input.expectedVersion, ruanganPatch(input), tx), "ruangan");
       if (count === 0) throw Errors.conflictVersion();
-      const fresh = await dal.findLocation(id, tx);
-      if (!fresh) throw Errors.internal("Gagal memuat ruangan setelah update");
-      return fresh;
+      if (input.beds) await bedRuangan.simpan(id, loc.beds, input.beds, actor, tx);
+      return muatRuangan(id, tx);
     });
-    return toLocationDTO(updated);
   }
 
   async function deleteRuangan(id: string, expectedVersion: number, _actor: Actor): Promise<void> {
@@ -319,51 +329,10 @@ export function makeRuanganService(deps: { clock?: Clock; dal?: Dal } = {}) {
     });
   }
 
-  // ── Bed (sub-resource Ruangan) ─────────────────────────────────────────────---
-  async function addBed(locationId: string, input: CreateBedInput, _actor: Actor): Promise<BedDTO> {
-    const created = await transaction(async (tx) => {
-      const loc = await dal.findLocation(locationId, tx);
-      if (!loc) throw Errors.notFound("Ruangan tidak ditemukan");
-      if (loc.beds.length >= loc.kapasitas) {
-        throw Errors.validation(`Kapasitas ruangan penuh (${loc.beds.length}/${loc.kapasitas}) — naikkan kapasitas dulu`);
-      }
-      return dal.createBed({
-        locationId,
-        kode: input.kode.toUpperCase(),
-        nama: input.nama,
-        status: input.status,
-      }, tx);
-    });
-    return toBedDTO(created);
-  }
-
-  async function updateBed(bedId: string, input: UpdateBedInput, _actor: Actor): Promise<BedDTO> {
-    const updated = await transaction(async (tx) => {
-      const bed = await dal.findBed(bedId, tx);
-      if (!bed) throw Errors.notFound("Bed tidak ditemukan");
-      const count = await dal.updateBed(bedId, {
-        ...(input.kode !== undefined ? { kode: input.kode.toUpperCase() } : {}),
-        ...(input.nama !== undefined ? { nama: input.nama } : {}),
-        ...(input.status !== undefined ? { status: input.status } : {}),
-      }, tx);
-      if (count === 0) throw Errors.notFound("Bed tidak ditemukan");
-      const fresh = await dal.findBed(bedId, tx);
-      if (!fresh) throw Errors.internal("Gagal memuat bed setelah update");
-      return fresh;
-    });
-    return toBedDTO(updated);
-  }
-
-  async function deleteBed(bedId: string, _actor: Actor): Promise<void> {
-    const count = await dal.softDeleteBed(bedId, clock.now());
-    if (count === 0) throw Errors.notFound("Bed tidak ditemukan");
-  }
-
   return {
     getTree, listRuanganByType,
     createUnit, updateUnit, deleteUnit,
     createRuangan, updateRuangan, deleteRuangan,
-    addBed, updateBed, deleteBed,
   };
 }
 

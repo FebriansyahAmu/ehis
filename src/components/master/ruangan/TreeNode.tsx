@@ -12,9 +12,9 @@ import {
   type AnyNode, type NodeType,
   NODE_CFG, getChildren, countDescendants, isRSRoot,
 } from "./ruanganShared";
+import { TandaDraf } from "@/components/shared/draf/TandaDraf";
 import { usePopover } from "@/components/shared/inputs/popoverShared";
-
-export type AddKind = "sub-org" | "location";
+import type { JenisNodeBaru } from "@/lib/master/ruangan/nodeBaru";
 
 const ICON_MAP: Record<NodeType, IconComponent> = {
   Organization: Building2,
@@ -26,12 +26,13 @@ interface TreeNodeProps {
   nodes: AnyNode[];
   depth: number;
   selectedId: string | null;
+  berdraf: string | null;
   onSelect: (id: string) => void;
-  onAddChild: (parent: AnyNode, kind: AddKind) => void;
+  onAddChild: (jenis: JenisNodeBaru, induk: AnyNode) => void;
 }
 
 export default function TreeNode({
-  node, nodes, depth, selectedId, onSelect, onAddChild,
+  node, nodes, depth, selectedId, berdraf, onSelect, onAddChild,
 }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(depth < 2);
   // Menu "+" mengambang via portal (position:fixed) → tak ter-clip overflow tree / stacking baris.
@@ -125,6 +126,7 @@ export default function TreeNode({
               )}
             </span>
           </span>
+          {berdraf === node.id && <TandaDraf />}
         </button>
 
         {/* Add child button + dropdown menu (portal + position:fixed → anti ter-clip overflow tree) */}
@@ -164,14 +166,14 @@ export default function TreeNode({
                       icon={DoorOpen}
                       label="Ruangan"
                       desc="Bangsal / kamar / poli"
-                      onClick={() => { onAddChild(node, "location"); setMenuOpen(false); setExpanded(true); }}
+                      onClick={() => { onAddChild("location", node); setMenuOpen(false); setExpanded(true); }}
                     />
                     <div className="border-t border-slate-100" />
                     <AddMenuItem
                       icon={Network}
                       label="Sub-Unit"
                       desc="Direktorat / instalasi"
-                      onClick={() => { onAddChild(node, "sub-org"); setMenuOpen(false); setExpanded(true); }}
+                      onClick={() => { onAddChild("sub-org", node); setMenuOpen(false); setExpanded(true); }}
                     />
                   </motion.div>
                 )}
@@ -200,6 +202,7 @@ export default function TreeNode({
                 nodes={nodes}
                 depth={depth + 1}
                 selectedId={selectedId}
+                berdraf={berdraf}
                 onSelect={onSelect}
                 onAddChild={onAddChild}
               />

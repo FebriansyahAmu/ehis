@@ -71,7 +71,6 @@ const locationInclude = {
 export type OrgEntity = Awaited<ReturnType<typeof findOrg>>;
 export type LocationEntity = Awaited<ReturnType<typeof findLocation>>;
 export type LocationListEntity = Awaited<ReturnType<typeof listLocations>>[number];
-export type BedEntity = Awaited<ReturnType<typeof findBed>>;
 
 // ── Reads tree (soft-delete difilter) ─────────────────────────────────────────-
 export function listOrganizations(tx?: Tx) {
@@ -118,6 +117,12 @@ export function findLocation(id: string, tx?: Tx) {
 export function findBed(id: string, tx?: Tx) {
   return db(tx).bed.findFirst({ where: { id, deletedAt: null } });
 }
+export function findBedByKode(kode: string[], kecualiLokasi: string | undefined, tx?: Tx) {
+  return db(tx).bed.findMany({
+    where: { kode: { in: kode }, deletedAt: null, ...(kecualiLokasi ? { locationId: { not: kecualiLokasi } } : {}) },
+    select: { kode: true, location: { select: { nama: true } } },
+  });
+}
 
 // ── Guards (count) ─────────────────────────────────────────────────────────────
 /** Jumlah anak langsung Unit: sub-Unit + Ruangan (untuk guard hapus "no child"). */
@@ -129,7 +134,7 @@ export async function countOrgChildren(orgId: string, tx?: Tx): Promise<number> 
   ]);
   return orgs + locs;
 }
-/** Jumlah bed aktif di Ruangan (guard hapus "no bed" + cek kapasitas). */
+/** Jumlah bed aktif di Ruangan (guard hapus "no bed"). */
 export function countBedsOfLocation(locationId: string, tx?: Tx): Promise<number> {
   return db(tx).bed.count({ where: { locationId, deletedAt: null } });
 }
@@ -141,8 +146,8 @@ export function createOrg(data: CreateOrgData, tx?: Tx) {
 export function createLocation(data: CreateLocationData, tx?: Tx) {
   return db(tx).location.create({ data, include: locationInclude });
 }
-export function createBed(data: CreateBedData, tx?: Tx) {
-  return db(tx).bed.create({ data });
+export function createBeds(data: CreateBedData[], tx?: Tx) {
+  return db(tx).bed.createMany({ data });
 }
 
 // ── Update (version guard — optimistic concurrency, FLOWS §7) ──────────────────
@@ -170,6 +175,9 @@ export async function updateBed(id: string, data: UpdateBedData, tx?: Tx): Promi
   const res = await db(tx).bed.updateMany({ where: { id, deletedAt: null }, data });
   return res.count;
 }
+export function lepasKodeBed(id: string[], tx?: Tx): Promise<number> {
+  return db(tx).$executeRaw`UPDATE master.bed SET kode = id::text WHERE id = ANY(${id}::uuid[]) AND deleted_at IS NULL`;
+}
 
 // ── Soft-delete ────────────────────────────────────────────────────────────────
 export async function softDeleteOrg(id: string, expectedVersion: number, when: Date, tx?: Tx): Promise<number> {
@@ -186,8 +194,8 @@ export async function softDeleteLocation(id: string, expectedVersion: number, wh
   });
   return res.count;
 }
-export async function softDeleteBed(id: string, when: Date, tx?: Tx): Promise<number> {
-  const res = await db(tx).bed.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: when } });
+export async function softDeleteBeds(id: string[], when: Date, tx?: Tx): Promise<number> {
+  const res = await db(tx).bed.updateMany({ where: { id: { in: id }, deletedAt: null }, data: { deletedAt: when } });
   return res.count;
 }
 

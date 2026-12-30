@@ -4,6 +4,7 @@ const palsu = vi.hoisted(() => ({ menyimpanStok: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/inventory/stockDal", () => ({ menyimpanStok: palsu.menyimpanStok }));
 vi.mock("@/lib/dal/ruanganDal", () => ({}));
+vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
 
 import type { Actor } from "@/lib/auth/actor";
 import type * as asliDal from "@/lib/dal/ruanganDal";
