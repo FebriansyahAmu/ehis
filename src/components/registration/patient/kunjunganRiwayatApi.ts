@@ -2,7 +2,7 @@
 //   /pasien/:id/kunjungan/:kunjunganId (Overview/Header). Format & layout identik mock.
 
 import type { KunjunganRecord, UnitKunjungan } from "@/lib/data";
-import type { KunjunganRiwayatDTO, KunjunganDTO } from "@/lib/api/kunjungan";
+import type { KunjunganListItemDTO, KunjunganDTO } from "@/lib/api/kunjungan";
 import { tahapKunjungan } from "@/lib/kunjungan/tahap";
 import { localYmd } from "@/lib/time/localTime";
 
@@ -44,7 +44,7 @@ function fmtTglIndo(iso: string): string {
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export function dtoToKunjunganRecord(dto: KunjunganRiwayatDTO): KunjunganRecord {
+export function dtoToKunjunganRecord(dto: KunjunganListItemDTO): KunjunganRecord {
   return {
     id: dto.id,
     noPendaftaran: dto.noKunjungan,

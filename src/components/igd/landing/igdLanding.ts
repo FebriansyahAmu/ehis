@@ -9,6 +9,7 @@
 import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { LocationNode } from "@/components/master/ruangan/ruanganShared";
+import { belumDiadmisi } from "@/lib/kunjungan/areaRawat";
 import { localYmd } from "@/lib/time/localTime";
 
 export type TriaseKode = "P1" | "P2" | "P3" | "P4";
@@ -32,6 +33,7 @@ export interface IgdItem {
   dokter: string | null;
   ruanganId: string | null;
   ruangan: string | null;
+  belumDiadmisi: boolean;
   bed: string | null;
   penjamin: string;
   waktuIso: string;
@@ -64,13 +66,8 @@ function tahapDari(status: string): TahapIgd {
   return "Selesai";
 }
 
-export interface Lookup {
-  ruangan: ReadonlyMap<string, string>;
-  /** kunjunganId → kode bed yang ditempati. */
-  bed: ReadonlyMap<string, string>;
-}
-
-export function toItem(k: KunjunganListItemDTO, l: Lookup): IgdItem {
+export function toItem(k: KunjunganListItemDTO, bedDitempati: ReadonlyMap<string, string>): IgdItem {
+  const tahap = tahapDari(k.status);
   return {
     id: k.id,
     noKunjungan: k.noKunjungan,
@@ -79,13 +76,14 @@ export function toItem(k: KunjunganListItemDTO, l: Lookup): IgdItem {
     gender: k.pasien.gender,
     umur: umurDari(k.pasien.tanggalLahir),
     triase: k.triaseLevel ? TRIASE_BY_INT[k.triaseLevel] ?? null : null,
-    tahap: tahapDari(k.status),
+    tahap,
     keluhan: k.keluhan?.trim() ?? "",
     dpjpId: k.dpjpId,
     dokter: k.dpjpNama,
     ruanganId: k.ruanganId,
-    ruangan: (k.ruanganId && l.ruangan.get(k.ruanganId)) || null,
-    bed: l.bed.get(k.id) ?? null,
+    ruangan: k.ruanganNama,
+    belumDiadmisi: tahap === "Dilayani" && belumDiadmisi(k),
+    bed: bedDitempati.get(k.id) ?? null,
     penjamin: k.penjaminTipe,
     waktuIso: k.waktuKunjungan,
     jam: fmtJam(k.waktuKunjungan),

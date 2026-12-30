@@ -20,6 +20,7 @@ import { listSpri, reviseSpri, type SpriDTO } from "@/lib/api/spri/spri";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { useMuat } from "@/hooks/useMuat";
 import { BatalkanSpriDialog } from "./BatalkanSpriDialog";
+import { BelumDiadmisi } from "./BelumDiadmisi";
 import { RevisiSpriDialog } from "./RevisiSpriDialog";
 import SpriCreateModal from "./SpriCreateModal";
 
@@ -100,6 +101,8 @@ export default function AdmisiRanapBoard() {
           <Plus size={13} /> Buat SPRI Baru
         </button>
       </div>
+
+      <BelumDiadmisi />
 
       {/* Stat strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

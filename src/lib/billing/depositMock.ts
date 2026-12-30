@@ -22,15 +22,12 @@ export interface PasienAdmisi {
  * Tarif akomodasi per hari per kelas (Rp). Mock — backend ambil dari
  * Master Tarif dengan join ke Penjamin (BPJS rate vs Umum rate).
  */
-const KELAS_RATE_PER_HARI: Record<KelasFilter, number> = {
-  VIP:     2_000_000,
-  K1:     1_200_000,
-  K2:       800_000,
-  K3:       450_000,
-  ICU:    1_500_000,
-  HCU:    1_000_000,
-  RJ:       100_000,    // tidak relevant untuk deposit RI
+const ICU_PER_HARI = 1_500_000;
+const KAMAR_PER_HARI: Partial<Record<KelasFilter, number>> = {
+  VIP: 2_000_000, K1: 1_200_000, K2: 800_000, K3: 450_000, HCU: 1_000_000, Isolasi: 800_000, RJ: 100_000,
 };
+
+export const perkiraanKamar = (kelas: KelasFilter): number => KAMAR_PER_HARI[kelas] ?? ICU_PER_HARI;
 
 /** Estimasi LOS default per kategori admisi (hari). */
 const DEFAULT_LOS: Record<AdmisiKategori, number> = {
@@ -55,7 +52,7 @@ export function suggestDeposit(input: {
   total: number;
   rateInfo: string;
 } {
-  const ratePerHari = KELAS_RATE_PER_HARI[input.kelas];
+  const ratePerHari = perkiraanKamar(input.kelas);
   const los = input.losDays ?? DEFAULT_LOS[input.kategori];
   const base = ratePerHari * los;
 

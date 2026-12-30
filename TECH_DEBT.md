@@ -94,6 +94,12 @@
 - [x] **Partial CHECK constraint per-unit** — invarian unit kini ditegakkan DB (bukan hanya Zod/Service). Migrasi `20260629140000_kunjungan_unit_invariants` (audit 0 pelanggar, anti-drift `migrate resolve --applied`): `kunjungan_titipan_kelashak_chk` (titipan→kelas_hak) · `kunjungan_ri_kelas_chk` (RI→kelas) · `kunjungan_unit_kelas_scope_chk` (hanya RI bawa kelas/kelasHak/titipan) · `kunjungan_rj_poli_chk` (RJ→poli); melengkapi `kunjungan_triase_range_chk` lama. Terbukti menolak pelanggar (23514).
 - [ ] **Tutup soft-FK lintas-schema** (Tier 3) — `dpjpId`/`ruanganId`/`bedId` masih "FK saat siap" (integritas di aplikasi). Pasang FK nyata saat master stabil.
 
+### Perawatan Intensif — sesudah Tahap 0 (2026-12-31)
+- [ ] **Hapus kode form lama yang sudah ditutup** — [ICUScoringTab](src/components/rawat-inap/tabs/ICUScoringTab.tsx), folder `tabs/icuScoring`, dan [BundleHAISection](src/components/rawat-inap/ppiIsolasi/BundleHAISection.tsx) tidak dipakai lagi. Hapus saat penggantinya selesai (Tahap 3 dan 4).
+- [ ] **Bed ICU terlepas saat kunjungan IGD diselesaikan** sebelum rawat inapnya didaftarkan, jadi bisa dipesan pasien lain pada jeda itu. Bed perlu berpindah langsung dari kunjungan IGD ke rawat inap (Tahap 1).
+- [ ] **Akun ICU belum bisa membuka pasien IGD di bed ICU**, karena aturan akses masih menurut unit pendaftaran (Tahap 1).
+- [ ] **Akses di luar area kerja masih dicatat saja**, belum ditolak. Ditegakkan sesudah daftar di Jejak Akses → Di luar area kosong.
+
 ### Rawat Inap — DB-wiring tab klinis (Tier 2)
 - [ ] **Lanjutkan wiring tab RI mock → DB** — roadmap [TODO-CLINICAL-RI.md](.docs/TODO-CLINICAL-RI.md) (fase RI-CL1/2/3 + tracker 23 tab), aturan main [.docs/RAWAT-INAP-RECORD-RULES.md](.docs/RAWAT-INAP-RECORD-RULES.md) (R1–R10 + DoD). Urutan: Asuhan Keperawatan → Pemeriksaan Fisik → Asesmen Awal → Pasien Pulang (Disposisi) → Intake/Output → Gizi → ICU Scoring/Discharge/MAR/Konseling. Jaga tracker sinkron saat tiap tab naik 🟢.
 

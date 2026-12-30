@@ -31,6 +31,15 @@ enum KunjunganUnit {
   @@schema("encounter")
 }
 
+enum AreaRawat {
+  IGD
+  RawatJalan
+  RawatInap
+  Intensif
+
+  @@schema("encounter")
+}
+
 /// Lifecycle terpadu worklist lintas unit (BACKEND-ENCOUNTER §3).
 enum KunjunganStatus {
   Registered
@@ -61,6 +70,10 @@ enum KelasRawat {
   Kelas_3
   ICU
   HCU
+  ICCU
+  NICU
+  PICU
+  Intensif_Lain
   Isolasi
 
   @@schema("encounter")
@@ -87,6 +100,7 @@ model Kunjungan {
 
   // ── Header ──
   unit           KunjunganUnit
+  areaRawat      AreaRawat       @map("area_rawat")
   status         KunjunganStatus @default(Registered)
   /// "RJ/2026/xxxx" — Service generate (sequence per unit).
   noKunjungan    String          @unique @map("no_kunjungan")

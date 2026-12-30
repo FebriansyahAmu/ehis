@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
 import type { ButirKesiapan, KunciKesiapan } from "@/lib/master/beranda/kesiapan";
+import { JENIS_INAP, JENIS_INTENSIF } from "@/lib/ruangan/jenisRuangan";
 import type { JenisLayanan } from "@/lib/services/tarif/kunciTarif";
 import { DOKTER_BERTUGAS } from "./dokterBertugas";
 
@@ -78,8 +79,9 @@ const ATURAN: Record<KunciKesiapan, (acuan: Acuan) => { dari: Prisma.Sql; terisi
   kamarTarif: () => ({
     dari: Prisma.sql`(SELECT DISTINCT CASE WHEN l.location_type = 'Rawat_Inap' THEN l.kelas::text ELSE l.location_type::text END AS kelas
       FROM master.location l
-      WHERE ${RUANGAN_AKTIF} AND l.location_type IN ('Rawat_Inap', 'ICU', 'HCU', 'Isolasi')) x WHERE x.kelas IS NOT NULL`,
-    terisi: Prisma.sql`EXISTS (SELECT 1 FROM master.tarif_kamar t WHERE t.kelas::text = x.kelas AND t.penjamin_kode = 'UMUM')`,
+      WHERE ${RUANGAN_AKTIF} AND l.location_type::text = ANY(${[...JENIS_INAP]})) x WHERE x.kelas IS NOT NULL`,
+    terisi: Prisma.sql`EXISTS (SELECT 1 FROM master.tarif_kamar t WHERE t.penjamin_kode = 'UMUM'
+        AND (t.kelas = x.kelas OR (t.kelas = 'ICU' AND x.kelas = ANY(${[...JENIS_INTENSIF]}))))`,
   }),
   obatHarga: () => ({ dari: OBAT, terisi: Prisma.sql`x.harga_satuan > 0` }),
   bmhpHarga: () => ({ dari: BMHP, terisi: Prisma.sql`x.harga_satuan > 0` }),

@@ -11,6 +11,7 @@
  */
 
 import type { AlasanHenti } from "@/lib/resep/henti";
+import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import type { DisposisiJenis } from "@/lib/schemas/disposisi/disposisi";
 
 export interface Coding {
@@ -35,20 +36,11 @@ export const ENCOUNTER_CLASS: Record<KunjunganUnit, Coding> = {
   RawatInap: { system: `${HL7}/v3-ActCode`, code: "IMP", display: "inpatient encounter" },
 };
 
-export type KelasRawat = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3" | "ICU" | "HCU" | "Isolasi";
-
-/**
- * Kelas kamar RI → `locationServiceClass-Inpatient`. ICU/HCU/Isolasi tidak punya kode di playbook → null
- * (extension ServiceClass dihilangkan, FG-28).
- */
-export const SERVICE_CLASS_INPATIENT: Record<KelasRawat, Coding | null> = {
+export const SERVICE_CLASS_INPATIENT: Partial<Record<KelasRawat, Coding>> = {
   VIP: { system: `${KEMKES}/locationServiceClass-Inpatient`, code: "vip", display: "Kelas VIP" },
   Kelas_1: { system: `${KEMKES}/locationServiceClass-Inpatient`, code: "1", display: "Kelas 1" },
   Kelas_2: { system: `${KEMKES}/locationServiceClass-Inpatient`, code: "2", display: "Kelas 2" },
   Kelas_3: { system: `${KEMKES}/locationServiceClass-Inpatient`, code: "3", display: "Kelas 3" },
-  ICU: null,
-  HCU: null,
-  Isolasi: null,
 };
 
 /** RJ/IGD: kelas layanan rawat jalan (playbook RJ/IGD). */

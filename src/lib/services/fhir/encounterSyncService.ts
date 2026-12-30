@@ -46,6 +46,7 @@ import { syncNutrition } from "./nutritionSyncService";
 import { syncRencana } from "./rencanaSyncService";
 import { syncAnamnesisFisik } from "./anamnesisSyncService";
 import { loadEncounterSnapshot } from "./encounterSnapshot";
+import { lokasiEncounter } from "./lokasiEncounter";
 import type { auditActorOf } from "./audit";
 
 export type JobResult =
@@ -163,19 +164,15 @@ async function runEncounter(
     } else missing.push("DPJP belum terpetakan ke Practitioner — jalankan Prerequisites langkah 4 (Nomor IHS Tenaga Kesehatan)");
   } else missing.push("Kunjungan tanpa DPJP (Practitioner)");
 
-  let location: Ref | undefined;
-  if (k.ruanganId) {
-    const [r, m] = await Promise.all([src.getRuangan(k.ruanganId), resourceMapDal.findByLocal(env, "Location", k.ruanganId)]);
-    if (r && m) location = { ihsId: m.ihsId, nama: r.nama };
-    else missing.push("Ruangan belum terpetakan ke Location — jalankan Prerequisites langkah 3 (Registrasi Struktur Lokasi)");
-  } else missing.push("Kunjungan tanpa ruangan (Location)");
+  const lokasi = await lokasiEncounter(env, k);
+  if (lokasi.kurang) missing.push(lokasi.kurang);
+  if (lokasi.catatan) notes.push(lokasi.catatan);
 
   // Kunjungan yang dibatalkan cukup ubah status — referensi lain tak wajib lengkap.
   if (missing.length && target !== "cancelled") {
     if (!preview) return done({ kind: "failed", message: missing.join("; "), retryable: false });
     blockers.push(...missing);
     practitioner ??= { ihsId: UNMAPPED_REF, nama: "DPJP" };
-    location ??= { ihsId: UNMAPPED_REF, nama: "Ruangan" };
   }
 
   const local: LocalEncounter = {
@@ -191,7 +188,10 @@ async function runEncounter(
     disposisi: k.disposisiRiwayat[0] ?? null,
   };
   const patientRef: Ref = { ihsId: patientIhs, nama: k.pasien.nama };
-  const baseRefs = { orgId, patient: patientRef, practitioner, location };
+  const baseRefs = {
+    orgId, patient: patientRef, practitioner,
+    locations: lokasi.daftar.flatMap((l) => (l.ihsId || preview ? [{ ...l, ihsId: l.ihsId ?? UNMAPPED_REF }] : [])),
+  };
   const sink = preview ?? sinkOverride ?? makeSink(syncMode, env, audit, k.id);
   const sendEncounter = (
     status: EncounterStatus,

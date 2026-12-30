@@ -1,4 +1,4 @@
-import { KELAS_KHUSUS } from "@/lib/services/segmenRawat";
+import { kelasKhusus, urutanTarifKhusus } from "@/lib/ruangan/jenisRuangan";
 
 export interface KunjunganBertarif {
   unit: string;
@@ -28,13 +28,12 @@ const KRIS = `${INAP}KRIS`;
 export const kodePenjaminTarif = (penjaminTipe: string): string => (PENJAMIN_BPJS.has(penjaminTipe) ? BPJS : UMUM);
 
 export const kelasTagihan = (kelas: string | null, kelasHak: string | null): string | null =>
-  kelas && KELAS_KHUSUS.has(kelas) ? kelas : (kelasHak ?? kelas);
+  kelasKhusus(kelas) ? kelas : (kelasHak ?? kelas);
 
 function ruangInap(kelas: string | null, kelasHak: string | null): string[] {
   const tagihan = kelasTagihan(kelas, kelasHak) ?? KELAS_DASAR;
-  if (tagihan === "HCU") return ["HCU", "ICU"];
   if (tagihan === "Isolasi") return ["Isolasi", INAP + (kelasHak ?? KELAS_DASAR)];
-  return [KELAS_KHUSUS.has(tagihan) ? tagihan : INAP + tagihan];
+  return kelasKhusus(tagihan) ? urutanTarifKhusus(tagihan) : [INAP + tagihan];
 }
 
 function ruangTarif({ unit, kelas, kelasHak }: KunjunganBertarif, jenis: JenisLayanan): string[] {

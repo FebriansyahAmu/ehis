@@ -6,19 +6,21 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { SEBELUM_POLI } from "@/lib/antrean/aturan/alur";
 import { db, type Tx } from "@/lib/db/prisma";
+import { AREA_INAP, type AreaRawat } from "@/lib/kunjungan/areaRawat";
+import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import { hadirAtauBookingSejak, SUDAH_HADIR } from "./kunjungan/saringBooking";
 
 type KunjunganUnit = "IGD" | "RawatJalan" | "RawatInap";
 type KunjunganStatus =
   | "Registered" | "Queued" | "InService" | "Completed" | "Closed" | "Billed" | "Claimed" | "Cancelled";
 type CallState = "Idle" | "Dipanggil";
-type KelasRawat = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3" | "ICU" | "HCU" | "Isolasi";
 type TipePenjamin = "Umum" | "BPJS_Non_PBI" | "BPJS_PBI" | "Asuransi" | "Jamkesda";
 
 // ── Bentuk data create (nilai sudah dinormalisasi Service) ──
 export interface CreateKunjunganData {
   patientId: string;
   unit: KunjunganUnit;
+  areaRawat: AreaRawat;
   status: KunjunganStatus;
   noKunjungan: string;
   noPendaftaran?: string;
@@ -121,6 +123,8 @@ export function findByKodebooking(kodebooking: string, tx?: Tx) {
 // Status "aktif" = belum tuntas (belum Completed/Cancelled/Closed/Billed/Claimed).
 const ACTIVE_KUNJUNGAN_STATUS: KunjunganStatus[] = ["Registered", "Queued", "InService"];
 
+const BELUM_DIADMISI: Prisma.KunjunganWhereInput = { unit: "IGD", areaRawat: { in: [...AREA_INAP] } };
+
 export interface RentangBentrok {
   dari?: Date;
   sampai: Date;
@@ -154,10 +158,10 @@ export async function pernahBerkunjung(patientId: string, tx?: Tx): Promise<bool
 }
 
 export async function listByUnitStatus(
-  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; ditutupSejak?: Date; sudahDariAdmisi?: boolean; terlamaDulu?: boolean; cursor?: string; limit: number },
+  params: { unit?: KunjunganUnit; units?: KunjunganUnit[]; status?: KunjunganStatus[]; patientId?: string; dari?: Date; sampai?: Date; ditutupSejak?: Date; sudahDariAdmisi?: boolean; belumDiadmisi?: boolean; terlamaDulu?: boolean; cursor?: string; limit: number },
   tx?: Tx,
 ) {
-  const { unit, units, status, patientId, dari, sampai, ditutupSejak, sudahDariAdmisi, terlamaDulu, cursor, limit } = params;
+  const { unit, units, status, patientId, dari, sampai, ditutupSejak, sudahDariAdmisi, belumDiadmisi, terlamaDulu, cursor, limit } = params;
   const periode: Prisma.KunjunganWhereInput = dari || sampai ? { waktuKunjungan: { gte: dari, lte: sampai } } : {};
   const rows = await db(tx).kunjungan.findMany({
     where: {
@@ -169,6 +173,7 @@ export async function listByUnitStatus(
       AND: [
         ditutupSejak ? { OR: [periode, { lockedAt: { gte: ditutupSejak } }] } : periode,
         sudahDariAdmisi ? SUDAH_DARI_ADMISI : {},
+        belumDiadmisi ? BELUM_DIADMISI : {},
       ],
     },
     include: listInclude,
@@ -224,6 +229,7 @@ export async function setPaketLayanan(id: string, paketLayananId: string | null,
 
 // ── Ganti penjamin kunjungan (Ubah Penjamin) ─────────────────────────────────
 export interface UpdateLokasiPatch {
+  areaRawat: AreaRawat;
   ruanganId: string;
   bedId: string | null;
   /** RI — kelas kamar baru (placement). undefined = tidak diubah (IGD). */
@@ -235,6 +241,7 @@ export async function updateLokasi(id: string, patch: UpdateLokasiPatch, tx?: Tx
   const res = await db(tx).kunjungan.updateMany({
     where: { id, deletedAt: null },
     data: {
+      areaRawat: patch.areaRawat,
       ruanganId: patch.ruanganId,
       bedId: patch.bedId,
       ...(patch.kelas ? { kelas: patch.kelas } : {}),

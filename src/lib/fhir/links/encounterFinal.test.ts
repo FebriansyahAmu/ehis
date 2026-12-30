@@ -94,7 +94,7 @@ describe("toFhirEncounter (S2)", () => {
   };
   const refs = {
     orgId: "org", patient: { ihsId: "P1", nama: "Pasien" },
-    practitioner: { ihsId: "PR1", nama: "dr. A" }, location: { ihsId: "L1", nama: "IGD" },
+    practitioner: { ihsId: "PR1", nama: "dr. A" }, locations: [{ ihsId: "L1", nama: "IGD", kelas: null, mulai: null, selesai: null }],
     diagnoses: [{ ihsId: "C1", display: "I21.9 AMI", rank: 1 }],
     chiefComplaint: { ihsId: "C0", display: "Chest pain" },
   };

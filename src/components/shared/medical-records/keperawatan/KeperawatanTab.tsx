@@ -6,7 +6,7 @@
 // State asuhan dipegang di sini agar Implementasi membaca rencana yang sama tanpa muat ulang.
 // Kedua panel selalu ter-mount (draf form tak hilang saat pindah sub-tab; lencana shift akurat).
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ClipboardCheck, HeartHandshake, ListTodo } from "lucide-react";
 import type { AsuhanKeperawatanEntry } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
@@ -26,11 +26,9 @@ type Sub = "rencana" | "implementasi";
 interface Props {
   kunjunganId: string;
   initialEntries?: AsuhanKeperawatanEntry[];
-  /** Konten tambahan unit di bawah tab (mis. Bundle HAI ICU/HCU di RI). */
-  extra?: ReactNode;
 }
 
-export default function KeperawatanTab({ kunjunganId, initialEntries, extra }: Props) {
+export default function KeperawatanTab({ kunjunganId, initialEntries }: Props) {
   const { session } = useSession();
   const isPersisted = UUID_RE.test(kunjunganId);
   const [entries, setEntries] = useState<AsuhanKeperawatanEntry[]>(initialEntries ?? []);
@@ -104,7 +102,6 @@ export default function KeperawatanTab({ kunjunganId, initialEntries, extra }: P
         </TabsContent>
       </Tabs>
 
-      {extra}
     </div>
   );
 }

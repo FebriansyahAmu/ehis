@@ -4,10 +4,17 @@
 // yang bisa digulir keyboard (tabIndex 0). Header kolom sticky; di wadah sempit (< 42rem, container
 // query) baris berubah jadi kartu bertumpuk dengan label kolom disisipkan lewat ::before.
 
-import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, MapPinOff, ShieldAlert, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import type { AksesRekamMedisDTO } from "@/lib/api/audit/aksesRekamMedis";
+import type { AksesOutcome } from "@/lib/schemas/audit/aksesRekamMedis";
 import { JALUR_CFG, UNIT_LABEL, domainLabel, formatJam, formatWaktu } from "./jejakAksesShared";
+
+const STATUS_CFG: Record<AksesOutcome, { label: string; Ikon: LucideIcon; className: string }> = {
+  allowed: { label: "Diizinkan", Ikon: CheckCircle2, className: "text-emerald-700" },
+  luar_area: { label: "Diizinkan, di luar area", Ikon: MapPinOff, className: "font-medium text-amber-800" },
+  denied: { label: "Ditolak", Ikon: ShieldAlert, className: "font-medium text-rose-700" },
+};
 
 // Sel: di mode kartu tampil blok dengan label kolom dari data-label.
 const CELL =
@@ -51,6 +58,7 @@ export function JejakAksesTable({
           {items.map((a) => {
             const denied = a.outcome === "denied";
             const jalur = JALUR_CFG[a.jalur];
+            const status = STATUS_CFG[a.outcome];
             const rowBg = denied ? "bg-rose-50" : "bg-white";
             return (
               <tr
@@ -125,17 +133,10 @@ export function JejakAksesTable({
                 </td>
 
                 <td data-label="Status" className={cn(CELL, "border-b border-slate-100 @max-2xl:border-0")}>
-                  {denied ? (
-                    <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-rose-700">
-                      <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-                      Ditolak
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-emerald-700">
-                      <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                      Diizinkan
-                    </span>
-                  )}
+                  <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", status.className)}>
+                    <status.Ikon className="size-4 shrink-0" aria-hidden="true" />
+                    {status.label}
+                  </span>
                 </td>
               </tr>
             );

@@ -1,4 +1,5 @@
 import type { Kelengkapan } from "@/lib/pasien/kelengkapan";
+import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
 // ── Types ─────────────────────────────────────────────────
@@ -1074,7 +1075,7 @@ export const patientMasterData: Record<string, PatientMaster> = {
 
 export type RIStatus   = "Aktif" | "Observasi" | "Kritis" | "Pulang Hari Ini" | "Konsultasi" | "Selesai";
 export type RIPenjamin = "BPJS_PBI" | "BPJS_Non_PBI" | "Umum" | "Asuransi" | "Jamkesda";
-export type RIKelas    = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3" | "ICU" | "HCU" | "Isolasi";
+export type RIKelas    = KelasRawat;
 
 export interface RawatInapPatient {
   id:        string;

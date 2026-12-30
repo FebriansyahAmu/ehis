@@ -8,7 +8,7 @@ beforeAll(() => {
 
 const payload = {
   sub: "u1", pegawaiId: "p1", roles: ["Dokter", "SpPK"],
-  isGlobal: false, unitIds: ["unit-icu"], careUnits: ["IGD"], tokenVersion: 3,
+  isGlobal: false, unitIds: ["unit-icu"], careUnits: ["RawatInap"], areaKerja: ["Intensif"], tokenVersion: 3,
 };
 
 describe("access JWT", () => {
@@ -20,6 +20,7 @@ describe("access JWT", () => {
     expect(claims.sub).toBe("u1");
     expect(claims.roles).toEqual(["Dokter", "SpPK"]);
     expect(claims.unitIds).toEqual(["unit-icu"]);
+    expect(claims.areaKerja).toEqual(["Intensif"]);
     expect(claims.tokenVersion).toBe(3);
     expect(claims.isGlobal).toBe(false);
     expect(claims.jti).toBe(jti);

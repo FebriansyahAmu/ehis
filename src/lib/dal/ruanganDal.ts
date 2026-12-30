@@ -4,11 +4,9 @@
 // Vocab = DB (underscore: dept_clin); pemetaan ⇄ FE ada di Service.
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { JenisRuangan as LocationType } from "@/lib/ruangan/jenisRuangan";
 
 type OrgType = "prov" | "dept" | "dept_clin" | "team";
-type LocationType =
-  | "Rawat_Inap" | "Rawat_Jalan" | "ICU" | "HCU" | "Isolasi" | "IGD" | "OK"
-  | "Penunjang" | "Laboratorium" | "Radiologi" | "Farmasi" | "Gudang_Farmasi" | "Gudang" | "Troli_Emergensi" | "Stok_Ruangan"; // Penunjang DEPRECATED (legacy)
 type LocationKelas = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3";
 type BedStatus = "active" | "inactive" | "suspended";
 

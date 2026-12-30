@@ -60,7 +60,7 @@ import { galatDto, galatKeAppError, modeKlaim, panggilTeraudit, resolveKoneksi, 
 import { denganKunciSep } from "./kunciSep";
 import { rentangBulanRs } from "./periodeService";
 import { hitungTarifRs, type AnggotaTarif } from "./tarifRs";
-import { hariRawatKunjungan } from "@/lib/services/segmenRawat";
+import { hariRawatRangkaian } from "@/lib/services/segmenRawat";
 
 const BATAS_KANDIDAT = 200;
 const BATAS_KLAIM = 300;
@@ -90,14 +90,16 @@ export async function wajibNikKoder(actor: Actor): Promise<string> {
 }
 
 /** Anggota episode untuk `tarif_rs`: kelas ruangan per hari rawat (segmen rawat yang sama dengan tagihan akomodasi). */
-export const anggotaTarif = (ep: Episode, ctx: KonteksEpisode): AnggotaTarif[] =>
-  ep.anggota.map(({ k }) => ({
+export function anggotaTarif(ep: Episode, ctx: KonteksEpisode): AnggotaTarif[] {
+  const rawatInap = ep.anggota.find(({ k }) => k.unit === "RawatInap")?.k;
+  const igd = ep.anggota.find(({ k }) => k.unit === "IGD")?.k;
+  const hari = hariRawatRangkaian({ igd, rawatInap }, ctx.mutasi);
+  return ep.anggota.map(({ k }) => ({
     id: k.id,
     kelasKini: k.kelas,
-    kelasHari: new Map(
-      k.unit === "RawatInap" ? hariRawatKunjungan(k, ctx.mutasi.get(k.id) ?? []).map((h) => [h.tanggal, h.kelas] as const) : [],
-    ),
+    kelasHari: new Map((hari.get(k.id) ?? []).map((h) => [h.tanggal, h.kelas])),
   }));
+}
 
 export async function tdEpisode(ep: Episode) {
   const td = await sumberDal.tdTerakhir(idsAnggota(ep));

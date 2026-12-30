@@ -7,6 +7,7 @@
 //   POST /kunjungan/:id/mutasi/:mutasiId/lembar-transfer    → simpan lembar transfer (opsional)
 
 import { z } from "zod";
+import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
 
 export const MutasiParam = z.object({
   id: z.string().uuid("id kunjungan tidak valid"),
@@ -136,7 +137,7 @@ export interface MutasiRoomDTO {
   id: string;
   kode: string;
   nama: string;
-  locationType: string;
+  locationType: JenisRuangan;
   /** Kelas kamar efektif (RI); null untuk IGD. */
   kelas: string | null;
   beds: MutasiBedDTO[];

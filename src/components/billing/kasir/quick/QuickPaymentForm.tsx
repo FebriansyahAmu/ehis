@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { Button } from "@/components/ui/button";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { kamarBelumBertarif } from "@/lib/billing/hitungTagihan";
 import type { KwitansiContext } from "@/lib/billing/kwitansiContext";
 import type { InvoiceStateDTO } from "@/lib/api/billing/invoice";
 import { cn } from "@/lib/ui/utils";
@@ -77,8 +78,11 @@ const nomorTagihan = ({ noInvoice, noKunjungan }: InvoiceStateDTO): string => no
 
 export const drafBayar = (mode: ModeBayar) => ATURAN[mode].draf;
 
-function sebutAkibat(mode: ModeBayar, nominal: number, maks: number): string {
+function sebutAkibat(mode: ModeBayar, nominal: number, maks: number, { items }: InvoiceStateDTO): string {
   if (mode === "refund") return "Uang dikembalikan ke pasien dan kwitansi pengembalian terbit.";
+  if (nominal >= maks && kamarBelumBertarif(items)) {
+    return "Tarif kamar pasien ini belum diisi, jadi tagihan belum difinalisasi. Sisanya muncul lagi sesudah tarifnya diisi.";
+  }
   if (nominal >= maks) return "Tagihan ini lunas, lalu langsung difinalisasi. Mengubahnya lagi harus lewat Batalkan finalisasi.";
   return `Sisa sesudah pembayaran ini ${fmtRupiah(maks - nominal)}. Tagihan belum difinalisasi.`;
 }
@@ -201,7 +205,7 @@ export default function QuickPaymentForm({
         bahaya={refund}
         pasien={`${tagihan.pasien.nama} (${tagihan.pasien.noRM})`}
         tagihan={nomorTagihan(tagihan)}
-        akibat={(diajukan) => sebutAkibat(mode, diajukan, maks)}
+        akibat={(diajukan) => sebutAkibat(mode, diajukan, maks, tagihan)}
       />
     </form>
   );

@@ -10,7 +10,7 @@ import {
   CheckCircle2, ShieldAlert, Shield, ChevronDown,
 } from "lucide-react";
 import type {
-  RawatInapPatientDetail, RIStatus, RIKelas,
+  RawatInapPatientDetail, RIStatus,
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
@@ -20,12 +20,8 @@ import {
 import BillingMiniWidget from "@/components/shared/medical-records/BillingMiniWidget";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { BilahVital } from "@/components/shared/medical-records/ttv/BilahVital";
+import { LABEL_KELAS } from "@/lib/ruangan/jenisRuangan";
 import { localYmd } from "@/lib/time/localTime";
-
-const KELAS_LABEL: Record<RIKelas, string> = {
-  VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
-  ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
 
 // ── Status config ─────────────────────────────────────────
 
@@ -441,7 +437,7 @@ export default function RIPatientHeader({
                       <>
                         {patient.ruangan}
                         <span className="mx-1 text-slate-300">·</span>
-                        {KELAS_LABEL[patient.kelas]}
+                        {LABEL_KELAS[patient.kelas]}
                         <span className="mx-1 text-slate-300">·</span>
                         Bed <strong>{patient.noBed}</strong>
                       </>

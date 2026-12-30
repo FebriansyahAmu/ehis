@@ -28,7 +28,7 @@ describe("toFhirNutritionOrder", () => {
     const r = toFhirNutritionOrder(dasar, refs, { ihsId: "PR1", nama: "dr. A" }) as J;
     expect(r.status).toBe("active");
     expect(r.intent).toBe("order");
-    expect(r.dateTime).toBe("2026-12-13T08:00:00+07:00");
+    expect(r.dateTime).toBe("2026-12-13T01:00:00+00:00");
     expect(r.orderer.reference).toBe("Practitioner/PR1");
     expect(r.oralDiet.type.map((t: J) => t.coding[0].code)).toEqual(["OV000370", "386619000"]);
     expect(r.oralDiet.texture[0].modifier.coding[0].code).toBe("228059003");

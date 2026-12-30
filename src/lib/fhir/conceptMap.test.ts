@@ -20,8 +20,8 @@ describe("conceptMap", () => {
     expect(ENCOUNTER_CLASS.RawatInap.code).toBe("IMP");
   });
 
-  it("kelas RI tanpa kode playbook (ICU/HCU/Isolasi) dipetakan null", () => {
-    expect(SERVICE_CLASS_INPATIENT.ICU).toBeNull();
+  it("kelas RI tanpa kode playbook (ruang intensif dan isolasi) tidak dipetakan", () => {
+    expect(SERVICE_CLASS_INPATIENT.ICU).toBeUndefined();
     expect(SERVICE_CLASS_INPATIENT.Kelas_1?.code).toBe("1");
     expect(lookup(KELAS_RANK, "VIP")).toBeGreaterThan(lookup(KELAS_RANK, "Kelas_3") ?? 0);
   });

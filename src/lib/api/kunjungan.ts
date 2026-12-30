@@ -14,14 +14,13 @@ import type {
   CancelEligibilityDTO,
   KunjunganDTO,
   KunjunganListItemDTO,
-  KunjunganRiwayatDTO,
   AksiStatus,
 } from "@/lib/schemas/kunjungan";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KlaimTerkaitDTO } from "@/lib/schemas/eklaim/klaimTerkait";
 
 export type { KlaimTerkaitDTO };
-export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO, KunjunganRiwayatDTO };
+export type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, CancelKunjunganInput, CancelEligibilityDTO, KunjunganDTO, KunjunganListItemDTO };
 
 export interface RegisterKunjunganResult {
   kunjungan: KunjunganDTO;
@@ -29,8 +28,8 @@ export interface RegisterKunjunganResult {
   message?: string;
 }
 
-export async function listRiwayatPasien(patientId: string, signal?: AbortSignal): Promise<KunjunganRiwayatDTO[]> {
-  return (await api.get<KunjunganRiwayatDTO[]>(`/patients/${encodeURIComponent(patientId)}/kunjungan`, { signal })).data;
+export async function listRiwayatPasien(patientId: string, signal?: AbortSignal): Promise<KunjunganListItemDTO[]> {
+  return (await api.get<KunjunganListItemDTO[]>(`/patients/${encodeURIComponent(patientId)}/kunjungan`, { signal })).data;
 }
 
 /** POST /kunjungan — Pendaftaran Kunjungan Baru (RJ) + SEP (BPJS, mock terbit). */
@@ -147,6 +146,7 @@ export interface ListKunjunganParams {
   dari?: string; // "YYYY-MM-DD" — filter periode (inklusif)
   sampai?: string; // "YYYY-MM-DD" — filter periode (inklusif)
   hari?: "ini" | "sebelumnya";
+  belumDiadmisi?: "1";
   cursor?: string;
   limit?: number;
 }
@@ -184,6 +184,9 @@ export async function muatWorklistUnit(unit: "IGD" | "RawatInap", signal?: Abort
     terpotong: aktif.cursor !== null || hariIni.cursor !== null,
   };
 }
+
+export const listBelumDiadmisi = async (signal?: AbortSignal): Promise<KunjunganListItemDTO[]> =>
+  (await kumpulkanKunjungan({ belumDiadmisi: "1" }, signal)).items;
 
 export async function listRjBelumSelesai(signal?: AbortSignal): Promise<BelumSelesai> {
   const { items, cursor } = await kumpulkanKunjungan({ unit: "RawatJalan", hari: "sebelumnya" }, signal);

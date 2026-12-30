@@ -16,7 +16,8 @@ import type { GrupPeriksa } from "@/components/registration/kunjungan/Tabs/penja
 import type { SepDraft } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
 import { cn } from "@/lib/ui/utils";
 import { TandaPilih } from "./daftarShared";
-import { RIKELAS_LABEL, type KelasDecision, type KelompokPeriksa, type LangkahDaftar } from "./config";
+import { labelKelas } from "@/lib/ruangan/jenisRuangan";
+import type { KelasDecision, KelompokPeriksa, LangkahDaftar } from "./config";
 
 export type { KelompokPeriksa };
 
@@ -53,8 +54,8 @@ export function KonfirmasiKelas({
   galat?: string;
 }) {
   const mode = value ? (value.titipan ? "titipan" : "beda") : "";
-  const hakL = RIKELAS_LABEL[hak] ?? hak;
-  const kamarL = RIKELAS_LABEL[kamar] ?? kamar;
+  const hakL = labelKelas(hak);
+  const kamarL = labelKelas(kamar);
   const opsi = [
     { v: "titipan", ikon: BedDouble, judul: "Titipan", ket: `Kamar ${hakL} penuh — tagihan tetap mengikuti hak ${hakL}.` },
     { v: "beda", ikon: ArrowLeftRight, judul: "Beda kelas disengaja", ket: `Naik / turun kelas atas permintaan — tagihan mengikuti kamar ${kamarL}.` },

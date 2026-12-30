@@ -28,6 +28,7 @@ describe("urutan pencarian tarif", () => {
   it("ruangan khusus memakai tarifnya sendiri lebih dulu", () => {
     expect(ringkas({ kelas: "ICU", kelasHak: "Kelas_2" })).toEqual(["UMUM ICU"]);
     expect(ringkas({ kelas: "HCU" })).toEqual(["UMUM HCU", "UMUM ICU"]);
+    expect(ringkas({ kelas: "NICU", kelasHak: "Kelas_2" })).toEqual(["UMUM NICU", "UMUM ICU"]);
     expect(ringkas({ kelas: "Isolasi", kelasHak: "Kelas_2" })).toEqual(["UMUM Isolasi", "UMUM RAWAT_INAP:Kelas_2"]);
     expect(ringkas({ kelas: "Isolasi" })).toEqual(["UMUM Isolasi", "UMUM RAWAT_INAP:Kelas_3"]);
   });

@@ -40,8 +40,10 @@ import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, Wor
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { bisaDiterima, hariTerlewat, type KeadaanTerima } from "@/lib/kunjungan/penerimaan";
 import { pastikanBolehTransisi } from "@/lib/services/kunjungan/izinTransisi";
+import { muatNamaRuangan } from "@/lib/services/kunjungan/namaRuangan";
 import { pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
 import { periodeWorklist } from "@/lib/services/kunjungan/periodeWorklist";
+import { tempatRawat } from "@/lib/services/kunjungan/tempatRawat";
 import { bacaWaktuSelesai, palingAwalDiterima } from "@/lib/services/kunjungan/waktuSelesai";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
@@ -223,12 +225,14 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         );
       }
 
+      const tempat = await tempatRawat(input, tx);
       const antreanKodebooking =
         input.unit === "RawatJalan" ? await antreanKunjunganService.daftarkan(input, waktu, actor, tx) : undefined;
       const k = await dal.create(
         {
           patientId: patient.id,
           unit: input.unit,
+          areaRawat: tempat.areaRawat,
           // TODO(BILLING/ANTREAN): saat check-in (Registered→Queued) buat Invoice draft + emit T3.
           status: "Registered",
           noKunjungan: formatNoKunjungan(input.unit, seq),
@@ -236,7 +240,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           antreanKodebooking,
           poli: input.unit === "RawatJalan" ? input.poli : undefined,
           triaseLevel: input.unit === "IGD" ? input.triaseLevel : undefined,
-          kelas: input.unit === "RawatInap" ? input.kelas : undefined,
+          kelas: tempat.kelas,
           // TITIPAN: simpan apa adanya dari FE (kelas hak = basis tagihan; tidak auto-sync kelas
           // kamar — keputusan mismatch via konfirmasi di modal admisi).
           kelasHak: input.unit === "RawatInap" ? input.kelasHak : undefined,
@@ -725,11 +729,18 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       status,
       patientId: query.patientId,
       ...periodeWorklist(query, clock.now()),
+      ...(query.belumDiadmisi && { belumDiadmisi: true, terlamaDulu: true }),
       cursor: query.cursor,
       limit: query.limit,
     });
-    const namaDpjp = await muatNamaDpjp(items.map((k) => k.dpjpId));
-    return { items: items.map((k) => toListDTO(k, namaDpjp(k.dpjpId))), cursor: nextCursor };
+    const [namaDpjp, namaRuangan] = await Promise.all([
+      muatNamaDpjp(items.map((k) => k.dpjpId)),
+      muatNamaRuangan(items.map((k) => k.ruanganId)),
+    ]);
+    return {
+      items: items.map((k) => toListDTO(k, { dpjpNama: namaDpjp(k.dpjpId), ruanganNama: namaRuangan(k.ruanganId) })),
+      cursor: nextCursor,
+    };
   }
 
   return { registerKunjungan, changePenjamin, linkRujukan, setPaket, getKunjungan, getDiagnosaUtama, getWorklist, transition };

@@ -47,6 +47,17 @@ export async function bedDipakai(bedIds: string[], tx?: Tx): Promise<string[]> {
   return alokasi.map((a) => a.bedId);
 }
 
+export async function ruanganDitempati(ruanganId: string, tx?: Tx): Promise<boolean> {
+  const [dirawat, akanPindah] = await Promise.all([
+    db(tx).kunjungan.findFirst({
+      where: { ruanganId, unit: { in: ["IGD", "RawatInap"] }, status: { in: ["Registered", "Queued", "InService"] }, deletedAt: null },
+      select: { id: true },
+    }),
+    db(tx).mutasi.findFirst({ where: { keRuanganId: ruanganId, status: "Diajukan" }, select: { id: true } }),
+  ]);
+  return dirawat !== null || akanPindah !== null;
+}
+
 /** Alokasi aktif milik satu kunjungan (untuk flip Occupied / release). */
 export function findActiveByKunjungan(kunjunganId: string, tx?: Tx) {
   return db(tx).bedAllocation.findFirst({

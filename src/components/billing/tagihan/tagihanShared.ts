@@ -1,7 +1,8 @@
 import { Activity, BedDouble, Stethoscope, type LucideIcon } from "lucide-react";
+import { labelKelas, type KelasKhusus } from "@/lib/ruangan/jenisRuangan";
 
 export type UnitFilter = "IGD" | "RJ" | "RI";
-export type KelasFilter = "VIP" | "K1" | "K2" | "K3" | "ICU" | "HCU" | "RJ";
+export type KelasFilter = "VIP" | "K1" | "K2" | "K3" | "RJ" | KelasKhusus;
 export type PenjaminTipe = "umum" | "bpjs" | "asuransi" | "jamkesda";
 
 interface ChipCfg {
@@ -19,12 +20,8 @@ export const UNIT_CFG: Record<UnitFilter, ChipCfg> = {
   RI: { label: "Rawat Inap", icon: BedDouble, bg: "bg-teal-50", text: "text-teal-700", ring: "ring-teal-300", dot: "bg-teal-500" },
 };
 
-export const KELAS_CFG: Record<KelasFilter, { label: string; short: string }> = {
-  VIP: { label: "VIP", short: "VIP" },
-  K1: { label: "Kelas 1", short: "K1" },
-  K2: { label: "Kelas 2", short: "K2" },
-  K3: { label: "Kelas 3", short: "K3" },
-  ICU: { label: "ICU", short: "ICU" },
-  HCU: { label: "HCU", short: "HCU" },
-  RJ: { label: "Rawat Jalan", short: "RJ" },
+const LABEL_BANGSAL: Partial<Record<KelasFilter, string>> = {
+  VIP: "VIP", K1: "Kelas 1", K2: "Kelas 2", K3: "Kelas 3", RJ: "Rawat Jalan",
 };
+
+export const labelKelasTagihan = (kelas: KelasFilter): string => LABEL_BANGSAL[kelas] ?? labelKelas(kelas);

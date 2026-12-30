@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { KELAS_RAWAT } from "@/lib/ruangan/jenisRuangan";
 import {
-  KELAS_TAGIHAN, MAKS_KATA, MIN_KATA, PENJAMIN_TAGIHAN, STATUS_TAGIHAN, UNIT_TAGIHAN,
+  MAKS_KATA, MIN_KATA, PENJAMIN_TAGIHAN, STATUS_TAGIHAN, UNIT_TAGIHAN,
 } from "@/lib/billing/saringanTagihan";
 
 const Tanggal = z.iso.date("Tanggal harus berformat YYYY-MM-DD");
@@ -11,7 +12,7 @@ const Saringan = z.object({
   status: z.enum(STATUS_TAGIHAN).optional(),
   unit: z.enum(UNIT_TAGIHAN).optional(),
   penjamin: z.enum(PENJAMIN_TAGIHAN).optional(),
-  kelas: z.enum(KELAS_TAGIHAN).optional(),
+  kelas: z.enum(KELAS_RAWAT).optional(),
   dari: Tanggal.optional(),
   sampai: Tanggal.optional(),
 });

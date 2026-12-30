@@ -50,6 +50,13 @@ export function listSelesaiByKunjunganIds(kunjunganIds: string[], tx?: Tx) {
   });
 }
 
+export function listKelasDilalui(kunjunganId: string, tx?: Tx) {
+  return db(tx).mutasi.findMany({
+    where: { kunjunganId, status: { in: ["Diajukan", "Selesai"] } },
+    select: { dariKelas: true, keKelas: true },
+  });
+}
+
 /** Diajukan → Selesai (guard status + versi). Mengembalikan count (0 = sudah berubah). */
 export async function markSelesai(id: string, version: number, oleh: string, when: Date, tx?: Tx): Promise<number> {
   const res = await db(tx).mutasi.updateMany({

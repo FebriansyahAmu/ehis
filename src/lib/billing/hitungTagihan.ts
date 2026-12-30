@@ -13,6 +13,15 @@ export function totalTagihan(subtotal: number, { diskonInvoice, materai, ppnPct 
   return sesudahDiskon + Math.round((sesudahDiskon * ppnPct) / 100) + materai;
 }
 
+interface BarisKamar {
+  kategori: string;
+  untariffed?: boolean;
+  voided?: boolean;
+}
+
+export const kamarBelumBertarif = (baris: readonly BarisKamar[]): boolean =>
+  baris.some((b) => b.kategori === "Akomodasi" && b.untariffed && !b.voided);
+
 export const sisaTagihan = (total: number, dibayar: number): number => Math.max(0, total - dibayar);
 
 export const lebihBayar = (final: boolean, total: number, dibayar: number): number => (final ? Math.max(0, dibayar - total) : 0);

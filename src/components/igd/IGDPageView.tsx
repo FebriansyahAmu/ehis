@@ -158,11 +158,8 @@ export default function IGDPageView() {
   const dipakai = useMemo(() => new Set(alokasi.map((a) => a.bedId)), [alokasi]);
   const items = useMemo(() => {
     if (!data) return [];
-    const lookup = {
-      ruangan: new Map((data.rooms ?? []).map((r) => [r.id, r.name])),
-      bed: petaBed(data.rooms ?? [], data.alokasi),
-    };
-    return data.kunjungan.map((k) => toItem(k, lookup));
+    const bed = petaBed(data.rooms ?? [], data.alokasi);
+    return data.kunjungan.map((k) => toItem(k, bed));
   }, [data]);
   const order = useMemo(() => items.filter((it) => it.tahap === "Order"), [items]);
   const pasien = useMemo(() => items.filter((it) => it.tahap !== "Order"), [items]);

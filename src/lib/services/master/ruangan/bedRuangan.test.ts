@@ -34,7 +34,8 @@ const dal = {
   createBeds: catat("tambah"),
 };
 const bedDipakai = vi.fn(async (): Promise<string[]> => []);
-const layanan = makeRuanganService({ dal: dal as unknown as typeof dalAsli, alokasi: { bedDipakai } });
+const ruanganDitempati = vi.fn(async () => false);
+const layanan = makeRuanganService({ dal: dal as unknown as typeof dalAsli, alokasi: { bedDipakai, ruanganDitempati } });
 
 const admin = { isSuperuser: true, permissions: new Set() } as unknown as Actor;
 const penyunting = { isSuperuser: false, permissions: new Set(["master.ruangan:update"]) } as unknown as Actor;
@@ -95,6 +96,25 @@ describe("ruangan dan bed disimpan sekaligus", () => {
     catatan.length = 0;
     await layanan.updateRuangan("r-1", UpdateRuanganInput.parse({ expectedVersion: 1, nama: "Melati 2" }), admin);
     expect(catatan).toEqual(["ruangan"]);
+  });
+
+  it("jenis ruangan baru bisa diganti setelah pasien dan reservasi bednya tidak ada", async () => {
+    const jadiIcu = () => layanan.updateRuangan("r-1", UpdateRuanganInput.parse({ expectedVersion: 1, locationType: "ICU" }), admin);
+    const ditolak = { code: "FORBIDDEN_STATE", details: { fields: { locationType: expect.stringContaining("masih ada pasien") } } };
+    ruanganDitempati.mockResolvedValueOnce(true);
+    await expect(jadiIcu()).rejects.toMatchObject(ditolak);
+    bedDipakai.mockResolvedValueOnce([B1]);
+    await expect(jadiIcu()).rejects.toMatchObject(ditolak);
+    expect(catatan).not.toContain("ruangan");
+    await jadiIcu();
+    expect(catatan).toContain("ruangan");
+  });
+
+  it("nama ruangan yang sedang ditempati tetap bisa diubah", async () => {
+    ruanganDitempati.mockResolvedValue(true);
+    await layanan.updateRuangan("r-1", UpdateRuanganInput.parse({ expectedVersion: 1, nama: "Melati 2", locationType: "Rawat_Inap" }), admin);
+    expect(catatan).toEqual(["ruangan"]);
+    ruanganDitempati.mockResolvedValue(false);
   });
 
   it("kode yang direbut ruangan lain pada saat bersamaan menjadi pesan yang jelas", async () => {

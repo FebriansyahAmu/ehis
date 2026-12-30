@@ -21,7 +21,7 @@ import { verifyAccessToken } from "@/lib/auth/jwt";
 import { periksaSesi } from "@/lib/auth/periksaSesi";
 import { authService } from "@/lib/services/authService";
 
-const CLAIMS = { sub: "u1", pegawaiId: "p1", roles: ["Dokter"], isGlobal: false, unitIds: [], careUnits: ["IGD"], tokenVersion: 2, jti: "j" };
+const CLAIMS = { sub: "u1", pegawaiId: "p1", roles: ["Dokter"], isGlobal: false, unitIds: [], careUnits: ["IGD"], areaKerja: ["IGD"], tokenVersion: 2, jti: "j" };
 const permintaan = () => new Request("http://rs.test/api", { headers: { cookie: "ehis_at=token" } });
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe("getActor", () => {
   it("memeriksa akun pemilik token sebelum memberi identitas", async () => {
-    await expect(getActor(permintaan())).resolves.toMatchObject({ userId: "u1", careUnits: ["IGD"] });
+    await expect(getActor(permintaan())).resolves.toMatchObject({ userId: "u1", careUnits: ["IGD"], areaKerja: ["IGD"] });
     expect(periksaSesi).toHaveBeenCalledWith(CLAIMS);
   });
 

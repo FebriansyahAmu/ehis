@@ -1,7 +1,8 @@
 import {
-  KELAS_TAGIHAN, PENJAMIN_TAGIHAN, UNIT_TAGIHAN,
-  type KelasTagihan, type PenjaminTagihan, type SaringanTagihan, type StatusTagihan, type UnitTagihan,
+  PENJAMIN_TAGIHAN, UNIT_TAGIHAN,
+  type PenjaminTagihan, type SaringanTagihan, type StatusTagihan, type UnitTagihan,
 } from "@/lib/billing/saringanTagihan";
+import { KELAS_RAWAT, type KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import { localYmd } from "@/lib/time/localTime";
 
 export const SEMUA = "semua";
@@ -17,7 +18,7 @@ export interface SaringanLayar {
   status: AtauSemua<StatusDaftar>;
   unit: AtauSemua<UnitTagihan>;
   penjamin: AtauSemua<PenjaminTagihan>;
-  kelas: AtauSemua<KelasTagihan>;
+  kelas: AtauSemua<KelasRawat>;
   periode: Periode;
   dari: string;
   sampai: string;
@@ -89,7 +90,7 @@ export function dariUrl(param: Partial<Record<string, string>>): SaringanLayar |
     status: salahSatu("status", STATUS_DAFTAR),
     unit: salahSatu("unit", UNIT_TAGIHAN),
     penjamin: salahSatu("penjamin", PENJAMIN_TAGIHAN),
-    kelas: salahSatu("kelas", KELAS_TAGIHAN),
+    kelas: salahSatu("kelas", KELAS_RAWAT),
     periode: salahSatu("periode", PERIODE),
     dari,
     sampai: dari && sampai && sampai < dari ? dari : sampai,

@@ -29,6 +29,7 @@ export interface Actor {
   unitIds: string[];
   /** Konteks layanan unit kerja {IGD/RawatJalan/RawatInap} — scope modul/worklist/rekam medis. */
   careUnits: string[];
+  areaKerja: string[];
   /** true = tak diikat unit (ABAC bypass unit-scope). DARI unitScoped. BUKAN bypass RBAC. */
   isGlobal: boolean;
   /** true = superuser (Admin) → bypass RBAC penuh. Lihat lib/auth/superuser.ts. */
@@ -43,6 +44,7 @@ const DEV_ACTOR: Actor = {
   permissions: new Set<string>(["*"]),
   unitIds: [],
   careUnits: [],
+  areaKerja: [],
   isGlobal: true,
   isSuperuser: true,
 };
@@ -58,6 +60,7 @@ async function actorFromClaims(claims: AccessPayload): Promise<Actor> {
     permissions,
     unitIds: claims.unitIds,
     careUnits: claims.careUnits,
+    areaKerja: claims.areaKerja,
     isGlobal: claims.isGlobal,
     isSuperuser: hasSuperuserRole(claims.roles),
   };

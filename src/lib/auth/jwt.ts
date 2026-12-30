@@ -40,6 +40,7 @@ export async function issueAccessToken(
     isGlobal: payload.isGlobal,
     unitIds: payload.unitIds,
     careUnits: payload.careUnits,
+    areaKerja: payload.areaKerja,
     tokenVersion: payload.tokenVersion,
   })
     .setProtectedHeader({ alg: ALG })
@@ -82,6 +83,7 @@ export async function verifyAccessToken(
       careUnits: Array.isArray(payload.careUnits)
         ? (payload.careUnits as string[]).map(String)
         : [],
+      areaKerja: Array.isArray(payload.areaKerja) ? payload.areaKerja.map(String) : [],
       tokenVersion: payload.tokenVersion as number,
       jti: payload.jti as string,
     };

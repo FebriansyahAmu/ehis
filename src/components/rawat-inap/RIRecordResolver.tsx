@@ -7,7 +7,7 @@ import { getDokter } from "@/lib/api/dokter";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import { getPatient } from "@/lib/api/patients";
 import { getTree } from "@/lib/api/ruangan";
-import type { RIKelas } from "@/lib/data";
+import { kelasRawat } from "@/lib/ruangan/jenisRuangan";
 import { dtoToRawatInapPatientDetail, type RIDetailOpts } from "./riDetailApi";
 import { riKelasOf, riRoomsFromTree } from "./riLandingShared";
 import RIRecordShell from "./RIRecordShell";
@@ -19,7 +19,6 @@ const ASAL: AsalRekamMedis = {
   petunjuk: 'Terima order melalui "Order Masuk — Menunggu Diterima" di worklist bangsal Rawat Inap, lalu rekam medis dapat dibuka.',
 };
 
-const KELAS: readonly RIKelas[] = ["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"];
 
 async function ambilPenempatan(
   { id, ruanganId, kelas }: KunjunganDTO,
@@ -35,7 +34,7 @@ async function ambilPenempatan(
   return {
     ruanganNama: kamar?.name,
     noBed: ruangan.flatMap((r) => r.beds).find((b) => b.id === ditempati?.bedId)?.kode,
-    kelas: kamar ? riKelasOf(kamar) : KELAS.find((k) => k === kelas),
+    kelas: kamar ? riKelasOf(kamar) : (kelasRawat(kelas) ? kelas : undefined),
   };
 }
 

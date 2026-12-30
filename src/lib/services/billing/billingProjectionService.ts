@@ -1,13 +1,13 @@
 // billingProjectionService — proyeksikan tabel order klinis 1 kunjungan → charge billing
 // (READ-ONLY, Slice 1). Order = sumber kebenaran; TIDAK menyalin baris. Harga = snapshot saat
-// order (Tindakan/Resep/Lab/Rad/BMHP) kecuali Akomodasi (rate per kelas). Order Dibatalkan/Ditolak
+// order (Tindakan/Resep/Lab/Rad/BMHP) kecuali Akomodasi (tarif kamar × hari rawat). Order Dibatalkan/Ditolak
 // TIDAK dihitung (selaras costByType Daftar Order). Tanpa authz internal — gate di route()
 // (billing.invoice:read, cross-unit; scopeKunjungan default false untuk resource non-clinical).
 
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import * as mutasiDal from "@/lib/dal/mutasiDal";
-import { hariRawatKunjungan, kelompokkanMutasi, type HariRawat } from "@/lib/services/segmenRawat";
-import { kelasTagihan, kodePenjaminTarif } from "@/lib/services/tarif/kunciTarif";
+import { barisAkomodasi, jumlahAkomodasi, petaTarifKamar } from "@/lib/services/billing/akomodasi";
+import { muatHariKamar } from "@/lib/services/billing/hariKamar";
+import { kodePenjaminTarif } from "@/lib/services/tarif/kunciTarif";
 import * as tindakanDal from "@/lib/dal/tindakanMedis/tindakanMedisDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import * as labDal from "@/lib/dal/lab/labOrderDal";
@@ -27,40 +27,14 @@ import type {
 const CANCELLED = new Set(["Dibatalkan", "Ditolak", "Dikembalikan"]);
 const isLive = (status: string) => !CANCELLED.has(status);
 
-// Tarif akomodasi per hari, per kelas — FALLBACK bila master TarifKamar belum di-set (kelas tsb).
-// Sumber utama = master.TarifKamar (Mapping Hub → Tarif → Ruang Rawat). Kelas per hari = segmenRawat (riwayat
-// mutasi); bangsal ditagih kelasHak ?? kelas, ICU/HCU/Isolasi menurut kelas ruangannya.
-const AKOMODASI_RATE: Record<string, number> = {
-  VIP: 2_000_000, Kelas_1: 1_200_000, Kelas_2: 800_000, Kelas_3: 450_000,
-  ICU: 1_500_000, HCU: 1_000_000, Isolasi: 800_000,
-};
-
-const KELAS_LABEL: Record<string, string> = {
-  VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
-  ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
-
-// ── Resolusi tarif dari master (kamar & administrasi) ──────────────────────────
+// ── Resolusi tarif administrasi dari master ──────────────────────────
 // Map key `${rowKey}:${penjaminKode}` → harga. penjaminTipe kunjungan → penjaminKode tarif.
 type TarifRateMap = Map<string, number>;
-
-function buildKamarMap(rows: { kelas: string; penjaminKode: string; harga: number }[]): TarifRateMap {
-  const m: TarifRateMap = new Map();
-  for (const r of rows) m.set(`${r.kelas}:${r.penjaminKode}`, r.harga);
-  return m;
-}
 
 function buildAdminMap(rows: { unit: string; penjaminKode: string; harga: number }[]): TarifRateMap {
   const m: TarifRateMap = new Map();
   for (const r of rows) m.set(`${r.unit}:${r.penjaminKode}`, r.harga);
   return m;
-}
-
-/** Tarif kamar/hari: (kelas, penjamin) → (kelas, UMUM) → konstanta fallback → 0. */
-function resolveKamarRate(map: TarifRateMap, kelas: string | null, penjaminTipe: string): number {
-  if (!kelas) return 0;
-  const pk = kodePenjaminTarif(penjaminTipe);
-  return map.get(`${kelas}:${pk}`) ?? map.get(`${kelas}:UMUM`) ?? AKOMODASI_RATE[kelas] ?? 0;
 }
 
 /** Biaya administrasi/kunjungan: (unit, penjamin) → (unit, UMUM) → 0 (tanpa fallback konstanta). */
@@ -88,46 +62,11 @@ function ageFrom(tglLahir: Date | null): number {
   return ms > 0 ? Math.floor(ms / (365.25 * 24 * 3600 * 1000)) : 0;
 }
 
-/** Total akomodasi (Σ rate kelas tiap hari rawat) — untuk baris worklist. */
-function akomodasiSum(hari: readonly HariRawat[], kelasHak: string | null, kamarMap: TarifRateMap, penjaminTipe: string): number {
-  return hari.reduce((s, h) => s + resolveKamarRate(kamarMap, kelasTagihan(h.kelas, kelasHak), penjaminTipe), 0);
-}
-
-/**
- * Proyeksi hari rawat (RI) → 1 charge per hari "Kamar …" menurut kelas ruangan saat sensus 24.00 (segmenRawat —
- * aturan yang sama dengan hari ICU/naik kelas E-Klaim). `sourceRef` per tanggal tetap → penyesuaian per baris aman.
- */
-function projectAkomodasi(
-  kunjunganId: string, hari: readonly HariRawat[], kelasHak: string | null, kamarMap: TarifRateMap, penjaminTipe: string,
-  coverage: BillingCoverage,
-): BillingChargeDTO[] {
-  const out: BillingChargeDTO[] = [];
-  for (const h of hari) {
-    const tier = kelasTagihan(h.kelas, kelasHak);
-    if (!tier) continue;
-    const rate = resolveKamarRate(kamarMap, tier, penjaminTipe);
-    out.push({
-      id: `akomodasi-${kunjunganId}-${h.tanggal}`,
-      tanggalISO: `${h.tanggal}T07:00`,
-      nama: `Kamar ${KELAS_LABEL[tier] ?? tier} — ${h.tanggal}`,
-      sourceModul: "Akomodasi",
-      sourceRef: `akomodasi:${kunjunganId}:${h.tanggal}`,
-      kategori: "Akomodasi",
-      qty: 1,
-      satuan: "hari",
-      hargaSatuan: rate,
-      coverage,
-      untariffed: rate === 0,
-    });
-  }
-  return out;
-}
-
 async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectionDTO> {
   const k = await kunjunganDal.findById(kunjunganId);
   if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
 
-  const [tindakan, resep, obatDitagih, lab, rad, bmhp, kamarRows, adminRows, mutasiRows] = await Promise.all([
+  const [tindakan, resep, obatDitagih, lab, rad, bmhp, kamarRows, adminRows, hariKamar] = await Promise.all([
     tindakanDal.list(kunjunganId),
     resepDal.listByKunjungan(kunjunganId),
     billingReadDal.petaObatDitagih(kunjunganId),
@@ -136,9 +75,8 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
     bmhpDal.listByKunjungan(kunjunganId),
     tarifKamarDal.list({ limit: 500 }),
     tarifAdministrasiDal.list({ limit: 500 }),
-    k.unit === "RawatInap" ? mutasiDal.listSelesaiByKunjunganIds([kunjunganId]) : Promise.resolve([]),
+    muatHariKamar([k]),
   ]);
-  const kamarMap = buildKamarMap(kamarRows.items);
   const adminMap = buildAdminMap(adminRows.items);
 
   const coverage: BillingCoverage = k.penjaminTipe === "Umum" ? "Pasien" : "Penjamin";
@@ -244,11 +182,13 @@ async function projectByKunjungan(kunjunganId: string): Promise<BillingProjectio
     }
   }
 
-  // ── Akomodasi (RI saja) — hari rawat per kelas ruangan (riwayat mutasi) × rate kelas master ──
-  if (k.unit === "RawatInap") {
-    const hari = hariRawatKunjungan(k, kelompokkanMutasi(mutasiRows).get(kunjunganId) ?? []);
-    items.push(...projectAkomodasi(kunjunganId, hari, k.kelasHak ?? null, kamarMap, k.penjaminTipe, coverage));
-  }
+  items.push(
+    ...barisAkomodasi(kunjunganId, hariKamar.get(kunjunganId) ?? [], petaTarifKamar(kamarRows.items), {
+      kelasHak: k.kelasHak ?? null,
+      penjaminTipe: k.penjaminTipe,
+      coverage,
+    }),
+  );
 
   // ── Administrasi — 1 charge/kunjungan dari master TarifAdministrasi (unit × penjamin) ──
   const adminFee = resolveAdminFee(adminMap, k.unit, k.penjaminTipe);
@@ -315,8 +255,7 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
   if (headers.length === 0) return [];
   const ids = headers.map((h) => h.id);
   const paketIds = [...new Set(headers.map((h) => h.paketLayananId).filter((x): x is string => !!x))];
-  const riIds = headers.filter((h) => h.unit === "RawatInap").map((h) => h.id);
-  const [agg, paidAgg, invoices, itemAdjAgg, kamarRows, adminRows, paketRows, mutasiRows] = await Promise.all([
+  const [agg, paidAgg, invoices, itemAdjAgg, kamarRows, adminRows, paketRows, hariKamar] = await Promise.all([
     billingReadDal.aggregateOrderTotals(ids),
     billingReadDal.aggregatePaid(ids),
     billingReadDal.findInvoiceHeaders(ids),
@@ -324,24 +263,21 @@ async function projectHeaders(headers: billingReadDal.KunjunganHeader[]): Promis
     tarifKamarDal.list({ limit: 500 }),
     tarifAdministrasiDal.list({ limit: 500 }),
     paketLayananDal.findByIds(paketIds),
-    mutasiDal.listSelesaiByKunjunganIds(riIds),
+    muatHariKamar(headers),
   ]);
   const totals = new Map(agg.map((a) => [a.kid, { subtotal: Number(a.subtotal), n: Number(a.n) }]));
-  const mutasiMap = kelompokkanMutasi(mutasiRows);
   const paidMap = new Map(paidAgg.map((p) => [p.kid, Number(p.dibayar)]));
   const invoiceMap = new Map(invoices.map((i) => [i.kunjunganId, i]));
   const reduksiMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi)]));
   const voidMap = new Map(itemAdjAgg.map((a) => [a.kid, Number(a.reduksi_void)]));
-  const kamarMap = buildKamarMap(kamarRows.items);
+  const kamarMap = petaTarifKamar(kamarRows.items);
   const adminMap = buildAdminMap(adminRows.items);
   const paketMap = new Map(paketRows.map((p) => [p.id, p]));
 
   const rows: BillingKunjunganRowDTO[] = headers.map((k) => {
     const t = totals.get(k.id) ?? { subtotal: 0, n: 0 };
     const admit = iso(k.waktuKunjungan);
-    const akom = k.unit === "RawatInap"
-      ? akomodasiSum(hariRawatKunjungan(k, mutasiMap.get(k.id) ?? []), k.kelasHak ?? null, kamarMap, k.penjaminTipe)
-      : 0;
+    const akom = jumlahAkomodasi(hariKamar.get(k.id) ?? [], kamarMap, { kelasHak: k.kelasHak ?? null, penjaminTipe: k.penjaminTipe });
     const admin = resolveAdminFee(adminMap, k.unit, k.penjaminTipe);
     const paket = k.paketLayananId ? resolvePaketPrice(paketMap.get(k.paketLayananId), k.penjaminTipe) : 0;
     const invoice = invoiceMap.get(k.id);

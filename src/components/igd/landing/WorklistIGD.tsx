@@ -8,7 +8,7 @@
 // Komponen shadcn: Input · Select · Button · Empty.
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Inbox, LayoutGrid, List, Search, Users, X } from "lucide-react";
+import { BedDouble, CheckCircle2, ChevronLeft, ChevronRight, Inbox, LayoutGrid, List, Search, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -51,6 +51,7 @@ export function WorklistIGD({
   memuat: boolean;
 }) {
   const [q, setQ] = useState("");
+  const [belumDiadmisi, setBelumDiadmisi] = useState(false);
   const [dokter, setDokter] = useState("Semua");
   const [urutPilih, setUrut] = useState<Urut | null>(null); // null = bawaan per tahap
   const [tampilan, setTampilanState] = useState<Tampilan>(tampilanTerakhir);
@@ -61,9 +62,15 @@ export function WorklistIGD({
   const urut: Urut = urutPilih ?? (selesaiView ? "terbaru" : "prioritas");
 
   // Cakupan tahap (tab pasien: ditangani ⇄ selesai) → dasar hitungan saringan triase.
-  const cakupan = useMemo(
+  const setahap = useMemo(
     () => (mode === "order" ? items : items.filter((it) => it.tahap === tahap)),
     [items, mode, tahap],
+  );
+  const nBelumDiadmisi = setahap.filter((it) => it.belumDiadmisi).length;
+  const hanyaBelumDiadmisi = belumDiadmisi && nBelumDiadmisi > 0;
+  const cakupan = useMemo(
+    () => (hanyaBelumDiadmisi ? setahap.filter((it) => it.belumDiadmisi) : setahap),
+    [hanyaBelumDiadmisi, setahap],
   );
   const nTahap = useMemo(() => ({
     Dilayani: items.filter((it) => it.tahap === "Dilayani").length,
@@ -130,6 +137,18 @@ export function WorklistIGD({
             })),
           ]}
         />
+        {nBelumDiadmisi > 0 && (
+          <Button
+            variant={hanyaBelumDiadmisi ? "secondary" : "outline"}
+            size="xs"
+            aria-pressed={hanyaBelumDiadmisi}
+            onClick={() => { setBelumDiadmisi(!hanyaBelumDiadmisi); ulangHal(); }}
+            className={cn(SENTUH, "tabular-nums", hanyaBelumDiadmisi && "bg-amber-100 text-amber-900 hover:bg-amber-200")}
+          >
+            <BedDouble aria-hidden="true" />
+            Belum diadmisi {nBelumDiadmisi}
+          </Button>
+        )}
       </div>
 
       <search className="flex flex-wrap items-center gap-2">

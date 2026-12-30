@@ -306,8 +306,10 @@ export function makeRuanganService(
         if (!org) throw Errors.validation("Unit induk tidak ditemukan");
       }
       const jenis = input.locationType ?? loc.locationType;
+      const gantiJenis = jenis !== loc.locationType;
+      if (gantiJenis) await bedRuangan.pastikanKosong(id, loc.beds, tx);
       await bedRuangan.periksa({ id, locationType: jenis, kapasitas: input.kapasitas ?? loc.kapasitas }, loc.beds, input.beds, tx);
-      const berhentiMenyimpan = jenis !== loc.locationType && !tempatStok(jenis);
+      const berhentiMenyimpan = gantiJenis && !tempatStok(jenis);
       if ((loc.active && input.active === false) || berhentiMenyimpan) await pastikanTanpaStok(id, tx);
 
       const count = await kodeKembar(dal.updateLocationWithVersion(id, input.expectedVersion, ruanganPatch(input), tx), "ruangan");

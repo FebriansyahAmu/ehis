@@ -1,8 +1,10 @@
+import { JENIS_INTENSIF, LABEL_KELAS } from "@/lib/ruangan/jenisRuangan";
+
 export const UNIT_KERJA: readonly string[] = [
   "IGD",
   "Rawat Jalan",
   "Rawat Inap",
-  "ICU",
+  ...JENIS_INTENSIF.map((jenis) => LABEL_KELAS[jenis]),
   "Farmasi",
   "Laboratorium",
   "Radiologi",

@@ -3,10 +3,9 @@
 // Lihat tarifKamar.prisma + docs/BACKEND-MAPPING.md §5.
 
 import { z } from "zod";
+import { KELAS_RAWAT } from "@/lib/ruangan/jenisRuangan";
 
-// Kelas kamar — selaras enum RIKelas. String longgar (bukan enum FK; validasi allow-list di bawah).
-export const KELAS_KAMAR = ["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"] as const;
-const kelas = z.enum(KELAS_KAMAR);
+const kelas = z.enum(KELAS_RAWAT);
 // Kode penjamin (UMUM/BPJS/…). Belum FK; FE pakai kode stabil dari TARIF_PENJAMIN.
 const penjaminKode = z.string().trim().min(1).max(20);
 // Komponen tarif (PMK 85). Opsional: kirim → mode breakdown (harga = jumlah komponen di Service);

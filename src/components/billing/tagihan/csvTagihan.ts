@@ -1,7 +1,8 @@
 import { unduhCsv } from "@/components/bpjs/shared/csv";
 import type { BillingKunjunganRowDTO } from "@/lib/api/billing/cariTagihan";
 import { localYmd } from "@/lib/time/localTime";
-import { STATUS_BAYAR, labelKelas, labelUnit, penjaminTagihan } from "./petaTagihan";
+import { labelKelas } from "@/lib/ruangan/jenisRuangan";
+import { STATUS_BAYAR, labelUnit, penjaminTagihan } from "./petaTagihan";
 
 const JUDUL = [
   "No. kunjungan", "Tanggal", "Nama", "No. RM", "Unit", "Kelas", "Penjamin", "Nilai tagihan", "Dibayar", "Sisa", "Status", "Finalisasi",

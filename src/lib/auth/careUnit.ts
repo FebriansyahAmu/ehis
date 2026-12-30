@@ -2,26 +2,26 @@
 // menjadi konteks layanan {IGD, RawatJalan, RawatInap} = nilai Kunjungan.unit. Dipakai untuk
 // membatasi modul care + worklist + akses rekam medis ke unit kerja user (kecuali superuser/global).
 
-export type CareUnit = "IGD" | "RawatJalan" | "RawatInap";
+import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 
-// Urutan: cek IGD dulu (paling spesifik), lalu inap (banyak alias), lalu jalan/poli.
-const RULES: { re: RegExp; unit: CareUnit }[] = [
-  { re: /\b(igd|ugd)\b|gawat\s*darurat|emergen/i, unit: "IGD" },
-  { re: /rawat\s*inap|ranap|bangsal|\bicu\b|\bhcu\b|\bnicu\b|\bpicu\b|isolasi|perinatologi|kebidanan|bersalin/i, unit: "RawatInap" },
-  { re: /rawat\s*jalan|rajal|\bpoli|klinik/i, unit: "RawatJalan" },
+export type CareUnit = Exclude<AreaRawat, "Intensif">;
+
+const RULES: { re: RegExp; unit: CareUnit; area: AreaRawat }[] = [
+  { re: /\b(igd|ugd)\b|gawat\s*darurat|emergen/i, unit: "IGD", area: "IGD" },
+  { re: /rawat\s*inap|ranap|bangsal|isolasi|perinatologi|kebidanan|bersalin/i, unit: "RawatInap", area: "RawatInap" },
+  { re: /\b(icu|iccu|hcu|nicu|picu)\b|intensif/i, unit: "RawatInap", area: "Intensif" },
+  { re: /rawat\s*jalan|rajal|\bpoli|klinik/i, unit: "RawatJalan", area: "RawatJalan" },
 ];
 
-/** Pegawai.unitKerja (boleh multi, dipisah koma) → daftar CareUnit unik. */
-export function careUnitsFromUnitKerja(unitKerja: string | null | undefined): CareUnit[] {
-  if (!unitKerja) return [];
-  const out = new Set<CareUnit>();
-  for (const tok of unitKerja.split(",")) {
-    const s = tok.trim();
-    if (!s) continue;
-    for (const { re, unit } of RULES) if (re.test(s)) out.add(unit);
-  }
-  return [...out];
+function cocokkan<T>(unitKerja: string | null | undefined, ambil: (aturan: (typeof RULES)[number]) => T): T[] {
+  const token = (unitKerja ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  return [...new Set(token.flatMap((t) => RULES.filter(({ re }) => re.test(t)).map(ambil)))];
 }
+
+/** Pegawai.unitKerja (boleh multi, dipisah koma) → daftar CareUnit unik. */
+export const careUnitsFromUnitKerja = (unitKerja: string | null | undefined): CareUnit[] => cocokkan(unitKerja, ({ unit }) => unit);
+
+export const areaKerjaDariUnitKerja = (unitKerja: string | null | undefined): AreaRawat[] => cocokkan(unitKerja, ({ area }) => area);
 
 /** Bypass care-unit scope: superuser (Admin) atau role global (tak diikat unit, mis. Registrasi). */
 export function unitScopeBypassed(actor: { isSuperuser: boolean; isGlobal: boolean }): boolean {

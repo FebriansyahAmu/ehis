@@ -7,13 +7,14 @@ import { galatRuangan } from "@/lib/master/ruangan/periksa";
 import { cn } from "@/lib/utils";
 import {
   type LocationNode, type AnyNode, type BedSubRecord,
-  LOCATION_TYPE_LABEL, type LocationType, type LocationKelas,
+  type LocationType, type LocationKelas,
   getEffectiveAlamat, getAncestors, bedKodes,
 } from "../ruanganShared";
 import { BagianAlamat } from "./alamat/BagianAlamat";
 import BedManagerPanel from "./BedManagerPanel";
 import { Field, FormSection, fieldCls } from "./OrganizationForm";
 import { Select, type SelectOption } from "@/components/shared/inputs/Select";
+import { JENIS_RUANGAN, KETERANGAN_INTENSIF, LABEL_JENIS_RUANGAN, kelasKhusus, ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
 import { KakiNode } from "./KakiNode";
 import { LanjutanNode } from "./LanjutanNode";
@@ -26,17 +27,12 @@ interface LocationFormProps {
   aksi: AksiNode;
 }
 
-// "Penunjang" sengaja TIDAK ditawarkan (deprecated) — dipecah jadi Laboratorium + Radiologi.
-const LOCATION_TYPES: LocationType[] = [
-  "Rawat_Inap", "Rawat_Jalan", "ICU", "HCU", "Isolasi", "IGD", "OK", "Laboratorium", "Radiologi", "Farmasi", "Gudang_Farmasi", "Gudang",
-  "Troli_Emergensi", "Stok_Ruangan",
-];
 const KELAS_OPTIONS: LocationKelas[] = ["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "—"];
 
 // Opsi untuk global <Select> (value=enum, label human-readable).
-const LOCATION_TYPE_OPTIONS: SelectOption[] = LOCATION_TYPES.map((t) => ({
+const LOCATION_TYPE_OPTIONS: SelectOption[] = JENIS_RUANGAN.map((t) => ({
   value: t,
-  label: LOCATION_TYPE_LABEL[t],
+  label: LABEL_JENIS_RUANGAN[t],
 }));
 const KELAS_OPTIONS_SELECT: SelectOption[] = KELAS_OPTIONS.map((k) => ({
   value: k,
@@ -65,6 +61,10 @@ export default function LocationForm({
 
   const canDelete = !baru && node.beds.length === 0;
   const penyimpanObat = tempatObat(form.locationType);
+  const berkelas = !penyimpanObat && !kelasKhusus(form.locationType);
+
+  const gantiJenis = (jenis: LocationType) =>
+    ubah({ locationType: jenis, kelas: kelasKhusus(jenis) ? "—" : form.kelas });
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -137,13 +137,13 @@ export default function LocationForm({
           <Field label="Jenis Ruangan" required {...medan("locationType")}>
             <Select
               value={form.locationType}
-              onChange={(v) => update("locationType", v as LocationType)}
+              onChange={(v) => gantiJenis(v as LocationType)}
               options={LOCATION_TYPE_OPTIONS}
               icon={Layers}
               placeholder="Pilih jenis ruangan…"
             />
           </Field>
-          {!penyimpanObat && <Field label="Kelas">
+          {berkelas && <Field label="Kelas">
             <Select
               value={form.kelas}
               onChange={(v) => update("kelas", v as LocationKelas)}
@@ -164,6 +164,11 @@ export default function LocationForm({
             />
           </Field>}
         </div>
+        {ruangIntensif(form.locationType) && (
+          <p className="mt-2.5 text-[11px] text-slate-600">
+            {KETERANGAN_INTENSIF[form.locationType]}. Ruangan ini tampil di pendaftaran rawat inap dan tujuan mutasi, dan tarif kamarnya diatur di Ruang Rawat.
+          </p>
+        )}
         {penyimpanObat && (
           <p className="mt-2.5 text-[11px] text-slate-600">
             Tempat simpan obat, bukan ruang rawat. Stoknya diisi lewat Transfer di Inventory dan dipilih perawat saat mencatat pemberian obat.

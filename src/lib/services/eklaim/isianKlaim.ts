@@ -14,6 +14,7 @@ import "server-only";
  */
 
 import { createHash } from "node:crypto";
+import { hariIcu } from "@/lib/ruangan/jenisRuangan";
 import { rsTimeZone } from "@/lib/time/rsTime";
 import type { NewClaimData, SetClaimDataData } from "@/lib/eklaim/server/kontrak";
 import type { IsianKlaimDTO, KelompokIsianDTO } from "@/lib/schemas/eklaim/klaim";
@@ -87,8 +88,7 @@ const PERINGKAT: Record<string, number> = { VIP: 0, Kelas_1: 1, Kelas_2: 2, Kela
 /** Hari ICU & hari naik kelas episode dari segmen rawat. */
 function hariKhusus(ep: Episode, ctx: KonteksEpisode, pulang: Date | null, hak: string) {
   const hari = alokasiHari(segmenEpisode(ep.anggota.map((a) => a.k), ctx.mutasi, pulang));
-  const hitungIcu = (k: string | null) => k === "ICU" || (ctx.hcuIcu && k === "HCU");
-  const icu = hari.filter((h) => hitungIcu(h.kelas));
+  const icu = hari.filter((h) => hariIcu(h.kelas, ctx.hcuIcu));
   const peringkat = (k: string | null) => (k ? PERINGKAT[k] : undefined);
   return {
     icu: icu.length,

@@ -144,7 +144,7 @@ export default function MutasiTab({ kunjunganId, unitLabel }: {
             <p className="mt-0.5 m-xs text-slate-500">
               {state.unit === "IGD"
                 ? "Pindah pasien ke ruangan IGD lain atau ke bed rawat inap (penempatan). Admisi rawat inap tetap lewat SPRI."
-                : `Pindah pasien antar ruangan / bed ${unitLabel}, termasuk ICU, HCU, dan isolasi.`}
+                : `Pindah pasien antar ruangan / bed ${unitLabel}, termasuk ruang intensif dan isolasi.`}
             </p>
           </div>
         </header>

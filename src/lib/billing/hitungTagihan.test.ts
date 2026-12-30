@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "./hitungTagihan";
+import { TANPA_PENYESUAIAN, kamarBelumBertarif, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "./hitungTagihan";
 
 describe("totalTagihan", () => {
   it("sama dengan subtotal bila tidak ada penyesuaian", () => {
@@ -13,6 +13,13 @@ describe("totalTagihan", () => {
   it("tidak pernah negatif karena diskon", () => {
     expect(totalTagihan(50_000, { diskonInvoice: 80_000, ppnPct: 0, materai: 0 })).toBe(0);
   });
+});
+
+it("kamar belum bertarif menahan finalisasi otomatis, kecuali barisnya dibatalkan", () => {
+  const kamar = { kategori: "Akomodasi", untariffed: true };
+  expect(kamarBelumBertarif([{ kategori: "Tindakan", untariffed: true }, { ...kamar, untariffed: false }])).toBe(false);
+  expect(kamarBelumBertarif([kamar])).toBe(true);
+  expect(kamarBelumBertarif([{ ...kamar, voided: true }])).toBe(false);
 });
 
 describe("statusBayar", () => {

@@ -3,9 +3,10 @@
 
 import type { BpjsData } from "@/components/registration/kunjungan/Tabs/sep/sepTypes";
 import { groupDigits, optOf } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
+import { labelKelas } from "@/lib/ruangan/jenisRuangan";
 import { fmtTanggalPanjang } from "@/components/registration/kunjungan/Tabs/kecelakaan/kecelakaanWaktu";
 import {
-  RIKELAS_LABEL, SUMBER_RUJUKAN_LABEL, triaseLabel,
+  SUMBER_RUJUKAN_LABEL, triaseLabel,
   type KelasDecision, type KelompokPeriksa, type KunjunganForm, type LangkahDaftar, type PenjaminForm, type RujukanPick,
 } from "./config";
 
@@ -80,7 +81,7 @@ export function ringkasDaftar(ctx: {
   if (f.unit === "Rawat Jalan") {
     rows.push({ label: "Poli", nilai: f.poli || "Belum dipilih", status: f.poli ? "ok" : "perlu", langkah: "kunjungan" });
   } else if (f.unit === "Rawat Inap") {
-    const kls = f.kelasKamar ? ` · ${RIKELAS_LABEL[f.kelasKamar] ?? f.kelasKamar}` : "";
+    const kls = f.kelasKamar ? ` · ${labelKelas(f.kelasKamar)}` : "";
     rows.push({ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${kls}` : "Belum dipilih", status: f.ruanganId ? "ok" : "perlu", langkah: "kunjungan" });
     rows.push({ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama}` : "Belum direservasi", status: f.bedId ? "ok" : "opsional", langkah: "kunjungan" });
   } else {
@@ -142,7 +143,7 @@ export function susunPeriksa(ctx: {
         { label: "Cara masuk", nilai: f.caraMasuk || "—" },
         ...(f.unit === "Rawat Jalan" ? [{ label: "Poli", nilai: f.poli || "—" }] : []),
         ...(f.unit !== "Rawat Jalan"
-          ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${RIKELAS_LABEL[f.kelasKamar] ?? f.kelasKamar}` : ""}` : "Ditentukan kemudian" }]
+          ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${labelKelas(f.kelasKamar)}` : ""}` : "Ditentukan kemudian" }]
           : []),
         ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama} (direservasi)` : "Belum direservasi" }] : []),
         ...(f.unit === "IGD"

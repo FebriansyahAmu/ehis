@@ -18,6 +18,7 @@ import { success, type Meta } from "@/lib/http/envelope";
 import { Errors } from "@/lib/errors/appError";
 import { loadKunjunganInScope } from "@/lib/services/clinicalScope";
 import { assertAllowedOrigin } from "@/lib/http/originGuard";
+import type { KunjunganDiakses } from "@/lib/services/audit/luarArea";
 import { alasanTolakTulis } from "@/lib/kunjungan/tulisRekamMedis";
 import {
   aksesRekamMedisService,
@@ -125,6 +126,8 @@ interface RouteConfig<B, Q, P, R> {
   handler: (args: HandlerArgs<B, Q, P>) => Promise<R> | R;
 }
 
+const AKSI_TULIS = new Set(["create", "update", "delete"]);
+
 type Ctx = { params?: Promise<Record<string, string>> };
 
 async function readJson(req: Request): Promise<unknown> {
@@ -154,7 +157,8 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
       const scopeKunjungan = config.scopeKunjungan ?? !!config.resource?.startsWith("clinical.");
       const ip = clientIp(req);
       const domain = domainFromPath(new URL(req.url).pathname);
-      let scoped: AksesSubject | null = null;
+      const menulis = !!config.resource?.startsWith("clinical.") && AKSI_TULIS.has(config.action ?? "");
+      let scoped: KunjunganDiakses | null = null;
       if (scopeKunjungan) {
         const id = (params as { id?: unknown } | undefined)?.id;
         if (typeof id === "string") {
@@ -167,10 +171,8 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
                 }),
               ),
           });
-          scoped = { kunjunganId: k.id, patientId: k.patientId, unit: k.unit };
-          const isWrite =
-            config.action === "create" || config.action === "update" || config.action === "delete";
-          if (isWrite && config.resource?.startsWith("clinical.")) {
+          scoped = k;
+          if (menulis) {
             const ditolak = alasanTolakTulis(k, {
               saatTerkunci: config.allowWhenLocked,
               sebelumDiterima: config.sebelumDiterima,
@@ -190,11 +192,16 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
       const result = await config.handler({ req, body, query, params, actor, idempotencyKey });
 
       // Log akses BACA rekam medis — sesudah respons terkirim (tak memperlambat/menggagalkan GET).
-      if (req.method === "GET") {
+      const kunjungan = scoped;
+      const membaca = req.method === "GET";
+      if (kunjungan && (membaca || menulis)) {
+        after(() => aksesRekamMedisService.recordKunjungan({ actor, kunjungan, tulis: !membaca, domain, ip }));
+      }
+      if (membaca) {
         const data = (isReply(result) || isBerkas(result) ? result.data : result) as Unreply<R>;
-        const subj = scoped ?? config.aksesLog?.(data, params) ?? null;
+        const subj = kunjungan ? null : config.aksesLog?.(data, params);
         if (subj) {
-          const d = (subj as { domain?: string }).domain ?? domain;
+          const d = subj.domain ?? domain;
           after(() => aksesRekamMedisService.recordRead({ actor, ...subj, domain: d, outcome: "allowed", ip }));
         }
         const daftar = config.aksesDaftar?.(data);
