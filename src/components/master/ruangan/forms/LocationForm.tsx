@@ -1,17 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { DoorOpen, Save, Trash2, ChevronRight, Layers, Tag } from "lucide-react";
+import { useMemo } from "react";
+import { DoorOpen, Trash2, ChevronRight, Layers, Tag } from "lucide-react";
+import { ALAMAT_KOSONG } from "@/lib/master/ruangan/alamat";
+import { galatRuangan } from "@/lib/master/ruangan/periksa";
 import { cn } from "@/lib/utils";
 import {
   type LocationNode, type AnyNode, type BedSubRecord,
   LOCATION_TYPE_LABEL, type LocationType, type LocationKelas,
   getEffectiveAlamat, getAncestors, bedKodes,
 } from "../ruanganShared";
+import { BagianAlamat } from "./alamat/BagianAlamat";
 import BedManagerPanel from "./BedManagerPanel";
 import { Field, FormSection, fieldCls } from "./OrganizationForm";
 import { Select, type SelectOption } from "@/components/shared/inputs/Select";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
+import { KakiNode } from "./KakiNode";
+import { useFormNode } from "./useFormNode";
 
 interface LocationFormProps {
   node: LocationNode;
@@ -41,50 +46,28 @@ const KELAS_OPTIONS_SELECT: SelectOption[] = KELAS_OPTIONS.map((k) => ({
 export default function LocationForm({
   node, parentName, nodes, onSave, onDelete,
 }: LocationFormProps) {
-  const [form, setForm] = useState<LocationNode>(node);
-  const [overrideAlamat, setOverrideAlamat] = useState(!!node.alamatOverride);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { id, form, dirty, memproses, galat, ubah, simpan, tanda, medan } = useFormNode<LocationNode>(node, galatRuangan, onSave);
 
   const ancestors = useMemo(() => getAncestors(nodes, node), [nodes, node]);
+  const alamatUnit = getEffectiveAlamat(nodes, { ...node, alamatOverride: undefined });
 
-  const update = <K extends keyof LocationNode>(key: K, value: LocationNode[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    setDirty(true);
-  };
-
-  const inheritedAlamat = !overrideAlamat
-    ? getEffectiveAlamat(nodes, { ...node, alamatOverride: undefined } as LocationNode)
-    : null;
+  const update = <K extends keyof LocationNode>(key: K, value: LocationNode[K]) =>
+    ubah({ [key]: value } as Partial<LocationNode>);
 
   const handleBedsChange = (beds: BedSubRecord[]) => {
     update("beds", beds);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
-    const next: LocationNode = {
-      ...form,
-      kelas: penyimpanObat ? "—" : form.kelas,
-      alamatOverride: overrideAlamat ? form.alamatOverride : undefined,
-    };
-    setSaving(true);
-    try {
-      await onSave(next);
-      setDirty(false); // hanya reset bila sukses — gagal → tetap dirty untuk retry
-    } catch {
-      /* error sudah di-surface parent (alert) */
-    } finally {
-      setSaving(false);
-    }
+    void simpan({ ...form, kelas: penyimpanObat ? "—" : form.kelas });
   };
 
   const canDelete = form.beds.length === 0;
   const penyimpanObat = tempatObat(form.locationType);
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       {/* Header + breadcrumb */}
       <div className="flex items-start justify-between">
         <div className="min-w-0 flex-1">
@@ -128,21 +111,23 @@ export default function LocationForm({
       {/* Section: Identitas */}
       <FormSection title="Identitas Ruangan">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Nama Ruangan" required>
+          <Field label="Nama Ruangan" required {...medan("nama")}>
             <input
               type="text"
               value={form.name}
               onChange={(e) => update("name", e.target.value)}
               required
+              {...tanda("nama")}
               className={fieldCls}
               placeholder="Mis. Bangsal Melati"
             />
           </Field>
-          <Field label="Kode Ruangan" hint="Kode unik otomatis — boleh diubah">
+          <Field label="Kode Ruangan" hint="Kode unik otomatis — boleh diubah" {...medan("kode")}>
             <input
               type="text"
               value={form.kode}
               onChange={(e) => update("kode", e.target.value.toUpperCase())}
+              {...tanda("kode")}
               className={cn(fieldCls, "font-mono uppercase")}
               placeholder="R2606001"
             />
@@ -165,13 +150,14 @@ export default function LocationForm({
               placeholder="Pilih kelas…"
             />
           </Field>}
-          {!penyimpanObat && <Field label="Kapasitas Bed" hint="Jumlah bed yang direncanakan">
+          {!penyimpanObat && <Field label="Kapasitas Bed" hint="Jumlah bed yang direncanakan" {...medan("kapasitas")}>
             <input
               type="number"
               min={1}
               max={50}
               value={form.kapasitas}
               onChange={(e) => update("kapasitas", parseInt(e.target.value, 10) || 1)}
+              {...tanda("kapasitas")}
               className={cn(fieldCls, "font-mono")}
             />
           </Field>}
@@ -185,63 +171,19 @@ export default function LocationForm({
 
       {/* Section: Alamat — inherit toggle */}
       <FormSection title="Alamat Ruangan">
-        <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2.5">
-          <input
-            type="checkbox"
-            checked={!overrideAlamat}
-            onChange={(e) => {
-              setOverrideAlamat(!e.target.checked);
-              setDirty(true);
-            }}
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-teal-600 focus:ring-1 focus:ring-teal-200"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold text-slate-700">
-              Ikuti alamat unit induk
-            </p>
-            <p className="mt-0.5 text-[10px] text-slate-500">
-              Ruangan mewarisi alamat dari <span className="font-semibold">{parentName}</span>.
-              Matikan jika ruangan berada di alamat berbeda.
-            </p>
-          </div>
-        </label>
-
-        {!overrideAlamat && inheritedAlamat && (
-          <div className="mt-2.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
-              Alamat yang Diwariskan
-            </p>
-            <p className="mt-1 text-[11px] text-slate-700">
-              {inheritedAlamat.jalan}, {inheritedAlamat.kelurahan}, {inheritedAlamat.kecamatan}
-            </p>
-            <p className="text-[10px] text-slate-500">
-              {inheritedAlamat.kota}, {inheritedAlamat.provinsi} {inheritedAlamat.kodePos}
-            </p>
-          </div>
-        )}
-
-        {overrideAlamat && (
-          <div className="mt-2.5 grid grid-cols-1 gap-3">
-            <Field label="Jalan / Nomor">
-              <input
-                type="text"
-                value={form.alamatOverride?.jalan ?? ""}
-                onChange={(e) =>
-                  update("alamatOverride", {
-                    ...(form.alamatOverride ?? {
-                      jalan: "", kelurahan: "", kecamatan: "", kota: "", provinsi: "", kodePos: "", kodeWilayah: "",
-                    }),
-                    jalan: e.target.value,
-                  })
-                }
-                className={fieldCls}
-              />
-            </Field>
-            <p className="text-[10px] text-slate-400">
-              Lengkapi sisa kolom alamat di sini saat alamat override diaktifkan.
-            </p>
-          </div>
-        )}
+        <BagianAlamat
+          id={id}
+          medan="alamatOverride"
+          sumber={{
+            label: "Ikuti alamat unit",
+            ket: `Sama dengan alamat ${parentName}. Matikan bila ruangan ini berada di alamat lain.`,
+            kosong: `Alamat ${parentName} belum diisi. Ruangan tetap bisa disimpan, dan alamatnya mengikuti unitnya sesudah diisi.`,
+            alamat: alamatUnit,
+          }}
+          nilai={{ ikut: !form.alamatOverride, alamat: form.alamatOverride ?? alamatUnit ?? ALAMAT_KOSONG }}
+          galat={galat}
+          onUbah={({ ikut, alamat }) => update("alamatOverride", ikut ? undefined : { ...alamat })}
+        />
       </FormSection>
 
       {/* Bed Manager — sub-collection per ruangan */}
@@ -250,29 +192,13 @@ export default function LocationForm({
           beds={form.beds}
           kapasitas={form.kapasitas}
           existingBedKodes={bedKodes(nodes)}
+          id={id}
+          galat={galat}
           onChange={handleBedsChange}
         />
       )}
 
-      {/* Submit */}
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        <p className="text-[10px] text-slate-400">
-          {saving ? "Menyimpan…" : dirty ? "Perubahan belum disimpan" : "Tidak ada perubahan"}
-        </p>
-        <button
-          type="submit"
-          disabled={!dirty || saving}
-          className={cn(
-            "flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-sm transition",
-            dirty && !saving
-              ? "bg-teal-600 text-white hover:bg-teal-700 active:scale-[0.98]"
-              : "cursor-not-allowed bg-slate-100 text-slate-400",
-          )}
-        >
-          <Save size={12} />
-          {saving ? "Menyimpan…" : "Simpan Perubahan"}
-        </button>
-      </div>
+      <KakiNode dirty={dirty} memproses={memproses} galat={galat} />
     </form>
   );
 }

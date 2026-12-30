@@ -17,7 +17,7 @@ export default function DetailPanel({
   selected, nodes, onSave, onDelete,
 }: DetailPanelProps) {
   return (
-    <section className="flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="relative flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="px-5 py-5">
         <AnimatePresence mode="wait">
           {!selected ? (

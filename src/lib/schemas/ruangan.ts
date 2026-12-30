@@ -5,6 +5,7 @@
 // Mapping entity→DTO ada di Service. Di sini hanya schema input + TIPE DTO.
 
 import { z } from "zod";
+import { kodeWilayahAlamatSah } from "@/lib/master/wilayah/kode";
 
 // ── Enum (vocab FE; Service map ke Prisma `master`) ───────────────────────────
 export const OrgType = z.enum(["prov", "dept", "dept-clin", "team"]);
@@ -18,7 +19,7 @@ export const LocationKelas = z.enum(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "�
 export const BedStatus = z.enum(["active", "inactive", "suspended"]);
 
 // ── Sub-objek ─────────────────────────────────────────────────────────────────
-// Alamat mengikuti FE `Alamat` (nama-based + 1 kodeWilayah Kemendagri 10-digit).
+// Alamat mengikuti FE `Alamat` (nama-based + 1 kodeWilayah Kemendagri bertitik, mis. 71.10.04.2022).
 // Service menyimpan ke kolom kode+nama per level (kodeWilayah → kelurahanKode).
 export const AlamatInput = z.object({
   jalan: z.string().trim().max(300).optional(),
@@ -27,12 +28,15 @@ export const AlamatInput = z.object({
   kota: z.string().trim().max(120).optional(),
   provinsi: z.string().trim().max(120).optional(),
   kodePos: z.string().trim().max(10).optional(),
-  kodeWilayah: z.string().trim().max(12).optional(),
+  kodeWilayah: z.string().trim().refine(kodeWilayahAlamatSah, "Wilayahnya tidak dikenali. Pilih ulang dari provinsi.").optional(),
 });
 
+const LINTANG = "Latitude antara -90 dan 90";
+const BUJUR = "Longitude antara -180 dan 180";
+
 export const GpsInput = z.object({
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
+  lat: z.number().min(-90, LINTANG).max(90, LINTANG),
+  lng: z.number().min(-180, BUJUR).max(180, BUJUR),
 });
 
 const kode = z.string().trim().min(1, "Kode wajib").max(30);
@@ -49,7 +53,7 @@ export const CreateUnitInput = z.object({
   active: z.boolean().default(true),
   telp: z.string().trim().max(30).optional(),
   email: z.string().trim().email("Email tidak valid").max(120).optional(),
-  alamat: AlamatInput.optional(),
+  alamat: AlamatInput.nullish(),
   gps: GpsInput.optional(),
 });
 
@@ -61,9 +65,9 @@ export const UpdateUnitInput = z.object({
   kode: kode.optional(),
   orgType: OrgType.optional(),
   active: z.boolean().optional(),
-  telp: z.string().trim().max(30).optional(),
-  email: z.string().trim().email().max(120).optional(),
-  alamat: AlamatInput.optional(),
+  telp: z.string().trim().max(30).nullable().optional(),
+  email: z.string().trim().email("Email tidak valid").max(120).nullable().optional(),
+  alamat: AlamatInput.nullish(),
   gps: GpsInput.nullable().optional(), // null → hapus koordinat
 });
 
@@ -151,6 +155,7 @@ export interface OrganizationDTO {
   telp: string;
   email?: string;
   alamat: AlamatDTO;
+  ikutAlamatRs: boolean;
   gps?: { lat: number; lng: number };
   parentId: string | null; // null = root RS
   isRoot: boolean;

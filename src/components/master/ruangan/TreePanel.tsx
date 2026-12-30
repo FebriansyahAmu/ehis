@@ -88,7 +88,7 @@ export default function TreePanel({
       </div>
 
       {/* Tree */}
-      <div className="flex-1 overflow-y-auto px-2 pb-3 pt-1">
+      <div className="relative flex-1 overflow-y-auto px-2 pb-3 pt-1">
         {rootNodes.length === 0 ? (
           <EmptyState onAddRoot={onAddRoot} />
         ) : visibleIds && visibleIds.size === 0 ? (

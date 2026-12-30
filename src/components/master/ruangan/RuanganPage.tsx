@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils";
 import { RS_ROOT_ID } from "@/lib/master/rsConfig";
 import {
   type AnyNode, type OrganizationNode, type LocationNode, type BedSubRecord,
-  newId, getNodeById, isRSRoot, countAllBeds, genKode, unitKodes, ruanganKodes,
+  newId, getNodeById, getRSRoot, isRSRoot, countAllBeds, genKode, unitKodes, ruanganKodes,
 } from "./ruanganShared";
 import * as ruanganApi from "@/lib/api/ruangan";
 import { ApiError } from "@/lib/api/client";
+import { galatMedan } from "@/lib/api/galatMedan";
+import { ALAMAT_KOSONG, alamatUnitBaru } from "@/lib/master/ruangan/alamat";
 import { toast } from "@/lib/ui/toastStore";
 import TreePanel from "./TreePanel";
 import DetailPanel from "./DetailPanel";
@@ -19,8 +21,16 @@ import type { AddKind } from "./TreeNode";
 
 /** Pesan error aman dari server (envelope) untuk toast/alert. */
 function errMsg(e: unknown): string {
-  if (e instanceof ApiError) return e.message;
+  if (e instanceof ApiError) return Object.values(galatMedan(e))[0] ?? e.message;
   return e instanceof Error ? e.message : "Terjadi kesalahan";
+}
+
+async function simpanBed(bed: BedSubRecord, kirim: () => Promise<unknown>): Promise<void> {
+  try {
+    await kirim();
+  } catch (e) {
+    throw new Error(`Bed ${bed.name}: ${errMsg(e)}`, { cause: e });
+  }
 }
 
 // ── Skeleton ───────────────────────────────────────────────
@@ -104,10 +114,9 @@ export default function RuanganPage({
   const [deleting, setDeleting] = useState(false);
 
   // Root RS asli dari pohon (UUID dari DB). Fallback RS_ROOT_ID bila pohon kosong.
-  const rootId = useMemo(
-    () => nodes.find((n) => n.type === "Organization" && (n as OrganizationNode).isRoot)?.id ?? RS_ROOT_ID,
-    [nodes],
-  );
+  const root = useMemo(() => getRSRoot(nodes), [nodes]);
+  const rootId = root?.id ?? RS_ROOT_ID;
+  const alamatRs = root?.alamat ?? ALAMAT_KOSONG;
 
   /** GET tree → state. Dipakai saat mount + resync pasca-mutasi (API-RULES §6.1). */
   const reload = useCallback(async (signal?: AbortSignal): Promise<AnyNode[]> => {
@@ -167,8 +176,11 @@ export default function RuanganPage({
     // Location
     if (next.version === undefined) {
       const created = await ruanganApi.createRuangan(next);
-      for (const b of next.beds) await ruanganApi.addBed(created.id, b); // kapasitas sudah di-set
-      await reloadAndSelect(created.id);
+      try {
+        for (const b of next.beds) await simpanBed(b, () => ruanganApi.addBed(created.id, b));
+      } finally {
+        await reloadAndSelect(created.id);
+      }
       return;
     }
 
@@ -188,10 +200,10 @@ export default function RuanganPage({
       const before = prevById.get(b.id);
       if (!before) { added.push(b); continue; } // bed baru (id sementara)
       if (before.name !== b.name || before.kode !== b.kode || before.status !== b.status) {
-        await ruanganApi.updateBed(b);
+        await simpanBed(b, () => ruanganApi.updateBed(b));
       }
     }
-    for (const b of added) await ruanganApi.addBed(next.id, b);
+    for (const b of added) await simpanBed(b, () => ruanganApi.addBed(next.id, b));
     await reloadAndSelect(next.id);
   }, [nodes, reloadAndSelect]);
 
@@ -254,9 +266,7 @@ export default function RuanganPage({
       orgType: "dept",
       active: true,
       telp: "",
-      alamat: {
-        jalan: "", kelurahan: "", kecamatan: "", kota: "", provinsi: "", kodePos: "", kodeWilayah: "",
-      },
+      ...alamatUnitBaru(alamatRs),
       parentId: rootId,
     };
     setNodes((prev) => [...prev, newNode]);
@@ -266,6 +276,11 @@ export default function RuanganPage({
   /** "+" pada Organization → menu pilih Sub-Unit atau Ruangan */
   const handleAddChild = (parent: AnyNode, kind: AddKind) => {
     if (parent.type !== "Organization") return;
+    if (parent.version === undefined) {
+      setSelectedId(parent.id);
+      toast.warning("Simpan unitnya dulu", `${parent.name} belum tersimpan, jadi belum bisa diisi sub-unit atau ruangan.`);
+      return;
+    }
 
     if (kind === "sub-org") {
       const newNode: OrganizationNode = {
@@ -276,7 +291,7 @@ export default function RuanganPage({
         orgType: "dept",
         active: true,
         telp: "",
-        alamat: { ...parent.alamat },
+        ...alamatUnitBaru(alamatRs, parent),
         parentId: parent.id,
       };
       setNodes((prev) => [...prev, newNode]);
@@ -336,7 +351,7 @@ export default function RuanganPage({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.25 }}
-          className="flex h-full flex-col gap-4 p-6"
+          className="flex flex-col gap-4 p-6 lg:h-full"
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
@@ -381,7 +396,7 @@ export default function RuanganPage({
           </div>
 
           {/* Two-panel */}
-          <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+          <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
             <TreePanel
               nodes={nodes}
               selectedId={selectedId}

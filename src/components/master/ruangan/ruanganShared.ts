@@ -38,7 +38,7 @@ export interface Alamat {
   kota: string;
   provinsi: string;
   kodePos: string;
-  /** Kode Kemendagri 10-digit */
+  /** Kode Kemendagri bertitik, mis. 71.10.04.2022 */
   kodeWilayah: string;
 }
 
@@ -59,6 +59,7 @@ export interface OrganizationNode {
   telp: string;
   email?: string;
   alamat: Alamat;
+  ikutAlamatRs?: boolean;
   gps?: GPS;
   /** null hanya untuk RS root. Unit reguler partOf ke RS root atau parent Org lain. */
   parentId: string | null;
@@ -144,43 +145,6 @@ export const BED_STATUS_CFG: Record<
   active:    { label: "Aktif",       bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-300" },
   inactive:  { label: "Non-Aktif",   bg: "bg-slate-100",  text: "text-slate-500",   ring: "ring-slate-300" },
   suspended: { label: "Maintenance", bg: "bg-amber-50",   text: "text-amber-700",   ring: "ring-amber-300" },
-};
-
-// ── Kemendagri (mini sample — production: import JSON ~500KB) ─
-
-export const PROVINSI_LIST: { kode: string; nama: string }[] = [
-  { kode: "31", nama: "DKI Jakarta" },
-  { kode: "32", nama: "Jawa Barat" },
-  { kode: "33", nama: "Jawa Tengah" },
-  { kode: "35", nama: "Jawa Timur" },
-  { kode: "36", nama: "Banten" },
-];
-
-export const KOTA_BY_PROVINSI: Record<string, { kode: string; nama: string }[]> = {
-  "31": [
-    { kode: "3171", nama: "Jakarta Pusat" },
-    { kode: "3172", nama: "Jakarta Utara" },
-    { kode: "3173", nama: "Jakarta Barat" },
-    { kode: "3174", nama: "Jakarta Selatan" },
-    { kode: "3175", nama: "Jakarta Timur" },
-  ],
-  "32": [
-    { kode: "3273", nama: "Kota Bandung" },
-    { kode: "3275", nama: "Kota Bekasi" },
-    { kode: "3276", nama: "Kota Depok" },
-  ],
-  "33": [
-    { kode: "3374", nama: "Kota Semarang" },
-    { kode: "3372", nama: "Kota Surakarta" },
-  ],
-  "35": [
-    { kode: "3578", nama: "Kota Surabaya" },
-    { kode: "3573", nama: "Kota Malang" },
-  ],
-  "36": [
-    { kode: "3671", nama: "Kota Tangerang" },
-    { kode: "3674", nama: "Kota Tangerang Selatan" },
-  ],
 };
 
 // ── Mock Data ─────────────────────────────────────────────
@@ -356,6 +320,9 @@ export function isRSRoot(node: AnyNode | null | undefined): boolean {
   // DTO: flag isRoot (id = UUID asli). Mock/legacy: id === RS_ROOT_ID.
   return (node.type === "Organization" && node.isRoot === true) || node.id === RS_ROOT_ID;
 }
+
+export const getRSRoot = (nodes: AnyNode[]): OrganizationNode | undefined =>
+  nodes.find((n): n is OrganizationNode => n.type === "Organization" && isRSRoot(n));
 
 export function getChildren(nodes: AnyNode[], parentId: string | null): AnyNode[] {
   return nodes.filter((n) => n.parentId === parentId);
