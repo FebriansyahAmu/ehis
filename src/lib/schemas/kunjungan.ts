@@ -3,8 +3,10 @@
 // (mirror enum Prisma encounter/bpjs). Mapping entity→DTO ada di Service.
 
 import { z } from "zod";
+import { KELAS_RAWAT } from "@/lib/ruangan/jenisRuangan";
 import { TipePenjamin } from "@/lib/schemas/patient";
 import { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
+import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 import type { JumlahCatatan } from "@/lib/kunjungan/catatanKlinis";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
 
@@ -18,7 +20,7 @@ export const AsalRujukan = z.enum(["Faskes1", "Faskes2"]);
 export const JenisPelayananSep = z.enum(["RawatInap", "RawatJalan"]);
 export const TujuanKunjungan = z.enum(["Normal", "Prosedur", "KonsulDokter"]);
 export const LakaLantas = z.enum(["BKLL", "KLL_BKK", "KLL_KK", "KK"]);
-export const KelasRawat = z.enum(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"]);
+export const KelasRawat = z.enum(KELAS_RAWAT);
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD");
 const HHMM = z.string().regex(/^\d{2}:\d{2}$/, "Format jam harus HH:MM");
@@ -182,6 +184,7 @@ export const WorklistQuery = z.object({
   dari: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal 'dari' tidak valid").optional(),
   sampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal 'sampai' tidak valid").optional(),
   hari: z.enum(["ini", "sebelumnya"]).optional(),
+  belumDiadmisi: z.literal("1").optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 }).refine(({ hari, dari, sampai }) => !hari || (!dari && !sampai), {
@@ -318,12 +321,14 @@ export interface KunjunganListItemDTO {
   id: string;
   noKunjungan: string;
   unit: string;
+  areaRawat: AreaRawat;
   status: string;
   waktuKunjungan: string; // ISO datetime
   poli: string | null;
   dpjpId: string | null;
   dpjpNama: string | null;
   ruanganId: string | null;
+  ruanganNama: string | null;
   kelas: string | null;
   kelasHak: string | null; // RI — hak kelas (basis tagihan titipan)
   titipan: boolean; // RI — pasien titipan (kamar ≠ hak kelas)
@@ -344,15 +349,12 @@ export interface KunjunganListItemDTO {
   createdAt: string;
 }
 
-export interface KunjunganRiwayatDTO extends KunjunganListItemDTO {
-  ruanganNama: string | null;
-}
-
 export interface KunjunganDTO {
   id: string;
   noKunjungan: string;
   noPendaftaran: string | null;
   unit: string;
+  areaRawat: AreaRawat;
   status: string;
   waktuKunjungan: string; // ISO datetime
   poli: string | null;

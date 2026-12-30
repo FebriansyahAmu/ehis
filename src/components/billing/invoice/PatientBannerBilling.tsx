@@ -7,7 +7,7 @@ import {
   Calendar, Stethoscope, BadgeCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { UNIT_CFG, KELAS_CFG } from "../tagihan/tagihanShared";
+import { UNIT_CFG, labelKelasTagihan } from "../tagihan/tagihanShared";
 import { STATUS_BANNER_CFG } from "./invoiceShared";
 import type { InvoiceDetail } from "./invoiceShared";
 import InvoiceStatusTimeline from "./InvoiceStatusTimeline";
@@ -21,7 +21,6 @@ interface Props {
 
 export default function PatientBannerBilling({ detail, onPrint, onSubmitKlaim, onRefund }: Props) {
   const unit  = UNIT_CFG[detail.unit];
-  const kelas = KELAS_CFG[detail.kelas];
   const stat  = STATUS_BANNER_CFG[detail.status];
   const StatusIcon = stat.icon;
   const UnitIcon   = unit.icon;
@@ -72,7 +71,7 @@ export default function PatientBannerBilling({ detail, onPrint, onSubmitKlaim, o
               <Chip icon={UnitIcon} bg={unit.bg} text={unit.text} ring={unit.ring}>
                 {unit.label}
               </Chip>
-              <Chip>{kelas.label}</Chip>
+              <Chip>{labelKelasTagihan(detail.kelas)}</Chip>
               <Chip bg="bg-slate-50" text="text-slate-700" ring="ring-slate-200">
                 {detail.penjamin.nama}
               </Chip>

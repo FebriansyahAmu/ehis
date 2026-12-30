@@ -5,6 +5,7 @@
  * Contoh resmi: docs/fhir-postman/resources/Location.json.
  */
 
+import { LABEL_JENIS_RUANGAN } from "@/lib/ruangan/jenisRuangan";
 import { orgIdentifierSystem, type FhirResourceBase } from "../fhirShared";
 import { toFhirAddress, type FhirAddress, type LocalAddress } from "./address";
 
@@ -36,9 +37,7 @@ export interface FhirLocation extends FhirResourceBase {
 const PHYSICAL_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/location-physical-type";
 
 const TYPE_LABEL: Record<string, string> = {
-  Rawat_Inap: "Rawat Inap", Rawat_Jalan: "Rawat Jalan", ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-  IGD: "IGD", OK: "Kamar Operasi", Penunjang: "Penunjang", Laboratorium: "Laboratorium",
-  Radiologi: "Radiologi", Farmasi: "Farmasi", Gudang_Farmasi: "Gudang Farmasi", Gudang: "Gudang",
+  ...LABEL_JENIS_RUANGAN, Rawat_Jalan: "Rawat Jalan", Penunjang: "Penunjang", Farmasi: "Farmasi", Gudang: "Gudang",
 };
 
 export function toFhirLocation(

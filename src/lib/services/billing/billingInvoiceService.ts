@@ -15,7 +15,7 @@ import { catatAudit, type AuditMeta } from "./catatAudit";
 import { listKoreksi } from "./koreksiTagihanService";
 import { nomorDokumen } from "./nomorDokumen";
 import { nilaiBersih, rincianBersih, rincianFinal } from "./rincianTagihan";
-import { TANPA_PENYESUAIAN, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
+import { TANPA_PENYESUAIAN, kamarBelumBertarif, lebihBayar, sisaTagihan, statusBayar, totalTagihan } from "@/lib/billing/hitungTagihan";
 import { pastikanKwitansiBisaBatal, pastikanShiftBerjalan } from "./jagaShift";
 import { pastikanUangBolehBerubah } from "./jagaUang";
 import { resolveActorNama } from "@/lib/services/actorName";
@@ -288,7 +288,7 @@ async function catatPembayaran(
 
 async function finalisasiBilaLunas(kunjunganId: string, actor: Actor): Promise<InvoiceStateDTO> {
   const state = await getInvoiceState(kunjunganId);
-  if (state.lifecycle !== "Draft" || state.subtotal <= 0 || state.sisa > 0) return state;
+  if (state.lifecycle !== "Draft" || state.subtotal <= 0 || state.sisa > 0 || kamarBelumBertarif(state.items)) return state;
   try {
     return await finalizeInvoice(kunjunganId, { force: true }, actor);
   } catch {

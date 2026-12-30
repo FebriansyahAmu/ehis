@@ -7,7 +7,7 @@
  * (urutan dijamin `encounterTimeline`); IGD dengan triase: arrived → triaged [waktuTriase → dilayaniAt] →
  * in-progress (contoh resmi IGD).
  * Saat finished (S2, docs/fhir-mapping/L01): `length` · `diagnosis` CC (keluhan, L03) + DD + AD (L13, S6a) ·
- * `dischargeDisposition` (L24, meninggal exp-lt48h/exp-gt48h). `classHistory` & `location.period` selalu.
+ * `dischargeDisposition` (L24, meninggal exp-lt48h/exp-gt48h). `classHistory` selalu; `location` = satu entri per tempat yang ditempati, berurutan.
  * Contoh resmi: docs/fhir-postman/resources/Encounter.json + bundles/*.json (entry Encounter).
  */
 
@@ -17,6 +17,7 @@ import {
   UPGRADE_CLASS, dischargeDispositionOf, lookup, type KunjunganUnit, type UpgradeClass,
 } from "../conceptMap";
 import { lamaKunjunganOf } from "../links/encounterFinal";
+import { periodeLokasi, type LokasiRawat } from "../links/lokasiRawat";
 
 export type EncounterStatus = "arrived" | "in-progress" | "finished" | "cancelled";
 
@@ -41,7 +42,7 @@ export interface EncounterRefs {
   orgId: string;
   patient: { ihsId: string; nama: string };
   practitioner?: { ihsId: string; nama: string };
-  location?: { ihsId: string; nama: string };
+  locations?: (Omit<LokasiRawat, "ruanganId"> & { ihsId: string; nama: string })[];
   /** Condition diagnosis terpetakan (L13, use DD) — wajib untuk status finished (FG-27). */
   diagnoses?: { ihsId: string; display: string; rank: number }[];
   /** Condition keluhan utama (L03, use CC) — wajib untuk status finished [V semua playbook]. */
@@ -65,13 +66,13 @@ export function encounterStatusOf(status: string): EncounterStatus | null {
   return null;
 }
 
-function serviceClassExtension(e: LocalEncounter) {
+function serviceClassExtension(e: LocalEncounter, kelasLokasi: string | null) {
   const inpatient = e.unit === "RawatInap";
-  const kelas = inpatient ? lookup(SERVICE_CLASS_INPATIENT, e.kelas) : SERVICE_CLASS_OUTPATIENT_REGULER;
+  const kelas = inpatient ? lookup(SERVICE_CLASS_INPATIENT, kelasLokasi) : SERVICE_CLASS_OUTPATIENT_REGULER;
   if (!kelas) return undefined; // RI tanpa kelas terpetakan (ICU/HCU/Isolasi) → tanpa extension (FG-28)
 
   let upgrade: UpgradeClass = "kelas-tetap";
-  const kamar = lookup(KELAS_RANK, e.kelas);
+  const kamar = lookup(KELAS_RANK, kelasLokasi);
   const hak = lookup(KELAS_RANK, e.kelasHak);
   if (inpatient && e.titipan) upgrade = "titip-rawat";
   else if (inpatient && kamar && hak) {
@@ -146,7 +147,16 @@ export function toFhirEncounter(e: LocalEncounter, refs: EncounterRefs, status: 
     : e.disposisi?.jenis === "Rawat_Inap"
       ? "Pasien dipindahkan ke rawat inap" // teks contoh resmi IGD untuk `oth`
       : e.disposisi?.instruksi || undefined;
-  const serviceClass = serviceClassExtension(e);
+  const location = (refs.locations ?? []).flatMap((l) => {
+    const p = periodeLokasi(l, { datang: arrived, pulang: done });
+    if (!p) return [];
+    const serviceClass = serviceClassExtension(e, l.kelas);
+    return [{
+      location: { reference: `Location/${l.ihsId}`, display: l.nama },
+      period: { start: t(p.start), ...(p.end ? { end: t(p.end) } : {}) },
+      ...(serviceClass ? { extension: serviceClass } : {}),
+    }];
+  });
 
   const diagnosis = status === "finished"
     ? [
@@ -183,14 +193,7 @@ export function toFhirEncounter(e: LocalEncounter, refs: EncounterRefs, status: 
     } : {}),
     period,
     ...(done ? { length: lamaKunjunganOf(e.unit, arrived, done) } : {}),
-    ...(refs.location ? {
-      // 1 lokasi ber-period = ruangan terkini. Riwayat pindah ruangan/bed (tab Mutasi) belum dikirim — FG-30/FG-159.
-      location: [{
-        location: { reference: `Location/${refs.location.ihsId}`, display: refs.location.nama },
-        period,
-        ...(serviceClass ? { extension: serviceClass } : {}),
-      }],
-    } : {}),
+    ...(location.length ? { location } : {}),
     ...(diagnosis.length ? { diagnosis } : {}),
     ...(disp ? {
       hospitalization: {

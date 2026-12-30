@@ -1,4 +1,5 @@
 import { RS_PROFIL, RS_ROOT_ID } from "@/lib/master/rsConfig";
+import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -10,22 +11,7 @@ export type NodeType = "Organization" | "Location";
  */
 export type OrgType = "prov" | "dept" | "dept-clin" | "team";
 
-export type LocationType =
-  | "Rawat_Inap"
-  | "Rawat_Jalan"
-  | "ICU"
-  | "HCU"
-  | "Isolasi"
-  | "IGD"
-  | "OK"
-  | "Penunjang" // DEPRECATED — dipecah jadi Laboratorium + Radiologi (2026-06-18). Disimpan utk baris lama.
-  | "Laboratorium"
-  | "Radiologi"
-  | "Farmasi"
-  | "Gudang_Farmasi"
-  | "Gudang"
-  | "Troli_Emergensi"
-  | "Stok_Ruangan";
+export type LocationType = JenisRuangan;
 
 export type LocationKelas = "VIP" | "Kelas_1" | "Kelas_2" | "Kelas_3" | "—";
 
@@ -119,24 +105,6 @@ export const ORG_TYPE_CFG: Record<
   dept:        { label: "Departemen / Instalasi", desc: "Unit operasional formal",         bg: "bg-teal-50",    text: "text-teal-700" },
   "dept-clin": { label: "Departemen Klinis",   desc: "KSM (Kelompok Staf Medis)",          bg: "bg-sky-50",     text: "text-sky-700" },
   team:        { label: "Tim",                 desc: "Tim fungsional (PPI, K3, Mutu, dll)", bg: "bg-amber-50",  text: "text-amber-700" },
-};
-
-export const LOCATION_TYPE_LABEL: Record<LocationType, string> = {
-  Rawat_Inap:  "Rawat Inap",
-  Rawat_Jalan: "Rawat Jalan / Poli",
-  ICU:         "ICU",
-  HCU:         "HCU",
-  Isolasi:     "Isolasi",
-  IGD:         "IGD",
-  OK:          "Kamar Operasi",
-  Penunjang:   "Penunjang (lama)",
-  Laboratorium: "Laboratorium",
-  Radiologi:   "Radiologi",
-  Farmasi:        "Farmasi / Depo Obat",
-  Gudang_Farmasi: "Gudang Farmasi",
-  Gudang:         "Gudang / Logistik",
-  Troli_Emergensi: "Troli Emergensi",
-  Stok_Ruangan:    "Stok Obat Ruangan",
 };
 
 export const BED_STATUS_CFG: Record<

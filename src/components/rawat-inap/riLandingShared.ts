@@ -3,13 +3,11 @@
 // (LocationNode RI) + alokasi bed aktif (BedAllocationDTO). Tanpa data mock.
 
 import type { LucideIcon } from "lucide-react";
-import { Activity, HeartPulse, ShieldAlert, Crown, Star, BedDouble, Users } from "lucide-react";
+import { Activity, Baby, BedDouble, Crown, Heart, HeartPulse, MonitorDot, ShieldAlert, Star, ToyBrick, Users } from "lucide-react";
 import type { LocationNode } from "@/components/master/ruangan/ruanganShared";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { RIKelas, RIPenjamin } from "@/lib/data";
-
-/** Location types yang dianggap "rawat inap". */
-export const RI_LOCATION_TYPES = new Set(["Rawat_Inap", "ICU", "HCU", "Isolasi"]);
+import { KELAS_BANGSAL, KELAS_KHUSUS, LABEL_KELAS, kelasRuangan, ruangInap } from "@/lib/ruangan/jenisRuangan";
 
 export type BedState = "available" | "occupied" | "reserved" | "inactive";
 
@@ -21,18 +19,12 @@ export interface BedItem {
   alloc?: BedAllocationDTO;
 }
 
-/** Kelas efektif sebuah ruangan RI: ICU/HCU/Isolasi dari tipe; selain itu dari `kelas` master. */
-export function riKelasOf(room: LocationNode): RIKelas {
-  if (room.locationType === "ICU") return "ICU";
-  if (room.locationType === "HCU") return "HCU";
-  if (room.locationType === "Isolasi") return "Isolasi";
-  return room.kelas === "—" ? "Kelas_3" : (room.kelas as RIKelas);
-}
+export const riKelasOf = (room: LocationNode): RIKelas => kelasRuangan(room) ?? "Kelas_3";
 
 /** Filter tree → ruangan RI saja (punya bed). */
 export function riRoomsFromTree(tree: { type: string }[]): LocationNode[] {
   return (tree as LocationNode[]).filter(
-    (n) => n.type === "Location" && RI_LOCATION_TYPES.has(n.locationType),
+    (n) => n.type === "Location" && ruangInap(n.locationType),
   );
 }
 
@@ -94,14 +86,20 @@ export interface KelasCfg {
   dot: string;
 }
 
+const INTENSIF = { tile: "bg-rose-100 text-rose-700", dot: "bg-rose-500" };
+
 export const RI_KELAS_CFG: Record<RIKelas, KelasCfg> = {
-  ICU:     { label: "ICU",     icon: Activity,    tile: "bg-rose-100 text-rose-700",     dot: "bg-rose-500" },
-  HCU:     { label: "HCU",     icon: HeartPulse,  tile: "bg-orange-100 text-orange-700", dot: "bg-orange-500" },
-  Isolasi: { label: "Isolasi", icon: ShieldAlert, tile: "bg-teal-100 text-teal-700",     dot: "bg-teal-500" },
-  VIP:     { label: "VIP",     icon: Crown,       tile: "bg-amber-100 text-amber-700",   dot: "bg-amber-500" },
-  Kelas_1: { label: "Kelas 1", icon: Star,        tile: "bg-sky-100 text-sky-700",       dot: "bg-sky-500" },
-  Kelas_2: { label: "Kelas 2", icon: BedDouble,   tile: "bg-cyan-100 text-cyan-700",     dot: "bg-cyan-500" },
-  Kelas_3: { label: "Kelas 3", icon: Users,       tile: "bg-slate-200 text-slate-700",   dot: "bg-slate-500" },
+  ICU:           { label: LABEL_KELAS.ICU,           icon: Activity,    ...INTENSIF },
+  ICCU:          { label: LABEL_KELAS.ICCU,          icon: Heart,       ...INTENSIF },
+  NICU:          { label: LABEL_KELAS.NICU,          icon: Baby,        ...INTENSIF },
+  PICU:          { label: LABEL_KELAS.PICU,          icon: ToyBrick,    ...INTENSIF },
+  Intensif_Lain: { label: LABEL_KELAS.Intensif_Lain, icon: MonitorDot,  ...INTENSIF },
+  HCU:           { label: LABEL_KELAS.HCU,           icon: HeartPulse,  tile: "bg-orange-100 text-orange-700", dot: "bg-orange-500" },
+  Isolasi:       { label: LABEL_KELAS.Isolasi,       icon: ShieldAlert, tile: "bg-teal-100 text-teal-700",     dot: "bg-teal-500" },
+  VIP:           { label: LABEL_KELAS.VIP,           icon: Crown,       tile: "bg-amber-100 text-amber-700",   dot: "bg-amber-500" },
+  Kelas_1:       { label: LABEL_KELAS.Kelas_1,       icon: Star,        tile: "bg-sky-100 text-sky-700",       dot: "bg-sky-500" },
+  Kelas_2:       { label: LABEL_KELAS.Kelas_2,       icon: BedDouble,   tile: "bg-cyan-100 text-cyan-700",     dot: "bg-cyan-500" },
+  Kelas_3:       { label: LABEL_KELAS.Kelas_3,       icon: Users,       tile: "bg-slate-200 text-slate-700",   dot: "bg-slate-500" },
 };
 
 // ── Palet status okupansi bed (satu sumber untuk ringkasan, bilah komposisi, peta) ──
@@ -133,7 +131,7 @@ export function borTone(bor: number): { label: string; text: string; bar: string
   return { label: "Di bawah ideal", text: "text-amber-700", bar: "bg-amber-400", badge: "bg-amber-100 text-amber-800" };
 }
 
-export const RI_KELAS_ORDER: RIKelas[] = ["ICU", "HCU", "Isolasi", "VIP", "Kelas_1", "Kelas_2", "Kelas_3"];
+export const RI_KELAS_ORDER: RIKelas[] = [...KELAS_KHUSUS, ...KELAS_BANGSAL];
 
 export const RI_PENJAMIN_LABEL: Record<RIPenjamin, string> = {
   BPJS_PBI: "BPJS PBI", BPJS_Non_PBI: "BPJS Non-PBI",

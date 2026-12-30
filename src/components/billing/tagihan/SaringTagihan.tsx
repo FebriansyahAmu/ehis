@@ -5,8 +5,9 @@ import { DatePicker } from "@/components/shared/inputs/DatePicker";
 import { Segmen, SENTUH, type OpsiSegmen } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import type { RingkasanTagihanDTO } from "@/lib/api/billing/cariTagihan";
-import { KELAS_TAGIHAN, PENJAMIN_TAGIHAN, UNIT_TAGIHAN } from "@/lib/billing/saringanTagihan";
-import { LABEL_PENJAMIN, labelKelas, labelUnit } from "./petaTagihan";
+import { PENJAMIN_TAGIHAN, UNIT_TAGIHAN } from "@/lib/billing/saringanTagihan";
+import { KELAS_RAWAT, labelKelas } from "@/lib/ruangan/jenisRuangan";
+import { LABEL_PENJAMIN, labelUnit } from "./petaTagihan";
 import { SEMUA, jumlahSaringan, type Periode, type SaringanLayar, type StatusDaftar } from "./saringanLayar";
 
 type Ubah = (patch: Partial<SaringanLayar>) => void;
@@ -26,7 +27,7 @@ const UNIT: OpsiSegmen<SaringanLayar["unit"]>[] = [
 
 const KELAS: OpsiSegmen<SaringanLayar["kelas"]>[] = [
   { value: SEMUA, label: "Semua kelas" },
-  ...KELAS_TAGIHAN.map((kelas) => ({ value: kelas, label: labelKelas(kelas) })),
+  ...KELAS_RAWAT.map((kelas) => ({ value: kelas, label: labelKelas(kelas) })),
 ];
 
 const PENJAMIN: OpsiSegmen<SaringanLayar["penjamin"]>[] = [

@@ -18,6 +18,7 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
     noKunjungan: k.noKunjungan,
     noPendaftaran: k.noPendaftaran,
     unit: k.unit,
+    areaRawat: k.areaRawat,
     status: k.status,
     waktuKunjungan: k.waktuKunjungan.toISOString(),
     poli: k.poli,
@@ -64,17 +65,22 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
   };
 }
 
-export function toKunjunganListDTO(k: KunjunganListEntity, dpjpNama: string | null): KunjunganListItemDTO {
+export function toKunjunganListDTO(
+  k: KunjunganListEntity,
+  { dpjpNama, ruanganNama }: Pick<KunjunganListItemDTO, "dpjpNama" | "ruanganNama">,
+): KunjunganListItemDTO {
   return {
     id: k.id,
     noKunjungan: k.noKunjungan,
     unit: k.unit,
+    areaRawat: k.areaRawat,
     status: k.status,
     waktuKunjungan: k.waktuKunjungan.toISOString(),
     poli: k.poli,
     dpjpId: k.dpjpId,
     dpjpNama,
     ruanganId: k.ruanganId,
+    ruanganNama,
     kelas: k.kelas,
     kelasHak: k.kelasHak,
     titipan: k.titipan,

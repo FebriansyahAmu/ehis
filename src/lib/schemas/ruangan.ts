@@ -6,14 +6,11 @@
 
 import { z } from "zod";
 import { kodeWilayahAlamatSah } from "@/lib/master/wilayah/kode";
+import { JENIS_LAMA, JENIS_RUANGAN } from "@/lib/ruangan/jenisRuangan";
 
 // ── Enum (vocab FE; Service map ke Prisma `master`) ───────────────────────────
 export const OrgType = z.enum(["prov", "dept", "dept-clin", "team"]);
-export const LocationType = z.enum([
-  // "Penunjang" DEPRECATED (dipecah → Laboratorium + Radiologi) — tetap diterima utk baris/enum lama.
-  "Rawat_Inap", "Rawat_Jalan", "ICU", "HCU", "Isolasi", "IGD", "OK",
-  "Penunjang", "Laboratorium", "Radiologi", "Farmasi", "Gudang_Farmasi", "Gudang", "Troli_Emergensi", "Stok_Ruangan",
-]);
+export const LocationType = z.enum([...JENIS_RUANGAN, ...JENIS_LAMA]);
 /// "—" = tak berlaku (→ null di DB). Disertakan agar form FE tak perlu transform.
 export const LocationKelas = z.enum(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "—"]);
 export const BedStatus = z.enum(["active", "inactive", "suspended"]);

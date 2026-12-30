@@ -1,6 +1,7 @@
 // Konstanta & helper tampilan tab Mutasi (IGD · Rawat Inap).
 
 import type { BedState, LokasiDTO } from "@/lib/api/mutasi";
+import { labelKelas } from "@/lib/ruangan/jenisRuangan";
 
 /** Alasan yang sering dipakai — mengisi kolom alasan (tetap bisa diubah bebas). */
 export const ALASAN_PRESET = [
@@ -22,11 +23,7 @@ export const BED_STATE: Record<BedState, { label: string; card: string; dot: str
   unavailable: { label: "Nonaktif", card: "border-slate-200 bg-slate-100 text-slate-500", dot: "bg-slate-400" },
 };
 
-export const kelasLabel = (k: string | null | undefined) => (k ? k.replace("_", " ") : null);
-
-export const LOCATION_TYPE_LABEL: Record<string, string> = {
-  IGD: "IGD", Rawat_Inap: "Rawat Inap", ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
+export const kelasLabel = (k: string | null | undefined) => (k ? labelKelas(k) : null);
 export const isRiRoomType = (t: string) => t !== "IGD";
 
 /** Ukuran tombol aksi tab Mutasi (ringkas, tetap ≥ 36px). */

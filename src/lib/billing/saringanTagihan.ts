@@ -1,3 +1,4 @@
+import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import type { StatusBayar } from "./hitungTagihan";
 
 export const STATUS_TAGIHAN = ["belum-lunas", "dibayar-sebagian", "lunas", "tanpa-biaya", "perlu-dikembalikan", "menunggu-deposit"] as const;
@@ -9,9 +10,6 @@ export type PenjaminTagihan = (typeof PENJAMIN_TAGIHAN)[number];
 export const UNIT_TAGIHAN = ["RawatJalan", "IGD", "RawatInap"] as const;
 export type UnitTagihan = (typeof UNIT_TAGIHAN)[number];
 
-export const KELAS_TAGIHAN = ["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"] as const;
-export type KelasTagihan = (typeof KELAS_TAGIHAN)[number];
-
 export const MIN_KATA = 2;
 export const MAKS_KATA = 80;
 export const MAKS_RINGKASAN = 5_000;
@@ -22,7 +20,7 @@ export interface SaringanTagihan {
   status?: StatusTagihan;
   unit?: UnitTagihan;
   penjamin?: PenjaminTagihan;
-  kelas?: KelasTagihan;
+  kelas?: KelasRawat;
   dari?: string;
   sampai?: string;
 }

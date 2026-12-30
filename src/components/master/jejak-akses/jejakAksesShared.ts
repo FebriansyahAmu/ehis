@@ -1,6 +1,8 @@
 // Label, warna, dan format waktu halaman Jejak Akses rekam medis.
 
 import type { AksesJalur } from "@/lib/api/audit/aksesRekamMedis";
+import { LABEL_AREA } from "@/lib/kunjungan/areaRawat";
+import { AWALAN_TULIS } from "@/lib/schemas/audit/aksesRekamMedis";
 import { localYmd } from "@/lib/time/localTime";
 
 /** Jalur hak akses — teks + warna (bukan warna saja). Teks ≥ 4.5:1 di latar tint. */
@@ -56,17 +58,14 @@ const DOMAIN_LABEL: Record<string, string> = {
 
 /** "asesmen-gizi" → "Asesmen gizi" bila belum dipetakan. */
 export function domainLabel(d: string): string {
+  if (d.startsWith(AWALAN_TULIS)) return `Menulis: ${domainLabel(d.slice(AWALAN_TULIS.length))}`;
   const known = DOMAIN_LABEL[d];
   if (known) return known;
   const s = d.replace(/[-_:]/g, " ").trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : d;
 }
 
-export const UNIT_LABEL: Record<string, string> = {
-  IGD: "IGD",
-  RawatJalan: "Rawat Jalan",
-  RawatInap: "Rawat Inap",
-};
+export const UNIT_LABEL: Record<string, string> = LABEL_AREA;
 
 const fmtTanggalJam = new Intl.DateTimeFormat("id-ID", {
   day: "2-digit",

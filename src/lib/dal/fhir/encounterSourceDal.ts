@@ -69,3 +69,15 @@ export async function getFirstTriaseWaktu(kunjunganId: string, tx?: Tx): Promise
 export function getRuangan(locationId: string, tx?: Tx) {
   return db(tx).location.findFirst({ where: { id: locationId }, select: { nama: true, locationType: true } });
 }
+
+export function listRuangan(ids: string[], tx?: Tx) {
+  return db(tx).location.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true } });
+}
+
+export function listPindahRuangan(kunjunganId: string, tx?: Tx) {
+  return db(tx).mutasi.findMany({
+    where: { kunjunganId, status: "Selesai" },
+    select: { selesaiAt: true, dariRuanganId: true, dariKelas: true, keRuanganId: true, keKelas: true },
+    orderBy: { selesaiAt: "asc" },
+  });
+}

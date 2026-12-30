@@ -12,7 +12,7 @@ import { issueAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { generateRefreshToken, hashRefreshToken, refreshExpiry } from "@/lib/auth/tokens";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
-import { careUnitsFromUnitKerja } from "@/lib/auth/careUnit";
+import { areaKerjaDariUnitKerja, careUnitsFromUnitKerja } from "@/lib/auth/careUnit";
 import { Errors } from "@/lib/errors/appError";
 import type { LoginInput, ChangePasswordInput, SessionDTO } from "@/lib/schemas/auth";
 import type { AuthUserEntity } from "@/lib/dal/authDal";
@@ -55,12 +55,12 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     const isGlobal = activeRoles.some((r) => r.unitScoped === false);
     const unitIds = u.unitScopes.map((s) => s.unitId);
     const careUnits = careUnitsFromUnitKerja(u.pegawai.unitKerja); // ABAC: dari Pegawai.unitKerja
-    return { roleKeys, isGlobal, unitIds, careUnits };
+    return { roleKeys, isGlobal, unitIds, careUnits, areaKerja: areaKerjaDariUnitKerja(u.pegawai.unitKerja) };
   }
 
   function claimsOf(u: AuthUserEntity): AccessPayload {
-    const { roleKeys, isGlobal, unitIds, careUnits } = authzOf(u);
-    return { sub: u.id, pegawaiId: u.pegawaiId, roles: roleKeys, isGlobal, unitIds, careUnits, tokenVersion: u.tokenVersion };
+    const { roleKeys, ...hak } = authzOf(u);
+    return { sub: u.id, pegawaiId: u.pegawaiId, roles: roleKeys, ...hak, tokenVersion: u.tokenVersion };
   }
 
   async function buildSession(u: AuthUserEntity): Promise<SessionDTO> {

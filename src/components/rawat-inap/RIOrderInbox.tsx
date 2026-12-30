@@ -7,14 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/ui/utils";
 import { RI_PENJAMIN_LABEL, fmtTglJam, inisial, relatif } from "./riLandingShared";
+import { labelKelas } from "@/lib/ruangan/jenisRuangan";
 import type { RIOrder } from "./riLandingAdapter";
 import { KelasChip, SENTUH } from "./riUi";
 
 export type { RIOrder } from "./riLandingAdapter";
-
-const KELAS_LABEL: Record<string, string> = {
-  VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3", ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
 
 export function RIOrderInbox({
   orders, onTerima, onBatalkan, menerima, id,
@@ -73,7 +70,7 @@ function KartuOrder({
   onTerima: () => void;
   onBatalkan: () => void;
 }) {
-  const hak = order.kelasHak ? KELAS_LABEL[order.kelasHak] ?? order.kelasHak : null;
+  const hak = order.kelasHak ? labelKelas(order.kelasHak) : null;
 
   return (
     <article aria-labelledby={`order-${order.id}`} className="flex h-full flex-col rounded-xl bg-white shadow-xs">

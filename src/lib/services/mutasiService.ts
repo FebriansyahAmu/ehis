@@ -9,7 +9,7 @@
 // Lembar transfer (opsional) = snapshot JSONB, bisa diisi saat Diajukan atau sesudah Selesai.
 //
 // Ruang lingkup tujuan: IGD → ruangan IGD + ruang rawat inap (penempatan fisik; kunjungan tetap
-// IGD, kelas tak diubah, admisi RI tetap via SPRI); RI → Rawat_Inap/ICU/HCU/Isolasi.
+// IGD, kelas tak diubah, admisi RI tetap via SPRI); RI → semua jenis ruangan rawat inap.
 
 import type { Prisma } from "@/generated/prisma/client";
 import * as defaultDal from "@/lib/dal/mutasiDal";
@@ -22,6 +22,8 @@ import { resolveActorNama } from "@/lib/services/actorName";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction, type Tx } from "@/lib/db/prisma";
+import { areaKelas } from "@/lib/kunjungan/areaRawat";
+import { JENIS_INAP, kelasRawat, kelasRuangan } from "@/lib/ruangan/jenisRuangan";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { MutasiEntity } from "@/lib/dal/mutasiDal";
@@ -31,25 +33,13 @@ import type {
 } from "@/lib/schemas/mutasi";
 
 type LocationType = Parameters<typeof ruanganDal.listLocationsByType>[0];
-type KelasRawat = NonNullable<kunjunganDal.UpdateLokasiPatch["kelas"]>;
-
-const RI_TYPES: LocationType[] = ["Rawat_Inap", "ICU", "HCU", "Isolasi"];
 
 // IGD boleh ke ruangan IGD lain ATAU ruang rawat inap (penempatan fisik saja — kunjungan tetap IGD;
 // admisi RI tetap lewat SPRI). Bed RI dilepas saat kunjungan IGD selesai → admisi bisa mereservasi.
 const TUJUAN: Record<string, LocationType[]> = {
-  IGD: ["IGD", ...RI_TYPES],
-  RawatInap: RI_TYPES,
+  IGD: ["IGD", ...JENIS_INAP],
+  RawatInap: [...JENIS_INAP],
 };
-
-/** Kelas kamar efektif ruangan RI (selaras roomKelas di admisi RI). Ruangan non-RI → null. */
-function kelasOf(loc: { locationType: string; kelas: string | null }): KelasRawat | null {
-  if (!RI_TYPES.includes(loc.locationType as LocationType)) return null;
-  if (loc.locationType === "ICU" || loc.locationType === "HCU" || loc.locationType === "Isolasi") {
-    return loc.locationType;
-  }
-  return (loc.kelas as KelasRawat | null) ?? "Kelas_3";
-}
 
 function toDTO(m: MutasiEntity): MutasiDTO {
   return {
@@ -111,7 +101,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       ruanganNama: loc?.nama ?? null,
       bedId: bed?.id ?? null,
       bedKode: bed?.kode ?? null,
-      kelas: (k.unit === "RawatInap" ? k.kelas : null) ?? (loc ? kelasOf(loc) : null),
+      kelas: (k.unit === "RawatInap" ? k.kelas : null) ?? (loc ? kelasRuangan(loc) : null),
     };
   }
 
@@ -159,7 +149,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         kode: l.kode,
         nama: l.nama,
         locationType: l.locationType,
-        kelas: kelasOf(l),
+        kelas: kelasRuangan(l),
         beds,
         tersedia: beds.filter((b) => b.state === "available").length,
       };
@@ -184,7 +174,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         throw Errors.validation(
           k.unit === "IGD"
             ? "Ruangan tujuan harus ruangan IGD atau ruang rawat inap"
-            : "Ruangan tujuan harus ruangan rawat inap (termasuk ICU/HCU/Isolasi)",
+            : "Ruangan tujuan harus ruangan rawat inap, termasuk ruang intensif dan isolasi",
         );
       }
 
@@ -216,7 +206,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         keRuanganNama: loc.nama,
         keBedId: bed?.id ?? null,
         keBedKode: bed?.kode ?? null,
-        keKelas: kelasOf(loc),
+        keKelas: kelasRuangan(loc),
         alasan: input.alasan,
         catatan: input.catatan ?? null,
         diajukanOleh: nama,
@@ -242,9 +232,10 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         if (n === 0) throw Errors.conflict("Reservasi bed tujuan sudah tidak berlaku — batalkan lalu ajukan ulang");
       }
       await kunjunganDal.updateLokasi(k.id, {
+        areaRawat: areaKelas(k.unit, m.keKelas),
         ruanganId: m.keRuanganId,
         bedId: m.keBedId,
-        ...(k.unit === "RawatInap" && m.keKelas ? { kelas: m.keKelas as KelasRawat } : {}),
+        ...(k.unit === "RawatInap" && kelasRawat(m.keKelas) ? { kelas: m.keKelas } : {}),
       }, tx);
       const n = await dal.markSelesai(m.id, m.version, nama, clock.now(), tx);
       if (n === 0) throw Errors.conflict("Mutasi baru saja diubah pengguna lain — muat ulang");

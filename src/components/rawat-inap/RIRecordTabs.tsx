@@ -9,7 +9,7 @@ import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
   Pill, FlaskConical, Radiation, ClipboardList, LogOut,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
-  ListChecks, ShieldCheck, Repeat, Target, Salad, Activity, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, type LucideIcon,
+  ListChecks, ShieldCheck, Repeat, Target, Salad, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
@@ -38,7 +38,6 @@ import InformedConsentTab   from "./tabs/InformedConsentTab";
 import RekonsiliasTab       from "./tabs/RekonsiliasTab";
 import CarePlanTab          from "./tabs/CarePlanTab";
 import GiziNutrisiTab      from "./tabs/GiziNutrisiTab";
-import ICUScoringTab       from "./tabs/ICUScoringTab";
 import MARTab              from "@/components/shared/medical-records/MARTab";
 import KonselingTab        from "@/components/shared/medical-records/KonselingTab";
 import MutasiTab           from "@/components/shared/medical-records/mutasi/MutasiTab";
@@ -64,7 +63,7 @@ import { makeIngatan } from "@/lib/ingatan/ingatan";
 
 // ── Tab definitions ───────────────────────────────────────
 
-interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean; showFor?: string[]; draf?: readonly AcuanDraf[] }
+interface TabDef { id: string; label: string; icon: LucideIcon; done: boolean; draf?: readonly AcuanDraf[] }
 
 const REKAM_MEDIS: TabDef[] = [
   { id: "asesmen-awal", label: "Asesmen Awal",         icon: Stethoscope,    done: true  },
@@ -79,7 +78,6 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "penilaian",    label: "Penilaian",            icon: Gauge,          done: true  },
   { id: "intake-output",label: "Intake / Output",      icon: Droplets,       done: true  },
   { id: "gizi-nutrisi", label: "Gizi & Nutrisi",       icon: Salad,          done: true  },
-  { id: "icu-scoring",  label: "ICU Scoring",          icon: Activity,       done: true, showFor: ["ICU", "HCU"] },
   { id: "ventilator",   label: "Ventilator",           icon: Wind,           done: true },
   { id: "handover",          label: "Serah Terima Shift",  icon: ArrowRightLeft, done: true },
   { id: "informed-consent",  label: "Informed Consent",    icon: ShieldCheck,    done: true, draf: [DRAF_IC] },
@@ -161,9 +159,6 @@ export default function RIRecordTabs({
   const lockHere = locked && !TETAP_TERBUKA.has(active);
   const [dibuang, setDibuang] = useState(0);
 
-  const visibleRM   = REKAM_MEDIS.filter((t) => !t.showFor || t.showFor.includes(patient.kelas));
-  const visibleTabs = [...visibleRM, ...LAYANAN];
-
   // ── Identitas verifikasi ──────────────────────────────────
   const [identitasVerified, setIdentitasVerified] = useState(false);
   const [verifikasiInfo,    setVerifikasiInfo]    = useState<VerifikasiInfo | null>(null);
@@ -210,7 +205,7 @@ export default function RIRecordTabs({
         className="flex shrink-0 overflow-x-auto border-b border-slate-200 bg-white px-2 md:hidden"
         aria-label="Navigasi rekam medis rawat inap"
       >
-        {visibleTabs.map((tab) => {
+        {ALL_TABS.map((tab) => {
           const Icon = tab.icon;
           return (
             <button
@@ -253,7 +248,7 @@ export default function RIRecordTabs({
         {/* Rekam Medis group */}
         <div className="mb-2">
           <p className="mb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Rekam Medis</p>
-          {visibleRM.map((tab) => (
+          {REKAM_MEDIS.map((tab) => (
             <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
           ))}
         </div>
@@ -322,7 +317,6 @@ export default function RIRecordTabs({
             {active === "penilaian"     && <PenilaianTab     kunjunganId={patient.id} modul="RI" />}
             {active === "intake-output" && <IntakeOutputTab   patient={patient} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
-            {active === "icu-scoring"   && <ICUScoringTab    patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "handover"         && <HandoverTab         patient={patient} />}

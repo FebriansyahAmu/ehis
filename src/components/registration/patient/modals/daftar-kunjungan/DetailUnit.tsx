@@ -22,7 +22,8 @@ import { PilihBed, keadaanBed } from "./PilihBed";
 import { PilihTriase } from "./PilihTriase";
 import { TautkanTriase, ketTriase } from "./TautkanTriase";
 import { PaketLayanan } from "./PaketLayanan";
-import { RIKELAS_LABEL, type KunjunganForm, type SpriDpjpHint } from "./config";
+import { kelasRuangan, labelKelas, ruangInap } from "@/lib/ruangan/jenisRuangan";
+import type { KunjunganForm, SpriDpjpHint } from "./config";
 import type { GalatKunjungan } from "./validasiDaftar";
 
 export interface PropsDetail {
@@ -194,19 +195,11 @@ export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetai
 
 // ── Rawat inap ───────────────────────────────────────────────
 
-const RI_TYPES = new Set(["Rawat_Inap", "ICU", "HCU", "Isolasi"]);
-
-/** Kelas efektif ruangan RI (RIKelas) — penempatan fisik → kunjungan.kelas. */
-function kelasRuangan(r: LocationNode): string {
-  if (r.locationType === "ICU" || r.locationType === "HCU" || r.locationType === "Isolasi") return r.locationType;
-  return r.kelas && r.kelas !== "—" ? r.kelas : "Kelas_3";
-}
-
 export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
   const ri = useMuat("ruangan:RI", async (s) => {
     const [tree, allocs] = await Promise.all([getTree(s), listActiveBedAllocations(undefined, s)]);
     const rooms = tree.filter(
-      (n): n is LocationNode => n.type === "Location" && RI_TYPES.has((n as LocationNode).locationType) && aktif(n as LocationNode),
+      (n): n is LocationNode => n.type === "Location" && ruangInap((n as LocationNode).locationType) && aktif(n as LocationNode),
     );
     return { rooms, alloc: new Map(allocs.map((a) => [a.bedId, a])) };
   });
@@ -230,7 +223,7 @@ export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
               id: r.id,
               nama: r.name,
               kode: r.kode,
-              ket: RIKELAS_LABEL[kelasRuangan(r)] ?? kelasRuangan(r),
+              ket: labelKelas(kelasRuangan(r) ?? ""),
               lencana: (
                 <span
                   className={
@@ -257,7 +250,7 @@ export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
           ubah({
             ruanganId: id,
             ruanganNama: r?.name ?? "",
-            kelasKamar: r ? kelasRuangan(r) : "",
+            kelasKamar: (r && kelasRuangan(r)) ?? "",
             bedId: "",
             bedNama: "",
             dpjpId: "",

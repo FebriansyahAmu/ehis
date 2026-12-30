@@ -1,5 +1,5 @@
 import type { TarifDibutuhkan } from "@/lib/dal/master/beranda/kesiapanDal";
-import { KELAS_KHUSUS } from "@/lib/services/segmenRawat";
+import { kelasKhusus } from "@/lib/ruangan/jenisRuangan";
 import { urutanTarif, type JenisLayanan } from "@/lib/services/tarif/kunciTarif";
 
 interface Ruang {
@@ -11,7 +11,7 @@ function kunjunganDi({ tipe, kelas }: Ruang): { unit: string; kelas: string | nu
   if (tipe === "Rawat_Jalan") return { unit: "RawatJalan", kelas: null };
   if (tipe === "IGD") return { unit: "IGD", kelas: null };
   if (tipe === "Rawat_Inap") return kelas ? { unit: "RawatInap", kelas } : null;
-  return KELAS_KHUSUS.has(tipe) ? { unit: "RawatInap", kelas: tipe } : null;
+  return kelasKhusus(tipe) ? { unit: "RawatInap", kelas: tipe } : null;
 }
 
 export function tarifDibutuhkan(ruang: readonly Ruang[]): TarifDibutuhkan {

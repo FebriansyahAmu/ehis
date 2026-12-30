@@ -8,9 +8,10 @@ import type {
   AksesRekamMedisDTO,
   AksesRekamMedisListDTO,
   AksesSubjekDTO,
+  LuarAreaDTO,
 } from "@/lib/schemas/audit/aksesRekamMedis";
 
-export type { AksesJalur, AksesPegawaiOptionDTO, AksesRekamMedisDTO, AksesRekamMedisListDTO, AksesSubjekDTO };
+export type { AksesJalur, AksesPegawaiOptionDTO, AksesRekamMedisDTO, AksesRekamMedisListDTO, AksesSubjekDTO, LuarAreaDTO };
 
 export interface JejakAksesParams {
   noRm?: string;
@@ -43,5 +44,10 @@ export async function searchPegawaiJejak(q: string, signal?: AbortSignal): Promi
   const { data } = await api.get<AksesPegawaiOptionDTO[]>(`/audit/akses-rekam-medis/pegawai${toQuery({ q })}`, {
     signal,
   });
+  return data ?? [];
+}
+
+export async function listLuarArea(hari: number, signal?: AbortSignal): Promise<LuarAreaDTO[]> {
+  const { data } = await api.get<LuarAreaDTO[]>(`/audit/akses-rekam-medis/luar-area${toQuery({ hari })}`, { signal });
   return data ?? [];
 }

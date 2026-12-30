@@ -38,6 +38,10 @@ enum LocationType {
   Rawat_Jalan
   ICU
   HCU
+  ICCU
+  NICU
+  PICU
+  Intensif_Lain
   Isolasi
   IGD
   OK

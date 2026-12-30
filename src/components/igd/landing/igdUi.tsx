@@ -22,6 +22,15 @@ export function TriaseLencana({ triase, ringkas = false, className }: { triase: 
   );
 }
 
+export const LencanaBelumDiadmisi = () => (
+  <span
+    title="Pasien sudah di ruang rawat. Selesaikan kunjungan IGD dengan pilihan Rawat inap supaya bisa diadmisi."
+    className="inline-flex h-5 shrink-0 items-center rounded-md bg-amber-100 px-1.5 text-[10px] font-semibold whitespace-nowrap text-amber-900"
+  >
+    Belum diadmisi
+  </span>
+);
+
 /** Bilah komposisi per level triase — celah 2 px antarsegmen; nama aksesibel merangkum isinya. */
 export function KomposisiTriase({ n, className, tebal = "h-1.5" }: { n: Record<KunciTriase, number>; className?: string; tebal?: string }) {
   const isi = URUTAN_TRIASE.filter((k) => n[k] > 0);

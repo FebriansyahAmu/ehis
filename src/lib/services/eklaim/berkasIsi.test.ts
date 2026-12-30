@@ -17,7 +17,7 @@ describe("mimeDariIsi", () => {
 
 describe("namaBerkasAman", () => {
   it("membuang jalur & karakter berbahaya, ekstensi mengikuti isi", () => {
-    expect(namaBerkasAman("C:\fakepath\lap op.exe", "pdf")).toBe("lap op.pdf");
+    expect(namaBerkasAman("C:\\fakepath\\lap op.exe", "pdf")).toBe("lap op.pdf");
     expect(namaBerkasAman("../../a<b>.png", "jpg")).toBe("ab.jpg");
     expect(namaBerkasAman("", "png")).toBe("berkas.png");
   });

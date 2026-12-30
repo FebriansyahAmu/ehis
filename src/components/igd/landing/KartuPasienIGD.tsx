@@ -15,7 +15,7 @@ import { cn } from "@/lib/ui/utils";
 import {
   LAMA_TINGGAL_JAM, PENJAMIN_LABEL, RESPON_MENIT, fmtDurasi, fmtJam, inisial, menitSejak, type IgdItem,
 } from "./igdLanding";
-import { TriaseLencana } from "./igdUi";
+import { LencanaBelumDiadmisi, TriaseLencana } from "./igdUi";
 
 export type AksiIgd = "triase" | "terima" | "batal";
 
@@ -161,6 +161,7 @@ export function KartuPasienIGD({ it, now, ...aksi }: AksiProps & { it: IgdItem; 
 
       <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5">
         <Lokasi it={it} />
+        {it.belumDiadmisi && <LencanaBelumDiadmisi />}
         <span className="text-[11px] text-slate-600">{PENJAMIN_LABEL[it.penjamin] ?? it.penjamin}</span>
       </div>
 
@@ -214,6 +215,7 @@ export function TabelPasienIGD({ rows, now, caption, idCaption, ...aksi }: AksiP
                     <span className="block truncate font-semibold text-slate-900">{it.nama}</span>
                   )}
                   <p className="text-[11px] text-slate-500 tabular-nums">{it.noRM} · {it.gender} · {umurTeks(it)}</p>
+                  {it.belumDiadmisi && <LencanaBelumDiadmisi />}
                 </th>
                 <td className="px-3 py-2"><TriaseLencana triase={it.triase} ringkas /></td>
                 <td className="hidden max-w-64 px-3 py-2 @3xl:table-cell">

@@ -6,11 +6,10 @@ import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { LocationNode, BedSubRecord } from "@/components/master/ruangan/ruanganShared";
 import type { RawatInapPatient, RIKelas, RIPenjamin, RIStatus } from "@/lib/data";
+import { kelasRawat } from "@/lib/ruangan/jenisRuangan";
 import { riKelasOf, toRIPenjamin, ageFrom, hariKeFrom, isToday } from "./riLandingShared";
 
 const TANPA_DPJP = "Belum ditetapkan";
-
-const KELAS_SET = new Set<RIKelas>(["VIP", "Kelas_1", "Kelas_2", "Kelas_3", "ICU", "HCU", "Isolasi"]);
 
 /** Order RI yang sudah didaftarkan admisi (Registered) tapi belum diterima bangsal. */
 export interface RIOrder {
@@ -60,7 +59,7 @@ export function buildLookups(rooms: LocationNode[], allocs: BedAllocationDTO[]):
  */
 function kelasDari(k: KunjunganListItemDTO, room: LocationNode | undefined): RIKelas {
   if (room) return riKelasOf(room);
-  return k.kelas && KELAS_SET.has(k.kelas as RIKelas) ? (k.kelas as RIKelas) : "Kelas_3";
+  return kelasRawat(k.kelas) ? k.kelas : "Kelas_3";
 }
 
 export function toPatient(k: KunjunganListItemDTO, L: Lookups): RawatInapPatient {

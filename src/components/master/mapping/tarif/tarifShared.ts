@@ -4,6 +4,7 @@
 // (BPJS → KRIS; Umum/Asuransi → VIP/Kelas). Sel = harga dari edge master.TarifTindakan.
 
 import type { AnyNode, LocationNode, LocationType, LocationKelas } from "@/components/master/ruangan/ruanganShared";
+import { KELAS_KHUSUS, LABEL_KELAS, type KelasKhusus } from "@/lib/ruangan/jenisRuangan";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
 import type { PenjaminTipe } from "@/lib/master/penjaminMock";
 import type { TarifTindakanDTO } from "@/lib/api/master/tarifTindakan";
@@ -49,6 +50,8 @@ export const TARIF_PENJAMIN: TarifPenjamin[] = [
 // Metadata kanonik per key (label/short/group/order). Tier inap berjenjang + tier flat per unit.
 // PENTING: key inap HARUS sama persis enum LocationKelas (`Kelas_3`, BUKAN `KELAS_3`) — dipakai
 // sbg `RAWAT_INAP:${kelas}` di tierKeyOf. Mismatch casing → tier nyasar ke FALLBACK ("Lainnya").
+const SINGKAT: Partial<Record<KelasKhusus, string>> = { Intensif_Lain: "INT", Isolasi: "ISO" };
+
 const TIER_META: Record<string, Omit<JenisRuanganTier, "key">> = {
   IGD:                  { label: "IGD",               short: "IGD", group: "IGD",        order: 1 },
   RAWAT_JALAN:          { label: "Rawat Jalan",       short: "RJ",  group: "RAWAT_JALAN", order: 2 },
@@ -57,9 +60,10 @@ const TIER_META: Record<string, Omit<JenisRuanganTier, "key">> = {
   "RAWAT_INAP:Kelas_2": { label: "Rawat Inap · Kelas 2", short: "K2", group: "RAWAT_INAP", order: 11 },
   "RAWAT_INAP:Kelas_1": { label: "Rawat Inap · Kelas 1", short: "K1", group: "RAWAT_INAP", order: 12 },
   "RAWAT_INAP:VIP":     { label: "Rawat Inap · VIP",     short: "VIP", group: "RAWAT_INAP", order: 13 },
-  ICU:                  { label: "ICU",      short: "ICU", group: "INTENSIF", order: 20 },
-  HCU:                  { label: "HCU",      short: "HCU", group: "INTENSIF", order: 21 },
-  ISOLASI:              { label: "Isolasi",  short: "ISO", group: "INTENSIF", order: 22 },
+  ...Object.fromEntries(KELAS_KHUSUS.map((kelas, i) => [
+    kelas,
+    { label: LABEL_KELAS[kelas], short: SINGKAT[kelas] ?? kelas, group: "INTENSIF" as const, order: 20 + i },
+  ])),
   OK:                   { label: "Kamar Operasi", short: "OK", group: "OK", order: 30 },
 };
 

@@ -62,6 +62,34 @@ export function upsertKunjungan(kunjunganIds: readonly string[], e: AksesDaftarU
   `;
 }
 
+export interface LuarAreaRow {
+  pegawai_id: string;
+  nama_lengkap: string;
+  nip: string | null;
+  unit_kerja: string | null;
+  area: string;
+  kunjungan: number;
+  kunjungan_ditulis: number;
+  terakhir: Date;
+}
+
+export function rekapLuarArea(sejak: Date, awalanTulis: string, limit = 200) {
+  return db().$queryRaw<LuarAreaRow[]>`
+    SELECT a."pegawai_id", pg."nama_lengkap", pg."nip", pg."unit_kerja", a."unit" AS "area",
+           COUNT(DISTINCT a."kunjungan_id")::int AS "kunjungan",
+           COUNT(DISTINCT a."kunjungan_id") FILTER (
+             WHERE EXISTS (SELECT 1 FROM unnest(a."domains") AS d WHERE starts_with(d, ${awalanTulis}))
+           )::int AS "kunjungan_ditulis",
+           MAX(a."last_at") AS "terakhir"
+      FROM "auth"."akses_rekam_medis" a
+      JOIN "master"."pegawai" pg ON pg."id" = a."pegawai_id"
+     WHERE a."outcome" = 'luar_area' AND a."last_at" >= ${sejak}
+     GROUP BY a."pegawai_id", pg."nama_lengkap", pg."nip", pg."unit_kerja", a."unit"
+     ORDER BY "kunjungan_ditulis" DESC, "terakhir" DESC
+     LIMIT ${limit}
+  `;
+}
+
 /** Subjek ringan untuk log: pasien + unit dari kunjungan (dipakai bila rute hanya tahu kunjunganId). */
 export async function findKunjunganSubject(kunjunganId: string) {
   const rows = await db().$queryRaw<{ patient_id: string; unit: string }[]>`

@@ -38,6 +38,7 @@ export interface AccessClaims {
   unitIds: string[];
   /** konteks layanan unit kerja {IGD/RawatJalan/RawatInap} — batasi modul/worklist/rekam medis. */
   careUnits: string[];
+  areaKerja: string[];
   /** versi token; bump = revoke semua sesi (dicek saat refresh selama Redis ditunda). */
   tokenVersion: number;
   /** JWT id — untuk blocklist saat Redis aktif. */

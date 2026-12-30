@@ -56,6 +56,17 @@ export async function pernahTerbit(kunjunganId: string, tx?: Tx): Promise<boolea
   return spri !== null;
 }
 
+const BERLAKU = ["MenungguRef", "Terbit", "Dikonsumsi"];
+
+export function listTautan(kunjunganIds: readonly string[], tx?: Tx) {
+  if (kunjunganIds.length === 0) return Promise.resolve([]);
+  const ids = [...kunjunganIds];
+  return db(tx).spri.findMany({
+    where: { deletedAt: null, status: { in: BERLAKU }, OR: [{ kunjunganId: { in: ids } }, { riKunjunganId: { in: ids } }] },
+    select: { kunjunganId: true, riKunjunganId: true, status: true },
+  });
+}
+
 export function listByPatientId(patientId: string, status?: readonly string[]) {
   return db().spri.findMany({
     where: { deletedAt: null, kunjungan: { patientId }, ...(status ? { status: { in: [...status] } } : {}) },

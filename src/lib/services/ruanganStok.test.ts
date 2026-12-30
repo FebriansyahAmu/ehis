@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const palsu = vi.hoisted(() => ({ menyimpanStok: vi.fn() }));
+const palsu = vi.hoisted(() => ({ menyimpanStok: vi.fn(), ruanganDitempati: vi.fn(async () => false), bedDipakai: vi.fn(async () => []) }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/inventory/stockDal", () => ({ menyimpanStok: palsu.menyimpanStok }));
 vi.mock("@/lib/dal/ruanganDal", () => ({}));
-vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
+vi.mock("@/lib/dal/bedAllocationDal", () => palsu);
 
 import type { Actor } from "@/lib/auth/actor";
 import type * as asliDal from "@/lib/dal/ruanganDal";

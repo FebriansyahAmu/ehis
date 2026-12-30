@@ -9,7 +9,8 @@ import { BedSingle, Check, DoorOpen, Info } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { Select } from "@/components/shared/inputs";
 import type { MutasiRoomDTO } from "@/lib/api/mutasi";
-import { BED_STATE, LOCATION_TYPE_LABEL, kelasLabel } from "./mutasiUi";
+import { LABEL_JENIS_RUANGAN } from "@/lib/ruangan/jenisRuangan";
+import { BED_STATE, kelasLabel } from "./mutasiUi";
 
 export function BedPicker({
   rooms, roomId, bedId, onRoom, onBed, roomError, bedError, bedRef,
@@ -50,7 +51,7 @@ export function BedPicker({
           options={rooms.map((r) => ({
             value: r.id,
             label: [
-              mixed ? `[${LOCATION_TYPE_LABEL[r.locationType] ?? r.locationType}]` : null,
+              mixed ? `[${LABEL_JENIS_RUANGAN[r.locationType]}]` : null,
               r.nama,
               r.kelas && r.locationType === "Rawat_Inap" ? kelasLabel(r.kelas) : null,
               r.beds.length ? `${r.tersedia} bed kosong` : "tanpa bed",

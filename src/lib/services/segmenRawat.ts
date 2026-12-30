@@ -7,18 +7,14 @@
 //   • Hari rawat = sensus 24.00 jam RS: tiap tengah malam yang dilewati = 1 hari untuk kelas tempat pasien
 //     berada saat itu (setara "hari masuk dihitung, hari pulang tidak"). Masuk & pulang di hari yang sama
 //     = 1 hari, untuk kelas terakhir.
-//   • Segmen intensif (ICU/HCU) yang tidak melewati tengah malam tetap 1 hari — diambil dari hari ruangan
-//     non-intensif terdekat, sehingga jumlah hari tetap = lama rawat (E-Klaim E2013: icu_los ≤ LOS).
+//   • Segmen intensif (semua JENIS_INTENSIF) yang tidak melewati tengah malam tetap 1 hari — diambil dari
+//     hari ruangan non-intensif terdekat, sehingga jumlah hari tetap = lama rawat (E-Klaim E2013: icu_los ≤ LOS).
 //
 // Apakah HCU ikut dihitung hari ICU di klaim = kebijakan Konfigurasi E-Klaim (`hcuDihitungIcu`), bukan
 // urusan modul ini; di sini HCU hanya kelas kamar intensif.
 
+import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { rsDayKey, rsStartOfDay } from "@/lib/time/rsTime";
-
-export const KELAS_INTENSIF: ReadonlySet<string> = new Set(["ICU", "HCU"]);
-
-/** Ruangan bertarif sendiri — ditagih menurut kelas ruangannya, bukan hak kelas (titipan). */
-export const KELAS_KHUSUS: ReadonlySet<string> = new Set(["ICU", "HCU", "Isolasi"]);
 
 export interface MutasiKelas {
   selesaiAt: Date;
@@ -95,17 +91,23 @@ export function susunSegmen(p: { mulai: Date; selesai: Date; kelasKini: string |
   return rapikan(seg);
 }
 
-/** Segmen episode klaim: anggota urut waktu; tiap anggota berakhir saat anggota berikutnya mulai, terakhir = pulang. */
+const JEDA_ADMISI_MS = DAY_MS;
+
+const terputus = (selesai: Date | null | undefined, berikutnya: Date): selesai is Date =>
+  !!selesai && berikutnya.getTime() - selesai.getTime() >= JEDA_ADMISI_MS;
+
 export function segmenEpisode(
-  anggota: readonly { id: string; waktuKunjungan: Date; kelas: string | null }[],
+  anggota: readonly { id: string; waktuKunjungan: Date; selesaiAt?: Date | null; kelas: string | null }[],
   mutasi: ReadonlyMap<string, readonly MutasiKelas[]>,
   pulang: Date | null,
 ): Segmen[] {
   if (!pulang || anggota.length === 0) return [];
   const seg: Segmen[] = [];
   anggota.forEach((a, i) => {
-    const akhir = i + 1 < anggota.length ? anggota[i + 1].waktuKunjungan : pulang;
-    seg.push(...susunSegmen({ mulai: a.waktuKunjungan, selesai: akhir, kelasKini: a.kelas, mutasi: mutasi.get(a.id) ?? [] }));
+    const lanjut = i + 1 < anggota.length ? anggota[i + 1].waktuKunjungan : pulang;
+    const jeda = i + 1 < anggota.length && terputus(a.selesaiAt, lanjut) ? a.selesaiAt : null;
+    seg.push(...susunSegmen({ mulai: a.waktuKunjungan, selesai: jeda ?? lanjut, kelasKini: a.kelas, mutasi: mutasi.get(a.id) ?? [] }));
+    if (jeda) seg.push({ kelas: null, mulai: jeda, selesai: lanjut });
   });
   return rapikan(seg);
 }
@@ -117,33 +119,39 @@ function segmenPada(seg: readonly Segmen[], t: Date): number {
   return idx;
 }
 
-/** Alokasi hari rawat per kelas (sensus 24.00 + minimum 1 hari segmen intensif). */
-export function alokasiHari(seg: readonly Segmen[], tz?: string): HariRawat[] {
+interface HariSegmen {
+  tanggal: string;
+  seg: number;
+  sensus: Date | null;
+  minimum?: true;
+}
+
+function bagiHari(seg: readonly Segmen[], tz?: string): HariSegmen[] {
   if (seg.length === 0) return [];
   const awal = rsDayKey(seg[0].mulai, tz);
   const akhir = rsDayKey(seg[seg.length - 1].selesai, tz);
   const n = Math.round((keyKeUtc(akhir) - keyKeUtc(awal)) / DAY_MS);
 
-  const hari: { tanggal: string; seg: number; minimum?: true }[] = [];
+  const hari: HariSegmen[] = [];
   if (n <= 0) {
-    hari.push({ tanggal: awal, seg: seg.length - 1 });
+    hari.push({ tanggal: awal, seg: seg.length - 1, sensus: null });
   } else {
     for (let i = 0; i < n; i++) {
       const sensus = rsStartOfDay(geserHari(awal, i + 1), tz);
-      hari.push({ tanggal: geserHari(awal, i), seg: sensus ? segmenPada(seg, sensus) : seg.length - 1 });
+      hari.push({ tanggal: geserHari(awal, i), seg: sensus ? segmenPada(seg, sensus) : seg.length - 1, sensus });
     }
   }
 
-  // Segmen intensif tanpa hari sensus → pinjam 1 hari dari hari non-intensif terdekat (ICU didahulukan).
+  // Segmen intensif tanpa hari sensus → pinjam 1 hari dari hari non-intensif terdekat (HCU terakhir).
   const intensif = seg
     .map((s, i) => ({ s, i }))
-    .filter(({ s, i }) => s.kelas !== null && KELAS_INTENSIF.has(s.kelas) && !hari.some((h) => h.seg === i))
-    .sort((a, b) => (a.s.kelas === "ICU" ? 0 : 1) - (b.s.kelas === "ICU" ? 0 : 1) || a.s.mulai.getTime() - b.s.mulai.getTime());
+    .filter(({ s, i }) => ruangIntensif(s.kelas) && !hari.some((h) => h.seg === i))
+    .sort((a, b) => Number(a.s.kelas === "HCU") - Number(b.s.kelas === "HCU") || a.s.mulai.getTime() - b.s.mulai.getTime());
   for (const { s, i } of intensif) {
     const target = rsDayKey(s.mulai, tz);
     const kandidat = hari
       .map((h, j) => ({ h, j }))
-      .filter(({ h }) => !h.minimum && !KELAS_INTENSIF.has(seg[h.seg].kelas ?? ""));
+      .filter(({ h }) => !h.minimum && !ruangIntensif(seg[h.seg].kelas));
     if (kandidat.length === 0) continue;
     const jarak = (t: string) => Math.abs(keyKeUtc(t) - keyKeUtc(target));
     kandidat.sort((a, b) => jarak(a.h.tanggal) - jarak(b.h.tanggal) || a.j - b.j);
@@ -152,7 +160,18 @@ export function alokasiHari(seg: readonly Segmen[], tz?: string): HariRawat[] {
     pilih.minimum = true;
   }
 
-  return hari.map((h) => ({ tanggal: h.tanggal, kelas: seg[h.seg].kelas, ...(h.minimum ? { minimum: true as const } : {}) }));
+  return hari;
+}
+
+const keHariRawat = (seg: readonly Segmen[]) => (h: HariSegmen): HariRawat => ({
+  tanggal: h.tanggal,
+  kelas: seg[h.seg].kelas,
+  ...(h.minimum ? { minimum: true as const } : {}),
+});
+
+/** Alokasi hari rawat per kelas (sensus 24.00 + minimum 1 hari segmen intensif). */
+export function alokasiHari(seg: readonly Segmen[], tz?: string): HariRawat[] {
+  return bagiHari(seg, tz).map(keHariRawat(seg));
 }
 
 /** Hari rawat satu kunjungan (dasar tagihan akomodasi & kategori `tarif_rs`). Kunjungan berjalan → s.d. `kini`. */
@@ -163,6 +182,46 @@ export function hariRawatKunjungan(
   tz?: string,
 ): HariRawat[] {
   return alokasiHari(susunSegmen({ mulai: k.waktuKunjungan, selesai: k.selesaiAt ?? kini, kelasKini: k.kelas, mutasi }), tz);
+}
+
+export interface KunjunganRawat {
+  id: string;
+  waktuKunjungan: Date;
+  selesaiAt: Date | null;
+  kelas: string | null;
+}
+
+export interface RangkaianRawat {
+  igd?: KunjunganRawat | null;
+  rawatInap?: KunjunganRawat | null;
+  menungguAdmisi?: boolean;
+}
+
+export function hariRawatRangkaian(
+  { igd, rawatInap, menungguAdmisi = false }: RangkaianRawat,
+  mutasi: ReadonlyMap<string, readonly MutasiKelas[]>,
+  kini: Date = new Date(),
+  tz?: string,
+): Map<string, HariRawat[]> {
+  if (igd && rawatInap && terputus(igd.selesaiAt, rawatInap.waktuKunjungan)) {
+    return new Map([...hariRawatRangkaian({ igd }, mutasi, kini, tz), ...hariRawatRangkaian({ rawatInap }, mutasi, kini, tz)]);
+  }
+  const hasil = new Map<string, HariRawat[]>();
+  if (rawatInap) hasil.set(rawatInap.id, hariRawatKunjungan(rawatInap, mutasi.get(rawatInap.id) ?? [], kini, tz));
+  if (!igd) return hasil;
+
+  const sampai = rawatInap ? rawatInap.waktuKunjungan : (igd.selesaiAt ?? kini);
+  const segmenIgd = segmenEpisode([igd], mutasi, sampai);
+  if (!segmenIgd.some((s) => ruangIntensif(s.kelas))) return hasil.set(igd.id, []);
+
+  const seg = rawatInap ? segmenEpisode([igd, rawatInap], mutasi, rawatInap.selesaiAt ?? kini) : segmenIgd;
+  const hari = bagiHari(seg, tz);
+  const malamDiIgd = (h: HariSegmen) => !h.minimum && h.sensus !== null && (!rawatInap || h.sensus < rawatInap.waktuKunjungan);
+  const milikIgd = rawatInap || menungguAdmisi ? malamDiIgd : () => true;
+
+  hasil.set(igd.id, hari.filter((h) => milikIgd(h) && ruangIntensif(seg[h.seg].kelas)).map(keHariRawat(seg)));
+  if (rawatInap) hasil.set(rawatInap.id, hari.filter((h) => !milikIgd(h)).map(keHariRawat(seg)));
+  return hasil;
 }
 
 /** Jumlah hari per kelas. */

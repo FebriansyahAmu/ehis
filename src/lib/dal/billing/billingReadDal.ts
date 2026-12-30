@@ -205,6 +205,14 @@ export function listBillableHeadersByPatient(patientId: string) {
   });
 }
 
+export function listKunjunganKamar(ids: string[]) {
+  if (ids.length === 0) return Promise.resolve([]);
+  return db().kunjungan.findMany({
+    where: { id: { in: ids }, deletedAt: null, status: { not: "Cancelled" } },
+    select: { id: true, unit: true, waktuKunjungan: true, selesaiAt: true, kelas: true },
+  });
+}
+
 export function findKunjunganHeaders(ids: string[]) {
   return db().kunjungan.findMany({ where: { id: { in: ids }, deletedAt: null }, select: HEADER });
 }

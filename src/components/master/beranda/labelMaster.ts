@@ -1,5 +1,5 @@
 import { MODALITAS_LABEL } from "@/components/master/katalog-radiologi/katalogRadiologiShared";
-import { LOCATION_TYPE_LABEL } from "@/components/master/ruangan/ruanganShared";
+import { LABEL_JENIS_RUANGAN } from "@/lib/ruangan/jenisRuangan";
 import type { JenisKomposisi } from "@/lib/master/beranda/komposisi";
 import { GOLONGAN_CFG } from "@/lib/master/obatMock";
 import { SPESIALIS_LABEL } from "@/lib/schemas/dokter";
@@ -14,8 +14,8 @@ const LABEL_IRISAN: Record<JenisKomposisi, Readonly<Record<string, string>>> = {
   laboratorium: {},
   radiologi: MODALITAS_LABEL,
   dokter: SPESIALIS_LABEL,
-  ruangan: LOCATION_TYPE_LABEL,
-  tempatTidur: LOCATION_TYPE_LABEL,
+  ruangan: LABEL_JENIS_RUANGAN,
+  tempatTidur: LABEL_JENIS_RUANGAN,
 };
 
 export const labelIrisan = (jenis: JenisKomposisi, kunci: string | null): string =>

@@ -13,6 +13,7 @@ import "server-only";
  * dan `icu_los`). HCU mengikuti kebijakan Konfigurasi E-Klaim: dihitung ICU → seperti ICU; tidak → kamar.
  */
 
+import { hariIcu, ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { billingInvoiceService } from "@/lib/services/billing/billingInvoiceService";
 import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
 import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
@@ -51,8 +52,7 @@ const LABEL_JENIS: Record<string, string> = {
 
 const rapikan = (s: string) => (s === "*" ? "kelas lainnya" : s.replace(/_/g, " "));
 
-/** Nilai peta `kelas_akomodasi` untuk kelas ruangan: HCU ditentukan kebijakan Konfigurasi, bukan baris peta. */
-const kelasPeta = (kelas: string, hcuIcu: boolean) => (kelas === "HCU" ? (hcuIcu ? "ICU" : "*") : kelas);
+const kelasPeta = (kelas: string, hcuIcu: boolean) => (ruangIntensif(kelas) ? (hariIcu(kelas, hcuIcu) ? "ICU" : "*") : kelas);
 
 export async function hitungTarifRs(anggota: AnggotaTarif[], opsi: { hcuIcu: boolean }): Promise<HasilTarifRs> {
   const [states, peta] = await Promise.all([

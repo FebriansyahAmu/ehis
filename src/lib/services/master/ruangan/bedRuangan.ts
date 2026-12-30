@@ -12,7 +12,7 @@ const IZIN = "master.ruangan";
 const KODE_BARU_DIPAKAI = "Salah satu kode bed baru saja dipakai ruangan lain. Periksa kodenya, lalu simpan lagi.";
 
 type Dal = Pick<typeof ruanganDal, "findBedByKode" | "softDeleteBeds" | "lepasKodeBed" | "updateBed" | "createBeds">;
-type Alokasi = Pick<typeof alokasiAsli, "bedDipakai">;
+type Alokasi = Pick<typeof alokasiAsli, "bedDipakai" | "ruanganDitempati">;
 
 interface Ruangan {
   id?: string;
@@ -26,6 +26,9 @@ interface BedTersimpan {
   kode: string;
   status: string;
 }
+
+const MASIH_BERPASIEN =
+  "Jenis ruangannya belum bisa diganti, karena masih ada pasien yang dirawat di sini atau akan dipindahkan ke sini.";
 
 const isiBed = ({ nama, kode, status }: BedInput) => ({ nama, kode, status });
 
@@ -45,6 +48,11 @@ export function makeBedRuangan({ dal, clock, alokasi = alokasiAsli }: { dal: Dal
         isian.flatMap(({ kode }, i) => (lokasi.has(kode) ? [[`beds.${i}.kode`, `Kode ${kode} sudah dipakai di ${lokasi.get(kode)}.`]] : [])),
       ),
     );
+  }
+
+  async function pastikanKosong(ruanganId: string, beds: readonly BedTersimpan[], tx: Tx): Promise<void> {
+    const dipakai = (await alokasi.ruanganDitempati(ruanganId, tx)) || (await alokasi.bedDipakai(beds.map((b) => b.id), tx)).length > 0;
+    if (dipakai) throw Errors.forbiddenState(MASIH_BERPASIEN, { fields: { locationType: MASIH_BERPASIEN } });
   }
 
   async function hapus(beds: readonly BedTersimpan[], actor: Actor, tx: Tx): Promise<void> {
@@ -71,5 +79,5 @@ export function makeBedRuangan({ dal, clock, alokasi = alokasiAsli }: { dal: Dal
     if (baru.length > 0) await tolakKembar(dal.createBeds(baru.map((bed) => ({ locationId, ...isiBed(bed) })), tx), KODE_BARU_DIPAKAI);
   }
 
-  return { periksa, simpan };
+  return { periksa, pastikanKosong, simpan };
 }

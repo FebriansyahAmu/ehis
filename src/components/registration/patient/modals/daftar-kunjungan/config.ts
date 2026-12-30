@@ -60,11 +60,6 @@ export const HAK_TO_RIKELAS: Record<string, "Kelas_1" | "Kelas_2" | "Kelas_3"> =
   "1": "Kelas_1", "2": "Kelas_2", "3": "Kelas_3",
 };
 
-export const RIKELAS_LABEL: Record<string, string> = {
-  VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3",
-  ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
-
 // ── State form ──────────────────────────────────────────────
 export interface KunjunganForm {
   unit: UnitDaftar;

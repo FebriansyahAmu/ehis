@@ -2,6 +2,7 @@
 // 1 nilai per (baris, penjamin). Beda dari Tarif Matrix (federasi katalog × tier): di sini baris =
 // himpunan tetap (kelas kamar / unit), kolom = penjamin (dipilih via tab). Map key [penjamin][rowKey].
 
+import { KELAS_RAWAT, KETERANGAN_INTENSIF, LABEL_KELAS, ruangIntensif, type KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import type { TarifInput } from "../tarifShared";
 
 export interface SimpleTarifRow {
@@ -79,16 +80,12 @@ export interface SimpleTarifConfig {
   remove: (id: string) => Promise<void>;
 }
 
-// Baris tetap — kelas kamar (selaras enum RIKelas) & unit layanan (selaras kunjungan.unit).
-export const KELAS_ROWS: SimpleTarifRow[] = [
-  { key: "VIP",     label: "VIP" },
-  { key: "Kelas_1", label: "Kelas 1" },
-  { key: "Kelas_2", label: "Kelas 2" },
-  { key: "Kelas_3", label: "Kelas 3" },
-  { key: "ICU",     label: "ICU", hint: "Intensive Care Unit" },
-  { key: "HCU",     label: "HCU", hint: "High Care Unit" },
-  { key: "Isolasi", label: "Isolasi" },
-];
+const ketKamar = (kelas: KelasRawat): string | undefined => {
+  if (!ruangIntensif(kelas)) return undefined;
+  return kelas === "ICU" ? KETERANGAN_INTENSIF.ICU : `${KETERANGAN_INTENSIF[kelas]}. Bila kosong, memakai tarif ICU.`;
+};
+
+export const KELAS_ROWS: SimpleTarifRow[] = KELAS_RAWAT.map((kelas) => ({ key: kelas, label: LABEL_KELAS[kelas], hint: ketKamar(kelas) }));
 
 export const UNIT_ROWS: SimpleTarifRow[] = [
   { key: "IGD",        label: "IGD", hint: "Instalasi Gawat Darurat" },

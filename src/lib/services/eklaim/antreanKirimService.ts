@@ -61,6 +61,7 @@ const SISTEM: Actor = {
   permissions: new Set(),
   unitIds: [],
   careUnits: [],
+  areaKerja: [],
   isGlobal: true,
   isSuperuser: false,
 };

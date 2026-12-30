@@ -3,13 +3,14 @@ import type { StatusBayar } from "@/lib/billing/hitungTagihan";
 import type { PenjaminTagihan } from "@/lib/billing/saringanTagihan";
 import type { KelasFilter, PenjaminTipe, UnitFilter } from "./tagihanShared";
 import { labelUnit } from "@/lib/kunjungan/labelUnit";
+import { kelasKhusus, labelKelas } from "@/lib/ruangan/jenisRuangan";
 
 export { labelUnit };
 
 const UNIT: Record<string, UnitFilter> = { IGD: "IGD", RawatInap: "RI", RawatJalan: "RJ" };
 
 const KELAS: Record<string, KelasFilter> = {
-  VIP: "VIP", Kelas_1: "K1", Kelas_2: "K2", Kelas_3: "K3", ICU: "ICU", HCU: "HCU", Isolasi: "K3",
+  VIP: "VIP", Kelas_1: "K1", Kelas_2: "K2", Kelas_3: "K3",
 };
 
 const PENJAMIN: Record<string, { tipe: PenjaminTipe; nama: string }> = {
@@ -21,7 +22,8 @@ const PENJAMIN: Record<string, { tipe: PenjaminTipe; nama: string }> = {
 };
 
 export const unitTagihan = (unit: string): UnitFilter => UNIT[unit] ?? "RI";
-export const kelasTagihan = (kelas: string | null, bawaan: KelasFilter = "RJ"): KelasFilter => (kelas && KELAS[kelas]) || bawaan;
+export const kelasTagihan = (kelas: string | null, bawaan: KelasFilter = "RJ"): KelasFilter =>
+  kelasKhusus(kelas) ? kelas : ((kelas && KELAS[kelas]) || bawaan);
 export const penjaminTagihan = (tipe: string) => PENJAMIN[tipe] ?? { tipe: "umum" as const, nama: tipe };
 
 export const LABEL_PENJAMIN: Record<PenjaminTagihan, string> = {
@@ -36,11 +38,6 @@ export const STATUS_BAYAR: Record<StatusBayar, { label: string; nada: BadgeTone 
   Lunas: { label: "Lunas", nada: "emerald" },
 };
 
-const LABEL_KELAS: Record<string, string> = {
-  VIP: "VIP", Kelas_1: "Kelas 1", Kelas_2: "Kelas 2", Kelas_3: "Kelas 3", ICU: "ICU", HCU: "HCU", Isolasi: "Isolasi",
-};
-
-export const labelKelas = (kelas: string): string => LABEL_KELAS[kelas] ?? kelas;
 export const tempatRawat = ({ unit, kelas }: { unit: string; kelas: string | null }): string =>
   [labelUnit(unit), unit === "RawatInap" && kelas && labelKelas(kelas)].filter(Boolean).join(" · ");
 
