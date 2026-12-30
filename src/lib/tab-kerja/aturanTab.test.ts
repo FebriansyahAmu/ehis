@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAKS_KLINIS, MAKS_TAB, bacaSimpanan, buangTab, catatAlamat, kenaliPasien, kunciAlamat, namaiTab, tabPengganti, tulisSimpanan, type TabKerja,
+  MAKS_KLINIS, MAKS_TAB, bacaSimpanan, buangTab, catatAlamat, kenaliPasien, kunciAlamat, namaiTab, tabPengganti, tulisSimpanan, unitKlinis, type TabKerja,
 } from "./aturanTab";
 
 const PASIEN = "/ehis-registration/pasien";
@@ -32,8 +32,20 @@ describe("kunciAlamat", () => {
     expect(kunciAlamat(`${RESEP}?tab=bmhp`)).toBe("modul:care");
   });
 
+  it("memakai satu tab untuk satu kunjungan, dari halaman mana pun dibuka", () => {
+    const halaman = ["igd", "rawat-inap", "intensif"].map((unit) => `${CARE}/${unit}/${UUID}`);
+    const [tab, ...lain] = buka(...halaman);
+    expect(lain).toEqual([]);
+    expect(tab.url).toBe(halaman[2]);
+    expect(unitKlinis(tab)).toBe("intensif");
+  });
+
   it("memberi tiap kunjungan dan order penunjang tabnya sendiri", () => {
-    for (const unit of ["igd", "rawat-inap", "rawat-jalan", "laboratorium", "radiologi"]) {
+    for (const unit of ["igd", "rawat-inap", "intensif", "rawat-jalan"]) {
+      expect(kunciAlamat(`${CARE}/${unit}/${UUID}`)).toBe(`klinis:kunjungan/${UUID}`);
+      expect(kunciAlamat(`${CARE}/${unit}?tab=menunggu`)).toBe("modul:care");
+    }
+    for (const unit of ["laboratorium", "radiologi"]) {
       expect(kunciAlamat(`${CARE}/${unit}/${UUID}`)).toBe(`klinis:${unit}/${UUID}`);
       expect(kunciAlamat(`${CARE}/${unit}`)).toBe("modul:care");
     }
@@ -91,9 +103,9 @@ describe("catatAlamat", () => {
   });
 
   it("menghitung semua unit dalam satu batas rekam medis", () => {
-    const unit = ["igd", "rawat-inap", "laboratorium", "radiologi"].map((u) => `${CARE}/${u}/k1`);
+    const unit = ["igd/k1", "rawat-inap/k2", "laboratorium/k1", "radiologi/k1"].map((u) => `${CARE}/${u}`);
     expect(id(catatAlamat(buka(...unit), `${RESEP}/r1`, 50))).toEqual([
-      "klinis:rawat-inap/k1", "klinis:laboratorium/k1", "klinis:radiologi/k1", "klinis:farmasi/r1",
+      "klinis:kunjungan/k2", "klinis:laboratorium/k1", "klinis:radiologi/k1", "klinis:farmasi/r1",
     ]);
   });
 

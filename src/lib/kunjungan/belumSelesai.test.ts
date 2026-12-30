@@ -34,9 +34,9 @@ describe("halamanBelumSelesai", () => {
 
 describe("nomorSepTerbit", () => {
   it("hanya SEP yang masih terbit", () => {
-    expect(nomorSepTerbit({ sep: { id: "s", noSep: "0301R001", status: "Terbit" } })).toBe("0301R001");
-    expect(nomorSepTerbit({ sep: { id: "s", noSep: "0301R001", status: "Batal" } })).toBeNull();
-    expect(nomorSepTerbit({ sep: { id: "s", noSep: null, status: "Draft" } })).toBeNull();
+    expect(nomorSepTerbit({ sep: { noSep: "0301R001", status: "Terbit" } })).toBe("0301R001");
+    expect(nomorSepTerbit({ sep: { noSep: "0301R001", status: "Batal" } })).toBeNull();
+    expect(nomorSepTerbit({ sep: { noSep: null, status: "Draft" } })).toBeNull();
     expect(nomorSepTerbit({ sep: null })).toBeNull();
   });
 });

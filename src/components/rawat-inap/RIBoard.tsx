@@ -3,9 +3,9 @@
 // Census pasien Rawat Inap — bilah saringan (status · cari · kelas · DPJP · tanggal masuk · urut),
 // tampilan Kartu ⇄ Daftar, dan halaman. Status dikendalikan induk (ubin ringkasan bisa
 // menyaringnya). Hanya status yang benar-benar terderivasi dari worklist yang ditawarkan
-// (Dirawat · Pulang hari ini · Selesai). Komponen shadcn: Input · Select · Button · Empty.
+// (Dirawat · Di intensif · Pulang hari ini · Selesai). Komponen shadcn: Input · Select · Button · Empty.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BedDouble, ChevronLeft, ChevronRight, LayoutGrid, List, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import { RI_KELAS_CFG, RI_KELAS_ORDER } from "./riLandingShared";
 import { Segmen, SENTUH } from "./riUi";
 import { KartuPasien, TabelPasien } from "./RIPatientCard";
 
-export type CensusStatus = "Aktif" | "Pulang Hari Ini" | "Selesai" | "Semua";
+export type CensusStatus = "Aktif" | "Intensif" | "Pulang Hari Ini" | "Selesai" | "Semua";
 type Masuk = "Semua" | "hari" | "3" | "7" | "rentang";
 type Urut = "masuk" | "nama" | "bed" | "lama";
 type Tampilan = "kartu" | "daftar";
@@ -32,9 +32,12 @@ let tampilanTerakhir: Tampilan = "kartu";
 
 const selesai = (p: RawatInapPatient) => p.status === "Selesai" || p.status === "Pulang Hari Ini";
 
+export const dirawatDiBangsal = (p: RawatInapPatient): boolean => !selesai(p) && !p.diIntensif;
+
 function cocokStatus(p: RawatInapPatient, s: CensusStatus): boolean {
   if (s === "Semua") return true;
-  if (s === "Aktif") return !selesai(p);
+  if (s === "Aktif") return dirawatDiBangsal(p);
+  if (s === "Intensif") return p.diIntensif;
   if (s === "Selesai") return selesai(p);
   return p.status === s;
 }
@@ -77,10 +80,10 @@ export default function RIBoard({
   const [dari, setDari] = useState("");
   const [sampai, setSampai] = useState("");
   const [urut, setUrut] = useState<Urut>("masuk");
-  const [tampilan, setTampilanState] = useState<Tampilan>(tampilanTerakhir);
+  const [tampilan, setTampilan] = useState<Tampilan>(tampilanTerakhir);
   const [halaman, setHalaman] = useState(1);
 
-  const setTampilan = (t: Tampilan) => { tampilanTerakhir = t; setTampilanState(t); };
+  useEffect(() => { tampilanTerakhir = tampilan; }, [tampilan]);
 
   // Kembali ke halaman 1 saat saringan berubah — "adjust state during render" (bukan efek).
   const kunciSaring = `${status}|${q}|${kelas}|${dpjp}|${masuk}|${dari}|${sampai}|${urut}`;
@@ -88,7 +91,8 @@ export default function RIBoard({
   if (kunciLalu !== kunciSaring) { setKunciLalu(kunciSaring); setHalaman(1); }
 
   const jumlahStatus = useMemo(() => ({
-    Aktif: patients.filter((p) => cocokStatus(p, "Aktif")).length,
+    Aktif: patients.filter(dirawatDiBangsal).length,
+    Intensif: patients.filter((p) => p.diIntensif).length,
     "Pulang Hari Ini": patients.filter((p) => p.status === "Pulang Hari Ini").length,
     Selesai: patients.filter(selesai).length,
     Semua: patients.length,
@@ -137,6 +141,7 @@ export default function RIBoard({
           onChange={onStatus}
           opsi={[
             { value: "Aktif", label: "Dirawat", n: jumlahStatus.Aktif },
+            ...(jumlahStatus.Intensif > 0 || status === "Intensif" ? [{ value: "Intensif" as const, label: "Di ruangan intensif", n: jumlahStatus.Intensif }] : []),
             { value: "Pulang Hari Ini", label: "Pulang hari ini", n: jumlahStatus["Pulang Hari Ini"] },
             { value: "Selesai", label: "Selesai", n: jumlahStatus.Selesai },
             { value: "Semua", label: "Semua", n: jumlahStatus.Semua },

@@ -10,6 +10,7 @@ import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { LocationNode } from "@/components/master/ruangan/ruanganShared";
 import { belumDiadmisi } from "@/lib/kunjungan/areaRawat";
+import { menitSejak } from "@/lib/time/durasi";
 import { localYmd } from "@/lib/time/localTime";
 
 export type TriaseKode = "P1" | "P2" | "P3" | "P4";
@@ -121,19 +122,6 @@ export function peringkat(t: TriaseKode | null): number {
 }
 
 export const kunciTriase = (t: TriaseKode | null): KunciTriase => t ?? "Belum";
-
-export function menitSejak(iso: string, now: number): number {
-  const t = new Date(iso).getTime();
-  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now - t) / 60_000));
-}
-
-export function fmtDurasi(menit: number): string {
-  if (menit < 1) return "< 1 mnt";
-  if (menit < 60) return `${menit} mnt`;
-  const j = Math.floor(menit / 60);
-  const m = menit % 60;
-  return m ? `${j} j ${m} mnt` : `${j} jam`;
-}
 
 export function inisial(nama: string): string {
   const k = nama.trim().split(/\s+/).filter(Boolean);

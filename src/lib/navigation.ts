@@ -130,7 +130,7 @@ export const MODULES: readonly ModuleDescriptor[] = [
     icon: HeartPulse,
     accent: { bg: "bg-rose-50", text: "text-rose-600", ring: "ring-rose-100" },
     perms: [
-      "clinical.igd", "clinical.ri", "clinical.rj", "clinical.cppt",
+      "clinical.igd", "clinical.ri", "clinical.intensif", "clinical.rj", "clinical.cppt",
       "clinical.diagnosa", "clinical.tindakan", "clinical.resep",
       "ancillary.lab.worklist", "ancillary.lab.validate", "ancillary.lab.critical",
       "ancillary.rad.worklist", "ancillary.rad.expertise",
@@ -284,6 +284,7 @@ export const careNav: readonly NavGroup[] = [
         careUnit: "RawatJalan",
       },
       { label: "Rawat Inap", href: "/ehis-care/rawat-inap", icon: BedDouble, perm: "clinical.ri", careUnit: "RawatInap" },
+      { label: "Perawatan Intensif", href: "/ehis-care/intensif", icon: HeartPulse, perm: "clinical.intensif", careUnit: "RawatInap" },
     ],
   },
   {

@@ -1092,6 +1092,7 @@ export interface RawatInapPatient {
   admitDate: string;
   hariKe:    number;
   status:    RIStatus;
+  diIntensif: boolean;
   penjamin:  RIPenjamin;
   noBpjs?:   string;
   catatan?:  string;

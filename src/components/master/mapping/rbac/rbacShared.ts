@@ -39,6 +39,7 @@ export const PERMISSION_TREE: PermissionModule[] = [
     leaves: [
       { key: "clinical.igd",          label: "IGD",                          actions: ["read", "create", "update", "delete"] },
       { key: "clinical.ri",           label: "Rawat Inap",                   actions: ["read", "create", "update", "delete"] },
+      { key: "clinical.intensif",     label: "Perawatan Intensif",           actions: ["read", "create", "update"] },
       { key: "clinical.rj",           label: "Rawat Jalan",                  actions: ["read", "create", "update", "delete"] },
       { key: "clinical.rekammedis",   label: "Rekam Medis (Asesmen/Anamnesis/Observasi)", actions: ["read", "create", "update", "delete"] },
       { key: "clinical.cppt",         label: "CPPT (SOAP)",                  actions: ["read", "create", "update", "delete"] },
@@ -239,6 +240,7 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
   Dokter: {
     "clinical.igd": ["read", "create", "update"],
     "clinical.ri": ["read", "create", "update"],
+    "clinical.intensif": ["read", "create", "update"],
     "clinical.rj": ["read", "create", "update"],
     "clinical.rekammedis": ["read", "create", "update"], // rekam medis lintas-unit; ABAC careUnit batasi unit
     "clinical.cppt": ["read", "create", "update", "delete"], // delete = hanya catatan miliknya (guard Service)
@@ -267,6 +269,7 @@ const ROLE_DEFAULT_GRANTS: Record<UserRole, Record<string, CrudAction[]>> = {
   Perawat: {
     "clinical.igd": ["read", "update"],
     "clinical.ri": ["read", "update"],
+    "clinical.intensif": ["read", "update"],
     "clinical.rj": ["read", "update"], // perawat poli/rawat jalan — menu RJ muncul bila unit kerja mencakup RJ
     "clinical.rekammedis": ["read", "update"], // rekam medis lintas-unit; ABAC careUnit batasi unit
     "clinical.cppt": ["read", "create", "delete"], // delete = hanya catatan miliknya (guard Service)

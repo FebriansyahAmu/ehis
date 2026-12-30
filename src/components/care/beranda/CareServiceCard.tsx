@@ -54,26 +54,28 @@ export default function CareServiceCard({ svc, delayMs }: Props) {
         />
       </div>
 
-      <ul role="list" className="mt-auto grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100">
-        {svc.stats.map((s) => (
-          <li key={s.label} className="min-w-0 px-3 py-2.5 first:pl-4 last:pr-4">
-            <p
-              className={cn(
-                "flex items-center gap-1 font-semibold tabular-nums leading-tight",
-                s.alert ? "text-rose-600" : "text-slate-900",
-              )}
-            >
-              {s.alert && <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />}
-              <span className="m-base">{fmt(s.value)}</span>
-              {s.of != null && <span className="m-xs font-medium text-slate-500">/{fmt(s.of)}</span>}
-            </p>
-            <p className="m-tiny truncate text-slate-500">
-              {s.label}
-              {s.alert && <span className="sr-only"> (perlu perhatian)</span>}
-            </p>
-          </li>
-        ))}
-      </ul>
+      {svc.stats.length > 0 && (
+        <ul role="list" className="mt-auto grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100">
+          {svc.stats.map((s) => (
+            <li key={s.label} className="min-w-0 px-3 py-2.5 first:pl-4 last:pr-4">
+              <p
+                className={cn(
+                  "flex items-center gap-1 font-semibold tabular-nums leading-tight",
+                  s.alert ? "text-rose-600" : "text-slate-900",
+                )}
+              >
+                {s.alert && <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />}
+                <span className="m-base">{fmt(s.value)}</span>
+                {s.of != null && <span className="m-xs font-medium text-slate-500">/{fmt(s.of)}</span>}
+              </p>
+              <p className="m-tiny truncate text-slate-500">
+                {s.label}
+                {s.alert && <span className="sr-only"> (perlu perhatian)</span>}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

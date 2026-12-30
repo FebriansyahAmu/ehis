@@ -10,6 +10,8 @@
 import { useState } from "react";
 import { CheckCircle2, RotateCcw, Lock, PencilLine } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
+import { HALAMAN_AREA, type HalamanArea } from "@/lib/kunjungan/alamatRekam";
+import { belumDiadmisi } from "@/lib/kunjungan/areaRawat";
 import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
 import type { KunjunganTerhubung } from "@/components/shared/rekam-medis/useRekamMedis";
 import PatientHeader from "./PatientHeader";
@@ -22,9 +24,11 @@ import { useSelesaiKunjungan } from "./selesai/useSelesaiKunjungan";
 export default function IGDRecordShell({
   patient,
   terhubung,
+  halaman = HALAMAN_AREA.IGD,
 }: {
   patient: IGDPatientDetail;
   terhubung?: KunjunganTerhubung;
+  halaman?: HalamanArea;
 }) {
   const sk = useSelesaiKunjungan({ kunjunganId: patient.id, terhubung });
   const { life } = sk;
@@ -71,7 +75,13 @@ export default function IGDRecordShell({
 
   return (
     <BingkaiRekamMedis patient={patient}>
-      <PatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
+      <PatientHeader
+        patient={patient}
+        halaman={halaman}
+        belumDiadmisi={terhubung !== undefined && belumDiadmisi(terhubung.kunjungan)}
+        headerAction={headerAction}
+        selesaiAt={life.selesaiAt}
+      />
       <IGDRecordTabs
         patient={patient}
         locked={life.locked}

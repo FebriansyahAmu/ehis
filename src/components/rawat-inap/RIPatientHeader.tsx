@@ -12,6 +12,7 @@ import {
 import type {
   RawatInapPatientDetail, RIStatus,
 } from "@/lib/data";
+import type { HalamanArea } from "@/lib/kunjungan/alamatRekam";
 import { cn } from "@/lib/utils";
 import {
   ISOLASI_CFG, ISOLASI_OPTIONS,
@@ -293,10 +294,12 @@ function IsolasiPanel({
 
 export default function RIPatientHeader({
   patient,
+  halaman,
   headerAction,
   selesaiAt,
 }: {
   patient: RawatInapPatientDetail;
+  halaman: HalamanArea;
   headerAction?: ReactNode;
   /** Waktu selesai efektif (ISO) — kunjungan Completed. Null = masih dirawat. */
   selesaiAt?: string | null;
@@ -341,9 +344,9 @@ export default function RIPatientHeader({
             "flex items-center gap-2 border-b border-slate-100 px-3 py-2 md:px-4",
             cfg.topBarBg,
           )}>
-            <Link href="/ehis-care/rawat-inap"
+            <Link href={halaman.href}
               className="text-xs text-slate-400 transition hover:text-slate-600">
-              Rawat Inap
+              {halaman.label}
             </Link>
             <ChevronRight size={11} className="shrink-0 text-slate-300" />
             <span className="text-xs text-slate-400">{patient.ruangan}</span>
@@ -376,7 +379,7 @@ export default function RIPatientHeader({
               <BillingMiniWidget kunjunganId={patient.id} noRM={patient.noRM} compact />
               {headerAction}
               <Link
-                href="/ehis-care/rawat-inap"
+                href={halaman.href}
                 className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:bg-white hover:text-slate-700"
                 aria-label="Tutup"
               >

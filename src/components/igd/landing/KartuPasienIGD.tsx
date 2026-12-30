@@ -13,8 +13,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { cn } from "@/lib/ui/utils";
 import {
-  LAMA_TINGGAL_JAM, PENJAMIN_LABEL, RESPON_MENIT, fmtDurasi, fmtJam, inisial, menitSejak, type IgdItem,
+  LAMA_TINGGAL_JAM, PENJAMIN_LABEL, RESPON_MENIT, fmtJam, inisial, type IgdItem,
 } from "./igdLanding";
+import { fmtDurasi, menitSejak } from "@/lib/time/durasi";
 import { LencanaBelumDiadmisi, TriaseLencana } from "./igdUi";
 
 export type AksiIgd = "triase" | "terima" | "batal";

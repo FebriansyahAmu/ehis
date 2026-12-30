@@ -12,7 +12,9 @@ import { BedDouble, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
+import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { cn } from "@/lib/ui/utils";
+import { useCan } from "@/components/auth/Can";
 import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { getTree } from "@/lib/api/ruangan";
@@ -20,9 +22,10 @@ import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
 import type { RawatInapPatient, RIKelas } from "@/lib/data";
-import RIBoard, { type CensusStatus } from "./RIBoard";
+import RIBoard, { dirawatDiBangsal, type CensusStatus } from "./RIBoard";
 import { RIBedInfoPanel } from "./RIBedInfoPanel";
 import { RIBedMapModal, type PetaState, type PetaStatus } from "./RIBedMapModal";
+import { OrderIntensif } from "./OrderIntensif";
 import { RIOrderInbox } from "./RIOrderInbox";
 import { RingkasanRI } from "./RingkasanRI";
 import { buildLookups, toOrder, toPatient, type RIOrder } from "./riLandingAdapter";
@@ -31,7 +34,6 @@ import { type BedItem, buildBedItems, countBeds, riRoomsFromTree, isToday } from
 interface Data {
   kunjungan: KunjunganListItemDTO[];
   patients: RawatInapPatient[]; // census: aktif + selesai terkini (bisa disaring)
-  aktifCount: number;
   terpotong: boolean;
   orders: RIOrder[];
   bedItems: BedItem[];
@@ -50,6 +52,7 @@ async function muatData(signal?: AbortSignal): Promise<Data> {
     listActiveBedAllocations(undefined, signal),
   ]);
   const rooms = riRoomsFromTree(tree);
+  const bangsal = rooms.filter((r) => !ruangIntensif(r.locationType));
   const L = buildLookups(rooms, allocs);
   // Order masuk = belum diterima bangsal (Registered). Census aktif = sudah diterima (InService/Queued).
   const orders = worklist.aktif.filter((k) => k.status === "Registered").map((k) => toOrder(k, L));
@@ -59,11 +62,10 @@ async function muatData(signal?: AbortSignal): Promise<Data> {
     kunjungan: worklist.aktif,
     terpotong: worklist.terpotong,
     patients: [...aktif, ...selesai],
-    aktifCount: aktif.length,
     orders,
-    bedItems: buildBedItems(rooms, new Map(allocs.map((a) => [a.bedId, a]))),
-    jumlahBangsal: rooms.length,
-    masukHariIni: [...worklist.aktif, ...worklist.selesai].filter((k) => k.status !== "Registered" && isToday(k.waktuKunjungan)).length,
+    bedItems: buildBedItems(bangsal, new Map(allocs.map((a) => [a.bedId, a]))),
+    jumlahBangsal: bangsal.length,
+    masukHariIni: [...worklist.aktif, ...worklist.selesai].filter((k) => k.status !== "Registered" && k.areaRawat !== "Intensif" && isToday(k.waktuKunjungan)).length,
   };
 }
 
@@ -128,6 +130,7 @@ export function RawatInapPageView() {
     }
   }
 
+  const bolehIntensif = useCan()("clinical.intensif", "read");
   const pembatalan = usePembatalan(data?.kunjungan ?? [], () => void muat());
 
   const bukaPeta = useCallback((kelas: RIKelas | "Semua", st: PetaStatus = "all") => {
@@ -148,6 +151,11 @@ export function RawatInapPageView() {
   const pasienRi = useMemo(() => new Set(data?.patients.map((p) => p.id) ?? []), [data]);
   const pulangHariIni = data?.patients.filter((p) => p.status === "Pulang Hari Ini").length ?? 0;
   const siap = data !== null;
+  const dirawat = data?.patients.filter(dirawatDiBangsal).length ?? 0;
+  const diIntensif = data?.patients.filter((p) => p.diIntensif).length ?? 0;
+  const selesaiTerkini = (data?.patients.length ?? 0) - dirawat - diIntensif;
+  const orderIntensif = bolehIntensif ? (data?.orders.filter((o) => ruangIntensif(o.kelas)) ?? []) : [];
+  const orderBangsal = data?.orders.filter((o) => !orderIntensif.includes(o)) ?? [];
   const gagalTotal = !memuat && data === null && galat !== null;
 
   return (
@@ -192,9 +200,9 @@ export function RawatInapPageView() {
           <RingkasanRI
             siap={siap}
             beds={beds}
-            dirawat={data?.aktifCount ?? 0}
+            dirawat={dirawat}
             masukHariIni={data?.masukHariIni ?? 0}
-            order={data?.orders.length ?? 0}
+            order={orderBangsal.length}
             pulangHariIni={pulangHariIni}
             aksi={{ bukaPeta: (s) => bukaPeta("Semua", s), saringCensus, lihatOrder }}
           />
@@ -205,8 +213,9 @@ export function RawatInapPageView() {
             <Skeleton className="h-44 rounded-xl bg-white" />
           )}
 
-          {siap && data.orders.length > 0 && (
-            <RIOrderInbox id={ID_ORDER} orders={data.orders} onTerima={handleTerima} onBatalkan={pembatalan.batalkan} menerima={menerima} />
+          <OrderIntensif jumlah={orderIntensif.length} />
+          {orderBangsal.length > 0 && (
+            <RIOrderInbox id={ID_ORDER} orders={orderBangsal} onTerima={handleTerima} onBatalkan={pembatalan.batalkan} menerima={menerima} />
           )}
 
           <section ref={censusRef} aria-labelledby="census-ri" className="@container scroll-mt-4">
@@ -214,7 +223,7 @@ export function RawatInapPageView() {
               <h2 id="census-ri" className="text-sm font-semibold text-slate-900">Pasien rawat inap</h2>
               {siap && (
                 <p className="text-[11px] text-muted-foreground tabular-nums">
-                  {data.aktifCount} dirawat{data.patients.length > data.aktifCount && <> · {data.patients.length - data.aktifCount} selesai terkini</>}
+                  {dirawat} dirawat{diIntensif > 0 && <> · {diIntensif} di ruangan intensif</>}{selesaiTerkini > 0 && <> · {selesaiTerkini} selesai terkini</>}
                 </p>
               )}
             </div>

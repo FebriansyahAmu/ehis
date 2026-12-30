@@ -6,8 +6,8 @@ export function useMuatIngat<T>(ingatan: Ingatan<T>, kunci: string, ambil: Ambil
   const [awal] = useState(() => ingatan.ambil(kunci));
 
   const ambilLaluIngat = useCallback<Ambil<T>>(
-    async (signal, lama) => {
-      const hasil = await ambil(signal, lama);
+    async (signal, lama, latar) => {
+      const hasil = await ambil(signal, lama, latar);
       if (!signal.aborted) ingatan.simpan(kunci, hasil);
       return hasil;
     },

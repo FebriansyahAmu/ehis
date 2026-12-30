@@ -26,12 +26,12 @@ export interface KunjunganTerhubung {
 }
 
 export interface SumberRekamMedis<P> {
-  unit: string;
+  unit: readonly string[];
   susun: SusunPasien<P>;
   ingatan: Ingatan<DataRekamMedis<P>>;
 }
 
-export const sumberRekamMedis = <P>(unit: string, susun: SusunPasien<P>): SumberRekamMedis<P> => ({
+export const sumberRekamMedis = <P>(unit: readonly string[], susun: SusunPasien<P>): SumberRekamMedis<P> => ({
   unit,
   susun,
   ingatan: makeIngatan({ maks: 8 }),
@@ -45,7 +45,7 @@ async function ambilIsi<P>(
   if (!adalahUuid(id)) return null;
   try {
     const kunjungan = await getKunjungan(id, signal);
-    return kunjungan.unit === unit ? { kunjungan, patient: await susun(kunjungan, signal) } : null;
+    return unit.includes(kunjungan.unit) ? { kunjungan, patient: await susun(kunjungan, signal) } : null;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;

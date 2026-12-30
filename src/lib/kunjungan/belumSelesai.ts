@@ -20,7 +20,7 @@ export const pilahTindakLanjut = <T extends Pick<KunjunganListItemDTO, "status">
   batalkan: daftar.filter((k) => k.status !== SEDANG_DILAYANI),
 });
 
-export const nomorSepTerbit = ({ sep }: Pick<KunjunganListItemDTO, "sep">): string | null =>
+export const nomorSepTerbit = ({ sep }: { sep: { noSep: string | null; status: string } | null }): string | null =>
   sep?.status === "Terbit" ? sep.noSep : null;
 
 export function halamanBelumSelesai(punya: PunyaIzin): string | null {
