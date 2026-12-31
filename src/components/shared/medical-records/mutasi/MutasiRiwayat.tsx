@@ -5,6 +5,7 @@
 // lembarnya.
 
 import { ArrowRight, CheckCircle2, ClipboardList, History, XCircle } from "lucide-react";
+import { KetJawaban } from "@/components/intensif/masuk/KetJawaban";
 import { cn } from "@/lib/ui/utils";
 import type { LembarTransferData, MutasiDTO } from "@/lib/api/mutasi";
 import { fmtWaktu, lokasiLabel } from "./mutasiUi";
@@ -65,6 +66,7 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
         <ol className="relative flex flex-col gap-3 before:absolute before:top-2 before:bottom-2 before:left-[0.6875rem] before:w-px before:bg-slate-200">
           {items.map((m) => {
             const ok = m.status === "Selesai";
+            const ditolak = !ok && m.jawaban?.jawaban === "Tolak";
             return (
               <li key={m.id} className="relative pl-8">
                 <span
@@ -82,7 +84,7 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
                       "rounded-full px-2 py-0.5 m-tiny font-bold",
                       ok ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
                     )}>
-                      {ok ? "Selesai" : "Dibatalkan"}
+                      {ok ? "Selesai" : ditolak ? "Ditolak" : "Dibatalkan"}
                     </span>
                     <time className="m-tiny text-slate-500">{fmtWaktu(ok ? m.selesaiAt : m.dibatalkanAt)}</time>
                   </div>
@@ -95,8 +97,10 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
                   <p className="mt-1 m-tiny text-slate-500">
                     Diajukan {m.diajukanOleh}
                     {ok && m.selesaiOleh && <> · dipindahkan {m.selesaiOleh}</>}
-                    {!ok && m.dibatalkanOleh && <> · dibatalkan {m.dibatalkanOleh}{m.alasanBatal ? ` — ${m.alasanBatal}` : ""}</>}
+                    {!ok && !ditolak && m.dibatalkanOleh && <> · dibatalkan {m.dibatalkanOleh}{m.alasanBatal ? ` — ${m.alasanBatal}` : ""}</>}
                   </p>
+
+                  {m.jawaban && <KetJawaban jawaban={m.jawaban} className="mt-2" />}
 
                   {(m.lembarTransfer || (ok && canEdit)) && (
                     <div className="mt-2.5 border-t border-slate-100 pt-2.5">

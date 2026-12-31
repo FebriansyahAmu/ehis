@@ -53,7 +53,7 @@ export function BerjalanKartu({ v, kini, busy, canAct, onSelesai }: {
           </p>
           <h3 id={`${id}-judul`} className="text-[15px] font-semibold text-slate-900">{JENIS_INFO[v.jenis].label}</h3>
           <p className="text-xs text-slate-600">
-            {JALAN_NAPAS_LABEL[v.jalanNapas]} · mulai {fmtWaktu(v.mulaiAt)} · oleh {v.mulaiOleh}
+            {JALAN_NAPAS_LABEL[v.jalanNapas]} · mulai {fmtWaktu(v.mulaiAt)}{v.dariIgd && " di IGD"} · oleh {v.mulaiOleh}
           </p>
         </div>
         <p className="text-right">

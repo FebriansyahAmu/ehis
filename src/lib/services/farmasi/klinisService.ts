@@ -207,7 +207,7 @@ export function makeKlinisService({ dal = defaultDal, pantau = hasilPantauServic
     if (ditulis.some((id) => !dikenal.has(id)) || new Set(ditulis).size < ditulis.length) throw Errors.validation("Ada nilai yang bukan parameter pemantauan ini");
   }
 
-  const hasilUntuk = (kunjungan: Kunjungan, { isi }: defaultDal.CatatanEntity) => pantau.muat(kunjungan, (isi as unknown as IsiCatatan["Pemantauan"]).parameter);
+  const hasilUntuk = (kunjungan: Kunjungan, { isi }: defaultDal.CatatanEntity) => pantau.muat({ kunjunganIds: [kunjungan.id], patientId: kunjungan.patientId }, (isi as unknown as IsiCatatan["Pemantauan"]).parameter);
 
   async function hasilTerbaru(resepId: string, catatanId: string): Promise<HasilPemantauanDTO> {
     const kunjungan = await konteks(resepId);

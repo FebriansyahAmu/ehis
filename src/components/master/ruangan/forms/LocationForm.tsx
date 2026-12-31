@@ -17,6 +17,7 @@ import { Select, type SelectOption } from "@/components/shared/inputs/Select";
 import { JENIS_RUANGAN, KETERANGAN_INTENSIF, LABEL_JENIS_RUANGAN, kelasKhusus, ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { tempatObat } from "@/lib/ruangan/tempatObat";
 import { KakiNode } from "./KakiNode";
+import { KodeSatuSehat } from "./KodeSatuSehat";
 import { LanjutanNode } from "./LanjutanNode";
 import { useFormNode, type AksiNode } from "./useFormNode";
 
@@ -174,6 +175,7 @@ export default function LocationForm({
             Tempat simpan obat, bukan ruang rawat. Stoknya diisi lewat Transfer di Inventory dan dipilih perawat saat mencatat pemberian obat.
           </p>
         )}
+        {!penyimpanObat && <KodeSatuSehat jenis={form.locationType} />}
       </FormSection>
 
       {/* Section: Alamat — inherit toggle */}

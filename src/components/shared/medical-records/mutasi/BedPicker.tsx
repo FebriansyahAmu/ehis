@@ -13,7 +13,7 @@ import { LABEL_JENIS_RUANGAN } from "@/lib/ruangan/jenisRuangan";
 import { BED_STATE, kelasLabel } from "./mutasiUi";
 
 export function BedPicker({
-  rooms, roomId, bedId, onRoom, onBed, roomError, bedError, bedRef,
+  rooms, roomId, bedId, onRoom, onBed, roomError, bedError, bedOpsional = false, bedRef,
 }: {
   rooms: MutasiRoomDTO[];
   roomId: string;
@@ -22,6 +22,7 @@ export function BedPicker({
   onBed: (id: string) => void;
   roomError?: string;
   bedError?: string;
+  bedOpsional?: boolean;
   /** Radio bed pertama yang bisa dipilih — target fokus saat validasi gagal. */
   bedRef?: (el: HTMLInputElement | null) => void;
 }) {
@@ -65,7 +66,9 @@ export function BedPicker({
         <fieldset className="min-w-0" aria-describedby={bedError ? `${uid}-bed-err` : undefined}>
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <legend className="m-xs font-medium text-slate-700">
-              Bed tujuan {room.beds.length > 0 && <span aria-hidden="true" className="text-rose-600">*</span>}
+              Bed tujuan {room.beds.length > 0 && (bedOpsional
+                ? <span className="font-normal text-slate-500">(opsional)</span>
+                : <span aria-hidden="true" className="text-rose-600">*</span>)}
             </legend>
             {room.beds.length > 0 && (
               <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 m-tiny text-slate-600">

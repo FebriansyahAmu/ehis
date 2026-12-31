@@ -9,7 +9,7 @@ import { GrupKartu, KartuOpsi, TandaPilih } from "./daftarShared";
 import { DetailIgd, DetailRawatInap, DetailRawatJalan, type PropsDetail } from "./DetailUnit";
 import { WaktuKunjungan } from "./WaktuKunjungan";
 import { CARA_MASUK, UNIT_OPTS, type UnitDaftar } from "./config";
-import { gantiUnit } from "./isianDaftar";
+import { gantiUnit, letakDitahan } from "./isianDaftar";
 
 const MAKS_KELUHAN = 1000;
 
@@ -23,7 +23,7 @@ export function LangkahKunjungan(props: Props) {
   const { b, form, ubah, galat, alasanUnitTerkunci, denganNomor, mulaiBesok } = props;
 
   const pilihUnit = (unit: UnitDaftar) => {
-    if (unit !== form.unit) ubah(gantiUnit(form, unit, mulaiBesok));
+    if (unit !== form.unit) ubah({ ...gantiUnit(form, unit, mulaiBesok), ...(unit === "Rawat Inap" && letakDitahan(props.spri?.bed)) });
   };
 
   return (

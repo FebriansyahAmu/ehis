@@ -297,6 +297,7 @@ export default function PatientDashboard({ identitas }: { identitas: IdentitasPa
                   noReferensi: ranapSpri.noReferensi,
                   diagKode: ranapSpri.diagAwalKode,
                   diagNama: ranapSpri.diagAwalNama,
+                  bed: ranapSpri.bed,
                 }
               : undefined
           }

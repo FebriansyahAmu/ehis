@@ -4,6 +4,7 @@ export interface TabelCatatan {
   nama: string;
   bisaDihapus: boolean;
   bisaDibatalkan: boolean;
+  hanyaBila?: string;
 }
 
 const tetap = (...nama: string[]): TabelCatatan[] =>
@@ -43,15 +44,17 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
     ...tetap("pemeriksaan_fisik"),
     ...bisaDihapus("pemeriksaan_penunjang", "penandaan_anatomi", "penandaan_gambar"),
   ],
-  penilaian: tetap(
-    "penilaian_fisik",
-    "penilaian_nyeri",
-    "penilaian_status",
-    "penilaian_pediatrik",
-    "penilaian_skala",
-    "penilaian_komposit",
-    "penilaian_intensif",
-  ),
+  penilaian: [
+    ...tetap(
+      "penilaian_fisik",
+      "penilaian_nyeri",
+      "penilaian_status",
+      "penilaian_pediatrik",
+      "penilaian_skala",
+      "penilaian_komposit",
+    ),
+    { nama: "penilaian_intensif", bisaDihapus: false, bisaDibatalkan: false, hanyaBila: "jawaban IS NULL" },
+  ],
   keperawatan: [
     ...tetap("mar_entry", "intake_output_target", "iwl_manual"),
     ...bisaDihapus(

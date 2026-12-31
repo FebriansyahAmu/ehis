@@ -23,7 +23,7 @@ function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as str
   const vital = { tdSistolik: 80, tdDiastolik: 50, nadi: 120, respirasi: 34, suhu: 38, spo2: 91, waktuObservasi: jam("03:00") };
   const hasil = makeHasilPantauService({ dal: { listHasilLab, spesimenTes: async () => new Map(), vitalTerakhir: async () => vital } as never });
   const vasoaktif = async () => new Map([["k", obat.map((namaObat) => ({ namaObat, rute: "IV" }))]]);
-  return { listHasilLab, muat: () => makeDataPasienService({ dal: dal as never, hasil, vasoaktif }).muat({ id: "k", patientId: "p" }, KINI) };
+  return { listHasilLab, muat: () => makeDataPasienService({ dal: dal as never, hasil, vasoaktif }).muat({ kunjunganIds: ["k"], patientId: "p" }, KINI) };
 }
 
 describe("data pasien untuk kriteria intensif", () => {

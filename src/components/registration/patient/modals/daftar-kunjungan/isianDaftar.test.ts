@@ -85,6 +85,18 @@ describe("perubahan isian", () => {
     expect(subjekDaftar("p1", "s1")).not.toBe(subjekDaftar("p1", null));
   });
 
+  it("bed yang sudah ditempati sejak dari IGD langsung terpilih, juga di isian yang tersimpan sebelumnya", () => {
+    const bed = { ruanganId: "r-icu", ruanganNama: "ICU", kelas: "ICU" as const, bedId: "b-2", bedKode: "ICU-2" };
+    const denganBed = konteks({ initial: { unit: "Rawat Inap" }, spri: { nama: "dr. A", bed } });
+    const letak = { ruanganId: "r-icu", ruanganNama: "ICU", kelasKamar: "ICU", bedId: "b-2", bedNama: "ICU-2" };
+    expect(isianAwal(denganBed).form).toMatchObject(letak);
+    const lama = draf(isi({ unit: "Rawat Inap", ruanganId: "r-1", bedId: "b-9", dpjpId: "d1" }));
+    expect(pulihkan(lama, denganBed, KINI).isian.form).toMatchObject({ ...letak, dpjpId: "" });
+    const sama = draf(isi({ unit: "Rawat Inap", ...letak, kelasKamar: "ICU", dpjpId: "d1" }));
+    expect(pulihkan(sama, denganBed, KINI).isian.form.dpjpId).toBe("d1");
+    expect(pulihkan(draf(isi({ unit: "IGD", ruanganId: "r-igd" })), denganBed, KINI).isian.form.ruanganId).toBe("r-igd");
+  });
+
   it("potret mengabaikan penanda dokter poli", () => {
     expect(potret(isi({ dokterPoliAda: true }))).toBe(potret(isi()));
     expect(potret(isi({ keluhan: "Batuk" }))).not.toBe(potret(isi()));

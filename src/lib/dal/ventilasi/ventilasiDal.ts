@@ -45,8 +45,8 @@ export function kunjunganRingkas(id: string, tx?: Tx) {
   });
 }
 
-export function list(kunjunganId: string, tx?: Tx) {
-  return db(tx).ventilasi.findMany({ where: { kunjunganId, deletedAt: null }, orderBy: { mulaiAt: "asc" } });
+export function list(kunjunganIds: readonly string[], tx?: Tx) {
+  return db(tx).ventilasi.findMany({ where: { kunjunganId: { in: [...kunjunganIds] }, deletedAt: null }, orderBy: { mulaiAt: "asc" } });
 }
 
 /** Episode aktif lintas kunjungan anggota episode klaim (E-Klaim). */

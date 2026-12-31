@@ -24,5 +24,12 @@ export function areaKelas(unit: UnitKunjungan, kelas: string | null): AreaRawat 
 
 export const AREA_INAP: readonly AreaRawat[] = ["RawatInap", "Intensif"];
 
-export const belumDiadmisi = ({ unit, areaRawat: area }: { unit: string; areaRawat: AreaRawat }): boolean =>
+interface TempatKunjungan {
+  unit: string;
+  areaRawat: AreaRawat;
+}
+
+export const belumDiadmisi = ({ unit, areaRawat: area }: TempatKunjungan): boolean =>
   unit === "IGD" && AREA_INAP.includes(area);
+
+export const dirawatInap = (kunjungan: TempatKunjungan): boolean => kunjungan.unit === "RawatInap" || belumDiadmisi(kunjungan);

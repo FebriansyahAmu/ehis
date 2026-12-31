@@ -11,11 +11,14 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton";
 import { BAGIAN } from "@/lib/intensif/bagian";
 import { daftarPenghuni } from "@/lib/intensif/ringkasan";
+import { konfirmasiIntensif } from "@/lib/api/intensif/permintaan";
 import { hitungBed } from "@/lib/ruangan/okupansi";
 import type { PapanIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { jamLokal } from "@/lib/time/localTime";
 import { gulirKe } from "@/lib/ui/gulirKe";
+import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
+import { PanelKonfirmasi, type ButirKonfirmasi } from "./kriteria/PanelKonfirmasi";
 import { PanelBedIntensif, PetaBedIntensif } from "./papan/BedIntensif";
 import { DaftarPasien } from "./papan/DaftarPasien";
 import { MenungguMasuk } from "./papan/MenungguMasuk";
@@ -58,7 +61,7 @@ function Kerangka() {
   );
 }
 
-function IsiPapan({ papan: { ruangan, menunggu }, onBerubah }: { papan: PapanIntensifDTO; onBerubah: () => Promise<void> }) {
+function IsiPapan({ papan: { ruangan, menunggu, perluKonfirmasi }, onBerubah }: { papan: PapanIntensifDTO; onBerubah: () => Promise<void> }) {
   const { peta, bukaPeta, onOpenChange } = usePetaBed();
   const penghuni = useMemo(() => daftarPenghuni(ruangan), [ruangan]);
   const hitungan = useMemo(() => hitungBed(ruangan.flatMap(({ bed }) => bed)), [ruangan]);
@@ -67,10 +70,17 @@ function IsiPapan({ papan: { ruangan, menunggu }, onBerubah }: { papan: PapanInt
     if (window.location.hash === `#${BAGIAN.menunggu}`) gulirKe(BAGIAN.menunggu, { fokus: true });
   }, []);
 
+  async function konfirmasi({ id, subjek, keputusan }: ButirKonfirmasi) {
+    await konfirmasiIntensif(id);
+    toast.success("Keputusan dikonfirmasi", `${subjek}: ${keputusan}`);
+    await onBerubah();
+  }
+
   return (
     <>
       <p role="status" className="sr-only">{menunggu.length > 0 && `${menunggu.length} pasien menunggu masuk`}</p>
       <RingkasanIntensif hitungan={hitungan} penghuni={penghuni} menunggu={menunggu.length} onBukaPeta={() => bukaPeta()} />
+      <PanelKonfirmasi daftar={perluKonfirmasi.map((k) => ({ ...k, subjek: `${k.nama}, ${k.ruanganNama}` }))} onKonfirmasi={konfirmasi} />
       <PanelBedIntensif ruangan={ruangan} hitungan={hitungan} onBuka={(kelompok) => bukaPeta({ kelompok })} />
       <MenungguMasuk menunggu={menunggu} onBerubah={onBerubah} />
       <DaftarPasien penghuni={penghuni} ruangan={ruangan} />
@@ -81,7 +91,7 @@ function IsiPapan({ papan: { ruangan, menunggu }, onBerubah }: { papan: PapanInt
 
 export function PerawatanIntensifPage() {
   const { data, galat, memuat, muat } = usePapanIntensif();
-  const kosong = data !== null && data.papan.ruangan.length === 0 && data.papan.menunggu.length === 0;
+  const kosong = data !== null && data.papan.ruangan.length === 0 && data.papan.menunggu.length === 0 && data.papan.perluKonfirmasi.length === 0;
 
   return (
     <div data-accent="teal" className="@container flex flex-col gap-4 p-4 text-foreground sm:p-5">

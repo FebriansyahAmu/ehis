@@ -1,4 +1,4 @@
-import { ArrowRightFromLine, ClipboardCheck, ClipboardList, Clock, Stethoscope, Syringe, TriangleAlert, Wind, type LucideIcon } from "lucide-react";
+import { ArrowRightFromLine, CircleDashed, ClipboardCheck, ClipboardList, Clock, Stethoscope, Syringe, TriangleAlert, Wind, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PRIORITAS } from "@/lib/intensif/kriteria/penilaian";
 import type { PasienIntensifDTO } from "@/lib/schemas/intensif/papan";
@@ -22,7 +22,7 @@ interface Tanda {
 
 export const TIDAK_TERCATAT: Tanda = { ikon: TriangleAlert, nada: "amber", teks: "Kunjungannya tidak tercatat di ruangan ini", singkat: "Tidak tercatat di sini" };
 
-export function tandaPasien({ pantauan, ventilator, vasoaktif, prioritas, siapKeluar, menungguDokter, pindahKe, belumDiadmisi }: PasienIntensifDTO): Tanda[] {
+export function tandaPasien({ pantauan, ventilator, vasoaktif, prioritas, kriteriaBelum, siapKeluar, menungguDokter, pindahKe, belumDiadmisi }: PasienIntensifDTO): Tanda[] {
   const tanda: Tanda[] = [];
   if (pantauan.lewatMenit > 0) {
     const lewat = fmtDurasi(pantauan.lewatMenit);
@@ -31,6 +31,7 @@ export function tandaPasien({ pantauan, ventilator, vasoaktif, prioritas, siapKe
   if (ventilator) tanda.push({ ikon: Wind, nada: "sky", teks: `Ventilator ${ventilator.invasif ? "invasif" : "noninvasif"}`, singkat: "Ventilator" });
   if (vasoaktif.length > 0) tanda.push({ ikon: Syringe, nada: "sky", teks: vasoaktif.join(", "), singkat: "Vasoaktif" });
   if (prioritas) tanda.push({ ikon: ClipboardCheck, nada: "slate", teks: `Prioritas ${prioritas}: ${PRIORITAS[prioritas].label.toLowerCase()}`, singkat: `Prioritas ${prioritas}` });
+  if (kriteriaBelum) tanda.push({ ikon: CircleDashed, nada: "amber", teks: "Kriteria masuk belum diisi", singkat: "Kriteria belum diisi" });
   if (pindahKe) tanda.push({ ikon: ArrowRightFromLine, nada: "emerald", teks: `Siap keluar ke ${pindahKe}`, singkat: "Siap keluar" });
   else if (siapKeluar) tanda.push({ ikon: ArrowRightFromLine, nada: "emerald", teks: "Siap keluar", singkat: "Siap keluar" });
   if (menungguDokter) tanda.push({ ikon: Stethoscope, nada: "amber", teks: "Penilaian menunggu konfirmasi dokter", singkat: "Menunggu dokter" });

@@ -2,6 +2,7 @@
 // Terima `tx?` (transaksi dimiliki Service). Status aktif = Reserved|Occupied (memakai bed).
 
 import { db, type Tx } from "@/lib/db/prisma";
+import { kelasRuangan } from "@/lib/ruangan/jenisRuangan";
 
 type AllocStatus = "Reserved" | "Occupied" | "Released";
 const ACTIVE: AllocStatus[] = ["Reserved", "Occupied"];
@@ -48,14 +49,18 @@ export async function bedDipakai(bedIds: string[], tx?: Tx): Promise<string[]> {
 }
 
 export async function ruanganDitempati(ruanganId: string, tx?: Tx): Promise<boolean> {
-  const [dirawat, akanPindah] = await Promise.all([
+  const [dirawat, akanPindah, ditempati] = await Promise.all([
     db(tx).kunjungan.findFirst({
       where: { ruanganId, unit: { in: ["IGD", "RawatInap"] }, status: { in: ["Registered", "Queued", "InService"] }, deletedAt: null },
       select: { id: true },
     }),
     db(tx).mutasi.findFirst({ where: { keRuanganId: ruanganId, status: "Diajukan" }, select: { id: true } }),
+    db(tx).bedAllocation.findFirst({
+      where: { status: "Occupied", kunjungan: { ruanganId, unit: "IGD", status: "Completed", deletedAt: null } },
+      select: { id: true },
+    }),
   ]);
-  return dirawat !== null || akanPindah !== null;
+  return dirawat !== null || akanPindah !== null || ditempati !== null;
 }
 
 /** Alokasi aktif milik satu kunjungan (untuk flip Occupied / release). */
@@ -92,6 +97,41 @@ export async function releaseByKunjunganStatus(
 /** Alokasi aktif berstatus tertentu milik kunjungan (Occupied = bed yang ditempati sekarang). */
 export function findByKunjunganStatus(kunjunganId: string, status: Exclude<AllocStatus, "Released">, tx?: Tx) {
   return db(tx).bedAllocation.findFirst({ where: { kunjunganId, status } });
+}
+
+export async function listDitahanPasien(patientIds: readonly string[], tx?: Tx) {
+  const alokasi = await db(tx).bedAllocation.findMany({
+    where: { status: "Occupied", kunjungan: { patientId: { in: [...patientIds] }, unit: "IGD", status: "Completed", deletedAt: null } },
+    select: { bedId: true, kunjunganId: true, kunjungan: { select: { patientId: true } } },
+  });
+  if (alokasi.length === 0) return [];
+  const bed = await db(tx).bed.findMany({
+    where: { id: { in: alokasi.map((a) => a.bedId) } },
+    select: { id: true, kode: true, location: { select: { id: true, nama: true, locationType: true, kelas: true } } },
+  });
+  return bed.flatMap(({ id, kode, location }) => {
+    const pemakai = alokasi.find((a) => a.bedId === id);
+    const kelas = kelasRuangan(location);
+    if (!pemakai || !kelas) return [];
+    const { bedId, kunjunganId, kunjungan: { patientId } } = pemakai;
+    return [{ bedId, kunjunganId, patientId, bedKode: kode, ruanganId: location.id, ruanganNama: location.nama, kelas }];
+  });
+}
+
+export type BedDitahan = Awaited<ReturnType<typeof listDitahanPasien>>[number];
+
+export async function listAkhirBedIgd(kunjunganIds: readonly string[], kini: Date): Promise<Map<string, Date>> {
+  if (kunjunganIds.length === 0) return new Map();
+  const alokasi = await db().bedAllocation.findMany({
+    where: {
+      kunjunganId: { in: [...kunjunganIds] },
+      occupiedAt: { not: null },
+      kunjungan: { unit: "IGD", status: "Completed", disposisi: "Rawat_Inap", areaRawat: { in: ["RawatInap", "Intensif"] } },
+    },
+    orderBy: { occupiedAt: "asc" },
+    select: { kunjunganId: true, releasedAt: true },
+  });
+  return new Map(alokasi.map(({ kunjunganId, releasedAt }) => [kunjunganId, releasedAt ?? kini]));
 }
 
 /** Reserved → Occupied (mis. admisi RI). Mengembalikan count (0 = tak ada reservasi aktif). */

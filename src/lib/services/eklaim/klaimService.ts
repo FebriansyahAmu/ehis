@@ -48,6 +48,7 @@ import {
   masukDari,
   muatKonteks,
   pulangDari,
+  sampaiAkhirRawat,
   susunEpisode,
   tautanRawat,
   type Episode,
@@ -93,7 +94,7 @@ export async function wajibNikKoder(actor: Actor): Promise<string> {
 export function anggotaTarif(ep: Episode, ctx: KonteksEpisode): AnggotaTarif[] {
   const rawatInap = ep.anggota.find(({ k }) => k.unit === "RawatInap")?.k;
   const igd = ep.anggota.find(({ k }) => k.unit === "IGD")?.k;
-  const hari = hariRawatRangkaian({ igd, rawatInap }, ctx.mutasi);
+  const hari = hariRawatRangkaian({ igd: igd && sampaiAkhirRawat(igd, ctx), rawatInap }, ctx.mutasi);
   return ep.anggota.map(({ k }) => ({
     id: k.id,
     kelasKini: k.kelas,

@@ -8,6 +8,7 @@ import { BLANK_DRAFT, type BpjsData } from "@/components/registration/kunjungan/
 import type { PatientMaster, TipePenjamin } from "@/lib/data";
 import { jenisDraf, type Draf } from "@/lib/draf/simpananDraf";
 import { halanganDaftar } from "@/lib/pasien/kelengkapan";
+import type { BedDitahanDTO } from "@/lib/schemas/disposisi/disposisi";
 import { localYmd } from "@/lib/time/localTime";
 import type { BatasDaftar } from "../../batasDaftar";
 import {
@@ -73,6 +74,9 @@ const PILIHAN_UNIT = {
   ruanganId: "", ruanganNama: "", kelasKamar: "", bedId: "", bedNama: "", dpjpId: "", dpjpNama: "", dokterPoliAda: undefined,
 } as const;
 
+export const letakDitahan = (bed: BedDitahanDTO | null | undefined): Partial<KunjunganForm> =>
+  bed ? { ruanganId: bed.ruanganId, ruanganNama: bed.ruanganNama, kelasKamar: bed.kelas, bedId: bed.bedId, bedNama: bed.bedKode } : {};
+
 export function isianAwal({ patient, petugas, batas, initial, spri }: KonteksDaftar): IsianDaftar {
   const unit = initial?.unit ?? "Rawat Jalan";
   const kosong: IsianDaftar = {
@@ -83,6 +87,7 @@ export function isianAwal({ patient, petugas, batas, initial, spri }: KonteksDaf
       keluhan: "",
       ...PILIHAN_UNIT,
       ...initial,
+      ...letakDitahan(spri?.bed),
     },
     penjamin: penjaminAwal(patient),
     peserta: null,
@@ -219,9 +224,10 @@ export const potret = (isian: IsianDaftar): string =>
   JSON.stringify({ ...isian, form: { ...isian.form, dokterPoliAda: undefined } });
 
 function sesuaikanForm(lama: DrafDaftar, konteks: KonteksDaftar, kini: ReturnType<typeof sekarang>): KunjunganForm {
-  const { kodebooking, initial, batas } = konteks;
+  const { kodebooking, initial, batas, spri } = konteks;
   const denganNomor = kodebooking !== undefined;
   let { form } = lama.isian;
+  if (spri?.bed && form.unit === "Rawat Inap" && form.bedId !== spri.bed.bedId) form = { ...form, dpjpId: "", dpjpNama: "", ...letakDitahan(spri.bed) };
   if ((denganNomor || batas.alasanUnitTerkunci) && form.unit !== "Rawat Jalan") {
     form = gantiUnit(form, "Rawat Jalan", batas.mulaiBesok, kini);
   }

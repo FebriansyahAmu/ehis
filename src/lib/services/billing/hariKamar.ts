@@ -1,6 +1,8 @@
 import * as billingReadDal from "@/lib/dal/billing/billingReadDal";
+import * as bedAllocationDal from "@/lib/dal/bedAllocationDal";
 import * as mutasiDal from "@/lib/dal/mutasiDal";
 import * as spriDal from "@/lib/dal/spri/spriDal";
+import { akhirRawat } from "@/lib/kunjungan/akhirRawat";
 import { hariRawatRangkaian, kelompokkanMutasi, type HariRawat, type KunjunganRawat, type RangkaianRawat } from "@/lib/services/segmenRawat";
 
 export interface KunjunganKamar extends KunjunganRawat {
@@ -36,7 +38,12 @@ export async function muatHariKamar(daftar: readonly KunjunganKamar[], kini: Dat
   const pasangan = tautan.flatMap((t) => [t.kunjunganId, t.riKunjunganId]).filter((id): id is string => id !== null && !kunjungan.has(id));
   for (const k of await billingReadDal.listKunjunganKamar([...new Set(pasangan)])) kunjungan.set(k.id, k);
 
-  const mutasi = kelompokkanMutasi(await mutasiDal.listSelesaiByKunjunganIds([...kunjungan.keys()]));
+  const [daftarMutasi, akhirBed] = await Promise.all([
+    mutasiDal.listSelesaiByKunjunganIds([...kunjungan.keys()]),
+    bedAllocationDal.listAkhirBedIgd([...kunjungan.keys()], kini),
+  ]);
+  for (const [id, k] of kunjungan) kunjungan.set(id, { ...k, selesaiAt: akhirRawat(k.selesaiAt, akhirBed.get(id)) });
+  const mutasi = kelompokkanMutasi(daftarMutasi);
   return new Map(
     berkamar.map((k) => [k.id, hariRawatRangkaian(rangkaiKunjungan(k, tautan, kunjungan), mutasi, kini).get(k.id) ?? []]),
   );

@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
+import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
 
 export const MutasiParam = z.object({
   id: z.string().uuid("id kunjungan tidak valid"),
@@ -94,6 +95,8 @@ export interface LokasiDTO {
 
 export interface MutasiDTO {
   id: string;
+  perluJawaban: boolean;
+  jawaban: JawabanIntensifDTO | null;
   status: MutasiStatus;
   dari: LokasiDTO;
   ke: LokasiDTO;

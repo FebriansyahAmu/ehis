@@ -6,11 +6,12 @@ import { useKirimIsian } from "@/hooks/useKirimIsian";
 import { simpanPenilaianIntensif } from "@/lib/api/intensif/penilaian";
 import { kirimPasti, perluMuatUlang, pesanKirim } from "@/lib/draf/kirimPasti";
 import { daftarArah, type Arah } from "@/lib/intensif/kriteria/kriteria";
+import { tulisKeputusan } from "@/lib/intensif/jawaban";
 import { perluAlasan, perluPrioritas } from "@/lib/intensif/kriteria/penilaian";
 import type { BahanPenilaianDTO, PenilaianStateDTO, SimpanPenilaianInput } from "@/lib/schemas/intensif/penilaian";
 import { toast } from "@/lib/ui/toastStore";
 import { DaftarButir } from "./DaftarButir";
-import { butirIsian, DRAF_PENILAIAN, hitungButir, ISIAN_KOSONG, periksaPenilaian, tandai, tulisKeputusan, type IsianPenilaian } from "./isianPenilaian";
+import { butirIsian, DRAF_PENILAIAN, hitungButir, ISIAN_KOSONG, periksaPenilaian, tandai, type IsianPenilaian } from "./isianPenilaian";
 import { PanelKeputusan } from "./PanelKeputusan";
 
 interface Props {

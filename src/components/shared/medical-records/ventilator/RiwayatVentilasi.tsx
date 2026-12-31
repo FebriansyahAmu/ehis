@@ -58,6 +58,7 @@ export function RiwayatVentilasi({ items, ringkas, kini, canEdit, onKoreksi, onH
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-xs font-semibold text-slate-900">{JENIS_INFO[v.jenis].label}</span>
                   <span className="rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">{JALAN_NAPAS_LABEL[v.jalanNapas]}</span>
+                  {v.dariIgd && <span className="rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">Dari IGD</span>}
                   {!v.selesaiAt && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-800">Berjalan</span>}
                   {v.koreksi && <span className="rounded bg-amber-50 px-1.5 text-[10px] font-medium text-amber-900">Dikoreksi</span>}
                   <span className="ml-auto text-xs font-semibold tabular-nums text-slate-800">{fmtDurasi(menitEpisode(v, kini))}</span>
@@ -76,7 +77,7 @@ export function RiwayatVentilasi({ items, ringkas, kini, canEdit, onKoreksi, onH
                   </p>
                 )}
                 {v.catatan && <p className="whitespace-pre-line text-[11px] text-slate-700">{v.catatan}</p>}
-                {canEdit && (
+                {canEdit && !v.dariIgd && (
                   <div className="flex justify-end gap-1.5">
                     <Button type="button" variant="outline" size="xs" className={SENTUH} onClick={() => onKoreksi(v)}>
                       <Pencil aria-hidden="true" /> Koreksi

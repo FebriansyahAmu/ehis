@@ -43,7 +43,9 @@ import { pastikanBolehTransisi } from "@/lib/services/kunjungan/izinTransisi";
 import { muatNamaRuangan } from "@/lib/services/kunjungan/namaRuangan";
 import { pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
 import { periodeWorklist } from "@/lib/services/kunjungan/periodeWorklist";
-import { tempatRawat } from "@/lib/services/kunjungan/tempatRawat";
+import { pastikanBedTerima, tempatRawat } from "@/lib/services/kunjungan/tempatRawat";
+import { bedUntukAdmisi, lepasSesudahSelesai, pindahkanBedDitahan } from "@/lib/services/kunjungan/bedAdmisi";
+import { pastikanDiterimaIntensif } from "@/lib/services/intensif/izinMasuk";
 import { bacaWaktuSelesai, palingAwalDiterima } from "@/lib/services/kunjungan/waktuSelesai";
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
@@ -226,6 +228,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       }
 
       const tempat = await tempatRawat(input, tx);
+      const bedDitahan = await bedUntukAdmisi(input, tx);
       const antreanKodebooking =
         input.unit === "RawatJalan" ? await antreanKunjunganService.daftarkan(input, waktu, actor, tx) : undefined;
       const k = await dal.create(
@@ -234,7 +237,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           unit: input.unit,
           areaRawat: tempat.areaRawat,
           // TODO(BILLING/ANTREAN): saat check-in (Registered→Queued) buat Invoice draft + emit T3.
-          status: "Registered",
+          status: bedDitahan ? "InService" : "Registered",
+          dilayaniAt: bedDitahan ? clock.now() : undefined,
           noKunjungan: formatNoKunjungan(input.unit, seq),
           waktuKunjungan: waktu,
           antreanKodebooking,
@@ -306,8 +310,10 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           tx,
         );
       }
-      // RI: reserve bed terpilih saat daftar (Reserved). Bed sudah dipakai → P2002 → CONFLICT.
-      if (input.unit === "RawatInap" && input.bedId) {
+      if (bedDitahan) {
+        await pindahkanBedDitahan(bedDitahan, k.id, tx, bedAlloc);
+        await fhirOutbox.enqueueEncounterSync(k.id, "receive", tx);
+      } else if (input.unit === "RawatInap" && input.bedId) {
         await bedAlloc.reserve(input.bedId, k.id, tx);
       }
 
@@ -600,6 +606,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       //  · receive + bedId → tempati bed (Occupied) + simpan pointer Kunjungan.bedId
       if (action === "receive") {
         const kini = clock.now();
+        if (k.unit === "RawatInap" && k.areaRawat === "Intensif") {
+          await pastikanDiterimaIntensif({ kunjunganId: id, mutasiId: null, dariKelas: null, keKelas: k.kelas }, tx);
+        }
         if (!k.dilayaniAt) patch.dilayaniAt = hariTerlewat(keadaanTerima(k), hariIni(kini)) ? k.waktuKunjungan : kini;
         // RI ("Terima Order"): admisi sudah reservasi bed → tempati bed yang SAMA
         // (Reserved→Occupied), hindari create ganda (P2002). IGD: belum ada reservasi →
@@ -608,6 +617,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
         if (reservedBedId) {
           patch.bedId = reservedBedId;
         } else if (opts.bedId) {
+          await pastikanBedTerima(k, opts.bedId, tx);
           await bedAlloc.occupy(opts.bedId, id, tx); // P2002 → CONFLICT "Bed sudah dipakai"
           patch.bedId = opts.bedId;
         }
@@ -661,7 +671,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           if (!k.selesaiPertamaAt) patch.selesaiPertamaAt = waktuSelesai; // immutable, sekali
           patch.lockedAt = clock.now();
           patch.disposisi = disp.jenis;
-          await bedAlloc.release(id, tx);
+          await lepasSesudahSelesai(k, disp.jenis, tx, bedAlloc);
         } else {
           // ── Selesaikan KEMBALI tanpa disposisi baru ("perbaikan pengimputan") ──
           // Disposisi terakhir TETAP berlaku, tgl keluar DIPERTAHANKAN → cukup kunci ulang
@@ -671,7 +681,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
           patch.selesaiAt = waktuSelesai;
           if (!k.selesaiPertamaAt) patch.selesaiPertamaAt = waktuSelesai;
           patch.lockedAt = clock.now();
-          await bedAlloc.release(id, tx);
+          await lepasSesudahSelesai(k, k.disposisi, tx, bedAlloc);
         }
       }
 
@@ -711,7 +721,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
   /** Worklist lintas unit (cursor). Default: status aktif bila filter kosong. */
   async function getWorklist(query: WorklistQuery, actor: Actor): Promise<{ items: KunjunganListItemDTO[]; cursor: string | null }> {
     // Query per-pasien = timeline/Riwayat → semua status. Query unit = worklist → aktif saja.
-    const status = parseStatuses(query.status) ?? (query.patientId ? undefined : [...ACTIVE_STATUS]);
+    const status = parseStatuses(query.status) ?? (query.patientId || query.belumDiadmisi ? undefined : [...ACTIVE_STATUS]);
 
     // ABAC unit-scope: batasi ke unit kerja actor (kecuali superuser/global). Irisan dengan
     // filter unit yang diminta; bila kosong → tak ada yang boleh dilihat.

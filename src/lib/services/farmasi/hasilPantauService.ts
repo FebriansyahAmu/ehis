@@ -17,11 +17,16 @@ function dariLab(order: OrderLab, spesimen: ReadonlyMap<string, string>): HasilP
   });
 }
 
+export interface PasienDipantau {
+  kunjunganIds: readonly string[];
+  patientId: string;
+}
+
 export function makeHasilPantauService({ dal = defaultDal }: { dal?: typeof defaultDal } = {}) {
   async function muat(
-    { id, patientId }: { id: string; patientId: string }, parameter: readonly ParameterDicari[], sejak?: Date,
+    { kunjunganIds, patientId }: PasienDipantau, parameter: readonly ParameterDicari[], sejak?: Date,
   ): Promise<HasilTerakhirDTO[]> {
-    const [order, vital] = await Promise.all([dal.listHasilLab(patientId, sejak), dal.vitalTerakhir(id)]);
+    const [order, vital] = await Promise.all([dal.listHasilLab(patientId, sejak), dal.vitalTerakhir(kunjunganIds)]);
     const spesimen = await dal.spesimenTes([...new Set(order.flatMap(nilaiOrder).flatMap((n) => n.labTestId ?? []))]);
     return hasilTerakhir(parameter, {
       lab: order.flatMap((o) => dariLab(o, spesimen)),

@@ -58,7 +58,7 @@ const denganInstruksi = {
 
 const withItems = {
   items: denganInstruksi,
-  kunjungan: { select: { unit: true } },
+  kunjungan: { select: { unit: true, areaRawat: true } },
 };
 
 export function create(data: CreateResepOrderData, tx?: Tx) {
@@ -125,6 +125,7 @@ const withKunjungan = {
   kunjungan: {
     select: {
       unit: true,
+      areaRawat: true,
       noKunjungan: true,
       patientId: true,
       ruanganId: true,

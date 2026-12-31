@@ -17,7 +17,7 @@ const DAFTAR = [
 ];
 const DATA: DataPasien = { lajuNapas: ukuran(36), nadi: ukuran(90) };
 const susun = (tanda: Record<string, boolean> = {}, data = DATA) => butirIsian(DAFTAR.map((k) => susunButir(k, data, KINI)), tanda);
-const MASUK = { arah: "Masuk", jenis: "ICU", memenuhi: true, dinilaiAt: "2026-12-31T02:00:00.000Z" } as PenilaianIntensifDTO;
+const MASUK = { arah: "Masuk", jenis: "ICU", memenuhi: true, jawaban: null, mutasiId: null, dinilaiAt: "2026-12-31T02:00:00.000Z" } as PenilaianIntensifDTO;
 const terpenuhi = (butir: ReturnType<typeof susun>) => butir.filter((b) => b.terpenuhi).map((b) => b.id);
 
 describe("isian penilaian", () => {
@@ -58,13 +58,16 @@ describe("isian penilaian", () => {
     expect(arahAwal("k", [])).toBe("Masuk");
     expect(arahAwal("k", [MASUK])).toBe("Keluar");
     expect(arahAwal("k", [{ ...MASUK, memenuhi: false }, MASUK])).toBe("Masuk");
+    expect(arahAwal("k", [{ ...MASUK, memenuhi: null, jawaban: "Terima", darurat: true }])).toBe("Masuk");
   });
 
   it("tidak memakai penilaian dari ruangan lain atau perawatan intensif sebelumnya", () => {
-    const tempat = (jenis: "ICU" | "HCU", masukAt: string) => ({ nama: jenis, jenis, masukAt });
+    const tempat = (jenis: "ICU" | "HCU", masukAt: string) => ({ nama: jenis, jenis, masukAt, mutasiId: "m1" });
+    const diterima: PenilaianIntensifDTO = { ...MASUK, jawaban: "Terima", mutasiId: "m1" };
     expect(selamaDiSini([MASUK], tempat("ICU", "2026-12-30T00:00:00.000Z"))).toEqual([MASUK]);
     expect(selamaDiSini([MASUK], tempat("HCU", "2026-12-30T00:00:00.000Z"))).toEqual([]);
     expect(selamaDiSini([MASUK], tempat("ICU", "2026-12-31T03:00:00.000Z"))).toEqual([]);
+    expect(selamaDiSini([diterima], tempat("ICU", "2026-12-31T03:00:00.000Z"))).toEqual([diterima]);
     expect(selamaDiSini([MASUK], null)).toEqual([]);
   });
 

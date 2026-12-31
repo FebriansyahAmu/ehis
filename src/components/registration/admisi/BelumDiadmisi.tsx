@@ -9,9 +9,10 @@ import { waktuSingkat } from "@/lib/time/localTime";
 
 const JEDA_MS = 5 * 60_000;
 
-const rincian = ({ areaRawat, ruanganNama, waktuKunjungan }: KunjunganListItemDTO) => [
+const rincian = ({ areaRawat, ruanganNama, waktuKunjungan, status }: KunjunganListItemDTO) => [
   ruanganNama ?? LABEL_AREA[areaRawat],
   `Masuk IGD ${waktuSingkat(waktuKunjungan)}`,
+  status === "Completed" ? "Selesai di IGD tanpa SPRI" : "Masih dilayani IGD",
 ];
 
 export function BelumDiadmisi() {
@@ -26,7 +27,7 @@ export function BelumDiadmisi() {
     <PanelTindakLanjut
       ikon={<BedDouble />}
       judul={`${data.length} pasien IGD sudah di ruang rawat, belum diadmisi`}
-      ket="Ingatkan dokter IGD untuk menekan Selesaikan dengan pilihan Rawat inap. Sesudah SPRI-nya terbit, pasien muncul di daftar bawah dan bisa didaftarkan."
+      ket="Bila masih dilayani IGD, ingatkan dokternya menekan Selesaikan dengan pilihan Rawat inap. Bila sudah selesai tanpa SPRI, buat SPRI baru. Sesudah itu pasien muncul di daftar bawah dan bisa didaftarkan."
     >
       <DaftarKunjungan daftar={data} rincian={rincian} />
     </PanelTindakLanjut>

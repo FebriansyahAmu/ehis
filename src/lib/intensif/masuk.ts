@@ -1,19 +1,55 @@
 import { ruangIntensif, type JenisIntensif } from "@/lib/ruangan/jenisRuangan";
+import type { Jawaban } from "./jawaban";
 
 export interface Perpindahan {
+  id?: string | null;
   selesaiAt: Date | null;
   dariKelas: string | null;
   keKelas: string | null;
 }
 
-function terakhirMasuk(pindah: readonly Perpindahan[], mulaiDirawat: Date, termasuk: (kelas: string | null) => boolean): Date {
-  const masuk = pindah
-    .filter(({ dariKelas, keKelas }) => termasuk(keKelas) && !termasuk(dariKelas))
-    .flatMap(({ selesaiAt }) => (selesaiAt ? [selesaiAt.getTime()] : []));
-  return masuk.length > 0 ? new Date(Math.max(...masuk)) : mulaiDirawat;
+export interface RiwayatRawat {
+  mulaiAt: Date;
+  pindah: readonly Perpindahan[];
 }
 
-export const waktuMasukIntensif = (pindah: readonly Perpindahan[], mulaiDirawat: Date): Date => terakhirMasuk(pindah, mulaiDirawat, ruangIntensif);
+export interface SaatMasuk {
+  pada: Date;
+  mutasiId: string | null;
+}
 
-export const waktuMasukJenis = (pindah: readonly Perpindahan[], mulaiDirawat: Date, jenis: JenisIntensif): Date =>
-  terakhirMasuk(pindah, mulaiDirawat, (kelas) => kelas === jenis);
+interface Selesai extends Perpindahan {
+  selesaiAt: Date;
+}
+
+const berurutan = (pindah: readonly Perpindahan[]): Selesai[] =>
+  pindah.filter((p): p is Selesai => p.selesaiAt !== null).sort((a, b) => a.selesaiAt.getTime() - b.selesaiAt.getTime());
+
+function terakhirMasuk({ mulaiAt, pindah }: RiwayatRawat, termasuk: (kelas: string | null) => boolean): SaatMasuk {
+  const masuk = berurutan(pindah).findLast(({ dariKelas, keKelas }) => termasuk(keKelas) && !termasuk(dariKelas));
+  return masuk ? { pada: masuk.selesaiAt, mutasiId: masuk.id ?? null } : { pada: mulaiAt, mutasiId: null };
+}
+
+export const masukIntensif = (rawat: RiwayatRawat): SaatMasuk => terakhirMasuk(rawat, ruangIntensif);
+
+export const masukJenis = (rawat: RiwayatRawat, jenis: JenisIntensif): SaatMasuk => terakhirMasuk(rawat, (kelas) => kelas === jenis);
+
+export function sambungAdmisi(igd: RiwayatRawat, ranap: RiwayatRawat & { kelas: string | null }): RiwayatRawat {
+  const diIgd = berurutan(igd.pindah);
+  const [pertama] = berurutan(ranap.pindah);
+  const admisi: Perpindahan = {
+    selesaiAt: ranap.mulaiAt,
+    dariKelas: diIgd.at(-1)?.keKelas ?? null,
+    keKelas: pertama ? pertama.dariKelas : ranap.kelas,
+  };
+  return { mulaiAt: igd.mulaiAt, pindah: [...diIgd, admisi, ...ranap.pindah] };
+}
+
+export interface PenilaianSaat {
+  pada: Date;
+  jawaban: Jawaban | null;
+  mutasiId: string | null;
+}
+
+export const sejakMasuk = (masuk: SaatMasuk, { pada, jawaban, mutasiId }: PenilaianSaat): boolean =>
+  pada >= masuk.pada || (jawaban === "Terima" && mutasiId === masuk.mutasiId);

@@ -1,8 +1,5 @@
-import { CircleCheck, CircleDashed, Stethoscope } from "lucide-react";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { BagianMedan } from "@/components/farmasi/klinis/BagianMedan";
-import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
-import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
 import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
 import { KakiForm } from "@/components/shared/KakiForm";
 import { SENTUH } from "@/components/shared/landing/Segmen";
@@ -11,12 +8,14 @@ import { PilihanIsian } from "@/components/shared/PilihanIsian";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { Arah } from "@/lib/intensif/kriteria/kriteria";
-import { KEPUTUSAN, kriteriaTerpenuhi, type HitunganButir } from "@/lib/intensif/kriteria/penilaian";
+import { KEPUTUSAN, type HitunganButir } from "@/lib/intensif/kriteria/penilaian";
 import type { GalatIsian } from "@/lib/schemas/galatIsian";
 import { MAKS_ALASAN, type PenilaianStateDTO } from "@/lib/schemas/intensif/penilaian";
 import { cn } from "@/lib/ui/utils";
+import { DokterKeputusanKunjungan } from "./DokterKeputusan";
 import type { IsianPenilaian } from "./isianPenilaian";
 import { PilihPrioritas } from "./PilihPrioritas";
+import { RingkasanKriteria } from "./RingkasanKriteria";
 
 interface Props {
   awalan: string;
@@ -33,15 +32,10 @@ interface Props {
   onKosongkan?: () => void;
 }
 
-const HASIL: Record<Arah, { ya: string; tidak: string }> = {
-  Masuk: { ya: "Memenuhi kriteria masuk", tidak: "Belum memenuhi kriteria masuk" },
-  Keluar: { ya: "Memenuhi kriteria keluar", tidak: "Belum memenuhi kriteria keluar" },
-};
-
 export function PanelKeputusan({ awalan, kunjunganId, arah, hitungan, isian, tampil, dokterSendiri, galat, pesan, memproses, onUbah, onKosongkan }: Props) {
   return (
     <Card className={cn(KARTU, "min-w-0 gap-4 p-4 @4xl:sticky @4xl:top-0")}>
-      <Ringkasan arah={arah} hitungan={hitungan} />
+      <RingkasanKriteria arah={arah} hitungan={hitungan} />
       <BagianMedan awalan={awalan} medan="memenuhi">
         <PilihanIsian
           judul="Keputusan dokter"
@@ -64,16 +58,14 @@ export function PanelKeputusan({ awalan, kunjunganId, arah, hitungan, isian, tam
           </Medan>
         </BagianMedan>
       )}
-      {dokterSendiri ? (
-        <p className="flex items-start gap-1.5 text-[11px]/relaxed text-slate-700">
-          <Stethoscope aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-slate-500" />
-          <span>Disimpan sebagai keputusan <span className="font-medium text-slate-900">{dokterSendiri.nama}</span></span>
-        </p>
-      ) : (
-        <BagianMedan awalan={awalan} medan="dokterPegawaiId">
-          <IsianDokter id={`${awalan}-dokter`} kunjunganId={kunjunganId} dokter={isian.dokter} galat={galat.dokterPegawaiId} onPilih={(dokter) => onUbah({ dokter })} />
-        </BagianMedan>
-      )}
+      <DokterKeputusanKunjungan
+        awalan={awalan}
+        kunjunganId={kunjunganId}
+        dokterSendiri={dokterSendiri}
+        dokter={isian.dokter}
+        galat={galat.dokterPegawaiId}
+        onPilih={(dokter) => onUbah({ dokter })}
+      />
       <KakiForm
         simpan="Simpan penilaian"
         galat={pesan}
@@ -82,45 +74,5 @@ export function PanelKeputusan({ awalan, kunjunganId, arah, hitungan, isian, tam
         className="border-t border-slate-100 pt-3"
       />
     </Card>
-  );
-}
-
-function Ringkasan({ arah, hitungan }: { arah: Arah; hitungan: HitunganButir }) {
-  const { jumlah, terpenuhi } = hitungan;
-  const cukup = kriteriaTerpenuhi(arah, hitungan);
-  const Ikon = cukup ? CircleCheck : CircleDashed;
-  return (
-    <div role="status" className={cn("rounded-lg px-3 py-2.5", cukup ? "bg-emerald-50 text-emerald-950" : "bg-slate-100 text-slate-800")}>
-      <p className="flex items-center gap-1.5 text-xs font-semibold">
-        <Ikon aria-hidden="true" className={cn("size-3.5 shrink-0", cukup ? "text-emerald-700" : "text-slate-500")} />
-        {HASIL[arah][cukup ? "ya" : "tidak"]}
-      </p>
-      <p className="mt-0.5 text-[11px] tabular-nums">{terpenuhi} dari {jumlah} kriteria ditandai</p>
-    </div>
-  );
-}
-
-function IsianDokter({ id, kunjunganId, dokter, galat, onPilih }: {
-  id: string;
-  kunjunganId: string;
-  dokter: IsianPenilaian["dokter"];
-  galat?: string;
-  onPilih: (dokter: IsianPenilaian["dokter"]) => void;
-}) {
-  const daftar = useDokterKunjungan(kunjunganId);
-  return (
-    <Medan id={id} label="Dokter yang memutuskan" galat={galat} ket="Dokter ini diminta mengonfirmasi dalam 24 jam">
-      {(atribut) => (
-        <PilihDokter
-          id={id}
-          daftar={daftar}
-          pegawaiId={dokter?.pegawaiId ?? ""}
-          nama={dokter?.nama ?? ""}
-          onPilih={({ pegawaiId, nama }) => onPilih({ pegawaiId, nama })}
-          salah={!!galat}
-          describedBy={atribut["aria-describedby"]}
-        />
-      )}
-    </Medan>
   );
 }

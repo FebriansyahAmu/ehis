@@ -26,7 +26,12 @@ import { areaKelas } from "@/lib/kunjungan/areaRawat";
 import { JENIS_INAP, kelasRawat, kelasRuangan } from "@/lib/ruangan/jenisRuangan";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
+import { listJawaban } from "@/lib/dal/intensif/penilaianIntensifDal";
 import type { MutasiEntity } from "@/lib/dal/mutasiDal";
+import { perluJawaban } from "@/lib/intensif/jawaban";
+import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
+import { pastikanDiterimaIntensif } from "@/lib/services/intensif/izinMasuk";
+import { jawabanUntuk, keJawabanDTO } from "@/lib/services/intensif/jawabanDto";
 import type {
   AjukanMutasiInput, BatalMutasiInput, BedState, LembarTransferData, LembarTransferInput, LokasiDTO,
   MutasiDTO, MutasiOpsiDTO, MutasiRoomDTO, MutasiStateDTO,
@@ -35,15 +40,17 @@ import type {
 type LocationType = Parameters<typeof ruanganDal.listLocationsByType>[0];
 
 // IGD boleh ke ruangan IGD lain ATAU ruang rawat inap (penempatan fisik saja — kunjungan tetap IGD;
-// admisi RI tetap lewat SPRI). Bed RI dilepas saat kunjungan IGD selesai → admisi bisa mereservasi.
+// admisi RI tetap lewat SPRI).
 const TUJUAN: Record<string, LocationType[]> = {
   IGD: ["IGD", ...JENIS_INAP],
   RawatInap: [...JENIS_INAP],
 };
 
-function toDTO(m: MutasiEntity): MutasiDTO {
+function toDTO(m: MutasiEntity, jawaban: JawabanIntensifDTO | null): MutasiDTO {
   return {
     id: m.id,
+    perluJawaban: perluJawaban(m.dariKelas, m.keKelas),
+    jawaban,
     status: m.status,
     dari: { ruanganId: m.dariRuanganId, ruanganNama: m.dariRuanganNama, bedId: m.dariBedId, bedKode: m.dariBedKode, kelas: m.dariKelas },
     ke: { ruanganId: m.keRuanganId, ruanganNama: m.keRuanganNama, bedId: m.keBedId, bedKode: m.keBedKode, kelas: m.keKelas },
@@ -80,6 +87,18 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
     }
   }
 
+  async function susunDTO(rows: MutasiEntity[]): Promise<MutasiDTO[]> {
+    const dijawab = rows.filter((m) => perluJawaban(m.dariKelas, m.keKelas));
+    const jawaban = await listJawaban([...new Set(dijawab.map((m) => m.kunjunganId))]);
+    return rows.map((m) => toDTO(m, keJawabanDTO(jawabanUntuk(jawaban, { kunjunganId: m.kunjunganId, mutasiId: m.id }))));
+  }
+
+  async function bacaDTO(mutasiId: string): Promise<MutasiDTO> {
+    const mutasi = await dal.findById(mutasiId);
+    if (!mutasi) throw Errors.notFound("Mutasi tidak ditemukan");
+    return (await susunDTO([mutasi]))[0];
+  }
+
   async function loadMutasi(kunjunganId: string, mutasiId: string, tx?: Tx) {
     const m = await dal.findById(mutasiId, tx);
     if (!m || m.kunjunganId !== kunjunganId) throw Errors.notFound("Mutasi tidak ditemukan");
@@ -110,7 +129,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
   async function getState(kunjunganId: string, _actor: Actor): Promise<MutasiStateDTO> {
     const k = await loadKunjungan(kunjunganId);
     const [lokasi, rows] = await Promise.all([lokasiSekarang(k), dal.listByKunjungan(kunjunganId)]);
-    const all = rows.map(toDTO);
+    const all = await susunDTO(rows);
     return {
       kunjunganId,
       unit: k.unit,
@@ -179,6 +198,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       }
 
       const dari = await lokasiSekarang(k, tx);
+      const keKelas = kelasRuangan(loc);
       const activeBeds = loc.beds.filter((b) => b.status === "active");
       let bed: (typeof loc.beds)[number] | null = null;
       if (input.keBedId) {
@@ -186,7 +206,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         if (!bed) throw Errors.validation("Bed tujuan bukan bagian dari ruangan tujuan");
         if (bed.status !== "active") throw Errors.validation("Bed tujuan tidak aktif / sedang maintenance");
         if (bed.id === dari.bedId) throw Errors.validation("Bed tujuan sama dengan bed pasien sekarang");
-      } else if (activeBeds.length > 0) {
+      } else if (activeBeds.length > 0 && !perluJawaban(dari.kelas, keKelas)) {
         throw Errors.validation("Pilih bed tujuan di ruangan tersebut");
       } else if (loc.id === dari.ruanganId) {
         throw Errors.validation("Pasien sudah berada di ruangan ini");
@@ -206,7 +226,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         keRuanganNama: loc.nama,
         keBedId: bed?.id ?? null,
         keBedKode: bed?.kode ?? null,
-        keKelas: kelasRuangan(loc),
+        keKelas,
         alasan: input.alasan,
         catatan: input.catatan ?? null,
         diajukanOleh: nama,
@@ -214,7 +234,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       }, tx);
       return m.id;
     });
-    return toDTO((await dal.findById(id))!);
+    return bacaDTO(id);
   }
 
   async function selesai(kunjunganId: string, mutasiId: string, actor: Actor): Promise<MutasiDTO> {
@@ -224,6 +244,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       assertDilayani(k);
       const m = await loadMutasi(kunjunganId, mutasiId, tx);
       if (m.status !== "Diajukan") throw Errors.forbiddenState(`Mutasi sudah ${m.status === "Selesai" ? "selesai" : "dibatalkan"}`);
+      await pastikanDiterimaIntensif({ kunjunganId, mutasiId: m.id, dariKelas: m.dariKelas, keKelas: m.keKelas }, tx);
 
       // Urutan penting (index unik "satu Occupied per kunjungan"): lepas asal DULU, baru tempati tujuan.
       await bedAllocationService.releaseOccupied(k.id, tx);
@@ -242,7 +263,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       // Lokasi Encounter SatuSehat ikut diperbarui (worker membangun dari state terkini).
       await fhirOutbox.enqueueEncounterSync(k.id, "mutasi", tx);
     });
-    return toDTO((await dal.findById(mutasiId))!);
+    return bacaDTO(mutasiId);
   }
 
   async function batal(kunjunganId: string, mutasiId: string, input: BatalMutasiInput, actor: Actor): Promise<MutasiDTO> {
@@ -254,7 +275,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
       const n = await dal.markBatal(m.id, m.version, nama, input.alasan, clock.now(), tx);
       if (n === 0) throw Errors.conflict("Mutasi baru saja diubah pengguna lain — muat ulang");
     });
-    return toDTO((await dal.findById(mutasiId))!);
+    return bacaDTO(mutasiId);
   }
 
   async function simpanLembar(kunjunganId: string, mutasiId: string, input: LembarTransferInput, actor: Actor): Promise<MutasiDTO> {
@@ -266,7 +287,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
     const nama = await resolveActorNama(actor);
     const n = await dal.saveLembar(m.id, data as unknown as Prisma.InputJsonValue, nama, clock.now());
     if (n === 0) throw Errors.conflict("Lembar transfer tidak dapat disimpan — status mutasi berubah");
-    return toDTO((await dal.findById(mutasiId))!);
+    return bacaDTO(mutasiId);
   }
 
   return { getState, getOpsi, ajukan, selesai, batal, simpanLembar };

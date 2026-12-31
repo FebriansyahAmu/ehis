@@ -8,6 +8,7 @@ import { ArrowRight, BedDouble, Info, Loader2 } from "lucide-react";
 import { cn } from "@/lib/ui/utils";
 import { AutoTextarea } from "../cppt/AutoTextarea";
 import type { AjukanMutasiInput, LokasiDTO, MutasiRoomDTO } from "@/lib/api/mutasi";
+import { perluJawaban } from "@/lib/intensif/jawaban";
 import { BedPicker } from "./BedPicker";
 import { ALASAN_PRESET, BTN, isRiRoomType, kelasLabel, lokasiLabel } from "./mutasiUi";
 
@@ -35,11 +36,12 @@ export function AjukanMutasiForm({
 
   const room = rooms.find((r) => r.id === roomId);
   const bed = room?.beds.find((b) => b.id === bedId);
+  const keIntensif = perluJawaban(lokasi.kelas, room?.kelas ?? null);
 
   const validate = (): Errors => {
     const e: Errors = {};
     if (!room) e.room = "Pilih ruangan tujuan.";
-    else if (room.beds.length > 0 && !bed) {
+    else if (room.beds.length > 0 && !bed && !keIntensif) {
       e.bed = room.tersedia > 0 ? "Pilih bed kosong di ruangan tujuan." : "Tidak ada bed kosong — pilih ruangan lain.";
     } else if (room.beds.length === 0 && room.id === lokasi.ruanganId) {
       e.room = "Pasien sudah berada di ruangan ini.";
@@ -90,15 +92,25 @@ export function AjukanMutasiForm({
             onBed={setBedId}
             roomError={errors.room}
             bedError={errors.bed}
+            bedOpsional={keIntensif}
             bedRef={(el) => { bedRef.current = el; }}
           />
+          {keIntensif && room && (
+            <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 m-xs text-amber-950 ring-1 ring-inset ring-amber-200">
+              <Info className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>
+                Dokter atau perawat {room.nama} menjawab permintaan ini dulu. Pasien baru bisa dipindahkan sesudah diterima.
+                Bed boleh dikosongkan, mereka yang menentukan.
+              </span>
+            </p>
+          )}
           {igdKeRanap && (
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-sky-50 px-3.5 py-2.5 m-xs text-sky-950 ring-1 ring-inset ring-sky-200">
               <Info className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden="true" />
               <span>
                 Pasien hanya <b className="font-semibold">dipindahkan tempatnya</b> — kunjungan tetap IGD dan belum masuk sensus
-                rawat inap. Admisi rawat inap tetap lewat SPRI; bed ini dilepas saat kunjungan IGD diselesaikan sehingga dapat
-                direservasi admisi.
+                rawat inap. Admisi rawat inap tetap lewat SPRI. Bila disposisinya rawat inap, bed ini tetap dipegang pasien
+                sampai admisinya didaftarkan.
               </span>
             </p>
           )}
@@ -180,7 +192,7 @@ export function AjukanMutasiForm({
           className={cn(BTN, "shrink-0 self-end bg-sky-600 text-white shadow-sm hover:bg-sky-700 focus-visible:outline-sky-600 sm:self-auto")}
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <BedDouble className="size-3.5" aria-hidden="true" />}
-          {busy ? "Mereservasi…" : "Reservasi bed"}
+          {busy ? "Mengirim…" : keIntensif ? "Kirim permintaan" : "Reservasi bed"}
         </button>
       </div>
     </form>

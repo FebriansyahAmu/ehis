@@ -57,6 +57,7 @@ export function HasilDaftar({
             {hasil.pasien.nama} · {lokasi}
             {booking && ` · ${tanggal}`}
             {sep?.noSep ? " · SEP terbit" : ""}
+            {hasil.unit === "RawatInap" && hasil.status === "InService" && " · Langsung tercatat dirawat di bednya"}
           </p>
         </div>
       </div>

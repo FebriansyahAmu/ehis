@@ -1,38 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { waktuMasukIntensif, waktuMasukJenis } from "./masuk";
+import { masukIntensif, masukJenis, sambungAdmisi, sejakMasuk } from "./masuk";
 
 const hari = (tanggal: number) => new Date(Date.UTC(2026, 11, tanggal, 3));
-const pindah = (dariKelas: string | null, keKelas: string, selesaiAt: Date | null) => ({ dariKelas, keKelas, selesaiAt });
+const pindah = (dariKelas: string | null, keKelas: string, selesaiAt: Date | null, id?: string) => ({ id, dariKelas, keKelas, selesaiAt });
+const rawat = (...riwayat: ReturnType<typeof pindah>[]) => ({ mulaiAt: hari(10), pindah: riwayat });
 
-describe("waktuMasukIntensif", () => {
+describe("masukIntensif", () => {
   it("memakai waktu mulai dirawat bila pasien langsung masuk ICU", () => {
-    expect(waktuMasukIntensif([], hari(10))).toEqual(hari(10));
+    expect(masukIntensif(rawat())).toEqual({ pada: hari(10), mutasiId: null });
   });
 
   it("memakai waktu pindah dari bangsal atau IGD", () => {
-    expect(waktuMasukIntensif([pindah("Kelas_1", "ICU", hari(12))], hari(10))).toEqual(hari(12));
-    expect(waktuMasukIntensif([pindah(null, "HCU", hari(11))], hari(10))).toEqual(hari(11));
+    expect(masukIntensif(rawat(pindah("Kelas_1", "ICU", hari(12), "m1")))).toEqual({ pada: hari(12), mutasiId: "m1" });
+    expect(masukIntensif(rawat(pindah(null, "HCU", hari(11)))).pada).toEqual(hari(11));
   });
 
   it("tidak mengulang hitungan saat pindah antar ruangan intensif", () => {
-    expect(waktuMasukIntensif([pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "HCU", hari(14))], hari(10))).toEqual(hari(12));
+    expect(masukIntensif(rawat(pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "HCU", hari(14)))).pada).toEqual(hari(12));
   });
 
   it("menghitung ulang bila pasien kembali ke ICU", () => {
-    const riwayat = [pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "Kelas_1", hari(14)), pindah("Kelas_1", "ICU", hari(16))];
-    expect(waktuMasukIntensif(riwayat, hari(10))).toEqual(hari(16));
+    const riwayat = rawat(pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "Kelas_1", hari(14)), pindah("Kelas_1", "ICU", hari(16)));
+    expect(masukIntensif(riwayat).pada).toEqual(hari(16));
   });
 
   it("mengabaikan perpindahan yang masih diajukan", () => {
-    expect(waktuMasukIntensif([pindah("Kelas_1", "ICU", null)], hari(10))).toEqual(hari(10));
+    expect(masukIntensif(rawat(pindah("Kelas_1", "ICU", null))).pada).toEqual(hari(10));
   });
 });
 
-describe("waktuMasukJenis", () => {
-  const riwayat = [pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "ICU", hari(13)), pindah("ICU", "HCU", hari(14))];
+describe("masukJenis", () => {
+  const riwayat = rawat(pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "ICU", hari(13)), pindah("ICU", "HCU", hari(14)));
 
   it("dihitung per jenis ruangan, dan tidak berubah saat pindah ke ruangan yang jenisnya sama", () => {
-    expect(waktuMasukJenis(riwayat, hari(10), "ICU")).toEqual(hari(12));
-    expect(waktuMasukJenis(riwayat, hari(10), "HCU")).toEqual(hari(14));
+    expect(masukJenis(riwayat, "ICU").pada).toEqual(hari(12));
+    expect(masukJenis(riwayat, "HCU").pada).toEqual(hari(14));
+  });
+});
+
+describe("sambungAdmisi", () => {
+  const igd = rawat(pindah(null, "ICU", hari(11), "m-igd"));
+
+  it("pasien IGD yang diadmisi di bed ICU yang sama tetap dihitung sejak masuk ICU", () => {
+    expect(masukIntensif(sambungAdmisi(igd, { mulaiAt: hari(12), pindah: [], kelas: "ICU" }))).toEqual({ pada: hari(11), mutasiId: "m-igd" });
+  });
+
+  it("pasien yang diadmisi ke bangsal lalu kembali ke ICU dihitung sejak kembali", () => {
+    const ranap = { mulaiAt: hari(12), pindah: [pindah("Kelas_1", "ICU", hari(14), "m-ri")], kelas: "ICU" };
+    expect(masukIntensif(sambungAdmisi(igd, ranap))).toEqual({ pada: hari(14), mutasiId: "m-ri" });
+  });
+});
+
+describe("sejakMasuk", () => {
+  const masuk = { pada: hari(12), mutasiId: "m1" };
+
+  it("menyertakan jawaban Terima untuk permintaan yang membawa pasien masuk, walaupun dijawab sebelum pasien tiba", () => {
+    expect(sejakMasuk(masuk, { pada: hari(11), jawaban: "Terima", mutasiId: "m1" })).toBe(true);
+    expect(sejakMasuk(masuk, { pada: hari(11), jawaban: "Terima", mutasiId: "m0" })).toBe(false);
+    expect(sejakMasuk(masuk, { pada: hari(11), jawaban: "Tunda", mutasiId: "m1" })).toBe(false);
+    expect(sejakMasuk(masuk, { pada: hari(11), jawaban: null, mutasiId: null })).toBe(false);
+    expect(sejakMasuk(masuk, { pada: hari(12), jawaban: null, mutasiId: null })).toBe(true);
   });
 });

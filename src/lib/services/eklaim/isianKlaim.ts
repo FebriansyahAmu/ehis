@@ -26,6 +26,7 @@ import {
   masukDari,
   noKartuDari,
   pulangDari,
+  sampaiAkhirRawat,
   ventilasiEpisode,
   type Episode,
   type KonteksEpisode,
@@ -87,7 +88,7 @@ const PERINGKAT: Record<string, number> = { VIP: 0, Kelas_1: 1, Kelas_2: 2, Kela
 
 /** Hari ICU & hari naik kelas episode dari segmen rawat. */
 function hariKhusus(ep: Episode, ctx: KonteksEpisode, pulang: Date | null, hak: string) {
-  const hari = alokasiHari(segmenEpisode(ep.anggota.map((a) => a.k), ctx.mutasi, pulang));
+  const hari = alokasiHari(segmenEpisode(ep.anggota.map((a) => sampaiAkhirRawat(a.k, ctx)), ctx.mutasi, pulang));
   const icu = hari.filter((h) => hariIcu(h.kelas, ctx.hcuIcu));
   const peringkat = (k: string | null) => (k ? PERINGKAT[k] : undefined);
   return {

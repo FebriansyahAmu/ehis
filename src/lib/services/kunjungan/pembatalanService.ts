@@ -9,10 +9,10 @@ import { Errors } from "@/lib/errors/appError";
 import { halanganBatal, statusBisaBatal, type KeadaanBatal } from "@/lib/kunjungan/halanganBatal";
 import type { CancelEligibilityDTO, CancelKunjunganInput, KunjunganDTO } from "@/lib/schemas/kunjungan";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
-import { bedAllocationService } from "@/lib/services/bedAllocationService";
 import { assertUnitInScope } from "@/lib/services/clinicalScope";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { toKunjunganDTO } from "@/lib/services/kunjunganMapper";
+import { kembalikanBedAsal } from "./bedAdmisi";
 import { pastikanBolehTransisi } from "./izinTransisi";
 
 export type Kunjungan = NonNullable<KunjunganEntity>;
@@ -24,8 +24,8 @@ async function bacaKeadaan({ id, status }: Pick<Kunjungan, "id" | "status">, tx?
 }
 
 async function lepasSumberDaya(kunjunganId: string, tx: Tx): Promise<void> {
-  await bedAllocationService.release(kunjunganId, tx);
   const spri = await spriDal.findConsumedByRiKunjungan(kunjunganId, tx);
+  await kembalikanBedAsal(kunjunganId, spri?.kunjunganId, tx);
   if (spri) await spriDal.revertConsumed(spri.id, spri.noReferensi ? "Terbit" : "MenungguRef", tx);
 }
 

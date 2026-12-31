@@ -3,12 +3,13 @@ import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { IkonKelas } from "@/components/shared/bed/KelasChip";
 import { Segmen } from "@/components/shared/landing/Segmen";
 import { Card } from "@/components/ui/card";
+import { tulisKeputusan } from "@/lib/intensif/jawaban";
 import { ARAH, type Arah } from "@/lib/intensif/kriteria/kriteria";
 import { LABEL_KELAS } from "@/lib/ruangan/jenisRuangan";
 import type { BahanPenilaianDTO, PenilaianIntensifDTO, PenilaianStateDTO } from "@/lib/schemas/intensif/penilaian";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
-import { tulisKeputusan } from "./isianPenilaian";
+import { berkriteria } from "./isianPenilaian";
 import { LencanaKriteria } from "./kriteriaUi";
 
 const TITIK: Record<Arah, string> = { Masuk: "bg-sky-500", Keluar: "bg-emerald-500" };
@@ -20,7 +21,7 @@ export function KepalaPenilaian({ tempat, kriteria: { status, pengesahan }, riwa
   arah: Arah;
   onArah: (arah: Arah) => void;
 }) {
-  const terakhir = riwayat.find((p) => p.arah === arah);
+  const terakhir = riwayat.find((p) => p.arah === arah && berkriteria(p));
   return (
     <Card className={cn(KARTU, "gap-3 p-4")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

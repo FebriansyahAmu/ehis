@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { AlertTriangle, BedSingle, Info, Loader2, MapPin, RefreshCw } from "lucide-react";
 import { useSession } from "@/contexts/SessionContext";
+import { useBerkala } from "@/hooks/useBerkala";
+import { emitRecordChange } from "@/lib/realtime/recordBus";
 import { toast } from "@/lib/ui/toastStore";
 import {
   ajukanMutasi, batalkanMutasi, getMutasiOpsi, getMutasiState, selesaikanMutasi, simpanLembarTransfer,
@@ -22,6 +24,7 @@ import { MutasiRiwayat } from "./MutasiRiwayat";
 import { PendingMutasiCard } from "./PendingMutasiCard";
 import { errMsg, kelasLabel } from "./mutasiUi";
 
+const SEGARKAN_MS = 30_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function MutasiTab({ kunjunganId, unitLabel }: {
@@ -61,6 +64,22 @@ export default function MutasiTab({ kunjunganId, unitLabel }: {
     void load(ac.signal);
     return () => ac.abort();
   }, [isDb, load]);
+
+  const menungguIntensif = !busy && state?.pending?.perluJawaban ? state.pending.id : null;
+  useBerkala(useCallback(async () => {
+    if (!menungguIntensif) return;
+    try {
+      const berikut = await getMutasiState(kunjunganId, undefined, true);
+      setState(berikut);
+      if (berikut.pending?.id === menungguIntensif) return;
+      const selesai = berikut.riwayat.find((m) => m.id === menungguIntensif);
+      if (selesai?.jawaban?.jawaban === "Tolak") toast.warning(`${selesai.ke.ruanganNama} menolak permintaan pindah`, selesai.jawaban.alasan ?? undefined);
+      else emitRecordChange(kunjunganId, "lokasi");
+      await load();
+    } catch {
+      return;
+    }
+  }, [kunjunganId, load, menungguIntensif]), SEGARKAN_MS);
 
   // Buka lembar transfer → gulir ke form.
   useEffect(() => {
@@ -124,8 +143,10 @@ export default function MutasiTab({ kunjunganId, unitLabel }: {
   const { lokasi, pending } = state;
 
   const ajukan = async (input: AjukanMutasiInput) => {
-    const m = await run(() => ajukanMutasi(kunjunganId, input), "Mutasi diajukan", (x) =>
-      `Bed tujuan ${x.ke.ruanganNama}${x.ke.bedKode ? ` · ${x.ke.bedKode}` : ""} direservasi`);
+    const m = await run(() => ajukanMutasi(kunjunganId, input), "Mutasi diajukan", (x) => {
+      const tujuan = `${x.ke.ruanganNama}${x.ke.bedKode ? `, bed ${x.ke.bedKode}` : ""}`;
+      return x.perluJawaban ? `Menunggu jawaban ${tujuan}` : `${tujuan} dipesan`;
+    });
     if (m) setFormKey((k) => k + 1);
   };
 

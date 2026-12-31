@@ -18,8 +18,8 @@ export {
 
 const base = (kunjunganId: string) => `/kunjungan/${encodeURIComponent(kunjunganId)}/mutasi`;
 
-export async function getMutasiState(kunjunganId: string, signal?: AbortSignal): Promise<MutasiStateDTO> {
-  return (await api.get<MutasiStateDTO>(base(kunjunganId), { signal })).data;
+export async function getMutasiState(kunjunganId: string, signal?: AbortSignal, latar = false): Promise<MutasiStateDTO> {
+  return (await api.get<MutasiStateDTO>(base(kunjunganId), { signal, tanpaPulihSesi: latar })).data;
 }
 
 export async function getMutasiOpsi(kunjunganId: string, signal?: AbortSignal): Promise<MutasiOpsiDTO> {

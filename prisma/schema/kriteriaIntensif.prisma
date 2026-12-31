@@ -28,14 +28,17 @@ model PenilaianIntensif {
   kunjunganId     String    @map("kunjungan_id") @db.Uuid
   kunjungan       Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
   arah            String
+  jawaban         String?
+  mutasiId        String?   @map("mutasi_id") @db.Uuid
+  darurat         Boolean   @default(false)
   jenisRuangan    String    @map("jenis_ruangan")
   ruanganId       String    @map("ruangan_id") @db.Uuid
   ruanganNama     String    @map("ruangan_nama")
-  kriteriaId      String    @map("kriteria_id") @db.Uuid
+  kriteriaId      String?   @map("kriteria_id") @db.Uuid
   kriteriaVersi   Int?      @map("kriteria_versi")
   nomorSk         String?   @map("nomor_sk")
   butir           Json      @db.JsonB
-  memenuhi        Boolean
+  memenuhi        Boolean?
   prioritas       Int?
   alasan          String?
   penilai         String

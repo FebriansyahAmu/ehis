@@ -6,11 +6,12 @@ export const GET = route({
   action: "read",
   scopeKunjungan: false,
   handler: async ({ actor }) => reply(await papanService.papan(actor)),
-  aksesDaftar: ({ ruangan, menunggu }) => ({
+  aksesDaftar: ({ ruangan, menunggu, perluKonfirmasi }) => ({
     domain: "papan-intensif",
     kunjunganIds: [
       ...ruangan.flatMap(({ bed, tanpaBed }) => [...bed.flatMap(({ pasien }) => pasien ?? []), ...tanpaBed]),
       ...menunggu,
+      ...perluKonfirmasi,
     ].map(({ kunjunganId }) => kunjunganId),
   }),
 });

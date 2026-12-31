@@ -19,6 +19,7 @@ import { useMuat } from "./daftarShared";
 import { PilihLokasi } from "./PilihLokasi";
 import { PilihDokter } from "./PilihDokter";
 import { PilihBed, keadaanBed } from "./PilihBed";
+import { KartuBedDitahan } from "./KartuBedDitahan";
 import { PilihTriase } from "./PilihTriase";
 import { TautkanTriase, ketTriase } from "./TautkanTriase";
 import { PaketLayanan } from "./PaketLayanan";
@@ -196,7 +197,8 @@ export function DetailRawatJalan({ b, form, ubah, galat, wajibDpjp }: PropsDetai
 // ── Rawat inap ───────────────────────────────────────────────
 
 export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
-  const ri = useMuat("ruangan:RI", async (s) => {
+  const ditahan = spri?.bed ?? null;
+  const ri = useMuat(ditahan ? null : "ruangan:RI", async (s) => {
     const [tree, allocs] = await Promise.all([getTree(s), listActiveBedAllocations(undefined, s)]);
     const rooms = tree.filter(
       (n): n is LocationNode => n.type === "Location" && ruangInap((n as LocationNode).locationType) && aktif(n as LocationNode),
@@ -210,7 +212,7 @@ export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
 
   return (
     <Bagian id={`${b}-h-unit`} ikon={BedDouble} judul="Detail rawat inap" nada="emerald" ket="Kelas kamar mengikuti ruangan terpilih.">
-      <PilihLokasi
+      {ditahan ? <KartuBedDitahan bed={ditahan} /> : <PilihLokasi
         id={`${b}-ruangan`}
         label="Ruangan rawat inap"
         ikon={BedDouble}
@@ -257,7 +259,7 @@ export function DetailRawatInap({ b, form, ubah, galat, spri }: PropsDetail) {
             dpjpNama: "",
           });
         }}
-      />
+      />}
       {room && ri.data && (
         <PilihBed
           id={`${b}-bed`}

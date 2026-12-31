@@ -43,6 +43,7 @@ export interface CreateKunjunganData {
   kodeIcdMasuk?: string;
   penjaminTipe: TipePenjamin;
   penjaminId?: string;
+  dilayaniAt?: Date;
   paketLayananId?: string; // RJ — paket layanan terpilih (soft-ref master.PaketLayanan)
 }
 
@@ -123,7 +124,18 @@ export function findByKodebooking(kodebooking: string, tx?: Tx) {
 // Status "aktif" = belum tuntas (belum Completed/Cancelled/Closed/Billed/Claimed).
 const ACTIVE_KUNJUNGAN_STATUS: KunjunganStatus[] = ["Registered", "Queued", "InService"];
 
-const BELUM_DIADMISI: Prisma.KunjunganWhereInput = { unit: "IGD", areaRawat: { in: [...AREA_INAP] } };
+const BELUM_DIADMISI: Prisma.KunjunganWhereInput = {
+  unit: "IGD",
+  areaRawat: { in: [...AREA_INAP] },
+  OR: [
+    { status: "InService" },
+    {
+      status: "Completed",
+      bedAllocations: { some: { status: "Occupied" } },
+      spriRiwayat: { none: { status: { in: ["MenungguRef", "Terbit"] }, deletedAt: null } },
+    },
+  ],
+};
 
 export interface RentangBentrok {
   dari?: Date;
@@ -248,6 +260,10 @@ export async function updateLokasi(id: string, patch: UpdateLokasiPatch, tx?: Tx
     },
   });
   return res.count;
+}
+
+export async function gantiBed(id: string, bedId: string, tx?: Tx): Promise<void> {
+  await db(tx).kunjungan.updateMany({ where: { id, deletedAt: null }, data: { bedId } });
 }
 
 export interface UpdatePenjaminPatch {

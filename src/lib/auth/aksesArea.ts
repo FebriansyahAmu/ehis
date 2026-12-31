@@ -1,4 +1,4 @@
-import { canAccessUnit } from "@/lib/auth/careUnit";
+import { canAccessUnit, unitScopeBypassed } from "@/lib/auth/careUnit";
 import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 
 export type AksiArea = "baca" | "tulis";
@@ -20,6 +20,8 @@ export type PetugasCakupan = Parameters<typeof canAccessUnit>[0] & Pick<PetugasA
 
 export const dalamCakupan = (petugas: PetugasCakupan, { unit, areaRawat }: { unit: string; areaRawat: AreaRawat }): boolean =>
   canAccessUnit(petugas, unit) || diAreaPasien(petugas, areaRawat);
+
+export const petugasIntensif = (petugas: PetugasCakupan): boolean => unitScopeBypassed(petugas) || diAreaPasien(petugas, "Intensif");
 
 export function bolehDiArea(petugas: PetugasArea, { area, areaLain, dpjpPegawaiId }: PosisiPasien, aksi: AksiArea): boolean {
   if (diAreaPasien(petugas, area)) return true;

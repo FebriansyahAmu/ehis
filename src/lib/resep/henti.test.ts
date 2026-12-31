@@ -7,7 +7,7 @@ const HARI = 1440;
 const SEHARI_MS = HARI * 60_000;
 
 describe("menghentikan obat", () => {
-  const rawat = { unit: "RawatInap", isObatPulang: false, status: "Selesai" };
+  const rawat = { rawatInap: true, isObatPulang: false, status: "Selesai" };
 
   it.each(["Menunggu", "Diterima", "Ditelaah", "Siap Diserahkan", "Selesai"])("bisa saat resepnya %s", (status) => {
     expect(halanganHenti({ ...rawat, status })).toBeNull();
@@ -17,7 +17,7 @@ describe("menghentikan obat", () => {
     expect(halanganHenti({ ...rawat, status: "Dikembalikan" })).toContain("tidak berlaku");
     expect(halanganHenti({ ...rawat, status: "Dibatalkan" })).toContain("tidak berlaku");
     expect(halanganHenti({ ...rawat, isObatPulang: true })).toContain("Obat pulang");
-    expect(halanganHenti({ ...rawat, unit: "RawatJalan" })).toContain("rawat inap");
+    expect(halanganHenti({ ...rawat, rawatInap: false })).toContain("rawat inap");
   });
 
   it("alasan yang tidak dikenal tetap ditampilkan apa adanya", () => {

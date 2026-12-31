@@ -75,6 +75,7 @@ export const ItemParam = z.object({ id: z.string().uuid(), itemId: z.string().uu
 // ── DTO ─────────────────────────────────────────────────────────────────────────
 export interface VentilasiDTO {
   id: string;
+  dariIgd: boolean;
   jenis: JenisVentilasi;
   jalanNapas: JalanNapas;
   mulaiAt: string;

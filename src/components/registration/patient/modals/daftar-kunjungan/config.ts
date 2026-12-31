@@ -6,6 +6,7 @@
 
 import { AlertCircle, BedDouble, Stethoscope, type LucideIcon } from "lucide-react";
 import type { TipePenjamin } from "@/lib/data";
+import type { BedDitahanDTO } from "@/lib/schemas/disposisi/disposisi";
 import type { IcdOption } from "@/components/registration/kunjungan/Tabs/rujukan/rujukanTypes";
 import type { PenjaminType } from "@/components/registration/kunjungan/Tabs/penjamin/penjaminConfig";
 
@@ -117,6 +118,7 @@ export interface SpriDpjpHint {
   noReferensi?: string | null;
   diagKode?: string | null;
   diagNama?: string | null;
+  bed?: BedDitahanDTO | null;
 }
 
 export type LangkahDaftar = "kunjungan" | "penjamin" | "rujukan" | "sep" | "periksa";
