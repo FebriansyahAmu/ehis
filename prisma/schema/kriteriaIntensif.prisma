@@ -1,0 +1,53 @@
+model KriteriaIntensif {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  jenisRuangan String    @map("jenis_ruangan")
+  versi        Int?
+  status       String    @default("Draf")
+  masuk        Json      @default("[]") @db.JsonB
+  keluar       Json      @default("[]") @db.JsonB
+  nomorSk      String?   @map("nomor_sk")
+  tanggalSk    DateTime? @map("tanggal_sk") @db.Date
+  penyusun     String?
+  dibuatOleh   String    @map("dibuat_oleh")
+  diubahOleh   String    @map("diubah_oleh")
+  berlakuAt    DateTime? @map("berlaku_at") @db.Timestamptz(3)
+  berlakuOleh  String?   @map("berlaku_oleh")
+  digantikanAt DateTime? @map("digantikan_at") @db.Timestamptz(3)
+  version      Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@unique([jenisRuangan, versi])
+  @@map("kriteria_intensif")
+  @@schema("master")
+}
+
+model PenilaianIntensif {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  kunjunganId     String    @map("kunjungan_id") @db.Uuid
+  kunjungan       Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+  arah            String
+  jenisRuangan    String    @map("jenis_ruangan")
+  ruanganId       String    @map("ruangan_id") @db.Uuid
+  ruanganNama     String    @map("ruangan_nama")
+  kriteriaId      String    @map("kriteria_id") @db.Uuid
+  kriteriaVersi   Int?      @map("kriteria_versi")
+  nomorSk         String?   @map("nomor_sk")
+  butir           Json      @db.JsonB
+  memenuhi        Boolean
+  prioritas       Int?
+  alasan          String?
+  penilai         String
+  authorUserId    String?   @map("author_user_id") @db.Uuid
+  authorPegawaiId String?   @map("author_pegawai_id") @db.Uuid
+  dokter          String
+  dokterPegawaiId String    @map("dokter_pegawai_id") @db.Uuid
+  disetujuiAt     DateTime? @map("disetujui_at") @db.Timestamptz(3)
+  disetujuiUserId String?   @map("disetujui_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, arah, createdAt])
+  @@map("penilaian_intensif")
+  @@schema("medicalrecord")
+}

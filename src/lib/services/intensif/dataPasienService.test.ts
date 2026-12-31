@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/dal/intensif/papanDal", () => ({}));
+vi.mock("@/lib/dal/intensif/penilaianIntensifDal", () => ({}));
+vi.mock("@/lib/dal/farmasi/hasilPantauDal", () => ({}));
+vi.mock("@/lib/dal/master/rsProfilDal", () => ({}));
+vi.mock("@/lib/dal/master/acuanObatDal", () => ({}));
+
+import { makeHasilPantauService } from "@/lib/services/farmasi/hasilPantauService";
+import { makeDataPasienService } from "./dataPasienService";
+
+const KINI = new Date("2026-12-31T04:00:00.000Z");
+const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
+const nilai = (nama: string, isi: string, satuan = "", kategori = "Analisa Gas Darah") => ({ nama, satuan, nilai: isi, kategori, labTestId: null });
+const order = (pada: string, ...values: ReturnType<typeof nilai>[]) => ({ jenis: "Lab", createdAt: jam(pada), diterimaAt: null, results: [{ values }] });
+
+function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as string[], obat = [] as string[] } = {}) {
+  const listHasilLab = vi.fn(async () => lab);
+  const dal = {
+    gcsTerakhir: async () => ({ gcsEye: 3, gcsVerbal: 4, gcsMotor: 5, waktuObservasi: jam("02:00") }),
+    ventilasiBerjalan: async () => ventilasi.map((jenis) => ({ jenis })),
+  };
+  const vital = { tdSistolik: 80, tdDiastolik: 50, nadi: 120, respirasi: 34, suhu: 38, spo2: 91, waktuObservasi: jam("03:00") };
+  const hasil = makeHasilPantauService({ dal: { listHasilLab, spesimenTes: async () => new Map(), vitalTerakhir: async () => vital } as never });
+  const vasoaktif = async () => new Map([["k", obat.map((namaObat) => ({ namaObat, rute: "IV" }))]]);
+  return { listHasilLab, muat: () => makeDataPasienService({ dal: dal as never, hasil, vasoaktif }).muat({ id: "k", patientId: "p" }, KINI) };
+}
+
+describe("data pasien untuk kriteria intensif", () => {
+  it("membaca tanda vital, GCS, ventilator, dan obat vasoaktif", async () => {
+    const data = await layanan({ ventilasi: ["NonInvasif"], obat: ["Norepinefrin 4 mg"] }).muat();
+    expect(data).toMatchObject({
+      lajuNapas: { nilai: 34, teks: "34 x/menit" }, sistolik: { nilai: 80 }, map: { nilai: 60 }, spo2: { nilai: 91 },
+      gcs: { nilai: 12, waktu: "2026-12-31T02:00:00.000Z" },
+      ventilator: { nilai: true }, ventilatorInvasif: { nilai: false }, vasoaktif: { nilai: true, teks: "Norepinefrin" },
+    });
+    expect((await layanan().muat()).vasoaktif).toMatchObject({ nilai: false, teks: "Tidak ada resep obat vasoaktif yang berjalan" });
+  });
+
+  it("mengenali gas darah dan elektrolit, tetapi tidak tertukar antara satu dan lainnya", async () => {
+    const data = await layanan({ lab: [order("03:30",
+      nilai("pH", "7,18"), nilai("pCO2", "62", "mmHg"), nilai("pO2", "80", "mmHg"), nilai("FiO2", "0,5", "%"),
+      nilai("Natrium (Na)", "141", "mmol/L", "Elektrolit"), nilai("Kalium (K)", "2,3", "mEq/L", "Elektrolit"), nilai("Kalsium Ion", "1,1", "mmol/L", "Elektrolit"),
+      nilai("Laktat", ">15", "mmol/L", "Kimia Darah"),
+    )] }).muat();
+    expect(data).toMatchObject({
+      ph: { nilai: 7.18 }, paco2: { nilai: 62 }, pao2: { nilai: 80 }, fio2: { nilai: 50, teks: "50 %" }, rasioPf: { nilai: 160 },
+      natrium: { nilai: 141 }, kalium: { nilai: 2.3 }, kalsiumIon: { nilai: 1.1 }, laktat: { nilai: { min: 15, max: Infinity }, teks: ">15 mmol/L" },
+    });
+  });
+
+  it("tidak memakai pH urine, satuan yang berbeda, dan rasio dari dua sampel", async () => {
+    const data = await layanan({ lab: [
+      order("03:30", nilai("pH", "5,0", "", "Urinalisis"), nilai("Kreatinin", "88", "µmol/L", "Kimia Darah"), nilai("pO2", "80", "mmHg")),
+      order("01:00", nilai("FiO2", "50", "%")),
+    ] }).muat();
+    expect(data.ph).toBeUndefined();
+    expect(data.kreatinin).toMatchObject({ nilai: null, teks: "88 µmol/L" });
+    expect(data.rasioPf).toBeUndefined();
+  });
+
+  it("tidak menebak satuan FiO2 yang ditulis sebagai rentang", async () => {
+    const data = await layanan({ lab: [order("03:30", nilai("FiO2", "0,5-0,6", "%"), nilai("pO2", "80", "mmHg"))] }).muat();
+    expect(data.fio2).toMatchObject({ nilai: null, teks: "0,5-0,6 %" });
+    expect(data.rasioPf).toBeUndefined();
+  });
+
+  it("hanya membaca hasil tiga hari terakhir", async () => {
+    const { listHasilLab, muat } = layanan();
+    await muat();
+    expect(listHasilLab).toHaveBeenCalledWith("p", new Date("2026-12-28T04:00:00.000Z"));
+  });
+});

@@ -105,6 +105,15 @@ export function listObat(kunjunganIds: string[]) {
   });
 }
 
+export function listPenilaian(kunjunganIds: string[]) {
+  return db().penilaianIntensif.findMany({
+    where: { kunjunganId: { in: kunjunganIds } },
+    distinct: ["kunjunganId", "arah"],
+    orderBy: { createdAt: "desc" },
+    select: { kunjunganId: true, arah: true, jenisRuangan: true, memenuhi: true, prioritas: true, disetujuiAt: true, createdAt: true },
+  });
+}
+
 export interface TandaVitalTerakhir {
   kunjunganId: string;
   sistolik: number;

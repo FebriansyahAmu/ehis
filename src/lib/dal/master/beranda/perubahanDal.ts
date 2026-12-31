@@ -33,6 +33,7 @@ const SUMBER: Record<SumberPerubahan, Prisma.Sql> = {
   asesmen: bernama("asesmen_item", "nama"),
   skalaRisiko: bernama("skala_instrument", "nama", Prisma.sql`kategori = 'Risiko'`),
   skalaPenyakit: bernama("skala_instrument", "nama", Prisma.sql`kategori = 'Penyakit'`),
+  kriteriaIntensif: bernama("kriteria_intensif", "replace(jenis_ruangan, '_', ' ')"),
   triase: bernama("triase_protocol", "nama"),
   enumStatus: bernama("enum_entry", "label"),
   templateAnamnesis: bernama("template_anamnesis", "label"),

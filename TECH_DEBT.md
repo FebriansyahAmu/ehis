@@ -106,6 +106,9 @@
 - [ ] **Obat dari resep IGD tidak bisa dihentikan** — [henti.ts](src/lib/resep/henti.ts) hanya menerima kunjungan rawat inap. Vasopresor pasien IGD di papan ICU karena itu dibatasi durasi resepnya, dan bisa hilang padahal infusnya masih berjalan (bagian 1c, lalu titrasi di Tahap 2).
 - [ ] **Pasien IGD di bed bangsal tidak tampil di daftar Rawat Inap** — petugas bangsal boleh membuka rekam medisnya, tetapi tidak menemukannya di daftarnya.
 - [ ] **Akses di luar area kerja masih dicatat saja**, belum ditolak. Ditegakkan sesudah daftar di Jejak Akses → Di luar area kosong.
+- [ ] **Penilaian kriteria intensif belum menahan apa pun** — baru bisa dibuat sesudah pasien di bed intensif, dan tidak tampil lagi di rekam medis bangsal (bagian 1c dan 1d).
+- [ ] **Kriteria ginjal dinilai petugas** — urine per kilogram dan kenaikan kreatinin belum dihitung dari data cairan dan lab (bersama SOFA-2, Tahap 3).
+- [ ] **Skrip seed katalog mengosongkan data yang sudah dipakai** — [seed-lab](prisma/scripts/seed-lab.mts), [seed-obat](prisma/scripts/seed-obat.mts), [seed-bmhp](prisma/scripts/seed-bmhp.mts), dan [seed-rad-catalog](prisma/scripts/seed-rad-catalog.mts) memakai `TRUNCATE … CASCADE`, jadi tarif dan pengaturan ruangannya ikut hilang. Usulan: berhenti bila katalognya sudah berisi, kecuali diminta dengan pilihan khusus.
 
 ### Rawat Inap — DB-wiring tab klinis (Tier 2)
 - [ ] **Lanjutkan wiring tab RI mock → DB** — roadmap [TODO-CLINICAL-RI.md](.docs/TODO-CLINICAL-RI.md) (fase RI-CL1/2/3 + tracker 23 tab), aturan main [.docs/RAWAT-INAP-RECORD-RULES.md](.docs/RAWAT-INAP-RECORD-RULES.md) (R1–R10 + DoD). Urutan: Asuhan Keperawatan → Pemeriksaan Fisik → Asesmen Awal → Pasien Pulang (Disposisi) → Intake/Output → Gizi → ICU Scoring/Discharge/MAR/Konseling. Jaga tracker sinkron saat tiap tab naik 🟢.

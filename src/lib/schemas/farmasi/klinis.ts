@@ -129,6 +129,8 @@ export interface ParameterPantau {
   frekuensi: string;
 }
 
+export type ParameterDicari = Pick<ParameterPantau, "id" | "nama" | "satuan">;
+
 export interface IsiCatatan {
   Pemantauan: { tujuan: string; parameter: ParameterPantau[] };
   EfekSamping: Omit<InputUntuk<"EfekSamping">, "jenis" | "obat">;

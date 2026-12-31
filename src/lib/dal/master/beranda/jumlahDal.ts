@@ -24,6 +24,7 @@ const HITUNG: Record<KunciJumlah, Prisma.Sql> = {
   icd: Prisma.sql`SELECT count(*) FROM master.icd_code WHERE deleted_at IS NULL AND active`,
   skalaRisiko: Prisma.sql`SELECT count(*) FROM master.skala_instrument WHERE deleted_at IS NULL AND kategori = 'Risiko'`,
   skalaPenyakit: Prisma.sql`SELECT count(*) FROM master.skala_instrument WHERE deleted_at IS NULL AND kategori = 'Penyakit'`,
+  kriteriaIntensif: Prisma.sql`SELECT count(DISTINCT jenis_ruangan) FROM master.kriteria_intensif WHERE deleted_at IS NULL`,
   triase: Prisma.sql`SELECT count(*) FROM master.triase_protocol WHERE deleted_at IS NULL`,
   enumStatus: Prisma.sql`SELECT count(*) FROM master.enum_entry WHERE deleted_at IS NULL`,
   templateAnamnesis: Prisma.sql`SELECT count(*) FROM master.template_anamnesis WHERE deleted_at IS NULL`,

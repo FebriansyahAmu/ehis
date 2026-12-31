@@ -1,6 +1,6 @@
 import * as defaultDal from "@/lib/dal/farmasi/hasilPantauDal";
 import { hasilTerakhir, spesimenBukanDarah, type HasilPasien } from "@/lib/farmasi/klinis/hasilTerakhir";
-import type { HasilTerakhirDTO, ParameterPantau } from "@/lib/schemas/farmasi/klinis";
+import type { HasilTerakhirDTO, ParameterDicari } from "@/lib/schemas/farmasi/klinis";
 
 type OrderLab = Awaited<ReturnType<typeof defaultDal.listHasilLab>>[number];
 
@@ -18,8 +18,10 @@ function dariLab(order: OrderLab, spesimen: ReadonlyMap<string, string>): HasilP
 }
 
 export function makeHasilPantauService({ dal = defaultDal }: { dal?: typeof defaultDal } = {}) {
-  async function muat({ id, patientId }: { id: string; patientId: string }, parameter: readonly ParameterPantau[]): Promise<HasilTerakhirDTO[]> {
-    const [order, vital] = await Promise.all([dal.listHasilLab(patientId), dal.vitalTerakhir(id)]);
+  async function muat(
+    { id, patientId }: { id: string; patientId: string }, parameter: readonly ParameterDicari[], sejak?: Date,
+  ): Promise<HasilTerakhirDTO[]> {
+    const [order, vital] = await Promise.all([dal.listHasilLab(patientId, sejak), dal.vitalTerakhir(id)]);
     const spesimen = await dal.spesimenTes([...new Set(order.flatMap(nilaiOrder).flatMap((n) => n.labTestId ?? []))]);
     return hasilTerakhir(parameter, {
       lab: order.flatMap((o) => dariLab(o, spesimen)),

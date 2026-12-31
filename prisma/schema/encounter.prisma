@@ -210,6 +210,7 @@ model Kunjungan {
   penandaanGambar          PenandaanGambar[]
   serahTerima              SerahTerima[]
   ventilasi                Ventilasi[]
+  penilaianIntensif        PenilaianIntensif[]
   terapi                   Terapi[]
   farmasiKlinis            FarmasiKlinis[]
   terapiCatatan            TerapiCatatan[]

@@ -7,7 +7,7 @@ import IdentitasVerifikasiBanner, { type VerifikasiInfo } from "@/components/sha
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
-  Pill, FlaskConical, Radiation, ClipboardList, LogOut,
+  Pill, FlaskConical, Radiation, ClipboardList, LogOut, BadgeCheck,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
   ListChecks, ShieldCheck, Repeat, Target, Salad, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, type LucideIcon,
 } from "lucide-react";
@@ -44,6 +44,9 @@ import MutasiTab           from "@/components/shared/medical-records/mutasi/Muta
 import VentilatorTab       from "@/components/shared/medical-records/ventilator/VentilatorTab";
 import TerapiTab           from "@/components/shared/medical-records/terapi/TerapiTab";
 import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKeluar/RujukanKeluarTab";
+import { DRAF_PENILAIAN } from "@/components/intensif/kriteria/isianPenilaian";
+import { KriteriaIntensifTab } from "@/components/intensif/kriteria/KriteriaIntensifTab";
+import { PerluKonfirmasiDokter } from "@/components/intensif/kriteria/PerluKonfirmasi";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { InstruksiSesudahPulang } from "@/components/shared/resep/berjalan/InstruksiSesudahPulang";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
@@ -99,7 +102,11 @@ const LAYANAN: TabDef[] = [
   { id: "konseling",    label: "Konseling Obat",       icon: BookOpen,       done: true  },
 ];
 
-const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN];
+const KHUSUS_INTENSIF: TabDef[] = [
+  { id: "kriteria-intensif", label: "Kriteria Intensif",  icon: BadgeCheck,     done: true, draf: [DRAF_PENILAIAN.Masuk, DRAF_PENILAIAN.Keluar] },
+];
+
+const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN, ...KHUSUS_INTENSIF];
 const TETAP_TERBUKA = new Set<string>(["rujukan-keluar", "pasien-pulang"]);
 const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
@@ -114,7 +121,7 @@ const KELOMPOK_BANGSAL: readonly KelompokTab[] = [
   { judul: "Layanan", tab: LAYANAN },
 ];
 
-const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
+const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "kriteria-intensif", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
 
 const KELOMPOK_INTENSIF: readonly KelompokTab[] = [
   { judul: "Perawatan Intensif", tab: UTAMA_INTENSIF.flatMap((id) => ALL_TABS.find((t) => t.id === id) ?? []) },
@@ -171,9 +178,12 @@ export default function RIRecordTabs({
   selesai?: SelesaiInfo;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
-  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, intensif ? UTAMA_INTENSIF[0] : "asesmen-awal");
+  const tabAwal: TabId = intensif ? UTAMA_INTENSIF[0] : "asesmen-awal";
+  const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, tabAwal);
   const kelompok = intensif ? KELOMPOK_INTENSIF : KELOMPOK_BANGSAL;
-  const { session } = useSession();
+  const active = kelompok.some(({ tab }) => tab.some((t) => t.id === diingat)) ? diingat : tabAwal;
+  const { session, can } = useSession();
+  const dokterIntensif = !!session?.pegawaiId && can("clinical.intensif", "update");
   // Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
   // administrasi kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
   const lockHere = locked && !TETAP_TERBUKA.has(active);
@@ -298,6 +308,7 @@ export default function RIRecordTabs({
           </div>
         )}
         {locked && <InstruksiSesudahPulang kunjunganId={patient.id} />}
+        {dokterIntensif && (locked || !intensif) && <PerluKonfirmasiDokter kunjunganId={patient.id} />}
         {locked && (
           <DrafTerkunci draf={DRAF_IKUT_TERKUNCI} subjek={patient.id} onDibuang={() => setDibuang((n) => n + 1)} className="mb-4" />
         )}
@@ -325,6 +336,7 @@ export default function RIRecordTabs({
             {active === "intake-output" && <IntakeOutputTab   patient={patient} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
+            {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "handover"         && <HandoverTab         patient={patient} />}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}

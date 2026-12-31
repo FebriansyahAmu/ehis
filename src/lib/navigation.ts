@@ -346,6 +346,7 @@ export const masterNav: readonly NavGroup[] = [
       { label: "Skala Risiko", href: "/ehis-master/skala-risiko", icon: Gauge, perm: "master.skala" },
       { label: "Skala Umum", href: "/ehis-master/skala-umum", icon: Activity, perm: "master.skala" },
       { label: "Skala Penyakit", href: "/ehis-master/skala-penyakit", icon: Microscope, perm: "master.skala" },
+      { label: "Kriteria Intensif", href: "/ehis-master/kriteria-intensif", icon: ClipboardCheck, perm: "master.skala" },
       { label: "Triase IGD", href: "/ehis-master/triase-igd", icon: Siren, perm: "master.triase" },
     ],
   },

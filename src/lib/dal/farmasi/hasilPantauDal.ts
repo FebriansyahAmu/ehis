@@ -2,18 +2,20 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
 
 const ORDER_DIBACA = 20;
+const ORDER_DIBACA_SEJAK = 200;
 const SAH: Prisma.LabResultWhereInput = { OR: [{ validatedAt: { not: null } }, { order: { jenis: "POCT" } }] };
 
-export function listHasilLab(patientId: string) {
+export function listHasilLab(patientId: string, sejak?: Date) {
   return db().labOrder.findMany({
     where: {
       deletedAt: null,
       dibatalkanAt: null,
+      createdAt: sejak && { gte: sejak },
       kunjungan: { patientId, deletedAt: null },
       results: { some: SAH },
     },
     orderBy: { createdAt: "desc" },
-    take: ORDER_DIBACA,
+    take: sejak ? ORDER_DIBACA_SEJAK : ORDER_DIBACA,
     select: {
       jenis: true,
       createdAt: true,
