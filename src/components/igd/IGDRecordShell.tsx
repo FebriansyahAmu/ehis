@@ -35,6 +35,7 @@ export default function IGDRecordShell({
   const [dialog, setDialog] = useState<"selesai" | "kunci-ulang" | "batal" | null>(null);
   const [bukaPulang, setBukaPulang] = useState(0);
   const tutup = () => setDialog(null);
+  const diRuangRawat = terhubung !== undefined && belumDiadmisi(terhubung.kunjungan);
 
   // Aksi header: Batal Selesai (terkunci) · Selesaikan Kembali (dibuka untuk koreksi) ·
   // Selesaikan (dilayani) · badge Selesai.
@@ -78,12 +79,13 @@ export default function IGDRecordShell({
       <PatientHeader
         patient={patient}
         halaman={halaman}
-        belumDiadmisi={terhubung !== undefined && belumDiadmisi(terhubung.kunjungan)}
+        belumDiadmisi={diRuangRawat}
         headerAction={headerAction}
         selesaiAt={life.selesaiAt}
       />
       <IGDRecordTabs
         patient={patient}
+        diRuangRawat={diRuangRawat}
         locked={life.locked}
         onComplete={sk.complete}
         selesai={sk.selesai}

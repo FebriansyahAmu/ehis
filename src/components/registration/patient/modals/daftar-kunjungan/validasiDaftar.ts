@@ -145,7 +145,7 @@ export function susunPeriksa(ctx: {
         ...(f.unit !== "Rawat Jalan"
           ? [{ label: "Ruangan", nilai: f.ruanganNama ? `${f.ruanganNama}${f.kelasKamar ? ` · ${labelKelas(f.kelasKamar)}` : ""}` : "Ditentukan kemudian" }]
           : []),
-        ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama} (direservasi)` : "Belum direservasi" }] : []),
+        ...(f.unit === "Rawat Inap" ? [{ label: "Bed", nilai: f.bedNama ? `Bed ${f.bedNama}` : "Belum direservasi" }] : []),
         ...(f.unit === "IGD"
           ? [{ label: "Triase", nilai: f.triaseId && f.triaseKet ? `Tertaut · ${f.triaseKet}` : triaseLabel(f.triase) || "Ditentukan perawat IGD" }]
           : []),

@@ -84,6 +84,11 @@ export async function cancelPendingByKunjungan(kunjunganId: string, alasan: stri
   return res.count;
 }
 
+export async function gantiBed(id: string, version: number, bed: { keBedId: string; keBedKode: string }, tx?: Tx): Promise<number> {
+  const res = await db(tx).mutasi.updateMany({ where: { id, version, status: "Diajukan" }, data: { ...bed, version: { increment: 1 } } });
+  return res.count;
+}
+
 export async function saveLembar(id: string, lembar: Prisma.InputJsonValue, oleh: string, when: Date, tx?: Tx): Promise<number> {
   const res = await db(tx).mutasi.updateMany({
     where: { id, status: { in: ["Diajukan", "Selesai"] } },

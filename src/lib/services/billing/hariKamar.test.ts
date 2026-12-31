@@ -4,7 +4,9 @@ const palsu = vi.hoisted(() => ({
   listTautan: vi.fn<(ids: string[]) => Promise<object[]>>(async () => []),
   listKunjunganKamar: vi.fn<(ids: string[]) => Promise<object[]>>(async () => []),
   listSelesaiByKunjunganIds: vi.fn<(ids: string[]) => Promise<object[]>>(async () => []),
+  listAkhirBedIgd: vi.fn<(ids: string[]) => Promise<Map<string, Date>>>(async () => new Map()),
 }));
+vi.mock("@/lib/dal/bedAllocationDal", () => palsu);
 vi.mock("@/lib/dal/spri/spriDal", () => palsu);
 vi.mock("@/lib/dal/billing/billingReadDal", () => palsu);
 vi.mock("@/lib/dal/mutasiDal", () => palsu);
@@ -38,6 +40,14 @@ describe("muatHariKamar", () => {
   it("rawat inap yang dibatalkan tidak memotong hari IGD-nya", async () => {
     palsu.listTautan.mockResolvedValue([{ kunjunganId: "igd", riKunjunganId: null, status: "Terbit" }]);
     expect(kelas(await muatHariKamar([IGD]), "igd")).toEqual(["ICU", "ICU"]);
+  });
+
+  it("hari ICU tetap dihitung selama bednya dipegang, walau admisinya lebih dari sehari sesudah IGD selesai", async () => {
+    const lambat = { ...RI, waktuKunjungan: jam("2026-12-05T10:00"), selesaiAt: jam("2026-12-06T11:00") };
+    expect(kelas(await muatHariKamar([IGD, lambat]), "igd")).toEqual(["ICU", "ICU"]);
+    palsu.listAkhirBedIgd.mockResolvedValue(new Map([["igd", jam("2026-12-05T10:00")]]));
+    expect(kelas(await muatHariKamar([IGD, lambat]), "igd")).toEqual(["ICU", "ICU", "ICU", "ICU"]);
+    palsu.listAkhirBedIgd.mockResolvedValue(new Map());
   });
 
   it("rawat jalan tidak menjalankan permintaan apa pun", async () => {

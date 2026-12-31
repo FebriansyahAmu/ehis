@@ -1,5 +1,5 @@
 import { Ban } from "lucide-react";
-import { TOMBOL_BAHAYA } from "@/components/antrean/shared/antreanUi";
+import { Catatan, TOMBOL_BAHAYA } from "@/components/antrean/shared/antreanUi";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -34,6 +34,11 @@ export function BatalkanSpriDialog({ spri, onTutup, onBatal }: {
             {spri.noReferensi ? ` dan No. referensi ${spri.noReferensi} dihapus di BPJS` : ""}.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {spri.bed && (
+          <Catatan nada="amber">
+            Pasien tetap memegang {spri.bed.ruanganNama} bed {spri.bed.bedKode}. Bila tidak jadi dirawat, minta dokter IGD mengubah data kepulangannya supaya bed itu dilepas.
+          </Catatan>
+        )}
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900 empty:hidden">{galat}</p>
         <AlertDialogFooter>
           <AlertDialogCancel size="xs" disabled={memproses} className={SENTUH}>Kembali</AlertDialogCancel>

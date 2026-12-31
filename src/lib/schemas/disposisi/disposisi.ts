@@ -4,6 +4,7 @@
 // waktuSelesai lifecycle (single moment). TTV keluar TIDAK di sini (single-source Observation).
 
 import { z } from "zod";
+import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import { KematianInput, type KematianDTO } from "@/lib/schemas/disposisi/kematian";
 
 export const DisposisiJenis = z.enum(["Pulang", "Rawat_Inap", "Rujuk", "Meninggal", "APS"]);
@@ -95,6 +96,14 @@ export const EditSpriInput = SpriInput.omit({ noKartu: true, dpjpNama: true }).e
 export type EditSpriInput = z.infer<typeof EditSpriInput>;
 
 // DTO worklist/kartu admisi
+export interface BedDitahanDTO {
+  ruanganId: string;
+  ruanganNama: string;
+  kelas: KelasRawat;
+  bedId: string;
+  bedKode: string;
+}
+
 export interface SpriDTO {
   id: string;
   kunjunganId: string;
@@ -115,6 +124,7 @@ export interface SpriDTO {
   diagAwalKode: string | null;
   diagAwalNama: string | null;
   noReferensi: string | null;
+  bed: BedDitahanDTO | null;
   status: SpriStatus;
   riKunjunganId: string | null;
   user: string;

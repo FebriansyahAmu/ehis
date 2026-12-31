@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 
 vi.mock("@/lib/dal/intensif/kriteriaIntensifDal", () => ({}));
 vi.mock("@/lib/dal/intensif/penilaianIntensifDal", () => ({}));
+vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
 vi.mock("@/lib/dal/pegawaiDal", () => ({}));
 vi.mock("@/lib/services/dokterKunjungan/dokterKunjunganService", () => ({ cariDpjp: vi.fn(), pastikanDokter: vi.fn() }));
 vi.mock("./dataPasienService", () => ({ dataPasienService: {} }));
@@ -27,11 +28,13 @@ const baris = {
 };
 
 const dal = { kunjungan: vi.fn(), ruangan: vi.fn(), daftar: vi.fn(), cari: vi.fn(), buat: vi.fn(), konfirmasi: vi.fn() };
+const listAsalIgd = vi.fn();
 const cariStatus = vi.fn();
 const muat = vi.fn();
 const dokterDipilih = vi.fn(async (pegawaiId: string) => ({ pegawaiId, nama: NAMA[pegawaiId] }));
 const layanan = makePenilaianIntensifService({
   dal: dal as never,
+  rawat: { listAsalIgd } as never,
   kriteria: { cariStatus } as never,
   dataPasien: { muat } as never,
   dokterAktif: (async (pegawaiId: string) => (NAMA[pegawaiId] ? { pegawaiId, nama: NAMA[pegawaiId], spesialistik: null } : null)) as never,
@@ -45,9 +48,10 @@ async function isian(isi: Partial<SimpanPenilaianInput> = {}): Promise<SimpanPen
 }
 
 beforeEach(() => {
-  [...Object.values(dal), cariStatus, muat].forEach((f) => f.mockReset());
+  [...Object.values(dal), listAsalIgd, cariStatus, muat].forEach((f) => f.mockReset());
+  listAsalIgd.mockResolvedValue([]);
   dokterDipilih.mockClear();
-  dal.kunjungan.mockResolvedValue({ id: "k", patientId: "p", ruanganId: "r", dilayaniAt: MASUK_RS, waktuKunjungan: MASUK_RS, mutasi: [{ selesaiAt: PINDAH, dariKelas: "Kelas_2", keKelas: "ICU" }] });
+  dal.kunjungan.mockResolvedValue({ id: "k", patientId: "p", ruanganId: "r", dilayaniAt: MASUK_RS, waktuKunjungan: MASUK_RS, kelas: "ICU", mutasi: [{ id: "m1", selesaiAt: PINDAH, dariKelas: "Kelas_2", keKelas: "ICU" }] });
   dal.ruangan.mockResolvedValue({ id: "r", nama: "ICU Dewasa", locationType: "ICU" });
   dal.daftar.mockResolvedValue([]);
   dal.cari.mockResolvedValue(null);
@@ -58,7 +62,15 @@ beforeEach(() => {
 
 describe("penilaian intensif", () => {
   it("menyertakan jam pasien masuk ke jenis ruangan ini", async () => {
-    expect((await layanan.state("k", PERAWAT, KINI)).tempat).toEqual({ nama: "ICU Dewasa", jenis: "ICU", masukAt: PINDAH.toISOString() });
+    expect((await layanan.state("k", PERAWAT, KINI)).tempat).toEqual({ nama: "ICU Dewasa", jenis: "ICU", masukAt: PINDAH.toISOString(), mutasiId: "m1" });
+  });
+
+  it("membaca data dan penilaian sejak pasien masuk dari IGD", async () => {
+    dal.kunjungan.mockResolvedValue({ id: "k", patientId: "p", ruanganId: "r", dilayaniAt: KINI, waktuKunjungan: KINI, kelas: "ICU", mutasi: [] });
+    listAsalIgd.mockResolvedValue([{ ranapId: "k", igd: { id: "igd", dilayaniAt: PINDAH, waktuKunjungan: PINDAH, akhirRawat: KINI, ventilasi: [], mutasi: [{ id: "m-igd", selesaiAt: PINDAH, dariKelas: null, keKelas: "ICU" }] } }]);
+    expect((await layanan.state("k", PERAWAT, KINI)).tempat).toMatchObject({ masukAt: PINDAH.toISOString(), mutasiId: "m-igd" });
+    expect(dal.daftar).toHaveBeenCalledWith(["k", "igd"]);
+    expect(muat).toHaveBeenCalledWith({ kunjunganIds: ["k", "igd"], patientId: "p" }, KINI);
   });
 
   it("memakai kriteria yang berlaku, dan draf hanya bila belum ada yang berlaku", async () => {
@@ -130,5 +142,12 @@ describe("penilaian intensif", () => {
     dal.cari.mockResolvedValue({ ...menunggu, disetujuiAt: KINI });
     await layanan.konfirmasi("k", "n1", DOKTER, KINI);
     expect(dal.konfirmasi).toHaveBeenCalledTimes(1);
+  });
+
+  it("konfirmasi dari papan hanya menemukan penilaian milik dokter itu", async () => {
+    dal.cari.mockResolvedValue({ id: "n1", dokter: "dr. Hendra, Sp.An", dokterPegawaiId: "p-hendra", createdAt: KINI, disetujuiAt: null });
+    await expect(layanan.konfirmasiMilik("n1", DOKTER_LAIN, KINI)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await layanan.konfirmasiMilik("n1", DOKTER, KINI);
+    expect(dal.konfirmasi).toHaveBeenCalledWith("n1", KINI, "u-hendra");
   });
 });

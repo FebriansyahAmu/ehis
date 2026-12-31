@@ -17,6 +17,7 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { rsKodeHari } from "@/lib/time/rsTime";
 import { Errors } from "@/lib/errors/appError";
+import { dirawatInap } from "@/lib/kunjungan/areaRawat";
 import { kategoriGolongan } from "@/lib/obat/golongan";
 import { resepBerlaku } from "@/lib/resep/henti";
 import { belumDipilih, obatMasihBerjalan } from "@/lib/resep/obatGanda";
@@ -47,9 +48,9 @@ export function makeResepService(deps: { dal?: Dal; clock?: Clock } = {}) {
   }
 
   async function list(kunjunganId: string, _actor: Actor): Promise<ResepOrderDTO[]> {
-    const { unit } = await assertKunjungan(kunjunganId);
+    const kunjungan = await assertKunjungan(kunjunganId);
     const [rows, diberikan] = await Promise.all([dal.listByKunjungan(kunjunganId), marDal.itemDiberikan(kunjunganId)]);
-    const batas = unit === "RawatInap" ? await penilaiBatas(rows.flatMap((o) => o.items.map((i) => i.kodeObat))) : undefined;
+    const batas = dirawatInap(kunjungan) ? await penilaiBatas(rows.flatMap((o) => o.items.map((i) => i.kodeObat))) : undefined;
     return rows.map((o) => toResepDTO(o, { diberikan, batas }));
   }
 

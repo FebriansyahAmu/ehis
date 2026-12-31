@@ -129,12 +129,14 @@ export type DisposisiCompleteFn = (disposisi: DisposisiInput, waktuSelesai: stri
 
 export default function IGDRecordTabs({
   patient,
+  diRuangRawat = false,
   locked = false,
   onComplete,
   selesai,
   bukaPulang = 0,
 }: {
   patient: IGDPatientDetail;
+  diRuangRawat?: boolean;
   /** Rekam medis terkunci (kunjungan Selesai) → blur + non-interaktif. */
   locked?: boolean;
   /** Selesaikan dari tab Pasien Pulang. Absen → mode demo (sukses lokal). */
@@ -306,7 +308,7 @@ export default function IGDRecordTabs({
             {active === "tindakan"         && withIdentitas(<TindakanTab   patient={patient} />)}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}
             {active === "daftar-order"     && <DaftarOrderTab       patient={patient} />}
-            {active === "resep"        && withIdentitas(<ResepPasienTab patient={patient} />)}
+            {active === "resep"        && withIdentitas(<ResepPasienTab patient={patient} diRuangRawat={diRuangRawat} />)}
             {active === "order-bmhp"   && withIdentitas(<BmhpOrderTab patient={{
               id:           patient.id,
               noRM:         patient.noRM,

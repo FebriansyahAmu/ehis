@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const palsu = vi.hoisted(() => ({
-  dal: { findById: vi.fn(), findByIdWithKunjungan: vi.fn(), updateFields: vi.fn(), create: vi.fn() },
+  dal: { findById: vi.fn(), findByIdWithKunjungan: vi.fn(), updateFields: vi.fn(), create: vi.fn(), listWorklist: vi.fn() },
+  listDitahan: vi.fn(),
   bpjs: { issueSpriRef: vi.fn(), updateSpriRef: vi.fn(), cancelSpriRef: vi.fn() },
   dokter: { cariDpjp: vi.fn(), pastikanDpjp: vi.fn() },
   pasien: { findById: vi.fn() },
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: vi.fn() }));
 vi.mock("@/lib/dal/spri/spriDal", () => palsu.dal);
+vi.mock("@/lib/dal/bedAllocationDal", () => ({ listDitahanPasien: palsu.listDitahan }));
 vi.mock("@/lib/dal/patientDal", () => palsu.pasien);
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: async (id: string) => ({ id, patientId: "ps-1" }) }));
 vi.mock("@/lib/dal/diagnosa/diagnosaDal", () => ({ listUtamaByKunjunganIds: async () => [] }));
@@ -27,7 +29,7 @@ const SARI_DI_SPRI = { dpjpNama: "dr. Sari, Sp.A", dpjpPegawaiId: "p-2", smfSpes
 const BARIS = {
   id: "s-1", kunjunganId: "k-1", ...BUDI, noKartu: "", tglRencanaRawat: new Date("2026-12-30"), jenisPerawatan: "Perawatan Biasa",
   indikasi: "Observasi", keterangan: null, noReferensi: "0123R", status: "Terbit", user: "Penerbit", version: 4,
-  createdAt: new Date(), riKunjunganId: null, kunjungan: { noKunjungan: "KJ-1", pasien: { noRm: "RM-1", nama: "Ani" } },
+  createdAt: new Date(), riKunjunganId: null, kunjungan: { noKunjungan: "KJ-1", patientId: "p-1", pasien: { noRm: "RM-1", nama: "Ani" } },
 };
 const ISIAN = { tglRencanaRawat: "2027-01-02", jenisPerawatan: "ICU" as const, indikasi: "Sepsis" };
 const ubah = (isi: object) => spriService.editSpri("s-1", { ...ISIAN, version: 4, ...isi }, PELAKU);
@@ -42,6 +44,16 @@ beforeEach(() => {
   palsu.bpjs.updateSpriRef.mockResolvedValue({ ok: true });
   palsu.bpjs.issueSpriRef.mockResolvedValue("0123R");
   palsu.pasien.findById.mockResolvedValue({ penjamin: [{ tipe: "BPJS_PBI", nomorEnc: "x" }] });
+});
+
+describe("daftar SPRI", () => {
+  it("menyebut bed yang masih dipegang pasien dari IGD", async () => {
+    palsu.dal.listWorklist.mockResolvedValue([BARIS, { ...BARIS, id: "s-2", kunjunganId: "k-2", kunjungan: { ...BARIS.kunjungan, patientId: "p-2" } }]);
+    palsu.listDitahan.mockResolvedValue([{ patientId: "p-1", kunjunganId: "igd-1", bedId: "b-1", bedKode: "ICU-1", ruanganId: "r-1", ruanganNama: "ICU", kelas: "ICU" }]);
+    const daftar = await spriService.listWorklist({}, PELAKU);
+    expect(daftar.map(({ bed }) => bed)).toEqual([{ bedId: "b-1", bedKode: "ICU-1", ruanganId: "r-1", ruanganNama: "ICU", kelas: "ICU" }, null]);
+    expect(palsu.listDitahan).toHaveBeenCalledWith(["p-1", "p-2"]);
+  });
 });
 
 describe("editSpri", () => {

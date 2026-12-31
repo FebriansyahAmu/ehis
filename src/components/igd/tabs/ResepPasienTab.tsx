@@ -11,6 +11,7 @@ import {
   tteResep,
 } from "@/components/shared/resep/resepShared";
 import { barisResep, bodyResep, obatRisikoTinggi, salinanOrder, type IsianObat } from "@/components/shared/resep/isianResep";
+import { ObatBerjalan } from "@/components/shared/resep/berjalan/ObatBerjalan";
 import { KonfirmasiHam } from "@/components/shared/resep/KonfirmasiHam";
 import { DaftarEfekSamping, PeringatanEfekSamping } from "@/components/shared/resep/RiwayatEfekSamping";
 import { useAlergiObat } from "@/components/shared/resep/useAlergiObat";
@@ -79,8 +80,10 @@ const OBAT_KOSONG: IsianObat = {
 
 export default function ResepPasienTab({
   patient,
+  diRuangRawat,
 }: {
   patient: IGDPatientDetail;
+  diRuangRawat: boolean;
 }) {
   const order = useFormResep(patient.id, OBAT_KOSONG);
   const { obat: form, items, catatan, kondisi } = order.isian;
@@ -275,6 +278,7 @@ export default function ResepPasienTab({
       <GalatMuatan sebutan="Alergi dan efek samping obat pasien" adaData={alergi.adaData} galat={alergi.galat} onUlang={() => void alergi.muat()} />
       <GalatMuatan sebutan="Daftar depo farmasi" adaData={depo.adaData} galat={depo.galat} onUlang={() => void depo.muat()} />
       <GalatMuatan sebutan="Daftar obat" adaData={muatanKatalog.adaData} galat={muatanKatalog.galat} onUlang={() => void muatanKatalog.muat()} />
+      {diRuangRawat && <ObatBerjalan kunjunganId={patient.id} resep={resep} bisaHentikan={can("clinical.resep", "update")} />}
       {/* ── Prescriber info header ── */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">

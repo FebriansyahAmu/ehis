@@ -1,56 +1,57 @@
 import { useId, useState } from "react";
-import { Ban, CheckCircle2, Clock, Inbox, TriangleAlert } from "lucide-react";
+import { Clock, DoorOpen, FileWarning, Inbox, MessageSquareReply, TriangleAlert } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
-import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { pesanKirim } from "@/hooks/useKirim";
 import { useSaat } from "@/hooks/useSaat";
-import { transitionKunjungan } from "@/lib/api/kunjungan";
-import { selesaikanMutasi } from "@/lib/api/mutasi";
+import { catatTibaIntensif } from "@/lib/api/intensif/permintaan";
 import { BAGIAN } from "@/lib/intensif/bagian";
 import type { MenungguIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { fmtDurasi, menitSejak } from "@/lib/time/durasi";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { cn } from "@/lib/ui/utils";
+import { DialogJawaban } from "../masuk/DialogJawaban";
+import { KetJawaban } from "../masuk/KetJawaban";
 import { Avatar, ketIdentitas, TANPA_DPJP } from "./identitas";
 
-const terima = ({ kunjunganId, cara }: MenungguIntensifDTO): Promise<unknown> =>
-  cara.jenis === "admisi" ? transitionKunjungan(kunjunganId, "receive", cara.kunjungan.version) : selesaikanMutasi(kunjunganId, cara.mutasiId);
-
 const TERKUNCI = "aria-disabled:cursor-wait aria-disabled:opacity-60";
+
+const siapTiba = ({ perluJawaban, jawaban }: MenungguIntensifDTO): boolean => !perluJawaban || jawaban?.jawaban === "Terima";
 
 interface AksiMenunggu {
   memproses: boolean;
   terkunci: boolean;
-  onTerima: () => void;
-  onBatalkan: () => void;
+  onJawab: () => void;
+  onTiba: () => void;
 }
 
-function KakiKartu({ pasien: { nama, asal, cara, bisaDiterima }, aksi: { memproses, terkunci, onTerima, onBatalkan } }: { pasien: MenungguIntensifDTO; aksi: AksiMenunggu }) {
+function KakiKartu({ pasien, aksi: { memproses, terkunci, onJawab, onTiba } }: { pasien: MenungguIntensifDTO; aksi: AksiMenunggu }) {
+  const { nama, ruanganNama, perluJawaban, bisaMenjawab, bisaTiba } = pasien;
+  const siap = siapTiba(pasien);
+  const bisaJawab = perluJawaban && bisaMenjawab;
+  if (!siap && !bisaJawab) return <p className="border-t border-slate-100 px-3.5 py-2.5 text-[11px] text-slate-600">Dijawab dokter atau perawat {ruanganNama}</p>;
   return (
     <footer className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 px-3 py-2">
-      {cara.jenis === "admisi" && (
-        <Button type="button" variant="ghost" size="xs" onClick={onBatalkan} aria-disabled={terkunci} className={cn(SENTUH, TERKUNCI, "text-rose-700 hover:bg-rose-50 hover:text-rose-800")}>
-          <Ban aria-hidden="true" />Batalkan<span className="sr-only"> kunjungan {nama}</span>
+      {bisaJawab && (
+        <Button type="button" variant={siap ? "ghost" : "default"} size="xs" onClick={onJawab} aria-disabled={terkunci} className={cn(SENTUH, TERKUNCI)}>
+          <MessageSquareReply aria-hidden="true" />{siap ? "Ubah jawaban" : "Jawab permintaan"}<span className="sr-only"> {nama}</span>
         </Button>
       )}
-      {bisaDiterima ? (
-        <Button type="button" size="xs" onClick={onTerima} aria-disabled={terkunci} className={cn(SENTUH, TERKUNCI)}>
-          {memproses ? <Spinner role={undefined} aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
-          {memproses ? "Menerima…" : "Terima"}<span className="sr-only"> {nama}</span>
+      {siap && bisaTiba && (
+        <Button type="button" size="xs" onClick={onTiba} aria-disabled={terkunci} className={cn(SENTUH, TERKUNCI)}>
+          {memproses ? <Spinner role={undefined} aria-hidden="true" /> : <DoorOpen aria-hidden="true" />}
+          {memproses ? "Mencatat…" : "Pasien tiba"}<span className="sr-only"> {nama}</span>
         </Button>
-      ) : (
-        <p className="py-0.5 text-[11px] text-slate-600">Kepindahannya dikonfirmasi petugas {asal}</p>
       )}
     </footer>
   );
 }
 
 function KartuMenunggu({ pasien, saat, aksi }: { pasien: MenungguIntensifDTO; saat: number; aksi: AksiMenunggu | null }) {
-  const { kunjunganId, nama, dpjpNama, asal, ruanganNama, bedNama, sejakAt } = pasien;
+  const { kunjunganId, nama, dpjpNama, asal, ruanganNama, bedNama, sejakAt, lembarTransfer, jawaban } = pasien;
   const idNama = `menunggu-${kunjunganId}`;
   return (
     <article aria-labelledby={idNama} className="flex h-full flex-col rounded-xl bg-white shadow-xs">
@@ -75,7 +76,14 @@ function KartuMenunggu({ pasien, saat, aksi }: { pasien: MenungguIntensifDTO; sa
         </dd>
         <dt className="text-slate-500">DPJP</dt>
         <dd className="truncate text-slate-800">{dpjpNama ?? TANPA_DPJP}</dd>
+        {lembarTransfer === false && (
+          <>
+            <dt className="text-slate-500">Transfer</dt>
+            <dd className="inline-flex items-center gap-1 text-amber-800"><FileWarning aria-hidden="true" className="size-3 shrink-0" />Lembar transfer belum diisi</dd>
+          </>
+        )}
       </dl>
+      {jawaban && <KetJawaban jawaban={jawaban} menungguTiba className="mx-3 mb-2.5" />}
       {aksi && <KakiKartu pasien={pasien} aksi={aksi} />}
     </article>
   );
@@ -83,18 +91,18 @@ function KartuMenunggu({ pasien, saat, aksi }: { pasien: MenungguIntensifDTO; sa
 
 export function MenungguMasuk({ menunggu, onBerubah }: { menunggu: readonly MenungguIntensifDTO[]; onBerubah: () => Promise<void> }) {
   const idJudul = useId();
-  const bolehUbah = useCan()("clinical.rekammedis", "update");
+  const bolehUbah = useCan()("clinical.intensif", "create");
   const saat = useSaat();
   const [diproses, setDiproses] = useState<string | null>(null);
-  const { batalkan, dialog } = usePembatalan(menunggu.flatMap(({ cara }) => (cara.jenis === "admisi" ? cara.kunjungan : [])), onBerubah);
+  const [dijawab, setDijawab] = useState<MenungguIntensifDTO | null>(null);
 
-  async function proses(pasien: MenungguIntensifDTO) {
-    setDiproses(pasien.kunjunganId);
+  async function tiba({ kunjunganId, mutasiId, nama, ruanganNama, bedNama }: MenungguIntensifDTO) {
+    setDiproses(kunjunganId);
     try {
-      await terima(pasien);
-      toast.success(`${pasien.nama} diterima di ${pasien.ruanganNama}`, pasien.bedNama ?? undefined);
+      await catatTibaIntensif(kunjunganId, mutasiId);
+      toast.success(`${nama} masuk ${ruanganNama}`, bedNama ?? undefined);
     } catch (e) {
-      toast.error(`${pasien.nama} belum bisa diterima`, pesanKirim(e));
+      toast.error(`${nama} belum bisa dicatat masuk`, pesanKirim(e));
     }
     await onBerubah();
     setDiproses(null);
@@ -104,8 +112,8 @@ export function MenungguMasuk({ menunggu, onBerubah }: { menunggu: readonly Menu
   const aksiUntuk = (pasien: MenungguIntensifDTO): AksiMenunggu => ({
     memproses: diproses === pasien.kunjunganId,
     terkunci,
-    onTerima: () => !terkunci && void proses(pasien),
-    onBatalkan: () => !terkunci && batalkan(pasien.kunjunganId),
+    onJawab: () => !terkunci && setDijawab(pasien),
+    onTiba: () => !terkunci && void tiba(pasien),
   });
 
   return (
@@ -123,7 +131,7 @@ export function MenungguMasuk({ menunggu, onBerubah }: { menunggu: readonly Menu
             </span>
             <div className="min-w-0 flex-1">
               <h2 id={idJudul} className="text-sm font-semibold text-amber-950">Menunggu masuk <span className="tabular-nums">({menunggu.length})</span></h2>
-              <p className="text-xs text-amber-900">Pasien dari admisi, IGD, dan bangsal yang dipesankan ruangan intensif</p>
+              <p className="text-xs text-amber-900">Permintaan dari admisi, IGD, dan bangsal. Pasien masuk sesudah diterima dan tiba di ruangan.</p>
             </div>
           </header>
           <ul className="grid grid-cols-1 gap-2.5 px-3 pb-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
@@ -131,7 +139,7 @@ export function MenungguMasuk({ menunggu, onBerubah }: { menunggu: readonly Menu
           </ul>
         </section>
       )}
-      {dialog}
+      {dijawab && <DialogJawaban pasien={dijawab} onTutup={() => setDijawab(null)} onBerubah={onBerubah} />}
     </>
   );
 }

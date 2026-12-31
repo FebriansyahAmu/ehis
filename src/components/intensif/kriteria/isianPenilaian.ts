@@ -1,7 +1,8 @@
 import type { IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf, type JenisDraf } from "@/lib/draf/simpananDraf";
 import { ARAH, type Arah } from "@/lib/intensif/kriteria/kriteria";
-import { KEPUTUSAN, periksaKeputusan, type Butir, type HitunganButir, type Keputusan } from "@/lib/intensif/kriteria/penilaian";
+import { periksaKeputusan, type Butir, type HitunganButir, type Keputusan } from "@/lib/intensif/kriteria/penilaian";
+import { sejakMasuk } from "@/lib/intensif/masuk";
 import { lewatKonfirmasi, menungguDokter } from "@/lib/resep/instruksi";
 import type { GalatIsian } from "@/lib/schemas/galatIsian";
 import type { ButirDinilai, PenilaianIntensifDTO, PenilaianStateDTO } from "@/lib/schemas/intensif/penilaian";
@@ -43,9 +44,6 @@ export function periksaPenilaian(arah: Arah, butir: readonly ButirDinilai[], isi
 export const bedaDariData = ({ usulan, terpenuhi }: ButirDinilai): boolean =>
   (usulan === "terpenuhi" && !terpenuhi) || (usulan === "tidak" && terpenuhi);
 
-export const tulisKeputusan = ({ arah, memenuhi, prioritas }: Pick<PenilaianIntensifDTO, "arah" | "memenuhi" | "prioritas">): string =>
-  `${KEPUTUSAN[arah][memenuhi ? "ya" : "tidak"]}${prioritas ? `, prioritas ${prioritas}` : ""}`;
-
 const persetujuan = ({ dokterPegawaiId, dinilaiAt, disetujuiAt }: PenilaianIntensifDTO) => ({ dokterPegawaiId, pada: dinilaiAt, dikonfirmasi: disetujuiAt });
 
 export const lewatWaktu = (penilaian: PenilaianIntensifDTO, kini: number): boolean => lewatKonfirmasi(persetujuan(penilaian), kini);
@@ -53,9 +51,15 @@ export const lewatWaktu = (penilaian: PenilaianIntensifDTO, kini: number): boole
 export const menungguSaya = (penilaian: PenilaianIntensifDTO, pegawaiId: string | null | undefined): boolean => menungguDokter(persetujuan(penilaian), pegawaiId);
 
 export const selamaDiSini = (riwayat: readonly PenilaianIntensifDTO[], tempat: PenilaianStateDTO["tempat"]): PenilaianIntensifDTO[] =>
-  riwayat.filter(({ jenis, dinilaiAt }) => tempat?.jenis === jenis && dinilaiAt >= tempat.masukAt);
+  tempat
+    ? riwayat.filter(({ jenis, dinilaiAt, jawaban, mutasiId }) => jenis === tempat.jenis && sejakMasuk(
+      { pada: new Date(tempat.masukAt), mutasiId: tempat.mutasiId }, { pada: new Date(dinilaiAt), jawaban, mutasiId },
+    ))
+    : [];
+
+export const berkriteria = ({ memenuhi }: Pick<PenilaianIntensifDTO, "memenuhi">): boolean => memenuhi !== null;
 
 export function arahAwal(kunjunganId: string, riwayat: readonly PenilaianIntensifDTO[]): Arah {
   const berdraf = ARAH.find((arah) => DRAF_PENILAIAN[arah].baca(kunjunganId));
-  return berdraf ?? (riwayat.find(({ arah }) => arah === "Masuk")?.memenuhi ? "Keluar" : "Masuk");
+  return berdraf ?? (riwayat.find((p) => p.arah === "Masuk" && berkriteria(p))?.memenuhi ? "Keluar" : "Masuk");
 }

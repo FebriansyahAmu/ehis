@@ -1,19 +1,20 @@
 "use client";
 
-// Mutasi yang menunggu pemindahan (bed tujuan sudah direservasi). Aksi dengan konfirmasi INLINE
-// dua langkah (tanpa dialog bertumpuk): "Pasien sudah dipindahkan" → bed asal dilepas & tujuan
-// ditempati; "Batalkan" → wajib alasan → reservasi dilepas.
-
 import { useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle, ArrowDown, ArrowRight, BedSingle, CheckCircle2, ClipboardList, Clock3, Loader2, X,
+  AlertTriangle, ArrowDown, ArrowRight, BedSingle, CheckCircle2, ClipboardList, Clock3, X,
 } from "lucide-react";
+import { SENTUH, TOMBOL_BAHAYA, TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
+import { KetJawaban } from "@/components/intensif/masuk/KetJawaban";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { cn } from "@/lib/ui/utils";
 import type { LokasiDTO, MutasiDTO } from "@/lib/api/mutasi";
 import { fmtWaktu, kelasLabel } from "./mutasiUi";
 
-function LokasiBox({ l, tone, title }: { l: LokasiDTO; tone: "from" | "to"; title: string }) {
+function LokasiBox({ l, tone, title, tanpaBed = "Tanpa bed" }: { l: LokasiDTO; tone: "from" | "to"; title: string; tanpaBed?: string }) {
   return (
     <div className={cn("min-w-0 rounded-xl px-3.5 py-3 ring-1 ring-inset", tone === "to" ? "bg-sky-50 ring-sky-200" : "bg-white ring-slate-200")}>
       <p className={cn("m-tiny font-semibold uppercase tracking-wider", tone === "to" ? "text-sky-800" : "text-slate-500")}>{title}</p>
@@ -21,7 +22,7 @@ function LokasiBox({ l, tone, title }: { l: LokasiDTO; tone: "from" | "to"; titl
       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 m-xs text-slate-600">
         <span className="inline-flex items-center gap-1">
           <BedSingle className="size-3.5" aria-hidden="true" />
-          {l.bedKode ? `Bed ${l.bedKode}` : "Tanpa bed"}
+          {l.bedKode ? `Bed ${l.bedKode}` : tanpaBed}
         </span>
         {l.kelas && <span>· {kelasLabel(l.kelas)}</span>}
       </p>
@@ -33,10 +34,8 @@ export function PendingMutasiCard({
   m, unit, busy, canAct, onSelesai, onBatal, onLembar,
 }: {
   m: MutasiDTO;
-  /** Unit kunjungan — perubahan kelas hanya relevan untuk Rawat Inap (akomodasi). */
   unit: string;
   busy: boolean;
-  /** Kunjungan sedang dilayani (bukan terkunci) → aksi tersedia. */
   canAct: boolean;
   onSelesai: () => void;
   onBatal: (alasan: string) => void;
@@ -46,6 +45,9 @@ export function PendingMutasiCard({
   const [confirm, setConfirm] = useState<"selesai" | "batal" | null>(null);
   const [alasan, setAlasan] = useState("");
   const [alasanErr, setAlasanErr] = useState(false);
+  const diterima = m.jawaban?.jawaban === "Terima";
+  const bolehPindah = !m.perluJawaban || diterima;
+  const keIntensif = ruangIntensif(m.ke.kelas);
   const kelasBerubah = unit === "RawatInap" && !!m.dari.kelas && !!m.ke.kelas && m.dari.kelas !== m.ke.kelas;
 
   const confirmBatal = () => {
@@ -60,9 +62,11 @@ export function PendingMutasiCard({
           <span className="absolute inline-flex size-full rounded-full bg-amber-500 motion-safe:animate-ping" />
           <span className="relative inline-flex size-2.5 rounded-full bg-amber-600" />
         </span>
-        <h3 id={`${uid}-title`} className="m-sm font-semibold text-amber-950">Mutasi menunggu pemindahan</h3>
+        <h3 id={`${uid}-title`} className="m-sm font-semibold text-amber-950">
+          {bolehPindah ? "Mutasi menunggu pemindahan" : `Menunggu jawaban ${m.ke.ruanganNama}`}
+        </h3>
         <span className="rounded-full bg-white px-2 py-0.5 m-tiny font-semibold text-amber-900 ring-1 ring-amber-300">
-          Bed tujuan direservasi
+          {m.ke.bedKode ? "Bed tujuan direservasi" : `Bed ditentukan ${m.ke.ruanganNama}`}
         </span>
         <span className="ml-auto inline-flex items-center gap-1 m-tiny text-amber-900/80">
           <Clock3 className="size-3.5" aria-hidden="true" />
@@ -77,15 +81,27 @@ export function PendingMutasiCard({
             <ArrowDown className="size-5 sm:hidden" />
             <ArrowRight className="hidden size-5 sm:block" />
           </span>
-          <LokasiBox l={m.ke} tone="to" title="Ke" />
+          <LokasiBox l={m.ke} tone="to" title="Ke" tanpaBed={bolehPindah ? "Tanpa bed" : "Bed belum dipilih"} />
         </div>
+
+        {m.perluJawaban && (
+          <div role="status">
+            {m.jawaban ? (
+              <KetJawaban jawaban={m.jawaban} />
+            ) : (
+              <p className="rounded-lg bg-white px-3 py-2 m-xs text-slate-700 ring-1 ring-inset ring-amber-200">
+                Dokter atau perawat {m.ke.ruanganNama} menjawab permintaan ini di menu Perawatan Intensif. Jawabannya tampil di sini.
+              </p>
+            )}
+          </div>
+        )}
 
         {kelasBerubah && (
           <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 m-xs text-amber-950 ring-1 ring-inset ring-amber-200">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
             <span>
-              Kelas kamar berubah <b className="font-semibold">{kelasLabel(m.dari.kelas)} → {kelasLabel(m.ke.kelas)}</b>. Setelah
-              pindah, akomodasi di tagihan mengikuti kelas baru (kecuali pasien titipan — tetap hak kelas).
+              Kelas kamar berubah <b className="font-semibold">{kelasLabel(m.dari.kelas)} → {kelasLabel(m.ke.kelas)}</b>. Sesudah
+              pindah, akomodasi di tagihan mengikuti kelas baru{!keIntensif && ", kecuali pasien titipan yang tetap memakai hak kelasnya"}.
             </span>
           </p>
         )}
@@ -107,17 +123,13 @@ export function PendingMutasiCard({
                 Sudah diisi · {m.lembarDiisiOleh}
               </span>
             ) : (
-              <span className="text-slate-600">Belum diisi (opsional)</span>
+              <span className={bolehPindah ? "text-slate-600" : "text-amber-900"}>{!bolehPindah ? "Belum diisi, dibaca petugas intensif sebelum menjawab" : "Belum diisi (opsional)"}</span>
             )}
             {canAct && (
-              <button
-                type="button"
-                onClick={onLembar}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 m-xs font-semibold text-sky-800 underline-offset-2 hover:bg-sky-50 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                <ClipboardList className="size-3.5" aria-hidden="true" />
+              <Button type="button" variant="ghost" size="xs" onClick={onLembar} className={cn(SENTUH, "text-sky-800 hover:bg-sky-50 hover:text-sky-900")}>
+                <ClipboardList aria-hidden="true" />
                 {m.lembarTransfer ? "Lihat / ubah" : "Isi lembar transfer"}
-              </button>
+              </Button>
             )}
           </dd>
         </dl>
@@ -130,20 +142,20 @@ export function PendingMutasiCard({
               <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
                 className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end"
               >
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => { setConfirm("batal"); setAlasan(""); setAlasanErr(false); }}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 m-xs font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600"
+                  className={cn(SENTUH, "text-rose-700 hover:bg-rose-50 hover:text-rose-800")}
                 >
-                  <X className="size-4" aria-hidden="true" /> Batalkan mutasi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirm("selesai")}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 m-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-                >
-                  <CheckCircle2 className="size-4" aria-hidden="true" /> Pasien sudah dipindahkan
-                </button>
+                  <X aria-hidden="true" /> Batalkan mutasi
+                </Button>
+                {bolehPindah && (
+                  <Button type="button" size="xs" onClick={() => setConfirm("selesai")} className={cn(SENTUH, TOMBOL_UTAMA)}>
+                    <CheckCircle2 aria-hidden="true" /> Pasien sudah dipindahkan
+                  </Button>
+                )}
               </motion.div>
             )}
 
@@ -156,17 +168,13 @@ export function PendingMutasiCard({
                   {m.dari.bedKode && <> Bed asal <b className="font-semibold">{m.dari.bedKode}</b> akan dilepas.</>}
                 </p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setConfirm(null)} disabled={busy}
-                    className="inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3.5 m-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-slate-500 sm:flex-none"
-                  >
+                  <Button type="button" variant="ghost" size="xs" onClick={() => setConfirm(null)} disabled={busy} className={SENTUH}>
                     Kembali
-                  </button>
-                  <button type="button" onClick={onSelesai} disabled={busy} autoFocus
-                    className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 m-xs font-semibold text-white transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-wait disabled:opacity-70 sm:flex-none"
-                  >
-                    {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="size-4" aria-hidden="true" />}
+                  </Button>
+                  <Button type="button" size="xs" onClick={onSelesai} disabled={busy} autoFocus className={cn(SENTUH, TOMBOL_UTAMA)}>
+                    {busy ? <Spinner aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
                     Ya, pindahkan
-                  </button>
+                  </Button>
                 </div>
               </motion.div>
             )}
@@ -192,18 +200,14 @@ export function PendingMutasiCard({
                     placeholder="Mis. kondisi berubah, bed tujuan tidak siap"
                     className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus-visible:border-rose-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-rose-500/15 aria-invalid:border-rose-500 sm:text-sm"
                   />
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setConfirm(null)} disabled={busy}
-                      className="inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3.5 m-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-slate-500 sm:flex-none"
-                    >
+                  <div className="flex items-center gap-2">
+                    <Button type="button" variant="ghost" size="xs" onClick={() => setConfirm(null)} disabled={busy} className={SENTUH}>
                       Kembali
-                    </button>
-                    <button type="button" onClick={confirmBatal} disabled={busy}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 m-xs font-semibold text-white transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-70 sm:flex-none"
-                    >
-                      {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                    </Button>
+                    <Button type="button" size="xs" onClick={confirmBatal} disabled={busy} className={cn(SENTUH, TOMBOL_BAHAYA)}>
+                      {busy && <Spinner aria-hidden="true" />}
                       Batalkan & lepas bed
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 {alasanErr && <p id={`${uid}-batal-err`} className="m-xs font-medium text-rose-700">Tuliskan alasan pembatalan.</p>}

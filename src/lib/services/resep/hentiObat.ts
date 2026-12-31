@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { dirawatInap } from "@/lib/kunjungan/areaRawat";
 import { halanganHenti, sudahDiserahkan, type AlasanHenti } from "@/lib/resep/henti";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 
@@ -34,7 +35,7 @@ export const identitasInstruksi = ({ sumber, dokter, dokterPegawaiId, pencatat }
 
 export function pastikanMasihBerjalan({ kunjungan, isObatPulang, status }: Resep, { namaObat, dihentikanAt, dihentikanOleh }: Obat): void {
   if (dihentikanAt) throw Errors.conflict(`${namaObat} sudah dihentikan oleh ${dihentikanOleh}`);
-  const halangan = halanganHenti({ unit: kunjungan.unit, isObatPulang, status });
+  const halangan = halanganHenti({ rawatInap: dirawatInap(kunjungan), isObatPulang, status });
   if (halangan) throw Errors.conflict(halangan);
 }
 

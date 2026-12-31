@@ -93,7 +93,7 @@ export function susunSegmen(p: { mulai: Date; selesai: Date; kelasKini: string |
 
 const JEDA_ADMISI_MS = DAY_MS;
 
-const terputus = (selesai: Date | null | undefined, berikutnya: Date): selesai is Date =>
+export const terputus = (selesai: Date | null | undefined, berikutnya: Date): selesai is Date =>
   !!selesai && berikutnya.getTime() - selesai.getTime() >= JEDA_ADMISI_MS;
 
 export function segmenEpisode(

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
+import { TOMBOL_BAHAYA, TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
 import { KonfirmasiBuang } from "@/components/shared/draf/KonfirmasiBuang";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { useFokusAsal } from "@/hooks/useFokusAsal";
 import { cn } from "@/lib/ui/utils";
 
 export function KerangkaDialog({
-  buka, onBuka, ikon: Ikon, judul, deskripsi, kepala, simpan, siap = true, memproses, galat, belumDisimpan, tombolLain, onSimpan, className, children,
+  buka, onBuka, ikon: Ikon, judul, deskripsi, kepala, simpan, bahaya = false, siap = true, memproses, galat, belumDisimpan, tombolLain, onSimpan, className, children,
 }: {
   buka: boolean;
   onBuka: (buka: boolean) => void;
@@ -19,6 +19,7 @@ export function KerangkaDialog({
   deskripsi: ReactNode;
   kepala?: ReactNode;
   simpan: string;
+  bahaya?: boolean;
   siap?: boolean;
   memproses: boolean;
   galat: string | null;
@@ -78,7 +79,7 @@ export function KerangkaDialog({
                 Batal
               </Button>
               {tombolLain}
-              <Button type="submit" size="xs" disabled={!siap} aria-disabled={memproses} className={cn(SENTUH, TOMBOL_UTAMA)}>
+              <Button type="submit" size="xs" disabled={!siap} aria-disabled={memproses} className={cn(SENTUH, bahaya ? TOMBOL_BAHAYA : TOMBOL_UTAMA)}>
                 {memproses && <Spinner aria-hidden="true" />}
                 {memproses ? "Menyimpan…" : simpan}
               </Button>

@@ -7,6 +7,7 @@
 // Mulai hanya untuk kunjungan yang sedang dilayani; kunci rekam medis ditegakkan route() (clinical.*).
 // RBAC di Route: clinical.keperawatan. Jam per episode dipakai E-Klaim (lib/services/ventilasi).
 
+import * as rawatDal from "@/lib/dal/intensif/rawatDal";
 import * as defaultDal from "@/lib/dal/ventilasi/ventilasiDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
@@ -33,9 +34,10 @@ const SEBELUM_KUNJUNGAN_MS = 24 * 3_600_000;
 const isP2002 = (e: unknown): boolean =>
   typeof e === "object" && e !== null && "code" in e && (e as { code: unknown }).code === "P2002";
 
-function toDTO(e: VentilasiEntity): VentilasiDTO {
+function toDTO(e: VentilasiEntity, kunjunganId = e.kunjunganId): VentilasiDTO {
   return {
     id: e.id,
+    dariIgd: e.kunjunganId !== kunjunganId,
     jenis: e.jenis as JenisVentilasi,
     jalanNapas: e.jalanNapas as JalanNapas,
     mulaiAt: e.mulaiAt.toISOString(),
@@ -59,8 +61,8 @@ function jam(raw: string, label: string): Date {
 const tumpang = (a: { mulai: Date; selesai: Date | null }, b: { mulai: Date; selesai: Date | null }) =>
   a.mulai.getTime() < (b.selesai?.getTime() ?? Infinity) && b.mulai.getTime() < (a.selesai?.getTime() ?? Infinity);
 
-export function makeVentilasiService(deps: { dal?: Dal } = {}) {
-  const dal = deps.dal ?? defaultDal;
+export function makeVentilasiService(deps: { dal?: Dal; rawat?: Pick<typeof rawatDal, "listAsalIgd"> } = {}) {
+  const { dal = defaultDal, rawat = rawatDal } = deps;
 
   async function kunjungan(kunjunganId: string) {
     const k = await dal.kunjunganRingkas(kunjunganId);
@@ -68,9 +70,14 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
     return k;
   }
 
-  async function milik(kunjunganId: string, itemId: string): Promise<VentilasiEntity> {
+  async function rangkaian(kunjunganId: string): Promise<string[]> {
+    const [asal] = await rawat.listAsalIgd([kunjunganId]);
+    return asal ? [asal.igd.id, kunjunganId] : [kunjunganId];
+  }
+
+  async function milik(kunjunganIds: readonly string[], itemId: string): Promise<VentilasiEntity> {
     const item = await dal.findById(itemId);
-    if (!item || item.kunjunganId !== kunjunganId || item.deletedAt) throw Errors.notFound("Catatan ventilator tidak ditemukan");
+    if (!item || !kunjunganIds.includes(item.kunjunganId) || item.deletedAt) throw Errors.notFound("Catatan ventilator tidak ditemukan");
     return item;
   }
 
@@ -81,9 +88,8 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
     if (selesai && selesai.getTime() <= mulai.getTime()) throw Errors.validation("Jam selesai harus sesudah jam mulai");
   }
 
-  /** Tolak tumpang-tindih dengan episode lain di kunjungan yang sama (selain `kecuali`). */
-  async function cekTumpang(kunjunganId: string, rentang: { mulai: Date; selesai: Date | null }, kecuali?: string) {
-    const lain = (await dal.list(kunjunganId)).filter((e) => e.id !== kecuali);
+  async function cekTumpang(kunjunganIds: readonly string[], rentang: { mulai: Date; selesai: Date | null }, kecuali?: string) {
+    const lain = (await dal.list(kunjunganIds)).filter((e) => e.id !== kecuali);
     const berjalan = lain.find((e) => !e.selesaiAt);
     if (!rentang.selesai && berjalan) throw Errors.conflict("Masih ada ventilasi yang berjalan — catat jam selesainya dulu");
     const bentrok = lain.find((e) => tumpang(rentang, { mulai: e.mulaiAt, selesai: e.selesaiAt }));
@@ -96,9 +102,9 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
 
   async function state(kunjunganId: string, _actor: Actor): Promise<VentilasiStateDTO> {
     const k = await kunjungan(kunjunganId);
-    const rows = await dal.list(kunjunganId);
+    const rows = await dal.list(await rangkaian(kunjunganId));
     return {
-      items: rows.map(toDTO),
+      items: rows.map((r) => toDTO(r, kunjunganId)),
       kunjunganStatus: k.status,
       kunjunganMulaiAt: k.waktuKunjungan.toISOString(),
       kunjunganSelesaiAt: k.selesaiAt?.toISOString() ?? null,
@@ -110,7 +116,7 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
     if (k.status !== "InService") throw Errors.forbiddenState("Ventilator hanya bisa dimulai untuk pasien yang sedang dilayani");
     const m = jam(input.mulai, "Jam mulai");
     cekRentang(k, m, null);
-    await cekTumpang(kunjunganId, { mulai: m, selesai: null });
+    await cekTumpang(await rangkaian(kunjunganId), { mulai: m, selesai: null });
     try {
       const row = await dal.create({
         kunjunganId,
@@ -130,12 +136,13 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
   }
 
   async function selesai(kunjunganId: string, itemId: string, input: SelesaiVentilasiInput, actor: Actor): Promise<VentilasiDTO> {
-    const k = await kunjungan(kunjunganId);
-    const item = await milik(kunjunganId, itemId);
+    await kunjungan(kunjunganId);
+    const kunjunganIds = await rangkaian(kunjunganId);
+    const item = await milik(kunjunganIds, itemId);
     if (item.selesaiAt) throw Errors.forbiddenState("Ventilasi ini sudah dicatat selesai — pakai koreksi untuk mengubah jamnya");
     const s = jam(input.selesai, "Jam selesai");
-    cekRentang(k, item.mulaiAt, s);
-    await cekTumpang(kunjunganId, { mulai: item.mulaiAt, selesai: s }, itemId);
+    cekRentang(await kunjungan(item.kunjunganId), item.mulaiAt, s);
+    await cekTumpang(kunjunganIds, { mulai: item.mulaiAt, selesai: s }, itemId);
     const catatan = input.catatan?.trim();
     const count = await dal.selesai(itemId, item.version, {
       selesaiAt: s,
@@ -146,17 +153,17 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
       selesaiByPegawaiId: actor.pegawaiId,
     });
     if (count === 0) throw Errors.conflictVersion("Catatan ventilator sudah diubah pihak lain, muat ulang");
-    return toDTO(await milik(kunjunganId, itemId));
+    return toDTO(await milik(kunjunganIds, itemId), kunjunganId);
   }
 
   async function koreksi(kunjunganId: string, itemId: string, input: KoreksiVentilasiInput, actor: Actor): Promise<VentilasiDTO> {
     const k = await kunjungan(kunjunganId);
-    const item = await milik(kunjunganId, itemId);
+    const item = await milik([kunjunganId], itemId);
     if (item.version !== input.expectedVersion) throw Errors.conflictVersion("Catatan ventilator sudah diubah pihak lain, muat ulang");
     const m = jam(input.mulai, "Jam mulai");
     const s = input.selesai === null ? null : jam(input.selesai, "Jam selesai");
     cekRentang(k, m, s);
-    await cekTumpang(kunjunganId, { mulai: m, selesai: s }, itemId);
+    await cekTumpang(await rangkaian(kunjunganId), { mulai: m, selesai: s }, itemId);
     try {
       const count = await dal.koreksi(itemId, input.expectedVersion, {
         jenis: input.jenis,
@@ -174,12 +181,12 @@ export function makeVentilasiService(deps: { dal?: Dal } = {}) {
       if (isP2002(e)) throw Errors.conflict("Masih ada ventilasi yang berjalan — catat jam selesainya dulu");
       throw e;
     }
-    return toDTO(await milik(kunjunganId, itemId));
+    return toDTO(await milik([kunjunganId], itemId));
   }
 
   async function hapus(kunjunganId: string, itemId: string, input: HapusVentilasiInput, actor: Actor): Promise<void> {
     await kunjungan(kunjunganId);
-    await milik(kunjunganId, itemId);
+    await milik([kunjunganId], itemId);
     const count = await dal.softDelete(itemId, { deletedOleh: await resolveActorNama(actor), alasanHapus: input.alasan.trim() });
     if (count === 0) throw Errors.notFound("Catatan ventilator tidak ditemukan");
   }

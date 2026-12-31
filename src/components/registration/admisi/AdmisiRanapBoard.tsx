@@ -210,6 +210,11 @@ function SpriCard({
       <div className="flex flex-1 flex-col gap-2 px-3.5 py-3">
         <Row icon={<Stethoscope size={13} className="text-slate-400" />} label="DPJP">{spri.dpjpNama}</Row>
         <Row icon={<BedDouble size={13} className="text-teal-400" />} label="Jenis Rawat">{spri.jenisPerawatan}</Row>
+        {spri.bed && (
+          <Row icon={<BedDouble size={13} className="text-teal-600" />} label="Bed">
+            {spri.bed.ruanganNama}, bed {spri.bed.bedKode} <span className="font-normal text-slate-600">sudah ditempati</span>
+          </Row>
+        )}
         <Row icon={<Activity size={13} className="text-slate-400" />} label="SMF / Poli">
           {spri.poliNama ? (
             <span>{spri.poliNama} {spri.poliKode && <span className="font-mono text-[10px] text-slate-400">({spri.poliKode})</span>}</span>

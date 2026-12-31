@@ -1,6 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
 import { JENIS_INTENSIF } from "@/lib/ruangan/jenisRuangan";
+import { BELUM_DIPAKAI } from "@/lib/spri/spriPasien";
+import { VENTILASI_BERJALAN } from "./rawatDal";
+
+export { listAsalIgd } from "./rawatDal";
 
 const IDENTITAS = {
   id: true,
@@ -12,20 +16,25 @@ const IDENTITAS = {
 
 export function listPasien() {
   return db().kunjungan.findMany({
-    where: { areaRawat: "Intensif", status: "InService", selesaiAt: null, deletedAt: null },
+    where: {
+      areaRawat: "Intensif",
+      deletedAt: null,
+      OR: [
+        { status: "InService", selesaiAt: null, spriRiwayat: { none: { status: "Dikonsumsi", deletedAt: null } } },
+        { status: "Completed", unit: "IGD", bedAllocations: { some: { status: "Occupied" } } },
+        { status: "Completed", unit: "IGD", spriRiwayat: { some: { status: { in: [...BELUM_DIPAKAI] }, deletedAt: null } } },
+      ],
+    },
     select: {
       ...IDENTITAS,
       ruanganId: true,
+      kelas: true,
       dilayaniAt: true,
       waktuKunjungan: true,
-      ventilasi: {
-        where: { selesaiAt: null, deletedAt: null },
-        select: { jenis: true, mulaiAt: true },
-        orderBy: { mulaiAt: "desc" },
-      },
+      ventilasi: VENTILASI_BERJALAN,
       mutasi: {
         where: { status: { in: ["Diajukan", "Selesai"] } },
-        select: { status: true, selesaiAt: true, dariKelas: true, keKelas: true, keRuanganId: true, keRuanganNama: true },
+        select: { id: true, status: true, selesaiAt: true, dariKelas: true, keKelas: true, keRuanganId: true, keRuanganNama: true },
       },
     },
   });
@@ -54,9 +63,6 @@ export function listAdmisi() {
       ruanganId: true,
       asalMasuk: true,
       waktuKunjungan: true,
-      noKunjungan: true,
-      version: true,
-      sep: { select: { noSep: true, status: true } },
     },
     orderBy: { waktuKunjungan: "asc" },
   });
@@ -69,10 +75,13 @@ export function listPindah() {
       id: true,
       dariRuanganId: true,
       dariRuanganNama: true,
+      dariKelas: true,
       keRuanganId: true,
       keRuanganNama: true,
+      keKelas: true,
       keBedKode: true,
       diajukanAt: true,
+      lembarTransfer: true,
       kunjungan: { select: IDENTITAS },
     },
     orderBy: { diajukanAt: "asc" },
@@ -89,7 +98,6 @@ export function listAlokasi(bedIds: string[]) {
 export function listObat(kunjunganIds: string[]) {
   return db().resepItem.findMany({
     where: {
-      dihentikanAt: null,
       order: { kunjunganId: { in: kunjunganIds }, isObatPulang: false, deletedAt: null },
     },
     select: {
@@ -99,8 +107,9 @@ export function listObat(kunjunganIds: string[]) {
       isHAM: true,
       rute: true,
       durasiHari: true,
+      dihentikanAt: true,
       instruksi: { select: { jenis: true, berlakuSampai: true }, orderBy: { createdAt: "asc" } },
-      order: { select: { kunjunganId: true, status: true, createdAt: true, kunjungan: { select: { unit: true } } } },
+      order: { select: { kunjunganId: true, status: true, createdAt: true, kunjungan: { select: { unit: true, areaRawat: true, status: true } } } },
     },
   });
 }
@@ -108,10 +117,29 @@ export function listObat(kunjunganIds: string[]) {
 export function listPenilaian(kunjunganIds: string[]) {
   return db().penilaianIntensif.findMany({
     where: { kunjunganId: { in: kunjunganIds } },
-    distinct: ["kunjunganId", "arah"],
     orderBy: { createdAt: "desc" },
-    select: { kunjunganId: true, arah: true, jenisRuangan: true, memenuhi: true, prioritas: true, disetujuiAt: true, createdAt: true },
+    select: {
+      id: true, kunjunganId: true, arah: true, jawaban: true, mutasiId: true, jenisRuangan: true, memenuhi: true, prioritas: true,
+      alasan: true, penilai: true, dokter: true, disetujuiAt: true, createdAt: true,
+    },
   });
+}
+
+export function listPerluKonfirmasi(dokterPegawaiId: string) {
+  return db().penilaianIntensif.findMany({
+    where: { dokterPegawaiId, disetujuiAt: null, kunjungan: { deletedAt: null } },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+    select: {
+      id: true, arah: true, jawaban: true, darurat: true, memenuhi: true, prioritas: true, alasan: true, ruanganNama: true, penilai: true, createdAt: true,
+      kunjungan: { select: { id: true, pasien: { select: { nama: true, noRm: true } } } },
+    },
+  });
+}
+
+export async function listJenisBerkriteria(): Promise<string[]> {
+  const berlaku = await db().kriteriaIntensif.findMany({ where: { status: "Berlaku" }, select: { jenisRuangan: true } });
+  return berlaku.map((k) => k.jenisRuangan);
 }
 
 export interface TandaVitalTerakhir {

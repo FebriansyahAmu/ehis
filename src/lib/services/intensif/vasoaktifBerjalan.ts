@@ -1,4 +1,5 @@
 import * as papanDal from "@/lib/dal/intensif/papanDal";
+import { dirawatInap } from "@/lib/kunjungan/areaRawat";
 import { termasukVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { resepBerlaku } from "@/lib/resep/henti";
 import { penilaiBatas, type PenilaiBatas } from "@/lib/services/obat/batasObatService";
@@ -13,14 +14,19 @@ export interface SumberVasoaktif {
 function masihBerjalan(obat: BarisObat, nilaiBatas: PenilaiBatas, kini: Date): boolean {
   const batas = nilaiBatas(obat, obat.order.createdAt);
   if (batas === null || batas.sampai > kini) return true;
-  return obat.order.kunjungan.unit === "RawatInap" && !batas.otomatis;
+  const { kunjungan } = obat.order;
+  return kunjungan.status === "InService" && dirawatInap(kunjungan) && !batas.otomatis;
 }
 
 export async function vasoaktifBerjalan(
-  kunjunganIds: string[], kini: Date, { listObat = papanDal.listObat, muatBatas = penilaiBatas }: SumberVasoaktif = {},
+  rangkaian: readonly (readonly string[])[], kini: Date, { listObat = papanDal.listObat, muatBatas = penilaiBatas }: SumberVasoaktif = {},
 ): Promise<Map<string, ObatDiresepkan[]>> {
-  const obat = (await listObat(kunjunganIds)).filter((o) => resepBerlaku(o.order.status) && termasukVasoaktif(o));
-  if (obat.length === 0) return new Map();
-  const nilaiBatas = await muatBatas(obat.map(({ kodeObat }) => kodeObat));
-  return Map.groupBy(obat.filter((o) => masihBerjalan(o, nilaiBatas, kini)), ({ order }) => order.kunjunganId);
+  const perKunjungan = Map.groupBy((await listObat(rangkaian.flat())).filter((o) => resepBerlaku(o.order.status)), ({ order }) => order.kunjunganId);
+  const diresepkan = rangkaian.map((terbaruDulu) => {
+    const sumber = terbaruDulu.find((id) => perKunjungan.has(id));
+    return { id: terbaruDulu[0], obat: (perKunjungan.get(sumber ?? "") ?? []).filter((o) => o.dihentikanAt === null && termasukVasoaktif(o)) };
+  }).filter(({ obat }) => obat.length > 0);
+  if (diresepkan.length === 0) return new Map();
+  const nilaiBatas = await muatBatas(diresepkan.flatMap(({ obat }) => obat.map(({ kodeObat }) => kodeObat)));
+  return new Map(diresepkan.map(({ id, obat }) => [id, obat.filter((o) => masihBerjalan(o, nilaiBatas, kini))]));
 }

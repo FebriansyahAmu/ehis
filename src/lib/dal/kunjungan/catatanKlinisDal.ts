@@ -16,7 +16,8 @@ const hitungTabel = (kategori: KategoriCatatan, tabel: TabelCatatan, kunjunganId
   FROM ${Prisma.raw(`medicalrecord.${tabel.nama}`)}
   WHERE kunjungan_id = ${kunjunganId}::uuid
     ${tabel.bisaDihapus ? BELUM_DIHAPUS : Prisma.empty}
-    ${tabel.bisaDibatalkan ? BELUM_DIBATALKAN : Prisma.empty}`;
+    ${tabel.bisaDibatalkan ? BELUM_DIBATALKAN : Prisma.empty}
+    ${tabel.hanyaBila ? Prisma.raw(`AND ${tabel.hanyaBila}`) : Prisma.empty}`;
 
 export async function hitungCatatan(kunjunganId: string, tx?: Tx): Promise<JumlahCatatan> {
   const perTabel = KATEGORI_CATATAN.flatMap((kategori) =>

@@ -4,8 +4,10 @@ import { ANGKA, KEADAAN, type KodeAngka, type KodeKeadaan } from "@/lib/intensif
 import { daftarVasoaktif } from "@/lib/intensif/vasoaktif";
 import { angkaHasil, rentangHasil } from "@/lib/lab/angkaHasil";
 import type { HasilTerakhirDTO } from "@/lib/schemas/farmasi/klinis";
-import { hasilPantauService } from "@/lib/services/farmasi/hasilPantauService";
+import { hasilPantauService, type PasienDipantau } from "@/lib/services/farmasi/hasilPantauService";
 import { vasoaktifBerjalan } from "./vasoaktifBerjalan";
+
+export type PasienDinilai = PasienDipantau;
 
 interface Ketergantungan {
   dal?: Pick<typeof defaultDal, "gcsTerakhir" | "ventilasiBerjalan">;
@@ -65,16 +67,17 @@ const keadaan = (kode: KodeKeadaan, nilai: boolean, asal: string, rincian?: stri
 export function makeDataPasienService({
   dal = defaultDal, hasil = hasilPantauService, vasoaktif = vasoaktifBerjalan,
 }: Ketergantungan = {}) {
-  async function muat(kunjungan: { id: string; patientId: string }, kini: Date): Promise<DataPasien> {
+  async function muat(pasien: PasienDinilai, kini: Date): Promise<DataPasien> {
+    const kunjunganIds = [...pasien.kunjunganIds];
     const [terukur, gcs, ventilasi, obat] = await Promise.all([
-      hasil.muat(kunjungan, DICARI, new Date(kini.getTime() - HASIL_DIBACA_MS)),
-      dal.gcsTerakhir(kunjungan.id),
-      dal.ventilasiBerjalan(kunjungan.id),
-      vasoaktif([kunjungan.id], kini),
+      hasil.muat(pasien, DICARI, new Date(kini.getTime() - HASIL_DIBACA_MS)),
+      dal.gcsTerakhir(kunjunganIds),
+      dal.ventilasiBerjalan(kunjunganIds),
+      vasoaktif([kunjunganIds], kini),
     ]);
     const data: DataPasien = Object.fromEntries(terukur.map((h) => [h.parameter, dariHasil(h)]));
     const fio2 = persenOksigen(data.fio2);
-    const nama = daftarVasoaktif(obat.get(kunjungan.id) ?? []);
+    const nama = daftarVasoaktif([...obat.values()].flat());
     if (gcs) {
       const nilai = gcs.gcsEye + gcs.gcsVerbal + gcs.gcsMotor;
       data.gcs = { nilai, teks: String(nilai), waktu: gcs.waktuObservasi.toISOString(), asal: "Tanda vital" };

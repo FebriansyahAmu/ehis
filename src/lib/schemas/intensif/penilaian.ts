@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Jawaban } from "@/lib/intensif/jawaban";
 import { ARAH, type Arah } from "@/lib/intensif/kriteria/kriteria";
 import { TINGKAT_PRIORITAS, type Butir, type Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
@@ -9,14 +10,20 @@ export const MAKS_ALASAN = 500;
 export const PenilaianParam = z.object({ id: z.uuid() });
 export const PenilaianItemParam = z.object({ id: z.uuid(), itemId: z.uuid() });
 
-export const SimpanPenilaianInput = z.strictObject({
-  arah: z.enum(ARAH),
-  sidik: z.string().length(64),
+const Sidik = z.string().length(64);
+
+export const IsianKeputusan = z.strictObject({
   terpenuhi: z.array(z.string().max(40)).max(MAKS_KRITERIA),
-  memenuhi: z.boolean({ error: "Pilih keputusannya" }),
   prioritas: z.literal(TINGKAT_PRIORITAS).nullable(),
   alasan: z.string().trim().max(MAKS_ALASAN, `Paling banyak ${MAKS_ALASAN} huruf`),
   dokterPegawaiId: z.uuid().nullable(),
+  sidik: Sidik.nullable(),
+});
+
+export const SimpanPenilaianInput = IsianKeputusan.extend({
+  arah: z.enum(ARAH),
+  sidik: Sidik,
+  memenuhi: z.boolean({ error: "Pilih keputusannya" }),
 });
 export type SimpanPenilaianInput = z.infer<typeof SimpanPenilaianInput>;
 
@@ -27,12 +34,15 @@ export interface ButirDinilai extends Butir {
 export interface PenilaianIntensifDTO {
   id: string;
   arah: Arah;
+  jawaban: Jawaban | null;
+  mutasiId: string | null;
+  darurat: boolean;
   jenis: JenisIntensif;
   ruanganNama: string;
   kriteriaVersi: number | null;
   nomorSk: string | null;
   butir: ButirDinilai[];
-  memenuhi: boolean;
+  memenuhi: boolean | null;
   prioritas: Prioritas | null;
   alasan: string | null;
   penilai: string;
@@ -50,7 +60,7 @@ export interface BahanPenilaianDTO {
 }
 
 export interface PenilaianStateDTO {
-  tempat: { nama: string; jenis: JenisIntensif; masukAt: string } | null;
+  tempat: { nama: string; jenis: JenisIntensif; masukAt: string; mutasiId: string | null } | null;
   bahan: BahanPenilaianDTO | null;
   dokterSendiri: { pegawaiId: string; nama: string } | null;
   riwayat: PenilaianIntensifDTO[];

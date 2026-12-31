@@ -91,6 +91,13 @@ export function makeBedAllocationService(
     return count;
   }
 
+  async function lepasPesanan(kunjunganId: string, tx?: Tx) {
+    const now = clock.now();
+    const count = await dal.releaseByKunjunganStatus(kunjunganId, "Reserved", now, tx);
+    await mutasiDal.cancelPendingByKunjungan(kunjunganId, "Otomatis — kunjungan selesai / dibatalkan", now, tx);
+    return count;
+  }
+
   // ── Mutasi ruangan/bed (dipanggil mutasiService dalam tx) ──
   /** Bed yang sedang DITEMPATI kunjungan (alokasi Occupied), atau null. */
   function findOccupied(kunjunganId: string, tx?: Tx) {
@@ -122,7 +129,7 @@ export function makeBedAllocationService(
   }
 
   return {
-    reserve, occupy, occupyReserved, release, listActive,
+    reserve, occupy, occupyReserved, release, lepasPesanan, listActive,
     findOccupied, releaseOccupied, releaseReserved, occupyReservation,
   };
 }

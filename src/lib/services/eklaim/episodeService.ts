@@ -11,10 +11,12 @@ import { decryptPii } from "@/lib/crypto/pii";
 import { getSatuSehatConfig } from "@/lib/fhir/server/config";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 import { billingProjectionService } from "@/lib/services/billing/billingProjectionService";
+import * as bedAllocationDal from "@/lib/dal/bedAllocationDal";
 import * as sumberDal from "@/lib/dal/eklaim/sumberDal";
 import * as konfigurasiDal from "@/lib/dal/eklaim/konfigurasiDal";
 import * as mutasiDal from "@/lib/dal/mutasiDal";
 import * as ventilasiDal from "@/lib/dal/ventilasi/ventilasiDal";
+import { akhirRawat } from "@/lib/kunjungan/akhirRawat";
 import { kelompokkanMutasi, type MutasiKelas } from "@/lib/services/segmenRawat";
 import { cekKodeVentilasi, ringkasVentilasi, type EpisodeVentilasi, type RingkasVentilasi } from "@/lib/services/ventilasi";
 import type { KunjunganSumber, SepSumber } from "@/lib/dal/eklaim/sumberDal";
@@ -165,6 +167,7 @@ export interface KonteksEpisode {
   billing: Map<string, BillingKunjunganRowDTO>;
   /** Mutasi Selesai per kunjungan anggota — dasar segmen rawat (hari ICU, hari naik kelas, kategori akomodasi). */
   mutasi: Map<string, MutasiKelas[]>;
+  akhirBedIgd: ReadonlyMap<string, Date>;
   /** Kebijakan Konfigurasi E-Klaim: hari HCU ikut dihitung hari ICU (`icu_los`) & akomodasinya `rawat_intensif`. */
   hcuIcu: boolean;
   /** Catatan ventilator per kunjungan anggota — dasar `ventilator{…}`/`ventilator_hour` + pra-cek 96.71/96.72. */
@@ -183,7 +186,7 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
   const ids = [...new Set(episodes.flatMap(idsAnggota))];
   const dpjpIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.dpjpId)).filter((x): x is string => !!x))];
   const lokIds = [...new Set(episodes.flatMap((e) => e.anggota.map((a) => a.k.ruanganId)).filter((x): x is string => !!x))];
-  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing, mutasi, konfigurasi, vent] = await Promise.all([
+  const [disp, diagnosa, prosedur, resume, enc, pegawai, lokasi, billing, mutasi, konfigurasi, vent, akhirBedIgd] = await Promise.all([
     sumberDal.listDisposisi(ids),
     sumberDal.listDiagnosa(ids),
     sumberDal.listProsedur(ids),
@@ -195,6 +198,7 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     mutasiDal.listSelesaiByKunjunganIds(ids),
     konfigurasiDal.get(),
     ventilasiDal.listByKunjunganIds(ids),
+    bedAllocationDal.listAkhirBedIgd(ids, new Date()),
   ]);
   const ventilasi = new Map<string, EpisodeVentilasi[]>();
   for (const v of vent) {
@@ -214,10 +218,16 @@ export async function muatKonteks(episodes: Episode[]): Promise<KonteksEpisode> 
     ruanganNama: new Map(lokasi.map((l) => [l.id, l.nama])),
     billing: new Map(billing.map((b) => [b.kunjunganId, b])),
     mutasi: kelompokkanMutasi(mutasi),
+    akhirBedIgd,
     hcuIcu: konfigurasi?.hcuDihitungIcu ?? false,
     ventilasi,
   };
 }
+
+export const sampaiAkhirRawat = <T extends { id: string; selesaiAt: Date | null }>(k: T, { akhirBedIgd }: Pick<KonteksEpisode, "akhirBedIgd">): T => ({
+  ...k,
+  selesaiAt: akhirRawat(k.selesaiAt, akhirBedIgd.get(k.id)),
+});
 
 // ── Turunan episode ─────────────────────────────────────────
 

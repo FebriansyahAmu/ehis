@@ -6,6 +6,7 @@
 // RBAC di Route: registration.kunjungan (petugas loket/admisi). Tanpa permission baru.
 
 import { transaction } from "@/lib/db/prisma";
+import { listDitahanPasien, type BedDitahan } from "@/lib/dal/bedAllocationDal";
 import * as defaultDal from "@/lib/dal/spri/spriDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as diagnosaDal from "@/lib/dal/diagnosa/diagnosaDal";
@@ -33,7 +34,7 @@ function fmtDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function toDTO(e: SpriEntity, diag?: DiagAwal): SpriDTO {
+function toDTO(e: SpriEntity, diag?: DiagAwal, bed?: BedDitahan): SpriDTO {
   return {
     id: e.id,
     kunjunganId: e.kunjunganId,
@@ -53,6 +54,7 @@ function toDTO(e: SpriEntity, diag?: DiagAwal): SpriDTO {
     diagAwalKode: diag?.kode ?? null,
     diagAwalNama: diag?.nama ?? null,
     noReferensi: e.noReferensi ?? null,
+    bed: bed ? { ruanganId: bed.ruanganId, ruanganNama: bed.ruanganNama, kelas: bed.kelas, bedId: bed.bedId, bedKode: bed.bedKode } : null,
     status: e.status as SpriStatus,
     riKunjunganId: e.riKunjunganId ?? null,
     user: e.user,
@@ -71,9 +73,12 @@ async function resolveDiagAwal(kunjunganIds: string[]): Promise<Map<string, Diag
   return map;
 }
 
-async function denganDiagnosa(rows: SpriEntity[]): Promise<SpriDTO[]> {
-  const diagnosa = await resolveDiagAwal(rows.map((r) => r.kunjunganId));
-  return rows.map((r) => toDTO(r, diagnosa.get(r.kunjunganId)));
+async function lengkapi(rows: SpriEntity[]): Promise<SpriDTO[]> {
+  const [diagnosa, ditahan] = await Promise.all([
+    resolveDiagAwal(rows.map((r) => r.kunjunganId)),
+    listDitahanPasien([...new Set(rows.map((r) => r.kunjungan.patientId))]),
+  ]);
+  return rows.map((r) => toDTO(r, diagnosa.get(r.kunjunganId), ditahan.find((b) => b.patientId === r.kunjungan.patientId)));
 }
 
 export function makeSpriService(deps: { dal?: Dal } = {}) {
@@ -94,11 +99,11 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
 
   /** Worklist admisi. Default = belum dikonsumsi (MenungguRef + Terbit). */
   async function listWorklist(query: SpriQuery, _actor: Actor): Promise<SpriDTO[]> {
-    return denganDiagnosa(await dal.listWorklist({ status: query.status }));
+    return lengkapi(await dal.listWorklist({ status: query.status }));
   }
 
   async function listBerlakuPasien(patientId: string): Promise<SpriDTO[]> {
-    return denganDiagnosa(await dal.listByPatientId(patientId, BERLAKU));
+    return lengkapi(await dal.listByPatientId(patientId, BERLAKU));
   }
 
   /** Riwayat SPRI pasien — dari kunjungan konteks (resolve patientId → semua SPRI pasien, semua
@@ -106,7 +111,7 @@ export function makeSpriService(deps: { dal?: Dal } = {}) {
   async function listRiwayatByKunjungan(kunjunganId: string, _actor: Actor): Promise<SpriDTO[]> {
     const k = await kunjunganDal.findById(kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return denganDiagnosa(await dal.listByPatientId(k.patientId));
+    return lengkapi(await dal.listByPatientId(k.patientId));
   }
 
   /** Revisi & kirim ulang → retry penerbitan No. Referensi ke BPJS. Hanya saat MenungguRef.

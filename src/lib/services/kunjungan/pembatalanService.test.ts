@@ -8,6 +8,8 @@ const palsu = vi.hoisted(() => ({
   findSpri: vi.fn(),
   pulihkanSpri: vi.fn(),
   lepasBed: vi.fn(),
+  ditempati: vi.fn(),
+  tempati: vi.fn(),
   antreFhir: vi.fn(),
   ikutiKunjungan: vi.fn(),
 }));
@@ -19,7 +21,8 @@ vi.mock("@/lib/dal/spri/spriDal", () => ({
   findConsumedByRiKunjungan: palsu.findSpri,
   revertConsumed: palsu.pulihkanSpri,
 }));
-vi.mock("@/lib/services/bedAllocationService", () => ({ bedAllocationService: { release: palsu.lepasBed } }));
+vi.mock("@/lib/services/bedAllocationService", () => ({ bedAllocationService: { release: palsu.lepasBed, findOccupied: palsu.ditempati, occupy: palsu.tempati } }));
+vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
 vi.mock("@/lib/services/fhir/outboxEnqueue", () => ({ enqueueEncounterSync: palsu.antreFhir }));
 vi.mock("@/lib/services/clinicalScope", () => ({ assertUnitInScope: () => {} }));
 vi.mock("@/lib/services/kunjunganMapper", () => ({ toKunjunganDTO: (k: object) => k }));
@@ -65,6 +68,15 @@ describe("batalkan", () => {
     palsu.findSpri.mockResolvedValue({ id: "s-1", noReferensi: "REF-1" });
     await batalkan();
     expect(palsu.pulihkanSpri).toHaveBeenCalledWith("s-1", "Terbit", expect.anything());
+  });
+
+  it("bed yang dibawa pasien dari IGD kembali ke kunjungan IGD-nya", async () => {
+    const IGD = { id: "igd-1", unit: "IGD", areaRawat: "Intensif", status: "Completed", disposisi: "Rawat_Inap", bedId: "b-1" };
+    palsu.findById.mockImplementation(async (id: string) => (id === "igd-1" ? IGD : KUNJUNGAN));
+    palsu.findSpri.mockResolvedValue({ id: "s-1", noReferensi: null, kunjunganId: "igd-1" });
+    palsu.ditempati.mockResolvedValue({ bedId: "b-1" });
+    await batalkan();
+    expect(palsu.tempati).toHaveBeenCalledWith("b-1", "igd-1", expect.anything());
   });
 
   it.each([

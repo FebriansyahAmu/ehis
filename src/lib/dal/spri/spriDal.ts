@@ -25,7 +25,7 @@ export interface CreateSpriData {
 // Join kunjungan/pasien untuk kartu worklist.
 const withKunjungan = {
   kunjungan: {
-    select: { noKunjungan: true, pasien: { select: { noRm: true, nama: true } } },
+    select: { noKunjungan: true, patientId: true, pasien: { select: { noRm: true, nama: true } } },
   },
 };
 
