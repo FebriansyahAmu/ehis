@@ -1,5 +1,5 @@
 export const ALASAN_HENTI = [
-  "TerapiSelesai", "GantiObat", "EfekSamping", "Alergi", "Kontraindikasi", "Interaksi", "Duplikasi", "Lainnya",
+  "TerapiSelesai", "GantiObat", "EfekSamping", "Alergi", "Kontraindikasi", "Interaksi", "Duplikasi", "Ditunda", "Lainnya",
 ] as const;
 export type AlasanHenti = (typeof ALASAN_HENTI)[number];
 
@@ -11,6 +11,7 @@ export const LABEL_HENTI: Record<AlasanHenti, string> = {
   Kontraindikasi: "Kontraindikasi atau hasil lab",
   Interaksi: "Interaksi obat",
   Duplikasi: "Sudah ada obat yang sama",
+  Ditunda: "Ditunda, dinilai lagi nanti",
   Lainnya: "Alasan lain",
 };
 

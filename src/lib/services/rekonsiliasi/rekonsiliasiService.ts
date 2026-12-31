@@ -7,6 +7,7 @@ import * as defaultDal from "@/lib/dal/rekonsiliasi/rekonsiliasiDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { Errors } from "@/lib/errors/appError";
+import { keputusanKeluar } from "@/lib/intensif/keputusan";
 import type { Actor } from "@/lib/auth/actor";
 import type { RekonsiliasiInput, RekonsiliasiDTO } from "@/lib/schemas/rekonsiliasi/rekonsiliasi";
 import type { RekonsiliasiEntity } from "@/lib/dal/rekonsiliasi/rekonsiliasiDal";
@@ -17,6 +18,7 @@ function toDTO(r: RekonsiliasiEntity): RekonsiliasiDTO {
   return {
     id: r.id,
     fase: r.fase,
+    keluarIntensif: keputusanKeluar(r),
     selesai: r.selesai,
     catatan: r.catatan ?? null,
     waktu: r.waktu.toISOString(),

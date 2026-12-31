@@ -105,12 +105,19 @@
 - [x] **Kepindahan ke ICU dikonfirmasi petugas asalnya** *(2026-12-31, `feat/masuk-intensif`)* — petugas ruang intensif yang menerima, dari Menunggu masuk.
 - [x] **Obat dari resep IGD tidak bisa dihentikan** *(2026-12-31, `feat/masuk-intensif`)* — berlaku selama pasien IGD berada di bed rawat.
 - [ ] **Pasien IGD di bed bangsal tidak tampil di daftar Rawat Inap** — petugas bangsal boleh membuka rekam medisnya, tetapi tidak menemukannya di daftarnya.
-- [ ] **Akses di luar area kerja masih dicatat saja**, belum ditolak. Ditegakkan sesudah daftar di Jejak Akses → Di luar area kosong.
-- [ ] **Penilaian keluar belum menahan apa pun** dan tidak tampil lagi di rekam medis bangsal (bagian 1d).
+- [ ] **Akses di luar area kerja masih dicatat saja**, belum ditolak. Ditegakkan sesudah daftar di Jejak Akses → Di luar area kosong (bagian 1d-2). Yang tetap boleh menulis: DPJP, dokter rawat bersama, dan dokter umum.
+- [x] **Penilaian keluar belum menahan apa pun** *(2027-01-01, `feat/keluar-intensif`)* — pindah ke bangsal atau HCU ditahan sampai obat, infus, dan lembar transfernya selesai. Bangsal melihat ringkasannya saat menerima pasien.
 - [ ] **Rekam medis pasien terkunci di antara IGD dan rawat inap** — begitu IGD diselesaikan sampai rawat inapnya didaftarkan, tidak ada tempat mencatat walaupun pasiennya sudah di ICU. Usulan: rekam medis IGD tetap terbuka selama bednya masih dipegang.
 - [ ] **SPRI ditandai terpakai oleh layar, bukan server** — bila koneksi putus sesudah pendaftaran, rawat inap tidak tersambung ke kunjungan IGD-nya. Pindahkan ke transaksi pendaftaran.
-- [ ] **Obat IGD tidak ditawarkan saat resep pertama rawat inap ditulis**, dan form resep IGD belum menanyakan obat ganda. Dikerjakan bersama rekonsiliasi obat (bagian 1d).
-- [ ] **Akun yang hanya bertugas di ICU belum bisa membaca rekam medis pengirim** sebelum menerima pasiennya (bagian 1d).
+- [x] **Obat IGD tidak ditawarkan saat resep pertama rawat inap ditulis** *(2027-01-01, `feat/keluar-intensif`)* — tampil di atas form resep sampai semuanya diresepkan ulang.
+- [ ] **Form resep IGD belum menanyakan obat ganda** — obat yang sama bisa berjalan dua kali untuk pasien IGD di bed ICU. Pakai dialog yang sama dengan rawat inap.
+- [ ] **Pasien IGD yang pindah dari ICU ke bangsal tidak tampil di Pindahan dari ruang intensif** — bangsal tidak bisa menerimanya sendiri. Dikerjakan bersama penegakan akses (bagian 1d-2).
+- [ ] **Keputusan obat saat keluar ICU hanya dari akun dokter** — instruksi lewat telepon belum bisa dicatat. Usulan: instruksi lisan yang dikonfirmasi dokternya, seperti Hentikan obat.
+- [ ] **Obat IGD yang belum diresepkan ulang tidak masuk daftar keputusan keluar ICU** begitu rawat inapnya punya resep sendiri. Usulan: tampil sebagai peringatan di langkah Obat.
+- [ ] **Pindahan dari ruang intensif belum diberitahukan** ke petugas bangsal yang sedang membuka halaman lain.
+- [ ] **Isian tujuan dan lembar transfer belum disimpan sebagai draf** ([LembarTransferForm](src/components/shared/medical-records/mutasi/LembarTransferForm.tsx)).
+- [ ] **Tab Rekonsiliasi Obat masih diisi dengan tangan**, dan nama petugasnya diterima dari browser. Usulan: obatnya terisi dari resep dan petugasnya dari akun yang masuk.
+- [ ] **Akun yang hanya bertugas di ICU belum bisa membaca rekam medis pengirim** sebelum menerima pasiennya (bagian 1d-2).
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.
 - [ ] **Kriteria ginjal dinilai petugas** — urine per kilogram dan kenaikan kreatinin belum dihitung dari data cairan dan lab (bersama SOFA-2, Tahap 3).
 - [ ] **Skrip seed katalog mengosongkan data yang sudah dipakai** — [seed-lab](prisma/scripts/seed-lab.mts), [seed-obat](prisma/scripts/seed-obat.mts), [seed-bmhp](prisma/scripts/seed-bmhp.mts), dan [seed-rad-catalog](prisma/scripts/seed-rad-catalog.mts) memakai `TRUNCATE … CASCADE`, jadi tarif dan pengaturan ruangannya ikut hilang. Usulan: berhenti bila katalognya sudah berisi, kecuali diminta dengan pilihan khusus.

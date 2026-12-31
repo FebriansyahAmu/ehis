@@ -4,7 +4,7 @@
 // dalam kunjungan yang sama, dua tahap seperti admisi RI:
 //   1. Ajukan  → bed tujuan direservasi (bed asal tetap ditempati)
 //   2. Pindah  → konfirmasi pasien sudah tiba: bed asal dilepas, header ikut berubah
-// + lembar transfer pasien (opsional) untuk mutasi yang diajukan / sudah selesai.
+// + lembar transfer pasien untuk mutasi yang diajukan / sudah selesai (wajib saat keluar dari ruangan intensif).
 // Pasien demo (id non-UUID) → hanya keterangan (mutasi butuh kunjungan nyata di database).
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -27,10 +27,11 @@ import { errMsg, kelasLabel } from "./mutasiUi";
 const SEGARKAN_MS = 30_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default function MutasiTab({ kunjunganId, unitLabel }: {
+export default function MutasiTab({ kunjunganId, unitLabel, onBukaKeluar }: {
   kunjunganId: string;
   /** "IGD" / "Rawat Inap" — untuk teks petunjuk. */
   unitLabel: string;
+  onBukaKeluar?: () => void;
 }) {
   const isDb = UUID_RE.test(kunjunganId);
   const { session } = useSession();
@@ -217,6 +218,7 @@ export default function MutasiTab({ kunjunganId, unitLabel }: {
                   `Sekarang di ${x.ke.ruanganNama}${x.ke.bedKode ? ` · Bed ${x.ke.bedKode}` : ""}`)}
                 onBatal={(alasan) => void run(() => batalkanMutasi(kunjunganId, pending.id, { alasan }), "Mutasi dibatalkan", () => "Reservasi bed dilepas")}
                 onLembar={() => setLembarFor(pending)}
+                onBukaKeluar={onBukaKeluar}
               />
             ) : dilayani && opsi ? (
               <AjukanMutasiForm key={formKey} rooms={opsi.rooms} lokasi={lokasi} unit={state.unit} busy={busy} onSubmit={(i) => void ajukan(i)} />

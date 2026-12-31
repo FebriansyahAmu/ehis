@@ -5,7 +5,7 @@
 import { api } from "./client";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
-  AjukanMutasiInput, BatalMutasiInput, LembarTransferInput, MutasiDTO, MutasiOpsiDTO, MutasiStateDTO,
+  AjukanMutasiInput, BatalMutasiInput, LembarTransferInput, MutasiDTO, MutasiOpsiDTO, MutasiStateDTO, SelesaiMutasiInput,
 } from "@/lib/schemas/mutasi";
 
 export type {
@@ -30,8 +30,8 @@ export async function ajukanMutasi(kunjunganId: string, input: AjukanMutasiInput
   return (await api.post<MutasiDTO>(base(kunjunganId), input)).data;
 }
 
-export async function selesaikanMutasi(kunjunganId: string, mutasiId: string): Promise<MutasiDTO> {
-  const r = (await api.post<MutasiDTO>(`${base(kunjunganId)}/${encodeURIComponent(mutasiId)}/selesai`)).data;
+export async function selesaikanMutasi(kunjunganId: string, mutasiId: string, input: Partial<SelesaiMutasiInput> = {}): Promise<MutasiDTO> {
+  const r = (await api.post<MutasiDTO>(`${base(kunjunganId)}/${encodeURIComponent(mutasiId)}/selesai`, input)).data;
   emitRecordChange(kunjunganId, "lokasi");
   emitRecordChange(kunjunganId, "order");
   return r;

@@ -7,9 +7,9 @@
 // Mulai hanya untuk kunjungan yang sedang dilayani; kunci rekam medis ditegakkan route() (clinical.*).
 // RBAC di Route: clinical.keperawatan. Jam per episode dipakai E-Klaim (lib/services/ventilasi).
 
-import * as rawatDal from "@/lib/dal/intensif/rawatDal";
 import * as defaultDal from "@/lib/dal/ventilasi/ventilasiDal";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { idSerangkai, type SumberRawat } from "@/lib/services/kunjungan/idSerangkai";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
@@ -61,8 +61,8 @@ function jam(raw: string, label: string): Date {
 const tumpang = (a: { mulai: Date; selesai: Date | null }, b: { mulai: Date; selesai: Date | null }) =>
   a.mulai.getTime() < (b.selesai?.getTime() ?? Infinity) && b.mulai.getTime() < (a.selesai?.getTime() ?? Infinity);
 
-export function makeVentilasiService(deps: { dal?: Dal; rawat?: Pick<typeof rawatDal, "listAsalIgd"> } = {}) {
-  const { dal = defaultDal, rawat = rawatDal } = deps;
+export function makeVentilasiService(deps: { dal?: Dal; rawat?: SumberRawat } = {}) {
+  const { dal = defaultDal, rawat } = deps;
 
   async function kunjungan(kunjunganId: string) {
     const k = await dal.kunjunganRingkas(kunjunganId);
@@ -70,10 +70,7 @@ export function makeVentilasiService(deps: { dal?: Dal; rawat?: Pick<typeof rawa
     return k;
   }
 
-  async function rangkaian(kunjunganId: string): Promise<string[]> {
-    const [asal] = await rawat.listAsalIgd([kunjunganId]);
-    return asal ? [asal.igd.id, kunjunganId] : [kunjunganId];
-  }
+  const rangkaian = (kunjunganId: string): Promise<string[]> => idSerangkai(kunjunganId, rawat);
 
   async function milik(kunjunganIds: readonly string[], itemId: string): Promise<VentilasiEntity> {
     const item = await dal.findById(itemId);

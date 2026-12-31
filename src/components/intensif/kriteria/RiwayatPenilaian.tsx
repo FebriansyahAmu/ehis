@@ -31,7 +31,7 @@ export function RiwayatPenilaian({ riwayat }: { riwayat: readonly PenilaianInten
   );
 }
 
-function BarisRiwayat({ penilaian, lewat }: { penilaian: PenilaianIntensifDTO; lewat: boolean }) {
+export function BarisRiwayat({ penilaian, lewat }: { penilaian: PenilaianIntensifDTO; lewat: boolean }) {
   const { arah, butir, alasan, penilai, dokter, disetujuiAt, dinilaiAt, ruanganNama, kriteriaVersi, nomorSk } = penilaian;
   const { ikon: Ikon, nada } = TAMPILAN_ARAH[arah];
   const { jumlah, terpenuhi } = hitungButir(butir);

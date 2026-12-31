@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { masukIntensif, masukJenis, sambungAdmisi, sejakMasuk } from "./masuk";
+import { kembaliCepat, masukIntensif, masukJenis, sambungAdmisi, sejakMasuk } from "./masuk";
 
 const hari = (tanggal: number) => new Date(Date.UTC(2026, 11, tanggal, 3));
 const pindah = (dariKelas: string | null, keKelas: string, selesaiAt: Date | null, id?: string) => ({ id, dariKelas, keKelas, selesaiAt });
@@ -35,6 +35,21 @@ describe("masukJenis", () => {
   it("dihitung per jenis ruangan, dan tidak berubah saat pindah ke ruangan yang jenisnya sama", () => {
     expect(masukJenis(riwayat, "ICU").pada).toEqual(hari(12));
     expect(masukJenis(riwayat, "HCU").pada).toEqual(hari(14));
+  });
+});
+
+describe("kembaliCepat", () => {
+  const keluar = [pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "HCU", hari(13)), pindah("HCU", "Kelas_1", hari(14))];
+
+  it("menghitung jam sejak pasien terakhir keluar dari ruangan intensif", () => {
+    expect(kembaliCepat(rawat(...keluar), hari(16))).toBe(48);
+    expect(kembaliCepat(rawat(...keluar), hari(17))).toBe(72);
+  });
+
+  it("kosong bila sudah lebih dari 72 jam atau pasien belum pernah keluar", () => {
+    expect(kembaliCepat(rawat(...keluar), hari(18))).toBeNull();
+    expect(kembaliCepat(rawat(...keluar.slice(0, 2)), hari(14))).toBeNull();
+    expect(kembaliCepat(rawat(), hari(14))).toBeNull();
   });
 });
 

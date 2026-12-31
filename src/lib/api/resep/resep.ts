@@ -22,6 +22,11 @@ export async function listResep(kunjunganId: string, signal?: AbortSignal): Prom
   return data;
 }
 
+export async function listObatAsalIgd(kunjunganId: string, signal?: AbortSignal): Promise<ResepOrderDTO[]> {
+  const { data } = await api.get<ResepOrderDTO[]>(`${base(kunjunganId)}/asal-igd`, { signal });
+  return data;
+}
+
 /** POST — buat 1 order resep (header + items). */
 export async function createResep(
   kunjunganId: string,

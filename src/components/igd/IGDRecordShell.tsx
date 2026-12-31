@@ -86,6 +86,7 @@ export default function IGDRecordShell({
       <IGDRecordTabs
         patient={patient}
         diRuangRawat={diRuangRawat}
+        intensif={terhubung?.kunjungan.areaRawat === "Intensif"}
         locked={life.locked}
         onComplete={sk.complete}
         selesai={sk.selesai}

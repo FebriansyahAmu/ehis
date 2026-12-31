@@ -10,7 +10,7 @@ export interface PenghuniIntensif {
 const COCOK = {
   terlambat: (p: PasienIntensifDTO) => p.pantauan.lewatMenit > 0,
   ventilator: (p: PasienIntensifDTO) => p.ventilator !== null,
-  keluar: (p: PasienIntensifDTO) => p.pindahKe !== null || p.siapKeluar,
+  keluar: (p: PasienIntensifDTO) => p.pindahKe !== null || p.siapKeluarMenit !== null,
 };
 
 export type SaringanIntensif = keyof typeof COCOK;

@@ -58,10 +58,12 @@ export function listKelasDilalui(kunjunganId: string, tx?: Tx) {
 }
 
 /** Diajukan → Selesai (guard status + versi). Mengembalikan count (0 = sudah berubah). */
-export async function markSelesai(id: string, version: number, oleh: string, when: Date, tx?: Tx): Promise<number> {
+export async function markSelesai(
+  { id, version }: Pick<MutasiEntity, "id" | "version">, { oleh, pada, alasanMalam }: { oleh: string; pada: Date; alasanMalam: string | null }, tx?: Tx,
+): Promise<number> {
   const res = await db(tx).mutasi.updateMany({
     where: { id, version, status: "Diajukan" },
-    data: { status: "Selesai", selesaiOleh: oleh, selesaiAt: when, version: { increment: 1 } },
+    data: { status: "Selesai", selesaiOleh: oleh, selesaiAt: pada, alasanMalam, version: { increment: 1 } },
   });
   return res.count;
 }

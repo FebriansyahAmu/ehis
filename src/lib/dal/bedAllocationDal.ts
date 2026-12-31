@@ -120,9 +120,9 @@ export async function listDitahanPasien(patientIds: readonly string[], tx?: Tx) 
 
 export type BedDitahan = Awaited<ReturnType<typeof listDitahanPasien>>[number];
 
-export async function listAkhirBedIgd(kunjunganIds: readonly string[], kini: Date): Promise<Map<string, Date>> {
+export async function listAkhirBedIgd(kunjunganIds: readonly string[], kini: Date, tx?: Tx): Promise<Map<string, Date>> {
   if (kunjunganIds.length === 0) return new Map();
-  const alokasi = await db().bedAllocation.findMany({
+  const alokasi = await db(tx).bedAllocation.findMany({
     where: {
       kunjunganId: { in: [...kunjunganIds] },
       occupiedAt: { not: null },

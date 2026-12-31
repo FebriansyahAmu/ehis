@@ -1,7 +1,7 @@
-import { ArrowRightFromLine, CircleDashed, ClipboardCheck, ClipboardList, Clock, Stethoscope, Syringe, TriangleAlert, Wind, type LucideIcon } from "lucide-react";
+import { ArrowRightFromLine, CircleDashed, ClipboardCheck, ClipboardList, Clock, RotateCcw, Stethoscope, Syringe, TriangleAlert, Wind, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PRIORITAS } from "@/lib/intensif/kriteria/penilaian";
-import type { PasienIntensifDTO } from "@/lib/schemas/intensif/papan";
+import type { MenungguIntensifDTO, PasienIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { fmtDurasi } from "@/lib/time/durasi";
 import { cn } from "@/lib/ui/utils";
 
@@ -22,7 +22,17 @@ interface Tanda {
 
 export const TIDAK_TERCATAT: Tanda = { ikon: TriangleAlert, nada: "amber", teks: "Kunjungannya tidak tercatat di ruangan ini", singkat: "Tidak tercatat di sini" };
 
-export function tandaPasien({ pantauan, ventilator, vasoaktif, prioritas, kriteriaBelum, siapKeluar, menungguDokter, pindahKe, belumDiadmisi }: PasienIntensifDTO): Tanda[] {
+export const tandaKembali = ({ kembaliJam }: Pick<PasienIntensifDTO | MenungguIntensifDTO, "kembaliJam">): Tanda[] =>
+  kembaliJam === null ? [] : [{ ikon: RotateCcw, nada: "rose", teks: `Kembali ${kembaliJam} jam sesudah keluar`, singkat: "Kembali dalam 72 jam" }];
+
+function tandaKeluar({ pindahKe, siapKeluarMenit }: PasienIntensifDTO): Tanda[] {
+  if (pindahKe) return [{ ikon: ArrowRightFromLine, nada: "emerald", teks: `Menunggu pindah ke ${pindahKe}`, singkat: "Menunggu pindah" }];
+  if (siapKeluarMenit === null) return [];
+  return [{ ikon: ArrowRightFromLine, nada: "emerald", teks: `Siap keluar, menunggu bed ${fmtDurasi(siapKeluarMenit)}`, singkat: `Siap keluar ${fmtDurasi(siapKeluarMenit)}` }];
+}
+
+export function tandaPasien(pasien: PasienIntensifDTO): Tanda[] {
+  const { pantauan, ventilator, vasoaktif, prioritas, kriteriaBelum, menungguDokter, belumDiadmisi } = pasien;
   const tanda: Tanda[] = [];
   if (pantauan.lewatMenit > 0) {
     const lewat = fmtDurasi(pantauan.lewatMenit);
@@ -32,8 +42,7 @@ export function tandaPasien({ pantauan, ventilator, vasoaktif, prioritas, kriter
   if (vasoaktif.length > 0) tanda.push({ ikon: Syringe, nada: "sky", teks: vasoaktif.join(", "), singkat: "Vasoaktif" });
   if (prioritas) tanda.push({ ikon: ClipboardCheck, nada: "slate", teks: `Prioritas ${prioritas}: ${PRIORITAS[prioritas].label.toLowerCase()}`, singkat: `Prioritas ${prioritas}` });
   if (kriteriaBelum) tanda.push({ ikon: CircleDashed, nada: "amber", teks: "Kriteria masuk belum diisi", singkat: "Kriteria belum diisi" });
-  if (pindahKe) tanda.push({ ikon: ArrowRightFromLine, nada: "emerald", teks: `Siap keluar ke ${pindahKe}`, singkat: "Siap keluar" });
-  else if (siapKeluar) tanda.push({ ikon: ArrowRightFromLine, nada: "emerald", teks: "Siap keluar", singkat: "Siap keluar" });
+  tanda.push(...tandaKeluar(pasien), ...tandaKembali(pasien));
   if (menungguDokter) tanda.push({ ikon: Stethoscope, nada: "amber", teks: "Penilaian menunggu konfirmasi dokter", singkat: "Menunggu dokter" });
   if (belumDiadmisi) tanda.push({ ikon: ClipboardList, nada: "amber", teks: "Belum diadmisi", singkat: "Belum diadmisi" });
   return tanda;

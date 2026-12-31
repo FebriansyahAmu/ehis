@@ -19,6 +19,7 @@ import * as defaultDal from "@/lib/dal/terapi/terapiDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
+import { idSerangkai, type SumberRawat } from "@/lib/services/kunjungan/idSerangkai";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { BATAS, galatGolongan, type GolAbo, type KomponenDarah, type Rhesus, type SumberInstruksi } from "@/lib/terapi/katalogTerapi";
@@ -39,7 +40,7 @@ const SEBELUM_KUNJUNGAN_MS = 24 * 3_600_000;
 
 const isDokter = (a: Actor) => a.roles.includes("Dokter");
 
-function toCatatanDTO(c: CatatanEntity, actor: Actor): CatatanTerapiDTO {
+function toCatatanDTO(c: CatatanEntity, kunjunganId: string, actor: Actor): CatatanTerapiDTO {
   return {
     id: c.id,
     jenis: c.jenis as JenisCatatan,
@@ -47,13 +48,15 @@ function toCatatanDTO(c: CatatanEntity, actor: Actor): CatatanTerapiDTO {
     data: (c.data ?? {}) as Record<string, unknown>,
     catatan: c.catatan,
     oleh: c.oleh,
-    milikSaya: !!actor.userId && c.byUserId === actor.userId,
+    milikSaya: c.kunjunganId === kunjunganId && !!actor.userId && c.byUserId === actor.userId,
   };
 }
 
-function toDTO(e: TerapiEntity, actor: Actor): TerapiDTO {
+function toDTO(e: TerapiEntity, kunjunganId: string, actor: Actor): TerapiDTO {
+  const dariIgd = e.kunjunganId !== kunjunganId;
   return {
     id: e.id,
+    dariIgd,
     jenis: e.jenis,
     instruksi: e.instruksi,
     indikasi: e.indikasi,
@@ -66,8 +69,8 @@ function toDTO(e: TerapiEntity, actor: Actor): TerapiDTO {
     berakhirOleh: e.berakhirOleh,
     alasanBerakhir: e.alasanBerakhir,
     version: e.version,
-    milikSaya: !!actor.userId && e.ditulisByUserId === actor.userId,
-    catatan: e.catatan.map((c) => toCatatanDTO(c, actor)),
+    milikSaya: !dariIgd && !!actor.userId && e.ditulisByUserId === actor.userId,
+    catatan: e.catatan.map((c) => toCatatanDTO(c, kunjunganId, actor)),
   } as unknown as TerapiDTO;
 }
 
@@ -107,25 +110,25 @@ async function pemberiInstruksi(actor: Actor, input: { sumber?: SumberInstruksi;
   return { sumber, dokter: await pastikanDokter(input.dokterInstruksiId, "Dokter pemberi instruksi", "dokterInstruksiId"), penulis };
 }
 
-export function makeTerapiService(deps: { dal?: Dal } = {}) {
-  const dal = deps.dal ?? defaultDal;
-
+export function makeTerapiService({ dal = defaultDal, rawat }: { dal?: Dal; rawat?: SumberRawat } = {}) {
   async function kunjungan(id: string) {
     const k = await dal.kunjunganRingkas(id);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
     return k;
   }
 
-  async function milik(kunjunganId: string, itemId: string): Promise<TerapiEntity> {
+  async function milik(kunjunganIds: readonly string[], itemId: string): Promise<TerapiEntity> {
     const t = await dal.findById(itemId);
-    if (!t || t.kunjunganId !== kunjunganId) throw Errors.notFound("Terapi tidak ditemukan");
+    if (!t || !kunjunganIds.includes(t.kunjunganId)) throw Errors.notFound("Terapi tidak ditemukan");
     return t;
   }
 
+  const milikRangkaian = async (kunjunganId: string, itemId: string): Promise<TerapiEntity> => milik(await idSerangkai(kunjunganId, rawat), itemId);
+
   async function state(kunjunganId: string, actor: Actor): Promise<TerapiStateDTO> {
     const k = await kunjungan(kunjunganId);
-    const rows = await dal.list(kunjunganId);
-    return { items: rows.map((r) => toDTO(r, actor)), kunjunganStatus: k.status, kunjunganMulaiAt: k.waktuKunjungan.toISOString() };
+    const rows = await dal.list(await idSerangkai(kunjunganId, rawat));
+    return { items: rows.map((r) => toDTO(r, kunjunganId, actor)), kunjunganStatus: k.status, kunjunganMulaiAt: k.waktuKunjungan.toISOString() };
   }
 
   async function buat(kunjunganId: string, input: BuatTerapiInput, actor: Actor): Promise<TerapiDTO> {
@@ -146,12 +149,12 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
       ditulisByUserId: actor.userId || null,
       ditulisByPegawaiId: actor.pegawaiId || null,
     });
-    return toDTO(row, actor);
+    return toDTO(row, kunjunganId, actor);
   }
 
   async function catat(kunjunganId: string, itemId: string, input: CatatTerapiInput, actor: Actor): Promise<TerapiDTO> {
     const k = await kunjungan(kunjunganId);
-    const t = await milik(kunjunganId, itemId);
+    const t = await milikRangkaian(kunjunganId, itemId);
     if (t.version !== input.expectedVersion) throw Errors.conflictVersion("Terapi sudah diubah pihak lain, muat ulang");
     const waktu = jam(input.waktu, "Jam catatan", k.waktuKunjungan);
 
@@ -191,17 +194,18 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
         byPegawaiId: actor.pegawaiId || null,
       }, tx);
     });
-    return toDTO(await milik(kunjunganId, itemId), actor);
+    return toDTO(await milik([t.kunjunganId], itemId), kunjunganId, actor);
   }
 
   async function hapusCatatan(kunjunganId: string, itemId: string, catatanId: string, input: HapusInput, actor: Actor): Promise<TerapiDTO> {
     await kunjungan(kunjunganId);
-    const t = await milik(kunjunganId, itemId);
+    const t = await milikRangkaian(kunjunganId, itemId);
     const c = t.catatan.find((x) => x.id === catatanId);
     if (!c) throw Errors.notFound("Catatan tidak ditemukan");
+    if (c.kunjunganId !== kunjunganId) throw Errors.forbidden("Catatan ini ditulis di IGD, jadi tidak bisa dihapus dari sini");
     if (!actor.isSuperuser && c.byUserId !== actor.userId) throw Errors.forbidden("Hanya penulis catatan yang dapat menghapusnya");
     if (t.status !== "Aktif") throw Errors.forbiddenState("Terapi sudah diakhiri — catatan tidak dapat dihapus");
-    const terakhir = urut(t.catatan).at(-1);
+    const terakhir = t.catatan.at(-1);
     if (terakhir?.id !== c.id) throw Errors.forbiddenState("Hanya catatan terakhir yang dapat dihapus");
     const oleh = await resolveActorNama(actor);
     await transaction(async (tx) => {
@@ -209,12 +213,12 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
       if (n === 0) throw Errors.conflictVersion("Terapi sudah diubah pihak lain, muat ulang");
       await dal.softDeleteCatatan(c.id, { deletedOleh: oleh, alasanHapus: input.alasan.trim() }, tx);
     });
-    return toDTO(await milik(kunjunganId, itemId), actor);
+    return toDTO(await milik([t.kunjunganId], itemId), kunjunganId, actor);
   }
 
   async function akhiri(kunjunganId: string, itemId: string, input: AkhiriTerapiInput, actor: Actor): Promise<TerapiDTO> {
     const k = await kunjungan(kunjunganId);
-    const t = await milik(kunjunganId, itemId);
+    const t = await milikRangkaian(kunjunganId, itemId);
     if (t.status !== "Aktif") throw Errors.forbiddenState("Terapi sudah diakhiri");
     if (t.version !== input.expectedVersion) throw Errors.conflictVersion("Terapi sudah diubah pihak lain, muat ulang");
     const like = sebagaiLike(t);
@@ -235,12 +239,12 @@ export function makeTerapiService(deps: { dal?: Dal } = {}) {
       alasanBerakhir: input.alasan?.trim() || null,
     });
     if (n === 0) throw Errors.conflictVersion("Terapi sudah diubah pihak lain, muat ulang");
-    return toDTO(await milik(kunjunganId, itemId), actor);
+    return toDTO(await milik([t.kunjunganId], itemId), kunjunganId, actor);
   }
 
   async function hapus(kunjunganId: string, itemId: string, input: HapusInput, actor: Actor): Promise<void> {
     await kunjungan(kunjunganId);
-    const t = await milik(kunjunganId, itemId);
+    const t = await milik([kunjunganId], itemId);
     if (!actor.isSuperuser && t.ditulisByUserId !== actor.userId) throw Errors.forbidden("Hanya penulis instruksi yang dapat menghapusnya");
     if (t.catatan.length > 0) throw Errors.forbiddenState("Terapi sudah punya catatan pelaksanaan — akhiri dengan Dihentikan, bukan dihapus");
     const n = await dal.softDelete(t.id, { deletedOleh: await resolveActorNama(actor), alasanHapus: input.alasan.trim() });

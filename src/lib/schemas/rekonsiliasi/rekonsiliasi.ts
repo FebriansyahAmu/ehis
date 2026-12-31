@@ -50,6 +50,7 @@ export interface RekonsiliasiObatDTO {
 export interface RekonsiliasiDTO {
   id: string;
   fase: string;
+  keluarIntensif: boolean;
   selesai: boolean;
   catatan: string | null;
   waktu: string;   // ISO

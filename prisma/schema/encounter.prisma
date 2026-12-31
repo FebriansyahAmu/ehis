@@ -359,6 +359,7 @@ model Mutasi {
   lembarTransfer      Json?     @map("lembar_transfer")
   lembarDiisiOleh     String?   @map("lembar_diisi_oleh")
   lembarDiisiAt       DateTime? @map("lembar_diisi_at") @db.Timestamptz(3)
+  alasanMalam         String?   @map("alasan_malam")
 
   version   Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

@@ -1,5 +1,9 @@
-import { CalendarDays, Stethoscope } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, DoorOpen, Stethoscope } from "lucide-react";
+import { SENTUH } from "@/components/shared/landing/Segmen";
+import { Button } from "@/components/ui/button";
 import type { PenghuniIntensif } from "@/lib/intensif/ringkasan";
+import { alamatKeluarIntensif } from "@/lib/kunjungan/alamatRekam";
 import type { PasienIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
@@ -26,6 +30,14 @@ function TandaVital({ ukuran }: { ukuran: PasienIntensifDTO["tandaVital"] }) {
   );
 }
 
+function TautanKeluar({ pasien: { kunjunganId, nama } }: { pasien: PasienIntensifDTO }) {
+  return (
+    <Button asChild variant="ghost" size="xs" className={cn(SENTUH, "-mr-1.5 shrink-0 text-slate-600 hover:text-slate-900")}>
+      <Link href={alamatKeluarIntensif(kunjunganId)}><DoorOpen aria-hidden="true" />Keluar<span className="sr-only"> intensif, {nama}</span></Link>
+    </Button>
+  );
+}
+
 export function KartuPasien({ penghuni }: { penghuni: PenghuniIntensif }) {
   const { pasien } = penghuni;
   const idNama = `pasien-${pasien.kunjunganId}`;
@@ -44,6 +56,7 @@ export function KartuPasien({ penghuni }: { penghuni: PenghuniIntensif }) {
           <h3 id={idNama} className="truncate text-[13px] font-semibold text-slate-900"><NamaPasien pasien={pasien} /></h3>
           <p className="truncate text-[11px] text-slate-500 tabular-nums">{ketIdentitas(pasien)}</p>
         </div>
+        {pasien.bisaDibuka && <TautanKeluar pasien={pasien} />}
       </header>
       <div className="flex flex-1 flex-col gap-2.5 px-3.5 pt-2.5 pb-3">
         <LetakBed penghuni={penghuni} />

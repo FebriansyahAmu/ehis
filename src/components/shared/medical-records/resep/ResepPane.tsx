@@ -33,6 +33,7 @@ import { createResep, type ResepOrderDTO } from "@/lib/api/resep/resep";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { adalahUuid } from "@/lib/core/uuid";
+import { ObatAsalIgd } from "@/components/shared/resep/berjalan/ObatAsalIgd";
 import { ObatBerjalan } from "@/components/shared/resep/berjalan/ObatBerjalan";
 import RiwayatOrderResep from "@/components/shared/resep/RiwayatOrderResep";
 import { useResepKunjungan } from "@/components/shared/resep/useResepKunjungan";
@@ -344,7 +345,12 @@ export default function ResepPane({ patient, items, onSend, onToggleAktif }: Pro
       <GalatMuatan sebutan="Daftar depo farmasi" adaData={depo.adaData} galat={depo.galat} onUlang={() => void depo.muat()} />
       <GalatMuatan sebutan="Daftar obat" adaData={katalog.adaData} galat={katalog.galat} onUlang={() => void katalog.muat()} />
       {patient.unitLabel === "Rawat Inap" && (
-        <ObatBerjalan kunjunganId={patient.kunjunganId ?? ""} resep={resep} bisaHentikan={canCancelOrder} />
+        <>
+          {canOrder && patient.kunjunganId && resep.data && (
+            <ObatAsalIgd kunjunganId={patient.kunjunganId} resep={resep.data} disalin={order.disalin} onSalin={(baris) => order.tambahBaris(...baris)} />
+          )}
+          <ObatBerjalan kunjunganId={patient.kunjunganId ?? ""} resep={resep} bisaHentikan={canCancelOrder} />
+        </>
       )}
 
       {/* Prescriber info bar */}

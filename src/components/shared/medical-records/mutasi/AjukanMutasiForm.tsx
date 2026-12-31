@@ -4,30 +4,36 @@
 // (fokus ke field pertama yang bermasalah); tombol hanya nonaktif saat sedang mengirim.
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, BedDouble, Info, Loader2 } from "lucide-react";
+import { ArrowRight, BedDouble, Info } from "lucide-react";
+import { TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
+import { SENTUH } from "@/components/shared/landing/Segmen";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/ui/utils";
 import { AutoTextarea } from "../cppt/AutoTextarea";
 import type { AjukanMutasiInput, LokasiDTO, MutasiRoomDTO } from "@/lib/api/mutasi";
 import { perluJawaban } from "@/lib/intensif/jawaban";
 import { BedPicker } from "./BedPicker";
-import { ALASAN_PRESET, BTN, isRiRoomType, kelasLabel, lokasiLabel } from "./mutasiUi";
+import { ALASAN_PRESET, isRiRoomType, kelasLabel, lokasiLabel } from "./mutasiUi";
 
 type Errors = Partial<Record<"room" | "bed" | "alasan", string>>;
 
 export function AjukanMutasiForm({
-  rooms, lokasi, unit, busy, onSubmit,
+  rooms, lokasi, unit, busy, judul = "Ajukan mutasi", alasanAwal = "", onSubmit,
 }: {
   rooms: MutasiRoomDTO[];
   lokasi: LokasiDTO;
   /** Unit kunjungan ("IGD" | "RawatInap"). */
   unit: string;
   busy: boolean;
+  judul?: string;
+  alasanAwal?: string;
   onSubmit: (input: AjukanMutasiInput) => void;
 }) {
   const uid = useId();
   const [roomId, setRoomId] = useState("");
   const [bedId, setBedId] = useState("");
-  const [alasan, setAlasan] = useState("");
+  const [alasan, setAlasan] = useState(alasanAwal);
   const [catatan, setCatatan] = useState("");
   const [attempted, setAttempted] = useState(false);
   const bedRef = useRef<HTMLInputElement | null>(null);
@@ -77,7 +83,7 @@ export function AjukanMutasiForm({
           <BedDouble className="size-4" />
         </span>
         <div className="min-w-0">
-          <h3 id={`${uid}-title`} className="m-sm font-semibold text-slate-900">Ajukan mutasi</h3>
+          <h3 id={`${uid}-title`} className="m-sm font-semibold text-slate-900">{judul}</h3>
           <p className="m-tiny text-slate-500">Bed tujuan direservasi dulu — bed asal dilepas saat pasien dikonfirmasi pindah.</p>
         </div>
       </div>
@@ -186,14 +192,10 @@ export function AjukanMutasiForm({
             </span>
           )}
         </p>
-        <button
-          type="submit"
-          disabled={busy}
-          className={cn(BTN, "shrink-0 self-end bg-sky-600 text-white shadow-sm hover:bg-sky-700 focus-visible:outline-sky-600 sm:self-auto")}
-        >
-          {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <BedDouble className="size-3.5" aria-hidden="true" />}
+        <Button type="submit" size="xs" aria-disabled={busy} className={cn(SENTUH, TOMBOL_UTAMA, "self-end sm:self-auto")}>
+          {busy ? <Spinner aria-hidden="true" /> : <BedDouble aria-hidden="true" />}
           {busy ? "Mengirim…" : keIntensif ? "Kirim permintaan" : "Reservasi bed"}
-        </button>
+        </Button>
       </div>
     </form>
   );

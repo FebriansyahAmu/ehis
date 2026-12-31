@@ -139,7 +139,7 @@ export default function RekonsiliasTab({ patient, context }: Props) {
         setDataMap((prev) => {
           const next = { ...prev };
           for (const f of ["admisi", "transfer", "discharge"] as RekonPhase[]) {
-            const latest = rows.find((r) => r.fase === f); // rows desc by createdAt → first = terbaru
+            const latest = rows.find((r) => r.fase === f && !r.keluarIntensif);
             if (latest) next[f] = dtoToRekonData(latest);
           }
           return next;

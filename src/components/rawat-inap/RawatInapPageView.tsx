@@ -28,6 +28,7 @@ import RIBoard, { dirawatDiBangsal, type CensusStatus } from "./RIBoard";
 import { RIBedInfoPanel } from "./RIBedInfoPanel";
 import { RIBedMapModal } from "./RIBedMapModal";
 import { OrderIntensif } from "./OrderIntensif";
+import { PindahanIntensif } from "./pindahan/PindahanIntensif";
 import { RIOrderInbox } from "./RIOrderInbox";
 import { RingkasanRI } from "./RingkasanRI";
 import { buildLookups, toOrder, toPatient, type RIOrder } from "./riLandingAdapter";
@@ -212,6 +213,7 @@ export function RawatInapPageView() {
           )}
 
           <OrderIntensif jumlah={orderIntensif.length} />
+          <PindahanIntensif onBerubah={muat} />
           {orderBangsal.length > 0 && (
             <RIOrderInbox id={ID_ORDER} orders={orderBangsal} onTerima={handleTerima} onBatalkan={pembatalan.batalkan} menerima={menerima} />
           )}

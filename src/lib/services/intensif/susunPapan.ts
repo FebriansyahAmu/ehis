@@ -1,20 +1,22 @@
 import { dalamCakupan, petugasIntensif, type PetugasCakupan } from "@/lib/auth/aksesArea";
 import type * as papanDal from "@/lib/dal/intensif/papanDal";
 import { perluJawaban, tulisKeputusan, type Jawaban } from "@/lib/intensif/jawaban";
+import { siapKeluar } from "@/lib/intensif/keluar";
 import type { Arah } from "@/lib/intensif/kriteria/kriteria";
-import { masukIntensif, masukJenis, sejakMasuk } from "@/lib/intensif/masuk";
+import { kembaliCepat, masukIntensif, masukJenis } from "@/lib/intensif/masuk";
+import { penilaianBerlaku } from "@/lib/intensif/penilaianBerlaku";
 import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import { jadwalPantau, tekananRataRata } from "@/lib/intensif/pantauan";
 import { daftarVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { belumDiadmisi, LABEL_AREA } from "@/lib/kunjungan/areaRawat";
-import { labelUsia } from "@/lib/pasien/usia";
 import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import type {
-  BedIntensifDTO, IdentitasIntensifDTO, KonfirmasiIntensifDTO, MenungguIntensifDTO, PapanIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO,
+  BedIntensifDTO, KonfirmasiIntensifDTO, MenungguIntensifDTO, PapanIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO,
 } from "@/lib/schemas/intensif/papan";
-import { rsDayDiff, rsDayKey } from "@/lib/time/rsTime";
+import { rsDayDiff } from "@/lib/time/rsTime";
+import { susunIdentitas } from "./identitas";
 import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
-import type { RangkaianRawat } from "./rawatIntensif";
+import { rangkaiRawat, type AsalIgd, type RangkaianRawat } from "./rawatIntensif";
 
 type Baris<K extends keyof typeof papanDal> = (typeof papanDal)[K] extends (...args: never[]) => Promise<(infer R)[]> ? R : never;
 type BarisPasien = Baris<"listPasien"> & { rangkaian: RangkaianRawat };
@@ -30,6 +32,7 @@ export interface BahanPapan {
   ruangan: readonly BarisRuangan[];
   admisi: readonly BarisAdmisi[];
   pindah: readonly BarisPindah[];
+  asalIgd: AsalIgd;
   berkriteria: readonly string[];
   perluKonfirmasi: readonly BarisKonfirmasi[];
   alokasi: readonly BarisAlokasi[];
@@ -46,30 +49,18 @@ interface Konteks {
 
 const angkaDulu = new Intl.Collator("id", { numeric: true, sensitivity: "base" });
 
-function identitas({ id, dpjpId, pasien }: Pick<BarisPasien, "id" | "dpjpId" | "pasien">, { namaDpjp }: BahanPapan, { kini }: Konteks): IdentitasIntensifDTO {
-  return {
-    kunjunganId: id,
-    nama: pasien.nama,
-    noRm: pasien.noRm,
-    gender: pasien.gender,
-    usia: labelUsia(pasien.tanggalLahir?.toISOString(), rsDayKey(kini)),
-    dpjpNama: namaDpjp(dpjpId),
-  };
-}
+const menitSejak = (pada: Date, kini: Date): number => Math.max(Math.floor((kini.getTime() - pada.getTime()) / 60_000), 0);
 
 function ringkasPenilaian(
-  { kunjunganIds, rawat }: RangkaianRawat, jenis: RuanganIntensifDTO["jenis"], { penilaian, berkriteria }: BahanPapan,
-): Pick<PasienIntensifDTO, "prioritas" | "kriteriaBelum" | "siapKeluar" | "menungguDokter"> {
-  const saatMasuk = masukJenis(rawat, jenis);
-  const milik = penilaian.filter((p) => kunjunganIds.includes(p.kunjunganId) && p.jenisRuangan === jenis
-    && sejakMasuk(saatMasuk, { pada: p.createdAt, jawaban: p.jawaban as Jawaban | null, mutasiId: p.mutasiId }));
-  const masuk = milik.find((p) => p.arah === "Masuk" && p.memenuhi !== null);
-  const keluar = milik.find((p) => p.arah === "Keluar");
+  { kunjunganIds, rawat }: RangkaianRawat, jenis: RuanganIntensifDTO["jenis"], { penilaian, berkriteria }: BahanPapan, { kini }: Konteks,
+): Pick<PasienIntensifDTO, "prioritas" | "kriteriaBelum" | "siapKeluarMenit" | "menungguDokter"> {
+  const milik = penilaian.filter((p) => kunjunganIds.includes(p.kunjunganId));
+  const { semua, masuk, keluar } = penilaianBerlaku(milik, masukJenis(rawat, jenis), jenis);
   return {
     prioritas: (masuk?.prioritas ?? null) as Prioritas | null,
     kriteriaBelum: !masuk && berkriteria.includes(jenis),
-    siapKeluar: !!keluar?.memenuhi && keluar.disetujuiAt !== null && (!masuk || keluar.createdAt > masuk.createdAt),
-    menungguDokter: milik.some((p) => p.disetujuiAt === null),
+    siapKeluarMenit: siapKeluar(keluar) ? menitSejak(keluar.disetujuiAt, kini) : null,
+    menungguDokter: semua.some((p) => p.disetujuiAt === null),
   };
 }
 
@@ -81,13 +72,14 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
   const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jenis, masukAt, terakhirAt: ukuran?.waktu ?? null, kini });
   const [ventilasi] = [...p.ventilasi, ...(igd?.ventilasi ?? [])];
   return {
-    ...identitas(p, bahan, konteks),
+    ...susunIdentitas(p, bahan.namaDpjp, kini),
     belumDiadmisi: belumDiadmisi(p),
     bisaDibuka: dalamCakupan(petugas, p),
     hariKe: rsDayDiff(masukAt, kini) + 1,
     ventilator: ventilasi ? { invasif: ventilasi.jenis === "Invasif", mulaiAt: ventilasi.mulaiAt.toISOString() } : null,
     vasoaktif: daftarVasoaktif(bahan.obat.get(p.id) ?? []),
-    ...ringkasPenilaian(p.rangkaian, jenis, bahan),
+    ...ringkasPenilaian(p.rangkaian, jenis, bahan, konteks),
+    kembaliJam: kembaliCepat(rawat, masukAt),
     tandaVital: ukuran
       ? { map: tekananRataRata(ukuran.sistolik, ukuran.diastolik), spo2: ukuran.spo2, waktu: ukuran.waktu.toISOString() }
       : null,
@@ -123,21 +115,22 @@ function susunRuangan(r: BarisRuangan, bahan: BahanPapan, konteks: Konteks): Rua
 }
 
 function susunMenunggu(bahan: BahanPapan, konteks: Konteks): MenungguIntensifDTO[] {
-  const { petugas } = konteks;
+  const { petugas, kini } = konteks;
   const ruangan = new Map(bahan.ruangan.map((r) => [r.id, r]));
   const bedDipesan = new Map(bahan.alokasi.filter((a) => a.status === "Reserved").map((a) => [a.kunjunganId, a.bedId]));
   const namaBed = new Map(bahan.ruangan.flatMap((r) => r.beds).map((b) => [b.id, b.nama]));
   const bedUntuk = (kunjunganId: string) => namaBed.get(bedDipesan.get(kunjunganId) ?? "") ?? null;
   const dijawab = bahan.penilaian.filter((p) => p.jawaban !== null);
   const bisaMenjawab = petugasIntensif(petugas);
-  const keadaan = (kunjungan: Pick<BarisPasien, "id" | "unit" | "areaRawat">, mutasiId: string | null) => ({
+  const keadaan = (kunjungan: BarisAdmisi | BarisPindah["kunjungan"], mutasiId: string | null) => ({
+    kembaliJam: kembaliCepat(rangkaiRawat(kunjungan, bahan.asalIgd).rawat, kini),
     jawaban: keJawabanDTO(jawabanUntuk(dijawab, { kunjunganId: kunjungan.id, mutasiId })),
     bisaMenjawab,
     bisaTiba: bisaMenjawab || dalamCakupan(petugas, kunjungan),
   });
 
   const admisi = bahan.admisi.map((k): MenungguIntensifDTO => ({
-    ...identitas(k, bahan, konteks),
+    ...susunIdentitas(k, bahan.namaDpjp, kini),
     mutasiId: null,
     asal: k.asalMasuk ?? "Pendaftaran",
     ruanganNama: ruangan.get(k.ruanganId ?? "")?.nama ?? "",
@@ -149,7 +142,7 @@ function susunMenunggu(bahan: BahanPapan, konteks: Konteks): MenungguIntensifDTO
   }));
 
   const pindah = bahan.pindah.filter((m) => m.dariRuanganId !== m.keRuanganId).map((m): MenungguIntensifDTO => ({
-    ...identitas(m.kunjungan, bahan, konteks),
+    ...susunIdentitas(m.kunjungan, bahan.namaDpjp, kini),
     mutasiId: m.id,
     asal: m.dariRuanganNama ?? LABEL_AREA[m.kunjungan.areaRawat],
     ruanganNama: m.keRuanganNama,

@@ -144,7 +144,7 @@ export function TerapiKartu({
             <StatusBadge t={t} berjalan={p.berjalan} pernah={p.jumlahMulai > 0} />
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {ui.label} · {fmtWaktu(t.instruksiAt)} · {t.dokterInstruksi}
+            {ui.label} · {fmtWaktu(t.instruksiAt)} · {t.dokterInstruksi}{t.dariIgd && " · dari IGD"}
             {t.sumber !== "Langsung" && <span className="ml-1 rounded bg-amber-50 px-1 font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">TBAK {t.sumber.toLowerCase()}</span>}
           </p>
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barisResep, bodyResep, obatRisikoTinggi, resepKosong, salinanOrder, sudahDisalin, type IsianObat } from "@/components/shared/resep/isianResep";
+import { barisResep, bodyResep, obatDiresepkan, obatRisikoTinggi, resepKosong, salinanOrder, sudahDisalin, type IsianObat } from "@/components/shared/resep/isianResep";
 import type { LabOrderDTO } from "@/lib/api/lab/labOrder";
 import type { RadOrderDTO } from "@/lib/api/rad/radOrder";
 import type { ResepOrderDTO } from "@/lib/api/resep/resep";
@@ -73,12 +73,21 @@ describe("resep", () => {
     expect(salinanOrder(order).map((b) => b.namaObat)).toEqual(["Parasetamol"]);
   });
 
-  it("salinan memakai id baru, dan yang disalin dari riwayat tercatat asalnya", () => {
+  it("obat yang sudah diresepkan dikenali dari kode atau namanya, kecuali resepnya batal atau dikembalikan", () => {
+    const milik = (status: string, ...items: object[]) => ({ status, items }) as unknown as ResepOrderDTO;
+    const diresepkan = obatDiresepkan([
+      milik("Selesai", { kodeObat: "OBT-1", namaObat: "Morfin" }), milik("Menunggu", { kodeObat: "", namaObat: "Racikan salep" }),
+      milik("Dibatalkan", { kodeObat: "OBT-2", namaObat: "Furosemid" }), milik("Dikembalikan", { kodeObat: "OBT-3", namaObat: "Heparin" }),
+    ]);
+    expect([...diresepkan]).toEqual(["OBT-1", "Racikan salep"]);
+  });
+
+  it("salinan memakai id baru, dan asalnya tercatat", () => {
     const order = { items: [{ ...morfin, id: "lama", harga: 5_000, keterangan: null }] } as unknown as ResepOrderDTO;
     const [baris] = salinanOrder(order);
     expect(baris.id).not.toBe("lama");
     expect(baris).toMatchObject({ namaObat: "Morfin", isHAM: true, keterangan: "" });
     expect(baris).not.toHaveProperty("harga");
-    expect([...sudahDisalin([baris, barisResep(morfin, "r-1")])]).toEqual(["r-1"]);
+    expect([...sudahDisalin([baris, barisResep(morfin, "r-1")])]).toEqual(["lama", "r-1"]);
   });
 });

@@ -21,19 +21,19 @@ export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, mu
       dal.listPasien(), dal.listRuangan(), dal.listAdmisi(), dal.listPindah(), dal.listJenisBerkriteria(),
       actor.pegawaiId ? dal.listPerluKonfirmasi(actor.pegawaiId) : [],
     ]);
-    const asalIgd = await dal.listAsalIgd(dirawatKini.filter((p) => p.unit === "RawatInap").map((p) => p.id));
+    const menunggu = [...admisi, ...pindah.map((m) => m.kunjungan)];
+    const asalIgd = await dal.listAsalIgd([...new Set([...dirawatKini, ...menunggu].filter((k) => k.unit === "RawatInap").map((k) => k.id))]);
     const pasien = dirawatKini.map((p) => ({ ...p, rangkaian: rangkaiRawat(p, asalIgd) }));
     const dirawat = pasien.flatMap((p) => p.rangkaian.kunjunganIds);
-    const menunggu = [...admisi, ...pindah.map((m) => m.kunjungan)].map((k) => k.id);
     const [alokasi, tandaVital, penilaian, obat, nama] = await Promise.all([
       dal.listAlokasi(ruangan.flatMap((r) => r.beds.map((b) => b.id))),
       dal.listTandaVital(dirawat),
-      dal.listPenilaian([...new Set([...dirawat, ...menunggu])]),
+      dal.listPenilaian([...new Set([...dirawat, ...menunggu.map((k) => k.id)])]),
       vasoaktifBerjalan(pasien.map((p) => p.rangkaian.kunjunganIds), kini, { listObat: dal.listObat, muatBatas }),
-      namaDpjp([...pasien, ...admisi, ...pindah.map((m) => m.kunjungan)].map((k) => k.dpjpId)),
+      namaDpjp([...pasien, ...menunggu].map((k) => k.dpjpId)),
     ]);
     return susunPapan(
-      { pasien, ruangan, admisi, pindah, berkriteria, perluKonfirmasi, alokasi, tandaVital, penilaian, obat, namaDpjp: nama },
+      { pasien, ruangan, admisi, pindah, asalIgd, berkriteria, perluKonfirmasi, alokasi, tandaVital, penilaian, obat, namaDpjp: nama },
       { petugas: actor, kini },
     );
   }

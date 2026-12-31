@@ -41,8 +41,8 @@ export function cari(id: string, tx?: Tx) {
   return db(tx).kriteriaIntensif.findFirst({ where: { id, ...ADA } });
 }
 
-export function cariStatus(jenisRuangan: string, status: "Berlaku" | "Draf") {
-  return db().kriteriaIntensif.findFirst({ where: { jenisRuangan, status, ...ADA } });
+export function cariStatus(jenisRuangan: string, status: "Berlaku" | "Draf", tx?: Tx) {
+  return db(tx).kriteriaIntensif.findFirst({ where: { jenisRuangan, status, ...ADA } });
 }
 
 export function buat(jenisRuangan: string, isi: IsiKriteria, oleh: string) {
