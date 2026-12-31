@@ -22,6 +22,8 @@ interface KunjunganInap {
 
 export const alamatRekam = (area: AreaRawat, kunjunganId: string): string => `${HALAMAN_AREA[area].href}/${encodeURIComponent(kunjunganId)}`;
 
+export const alamatKeluarIntensif = (kunjunganId: string): string => `${alamatRekam("Intensif", kunjunganId)}?menu=keluar-intensif`;
+
 function areaRekam({ unit, areaRawat }: KunjunganInap, bolehIntensif: boolean): AreaRawat {
   if (areaRawat === "Intensif" && bolehIntensif) return "Intensif";
   return unit === "IGD" && areaRawat === "IGD" ? "IGD" : "RawatInap";

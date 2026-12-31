@@ -7,43 +7,9 @@
 import { ArrowRight, CheckCircle2, ClipboardList, History, XCircle } from "lucide-react";
 import { KetJawaban } from "@/components/intensif/masuk/KetJawaban";
 import { cn } from "@/lib/ui/utils";
-import type { LembarTransferData, MutasiDTO } from "@/lib/api/mutasi";
+import type { MutasiDTO } from "@/lib/api/mutasi";
+import { IsiLembar } from "./IsiLembar";
 import { fmtWaktu, lokasiLabel } from "./mutasiUi";
-
-function LembarRingkas({ l }: { l: LembarTransferData }) {
-  const ttv = [
-    l.tdSistolik && l.tdDiastolik ? `TD ${l.tdSistolik}/${l.tdDiastolik}` : null,
-    l.nadi ? `N ${l.nadi}` : null,
-    l.respirasi ? `RR ${l.respirasi}` : null,
-    l.suhu ? `S ${l.suhu}°C` : null,
-    l.spo2 ? `SpO₂ ${l.spo2}%` : null,
-    l.gcsE && l.gcsV && l.gcsM ? `GCS ${l.gcsE + l.gcsV + l.gcsM}` : null,
-  ].filter(Boolean);
-  const rows: [string, string | null | undefined][] = [
-    ["Waktu transfer", fmtWaktu(l.waktuTransfer)],
-    ["Diagnosa", l.diagnosa],
-    ["Keadaan umum", [l.kondisiUmum, l.kesadaran].filter(Boolean).join(" · ") || null],
-    ["Tanda vital", ttv.join(", ") || null],
-    ["Alat terpasang", [...l.alatTerpasang, l.alatLain].filter(Boolean).join(", ") || null],
-    ["Obat / cairan", l.obatCairan],
-    ["Risiko", l.risiko.join(", ") || null],
-    ["Perhatian", l.perhatian],
-    ["Dokumen dibawa", l.dokumenDibawa.join(", ") || null],
-    ["Pendamping", l.pendamping],
-    ["Petugas penerima", l.petugasPenerima],
-    ["Catatan", l.catatan],
-  ];
-  return (
-    <dl className="mt-2 grid gap-x-3 gap-y-1 m-xs sm:grid-cols-[auto_minmax(0,1fr)]">
-      {rows.filter(([, v]) => v).map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-slate-500">{k}</dt>
-          <dd className="whitespace-pre-line text-slate-800">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 export function MutasiRiwayat({ items, canEdit, onLembar }: {
   items: MutasiDTO[];
@@ -94,6 +60,7 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
                     <span className="font-semibold text-slate-900">{lokasiLabel(m.ke)}</span>
                   </p>
                   <p className="mt-1 m-xs text-slate-600">{m.alasan}</p>
+                  {m.alasanMalam && <p className="mt-1 m-xs text-amber-900">Pindah malam: {m.alasanMalam}</p>}
                   <p className="mt-1 m-tiny text-slate-500">
                     Diajukan {m.diajukanOleh}
                     {ok && m.selesaiOleh && <> · dipindahkan {m.selesaiOleh}</>}
@@ -111,7 +78,7 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
                             Lembar transfer · {m.lembarDiisiOleh}
                             <span className="m-tiny font-normal text-slate-500 group-open:hidden">(lihat)</span>
                           </summary>
-                          <LembarRingkas l={m.lembarTransfer} />
+                          <div className="mt-2"><IsiLembar lembar={m.lembarTransfer} /></div>
                           {ok && canEdit && (
                             <button type="button" onClick={() => onLembar(m)}
                               className="mt-2 m-xs font-semibold text-sky-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
@@ -124,7 +91,7 @@ export function MutasiRiwayat({ items, canEdit, onLembar }: {
                         <button type="button" onClick={() => onLembar(m)}
                           className="inline-flex items-center gap-1.5 m-xs font-semibold text-sky-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
                         >
-                          <ClipboardList className="size-3.5" aria-hidden="true" /> Isi lembar transfer (opsional)
+                          <ClipboardList className="size-3.5" aria-hidden="true" /> Isi lembar transfer
                         </button>
                       )}
                     </div>

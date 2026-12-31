@@ -4,7 +4,7 @@
 //   POST /kunjungan/:id/mutasi                              → ajukan (reservasi bed tujuan)
 //   POST /kunjungan/:id/mutasi/:mutasiId/selesai            → konfirmasi pasien sudah pindah
 //   POST /kunjungan/:id/mutasi/:mutasiId/batal              → batalkan reservasi
-//   POST /kunjungan/:id/mutasi/:mutasiId/lembar-transfer    → simpan lembar transfer (opsional)
+//   POST /kunjungan/:id/mutasi/:mutasiId/lembar-transfer    → simpan lembar transfer (wajib saat keluar dari intensif)
 
 import { z } from "zod";
 import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
@@ -27,12 +27,19 @@ export const AjukanMutasiInput = z.object({
 });
 export type AjukanMutasiInput = z.infer<typeof AjukanMutasiInput>;
 
+export const MAKS_ALASAN_BATAL = 300;
+export const MAKS_ALASAN_MALAM = 300;
+export const MAKS_OBAT_LEMBAR = 1500;
+
 export const BatalMutasiInput = z.object({
-  alasan: z.string().trim().min(3, "Alasan pembatalan wajib diisi").max(300),
+  alasan: z.string().trim().min(3, "Alasan pembatalan wajib diisi").max(MAKS_ALASAN_BATAL),
 });
 export type BatalMutasiInput = z.infer<typeof BatalMutasiInput>;
 
-// ── Lembar transfer pasien (opsional) ──
+export const SelesaiMutasiInput = z.strictObject({ alasanMalam: optText(MAKS_ALASAN_MALAM) }).default({ alasanMalam: undefined });
+export type SelesaiMutasiInput = z.infer<typeof SelesaiMutasiInput>;
+
+// ── Lembar transfer pasien (wajib saat keluar dari ruangan intensif) ──
 
 export const KONDISI_UMUM = ["Baik", "Sedang", "Lemah", "Kritis"] as const;
 export const KESADARAN = ["Compos Mentis", "Apatis", "Somnolen", "Sopor", "Koma"] as const;
@@ -68,7 +75,7 @@ export const LembarTransferInput = z.object({
   skalaNyeri: intIn(0, 10),
   alatTerpasang: z.array(z.enum(ALAT_TERPASANG)).max(ALAT_TERPASANG.length).default([]),
   alatLain: optText(300),
-  obatCairan: optText(1500),
+  obatCairan: optText(MAKS_OBAT_LEMBAR),
   risiko: z.array(z.enum(RISIKO)).max(RISIKO.length).default([]),
   perhatian: optText(1500),
   dokumenDibawa: z.array(z.enum(DOKUMEN_DIBAWA)).max(DOKUMEN_DIBAWA.length).default([]),
@@ -97,6 +104,7 @@ export interface MutasiDTO {
   id: string;
   perluJawaban: boolean;
   jawaban: JawabanIntensifDTO | null;
+  keluarIntensif: boolean;
   status: MutasiStatus;
   dari: LokasiDTO;
   ke: LokasiDTO;
@@ -109,6 +117,7 @@ export interface MutasiDTO {
   dibatalkanOleh: string | null;
   dibatalkanAt: string | null;
   alasanBatal: string | null;
+  alasanMalam: string | null;
   lembarTransfer: LembarTransferData | null;
   lembarDiisiOleh: string | null;
   lembarDiisiAt: string | null;

@@ -9,7 +9,7 @@ interface Kunjungan {
   mutasi: readonly Perpindahan[];
 }
 
-type AsalIgd = Awaited<ReturnType<typeof listAsalIgd>>;
+export type AsalIgd = Awaited<ReturnType<typeof listAsalIgd>>;
 
 export interface RangkaianRawat {
   kunjunganIds: string[];
@@ -17,11 +17,11 @@ export interface RangkaianRawat {
   igd: AsalIgd[number]["igd"] | null;
 }
 
-const riwayat = ({ dilayaniAt, waktuKunjungan, mutasi }: Kunjungan): RiwayatRawat => ({ mulaiAt: dilayaniAt ?? waktuKunjungan, pindah: mutasi });
+const riwayatRawat = ({ dilayaniAt, waktuKunjungan, mutasi }: Kunjungan): RiwayatRawat => ({ mulaiAt: dilayaniAt ?? waktuKunjungan, pindah: mutasi });
 
 export function rangkaiRawat(kunjungan: Kunjungan & { kelas: string | null }, asalIgd: AsalIgd): RangkaianRawat {
   const igd = asalIgd.find(({ ranapId }) => ranapId === kunjungan.id)?.igd;
-  const milik = riwayat(kunjungan);
+  const milik = riwayatRawat(kunjungan);
   if (!igd || terputus(igd.akhirRawat, kunjungan.waktuKunjungan)) return { kunjunganIds: [kunjungan.id], rawat: milik, igd: null };
-  return { kunjunganIds: [kunjungan.id, igd.id], rawat: sambungAdmisi(riwayat(igd), { ...milik, kelas: kunjungan.kelas }), igd };
+  return { kunjunganIds: [kunjungan.id, igd.id], rawat: sambungAdmisi(riwayatRawat(igd), { ...milik, kelas: kunjungan.kelas }), igd };
 }

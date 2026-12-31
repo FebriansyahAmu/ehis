@@ -1,6 +1,6 @@
 "use client";
 
-// Lembar transfer pasien antar ruangan (OPSIONAL). Tata letak per bagian (judul kiri · isian kanan,
+// Lembar transfer pasien antar ruangan (wajib saat keluar dari ruangan intensif). Tata letak per bagian (judul kiri · isian kanan,
 // bertumpuk di ponsel) + navigasi bagian yang menempel di atas (centang = bagian terisi) + footer
 // simpan yang menempel di bawah. TTV ringkas (TD sistolik/diastolik satu baris) dengan penanda
 // "di luar normal"; GCS dengan total + interpretasi; "Ambil TTV terakhir" dari tab TTV.
@@ -8,17 +8,21 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { Activity, ArrowRight, Check, ClipboardList, Loader2, Save, X } from "lucide-react";
+import { TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
+import { SENTUH } from "@/components/shared/landing/Segmen";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/ui/utils";
 import { DateTimePicker } from "@/components/shared/inputs";
 import { toLocalInputValue } from "@/lib/time/localTime";
 import { listObservasi } from "@/lib/api/observation";
 import {
   ALAT_TERPASANG, DOKUMEN_DIBAWA, KESADARAN, KONDISI_UMUM, PENDAMPING, RISIKO,
-  type LembarTransferInput, type MutasiDTO,
+  type LembarTransferData, type LembarTransferInput, type MutasiDTO,
 } from "@/lib/api/mutasi";
 import { AutoTextarea } from "../cppt/AutoTextarea";
 import { latestObservation } from "../cppt/ttvSnippet";
-import { BTN, lokasiLabel } from "./mutasiUi";
+import { lokasiLabel } from "./mutasiUi";
 import {
   ChoicePills, Field, FormSection, INPUT, TEXTAREA, ToggleChips, VitalInput, gcsInfo,
 } from "./lembarFields";
@@ -38,8 +42,10 @@ const out = (s: string, lo: number, hi: number) => {
   return n != null && (n < lo || n > hi);
 };
 
-function toDraft(m: MutasiDTO): Draft {
-  const l = m.lembarTransfer;
+export type AwalLembar = Pick<LembarTransferInput, "obatCairan" | "alatTerpasang">;
+
+function toDraft(m: MutasiDTO, awal?: AwalLembar): Draft {
+  const l: Partial<LembarTransferData> | undefined = m.lembarTransfer ?? awal;
   return {
     waktuTransfer: toLocalInputValue(l?.waktuTransfer ?? new Date().toISOString()),
     diagnosa: l?.diagnosa,
@@ -61,18 +67,19 @@ function toDraft(m: MutasiDTO): Draft {
 const KU_TONE = { Baik: "emerald", Sedang: "sky", Lemah: "amber", Kritis: "rose" } as const;
 
 export function LembarTransferForm({
-  m, kunjunganId, penulis, busy, onSave, onClose,
+  m, kunjunganId, penulis, awal, busy, onSave, onClose,
 }: {
   m: MutasiDTO;
   kunjunganId: string;
   penulis: string | null;
+  awal?: AwalLembar;
   busy: boolean;
   onSave: (input: LembarTransferInput) => void;
   onClose: () => void;
 }) {
   const uid = useId();
   const sid = (s: string) => `${uid}-${s}`.replace(/:/g, "");
-  const [d, setD] = useState<Draft>(() => toDraft(m));
+  const [d, setD] = useState<Draft>(() => toDraft(m, awal));
   const [waktuErr, setWaktuErr] = useState(false);
   const [ttvNote, setTtvNote] = useState("");
   const [ttvBusy, setTtvBusy] = useState(false);
@@ -167,7 +174,7 @@ export function LembarTransferForm({
               <span className="truncate">{lokasiLabel(m.dari)}</span>
               <ArrowRight className="size-3 shrink-0" role="img" aria-label="ke" />
               <span className="truncate font-medium text-sky-800">{lokasiLabel(m.ke)}</span>
-              <span className="shrink-0">· opsional</span>
+              {!m.keluarIntensif && <span className="shrink-0">· opsional</span>}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup lembar transfer"
@@ -337,13 +344,11 @@ export function LembarTransferForm({
           {m.lembarDiisiAt && <span className="text-slate-500"> · tersimpan {new Date(m.lembarDiisiAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span>}
         </p>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={cn(BTN, "text-slate-700 hover:bg-slate-100 focus-visible:outline-slate-500")}>
-            Tutup
-          </button>
-          <button type="submit" disabled={busy} className={cn(BTN, "bg-sky-600 text-white shadow-sm hover:bg-sky-700 focus-visible:outline-sky-600")}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Save className="size-3.5" aria-hidden="true" />}
+          <Button type="button" variant="ghost" size="xs" onClick={onClose} className={SENTUH}>Tutup</Button>
+          <Button type="submit" size="xs" aria-disabled={busy} className={cn(SENTUH, TOMBOL_UTAMA)}>
+            {busy ? <Spinner aria-hidden="true" /> : <Save aria-hidden="true" />}
             {busy ? "Menyimpan…" : "Simpan lembar"}
-          </button>
+          </Button>
         </div>
       </div>
     </form>

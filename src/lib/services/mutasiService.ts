@@ -6,7 +6,7 @@
 //               (ruanganId/bedId; RI juga kelas kamar) dipindah → enqueue sinkron Encounter.
 //   batal     : reservasi tujuan Released.
 // Pulang/batal kunjungan → bedAllocationService.release membatalkan mutasi Diajukan otomatis.
-// Lembar transfer (opsional) = snapshot JSONB, bisa diisi saat Diajukan atau sesudah Selesai.
+// Lembar transfer (wajib saat keluar dari ruangan intensif) = snapshot JSONB, bisa diisi saat Diajukan atau sesudah Selesai.
 //
 // Ruang lingkup tujuan: IGD → ruangan IGD + ruang rawat inap (penempatan fisik; kunjungan tetap
 // IGD, kelas tak diubah, admisi RI tetap via SPRI); RI → semua jenis ruangan rawat inap.
@@ -29,12 +29,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { listJawaban } from "@/lib/dal/intensif/penilaianIntensifDal";
 import type { MutasiEntity } from "@/lib/dal/mutasiDal";
 import { perluJawaban } from "@/lib/intensif/jawaban";
+import { keluarIntensif } from "@/lib/intensif/keluar";
 import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
+import { pastikanBolehKeluar } from "@/lib/services/intensif/izinKeluar";
 import { pastikanDiterimaIntensif } from "@/lib/services/intensif/izinMasuk";
 import { jawabanUntuk, keJawabanDTO } from "@/lib/services/intensif/jawabanDto";
 import type {
   AjukanMutasiInput, BatalMutasiInput, BedState, LembarTransferData, LembarTransferInput, LokasiDTO,
-  MutasiDTO, MutasiOpsiDTO, MutasiRoomDTO, MutasiStateDTO,
+  MutasiDTO, MutasiOpsiDTO, MutasiRoomDTO, MutasiStateDTO, SelesaiMutasiInput,
 } from "@/lib/schemas/mutasi";
 
 type LocationType = Parameters<typeof ruanganDal.listLocationsByType>[0];
@@ -51,6 +53,7 @@ function toDTO(m: MutasiEntity, jawaban: JawabanIntensifDTO | null): MutasiDTO {
     id: m.id,
     perluJawaban: perluJawaban(m.dariKelas, m.keKelas),
     jawaban,
+    keluarIntensif: keluarIntensif(m.dariKelas, m.keKelas),
     status: m.status,
     dari: { ruanganId: m.dariRuanganId, ruanganNama: m.dariRuanganNama, bedId: m.dariBedId, bedKode: m.dariBedKode, kelas: m.dariKelas },
     ke: { ruanganId: m.keRuanganId, ruanganNama: m.keRuanganNama, bedId: m.keBedId, bedKode: m.keBedKode, kelas: m.keKelas },
@@ -63,6 +66,7 @@ function toDTO(m: MutasiEntity, jawaban: JawabanIntensifDTO | null): MutasiDTO {
     dibatalkanOleh: m.dibatalkanOleh,
     dibatalkanAt: m.dibatalkanAt?.toISOString() ?? null,
     alasanBatal: m.alasanBatal,
+    alasanMalam: m.alasanMalam,
     lembarTransfer: (m.lembarTransfer as unknown as LembarTransferData | null) ?? null,
     lembarDiisiOleh: m.lembarDiisiOleh,
     lembarDiisiAt: m.lembarDiisiAt?.toISOString() ?? null,
@@ -237,14 +241,17 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
     return bacaDTO(id);
   }
 
-  async function selesai(kunjunganId: string, mutasiId: string, actor: Actor): Promise<MutasiDTO> {
+  async function selesai(kunjunganId: string, mutasiId: string, actor: Actor, { alasanMalam }: Partial<SelesaiMutasiInput> = {}): Promise<MutasiDTO> {
     const nama = await resolveActorNama(actor);
     await transaction(async (tx) => {
+      const pada = clock.now();
+      await kunjunganDal.kunci(kunjunganId, tx);
       const k = await loadKunjungan(kunjunganId, tx);
       assertDilayani(k);
       const m = await loadMutasi(kunjunganId, mutasiId, tx);
       if (m.status !== "Diajukan") throw Errors.forbiddenState(`Mutasi sudah ${m.status === "Selesai" ? "selesai" : "dibatalkan"}`);
       await pastikanDiterimaIntensif({ kunjunganId, mutasiId: m.id, dariKelas: m.dariKelas, keKelas: m.keKelas }, tx);
+      const alasan = await pastikanBolehKeluar(m, alasanMalam ?? null, pada, tx);
 
       // Urutan penting (index unik "satu Occupied per kunjungan"): lepas asal DULU, baru tempati tujuan.
       await bedAllocationService.releaseOccupied(k.id, tx);
@@ -258,7 +265,7 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         bedId: m.keBedId,
         ...(k.unit === "RawatInap" && kelasRawat(m.keKelas) ? { kelas: m.keKelas } : {}),
       }, tx);
-      const n = await dal.markSelesai(m.id, m.version, nama, clock.now(), tx);
+      const n = await dal.markSelesai(m, { oleh: nama, pada, alasanMalam: alasan }, tx);
       if (n === 0) throw Errors.conflict("Mutasi baru saja diubah pengguna lain — muat ulang");
       // Lokasi Encounter SatuSehat ikut diperbarui (worker membangun dari state terkini).
       await fhirOutbox.enqueueEncounterSync(k.id, "mutasi", tx);

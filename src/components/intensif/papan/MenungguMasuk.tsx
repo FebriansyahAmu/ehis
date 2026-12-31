@@ -16,6 +16,7 @@ import { cn } from "@/lib/ui/utils";
 import { DialogJawaban } from "../masuk/DialogJawaban";
 import { KetJawaban } from "../masuk/KetJawaban";
 import { Avatar, ketIdentitas, TANPA_DPJP } from "./identitas";
+import { DeretTanda, tandaKembali } from "./TandaPasien";
 
 const TERKUNCI = "aria-disabled:cursor-wait aria-disabled:opacity-60";
 
@@ -83,6 +84,7 @@ function KartuMenunggu({ pasien, saat, aksi }: { pasien: MenungguIntensifDTO; sa
           </>
         )}
       </dl>
+      {pasien.kembaliJam !== null && <div className="px-3.5 pb-2.5"><DeretTanda tanda={tandaKembali(pasien)} /></div>}
       {jawaban && <KetJawaban jawaban={jawaban} menungguTiba className="mx-3 mb-2.5" />}
       {aksi && <KakiKartu pasien={pasien} aksi={aksi} />}
     </article>

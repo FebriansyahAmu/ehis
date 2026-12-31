@@ -1,0 +1,24 @@
+import { kondisiCairan, kondisiO2, pemberian, type TerapiLike } from "./aturanTerapi";
+import { ALAT_O2_INFO, CAIRAN_INFO, KOMPONEN_INFO, type Cairan, type KomponenDarah } from "./katalogTerapi";
+
+const angka = (nilai: number): string => nilai.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+
+function namaCairan(t: TerapiLike): string {
+  const { cairan, cairanLain } = t.instruksi as { cairan: Cairan; cairanLain?: string };
+  const { mlPerJam } = kondisiCairan(t);
+  return [cairan === "Lainnya" ? (cairanLain ?? "Cairan lain") : CAIRAN_INFO[cairan].label, mlPerJam !== null && `${angka(mlPerJam)} ml/jam`].filter(Boolean).join(" ");
+}
+
+function namaOksigen(t: TerapiLike): string {
+  const { alat, flow } = kondisiO2(t);
+  return [alat ? ALAT_O2_INFO[alat].label : "Oksigen", flow !== null && `${angka(flow)} L/menit`].filter(Boolean).join(" ");
+}
+
+const namaTransfusi = ({ instruksi, catatan }: TerapiLike): string =>
+  `Transfusi ${KOMPONEN_INFO[(instruksi as { komponen: KomponenDarah }).komponen].singkat}, kantong ke-${pemberian(catatan).jumlahMulai}`;
+
+const NAMA: Record<TerapiLike["jenis"], (t: TerapiLike) => string> = { Cairan: namaCairan, Oksigen: namaOksigen, Transfusi: namaTransfusi };
+
+export const namaTerapi = (t: TerapiLike): string => NAMA[t.jenis](t);
+
+export const terapiBerjalan = ({ status, catatan }: TerapiLike): boolean => status === "Aktif" && pemberian(catatan).berjalan;

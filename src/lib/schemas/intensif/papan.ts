@@ -20,7 +20,8 @@ export interface PasienIntensifDTO extends IdentitasIntensifDTO {
   vasoaktif: string[];
   prioritas: Prioritas | null;
   kriteriaBelum: boolean;
-  siapKeluar: boolean;
+  siapKeluarMenit: number | null;
+  kembaliJam: number | null;
   menungguDokter: boolean;
   tandaVital: { map: number | null; spo2: number; waktu: string } | null;
   pantauan: { jatuhTempoAt: string; lewatMenit: number };
@@ -51,6 +52,7 @@ export interface MenungguIntensifDTO extends IdentitasIntensifDTO {
   bedNama: string | null;
   sejakAt: string;
   lembarTransfer: boolean | null;
+  kembaliJam: number | null;
   jawaban: JawabanIntensifDTO | null;
   perluJawaban: boolean;
   bisaMenjawab: boolean;

@@ -3,11 +3,12 @@
 import type { BedState, LokasiDTO } from "@/lib/api/mutasi";
 import { labelKelas } from "@/lib/ruangan/jenisRuangan";
 
-/** Alasan yang sering dipakai — mengisi kolom alasan (tetap bisa diubah bebas). */
+export const ALASAN_MEMBAIK = "Kondisi membaik, turun tingkat perawatan";
+
 export const ALASAN_PRESET = [
   "Perubahan kondisi klinis",
   "Butuh pemantauan intensif",
-  "Kondisi membaik — turun level perawatan",
+  ALASAN_MEMBAIK,
   "Isolasi / pencegahan infeksi",
   "Penyesuaian kelas / hak rawat",
   "Permintaan pasien / keluarga",
@@ -25,9 +26,6 @@ export const BED_STATE: Record<BedState, { label: string; card: string; dot: str
 
 export const kelasLabel = (k: string | null | undefined) => (k ? labelKelas(k) : null);
 export const isRiRoomType = (t: string) => t !== "IGD";
-
-/** Ukuran tombol aksi tab Mutasi (ringkas, tetap ≥ 36px). */
-export const BTN = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 m-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70";
 
 export function lokasiLabel(l: LokasiDTO): string {
   if (!l.ruanganNama) return "Belum tercatat";

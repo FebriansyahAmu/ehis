@@ -3,6 +3,7 @@
 // Selaras asesmenObatDal (parent+child snapshot).
 
 import { db, type Tx } from "@/lib/db/prisma";
+import type { JenisAcuan } from "@/lib/intensif/keluar";
 
 export interface CreateRekonsiliasiObat {
   namaObat: string;
@@ -14,9 +15,11 @@ export interface CreateRekonsiliasiObat {
   gantiDengan?: string | null;
   alasan?: string | null;
   isHAM: boolean;
+  acuan?: { jenis: JenisAcuan; id: string } | null;
 }
 
 export interface CreateRekonsiliasiData {
+  id?: string;
   kunjunganId: string;
   fase: string;
   selesai: boolean;
@@ -62,6 +65,8 @@ export function create(data: CreateRekonsiliasiData, tx?: Tx) {
           gantiDengan: o.gantiDengan ?? null,
           alasan: o.alasan ?? null,
           isHAM: o.isHAM,
+          acuanJenis: o.acuan?.jenis ?? null,
+          acuanId: o.acuan?.id ?? null,
           urutan: i,
         })),
       },

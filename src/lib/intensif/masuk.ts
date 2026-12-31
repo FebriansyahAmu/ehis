@@ -1,6 +1,8 @@
 import { ruangIntensif, type JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { Jawaban } from "./jawaban";
 
+const JAM_MS = 3_600_000;
+
 export interface Perpindahan {
   id?: string | null;
   selesaiAt: Date | null;
@@ -33,6 +35,18 @@ function terakhirMasuk({ mulaiAt, pindah }: RiwayatRawat, termasuk: (kelas: stri
 export const masukIntensif = (rawat: RiwayatRawat): SaatMasuk => terakhirMasuk(rawat, ruangIntensif);
 
 export const masukJenis = (rawat: RiwayatRawat, jenis: JenisIntensif): SaatMasuk => terakhirMasuk(rawat, (kelas) => kelas === jenis);
+
+export function jamSejakKeluar({ pindah }: RiwayatRawat, sampai: Date): number | null {
+  const keluar = berurutan(pindah).findLast((p) => p.selesaiAt < sampai && ruangIntensif(p.dariKelas) && !ruangIntensif(p.keKelas));
+  return keluar ? (sampai.getTime() - keluar.selesaiAt.getTime()) / JAM_MS : null;
+}
+
+const JAM_KEMBALI = 72;
+
+export function kembaliCepat(rawat: RiwayatRawat, sampai: Date): number | null {
+  const jam = jamSejakKeluar(rawat, sampai);
+  return jam !== null && jam <= JAM_KEMBALI ? Math.floor(jam) : null;
+}
 
 export function sambungAdmisi(igd: RiwayatRawat, ranap: RiwayatRawat & { kelas: string | null }): RiwayatRawat {
   const diIgd = berurutan(igd.pindah);

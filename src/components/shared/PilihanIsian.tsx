@@ -1,10 +1,10 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/ui/utils";
 
 export function PilihanIsian<T extends string>({ judul, opsi, nilai, onUbah, galat, ket, kolom = "grid-cols-2" }: {
-  judul: string;
+  judul: ReactNode;
   opsi: readonly { nilai: T; label: string }[];
   nilai: T | null;
   onUbah: (nilai: T) => void;

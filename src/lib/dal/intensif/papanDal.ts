@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
 import { JENIS_INTENSIF } from "@/lib/ruangan/jenisRuangan";
 import { BELUM_DIPAKAI } from "@/lib/spri/spriPasien";
-import { VENTILASI_BERJALAN } from "./rawatDal";
+import { RIWAYAT_RAWAT, VENTILASI_BERJALAN } from "./rawatDal";
 
 export { listAsalIgd } from "./rawatDal";
 
@@ -58,12 +58,7 @@ export function listRuangan() {
 export function listAdmisi() {
   return db().kunjungan.findMany({
     where: { unit: "RawatInap", areaRawat: "Intensif", status: "Registered", deletedAt: null },
-    select: {
-      ...IDENTITAS,
-      ruanganId: true,
-      asalMasuk: true,
-      waktuKunjungan: true,
-    },
+    select: { ...IDENTITAS, ...RIWAYAT_RAWAT, kelas: true, ruanganId: true, asalMasuk: true },
     orderBy: { waktuKunjungan: "asc" },
   });
 }
@@ -82,6 +77,29 @@ export function listPindah() {
       keBedKode: true,
       diajukanAt: true,
       lembarTransfer: true,
+      kunjungan: { select: { ...IDENTITAS, ...RIWAYAT_RAWAT, kelas: true } },
+    },
+    orderBy: { diajukanAt: "asc" },
+  });
+}
+
+export function listPindahan() {
+  return db().mutasi.findMany({
+    where: {
+      status: "Diajukan",
+      dariKelas: { in: [...JENIS_INTENSIF] },
+      keKelas: { notIn: [...JENIS_INTENSIF] },
+      kunjungan: { status: "InService", selesaiAt: null, deletedAt: null },
+    },
+    select: {
+      id: true,
+      dariRuanganNama: true,
+      dariKelas: true,
+      keRuanganNama: true,
+      keBedKode: true,
+      diajukanAt: true,
+      alasan: true,
+      lembarDiisiAt: true,
       kunjungan: { select: IDENTITAS },
     },
     orderBy: { diajukanAt: "asc" },

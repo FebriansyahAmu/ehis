@@ -23,8 +23,8 @@ export function kunjungan(id: string, tx?: Tx) {
   });
 }
 
-export function ruangan(id: string) {
-  return db().location.findUnique({ where: { id }, select: { id: true, nama: true, locationType: true } });
+export function ruangan(id: string, tx?: Tx) {
+  return db(tx).location.findUnique({ where: { id }, select: { id: true, nama: true, locationType: true } });
 }
 
 export function gcsTerakhir(kunjunganIds: readonly string[]) {
@@ -42,8 +42,8 @@ export function ventilasiBerjalan(kunjunganIds: readonly string[]) {
   });
 }
 
-export function daftar(kunjunganIds: readonly string[]) {
-  return db().penilaianIntensif.findMany({ where: { kunjunganId: { in: [...kunjunganIds] } }, orderBy: { createdAt: "desc" } });
+export function daftar(kunjunganIds: readonly string[], tx?: Tx) {
+  return db(tx).penilaianIntensif.findMany({ where: { kunjunganId: { in: [...kunjunganIds] } }, orderBy: { createdAt: "desc" } });
 }
 
 export function cari(id: string, kunjunganIds?: readonly string[]) {

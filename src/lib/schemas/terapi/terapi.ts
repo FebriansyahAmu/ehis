@@ -235,6 +235,7 @@ export interface CatatanTerapiDTO {
 
 interface TerapiDasarDTO {
   id: string;
+  dariIgd: boolean;
   indikasi: string;
   sumber: SumberInstruksi;
   dokterInstruksi: string;

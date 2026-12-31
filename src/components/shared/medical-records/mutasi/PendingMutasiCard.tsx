@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle, ArrowDown, ArrowRight, BedSingle, CheckCircle2, ClipboardList, Clock3, X,
+  AlertTriangle, ArrowDown, ArrowRight, ArrowUpRight, BedSingle, CheckCircle2, ClipboardList, Clock3, X,
 } from "lucide-react";
 import { SENTUH, TOMBOL_BAHAYA, TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
 import { KetJawaban } from "@/components/intensif/masuk/KetJawaban";
@@ -30,8 +30,13 @@ function LokasiBox({ l, tone, title, tanpaBed = "Tanpa bed" }: { l: LokasiDTO; t
   );
 }
 
+function ketLembarKosong({ keluarIntensif }: MutasiDTO, bolehPindah: boolean): string {
+  if (!bolehPindah) return "Belum diisi, dibaca petugas intensif sebelum menjawab";
+  return keluarIntensif ? "Belum diisi, wajib sebelum pasien dipindahkan" : "Belum diisi (opsional)";
+}
+
 export function PendingMutasiCard({
-  m, unit, busy, canAct, onSelesai, onBatal, onLembar,
+  m, unit, busy, canAct, onSelesai, onBatal, onLembar, onBukaKeluar,
 }: {
   m: MutasiDTO;
   unit: string;
@@ -40,6 +45,7 @@ export function PendingMutasiCard({
   onSelesai: () => void;
   onBatal: (alasan: string) => void;
   onLembar: () => void;
+  onBukaKeluar?: () => void;
 }) {
   const uid = useId();
   const [confirm, setConfirm] = useState<"selesai" | "batal" | null>(null);
@@ -47,6 +53,7 @@ export function PendingMutasiCard({
   const [alasanErr, setAlasanErr] = useState(false);
   const diterima = m.jawaban?.jawaban === "Terima";
   const bolehPindah = !m.perluJawaban || diterima;
+  const lembarWajib = !bolehPindah || m.keluarIntensif;
   const keIntensif = ruangIntensif(m.ke.kelas);
   const kelasBerubah = unit === "RawatInap" && !!m.dari.kelas && !!m.ke.kelas && m.dari.kelas !== m.ke.kelas;
 
@@ -96,6 +103,12 @@ export function PendingMutasiCard({
           </div>
         )}
 
+        {m.keluarIntensif && (
+          <p className="rounded-lg bg-white px-3 py-2 m-xs text-slate-700 ring-1 ring-inset ring-amber-200">
+            Penilaian, keputusan obat dan infus, serta serah terimanya dilengkapi di menu Keluar Intensif.
+          </p>
+        )}
+
         {kelasBerubah && (
           <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 m-xs text-amber-950 ring-1 ring-inset ring-amber-200">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
@@ -123,7 +136,7 @@ export function PendingMutasiCard({
                 Sudah diisi · {m.lembarDiisiOleh}
               </span>
             ) : (
-              <span className={bolehPindah ? "text-slate-600" : "text-amber-900"}>{!bolehPindah ? "Belum diisi, dibaca petugas intensif sebelum menjawab" : "Belum diisi (opsional)"}</span>
+              <span className={lembarWajib ? "text-amber-900" : "text-slate-600"}>{ketLembarKosong(m, bolehPindah)}</span>
             )}
             {canAct && (
               <Button type="button" variant="ghost" size="xs" onClick={onLembar} className={cn(SENTUH, "text-sky-800 hover:bg-sky-50 hover:text-sky-900")}>
@@ -151,7 +164,12 @@ export function PendingMutasiCard({
                 >
                   <X aria-hidden="true" /> Batalkan mutasi
                 </Button>
-                {bolehPindah && (
+                {m.keluarIntensif && onBukaKeluar && (
+                  <Button type="button" size="xs" onClick={onBukaKeluar} className={cn(SENTUH, TOMBOL_UTAMA)}>
+                    Buka Keluar Intensif <ArrowUpRight aria-hidden="true" />
+                  </Button>
+                )}
+                {bolehPindah && !m.keluarIntensif && (
                   <Button type="button" size="xs" onClick={() => setConfirm("selesai")} className={cn(SENTUH, TOMBOL_UTAMA)}>
                     <CheckCircle2 aria-hidden="true" /> Pasien sudah dipindahkan
                   </Button>

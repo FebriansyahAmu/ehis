@@ -19,9 +19,9 @@ export function kunjunganRingkas(id: string, tx?: Tx) {
   });
 }
 
-export function list(kunjunganId: string, tx?: Tx) {
+export function list(kunjunganIds: readonly string[], tx?: Tx) {
   return db(tx).terapi.findMany({
-    where: { kunjunganId, deletedAt: null },
+    where: { kunjunganId: { in: [...kunjunganIds] }, deletedAt: null },
     include: denganCatatan,
     orderBy: { instruksiAt: "desc" },
   });

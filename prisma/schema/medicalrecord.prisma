@@ -1986,6 +1986,9 @@ model RekonsiliasiObat {
   alasan      String?
   isHAM       Boolean @default(false) @map("is_ham")
 
+  acuanJenis String? @map("acuan_jenis")
+  acuanId    String? @map("acuan_id") @db.Uuid
+
   urutan    Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

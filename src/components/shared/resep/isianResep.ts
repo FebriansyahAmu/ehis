@@ -1,9 +1,10 @@
-import type { IsianOrder } from "@/components/shared/medical-records/order/isianOrder";
+import { tambahBaru, type IsianOrder } from "@/components/shared/medical-records/order/isianOrder";
 import type { ResepOrderBody, ResepOrderDTO } from "@/lib/api/resep/resep";
 import { uuidBaru } from "@/lib/core/uuid";
 import type { KategoriObat } from "@/lib/data";
 import type { IsianBerdasar } from "@/lib/draf/gabungIsian";
 import { jenisDraf } from "@/lib/draf/simpananDraf";
+import { resepBerlaku } from "@/lib/resep/henti";
 import { KONDISI_KLINIS_DEFAULT, type KondisiKlinis, type ObatCatalog } from "./resepShared";
 
 export interface IsianObat {
@@ -57,6 +58,11 @@ export const barisResep = (obat: IsianObat, asalId?: string): BarisResep => ({
   durasiHari: obat.durasiHari,
 });
 
+export const kunciObat = ({ kodeObat, namaObat }: { kodeObat?: string | null; namaObat: string }): string => kodeObat || namaObat;
+
+export const obatDiresepkan = (resep: readonly ResepOrderDTO[]): ReadonlySet<string> =>
+  new Set(resep.filter(({ status }) => resepBerlaku(status)).flatMap(({ items }) => items.map(kunciObat)));
+
 export const salinanOrder = (order: ResepOrderDTO): BarisResep[] =>
   order.items.filter((it) => !it.henti).map((it) =>
     barisResep({
@@ -68,8 +74,16 @@ export const salinanOrder = (order: ResepOrderDTO): BarisResep[] =>
       aturanPakai: it.aturanPakai ?? "",
       keterangan: it.keterangan ?? "",
       kategori: it.kategori as KategoriObat,
-    }),
+    }, it.id),
   );
+
+const OBAT_BELUM_DIPILIH: IsianObat = { namaObat: "", kodeObat: "", dosis: "", signa: "", jumlah: 1, rute: "", aturanPakai: "", kategori: "Reguler" };
+
+export function sisipkanObat(isi: IsianBerdasar<IsianResep> | null, baris: readonly BarisResep[]): IsianBerdasar<IsianResep> {
+  const kosong = resepKosong(OBAT_BELUM_DIPILIH);
+  const { dasar, isian } = isi ?? { dasar: kosong, isian: kosong };
+  return { dasar, isian: { ...isian, items: tambahBaru(isian.items, baris, (b) => b.kodeObat) } };
+}
 
 export const sudahDisalin = (items: readonly BarisResep[]): Set<string> => new Set(items.flatMap((b) => b.asalId ?? []));
 

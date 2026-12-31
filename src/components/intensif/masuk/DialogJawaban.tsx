@@ -82,6 +82,9 @@ export function DialogJawaban({ pasien, onTutup, onBerubah }: { pasien: Menunggu
       {state && turunan && (
         <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="flex min-w-0 flex-col gap-4">
+            {pasien.kembaliJam !== null && (
+              <Catatan nada="amber">Pasien baru {pasien.kembaliJam} jam keluar dari ruangan intensif. Periksa penyebab perburukannya, dan tulis di CPPT.</Catatan>
+            )}
             {state.jawaban && (
               <Catatan nada={state.jawaban.jawaban === "Terima" ? "netral" : "amber"}>
                 {HASIL_JAWABAN[state.jawaban.jawaban]} {waktuSingkat(state.jawaban.dijawabAt)} oleh {state.jawaban.penilai}{state.jawaban.alasan && `: ${state.jawaban.alasan}`}

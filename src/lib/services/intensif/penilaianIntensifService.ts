@@ -18,7 +18,7 @@ interface Ketergantungan extends SumberKriteria, SumberDokter {
   rawat?: Pick<typeof rawatDal, "listAsalIgd">;
 }
 
-const keDTO = (p: penilaianDal.BarisPenilaian): PenilaianIntensifDTO => ({
+export const kePenilaianDTO = (p: penilaianDal.BarisPenilaian): PenilaianIntensifDTO => ({
   id: p.id,
   arah: p.arah as Arah,
   jawaban: p.jawaban as Jawaban | null,
@@ -67,7 +67,7 @@ export function makePenilaianIntensifService({ dal = penilaianDal, rawat = rawat
       tempat: tempat && { nama: tempat.nama, jenis: tempat.jenis, masukAt: tempat.masukAt, mutasiId: tempat.mutasiId },
       bahan,
       dokterSendiri,
-      riwayat: riwayat.map(keDTO),
+      riwayat: riwayat.map(kePenilaianDTO),
     };
   }
 
@@ -100,7 +100,7 @@ export function makePenilaianIntensifService({ dal = penilaianDal, rawat = rawat
   async function simpan(
     kunjunganId: string, input: SimpanPenilaianInput, actor: Actor, permintaanId?: string, kini = new Date(),
   ): Promise<PenilaianIntensifDTO> {
-    return keDTO(await simpanKiriman(
+    return kePenilaianDTO(await simpanKiriman(
       () => catat(kunjunganId, input, actor, permintaanId, kini),
       () => kirimanMilik(permintaanId, actor, (id) => dal.cari(id, [kunjunganId])),
     ));
@@ -111,9 +111,9 @@ export function makePenilaianIntensifService({ dal = penilaianDal, rawat = rawat
     if (!actor.pegawaiId || penilaian.dokterPegawaiId !== actor.pegawaiId) {
       throw Errors.forbidden(`Penilaian ini hanya bisa dikonfirmasi oleh ${penilaian.dokter}`);
     }
-    if (penilaian.disetujuiAt) return keDTO(penilaian);
+    if (penilaian.disetujuiAt) return kePenilaianDTO(penilaian);
     await dal.konfirmasi(penilaian.id, kini, actor.userId);
-    return keDTO((await dal.cari(penilaian.id)) ?? penilaian);
+    return kePenilaianDTO((await dal.cari(penilaian.id)) ?? penilaian);
   }
 
   async function konfirmasi(kunjunganId: string, penilaianId: string, actor: Actor, kini = new Date()): Promise<PenilaianIntensifDTO> {
