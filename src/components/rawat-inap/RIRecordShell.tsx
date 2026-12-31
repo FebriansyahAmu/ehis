@@ -11,6 +11,7 @@ import { CheckCircle2, RotateCcw, Lock, PencilLine } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import { toast } from "@/lib/ui/toastStore";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
+import { HALAMAN_AREA, type HalamanInap } from "@/lib/kunjungan/alamatRekam";
 import RIPatientHeader from "./RIPatientHeader";
 import RIRecordTabs from "./RIRecordTabs";
 import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
@@ -31,9 +32,11 @@ function toastSepPulang(k: KunjunganDTO) {
 export default function RIRecordShell({
   patient,
   terhubung,
+  area = "RawatInap",
 }: {
   patient: RawatInapPatientDetail;
   terhubung?: KunjunganTerhubung;
+  area?: HalamanInap;
 }) {
   const sk = useSelesaiKunjungan({
     kunjunganId: patient.id,
@@ -84,8 +87,8 @@ export default function RIRecordShell({
 
   return (
     <BingkaiRekamMedis patient={patient}>
-      <RIPatientHeader patient={patient} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <RIRecordTabs patient={patient} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
+      <RIPatientHeader patient={patient} halaman={HALAMAN_AREA[area]} headerAction={headerAction} selesaiAt={life.selesaiAt} />
+      <RIRecordTabs patient={patient} intensif={area === "Intensif"} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
 
       {dialog === "selesai" && (
         <SelesaikanDialog

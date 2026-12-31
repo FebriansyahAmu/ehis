@@ -1,55 +1,10 @@
 "use client";
 
-// Primitif tampilan kecil landing Rawat Inap: bilah komposisi okupansi, chip kelas, dan grup
-// tombol tersegmen (filter). Dipakai ringkasan, panel tempat tidur, peta bed, dan census.
-
 import type { ReactNode } from "react";
 import { cn } from "@/lib/ui/utils";
-import type { RIKelas } from "@/lib/data";
-import { BED_STATE_TONE, RI_KELAS_CFG, komposisi, type BedCounts } from "./riLandingShared";
 
 /** Perluasan area sentuh tombol kecil (24 px) ke ±44 px di layar sentuh, tanpa mengubah tata letak. */
 export const SENTUH = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1 pointer-coarse:before:-inset-y-2.5";
-
-/** Bilah komposisi okupansi bertumpuk (terisi · dipesan · tersedia · nonaktif), celah 2 px antarsegmen. */
-export function KomposisiBar({ counts, className, tebal = "h-2" }: { counts: BedCounts; className?: string; tebal?: string }) {
-  const seg = komposisi(counts);
-  const ringkas = seg.map((s) => `${BED_STATE_TONE[s.state].label} ${s.n}`).join(", ");
-  return (
-    <div
-      role="img"
-      aria-label={counts.total === 0 ? "Belum ada tempat tidur" : `Komposisi ${counts.total} tempat tidur: ${ringkas}`}
-      className={cn("flex w-full gap-0.5 overflow-hidden rounded-full bg-slate-100", tebal, className)}
-    >
-      {seg.map((s) => (
-        <span
-          key={s.state}
-          className={cn("h-full first:rounded-l-full last:rounded-r-full transition-[flex-grow] duration-500 motion-reduce:transition-none", BED_STATE_TONE[s.state].bar)}
-          style={{ flexGrow: s.n, flexBasis: 0 }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/** Chip kelas: titik identitas + label (atau ubin ikon bila `ikon`). */
-export function KelasChip({ kelas, ikon = false, className }: { kelas: RIKelas; ikon?: boolean; className?: string }) {
-  const cfg = RI_KELAS_CFG[kelas];
-  const Icon = cfg.icon;
-  if (ikon) {
-    return (
-      <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", cfg.tile, className)}>
-        <Icon className="size-3.5" />
-      </span>
-    );
-  }
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700", className)}>
-      <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", cfg.dot)} />
-      {cfg.label}
-    </span>
-  );
-}
 
 export interface OpsiSegmen<T extends string> {
   value: T;

@@ -15,7 +15,7 @@ const ASAL: AsalRekamMedis = {
   petunjuk: 'Terima pasien melalui worklist Rawat Jalan (panggil pasien, lalu tombol "Terima"), setelah itu rekam medis dapat dibuka.',
 };
 
-const SUMBER = sumberRekamMedis("RawatJalan", async (kunjungan, signal) => {
+const SUMBER = sumberRekamMedis(["RawatJalan"], async (kunjungan, signal) => {
   const { dpjpId } = kunjungan;
   const [pasien, dokter] = await Promise.all([
     getPatient(kunjungan.pasien.id, signal),

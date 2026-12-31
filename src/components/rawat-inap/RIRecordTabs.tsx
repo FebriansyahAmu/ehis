@@ -104,6 +104,23 @@ const TETAP_TERBUKA = new Set<string>(["rujukan-keluar", "pasien-pulang"]);
 const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
 
+interface KelompokTab {
+  judul: string;
+  tab: readonly TabDef[];
+}
+
+const KELOMPOK_BANGSAL: readonly KelompokTab[] = [
+  { judul: "Rekam Medis", tab: REKAM_MEDIS },
+  { judul: "Layanan", tab: LAYANAN },
+];
+
+const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
+
+const KELOMPOK_INTENSIF: readonly KelompokTab[] = [
+  { judul: "Perawatan Intensif", tab: UTAMA_INTENSIF.flatMap((id) => ALL_TABS.find((t) => t.id === id) ?? []) },
+  ...KELOMPOK_BANGSAL.map(({ judul, tab }) => ({ judul, tab: tab.filter((t) => !UTAMA_INTENSIF.includes(t.id)) })),
+];
+
 const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
 
 // ── NavItem ───────────────────────────────────────────────
@@ -139,11 +156,13 @@ function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string
 
 export default function RIRecordTabs({
   patient,
+  intensif,
   locked = false,
   onComplete,
   selesai,
 }: {
   patient: RawatInapPatientDetail;
+  intensif: boolean;
   /** Rekam medis terkunci (kunjungan Selesai) → blur + non-interaktif, KECUALI tab Pasien Pulang. */
   locked?: boolean;
   /** Selesaikan kunjungan dari tab Pasien Pulang. Absen → mode demo (sukses lokal). */
@@ -152,7 +171,8 @@ export default function RIRecordTabs({
   selesai?: SelesaiInfo;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
-  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "asesmen-awal");
+  const [active, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, intensif ? UTAMA_INTENSIF[0] : "asesmen-awal");
+  const kelompok = intensif ? KELOMPOK_INTENSIF : KELOMPOK_BANGSAL;
   const { session } = useSession();
   // Tab Pasien Pulang & Rujukan Keluar DIKECUALIKAN dari kunci: cetak resume/surat, rujukan + dokumen
   // administrasi kepulangan dikerjakan pasca-Selesai (BE: allowWhenLocked). Pola sama IGDRecordTabs.
@@ -205,7 +225,7 @@ export default function RIRecordTabs({
         className="flex shrink-0 overflow-x-auto border-b border-slate-200 bg-white px-2 md:hidden"
         aria-label="Navigasi rekam medis rawat inap"
       >
-        {ALL_TABS.map((tab) => {
+        {kelompok.flatMap((k) => k.tab).map((tab) => {
           const Icon = tab.icon;
           return (
             <button
@@ -239,33 +259,20 @@ export default function RIRecordTabs({
               <ClipboardList size={13} className="text-white" />
             </div>
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-indigo-200">Rawat Inap</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-indigo-200">{intensif ? "Perawatan Intensif" : "Rawat Inap"}</p>
               <p className="text-xs font-bold leading-none text-white">Rekam Medis</p>
             </div>
           </div>
         </div>
 
-        {/* Rekam Medis group */}
-        <div className="mb-2">
-          <p className="mb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Rekam Medis</p>
-          {REKAM_MEDIS.map((tab) => (
-            <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
-          ))}
-        </div>
-
-        {/* Divider */}
-        <div className="mx-3 mb-2 flex items-center gap-2">
-          <div className="h-px flex-1 bg-slate-100" />
-          <span className="text-[9px] font-bold uppercase tracking-widest text-slate-300">Layanan</span>
-          <div className="h-px flex-1 bg-slate-100" />
-        </div>
-
-        {/* Layanan group */}
-        <div>
-          {LAYANAN.map((tab) => (
-            <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
-          ))}
-        </div>
+        {kelompok.map(({ judul, tab: isi }) => (
+          <div key={judul} role="group" aria-label={judul} className="mb-2">
+            <p className="mb-1 px-4 text-[10px] font-semibold text-slate-500">{judul}</p>
+            {isi.map((tab) => (
+              <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
+            ))}
+          </div>
+        ))}
       </nav>
 
       {/* ── Tab content ── */}

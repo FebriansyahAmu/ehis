@@ -86,6 +86,7 @@ export function toPatient(k: KunjunganListItemDTO, L: Lookups): RawatInapPatient
     admitDate: k.waktuKunjungan,
     hariKe: hariKeFrom(k.waktuKunjungan),
     status,
+    diIntensif: k.areaRawat === "Intensif" && !k.selesaiAt,
     penjamin: toRIPenjamin(k.penjaminTipe),
     catatan: k.keluhan ?? undefined,
     titipan: k.titipan,

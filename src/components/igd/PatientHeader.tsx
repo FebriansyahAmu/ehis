@@ -9,6 +9,7 @@ import {
   ChevronRight, LogIn, LogOut,
 } from "lucide-react";
 import type { IGDPatientDetail, TriageLevel, IGDStatus } from "@/lib/data";
+import type { HalamanArea } from "@/lib/kunjungan/alamatRekam";
 import { cn } from "@/lib/utils";
 import TotalTagihanWidget from "@/components/shared/medical-records/TotalTagihanWidget";
 import { BilahVital } from "@/components/shared/medical-records/ttv/BilahVital";
@@ -273,10 +274,14 @@ function WaktuCard({
 
 export default function PatientHeader({
   patient,
+  halaman,
+  belumDiadmisi,
   headerAction,
   selesaiAt,
 }: {
   patient: IGDPatientDetail;
+  halaman: HalamanArea;
+  belumDiadmisi: boolean;
   headerAction?: ReactNode;
   /** Waktu selesai efektif (ISO) — kunjungan Completed. Null = masih dirawat. */
   selesaiAt?: string | null;
@@ -334,12 +339,15 @@ export default function PatientHeader({
             "flex items-center gap-2 border-b border-slate-100 px-3 py-2 md:px-4",
             cfg.topBarBg,
           )}>
-            <Link href="/ehis-care/igd" className="text-xs text-slate-400 transition hover:text-slate-600">IGD</Link>
+            <Link href={halaman.href} className="text-xs text-slate-400 transition hover:text-slate-600">{halaman.label}</Link>
             <ChevronRight size={11} className="shrink-0 text-slate-300" />
             <span className="text-xs font-medium text-slate-500">{patient.noKunjungan}</span>
             <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[10px] font-medium", STATUS_BADGE[patient.status])}>
               {patient.status}
             </span>
+            {belumDiadmisi && (
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium text-slate-700 ring-1 ring-slate-300">Belum diadmisi</span>
+            )}
             {patient.noBpjs && (
               <Link
                 href={`/ehis-eklaim/klaim?pasien=${encodeURIComponent(patient.noRM)}`}
@@ -353,7 +361,7 @@ export default function PatientHeader({
               <TotalTagihanWidget kunjunganId={patient.id} noRM={patient.noRM} />
               {headerAction}
               <Link
-                href="/ehis-care/igd"
+                href={halaman.href}
                 className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:bg-white hover:text-slate-700"
                 aria-label="Tutup"
               >

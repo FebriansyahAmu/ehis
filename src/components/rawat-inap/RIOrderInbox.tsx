@@ -9,7 +9,8 @@ import { cn } from "@/lib/ui/utils";
 import { RI_PENJAMIN_LABEL, fmtTglJam, inisial, relatif } from "./riLandingShared";
 import { labelKelas } from "@/lib/ruangan/jenisRuangan";
 import type { RIOrder } from "./riLandingAdapter";
-import { KelasChip, SENTUH } from "./riUi";
+import { KelasChip } from "@/components/shared/bed/KelasChip";
+import { SENTUH } from "./riUi";
 
 export type { RIOrder } from "./riLandingAdapter";
 

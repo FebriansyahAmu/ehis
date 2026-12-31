@@ -1,9 +1,8 @@
 import { useDialog } from "@/hooks/useDialog";
-import type { KunjunganListItemDTO } from "@/lib/api/kunjungan";
-import { BatalkanKunjunganDialog } from "./BatalkanKunjunganDialog";
+import { BatalkanKunjunganDialog, type KunjunganDibatalkan } from "./BatalkanKunjunganDialog";
 
-export function usePembatalan(daftar: readonly KunjunganListItemDTO[], onBerubah: () => void) {
-  const { isi, buka, ke, tampilkan, setBuka } = useDialog<KunjunganListItemDTO>();
+export function usePembatalan(daftar: readonly KunjunganDibatalkan[], onBerubah: () => void) {
+  const { isi, buka, ke, tampilkan, setBuka } = useDialog<KunjunganDibatalkan>();
   const cari = (id: string) => daftar.find((k) => k.id === id);
   const kunjungan = isi && (cari(isi.id) ?? isi);
 

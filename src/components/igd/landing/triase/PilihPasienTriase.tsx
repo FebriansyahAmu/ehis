@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cariPasienTriase, type PasienTriaseDTO } from "@/lib/api/triase";
 import { cn } from "@/lib/ui/utils";
-import { fmtDurasi, inisial, menitSejak, peringkat, type IgdItem } from "../igdLanding";
+import { fmtDurasi, menitSejak } from "@/lib/time/durasi";
+import { inisial, peringkat, type IgdItem } from "../igdLanding";
 import { TriaseLencana } from "../igdUi";
 import { NAMA_MIN, UNIT_LABEL, saranNama, type SubjekTriase } from "./subjekTriase";
 

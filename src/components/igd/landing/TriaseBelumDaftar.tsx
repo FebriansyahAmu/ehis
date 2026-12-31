@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import type { TriasePraDTO } from "@/lib/api/triase";
 import { cn } from "@/lib/ui/utils";
 import { SENTUH } from "@/components/shared/landing/Segmen";
-import { fmtDurasi, fmtJam, menitSejak, type TriaseKode } from "./igdLanding";
+import { fmtDurasi, menitSejak } from "@/lib/time/durasi";
+import { fmtJam, type TriaseKode } from "./igdLanding";
 import { TriaseLencana } from "./igdUi";
 
 const TUNGGU_MENIT = 15;

@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
 import RecordGateScreen, { type RecordGateVariant } from "@/components/shared/RecordGateScreen";
+import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import { BingkaiRekamMedis, type PasienRekamMedis } from "./BingkaiRekamMedis";
 import { LayarMuatan, type AsalLayar } from "./LayarMuatan";
 import type { IsiRekamMedis, MuatanRekamMedis } from "./useRekamMedis";
@@ -16,15 +18,18 @@ function alasanDitahan(status: string, belumDiterima: readonly string[]): Record
   return belumDiterima.includes(status) ? "belum-diterima" : null;
 }
 
-export function LayarRekamMedis<P extends PasienRekamMedis>({ rekam, asal, children }: {
+export function LayarRekamMedis<P extends PasienRekamMedis>({ rekam, asal, arahkan, children }: {
   rekam: MuatanRekamMedis<P>;
   asal: AsalRekamMedis;
+  arahkan?: (kunjungan: KunjunganDTO) => string | null;
   children: (isi: IsiRekamMedis<P>) => ReactNode;
 }) {
   const { data, galat, segar, muat } = rekam;
   const isi = data?.isi;
   const ditahan = isi ? alasanDitahan(isi.kunjungan.status, asal.belumDiterima) : null;
-  const bisaDibuka = Boolean(isi) && !ditahan;
+  const tujuan = isi ? (arahkan?.(isi.kunjungan) ?? null) : null;
+  const bisaDibuka = Boolean(isi) && !ditahan && !tujuan;
+  if (segar && tujuan) redirect(tujuan);
 
   return (
     <LayarMuatan nama="Rekam medis" asal={asal} isi={segar || bisaDibuka ? isi : undefined} galat={galat} onUlang={() => void muat()}>

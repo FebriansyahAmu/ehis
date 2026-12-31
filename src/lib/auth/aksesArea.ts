@@ -1,3 +1,4 @@
+import { canAccessUnit } from "@/lib/auth/careUnit";
 import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 
 export type AksiArea = "baca" | "tulis";
@@ -14,6 +15,11 @@ export interface PosisiPasien {
 }
 
 export const diAreaPasien = ({ areaKerja }: Pick<PetugasArea, "areaKerja">, area: AreaRawat): boolean => areaKerja.includes(area);
+
+export type PetugasCakupan = Parameters<typeof canAccessUnit>[0] & Pick<PetugasArea, "areaKerja">;
+
+export const dalamCakupan = (petugas: PetugasCakupan, { unit, areaRawat }: { unit: string; areaRawat: AreaRawat }): boolean =>
+  canAccessUnit(petugas, unit) || diAreaPasien(petugas, areaRawat);
 
 export function bolehDiArea(petugas: PetugasArea, { area, areaLain, dpjpPegawaiId }: PosisiPasien, aksi: AksiArea): boolean {
   if (diAreaPasien(petugas, area)) return true;

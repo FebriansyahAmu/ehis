@@ -14,5 +14,5 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function RIPatientPage({ params }: Params) {
   const { id } = await params;
   const demo = rawatInapPatientDetails[id];
-  return demo ? <RIRecordShell key={id} patient={demo} /> : <RIRecordResolver key={id} id={id} />;
+  return demo ? <RIRecordShell key={id} patient={demo} /> : <RIRecordResolver key={id} id={id} area="RawatInap" />;
 }

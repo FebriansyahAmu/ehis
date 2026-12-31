@@ -2,20 +2,17 @@
 // Menurunkan kelas ruangan, status okupansi bed, dan konfigurasi tampilan dari master
 // (LocationNode RI) + alokasi bed aktif (BedAllocationDTO). Tanpa data mock.
 
-import type { LucideIcon } from "lucide-react";
-import { Activity, Baby, BedDouble, Crown, Heart, HeartPulse, MonitorDot, ShieldAlert, Star, ToyBrick, Users } from "lucide-react";
 import type { LocationNode } from "@/components/master/ruangan/ruanganShared";
 import type { BedAllocationDTO } from "@/lib/api/bedAllocation";
 import type { RIKelas, RIPenjamin } from "@/lib/data";
-import { KELAS_BANGSAL, KELAS_KHUSUS, LABEL_KELAS, kelasRuangan, ruangInap } from "@/lib/ruangan/jenisRuangan";
-
-export type BedState = "available" | "occupied" | "reserved" | "inactive";
+import { kelasRuangan, ruangInap } from "@/lib/ruangan/jenisRuangan";
+import type { KeadaanBed } from "@/lib/ruangan/okupansi";
 
 export interface BedItem {
   bed: LocationNode["beds"][number];
   room: LocationNode;
   kelas: RIKelas;
-  state: BedState;
+  state: KeadaanBed;
   alloc?: BedAllocationDTO;
 }
 
@@ -35,7 +32,7 @@ export function buildBedItems(rooms: LocationNode[], allocByBed: Map<string, Bed
     const kelas = riKelasOf(room);
     for (const bed of room.beds) {
       const alloc = allocByBed.get(bed.id);
-      const state: BedState =
+      const state: KeadaanBed =
         bed.status !== "active"
           ? "inactive"
           : alloc?.status === "Occupied"
@@ -49,89 +46,12 @@ export function buildBedItems(rooms: LocationNode[], allocByBed: Map<string, Bed
   return items;
 }
 
-export interface BedCounts {
-  total: number;
-  occupied: number;
-  reserved: number;
-  available: number;
-  inactive: number;
-  /** Bed aktif (total − nonaktif) — basis BOR. */
-  active: number;
-  /** % okupansi = terisi / bed aktif. */
-  bor: number;
-}
-
-export function countBeds(items: BedItem[]): BedCounts {
-  const occupied = items.filter((b) => b.state === "occupied").length;
-  const reserved = items.filter((b) => b.state === "reserved").length;
-  const available = items.filter((b) => b.state === "available").length;
-  const inactive = items.filter((b) => b.state === "inactive").length;
-  const active = items.length - inactive;
-  return {
-    total: items.length,
-    occupied, reserved, available, inactive, active,
-    bor: active === 0 ? 0 : Math.round((occupied / active) * 100),
-  };
-}
-
-// ── Konfigurasi tampilan per-kelas ───────────────────────────────────────────
-// Warna kelas = IDENTITAS (ikon kecil/titik), bukan status. Status okupansi punya palet sendiri
-// (BED_STATE_TONE) sehingga keduanya tak berebut perhatian. Tanpa ungu/violet/indigo.
-export interface KelasCfg {
-  label: string;
-  icon: LucideIcon;
-  /** Ubin ikon lembut (bg-100 + teks-700). */
-  tile: string;
-  /** Titik identitas kelas (bg-500). */
-  dot: string;
-}
-
-const INTENSIF = { tile: "bg-rose-100 text-rose-700", dot: "bg-rose-500" };
-
-export const RI_KELAS_CFG: Record<RIKelas, KelasCfg> = {
-  ICU:           { label: LABEL_KELAS.ICU,           icon: Activity,    ...INTENSIF },
-  ICCU:          { label: LABEL_KELAS.ICCU,          icon: Heart,       ...INTENSIF },
-  NICU:          { label: LABEL_KELAS.NICU,          icon: Baby,        ...INTENSIF },
-  PICU:          { label: LABEL_KELAS.PICU,          icon: ToyBrick,    ...INTENSIF },
-  Intensif_Lain: { label: LABEL_KELAS.Intensif_Lain, icon: MonitorDot,  ...INTENSIF },
-  HCU:           { label: LABEL_KELAS.HCU,           icon: HeartPulse,  tile: "bg-orange-100 text-orange-700", dot: "bg-orange-500" },
-  Isolasi:       { label: LABEL_KELAS.Isolasi,       icon: ShieldAlert, tile: "bg-teal-100 text-teal-700",     dot: "bg-teal-500" },
-  VIP:           { label: LABEL_KELAS.VIP,           icon: Crown,       tile: "bg-amber-100 text-amber-700",   dot: "bg-amber-500" },
-  Kelas_1:       { label: LABEL_KELAS.Kelas_1,       icon: Star,        tile: "bg-sky-100 text-sky-700",       dot: "bg-sky-500" },
-  Kelas_2:       { label: LABEL_KELAS.Kelas_2,       icon: BedDouble,   tile: "bg-cyan-100 text-cyan-700",     dot: "bg-cyan-500" },
-  Kelas_3:       { label: LABEL_KELAS.Kelas_3,       icon: Users,       tile: "bg-slate-200 text-slate-700",   dot: "bg-slate-500" },
-};
-
-// ── Palet status okupansi bed (satu sumber untuk ringkasan, bilah komposisi, peta) ──
-// Terisi = keadaan normal bangsal → biru langit tenang (bukan merah); merah dipakai hanya
-// untuk BOR padat. Tersedia = emerald (aksen modul), dipesan = amber (perlu tindak lanjut).
-export interface StateTone {
-  label: string;
-  /** Segmen bilah/titik. */
-  bar: string;
-  /** Teks angka/label. */
-  text: string;
-  /** Permukaan ubin bed di peta. */
-  surface: string;
-}
-
-export const BED_STATE_TONE: Record<BedState, StateTone> = {
-  occupied:  { label: "Terisi",   bar: "bg-sky-500",     text: "text-sky-700",     surface: "bg-sky-50/70 ring-sky-200/80" },
-  reserved:  { label: "Dipesan",  bar: "bg-amber-400",   text: "text-amber-700",   surface: "bg-amber-50/80 ring-amber-200/80" },
-  available: { label: "Tersedia", bar: "bg-emerald-500", text: "text-emerald-700", surface: "bg-white ring-emerald-200" },
-  inactive:  { label: "Nonaktif", bar: "bg-slate-300",   text: "text-slate-500",   surface: "bg-slate-50 ring-0 outline-1 outline-dashed outline-slate-300" },
-};
-
-export const BED_STATE_ORDER: BedState[] = ["occupied", "reserved", "available", "inactive"];
-
 /** Nada BOR — ideal Depkes 60–85%: di bawah = amber, ideal = emerald, padat (> 85) = merah. */
 export function borTone(bor: number): { label: string; text: string; bar: string; badge: string } {
   if (bor > 85) return { label: "Padat", text: "text-red-700", bar: "bg-red-500", badge: "bg-red-100 text-red-800" };
   if (bor >= 60) return { label: "Ideal", text: "text-emerald-700", bar: "bg-emerald-500", badge: "bg-emerald-100 text-emerald-800" };
   return { label: "Di bawah ideal", text: "text-amber-700", bar: "bg-amber-400", badge: "bg-amber-100 text-amber-800" };
 }
-
-export const RI_KELAS_ORDER: RIKelas[] = [...KELAS_KHUSUS, ...KELAS_BANGSAL];
 
 export const RI_PENJAMIN_LABEL: Record<RIPenjamin, string> = {
   BPJS_PBI: "BPJS PBI", BPJS_Non_PBI: "BPJS Non-PBI",
@@ -205,9 +125,4 @@ export function fmtTgl(iso: string): string {
 export function inisial(nama: string): string {
   const k = nama.trim().split(/\s+/).filter(Boolean);
   return ((k[0]?.[0] ?? "") + (k.length > 1 ? k[k.length - 1][0] : "")).toUpperCase() || "?";
-}
-
-/** Segmen komposisi okupansi (urutan tetap) — dipakai bilah ringkasan & peta. */
-export function komposisi(c: BedCounts): { state: BedState; n: number }[] {
-  return BED_STATE_ORDER.map((state) => ({ state, n: c[state] })).filter((x) => x.n > 0);
 }

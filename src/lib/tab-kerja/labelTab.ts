@@ -1,4 +1,4 @@
-import { BedDouble, FlaskConical, Pill, Radiation, Siren, Stethoscope, UserRound, type LucideIcon } from "lucide-react";
+import { BedDouble, FlaskConical, HeartPulse, Pill, Radiation, Siren, Stethoscope, UserRound, type LucideIcon } from "lucide-react";
 import { MODULES, canSeeModule, getNav, visibleModules, type Can, type ModuleDescriptor } from "@/lib/navigation";
 import { tabKlinis, unitKlinis, type TabKerja } from "./aturanTab";
 
@@ -11,6 +11,7 @@ export interface LabelTab {
 const UNIT_KLINIS: Record<string, { nama: string; ikon: LucideIcon }> = {
   igd: { nama: "IGD", ikon: Siren },
   "rawat-inap": { nama: "Rawat Inap", ikon: BedDouble },
+  intensif: { nama: "Intensif", ikon: HeartPulse },
   "rawat-jalan": { nama: "Rawat Jalan", ikon: Stethoscope },
   farmasi: { nama: "Farmasi", ikon: Pill },
   laboratorium: { nama: "Lab", ikon: FlaskConical },

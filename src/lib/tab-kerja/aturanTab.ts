@@ -15,8 +15,9 @@ export interface TabKerja {
 }
 
 const PASIEN = /^\/ehis-registration\/pasien\/([^/]+)/;
-const KLINIS = /^\/ehis-care\/(igd|rawat-inap|rawat-jalan|farmasi|laboratorium|radiologi)\/(?!konsultasi\/)([^/]+)/;
+const KLINIS = /^\/ehis-care\/(igd|rawat-inap|intensif|rawat-jalan|farmasi|laboratorium|radiologi)\/(?!konsultasi\/)([^/]+)/;
 const MODUL = /^\/ehis-([a-z]+)(?:\/|$)/;
+const HALAMAN_KUNJUNGAN: ReadonlySet<string> = new Set(["igd", "rawat-inap", "intensif", "rawat-jalan"]);
 
 const tanpaParam = (url: string): string => url.split(/[?#]/, 1)[0];
 
@@ -27,12 +28,12 @@ export function kunciAlamat(url: string): string | null {
   const pasien = PASIEN.exec(alamat)?.[1];
   if (pasien) return `pasien:${pasien}`;
   const klinis = KLINIS.exec(alamat);
-  if (klinis) return `klinis:${klinis[1]}/${klinis[2]}`;
+  if (klinis) return `klinis:${HALAMAN_KUNJUNGAN.has(klinis[1]) ? "kunjungan" : klinis[1]}/${klinis[2]}`;
   const modul = MODUL.exec(alamat)?.[1];
   return modul ? `modul:${modul}` : null;
 }
 
-export const unitKlinis = (tab: TabKerja): string | null => /^klinis:([^/]+)\//.exec(tab.id)?.[1] ?? null;
+export const unitKlinis = ({ url }: Pick<TabKerja, "url">): string | null => KLINIS.exec(tanpaParam(url))?.[1] ?? null;
 
 export const tabKlinis = (tab: TabKerja): boolean => unitKlinis(tab) !== null;
 

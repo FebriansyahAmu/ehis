@@ -14,8 +14,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { pesanKirim } from "@/hooks/useKirim";
 import { useMuat } from "@/hooks/useMuat";
 import { teksTanggal } from "@/lib/antrean/apm/tiket";
-import { cancelKunjungan, getCancelEligibility, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
+import { cancelKunjungan, getCancelEligibility } from "@/lib/api/kunjungan";
 import { nomorSepTerbit } from "@/lib/kunjungan/belumSelesai";
+import type { KunjunganListItemDTO } from "@/lib/schemas/kunjungan";
 import { localYmd } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { PenahanBatal } from "./PenahanBatal";
@@ -23,8 +24,13 @@ import { teksPembatalan } from "./teksPembatalan";
 
 const PESAN = "rounded-xl p-3 text-xs/relaxed";
 
+export type KunjunganDibatalkan = Pick<KunjunganListItemDTO, "id" | "version" | "unit" | "poli" | "waktuKunjungan" | "noKunjungan"> & {
+  pasien: Pick<KunjunganListItemDTO["pasien"], "nama">;
+  sep: Pick<NonNullable<KunjunganListItemDTO["sep"]>, "noSep" | "status"> | null;
+};
+
 interface Props {
-  kunjungan: KunjunganListItemDTO;
+  kunjungan: KunjunganDibatalkan;
   open: boolean;
   onTutup: () => void;
   onBerubah: () => void;

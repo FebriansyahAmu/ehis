@@ -1,21 +1,22 @@
 // ABAC unit-scope untuk domain klinis (FLOWS §6: scopeBy(actor) di Service, anti-IDOR).
-// Membatasi akses rekam medis ke kunjungan yang unit-nya termasuk unit kerja user.
+// Membatasi akses rekam medis ke kunjungan yang unit-nya atau area rawatnya termasuk unit kerja user.
 // Superuser/role global = bebas. Di luar scope → notFound (sembunyikan keberadaan, bukan 403).
 //
 // Dipakai domain klinis pengganti `kunjunganDal.findById` saat memuat kunjungan untuk
 // keperluan rekam medis (triase/observasi/cppt/diagnosa/asesmen/…).
 
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { canAccessUnit } from "@/lib/auth/careUnit";
+import { dalamCakupan } from "@/lib/auth/aksesArea";
 import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
 import type { Tx } from "@/lib/db/prisma";
+import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 
-type KunjunganLite = { id: string; unit: string };
+type KunjunganLite = { id: string; unit: string; areaRawat: AreaRawat };
 
 /** Lempar notFound bila kunjungan di luar unit kerja actor (anti-IDOR). */
 export function assertUnitInScope(actor: Actor, kunjungan: KunjunganLite): void {
-  if (!canAccessUnit(actor, kunjungan.unit)) {
+  if (!dalamCakupan(actor, kunjungan)) {
     throw Errors.notFound("Kunjungan tidak ditemukan");
   }
 }
@@ -35,7 +36,7 @@ export async function loadKunjunganInScope(
 ) {
   const k = await kunjunganDal.findById(kunjunganId, tx);
   if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-  if (opts?.onDenied && !canAccessUnit(actor, k.unit)) {
+  if (opts?.onDenied && !dalamCakupan(actor, k)) {
     opts.onDenied({ id: k.id, patientId: k.patientId, unit: k.unit });
   }
   assertUnitInScope(actor, k);

@@ -1,63 +1,63 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useCan } from "@/components/auth/Can";
+import { susunPasienIgd } from "@/components/igd/susunPasienIgd";
+import { LayarMemuat } from "@/components/layout/LayarMemuat";
+import type { PasienRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
 import { LayarRekamMedis, type AsalRekamMedis } from "@/components/shared/rekam-medis/LayarRekamMedis";
 import { sumberRekamMedis, useRekamMedis } from "@/components/shared/rekam-medis/useRekamMedis";
-import { listActiveBedAllocations } from "@/lib/api/bedAllocation";
-import { getDokter } from "@/lib/api/dokter";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
-import { getPatient } from "@/lib/api/patients";
-import { getTree } from "@/lib/api/ruangan";
-import { kelasRawat } from "@/lib/ruangan/jenisRuangan";
-import { dtoToRawatInapPatientDetail, type RIDetailOpts } from "./riDetailApi";
-import { riKelasOf, riRoomsFromTree } from "./riLandingShared";
+import type { IGDPatientDetail, RawatInapPatientDetail } from "@/lib/data";
+import { HALAMAN_AREA, pindahHalaman, type HalamanInap } from "@/lib/kunjungan/alamatRekam";
 import RIRecordShell from "./RIRecordShell";
+import { susunPasienRi } from "./susunPasienRi";
 
-const ASAL: AsalRekamMedis = {
-  href: "/ehis-care/rawat-inap",
-  label: "Ke Worklist Rawat Inap",
-  belumDiterima: ["Registered"],
-  petunjuk: 'Terima order melalui "Order Masuk — Menunggu Diterima" di worklist bangsal Rawat Inap, lalu rekam medis dapat dibuka.',
-};
-
-
-async function ambilPenempatan(
-  { id, ruanganId, kelas }: KunjunganDTO,
-  signal: AbortSignal,
-): Promise<Pick<RIDetailOpts, "ruanganNama" | "noBed" | "kelas">> {
-  const [ruangan, alokasi] = await Promise.all([
-    getTree(signal).then(riRoomsFromTree).catch(() => []),
-    listActiveBedAllocations(undefined, signal).catch(() => []),
-  ]);
-  const milik = alokasi.filter((a) => a.kunjunganId === id);
-  const ditempati = milik.find((a) => a.status === "Occupied") ?? milik[0];
-  const kamar = ruangan.find((r) => r.id === ruanganId);
-  return {
-    ruanganNama: kamar?.name,
-    noBed: ruangan.flatMap((r) => r.beds).find((b) => b.id === ditempati?.bedId)?.kode,
-    kelas: kamar ? riKelasOf(kamar) : (kelasRawat(kelas) ? kelas : undefined),
-  };
-}
-
-const SUMBER = sumberRekamMedis("RawatInap", async (kunjungan, signal) => {
-  const [pasien, dpjp, penempatan] = await Promise.all([
-    getPatient(kunjungan.pasien.id, signal),
-    kunjungan.dpjpId ? getDokter(kunjungan.dpjpId, signal).catch(() => null) : null,
-    ambilPenempatan(kunjungan, signal),
-  ]);
-  return dtoToRawatInapPatientDetail(kunjungan, pasien, {
-    ...penempatan,
-    dpjpNama: dpjp?.namaTampil,
-    spesialis: dpjp?.spesialisLabel,
-  });
+const RekamIgd = dynamic(() => import("@/components/igd/IGDRecordShell"), {
+  loading: () => <LayarMemuat label="Memuat rekam medis" />,
 });
 
-export default function RIRecordResolver({ id }: { id: string }) {
+type PasienInap = PasienRekamMedis & ({ igd: IGDPatientDetail } | { inap: RawatInapPatientDetail });
+
+const ASAL: Record<HalamanInap, AsalRekamMedis> = {
+  RawatInap: {
+    href: HALAMAN_AREA.RawatInap.href,
+    label: "Ke Worklist Rawat Inap",
+    belumDiterima: ["Registered"],
+    petunjuk: 'Terima order melalui "Order Masuk — Menunggu Diterima" di worklist bangsal Rawat Inap, lalu rekam medis dapat dibuka.',
+  },
+  Intensif: {
+    href: HALAMAN_AREA.Intensif.href,
+    label: "Ke Perawatan Intensif",
+    belumDiterima: ["Registered"],
+    petunjuk: 'Terima pasiennya di tab "Menunggu masuk" Perawatan Intensif, lalu rekam medisnya bisa dibuka.',
+  },
+};
+
+async function susunPasien(kunjungan: KunjunganDTO, signal: AbortSignal): Promise<PasienInap> {
+  if (kunjungan.unit === "IGD") {
+    const igd = await susunPasienIgd(kunjungan, signal);
+    return { name: igd.name, noRM: igd.noRM, igd };
+  }
+  const inap = await susunPasienRi(kunjungan, signal);
+  return { name: inap.name, noRM: inap.noRM, inap };
+}
+
+const SUMBER = sumberRekamMedis(["RawatInap", "IGD"], susunPasien);
+
+export default function RIRecordResolver({ id, area }: { id: string; area: HalamanInap }) {
   const rekam = useRekamMedis(SUMBER, id);
+  const bolehIntensif = useCan()("clinical.intensif", "read");
   const { gantiKunjungan, muat } = rekam;
 
   return (
-    <LayarRekamMedis rekam={rekam} asal={ASAL}>
-      {({ patient, kunjungan }) => <RIRecordShell patient={patient} terhubung={{ kunjungan, gantiKunjungan, muat }} />}
+    <LayarRekamMedis rekam={rekam} asal={ASAL[area]} arahkan={(kunjungan) => pindahHalaman(kunjungan, area, bolehIntensif)}>
+      {({ patient, kunjungan }) => {
+        const terhubung = { kunjungan, gantiKunjungan, muat };
+        return "igd" in patient
+          ? <RekamIgd patient={patient.igd} terhubung={terhubung} halaman={HALAMAN_AREA[area]} />
+          : <RIRecordShell patient={patient.inap} terhubung={terhubung} area={area} />;
+      }}
     </LayarRekamMedis>
   );
 }
