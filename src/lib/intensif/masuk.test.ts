@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { waktuMasukIntensif } from "./masuk";
+import { waktuMasukIntensif, waktuMasukJenis } from "./masuk";
 
 const hari = (tanggal: number) => new Date(Date.UTC(2026, 11, tanggal, 3));
 const pindah = (dariKelas: string | null, keKelas: string, selesaiAt: Date | null) => ({ dariKelas, keKelas, selesaiAt });
@@ -25,5 +25,14 @@ describe("waktuMasukIntensif", () => {
 
   it("mengabaikan perpindahan yang masih diajukan", () => {
     expect(waktuMasukIntensif([pindah("Kelas_1", "ICU", null)], hari(10))).toEqual(hari(10));
+  });
+});
+
+describe("waktuMasukJenis", () => {
+  const riwayat = [pindah("Kelas_1", "ICU", hari(12)), pindah("ICU", "ICU", hari(13)), pindah("ICU", "HCU", hari(14))];
+
+  it("dihitung per jenis ruangan, dan tidak berubah saat pindah ke ruangan yang jenisnya sama", () => {
+    expect(waktuMasukJenis(riwayat, hari(10), "ICU")).toEqual(hari(12));
+    expect(waktuMasukJenis(riwayat, hari(10), "HCU")).toEqual(hari(14));
   });
 });

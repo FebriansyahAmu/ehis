@@ -14,7 +14,7 @@ const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
 
 const dal = {
   listPasien: vi.fn(), listRuangan: vi.fn(), listAdmisi: vi.fn(), listPindah: vi.fn(),
-  listAlokasi: vi.fn(), listTandaVital: vi.fn(), listObat: vi.fn(),
+  listAlokasi: vi.fn(), listTandaVital: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
 };
 const muatBatas = vi.fn<(kodeObat: readonly string[]) => Promise<PenilaiBatas>>(async () => susunPenilaiBatas(["HighAlert"], new Map()));
 const layanan = makePapanService({
@@ -45,6 +45,9 @@ beforeEach(() => {
   muatBatas.mockClear();
   Object.values(dal).forEach((f) => f.mockReset().mockResolvedValue([]));
 });
+
+const nilai = (kunjunganId: string, arah: string, memenuhi: boolean, prioritas: number | null, pada: string, isi: object = {}) =>
+  ({ kunjunganId, arah, jenisRuangan: "ICU", memenuhi, prioritas, disetujuiAt: jam(pada), createdAt: jam(pada), ...isi });
 
 describe("papan perawatan intensif", () => {
   it("menampilkan bed terisi, dipesan, kosong, dan nonaktif menurut nomornya", async () => {
@@ -128,6 +131,36 @@ describe("papan perawatan intensif", () => {
     dal.listObat.mockResolvedValue([resep("Parasetamol 500 mg", "Joko"), resep("Dopamin 200 mg", "Joko")]);
     await layanan.papan(ICU, KINI);
     expect(muatBatas).toHaveBeenCalledWith(["Dopamin 200 mg"]);
+  });
+
+  it("menampilkan prioritas dan kesiapan keluar dari penilaian yang terakhir", async () => {
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([pasien("Joko"), pasien("Siti"), pasien("Rahmat")]);
+    dal.listPenilaian.mockResolvedValue([
+      nilai("Joko", "Masuk", true, 1, "01:00"), nilai("Joko", "Keluar", true, null, "03:00"),
+      nilai("Siti", "Keluar", true, null, "01:00"), nilai("Siti", "Masuk", true, 2, "03:00"),
+    ]);
+    const { ruangan: [{ tanpaBed }] } = await layanan.papan(ICU, KINI);
+    expect(tanpaBed.map(({ nama, prioritas, siapKeluar }) => [nama, prioritas, siapKeluar])).toEqual([["Joko", 1, true], ["Siti", 2, false], ["Rahmat", null, false]]);
+  });
+
+  it("tidak memakai penilaian dari ruangan lain atau perawatan intensif sebelumnya", async () => {
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([
+      pasien("Joko"),
+      pasien("Siti", { mutasi: [{ status: "Selesai", selesaiAt: jam("03:00"), dariKelas: "Kelas_1", keKelas: "ICU", keRuanganId: "icu", keRuanganNama: "ICU" }] }),
+    ]);
+    dal.listPenilaian.mockResolvedValue([nilai("Joko", "Keluar", true, null, "02:00", { jenisRuangan: "HCU" }), nilai("Siti", "Masuk", true, 1, "02:00"), nilai("Siti", "Keluar", true, null, "02:30")]);
+    const { ruangan: [{ tanpaBed }] } = await layanan.papan(ICU, KINI);
+    expect(tanpaBed.map(({ prioritas, siapKeluar }) => [prioritas, siapKeluar])).toEqual([[null, false], [null, false]]);
+  });
+
+  it("menandai penilaian yang belum dikonfirmasi dokter dan belum menyebut pasiennya siap keluar", async () => {
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([pasien("Joko")]);
+    dal.listPenilaian.mockResolvedValue([nilai("Joko", "Keluar", true, null, "02:00", { disetujuiAt: null })]);
+    const { ruangan: [{ tanpaBed: [joko] }] } = await layanan.papan(ICU, KINI);
+    expect(joko).toMatchObject({ siapKeluar: false, menungguDokter: true });
   });
 
   it("tidak mengirim diagnosis dan NIK", async () => {

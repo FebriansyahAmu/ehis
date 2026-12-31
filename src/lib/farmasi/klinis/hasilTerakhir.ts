@@ -1,6 +1,6 @@
 import { ejaanBaku, kataDari } from "@/lib/alergi/ejaan";
 import { angkaHasil } from "@/lib/lab/angkaHasil";
-import type { AsalHasil, HasilTerakhirDTO, NilaiPantau, ParameterPantau } from "@/lib/schemas/farmasi/klinis";
+import type { AsalHasil, HasilTerakhirDTO, NilaiPantau, ParameterDicari } from "@/lib/schemas/farmasi/klinis";
 
 export interface HasilPasien {
   asal: AsalHasil;
@@ -70,7 +70,7 @@ const dariVital = (vital: VitalPasien | null, dicari: ReadonlySet<string>): Hasi
     : [];
 
 export function hasilTerakhir(
-  parameter: readonly ParameterPantau[], { lab, vital }: { lab: readonly HasilPasien[]; vital: VitalPasien | null },
+  parameter: readonly ParameterDicari[], { lab, vital }: { lab: readonly HasilPasien[]; vital: VitalPasien | null },
 ): HasilTerakhirDTO[] {
   return parameter.flatMap(({ id, nama, satuan }) => {
     const dicari = kata(nama);

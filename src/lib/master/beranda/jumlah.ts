@@ -17,6 +17,7 @@ export const IZIN_JUMLAH = {
   icd: "master.icd",
   skalaRisiko: "master.skala",
   skalaPenyakit: "master.skala",
+  kriteriaIntensif: "master.skala",
   triase: "master.triase",
   enumStatus: "master.konfigurasi",
   templateAnamnesis: "master.konfigurasi",

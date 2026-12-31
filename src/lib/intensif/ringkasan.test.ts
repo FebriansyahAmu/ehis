@@ -4,7 +4,8 @@ import { daftarPenghuni, hitungPasien, pilihPasien, type PilihanPasien } from ".
 
 const pasien = (nama: string, isi: Partial<PasienIntensifDTO> = {}): PasienIntensifDTO => ({
   kunjunganId: nama, nama, noRm: `RM-${nama}`, gender: "L", usia: null, dpjpNama: null, belumDiadmisi: false, bisaDibuka: true, hariKe: 1,
-  ventilator: null, vasoaktif: [], tandaVital: null, pantauan: { jatuhTempoAt: "", lewatMenit: 0 }, pindahKe: null, ...isi,
+  ventilator: null, vasoaktif: [], tandaVital: null, pantauan: { jatuhTempoAt: "", lewatMenit: 0 }, pindahKe: null,
+  prioritas: null, siapKeluar: false, menungguDokter: false, ...isi,
 });
 const terlambat = (lewatMenit: number) => ({ jatuhTempoAt: "", lewatMenit });
 const bed = (nama: string, isi: PasienIntensifDTO | null = null): BedIntensifDTO =>
@@ -31,6 +32,10 @@ describe("ringkasan perawatan intensif", () => {
 
   it("menghitung pasien per keadaan", () => {
     expect(hitungPasien(SEMUA)).toEqual({ ventilator: 2, terlambat: 2, keluar: 1 });
+  });
+
+  it("menghitung pasien yang dinyatakan siap keluar walaupun pindahnya belum diajukan", () => {
+    expect(hitungPasien(daftarPenghuni([ruangan("icu", { bed: [bed("Bed 1", pasien("Tono", { siapKeluar: true }))] })])).keluar).toBe(1);
   });
 
   it("menyaring menurut keadaan, ruangan, dan kata kunci", () => {

@@ -26,6 +26,7 @@ const JUMLAH_HALAMAN: Readonly<Record<string, KunciJumlah>> = {
   "/ehis-master/katalog-keperawatan": "keperawatan",
   "/ehis-master/skala-risiko": "skalaRisiko",
   "/ehis-master/skala-penyakit": "skalaPenyakit",
+  "/ehis-master/kriteria-intensif": "kriteriaIntensif",
   "/ehis-master/triase-igd": "triase",
   "/ehis-master/asesmen-katalog": "asesmen",
   "/ehis-master/status-enum": "enumStatus",

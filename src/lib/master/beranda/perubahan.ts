@@ -20,6 +20,7 @@ export const SUMBER_PERUBAHAN = {
   asesmen: { label: "Katalog asesmen", izin: "master.katalog", href: "/ehis-master/asesmen-katalog" },
   skalaRisiko: { label: "Skala risiko", izin: "master.skala", href: "/ehis-master/skala-risiko" },
   skalaPenyakit: { label: "Skala penyakit", izin: "master.skala", href: "/ehis-master/skala-penyakit" },
+  kriteriaIntensif: { label: "Kriteria intensif", izin: "master.skala", href: "/ehis-master/kriteria-intensif" },
   triase: { label: "Triase IGD", izin: "master.triase", href: "/ehis-master/triase-igd" },
   enumStatus: { label: "Status enum", izin: "master.konfigurasi", href: "/ehis-master/status-enum" },
   templateAnamnesis: { label: "Template anamnesis", izin: "master.konfigurasi", href: "/ehis-master/template-anamnesis" },

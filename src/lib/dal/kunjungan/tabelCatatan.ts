@@ -50,6 +50,7 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
     "penilaian_pediatrik",
     "penilaian_skala",
     "penilaian_komposit",
+    "penilaian_intensif",
   ),
   keperawatan: [
     ...tetap("mar_entry", "intake_output_target", "iwl_manual"),

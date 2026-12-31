@@ -1,6 +1,7 @@
 import { dalamCakupan, type PetugasCakupan } from "@/lib/auth/aksesArea";
 import type * as papanDal from "@/lib/dal/intensif/papanDal";
-import { waktuMasukIntensif } from "@/lib/intensif/masuk";
+import { waktuMasukIntensif, waktuMasukJenis } from "@/lib/intensif/masuk";
+import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import { jadwalPantau, tekananRataRata } from "@/lib/intensif/pantauan";
 import { daftarVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { belumDiadmisi, LABEL_AREA } from "@/lib/kunjungan/areaRawat";
@@ -17,6 +18,7 @@ type BarisRuangan = Baris<"listRuangan">;
 type BarisAdmisi = Baris<"listAdmisi">;
 type BarisPindah = Baris<"listPindah">;
 type BarisAlokasi = Baris<"listAlokasi">;
+type BarisPenilaian = Baris<"listPenilaian">;
 
 export interface BahanPapan {
   pasien: readonly BarisPasien[];
@@ -25,6 +27,7 @@ export interface BahanPapan {
   pindah: readonly BarisPindah[];
   alokasi: readonly BarisAlokasi[];
   tandaVital: readonly papanDal.TandaVitalTerakhir[];
+  penilaian: readonly BarisPenilaian[];
   obat: ReadonlyMap<string, readonly ObatDiresepkan[]>;
   namaDpjp: (id: string | null) => string | null;
 }
@@ -47,9 +50,24 @@ function identitas({ id, dpjpId, pasien }: Pick<BarisPasien, "id" | "dpjpId" | "
   };
 }
 
+function ringkasPenilaian(
+  { id, mutasi }: BarisPasien, jenis: RuanganIntensifDTO["jenis"], mulaiDirawat: Date, penilaian: readonly BarisPenilaian[],
+): Pick<PasienIntensifDTO, "prioritas" | "siapKeluar" | "menungguDokter"> {
+  const masukAt = waktuMasukJenis(mutasi, mulaiDirawat, jenis);
+  const milik = penilaian.filter((p) => p.kunjunganId === id && p.jenisRuangan === jenis && p.createdAt >= masukAt);
+  const masuk = milik.find((p) => p.arah === "Masuk");
+  const keluar = milik.find((p) => p.arah === "Keluar");
+  return {
+    prioritas: (masuk?.prioritas ?? null) as Prioritas | null,
+    siapKeluar: !!keluar?.memenuhi && keluar.disetujuiAt !== null && (!masuk || keluar.createdAt > masuk.createdAt),
+    menungguDokter: milik.some((p) => p.disetujuiAt === null),
+  };
+}
+
 function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: BahanPapan, konteks: Konteks): PasienIntensifDTO {
   const { kini, petugas } = konteks;
-  const masukAt = waktuMasukIntensif(p.mutasi, p.dilayaniAt ?? p.waktuKunjungan);
+  const mulaiDirawat = p.dilayaniAt ?? p.waktuKunjungan;
+  const masukAt = waktuMasukIntensif(p.mutasi, mulaiDirawat);
   const ukuran = bahan.tandaVital.find((t) => t.kunjunganId === p.id);
   const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jenis, masukAt, terakhirAt: ukuran?.waktu ?? null, kini });
   const [ventilasi] = p.ventilasi;
@@ -60,6 +78,7 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
     hariKe: rsDayDiff(masukAt, kini) + 1,
     ventilator: ventilasi ? { invasif: ventilasi.jenis === "Invasif", mulaiAt: ventilasi.mulaiAt.toISOString() } : null,
     vasoaktif: daftarVasoaktif(bahan.obat.get(p.id) ?? []),
+    ...ringkasPenilaian(p, jenis, mulaiDirawat, bahan.penilaian),
     tandaVital: ukuran
       ? { map: tekananRataRata(ukuran.sistolik, ukuran.diastolik), spo2: ukuran.spo2, waktu: ukuran.waktu.toISOString() }
       : null,
