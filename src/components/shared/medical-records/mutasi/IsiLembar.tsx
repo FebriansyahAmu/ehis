@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { artiStatus } from "@/lib/batas-terapi/status";
 import type { LembarTransferData } from "@/lib/schemas/mutasi";
 import { waktuSingkat } from "@/lib/time/localTime";
 
@@ -25,8 +26,12 @@ const gcs = ({ gcsE, gcsV, gcsM }: LembarTransferData): string | null => (gcsE &
 
 const tekanan = ({ tdSistolik, tdDiastolik }: LembarTransferData): string | null => (tdSistolik && tdDiastolik ? `TD ${tdSistolik}/${tdDiastolik}` : null);
 
+const tulisResusitasi = ({ resusitasi }: LembarTransferData): string | undefined =>
+  resusitasi && gabung([artiStatus(resusitasi.status).label, resusitasi.terapi.length > 0 && `terapi dibatasi: ${resusitasi.terapi.join(", ")}`]);
+
 const susunBaris = (l: LembarTransferData): BarisKet[] => [
   ["Waktu transfer", waktuSingkat(l.waktuTransfer)],
+  ["Resusitasi saat pindah", tulisResusitasi(l)],
   ["Diagnosis", l.diagnosa],
   ["Keadaan", gabung([l.kondisiUmum, l.kesadaran, gcs(l)])],
   ["Tanda vital", gabung([tekanan(l), ukuran("Nadi", l.nadi), ukuran("RR", l.respirasi), ukuran("SpO₂", l.spo2, "%"), ukuran("Suhu", l.suhu, " °C"), ukuran("Nyeri", l.skalaNyeri, "/10")])],

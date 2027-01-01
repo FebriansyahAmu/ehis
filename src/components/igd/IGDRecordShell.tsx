@@ -12,7 +12,9 @@ import { CheckCircle2, RotateCcw, Lock, PencilLine } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
 import { HALAMAN_AREA, type HalamanArea } from "@/lib/kunjungan/alamatRekam";
 import { belumDiadmisi } from "@/lib/kunjungan/areaRawat";
+import { ChipResusitasi } from "@/components/shared/medical-records/batasTerapi/ChipResusitasi";
 import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
+import { usePermintaanTab } from "@/components/shared/rekam-medis/permintaanTab";
 import type { KunjunganTerhubung } from "@/components/shared/rekam-medis/useRekamMedis";
 import PatientHeader from "./PatientHeader";
 import IGDRecordTabs from "./IGDRecordTabs";
@@ -33,7 +35,7 @@ export default function IGDRecordShell({
   const sk = useSelesaiKunjungan({ kunjunganId: patient.id, terhubung });
   const { life } = sk;
   const [dialog, setDialog] = useState<"selesai" | "kunci-ulang" | "batal" | null>(null);
-  const [bukaPulang, setBukaPulang] = useState(0);
+  const { diminta, minta } = usePermintaanTab();
   const tutup = () => setDialog(null);
   const diRuangRawat = terhubung !== undefined && belumDiadmisi(terhubung.kunjungan);
 
@@ -81,6 +83,7 @@ export default function IGDRecordShell({
         halaman={halaman}
         belumDiadmisi={diRuangRawat}
         headerAction={headerAction}
+        tanda={<ChipResusitasi kunjunganId={patient.id} onBuka={() => minta("batas-terapi")} />}
         selesaiAt={life.selesaiAt}
       />
       <IGDRecordTabs
@@ -90,7 +93,7 @@ export default function IGDRecordShell({
         locked={life.locked}
         onComplete={sk.complete}
         selesai={sk.selesai}
-        bukaPulang={bukaPulang}
+        tabDiminta={diminta}
       />
 
       {dialog === "selesai" && (
@@ -111,7 +114,7 @@ export default function IGDRecordShell({
           selesaiAt={life.selesaiAt}
           onSubmit={sk.relock}
           onClose={tutup}
-          onGantiData={() => setBukaPulang((n) => n + 1)}
+          onGantiData={() => minta("pulang")}
         />
       )}
       {dialog === "batal" && (

@@ -1,5 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
-import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { cariDpjp, pastikanDokter, type DokterTerdaftar } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 
@@ -8,8 +8,6 @@ export interface SumberDokter {
   dokterDipilih?: typeof pastikanDokter;
   namaPetugas?: typeof resolveActorNama;
 }
-
-export const galatIsian = (fields: Readonly<Record<string, string>>) => Errors.validation(Object.values(fields)[0], { fields });
 
 export function makeDokterPemutus({ dokterAktif = cariDpjp, dokterDipilih = pastikanDokter, namaPetugas = resolveActorNama }: SumberDokter = {}) {
   async function sendiri({ pegawaiId }: Actor): Promise<DokterTerdaftar | null> {

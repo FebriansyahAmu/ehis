@@ -90,7 +90,7 @@ export function DialogJawaban({ pasien, onTutup, onBerubah }: { pasien: Menunggu
                 {HASIL_JAWABAN[state.jawaban.jawaban]} {waktuSingkat(state.jawaban.dijawabAt)} oleh {state.jawaban.penilai}{state.jawaban.alasan && `: ${state.jawaban.alasan}`}
               </Catatan>
             )}
-            <KetPermintaan permintaan={state.permintaan} />
+            <KetPermintaan permintaan={state.permintaan} resusitasi={state.resusitasi} />
             <BagianKriteria state={state} isian={isian} turunan={turunan} onUbah={ubah} />
           </div>
           <PanelJawaban awalan={uid} state={state} isian={isian} turunan={turunan} galat={galat} onUbah={ubah} onMuatUlang={muat} />

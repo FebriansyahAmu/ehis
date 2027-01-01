@@ -19,6 +19,7 @@ import * as bedAllocationDal from "@/lib/dal/bedAllocationDal";
 import { bedAllocationService } from "@/lib/services/bedAllocationService";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { ringkasResusitasi } from "@/lib/services/batasTerapi/statusBerlaku";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import { transaction, type Tx } from "@/lib/db/prisma";
@@ -30,6 +31,7 @@ import { listJawaban } from "@/lib/dal/intensif/penilaianIntensifDal";
 import type { MutasiEntity } from "@/lib/dal/mutasiDal";
 import { perluJawaban } from "@/lib/intensif/jawaban";
 import { keluarIntensif } from "@/lib/intensif/keluar";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
 import { pastikanBolehKeluar } from "@/lib/services/intensif/izinKeluar";
 import { pastikanDiterimaIntensif } from "@/lib/services/intensif/izinMasuk";
@@ -73,6 +75,9 @@ function toDTO(m: MutasiEntity, jawaban: JawabanIntensifDTO | null): MutasiDTO {
     version: m.version,
   };
 }
+
+const denganResusitasi = (lembar: LembarTransferData, { status, terapi }: RingkasResusitasiDTO) =>
+  ({ ...lembar, resusitasi: { status, terapi } }) as unknown as Prisma.InputJsonValue;
 
 export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal } = {}) {
   const clock = deps.clock ?? systemClock;
@@ -265,7 +270,10 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
         bedId: m.keBedId,
         ...(k.unit === "RawatInap" && kelasRawat(m.keKelas) ? { kelas: m.keKelas } : {}),
       }, tx);
-      const n = await dal.markSelesai(m, { oleh: nama, pada, alasanMalam: alasan }, tx);
+      const lembar = m.lembarTransfer
+        ? denganResusitasi(m.lembarTransfer as unknown as LembarTransferData, await ringkasResusitasi(k.id, tx))
+        : undefined;
+      const n = await dal.markSelesai(m, { oleh: nama, pada, alasanMalam: alasan, lembar }, tx);
       if (n === 0) throw Errors.conflict("Mutasi baru saja diubah pengguna lain — muat ulang");
       // Lokasi Encounter SatuSehat ikut diperbarui (worker membangun dari state terkini).
       await fhirOutbox.enqueueEncounterSync(k.id, "mutasi", tx);
@@ -290,9 +298,12 @@ export function makeMutasiService(deps: { clock?: Clock; dal?: typeof defaultDal
     if (m.status === "Dibatalkan") throw Errors.forbiddenState("Mutasi sudah dibatalkan — lembar transfer tidak dapat diisi");
     const waktu = parseClientDateTime(input.waktuTransfer);
     if (!waktu) throw Errors.validation("Waktu transfer tidak valid");
-    const data: LembarTransferData = { ...input, waktuTransfer: waktu.toISOString() };
-    const nama = await resolveActorNama(actor);
-    const n = await dal.saveLembar(m.id, data as unknown as Prisma.InputJsonValue, nama, clock.now());
+    const lembar: LembarTransferData = { ...input, waktuTransfer: waktu.toISOString() };
+    const [nama, saatPindah] = await Promise.all([
+      resolveActorNama(actor), m.selesaiAt ? ringkasResusitasi(kunjunganId, undefined, m.selesaiAt) : null,
+    ]);
+    const data = saatPindah ? denganResusitasi(lembar, saatPindah) : (lembar as unknown as Prisma.InputJsonValue);
+    const n = await dal.saveLembar(m, data, nama, clock.now());
     if (n === 0) throw Errors.conflict("Lembar transfer tidak dapat disimpan — status mutasi berubah");
     return bacaDTO(mutasiId);
   }

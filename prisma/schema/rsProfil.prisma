@@ -38,6 +38,8 @@ model RsProfil {
 
   obatBerhentiOtomatis String[] @default(["Antibiotik", "Narkotika", "Psikotropika"]) @map("obat_berhenti_otomatis")
 
+  kebijakanBatasTerapi Json? @map("kebijakan_batas_terapi") @db.JsonB
+
   // ── Meta ──
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   updatedBy String?  @map("updated_by")

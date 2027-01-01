@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import * as penilaianDal from "@/lib/dal/intensif/penilaianIntensifDal";
 import * as rawatDal from "@/lib/dal/intensif/rawatDal";
 import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import type { Jawaban } from "@/lib/intensif/jawaban";
 import { masukJenis } from "@/lib/intensif/masuk";
 import type { Arah } from "@/lib/intensif/kriteria/kriteria";
@@ -10,7 +11,7 @@ import { LABEL_KELAS, ruangIntensif, type JenisIntensif } from "@/lib/ruangan/je
 import type { ButirDinilai, PenilaianIntensifDTO, PenilaianStateDTO, SimpanPenilaianInput } from "@/lib/schemas/intensif/penilaian";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { hitungDinilai, makeMuatBahan, tandaiKriteria, type SumberKriteria } from "./bahanKriteria";
-import { galatIsian, makeDokterPemutus, type SumberDokter } from "./dokterPemutus";
+import { makeDokterPemutus, type SumberDokter } from "./dokterPemutus";
 import { rangkaiRawat } from "./rawatIntensif";
 
 interface Ketergantungan extends SumberKriteria, SumberDokter {

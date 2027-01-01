@@ -296,11 +296,13 @@ export default function RIPatientHeader({
   patient,
   halaman,
   headerAction,
+  tanda,
   selesaiAt,
 }: {
   patient: RawatInapPatientDetail;
   halaman: HalamanArea;
   headerAction?: ReactNode;
+  tanda?: ReactNode;
   /** Waktu selesai efektif (ISO) — kunjungan Completed. Null = masih dirawat. */
   selesaiAt?: string | null;
 }) {
@@ -433,6 +435,7 @@ export default function RIPatientHeader({
 
                 {/* Info chips */}
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {tanda}
                   {/* Ruangan + kelas + bed — "Perawatan Interna · Kelas 2 · Bed 2A-1" */}
                   <InfoChip
                     icon={BedDouble}

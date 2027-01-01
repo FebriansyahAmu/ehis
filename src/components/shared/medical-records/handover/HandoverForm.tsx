@@ -165,6 +165,8 @@ export default function HandoverForm({ shift, jamMulai, perawatKeluar, date, onS
           );
         })}
 
+        <p className="text-[11px] text-slate-500">Status resusitasi pasien ikut tercatat otomatis saat disimpan.</p>
+
         {/* Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
           <button

@@ -1,7 +1,7 @@
 // ringkasanService — Asesmen Medis · RINGKASAN STATUS. Menggabungkan flag eksistensi
 // granular dari DAL menjadi status per sub-menu (derajat "selesai" = aturan bisnis):
 //   alergi  = NKA ditegaskan ATAU ada item alergi aktif
-//   edukasi = salah satu dari 3 pane (pasien/emergency/EOL) atau pertemuan keluarga
+//   edukasi = salah satu dari 2 pane (pasien/emergency)
 // Read-only; tak menulis. RBAC `clinical.igd` di Route; ABAC unit-scope menyusul.
 
 import * as defaultDal from "@/lib/dal/asesmenMedis/ringkasanDal";
@@ -27,7 +27,7 @@ export function makeRingkasanService(deps: { dal?: Dal } = {}) {
       riwayat: r.riwayat,
       alergi: r.alergiNka || r.alergiItem,
       skrining: r.gizi,
-      edukasi: r.edukasiPasien || r.edukasiEmergency || r.edukasiEol || r.edukasiMeeting,
+      edukasi: r.edukasiPasien || r.edukasiEmergency,
     };
   }
 

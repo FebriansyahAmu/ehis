@@ -15,6 +15,7 @@ export interface CreateSerahTerimaData {
   background: string;
   assessment: string;
   recommendation: string;
+  statusResusitasi: string;
   perawatKeluar: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;

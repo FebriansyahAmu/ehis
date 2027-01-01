@@ -4,6 +4,8 @@ import type { Actor } from "@/lib/auth/actor";
 vi.mock("@/lib/dal/intensif/papanDal", () => ({}));
 vi.mock("@/lib/dal/master/rsProfilDal", () => ({}));
 vi.mock("@/lib/dal/master/acuanObatDal", () => ({}));
+vi.mock("@/lib/dal/batasTerapi/batasTerapiDal", () => ({}));
+vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
 vi.mock("@/lib/services/dokterKunjungan/namaDpjp", () => ({ muatNamaDpjp: vi.fn() }));
 
 import { susunPenilaiBatas, type PenilaiBatas } from "@/lib/services/obat/batasObatService";
@@ -17,10 +19,12 @@ const dal = {
   listAlokasi: vi.fn(), listTandaVital: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
   listAsalIgd: vi.fn(), listJenisBerkriteria: vi.fn(), listPerluKonfirmasi: vi.fn(),
 };
+const daftarRingkas = vi.fn();
 const muatBatas = vi.fn<(kodeObat: readonly string[]) => Promise<PenilaiBatas>>(async () => susunPenilaiBatas(["HighAlert"], new Map()));
 const layanan = makePapanService({
   dal: dal as never,
   muatBatas,
+  daftarRingkas: daftarRingkas as never,
   namaDpjp: async () => (id) => (id ? `dr. ${id}` : null),
 });
 
@@ -31,7 +35,7 @@ const BANGSAL = petugas(["RawatInap"], ["RawatInap"]);
 
 const orang = (nama: string) => ({ nama, noRm: `RM-${nama}`, gender: "L", tanggalLahir: new Date("1970-05-01T00:00:00.000Z") });
 const pasien = (id: string, isi: object = {}) => ({
-  id, unit: "RawatInap", areaRawat: "Intensif", dpjpId: "Budi", pasien: orang(id), ruanganId: "icu", dilayaniAt: jam("01:00"),
+  id, unit: "RawatInap", areaRawat: "Intensif", dpjpId: "Budi", patientId: `p-${id}`, pasien: orang(id), ruanganId: "icu", dilayaniAt: jam("01:00"),
   waktuKunjungan: jam("00:30"), kelas: "ICU", ventilasi: [], mutasi: [], ...isi,
 });
 const bed = (id: string, nama: string, status = "active") => ({ id, kode: id.toUpperCase(), nama, status });
@@ -44,6 +48,7 @@ const alokasi = (bedId: string, kunjunganId: string, status = "Occupied") => ({ 
 
 beforeEach(() => {
   muatBatas.mockClear();
+  daftarRingkas.mockReset().mockResolvedValue([]);
   Object.values(dal).forEach((f) => f.mockReset().mockResolvedValue([]));
 });
 

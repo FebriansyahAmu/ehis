@@ -1,6 +1,7 @@
 import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { KeadaanBed } from "@/lib/ruangan/okupansi";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { JawabanIntensifDTO } from "./jawaban";
 
 export interface IdentitasIntensifDTO {
@@ -16,6 +17,7 @@ export interface PasienIntensifDTO extends IdentitasIntensifDTO {
   belumDiadmisi: boolean;
   bisaDibuka: boolean;
   hariKe: number;
+  resusitasi: RingkasResusitasiDTO;
   ventilator: { invasif: boolean; mulaiAt: string } | null;
   vasoaktif: string[];
   prioritas: Prioritas | null;

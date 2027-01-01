@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, CheckCircle2, ArrowRight, Clock, Check } from "lucide-react";
+import { LencanaResusitasi } from "@/components/shared/medical-records/batasTerapi/LencanaResusitasi";
 import { cn } from "@/lib/utils";
 import { SBAR_DEF, SHIFT_CONFIG, type HandoverEntry, type SBARItem } from "./handoverShared";
 
@@ -56,6 +57,7 @@ export default function HandoverCard({ entry, onReceive }: Props) {
   const [open, setOpen] = useState(false);
   const cfg = SHIFT_CONFIG[entry.shift];
   const diterima = entry.perawatMasuk.trim() !== "";
+  const { statusResusitasi } = entry;
 
   return (
     <motion.div
@@ -107,6 +109,7 @@ export default function HandoverCard({ entry, onReceive }: Props) {
                 </span>
               )}
             </span>
+            {statusResusitasi && <LencanaResusitasi status={statusResusitasi === "BelumDitetapkan" ? null : statusResusitasi} />}
           </div>
 
           {/* Situation snippet */}

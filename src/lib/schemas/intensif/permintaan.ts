@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JAWABAN } from "@/lib/intensif/jawaban";
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { DokterKunjunganDTO } from "@/lib/schemas/dokterKunjungan/dokterKunjungan";
 import type { BedState, LembarTransferData } from "@/lib/schemas/mutasi";
 import type { JawabanIntensifDTO } from "./jawaban";
@@ -48,6 +49,7 @@ export interface PermintaanIntensifDTO {
 
 export interface PermintaanStateDTO extends Pick<PenilaianStateDTO, "bahan" | "dokterSendiri"> {
   permintaan: PermintaanIntensifDTO;
+  resusitasi: RingkasResusitasiDTO;
   jawaban: JawabanIntensifDTO | null;
   dokter: DokterKunjunganDTO[];
 }

@@ -1,17 +1,19 @@
 import { Catatan } from "@/components/antrean/shared/antreanUi";
 import { KARTU } from "@/components/bpjs/shared/vclaimUi";
+import { KetResusitasi } from "@/components/shared/medical-records/batasTerapi/LencanaResusitasi";
 import { DaftarKet, IsiLembar } from "@/components/shared/medical-records/mutasi/IsiLembar";
 import { Card } from "@/components/ui/card";
-import type { PermintaanIntensifDTO } from "@/lib/schemas/intensif/permintaan";
+import type { PermintaanIntensifDTO, PermintaanStateDTO } from "@/lib/schemas/intensif/permintaan";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 
-export function KetPermintaan({ permintaan: p }: { permintaan: PermintaanIntensifDTO }) {
+export function KetPermintaan({ permintaan: p, resusitasi }: { permintaan: PermintaanIntensifDTO; resusitasi: PermintaanStateDTO["resusitasi"] }) {
   return (
     <Card className={cn(KARTU, "min-w-0 gap-3 p-4")}>
       <section aria-label="Permintaan" className="flex flex-col gap-3">
         <DaftarKet
           baris={[
+            ["Resusitasi", <KetResusitasi key="resusitasi" resusitasi={resusitasi} />],
             ["Asal", p.asal ?? (p.cara === "admisi" ? "Pendaftaran" : "Tidak tercatat")],
             ["Diagnosis", p.diagnosa ?? "Belum ada diagnosis utama"],
             ["Alasan pindah", p.alasan],

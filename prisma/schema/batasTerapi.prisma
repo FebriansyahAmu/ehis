@@ -1,0 +1,68 @@
+model BatasTerapi {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Restrict)
+
+  aksi           String
+  status         String
+  menggantikanId String? @unique @map("menggantikan_id") @db.Uuid
+
+  dasar          String?
+  alasan         String?
+  waliNama       String?   @map("wali_nama")
+  waliHubungan   String?   @map("wali_hubungan")
+  waliKontak     String?   @map("wali_kontak")
+  informasi      String[]  @default([])
+  perawatan      String?
+  terapi         Json      @default("{}") @db.JsonB
+  tim            Json      @default("[]") @db.JsonB
+  konsultan      Json      @default("[]") @db.JsonB
+  konsultasiPada DateTime? @map("konsultasi_pada") @db.Date
+  nomorSk        String?   @map("nomor_sk")
+
+  saksi          String?
+  saksiPegawaiId String? @map("saksi_pegawai_id") @db.Uuid
+  saksiBukti     String? @unique @map("saksi_bukti") @db.Uuid
+
+  catatan         String?
+  ruanganNama     String? @map("ruangan_nama")
+  dokter          String?
+  dokterPegawaiId String? @map("dokter_pegawai_id") @db.Uuid
+  petugas         String
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+  isianLama       Json?   @map("isian_lama") @db.JsonB
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, createdAt])
+  @@map("batas_terapi")
+  @@schema("medicalrecord")
+}
+
+model PertemuanKeluarga {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
+
+  waktu        DateTime  @db.Timestamptz(3)
+  peserta      String
+  informasi    String
+  pertanyaan   String?
+  keputusan    String?
+  berikutnyaAt DateTime? @map("berikutnya_at") @db.Timestamptz(3)
+
+  oleh            String
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  alasanHapus String?   @map("alasan_hapus")
+
+  @@index([kunjunganId, deletedAt, waktu])
+  @@map("pertemuan_keluarga")
+  @@schema("medicalrecord")
+}

@@ -14,10 +14,7 @@ vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "dr. 
 vi.mock("@/lib/services/mutasiService", () => ({ mutasiService: { getState: palsu.getState } }));
 vi.mock("@/lib/services/resep/hentiObat", () => ({ hentikanDalam: palsu.hentikan }));
 vi.mock("./bahanKeluar", () => ({ muatBahanKeluar: palsu.muatBahan, keKeadaan: () => ({ kriteriaBerlaku: false, penilaian: null, obat: [], alat: [], pindah: null }) }));
-vi.mock("./dokterPemutus", async () => {
-  const { Errors } = await import("@/lib/errors/appError");
-  return { galatIsian: (fields: Record<string, string>) => Errors.validation(Object.values(fields)[0], { fields }) };
-});
+vi.mock("@/lib/services/batasTerapi/statusBerlaku", () => ({ ringkasResusitasi: async () => null }));
 vi.mock("./penilaianIntensifService", () => ({ kePenilaianDTO: (p: unknown) => p }));
 
 import { keluarIntensifService } from "./keluarIntensifService";

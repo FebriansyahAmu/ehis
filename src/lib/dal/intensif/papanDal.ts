@@ -27,6 +27,7 @@ export function listPasien() {
     },
     select: {
       ...IDENTITAS,
+      patientId: true,
       ruanganId: true,
       kelas: true,
       dilayaniAt: true,
@@ -34,7 +35,7 @@ export function listPasien() {
       ventilasi: VENTILASI_BERJALAN,
       mutasi: {
         where: { status: { in: ["Diajukan", "Selesai"] } },
-        select: { id: true, status: true, selesaiAt: true, dariKelas: true, keKelas: true, keRuanganId: true, keRuanganNama: true },
+        select: { id: true, status: true, selesaiAt: true, dariKelas: true, keKelas: true, dariRuanganId: true, keRuanganId: true, keRuanganNama: true },
       },
     },
   });

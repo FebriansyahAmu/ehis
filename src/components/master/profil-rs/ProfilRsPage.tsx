@@ -18,6 +18,7 @@ import AkreditasiSection from "./sections/AkreditasiSection";
 import ShiftSection      from "./sections/ShiftSection";
 import LogoSection       from "./sections/LogoSection";
 import KopSuratSection   from "./sections/KopSuratSection";
+import KebijakanBatasTerapiSection from "./sections/KebijakanBatasTerapiSection";
 import KebijakanObatSection from "./sections/KebijakanObatSection";
 
 // ── Skeleton ─────────────────────────────────────────────
@@ -276,6 +277,7 @@ export default function ProfilRsPage() {
                       )}
                       {section === "kop"         && <KopSuratSection    {...sectionProps} />}
                       {section === "obat"        && <KebijakanObatSection />}
+                      {section === "batas-terapi" && <KebijakanBatasTerapiSection />}
                     </div>
 
                     {!TERSIMPAN_SENDIRI.has(section) && (

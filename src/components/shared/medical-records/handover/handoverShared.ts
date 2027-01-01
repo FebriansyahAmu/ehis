@@ -1,3 +1,4 @@
+import type { StatusResusitasi } from "@/lib/batas-terapi/status";
 import { localYmd } from "@/lib/time/localTime";
 
 // Types, constants, helpers, dan mock untuk Handover (Serah Terima Shift) — versi COMPACT.
@@ -126,6 +127,7 @@ export interface HandoverEntry {
   background: string; // B — tindakan & obat
   assessment: string; // A
   recommendation: string; // R
+  statusResusitasi?: StatusResusitasi | "BelumDitetapkan";
 }
 
 // ── Date helpers ──────────────────────────────────────────

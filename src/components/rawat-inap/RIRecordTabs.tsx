@@ -9,7 +9,7 @@ import {
   FileText, HeartPulse, Tag, HeartHandshake, ScanLine,
   Pill, FlaskConical, Radiation, ClipboardList, LogOut,
   MessageSquare, Droplets, DoorOpen, Stethoscope, ArrowRightLeft,
-  ListChecks, ShieldCheck, Repeat, Target, Salad, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, type LucideIcon,
+  ListChecks, ShieldCheck, Repeat, Target, Salad, ClipboardCheck, BookOpen, Package, Gauge, Zap, Lock, BedDouble, Wind, Send, Syringe, HandHeart, type LucideIcon,
 } from "lucide-react";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import type { DisposisiCompleteFn } from "@/components/igd/IGDRecordTabs";
@@ -48,6 +48,10 @@ import { KeluarIntensifTab } from "@/components/intensif/keluar/KeluarIntensifTa
 import type { TabTujuan } from "@/components/intensif/keluar/tabTujuan";
 import { KriteriaIntensifTab } from "@/components/intensif/kriteria/KriteriaIntensifTab";
 import { TAB_INTENSIF } from "@/components/intensif/tabIntensif";
+import { BatasTerapiTab } from "@/components/shared/medical-records/batasTerapi/BatasTerapiTab";
+import { DRAF_BATAS_TERAPI } from "@/components/shared/medical-records/batasTerapi/isianBatas";
+import { DRAF_PERTEMUAN } from "@/components/shared/medical-records/batasTerapi/isianPertemuan";
+import { useBukaTabDiminta, type PermintaanTab } from "@/components/shared/rekam-medis/permintaanTab";
 import { useMenuDiminta } from "@/components/shared/rekam-medis/useMenuDiminta";
 import { PerluKonfirmasiDokter } from "@/components/intensif/kriteria/PerluKonfirmasi";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
@@ -87,6 +91,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "ventilator",   label: "Ventilator",           icon: Wind,           done: true },
   { id: "handover",          label: "Serah Terima Shift",  icon: ArrowRightLeft, done: true },
   { id: "informed-consent",  label: "Informed Consent",    icon: ShieldCheck,    done: true, draf: [DRAF_IC] },
+  { id: "batas-terapi",      label: "Batas Terapi",        icon: HandHeart,      done: true, draf: [DRAF_BATAS_TERAPI, DRAF_PERTEMUAN] },
   { id: "rekonsiliasi",      label: "Rekonsiliasi Obat",   icon: Repeat,         done: true },
 ];
 
@@ -108,8 +113,9 @@ const LAYANAN: TabDef[] = [
 const KHUSUS_INTENSIF: TabDef[] = TAB_INTENSIF.map((tab) => ({ ...tab, done: true }));
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN, ...KHUSUS_INTENSIF];
-const TETAP_TERBUKA = new Set<string>(["rujukan-keluar", "pasien-pulang"]);
-const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
+const DIISI_SESUDAH_SELESAI = ["rujukan-keluar", "pasien-pulang"];
+const TETAP_TERBUKA = new Set<string>([...DIISI_SESUDAH_SELESAI, "batas-terapi"]);
+const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !DIISI_SESUDAH_SELESAI.includes(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
 
 interface KelompokTab {
@@ -122,7 +128,7 @@ const KELOMPOK_BANGSAL: readonly KelompokTab[] = [
   { judul: "Layanan", tab: LAYANAN },
 ];
 
-const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "kriteria-intensif", "keluar-intensif", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
+const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "batas-terapi", "kriteria-intensif", "keluar-intensif", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
 
 const KELOMPOK_INTENSIF: readonly KelompokTab[] = [
   { judul: "Perawatan Intensif", tab: UTAMA_INTENSIF.flatMap((id) => ALL_TABS.find((t) => t.id === id) ?? []) },
@@ -170,6 +176,7 @@ export default function RIRecordTabs({
   locked = false,
   onComplete,
   selesai,
+  tabDiminta = null,
 }: {
   patient: RawatInapPatientDetail;
   intensif: boolean;
@@ -179,10 +186,12 @@ export default function RIRecordTabs({
   onComplete?: DisposisiCompleteFn;
   /** Data kepulangan tercatat + status kunci (shell) → tab Pasien Pulang. */
   selesai?: SelesaiInfo;
+  tabDiminta?: PermintaanTab | null;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
   const tabAwal: TabId = intensif ? UTAMA_INTENSIF[0] : "asesmen-awal";
   const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, tabAwal, useMenuDiminta(ALL_TABS));
+  useBukaTabDiminta(tabDiminta, setActive);
   const kelompok = intensif ? KELOMPOK_INTENSIF : KELOMPOK_BANGSAL;
   const active = kelompok.some(({ tab }) => tab.some((t) => t.id === diingat)) ? diingat : tabAwal;
   const { session, can } = useSession();
@@ -344,6 +353,7 @@ export default function RIRecordTabs({
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}
             {active === "handover"         && <HandoverTab         patient={patient} />}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}
+            {active === "batas-terapi" && <BatasTerapiTab kunjunganId={patient.id} pasien={{ nama: patient.name, noRM: patient.noRM, tanggalLahir: patient.tanggalLahir, gender: patient.gender }} />}
             {active === "rekonsiliasi"     && <RekonsiliasTab       patient={patient} />}
             {active === "daftar-order"  && <DaftarOrderTab    patient={patient} />}
             {active === "mar"           && <MARTab            patient={patient} />}

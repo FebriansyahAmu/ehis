@@ -1,49 +1,36 @@
-import { useCallback, useId, type ReactNode } from "react";
+import { useCallback, useId } from "react";
 import { ArrowRightFromLine } from "lucide-react";
 import { Catatan } from "@/components/antrean/shared/antreanUi";
-import { KARTU } from "@/components/bpjs/shared/vclaimUi";
 import { DaftarKurang } from "@/components/intensif/keluar/DaftarKurang";
 import { IsianMalam } from "@/components/intensif/keluar/IsianMalam";
 import { PenilaianTerakhir } from "@/components/intensif/keluar/PenilaianTerakhir";
 import { RingkasTerapi } from "@/components/intensif/keluar/RingkasTerapi";
 import { useSerahTerima } from "@/components/intensif/keluar/useSerahTerima";
 import { ketIdentitas } from "@/components/intensif/papan/identitas";
+import { BagianKartu } from "@/components/shared/BagianKartu";
 import { GalatSederhana } from "@/components/shared/GalatMuat";
 import { KerangkaDialog } from "@/components/shared/KerangkaDialog";
+import { KetResusitasi } from "@/components/shared/medical-records/batasTerapi/LencanaResusitasi";
 import { IsiLembar } from "@/components/shared/medical-records/mutasi/IsiLembar";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMuat } from "@/hooks/useMuat";
 import { getKeluarIntensif } from "@/lib/api/intensif/keluar";
 import { kekurangan } from "@/lib/intensif/keluar";
 import type { KeluarIntensifDTO, PindahanDTO } from "@/lib/schemas/intensif/keluar";
 import { waktuSingkat } from "@/lib/time/localTime";
-import { cn } from "@/lib/ui/utils";
 
-function Bagian({ judul, ket, children }: { judul: string; ket?: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <Card className={cn(KARTU, "min-w-0 p-4")}>
-      <section aria-labelledby={id}>
-        <h3 id={id} className="text-[13px] font-semibold text-slate-900">{judul}</h3>
-        {ket && <p className="text-[11px]/relaxed text-slate-600 tabular-nums">{ket}</p>}
-        <div className="mt-2">{children}</div>
-      </section>
-    </Card>
-  );
-}
-
-function Ringkasan({ state: { penilaian, mutasi: { pending }, diputuskan, ...terapi } }: { state: KeluarIntensifDTO }) {
+function Ringkasan({ state: { penilaian, resusitasi, mutasi: { pending }, diputuskan, ...terapi } }: { state: KeluarIntensifDTO }) {
   return (
     <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-4">
+        {resusitasi && <BagianKartu judul="Bila jantung atau napas berhenti"><KetResusitasi resusitasi={resusitasi} /></BagianKartu>}
         {penilaian ? <PenilaianTerakhir penilaian={penilaian} /> : <Catatan>Kriteria keluar tidak dinilai.</Catatan>}
-        <Bagian judul="Obat, infus, dan alat" ket={diputuskan ? `Diputuskan ${diputuskan.oleh}, ${waktuSingkat(diputuskan.pada)}` : undefined}>
+        <BagianKartu judul="Obat, infus, dan alat" ket={diputuskan ? `Diputuskan ${diputuskan.oleh}, ${waktuSingkat(diputuskan.pada)}` : undefined}>
           <RingkasTerapi terapi={terapi} />
           {diputuskan?.catatan && <Catatan className="mt-2">{diputuskan.catatan}</Catatan>}
-        </Bagian>
+        </BagianKartu>
       </div>
-      {pending?.lembarTransfer && <Bagian judul="Lembar transfer" ket={pending.lembarDiisiOleh ? `Diisi ${pending.lembarDiisiOleh}` : undefined}><IsiLembar lembar={pending.lembarTransfer} /></Bagian>}
+      {pending?.lembarTransfer && <BagianKartu judul="Lembar transfer" ket={pending.lembarDiisiOleh ? `Diisi ${pending.lembarDiisiOleh}` : undefined}><IsiLembar lembar={pending.lembarTransfer} /></BagianKartu>}
     </div>
   );
 }

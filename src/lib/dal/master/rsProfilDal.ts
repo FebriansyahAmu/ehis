@@ -1,7 +1,9 @@
 // rsProfilDal — akses Prisma MURNI master.RsProfil (SINGLETON id="rs-profil").
 // Tanpa aturan bisnis. Terima `tx?`. Blok bertingkat = JSONB (Prisma.InputJsonValue).
 
+import { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
+import type { KebijakanBatasTerapiDTO } from "@/lib/schemas/master/kebijakanBatasTerapi";
 import type {
   RsAlamatDTO, RsAkreditasiDTO, RsShiftDTO, RsKopDTO,
 } from "@/lib/schemas/master/profilRs";
@@ -72,6 +74,15 @@ export async function obatBerhentiOtomatis(tx?: Tx): Promise<string[] | null> {
 
 export function simpanObatBerhentiOtomatis(kelompok: string[], updatedBy: string | null, tx?: Tx) {
   return db(tx).rsProfil.update({ where: { id: RS_PROFIL_ID }, data: { obatBerhentiOtomatis: kelompok, updatedBy } });
+}
+
+export async function kebijakanBatasTerapi() {
+  const profil = await db().rsProfil.findUnique({ where: { id: RS_PROFIL_ID }, select: { kebijakanBatasTerapi: true } });
+  return profil?.kebijakanBatasTerapi ?? null;
+}
+
+export function simpanKebijakanBatasTerapi(kebijakan: KebijakanBatasTerapiDTO | null, updatedBy: string | null) {
+  return db().rsProfil.update({ where: { id: RS_PROFIL_ID }, data: { kebijakanBatasTerapi: kebijakan ?? Prisma.DbNull, updatedBy }, select: { id: true } });
 }
 
 /** Set/clear logo (data URI atau null). Asumsi baris sudah ada. */

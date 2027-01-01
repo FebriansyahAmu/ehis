@@ -59,11 +59,11 @@ export function listKelasDilalui(kunjunganId: string, tx?: Tx) {
 
 /** Diajukan → Selesai (guard status + versi). Mengembalikan count (0 = sudah berubah). */
 export async function markSelesai(
-  { id, version }: Pick<MutasiEntity, "id" | "version">, { oleh, pada, alasanMalam }: { oleh: string; pada: Date; alasanMalam: string | null }, tx?: Tx,
+  { id, version }: Pick<MutasiEntity, "id" | "version">, { oleh, pada, alasanMalam, lembar }: { oleh: string; pada: Date; alasanMalam: string | null; lembar?: Prisma.InputJsonValue }, tx?: Tx,
 ): Promise<number> {
   const res = await db(tx).mutasi.updateMany({
     where: { id, version, status: "Diajukan" },
-    data: { status: "Selesai", selesaiOleh: oleh, selesaiAt: pada, alasanMalam, version: { increment: 1 } },
+    data: { status: "Selesai", selesaiOleh: oleh, selesaiAt: pada, alasanMalam, lembarTransfer: lembar, version: { increment: 1 } },
   });
   return res.count;
 }
@@ -91,9 +91,9 @@ export async function gantiBed(id: string, version: number, bed: { keBedId: stri
   return res.count;
 }
 
-export async function saveLembar(id: string, lembar: Prisma.InputJsonValue, oleh: string, when: Date, tx?: Tx): Promise<number> {
+export async function saveLembar({ id, status }: Pick<MutasiEntity, "id" | "status">, lembar: Prisma.InputJsonValue, oleh: string, when: Date, tx?: Tx): Promise<number> {
   const res = await db(tx).mutasi.updateMany({
-    where: { id, status: { in: ["Diajukan", "Selesai"] } },
+    where: { id, status },
     data: { lembarTransfer: lembar, lembarDiisiOleh: oleh, lembarDiisiAt: when, version: { increment: 1 } },
   });
   return res.count;

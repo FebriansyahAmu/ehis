@@ -10,6 +10,7 @@ import { jadwalPantau, tekananRataRata } from "@/lib/intensif/pantauan";
 import { daftarVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { belumDiadmisi, LABEL_AREA } from "@/lib/kunjungan/areaRawat";
 import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type {
   BedIntensifDTO, KonfirmasiIntensifDTO, MenungguIntensifDTO, PapanIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO,
 } from "@/lib/schemas/intensif/papan";
@@ -19,7 +20,7 @@ import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
 import { rangkaiRawat, type AsalIgd, type RangkaianRawat } from "./rawatIntensif";
 
 type Baris<K extends keyof typeof papanDal> = (typeof papanDal)[K] extends (...args: never[]) => Promise<(infer R)[]> ? R : never;
-type BarisPasien = Baris<"listPasien"> & { rangkaian: RangkaianRawat };
+type BarisPasien = Baris<"listPasien"> & { rangkaian: RangkaianRawat; resusitasi: RingkasResusitasiDTO };
 type BarisRuangan = Baris<"listRuangan">;
 type BarisAdmisi = Baris<"listAdmisi">;
 type BarisPindah = Baris<"listPindah">;
@@ -76,6 +77,7 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
     belumDiadmisi: belumDiadmisi(p),
     bisaDibuka: dalamCakupan(petugas, p),
     hariKe: rsDayDiff(masukAt, kini) + 1,
+    resusitasi: p.resusitasi,
     ventilator: ventilasi ? { invasif: ventilasi.jenis === "Invasif", mulaiAt: ventilasi.mulaiAt.toISOString() } : null,
     vasoaktif: daftarVasoaktif(bahan.obat.get(p.id) ?? []),
     ...ringkasPenilaian(p.rangkaian, jenis, bahan, konteks),

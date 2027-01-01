@@ -7,6 +7,7 @@
 //   POST /kunjungan/:id/mutasi/:mutasiId/lembar-transfer    → simpan lembar transfer (wajib saat keluar dari intensif)
 
 import { z } from "zod";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
 import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
 
@@ -86,7 +87,10 @@ export const LembarTransferInput = z.object({
 export type LembarTransferInput = z.infer<typeof LembarTransferInput>;
 
 /** Lembar tersimpan: input + waktuTransfer sebagai ISO instan. */
-export type LembarTransferData = Omit<LembarTransferInput, "waktuTransfer"> & { waktuTransfer: string };
+export type LembarTransferData = Omit<LembarTransferInput, "waktuTransfer"> & {
+  waktuTransfer: string;
+  resusitasi?: Pick<RingkasResusitasiDTO, "status" | "terapi">;
+};
 
 // ── DTO ──
 
