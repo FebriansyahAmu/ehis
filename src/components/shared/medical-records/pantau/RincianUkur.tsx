@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { beratTinggi, kelompokPantau, type Sel } from "@/lib/intensif/pantau/baca";
-import type { AcuanVital, ObservationDTO } from "@/lib/schemas/observation";
+import type { BarisPantauDTO } from "@/lib/schemas/intensif/pantau";
+import type { AcuanVital } from "@/lib/schemas/observation";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { NADA_TEKS } from "../ttv/nadaVital";
 import type { AksiBaris } from "../ttv/useTargetKoreksi";
 
 interface Props {
-  baris: ObservationDTO;
+  baris: BarisPantauDTO;
   acuan: AcuanVital;
   aksi: AksiBaris | null;
   lain: boolean;
@@ -17,7 +18,7 @@ interface Props {
 
 const adaIsi = ({ nilai, tidakDinilai, arti }: Sel): boolean => nilai !== null || tidakDinilai !== null || arti !== null;
 
-function kelompokTerisi(baris: ObservationDTO, acuan: AcuanVital) {
+function kelompokTerisi(baris: BarisPantauDTO, acuan: AcuanVital) {
   return kelompokPantau(acuan)
     .map(({ judul, parameter }) => ({
       judul,

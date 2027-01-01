@@ -133,6 +133,19 @@
 - [ ] **Lembar Pantau: FiO₂ dipasangkan dengan jam sampel gas darah diterima**, bukan jam darah diambil. Perlu jam pengambilan di order Lab.
 - [ ] **Lembar Pantau belum bisa dibuka dari bangsal.** Isinya terbaca di riwayat tanda vital, bukan di tabel per jam.
 - [ ] **Lembar Pantau: masa rawat ICU sebelumnya ikut berlatar abu-abu** seperti catatan bangsal bila pasien kembali ke ICU.
+- [ ] **Lembar Pantau: RASS atau pupil saja tidak menghapus tanda terlambat**, karena jadwalnya khusus tanda vital. Nyeri, sedasi, dan delirium dihitung sendiri di kartu Rencana pantau.
+- [ ] **Rekam medis intensif terkunci untuk pasien IGD yang sudah diselesaikan tetapi rawat inapnya belum didaftarkan.** Tanda vital dan rencana pantau tidak bisa disimpan selama pasiennya sudah di bed ICU.
+- [ ] **Rencana pantau: instruksi dokter lewat telepon belum bisa dicatat perawat.** Dokter harus membuka akunnya sendiri.
+- [ ] **Rencana pantau: jumlah penilaian nyeri, sedasi, dan delirium sama untuk ICU dan HCU.** Perlu keputusan kepala ruang.
+- [ ] **Rencana pantau: batas atas SpO₂ tetap dipakai saat pasien bernapas dengan udara ruang**, bila sasarannya diisi di rencana, bukan di instruksi oksigen.
+- [ ] **Rencana pantau: belum ada pemberitahuan** saat angka keluar dari sasaran.
+- [ ] **Lembar Pantau: pasien tanpa tanggal lahir mendapat skala dewasa.** Perlu perkiraan umur untuk pasien tanpa identitas.
+- [ ] **Lembar Pantau: alasan RASS dan CAM-ICU tidak dinilai belum tampil** di riwayat tanda vital bangsal.
+- [ ] **Cairan: hapus catatan tidak meminta alasan dan tidak menyimpan nama penghapusnya** (SG-52, [intakeOutputService](src/lib/services/intakeOutput/intakeOutputService.ts)). Yang sudah dihapus juga tidak terlihat lagi.
+- [ ] **Cairan: batas cairan dan target balans bisa diubah perawat.** Server tidak memeriksa bahwa pengubahnya dokter.
+- [ ] **Cairan: pasien IGD di bed intensif tidak punya menu Intake / Output**, dan cairan selama di IGD tidak ikut dihitung sesudah rawat inapnya didaftarkan.
+- [ ] **Cairan infus dan transfusi dicatat dua kali**, di Terapi dan di Intake / Output. Yang lupa diketik di tempat kedua membuat balansnya salah.
+- [ ] **Cache dev Next memenuhi disk** — `.next/dev` pernah mencapai 57 GB. Sejak Next 16.1 cache ini aktif secara bawaan. Pilihan: hapus berkala saat `next dev` mati, atau `experimental.turbopackFileSystemCacheForDev: false` di [next.config.ts](next.config.ts).
 - [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.
 - [ ] **Kriteria ginjal dinilai petugas** — urine per kilogram dan kenaikan kreatinin belum dihitung dari data cairan dan lab (bersama SOFA-2, Tahap 3).

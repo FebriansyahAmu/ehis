@@ -6,12 +6,12 @@ const JEDA_KHUSUS_MENIT: Partial<Record<JenisIntensif, number>> = { HCU: 120 };
 
 export const jedaPantauMenit = (jenis: JenisIntensif): number => JEDA_KHUSUS_MENIT[jenis] ?? JEDA_BAWAAN_MENIT;
 
-export function jadwalPantau({ jenis, masukAt, terakhirAt, kini }: {
-  jenis: JenisIntensif;
+export function jadwalPantau({ jedaMenit, masukAt, terakhirAt, kini }: {
+  jedaMenit: number;
   masukAt: Date;
   terakhirAt: Date | null;
   kini: Date;
 }): JatuhTempo {
   const acuan = terakhirAt && terakhirAt > masukAt ? terakhirAt : masukAt;
-  return jatuhTempo(acuan, jedaPantauMenit(jenis), kini);
+  return jatuhTempo(acuan, jedaMenit, kini);
 }

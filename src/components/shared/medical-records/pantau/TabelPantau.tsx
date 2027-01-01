@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { useSaat } from "@/hooks/useSaat";
 import { kelompokPantau, type ParameterPantau } from "@/lib/intensif/pantau/baca";
 import { kolomLembar, type JamLembar, type KolomLembar } from "@/lib/intensif/pantau/lembar";
-import type { AcuanVital, ObservationDTO } from "@/lib/schemas/observation";
+import type { BarisPantauDTO } from "@/lib/schemas/intensif/pantau";
+import type { AcuanVital } from "@/lib/schemas/observation";
 import { jamLokal } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import type { Tingkat } from "@/lib/vital/peringatan";
@@ -13,13 +14,13 @@ import { RincianKolom } from "./RincianKolom";
 
 export interface IsiLembar {
   kunjunganId: string;
-  jam: readonly JamLembar<ObservationDTO>[];
+  jam: readonly JamLembar<BarisPantauDTO>[];
   acuan: AcuanVital;
   masukAt: string | null;
   aksi: AksiBaris | null;
 }
 
-type Kolom = KolomLembar<ObservationDTO>;
+type Kolom = KolomLembar<BarisPantauDTO>;
 
 const JAM_MS = 3_600_000;
 const RUANG_KANAN_PX = 120;

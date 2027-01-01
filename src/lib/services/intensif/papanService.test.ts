@@ -16,7 +16,7 @@ const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
 
 const dal = {
   listPasien: vi.fn(), listRuangan: vi.fn(), listAdmisi: vi.fn(), listPindah: vi.fn(),
-  listAlokasi: vi.fn(), pengukuranTerbaru: vi.fn(), terakhirDiukur: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
+  listAlokasi: vi.fn(), listRencana: vi.fn(), listOksigen: vi.fn(), pengukuranTerbaru: vi.fn(), terakhirDiukur: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
   listAsalIgd: vi.fn(), listJenisBerkriteria: vi.fn(), listPerluKonfirmasi: vi.fn(),
 };
 const daftarRingkas = vi.fn();
@@ -76,6 +76,24 @@ describe("papan perawatan intensif", () => {
     dal.listPasien.mockResolvedValue([pasien("Joko")]);
     const { ruangan: [icu] } = await layanan.papan(ICU, KINI);
     expect(icu.tanpaBed.map((p) => p.nama)).toEqual(["Joko"]);
+  });
+
+  it("jadwal dan tanda di luar sasaran mengikuti rencana dokter dan instruksi oksigennya", async () => {
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([pasien("Joko"), pasien("Siti")]);
+    dal.pengukuranTerbaru.mockResolvedValue([ukur("Joko", "03:30", { tdSistolik: 70, tdDiastolik: 40, spo2: 95 }), ukur("Siti", "03:30", { tdSistolik: 70, tdDiastolik: 40, spo2: 95 })]);
+    dal.terakhirDiukur.mockResolvedValue([{ kunjunganId: "Joko", waktu: jam("03:30") }, { kunjunganId: "Siti", waktu: jam("03:30") }]);
+    dal.listRencana.mockResolvedValue([{
+      kunjunganId: "Joko", aksi: "Tetapkan", jedaMenit: 15, jedaPerawatMenit: null, mapMin: 65, mapMaks: null, rassMin: null, rassMaks: null, spo2Min: null, spo2Maks: null, createdAt: jam("02:00"),
+    }]);
+    dal.listOksigen.mockResolvedValue([{ kunjunganId: "Joko", instruksi: { target: "88-92" }, instruksiAt: jam("01:30"), berakhirAt: null, catatan: [{ jenis: "Mulai", waktu: jam("01:30") }] }]);
+    const { ruangan: [{ tanpaBed }] } = await layanan.papan(ICU, KINI);
+    const [joko, siti] = ["Joko", "Siti"].map((id) => tanpaBed.find((p) => p.kunjunganId === id));
+    expect(joko).toMatchObject({
+      pantauan: { lewatMenit: 15 },
+      tandaVital: { map: { nilai: "50", luar: { tingkat: "kritis", ket: "Di bawah sasaran 65" } }, spo2: { luar: { tingkat: "waspada", ket: "Di atas sasaran 92" } } },
+    });
+    expect(siti).toMatchObject({ pantauan: { lewatMenit: 0 }, tandaVital: { map: { luar: null }, spo2: { luar: null } } });
   });
 
   it("menyembunyikan ruangan nonaktif, kecuali masih ada pasiennya", async () => {

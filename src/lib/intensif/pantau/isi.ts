@@ -54,6 +54,8 @@ export const SKALA_CPOT: Record<BagianCpot, { judul: string; arti: readonly [str
 export const RASS_TERTINGGI = 4;
 export const RASS_TERENDAH = -5;
 
+export const tulisRass = (rass: number): string => (rass < 0 ? `−${-rass}` : rass > 0 ? `+${rass}` : "0");
+
 export const ARTI_RASS: Readonly<Record<string, string>> = {
   "4": "Menyerang, membahayakan petugas",
   "3": "Sangat gelisah, menarik selang",

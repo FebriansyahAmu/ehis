@@ -1,7 +1,6 @@
 import { Segmen } from "@/components/shared/landing/Segmen";
-import { ALASAN_PER_PENILAIAN, ARTI_RASS, BAGIAN_CPOT, LABEL_ALASAN_PANTAU, RASS_TERENDAH, RASS_TERTINGGI, SKALA_CPOT } from "@/lib/intensif/pantau/isi";
+import { ALASAN_PER_PENILAIAN, ARTI_RASS, BAGIAN_CPOT, LABEL_ALASAN_PANTAU, RASS_TERENDAH, RASS_TERTINGGI, SKALA_CPOT, tulisRass } from "@/lib/intensif/pantau/isi";
 import { cpotNyeri, totalCpot } from "@/lib/intensif/pantau/nilai";
-import { tulisRass } from "@/lib/intensif/pantau/baca";
 import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { AlasanTertulis, MenuAlasan } from "../ttv/AlasanDinilai";
 import { CHIP_RAPAT, PilihanNyeri } from "../ttv/bagianVital";

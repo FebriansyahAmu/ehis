@@ -36,6 +36,21 @@ export const masukIntensif = (rawat: RiwayatRawat): SaatMasuk => terakhirMasuk(r
 
 export const masukJenis = (rawat: RiwayatRawat, jenis: JenisIntensif): SaatMasuk => terakhirMasuk(rawat, (kelas) => kelas === jenis);
 
+export interface MasaIntensif {
+  masukAt: Date;
+  keluarAt: Date | null;
+}
+
+export function masaIntensif({ mulaiAt, pindah }: RiwayatRawat, kelasKini: string | null): MasaIntensif[] {
+  const urut = berurutan(pindah);
+  const tempat = [{ pada: mulaiAt, kelas: urut[0] ? urut[0].dariKelas : kelasKini }, ...urut.map(({ selesaiAt, keKelas }) => ({ pada: selesaiAt, kelas: keKelas }))];
+  return tempat.reduce<MasaIntensif[]>((masa, { pada, kelas }) => {
+    const berjalan = masa.at(-1)?.keluarAt === null;
+    if (ruangIntensif(kelas) === berjalan) return masa;
+    return berjalan ? [...masa.slice(0, -1), { ...masa[masa.length - 1], keluarAt: pada }] : [...masa, { masukAt: pada, keluarAt: null }];
+  }, []);
+}
+
 export function diIntensifPada({ pindah }: Pick<RiwayatRawat, "pindah">, waktu: Date): boolean {
   const urut = berurutan(pindah);
   const terakhir = urut.findLast(({ selesaiAt }) => selesaiAt <= waktu);

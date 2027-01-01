@@ -56,7 +56,7 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
     { nama: "penilaian_intensif", bisaDihapus: false, bisaDibatalkan: false, hanyaBila: "jawaban IS NULL" },
   ],
   keperawatan: [
-    ...tetap("mar_entry", "intake_output_target", "iwl_manual"),
+    ...tetap("mar_entry", "intake_output_target", "iwl_manual", "rencana_pantau"),
     ...bisaDihapus(
       "asuhan_keperawatan",
       "asuhan_implementasi",

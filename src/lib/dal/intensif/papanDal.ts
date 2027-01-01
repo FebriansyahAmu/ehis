@@ -6,6 +6,7 @@ import { RIWAYAT_RAWAT, VENTILASI_BERJALAN } from "./rawatDal";
 
 export { pengukuranTerbaru, terakhirDiukur } from "@/lib/dal/observationDal";
 export { listAsalIgd } from "./rawatDal";
+export { listOksigen, listRencana } from "./rencanaPantauDal";
 
 const IDENTITAS = {
   id: true,

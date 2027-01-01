@@ -6,6 +6,7 @@ import { Catatan, TOMBOL_UTAMA } from "@/components/antrean/shared/antreanUi";
 import { PilihHari } from "@/components/antrean/shared/PilihHari";
 import { BagianKartu } from "@/components/shared/BagianKartu";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -18,13 +19,14 @@ import { susunJam } from "@/lib/intensif/pantau/lembar";
 import { waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import { DRAF_VITAL } from "../ttv/isianVital";
-import { JadwalUkur } from "../ttv/JadwalObservasi";
 import { KoreksiCatatan } from "../ttv/KoreksiCatatan";
 import { koreksiTandaVital } from "../ttv/useTandaVital";
 import { useTargetKoreksi } from "../ttv/useTargetKoreksi";
 import { CatatPantau } from "./CatatPantau";
 import { DRAF_PANTAU, lanjutkanDrafVital } from "./isianPantau";
 import { JamPantau } from "./JamPantau";
+import { DRAF_RENCANA } from "./rencana/isianRencana";
+import { KartuRencana } from "./rencana/KartuRencana";
 import { TabelPantau, type IsiLembar } from "./TabelPantau";
 import { useLembarPantau } from "./useLembarPantau";
 
@@ -58,7 +60,7 @@ function LembarTersimpan({ kunjunganId }: { kunjunganId: string }) {
   const galatMuatan = <GalatMuatan sebutan="Lembar pantau" adaData={sesuai} galat={galat} onUlang={() => void muat()} />;
   if (!data) return galat ? galatMuatan : <Skeleton aria-label="Memuat lembar pantau" className="h-96 rounded-xl" />;
 
-  const { hariIni, tanggalAwal, mulaiAt, akhirAt, masukAt, jadwal, acuan, terkini, baris } = data;
+  const { hariIni, tanggalAwal, mulaiAt, akhirAt, masukAt, rencana, acuan, terkini, baris } = data;
   const bolehMencatat = (masukAt !== null || adaDraf) && can("clinical.rekammedis", "create");
   const adaDitarik = baris.some(({ ditarik }) => ditarik);
   const isi: IsiLembar = {
@@ -77,7 +79,9 @@ function LembarTersimpan({ kunjunganId }: { kunjunganId: string }) {
   return (
     <div data-accent="emerald" className="@container space-y-3">
       {galatMuatan}
-      {jadwal && <JadwalUkur ket={`Tanda vital diukur tiap ${jadwal.jedaMenit} menit.`} jatuhTempoAt={new Date(jadwal.jatuhTempoAt)} />}
+      {rencana
+        ? <KartuRencana kunjunganId={kunjunganId} rencana={rencana} lembar={data} muat={muat} />
+        : <DrafTerkunci draf={[DRAF_RENCANA]} subjek={kunjunganId} alasan="Rencana pantau hanya untuk pasien yang sedang di ruang intensif." />}
       <BagianKartu
         judul="Lembar pantau"
         ket={sesuai && `${waktuSingkat(mulaiAt)} sampai ${waktuSingkat(akhirAt)}`}

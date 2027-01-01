@@ -1,0 +1,33 @@
+model RencanaPantau {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Restrict)
+
+  aksi           String
+  menggantikanId String? @unique @map("menggantikan_id") @db.Uuid
+
+  jedaMenit        Int? @map("jeda_menit")
+  jedaPerawatMenit Int? @map("jeda_perawat_menit")
+  mapMin           Int? @map("map_min")
+  mapMaks          Int? @map("map_maks")
+  rassMin          Int? @map("rass_min")
+  rassMaks         Int? @map("rass_maks")
+  spo2Min          Int? @map("spo2_min")
+  spo2Maks         Int? @map("spo2_maks")
+
+  catatan         String?
+  alasan          String?
+  ruanganNama     String  @map("ruangan_nama")
+  dokter          String?
+  dokterPegawaiId String? @map("dokter_pegawai_id") @db.Uuid
+  petugas         String
+  authorUserId    String? @map("author_user_id") @db.Uuid
+  authorPegawaiId String? @map("author_pegawai_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([kunjunganId, createdAt])
+  @@map("rencana_pantau")
+  @@schema("medicalrecord")
+}

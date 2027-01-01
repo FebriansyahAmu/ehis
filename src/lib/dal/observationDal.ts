@@ -75,6 +75,13 @@ export function pantauTerakhir(kunjunganIds: readonly string[], tx?: Tx) {
   });
 }
 
+export function penilaianSejak(kunjunganIds: readonly string[], sejak: Date, tx?: Tx) {
+  return db(tx).observation.findMany({
+    where: { ...berlaku(kunjunganIds), waktuObservasi: { gte: sejak } },
+    select: { waktuObservasi: true, skalaNyeri: true, tidakDinilai: true, pantau: true },
+  });
+}
+
 export async function fio2Sejak(kunjunganIds: readonly string[], sejak: Date, tx?: Tx) {
   const baris = await db(tx).observation.findMany({
     where: { ...berlaku(kunjunganIds), waktuObservasi: { gte: sejak }, pantau: { is: { fio2: { not: null } } } },

@@ -8,5 +8,5 @@ export const GET = route({
   action: "read",
   params: IdParam,
   query: LembarPantauQuery,
-  handler: ({ params, query }) => lembarPantauService.lembar(params.id, query),
+  handler: ({ params, query, actor }) => lembarPantauService.lembar(params.id, query, actor),
 });

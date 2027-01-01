@@ -4,8 +4,8 @@
 // (transfusi) juga menutup karena transfusi wajib dihentikan. Observasi/Ubah hanya saat berjalan.
 // Sorotan (bukan pengganti penilaian klinis):
 //  - Transfusi: observasi 15 menit pertama belum dicatat · kantong berjalan > 4 jam · reaksi tercatat.
-//  - Oksigen: SpO2 terakhir di bawah target (≥ 3 poin = kritis) · di atas target pada kelompok 88–92%
-//             (risiko hiperoksia/hiperkapnia, BTS 2017).
+//  - Oksigen: SpO2 terakhir di bawah target (≥ 3 poin = kritis) · di atas target bila batas atasnya
+//             di bawah 98% (risiko hiperoksia/hiperkapnia, BTS 2017).
 //  - Cairan: skor VIP ≥ 2 (pindahkan kanula) · lokasi belum dinilai > 1 shift · estimasi kolf habis.
 
 import {
@@ -13,6 +13,7 @@ import {
   menitHabis,
   type AlatO2, type JenisCatatan, type JenisTerapi, type StatusTerapi,
 } from "@/lib/terapi/katalogTerapi";
+import { nilaiTargetSpo2 } from "@/lib/vital/oksigen";
 
 export interface CatatanLike {
   jenis: JenisCatatan;
@@ -32,7 +33,7 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
 /** Catatan urut waktu naik (stabil untuk waktu sama). */
-export const urut = <T extends CatatanLike>(c: readonly T[]): T[] => [...c].sort((a, b) => ms(a.waktu) - ms(b.waktu));
+export const urut = <T extends Pick<CatatanLike, "waktu">>(c: readonly T[]): T[] => [...c].sort((a, b) => ms(a.waktu) - ms(b.waktu));
 
 const menutup = (jenis: JenisCatatan) => jenis === "Lepas" || jenis === "Reaksi";
 
@@ -59,6 +60,21 @@ export function pemberian<T extends CatatanLike>(catatan: readonly T[]): Pemberi
     else if (menutup(x.jenis)) { berjalan = false; transisi = ms(x.waktu); }
   }
   return { berjalan, mulai, episode: idxMulai >= 0 ? c.slice(idxMulai) : [], transisiTerakhir: transisi, jumlahMulai };
+}
+
+export interface MasaPemberian {
+  mulaiAt: Date;
+  lepasAt: Date | null;
+}
+
+export function masaPemberian(catatan: readonly Pick<CatatanLike, "jenis" | "waktu">[]): MasaPemberian[] {
+  const masa: MasaPemberian[] = [];
+  for (const { jenis, waktu } of urut(catatan)) {
+    const berjalan = masa.at(-1);
+    if (jenis === "Mulai") masa.push({ mulaiAt: new Date(waktu), lepasAt: null });
+    else if (menutup(jenis) && berjalan?.lepasAt === null) berjalan.lepasAt = new Date(waktu);
+  }
+  return masa;
 }
 
 /** Galat transisi catatan baru (null = sah). Server memanggilnya sebelum menyimpan. */
@@ -118,12 +134,12 @@ export function kondisiO2(t: TerapiLike): KondisiO2 {
   return out;
 }
 
-export function targetSpo2(instruksi: Record<string, unknown>): { min: number; max: number } | null {
+export function targetSpo2(instruksi: Record<string, unknown>): { min: number; maks: number } | null {
   const t = str(instruksi.target);
-  if (t === "94-98" || t === "88-92") return { min: TARGET_SPO2_INFO[t].min, max: TARGET_SPO2_INFO[t].max };
+  if (t === "94-98" || t === "88-92") return { min: TARGET_SPO2_INFO[t].min, maks: TARGET_SPO2_INFO[t].max };
   const min = num(instruksi.targetMin);
-  const max = num(instruksi.targetMax);
-  return min !== null && max !== null ? { min, max } : null;
+  const maks = num(instruksi.targetMax);
+  return min !== null && maks !== null ? { min, maks } : null;
 }
 
 // ── Sorotan ───────────────────────────────────────────────────────────────────
@@ -153,9 +169,10 @@ export function sorotan(t: TerapiLike, kini: Date): Sorotan[] {
   if (t.jenis === "Oksigen" && p.berjalan) {
     const k = kondisiO2(t);
     const tg = targetSpo2(t.instruksi);
-    if (tg && k.spo2 !== null) {
-      if (k.spo2 < tg.min) out.push({ tingkat: k.spo2 <= tg.min - 3 ? "kritis" : "waspada", pesan: `SpO2 ${k.spo2}% di bawah target ${tg.min}–${tg.max}% — nilai ulang & titrasi` });
-      else if (k.spo2 > tg.max && tg.max <= 92) out.push({ tingkat: "waspada", pesan: `SpO2 ${k.spo2}% di atas target ${tg.min}–${tg.max}% — pertimbangkan turunkan oksigen` });
+    const luar = tg && k.spo2 !== null ? nilaiTargetSpo2(k.spo2, tg) : null;
+    if (tg && luar) {
+      const saran = luar.arah === "bawah" ? "nilai ulang dan titrasi" : "pertimbangkan turunkan oksigen";
+      out.push({ tingkat: luar.tingkat, pesan: `SpO2 ${k.spo2}% di ${luar.arah} target ${tg.min} sampai ${tg.maks}%, ${saran}` });
     }
   }
 

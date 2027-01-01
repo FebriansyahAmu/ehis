@@ -23,6 +23,15 @@ describe("membaca lembar pantau", () => {
     expect(sel.rass).toMatchObject({ nilai: "−4", arti: expect.stringContaining("Sedasi dalam") });
   });
 
+  it("yang di luar sasarannya berwarna dan menyebut sasarannya", () => {
+    const sasaran = { map: { min: 65, maks: null }, rass: { min: -2, maks: 0 }, spo2: { min: 92, maks: 96 } };
+    const sel = baca(ukur({ tdSistolik: 70, tdDiastolik: 40, spo2: 91 }, { rass: -4 }, { sasaran }));
+    expect(sel.map).toMatchObject({ nilai: "50", tingkat: "kritis", arti: "Di bawah sasaran 65. Terhitung dari tekanan darah" });
+    expect(sel.rass).toMatchObject({ tingkat: "waspada", arti: expect.stringMatching(/^Lebih dalam dari sasaran −2 sampai 0\. Sedasi dalam/) });
+    expect(sel.spo2).toMatchObject({ tingkat: "waspada", arti: "Di bawah sasaran 92" });
+    expect(baca(ukur({ mapArteri: 70, spo2: 95 }, { rass: -1 }, { sasaran })).map.tingkat).toBe("netral");
+  });
+
   it("nyeri dibaca dari skala yang dipakai", () => {
     const cpot = { wajah: 1, gerakan: 1, otot: 1, ventilasi: 0 };
     expect(baca(ukur({}, { cpot }, { tidakDinilai: { skalaNyeri: "Dinilai_CPOT" } })).nyeri).toMatchObject({ nilai: "CPOT 3", tingkat: "waspada", tidakDinilai: null });

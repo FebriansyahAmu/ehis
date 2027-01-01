@@ -1,5 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
+import type { penilaianSejak } from "@/lib/dal/observationDal";
 import type { Irama, IsiPantau, Pupil, ReaksiPupil } from "@/lib/intensif/pantau/isi";
+import type { PenilaianTercatat } from "@/lib/intensif/rencana/penilaianHarian";
+import type { TidakDinilai } from "@/lib/vital/parameter";
 
 type KolomPantau = Omit<Prisma.PantauIntensifUncheckedCreateInput, "observasiId">;
 type BarisPantau = Prisma.PantauIntensifGetPayload<object>;
@@ -38,4 +41,11 @@ export const keIsiPantau = (b: BarisPantau): IsiPantau => ({
   cpot: cpotDari(b),
   cam: b.camBerubah === null ? null : { berubah: b.camBerubah, perhatian: b.camPerhatian, pikiran: b.camPikiran },
   tidakDinilai: b.tidakDinilai as IsiPantau["tidakDinilai"],
+});
+
+export const kePenilaianTercatat = ({ waktuObservasi, skalaNyeri, tidakDinilai, pantau }: Awaited<ReturnType<typeof penilaianSejak>>[number]): PenilaianTercatat => ({
+  waktu: waktuObservasi,
+  skalaNyeri,
+  tidakDinilai: tidakDinilai as TidakDinilai,
+  pantau: pantau && keIsiPantau(pantau),
 });

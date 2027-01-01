@@ -1,3 +1,4 @@
+import type { LuarSasaran } from "@/lib/intensif/rencana/sasaran";
 import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { KeadaanBed } from "@/lib/ruangan/okupansi";
@@ -17,6 +18,7 @@ export interface UkuranPapan {
   nilai: string | null;
   alasan: string | null;
   waktu: string;
+  luar: LuarSasaran | null;
 }
 
 export interface PasienIntensifDTO extends IdentitasIntensifDTO {

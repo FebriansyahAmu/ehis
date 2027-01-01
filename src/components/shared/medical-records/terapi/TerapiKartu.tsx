@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/ui/utils";
 import { CATATAN_PER_JENIS, MENIT_MAKS_KANTONG, type JenisCatatan } from "@/lib/terapi/katalogTerapi";
 import { kondisiCairan, kondisiO2, pemberian, sorotan, targetSpo2, urut } from "@/lib/terapi/aturanTerapi";
+import { nilaiTargetSpo2 } from "@/lib/vital/oksigen";
 import type { CatatanTerapiDTO, TerapiDTO } from "@/lib/api/terapi/terapi";
 import { AKSI_LABEL, JENIS_UI, SENTUH, fmtDurasi, fmtWaktu, labelAlat, ringkasCatatan, ringkasInstruksi } from "./terapiUi";
 
@@ -61,7 +62,7 @@ function Kondisi({ t, kini }: { t: TerapiDTO; kini: Date }) {
     if (!p.berjalan) return null;
     const k = kondisiO2(t);
     const tg = targetSpo2(t.instruksi);
-    const luar = tg && k.spo2 !== null && (k.spo2 < tg.min || k.spo2 > tg.max);
+    const luar = tg && k.spo2 !== null && nilaiTargetSpo2(k.spo2, tg);
     return (
       <dl className="grid grid-cols-2 gap-2 text-xs">
         <div><dt className="text-slate-500">Alat & aliran</dt><dd className="font-semibold text-slate-800">{labelAlat(k.alat, k.flow, k.fio2)}</dd></div>
@@ -69,7 +70,7 @@ function Kondisi({ t, kini }: { t: TerapiDTO; kini: Date }) {
           <dt className="text-slate-500">SpO2 terakhir</dt>
           <dd className={cn("font-semibold tabular-nums", luar ? "text-amber-800" : "text-slate-800")}>
             {k.spo2 !== null ? `${k.spo2}%` : "—"}
-            {tg && <span className="ml-1 font-normal text-slate-500">target {tg.min}–{tg.max}%</span>}
+            {tg && <span className="ml-1 font-normal text-slate-500">target {tg.min}–{tg.maks}%</span>}
             {k.spo2At !== null && <span className="ml-1 font-normal text-slate-500">· {sejak(k.spo2At, kini)} lalu</span>}
           </dd>
         </div>

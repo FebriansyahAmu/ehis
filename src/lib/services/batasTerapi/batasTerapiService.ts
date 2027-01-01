@@ -9,12 +9,10 @@ import { tanpaResusitasi, type StatusResusitasi } from "@/lib/batas-terapi/statu
 import * as dal from "@/lib/dal/batasTerapi/batasTerapiDal";
 import * as penilaianDal from "@/lib/dal/intensif/penilaianIntensifDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import * as petugasDal from "@/lib/dal/petugasKedua/petugasKeduaDal";
 import { transaction } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { galatIsian } from "@/lib/errors/galatIsian";
 import { tolakKembar } from "@/lib/errors/unik";
-import { PROFESI_SAKSI } from "@/lib/petugas/petugasKedua";
 import type {
   BatasTerapiDTO, CabutInput, DokterTercatat, KonfirmasiSaksiInput, PutuskanBatasInput, RingkasResusitasiDTO, TetapkanInput, TinjauInput,
 } from "@/lib/schemas/batasTerapi/batasTerapi";
@@ -27,6 +25,7 @@ import { kebijakanBatasTerapiService } from "@/lib/services/master/kebijakanBata
 import {
   listPetugasKedua, petugasKeduaService, petugasKeduaWajib, SAKSI_KEPUTUSAN,
 } from "@/lib/services/petugasKedua/petugasKeduaService";
+import { petugasKlinis } from "@/lib/services/petugasKedua/petugasKlinis";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { keKeputusanDTO } from "./keputusanDto";
 import { keRingkas, muatPerawatan, pastikanDirawat, ringkasResusitasi } from "./statusBerlaku";
@@ -40,9 +39,6 @@ const BERUBAH = "Keputusannya baru saja diubah petugas lain. Muat ulang, lalu pe
 
 const tujuanSaksi = (kunjunganId: string, keputusan: TetapkanInput): string =>
   `resusitasi:${kunjunganId}:${createHash("sha256").update(isiDisaksikan(keputusan)).digest("hex")}`;
-
-const petugasKlinis = async ({ pegawaiId }: Actor): Promise<boolean> =>
-  pegawaiId !== null && (await petugasDal.findAktif(pegawaiId, PROFESI_SAKSI)) !== null;
 
 async function dokterPenulis(actor: Actor): Promise<DokterTercatat> {
   const dokter = await pemutus.sendiri(actor);

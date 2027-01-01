@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { galatTransisi, pemberian, sorotan, type TerapiLike } from "./aturanTerapi";
+import { galatTransisi, masaPemberian, pemberian, sorotan, type TerapiLike } from "./aturanTerapi";
 import { galatAlatO2, galatGolongan, tetesPerMenit } from "./katalogTerapi";
 import { parseDataCatatan, parseInstruksi } from "@/lib/schemas/terapi/terapi";
 
@@ -13,6 +13,12 @@ const transfusi = (catatan: TerapiLike["catatan"] = []): TerapiLike => ({
 });
 
 describe("pemberian & transisi", () => {
+  it("masa pemberian: tiap Mulai membuka, Lepas menutup yang sedang berjalan", () => {
+    const catatan = [
+      { jenis: "Mulai", waktu: jam(5) }, { jenis: "Lepas", waktu: jam(3) }, { jenis: "Observasi", waktu: jam(2) }, { jenis: "Mulai", waktu: jam(1) },
+    ] as const;
+    expect(masaPemberian(catatan)).toEqual([{ mulaiAt: jam(1), lepasAt: jam(3) }, { mulaiAt: jam(5), lepasAt: null }]);
+  });
   it("Mulai membuka, Lepas/Reaksi menutup", () => {
     expect(pemberian([{ jenis: "Mulai", waktu: jam(8), data: {} }]).berjalan).toBe(true);
     expect(pemberian([{ jenis: "Mulai", waktu: jam(8), data: {} }, { jenis: "Reaksi", waktu: jam(8, 10), data: {} }]).berjalan).toBe(false);
@@ -44,6 +50,7 @@ describe("sorotan", () => {
     });
     expect(sorotan(o2(90, "94-98"), jam(9))[0].tingkat).toBe("kritis");
     expect(sorotan(o2(96, "88-92"), jam(9))[0].pesan).toMatch(/di atas target/);
+    expect(sorotan(o2(100, "94-98"), jam(9))).toEqual([]);
   });
   it("cairan: VIP ≥ 2 kritis", () => {
     const c: TerapiLike = {

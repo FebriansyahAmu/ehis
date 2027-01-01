@@ -211,6 +211,7 @@ model Kunjungan {
   serahTerima              SerahTerima[]
   ventilasi                Ventilasi[]
   penilaianIntensif        PenilaianIntensif[]
+  rencanaPantau            RencanaPantau[]
   terapi                   Terapi[]
   farmasiKlinis            FarmasiKlinis[]
   terapiCatatan            TerapiCatatan[]

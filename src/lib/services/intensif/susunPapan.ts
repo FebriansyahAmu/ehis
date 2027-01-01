@@ -1,5 +1,6 @@
 import { dalamCakupan, petugasIntensif, type PetugasCakupan } from "@/lib/auth/aksesArea";
 import type * as papanDal from "@/lib/dal/intensif/papanDal";
+import type { BarisOksigen, BarisRencana } from "@/lib/dal/intensif/rencanaPantauDal";
 import { perluJawaban, tulisKeputusan, type Jawaban } from "@/lib/intensif/jawaban";
 import { siapKeluar } from "@/lib/intensif/keluar";
 import type { Arah } from "@/lib/intensif/kriteria/kriteria";
@@ -7,6 +8,8 @@ import { kembaliCepat, masukIntensif, masukJenis } from "@/lib/intensif/masuk";
 import { penilaianBerlaku } from "@/lib/intensif/penilaianBerlaku";
 import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
 import { jadwalPantau } from "@/lib/intensif/pantauan";
+import { jedaBerlaku } from "@/lib/intensif/rencana/jeda";
+import { luarSasaran, type Sasaran } from "@/lib/intensif/rencana/sasaran";
 import { daftarVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { belumDiadmisi, LABEL_AREA } from "@/lib/kunjungan/areaRawat";
 import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
@@ -21,6 +24,7 @@ import { mapTerkini, susunTerkini, tanpaUkuran } from "@/lib/vital/terkini";
 import { susunIdentitas } from "./identitas";
 import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
 import { rangkaiRawat, type AsalIgd, type RangkaianRawat } from "./rawatIntensif";
+import { susunKeadaanRencana } from "./rencanaPantau/keadaanRencana";
 
 type Baris<K extends keyof typeof papanDal> = (typeof papanDal)[K] extends (...args: never[]) => Promise<(infer R)[]> ? R : never;
 type BarisPasien = Baris<"listPasien"> & { rangkaian: RangkaianRawat; resusitasi: RingkasResusitasiDTO };
@@ -42,6 +46,8 @@ export interface BahanPapan {
   alokasi: readonly BarisAlokasi[];
   pengukuran: readonly Baris<"pengukuranTerbaru">[];
   terakhirDiukur: readonly Baris<"terakhirDiukur">[];
+  rencana: readonly BarisRencana[];
+  oksigen: readonly BarisOksigen[];
   penilaian: readonly BarisPenilaian[];
   obat: ReadonlyMap<string, readonly ObatDiresepkan[]>;
   namaDpjp: (id: string | null) => string | null;
@@ -69,16 +75,20 @@ function ringkasPenilaian(
   };
 }
 
-const ukuranPapan = ({ nilai, alasan, waktu }: Bacaan): UkuranPapan | null => (waktu ? { nilai, alasan, waktu } : null);
+const ukuranPapan = ({ nilai, alasan, waktu }: Bacaan, luar: UkuranPapan["luar"]): UkuranPapan | null => (waktu ? { nilai, alasan, waktu, luar } : null);
 
-function susunTandaVital(kunjunganIds: readonly string[], terakhirAt: Date | null, pengukuran: BahanPapan["pengukuran"]): PasienIntensifDTO["tandaVital"] {
+function susunTandaVital(
+  terakhirAt: Date | null, pengukuran: BahanPapan["pengukuran"], sasaran: Sasaran,
+): PasienIntensifDTO["tandaVital"] {
   if (!terakhirAt) return null;
-  const terkini = susunTerkini(pengukuran.filter((o) => kunjunganIds.includes(o.kunjunganId)).map(berwaktu)) ?? tanpaUkuran();
+  const terkini = susunTerkini(pengukuran.map(berwaktu)) ?? tanpaUkuran();
   const td = bacaUkuran("td", terkini);
   const map = mapTerkini(terkini);
   return {
-    map: ukuranPapan(map ? { ...td, nilai: String(map.nilai), alasan: null, waktu: map.waktu } : { ...td, nilai: td.nilai && `TD ${td.nilai}` }),
-    spo2: ukuranPapan(bacaUkuran("spo2", terkini)),
+    map: map
+      ? ukuranPapan({ ...td, nilai: String(map.nilai), alasan: null, waktu: map.waktu }, luarSasaran("map", map.nilai, sasaran))
+      : ukuranPapan({ ...td, nilai: td.nilai && `TD ${td.nilai}` }, null),
+    spo2: ukuranPapan(bacaUkuran("spo2", terkini), luarSasaran("spo2", terkini.vitalSigns.spo2, sasaran)),
     waktu: terakhirAt.toISOString(),
   };
 }
@@ -87,9 +97,12 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
   const { kini, petugas } = konteks;
   const { kunjunganIds, rawat, igd } = p.rangkaian;
   const { pada: masukAt } = masukIntensif(rawat);
-  const waktuUkur = bahan.terakhirDiukur.filter((t) => kunjunganIds.includes(t.kunjunganId)).map((t) => t.waktu.getTime());
+  const milik = <T extends { kunjunganId: string }>(baris: readonly T[]): T[] => baris.filter((b) => kunjunganIds.includes(b.kunjunganId));
+  const waktuUkur = milik(bahan.terakhirDiukur).map((t) => t.waktu.getTime());
   const terakhirAt = waktuUkur.length > 0 ? new Date(Math.max(...waktuUkur)) : null;
-  const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jenis, masukAt, terakhirAt, kini });
+  const { berlaku, sasaranPada } = susunKeadaanRencana({ rencana: milik(bahan.rencana), oksigen: milik(bahan.oksigen), rawat, jenis }, kini);
+  const { jedaMenit } = jedaBerlaku(jenis, berlaku);
+  const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jedaMenit, masukAt, terakhirAt, kini });
   const [ventilasi] = [...p.ventilasi, ...(igd?.ventilasi ?? [])];
   return {
     ...susunIdentitas(p, bahan.namaDpjp, kini),
@@ -101,7 +114,7 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
     vasoaktif: daftarVasoaktif(bahan.obat.get(p.id) ?? []),
     ...ringkasPenilaian(p.rangkaian, jenis, bahan, konteks),
     kembaliJam: kembaliCepat(rawat, masukAt),
-    tandaVital: susunTandaVital(kunjunganIds, terakhirAt, bahan.pengukuran),
+    tandaVital: susunTandaVital(terakhirAt, milik(bahan.pengukuran), sasaranPada(kini)),
     pantauan: { jatuhTempoAt: jatuhTempoAt.toISOString(), lewatMenit },
     pindahKe: p.mutasi.find((m) => m.status === "Diajukan" && m.keRuanganId !== p.ruanganId)?.keRuanganNama ?? null,
   };
