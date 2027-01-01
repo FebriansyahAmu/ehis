@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { pesanGalat } from "@/components/shared/GalatMuat";
 import { SENTUH } from "@/components/shared/landing/Segmen";
-import { DialogTandaVital } from "@/components/shared/medical-records/ttv/DialogTandaVital";
+import { DialogTandaVital, ISIAN_VITAL } from "@/components/shared/medical-records/ttv/DialogTandaVital";
 import { isianKosong } from "@/components/shared/medical-records/ttv/isianVital";
 import { useRingkasVital } from "@/components/shared/medical-records/ttv/useRingkasVital";
 import { catatTandaVital } from "@/components/shared/medical-records/ttv/useTandaVital";
@@ -53,6 +53,7 @@ export function TtvPulang({ kunjunganId, onBerubah }: { kunjunganId: string; onB
       )}
       {mencatat && ringkas && (
         <DialogTandaVital
+          jenis={ISIAN_VITAL}
           judul="Catat tanda vital"
           deskripsi="Tersimpan juga di tab Tanda Vital."
           awal={isianKosong()}

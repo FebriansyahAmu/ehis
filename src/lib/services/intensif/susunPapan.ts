@@ -17,8 +17,7 @@ import type {
 import { berwaktu } from "@/lib/services/vital/barisVital";
 import { rsDayDiff } from "@/lib/time/rsTime";
 import { bacaUkuran, type Bacaan } from "@/lib/vital/bacaan";
-import { tekananRataRata } from "@/lib/vital/tekanan";
-import { susunTerkini, tanpaUkuran } from "@/lib/vital/terkini";
+import { mapTerkini, susunTerkini, tanpaUkuran } from "@/lib/vital/terkini";
 import { susunIdentitas } from "./identitas";
 import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
 import { rangkaiRawat, type AsalIgd, type RangkaianRawat } from "./rawatIntensif";
@@ -76,9 +75,9 @@ function susunTandaVital(kunjunganIds: readonly string[], terakhirAt: Date | nul
   if (!terakhirAt) return null;
   const terkini = susunTerkini(pengukuran.filter((o) => kunjunganIds.includes(o.kunjunganId)).map(berwaktu)) ?? tanpaUkuran();
   const td = bacaUkuran("td", terkini);
-  const map = tekananRataRata(terkini.vitalSigns.tdSistolik, terkini.vitalSigns.tdDiastolik);
+  const map = mapTerkini(terkini);
   return {
-    map: ukuranPapan({ ...td, nilai: map === null ? td.nilai && `TD ${td.nilai}` : String(map) }),
+    map: ukuranPapan(map ? { ...td, nilai: String(map.nilai), alasan: null, waktu: map.waktu } : { ...td, nilai: td.nilai && `TD ${td.nilai}` }),
     spo2: ukuranPapan(bacaUkuran("spo2", terkini)),
     waktu: terakhirAt.toISOString(),
   };

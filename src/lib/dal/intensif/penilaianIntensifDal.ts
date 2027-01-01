@@ -19,6 +19,7 @@ export function kunjungan(id: string, tx?: Tx) {
       ruanganId: true,
       asalMasuk: true,
       sep: { select: { noSep: true } },
+      pasien: { select: { tanggalLahir: true } },
     },
   });
 }
@@ -27,7 +28,7 @@ export function ruangan(id: string, tx?: Tx) {
   return db(tx).location.findUnique({ where: { id }, select: { id: true, nama: true, locationType: true } });
 }
 
-export { pengukuranTerbaru } from "@/lib/dal/observationDal";
+export { fio2Sejak, pengukuranTerbaru } from "@/lib/dal/observationDal";
 
 export function ventilasiBerjalan(kunjunganIds: readonly string[]) {
   return db().ventilasi.findMany({

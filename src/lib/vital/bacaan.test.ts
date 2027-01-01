@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bacaUkuran, bacaVital, sebutAlasan, ukuranLama, waktuLain } from "./bacaan";
 import type { Pengukuran } from "./parameter";
 import { BATAS_KEPALA, BATAS_TAB, peringatanVital } from "./peringatan";
-import { susunTerkini, tanpaUkuran } from "./terkini";
+import { mapTerkini, susunTerkini, tanpaUkuran } from "./terkini";
 
 const PAGI = "2027-01-01T01:00:00.000Z";
 const SIANG = "2027-01-01T05:00:00.000Z";
@@ -29,6 +29,15 @@ describe("nilai terkini", () => {
     const terkini = susunTerkini([ukur(SIANG, {}, { tidakDinilai: { spo2: "Tidak_Terukur", skalaNyeri: "Tersedasi" } }), ukur(PAGI, LENGKAP)]);
     expect(terkini?.vitalSigns).toMatchObject({ spo2: null, skalaNyeri: null });
     expect(terkini && bacaUkuran("spo2", terkini)).toMatchObject({ nilai: null, alasan: "Tidak terbaca alat", waktu: SIANG });
+  });
+
+  it("MAP arteri tidak bertahan di samping tekanan darah yang lebih baru", () => {
+    const arteriBaru = susunTerkini([ukur(SIANG, { mapArteri: 62 }), ukur(PAGI, LENGKAP)]);
+    expect(arteriBaru && mapTerkini(arteriBaru)).toEqual({ nilai: 62, asal: "Arteri", waktu: SIANG });
+    const mansetBaru = susunTerkini([ukur(SIANG, LENGKAP), ukur(PAGI, { mapArteri: 62 })]);
+    expect(mansetBaru && mapTerkini(mansetBaru)).toEqual({ nilai: 93, asal: "Terhitung", waktu: SIANG });
+    expect(arteriBaru && bacaUkuran("td", arteriBaru)).toMatchObject({ nilai: "120/80", waktu: PAGI, rinci: expect.stringMatching(/^MAP arteri 62 /) });
+    expect(bacaUkuran("td", ukur(PAGI, { ...LENGKAP, mapArteri: 91 })).rinci).toBe("MAP arteri 91");
   });
 
   it("GCS dan tekanan darah diambil utuh dari satu pengukuran", () => {

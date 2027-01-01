@@ -24,10 +24,11 @@ const PENGUKURAN = [
   ukur("02:00", { gcsEye: 3, gcsVerbal: 4, gcsMotor: 5 }),
 ];
 
-function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as string[], obat = [] as string[], pengukuran = PENGUKURAN } = {}) {
+function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as string[], obat = [] as string[], pengukuran = PENGUKURAN, fio2 = [] as object[] } = {}) {
   const listHasilLab = vi.fn(async () => lab);
   const dal = {
     pengukuranTerbaru: async () => pengukuran,
+    fio2Sejak: async () => fio2,
     ventilasiBerjalan: async () => ventilasi.map((jenis) => ({ jenis })),
   };
   const hasil = makeHasilPantauService({ dal: { listHasilLab, spesimenTes: async () => new Map(), pengukuranTerbaru: async () => pengukuran } as never });
@@ -78,6 +79,31 @@ describe("data pasien untuk kriteria intensif", () => {
     const data = await layanan({ lab: [order("03:30", nilai("FiO2", "0,5-0,6", "%"), nilai("pO2", "80", "mmHg"))] }).muat();
     expect(data.fio2).toMatchObject({ nilai: null, teks: "0,5-0,6 %" });
     expect(data.rasioPf).toBeUndefined();
+  });
+
+  it("FiO2 dari lembar pantau dipasangkan dengan gas darah yang jamnya berdekatan", async () => {
+    const lembar = [
+      { waktu: jam("03:50"), fio2: 60, perkiraan: false }, { waktu: jam("02:40"), fio2: 40, perkiraan: true }, { waktu: jam("01:00"), fio2: 30, perkiraan: false },
+    ];
+    const data = await layanan({ lab: [order("02:30", nilai("pO2", "80", "mmHg"))], fio2: lembar }).muat();
+    expect(data.fio2).toMatchObject({ nilai: 60, asal: "Lembar pantau", waktu: "2026-12-31T03:50:00.000Z" });
+    expect(data.rasioPf).toMatchObject({ nilai: 200, asal: "PaO₂ 80 mmHg, FiO₂ 40 %, perkiraan kanul nasal" });
+    const jauh = await layanan({ lab: [order("02:30", nilai("pO2", "80", "mmHg"))], fio2: [lembar[2]] }).muat();
+    expect(jauh.rasioPf).toBeUndefined();
+  });
+
+  it("FiO2 dari gas darahnya sendiri didahulukan", async () => {
+    const data = await layanan({
+      lab: [order("03:30", nilai("pO2", "80", "mmHg"), nilai("FiO2", "50", "%"))], fio2: [{ waktu: jam("03:30"), fio2: 40, perkiraan: false }],
+    }).muat();
+    expect(data.rasioPf).toMatchObject({ nilai: 160 });
+  });
+
+  it("FiO2 gas darah yang tidak masuk akal diganti FiO2 lembar di jam yang sama", async () => {
+    const data = await layanan({
+      lab: [order("03:30", nilai("pO2", "80", "mmHg"), nilai("FiO2", "4", "%"))], fio2: [{ waktu: jam("03:30"), fio2: 40, perkiraan: false }],
+    }).muat();
+    expect(data.rasioPf).toMatchObject({ nilai: 200 });
   });
 
   it("hanya membaca hasil tiga hari terakhir", async () => {

@@ -29,7 +29,7 @@ export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, mu
     const dirawat = pasien.flatMap((p) => p.rangkaian.kunjunganIds);
     const [alokasi, pengukuran, terakhirDiukur, penilaian, obat, resusitasi, nama] = await Promise.all([
       dal.listAlokasi(ruangan.flatMap((r) => r.beds.map((b) => b.id))),
-      dal.pengukuranTerbaru(dirawat, ["td", "spo2"]),
+      dal.pengukuranTerbaru(dirawat, ["td", "mapArteri", "spo2"]),
       dal.terakhirDiukur(dirawat),
       dal.listPenilaian([...new Set([...dirawat, ...menunggu.map((k) => k.id)])]),
       vasoaktifBerjalan(pasien.map((p) => p.rangkaian.kunjunganIds), kini, { listObat: dal.listObat, muatBatas }),

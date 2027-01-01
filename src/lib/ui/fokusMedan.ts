@@ -1,11 +1,11 @@
 import type { GalatIsian } from "@/lib/schemas/galatIsian";
 
-const BISA_DIISI = "input, button, textarea";
+const ISIAN = 'input:not([aria-hidden="true"]), textarea, [role="radio"], [role="combobox"]';
 
 export const kunciMedan = (awalan: string, medan: string): string => `${awalan}-${medan}`;
 
 export function fokusMedan(awalan: string, galat: GalatIsian): void {
   const kunci = new Set(Object.keys(galat).map((medan) => kunciMedan(awalan, medan)));
   const bagian = [...document.querySelectorAll<HTMLElement>("[data-medan]")].find((b) => kunci.has(b.dataset.medan ?? ""));
-  bagian?.querySelector<HTMLElement>(BISA_DIISI)?.focus();
+  (bagian?.querySelector<HTMLElement>(ISIAN) ?? bagian?.querySelector<HTMLElement>("button"))?.focus();
 }

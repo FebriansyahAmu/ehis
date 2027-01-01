@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { ALASAN_PER_PENILAIAN, IRAMA, RASS_TERENDAH, RASS_TERTINGGI, REAKSI_PUPIL, type IsiPantau } from "@/lib/intensif/pantau/isi";
+import { BATAS_PANTAU, galatPantau, pantauTerisi, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
 import { SHIFT, type Shift } from "@/lib/shift/jamShift";
 import {
-  ALASAN_PER_PARAMETER, ALASAN_TIDAK_DINILAI, LABEL_PARAMETER, PARAMETER_VITAL, STATUS_KESADARAN, bernilai,
+  ALASAN_TIDAK_DINILAI, LABEL_PARAMETER, PARAMETER_VITAL, STATUS_KESADARAN, alasanBerlaku, bernilai,
   type Pengukuran, type TandaVital,
 } from "@/lib/vital/parameter";
 import { BATAS_TERLEBAR, galatTandaVital, type KelompokUmur, type UkuranBerbatas } from "@/lib/vital/batas";
@@ -21,9 +23,32 @@ export const BATAS_ALASAN_KOREKSI = MAKS_ALASAN;
 const angka = (ukuran: UkuranBerbatas) => z.number().min(BATAS_TERLEBAR[ukuran][0]).max(BATAS_TERLEBAR[ukuran][1]);
 const ukuran = (nama: UkuranBerbatas) => angka(nama).nullable();
 
+const bulat = (bawah: number, atas: number) => z.number().int().min(bawah).max(atas);
+const angkaPantau = (nama: AngkaPantau) => bulat(...BATAS_PANTAU[nama].rentang);
+const skorCpot = bulat(0, 2);
+const pupil = (nama: AngkaPantau) => z.object({ ukuran: angkaPantau(nama).nullable(), reaksi: z.enum(REAKSI_PUPIL) }).nullable();
+
+const PantauInput = z.object({
+  irama: z.enum(IRAMA).nullable(),
+  cvp: angkaPantau("cvp").nullable(),
+  etco2: angkaPantau("etco2").nullable(),
+  fio2: angkaPantau("fio2").nullable(),
+  fio2Perkiraan: z.boolean(),
+  pupilKanan: pupil("ukuranKanan"),
+  pupilKiri: pupil("ukuranKiri"),
+  rass: bulat(RASS_TERENDAH, RASS_TERTINGGI).nullable(),
+  cpot: z.object({ wajah: skorCpot, gerakan: skorCpot, otot: skorCpot, ventilasi: skorCpot }).nullable(),
+  cam: z.object({ berubah: z.boolean(), perhatian: z.boolean().nullable(), pikiran: z.boolean().nullable() }).nullable(),
+  tidakDinilai: z.object({
+    rass: z.enum(ALASAN_PER_PENILAIAN.rass).optional(),
+    cam: z.enum(ALASAN_PER_PENILAIAN.cam).optional(),
+  }),
+}) satisfies z.ZodType<IsiPantau>;
+
 const Isi = z.object({
   tdSistolik: ukuran("tdSistolik"),
   tdDiastolik: ukuran("tdDiastolik"),
+  mapArteri: angka("mapArteri").int().optional(),
   nadi: ukuran("nadi"),
   respirasi: ukuran("respirasi"),
   suhu: ukuran("suhu"),
@@ -37,16 +62,18 @@ const Isi = z.object({
   statusKesadaran: StatusKesadaran.nullable(),
   tidakDinilai: z.partialRecord(z.enum(PARAMETER_VITAL), z.enum(ALASAN_TIDAK_DINILAI)).default({}),
   waktuObservasi: z.string().trim().max(40).optional(),
+  pantau: PantauInput.nullable().default(null),
 });
 
 export const keVital = ({
-  tdSistolik, tdDiastolik, nadi, respirasi, suhu, spo2, gcsEye, gcsVerbal, gcsMotor, skalaNyeri, beratBadan, tinggiBadan,
+  tdSistolik, tdDiastolik, mapArteri, nadi, respirasi, suhu, spo2, gcsEye, gcsVerbal, gcsMotor, skalaNyeri, beratBadan, tinggiBadan,
 }: TandaVital): TandaVital => ({
-  tdSistolik, tdDiastolik, nadi, respirasi, suhu, spo2, gcsEye, gcsVerbal, gcsMotor, skalaNyeri, beratBadan, tinggiBadan,
+  tdSistolik, tdDiastolik, mapArteri, nadi, respirasi, suhu, spo2, gcsEye, gcsVerbal, gcsMotor, skalaNyeri, beratBadan, tinggiBadan,
 });
 
 export const ObservationInput = Isi.superRefine((isi, ctx) => {
-  const { statusKesadaran, tidakDinilai } = isi;
+  const { statusKesadaran, tidakDinilai, pantau } = isi;
+  const memakaiCpot = tidakDinilai.skalaNyeri === "Dinilai_CPOT";
   const vitalSigns = keVital(isi);
   const tolak = (medan: string, message: string) => ctx.addIssue({ code: "custom", path: [medan], message });
 
@@ -55,7 +82,7 @@ export const ObservationInput = Isi.superRefine((isi, ctx) => {
     const ada = bernilai(parameter, { vitalSigns, statusKesadaran });
     const palpasi = parameter === "td" && alasan === "Palpasi";
     if (!alasan && !ada) tolak(parameter, `Isi ${LABEL_PARAMETER[parameter].toLowerCase()} atau alasannya`);
-    else if (alasan && !ALASAN_PER_PARAMETER[parameter].includes(alasan)) tolak(parameter, "Alasan ini tidak berlaku untuk ukuran ini");
+    else if (alasan && !alasanBerlaku(parameter, alasan)) tolak(parameter, "Alasan ini tidak berlaku untuk ukuran ini");
     else if (palpasi && !ada) tolak("tdSistolik", "Isi sistolik hasil palpasi");
     else if (alasan && ada && !palpasi) tolak(parameter, "Isi nilainya atau alasannya, jangan keduanya");
   }
@@ -63,7 +90,11 @@ export const ObservationInput = Isi.superRefine((isi, ctx) => {
     tolak("tdDiastolik", isi.tdDiastolik === null ? "Isi diastolik, atau pilih palpasi" : "Kosongkan diastolik bila diukur dengan palpasi");
   }
   const hanyaTerlewat = PARAMETER_VITAL.every((p) => tidakDinilai[p] === "Tidak_Diukur");
-  if (hanyaTerlewat && !isi.beratBadan && !isi.tinggiBadan) tolak("td", "Isi paling sedikit satu hasil pengukuran");
+  const tambahan = isi.mapArteri || isi.beratBadan || isi.tinggiBadan || (pantau && pantauTerisi(pantau));
+  if (hanyaTerlewat && !tambahan) tolak("td", "Isi paling sedikit satu hasil pengukuran");
+  if (memakaiCpot !== !!pantau?.cpot) tolak("cpot", memakaiCpot ? "Isi keempat bagian CPOT" : "Nyeri dinilai dengan satu skala saja");
+  if (isi.mapArteri !== undefined && !pantau) tolak("mapArteri", "MAP arteri dicatat di Lembar Pantau");
+  for (const [medan, pesan] of Object.entries(pantau ? galatPantau(pantau) : {})) tolak(medan, pesan);
   for (const [medan, pesan] of Object.entries(galatTandaVital(vitalSigns, null))) tolak(medan, pesan);
 });
 export type ObservationInput = z.infer<typeof ObservationInput>;
@@ -91,6 +122,7 @@ export interface ObservationDTO extends Pengukuran {
   authorUserId: string | null;
   createdAt: string;
   mengoreksiId: string | null;
+  pantau: IsiPantau | null;
   ditarik: { pada: string; oleh: string; alasan: string; diganti: boolean } | null;
 }
 

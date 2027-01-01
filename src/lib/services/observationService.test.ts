@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import { pantauKosong, type IsiPantau } from "@/lib/intensif/pantau/isi";
 import type { ObservationInput } from "@/lib/schemas/observation";
 
 const palsu = vi.hoisted(() => ({ kunjungan: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (jalankan: (tx: object) => unknown) => jalankan({}) }));
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.kunjungan }));
 vi.mock("@/lib/dal/observationDal", () => ({}));
+vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async ({ userId }: Actor) => `Nama ${userId}` }));
 vi.mock("@/lib/services/shift/shiftService", () => ({ muatAturanShift: async () => ({}), dinasSaat: () => ({ shift: "Pagi" }) }));
 
@@ -19,19 +21,31 @@ const LAIN = akun("budi");
 
 const ISI: ObservationInput = {
   tdSistolik: 120, tdDiastolik: 80, nadi: 80, respirasi: 16, suhu: 36.6, spo2: 98, gcsEye: 4, gcsVerbal: 5, gcsMotor: 6, skalaNyeri: 0,
-  statusKesadaran: "Compos_Mentis", tidakDinilai: {},
+  statusKesadaran: "Compos_Mentis", tidakDinilai: {}, pantau: null,
 };
+const PANTAU: IsiPantau = { ...pantauKosong(), irama: "Sinus", fio2: 40, rass: -1, pupilKanan: { ukuran: 3, reaksi: "Cepat" } };
 
 interface Baris {
   id: string; kunjunganId: string; waktuObservasi: Date; createdAt: Date; authorUserId: string; perawat: string;
   ditarikAt: Date | null; mengoreksiId: string | null; pengganti: { id: string } | null; beratBadan?: number | null;
+  pantau: object | null;
 }
 
-function gudang() {
+const KOLOM_KOSONG = {
+  pupilKanan: null, reaksiKanan: null, pupilKiri: null, reaksiKiri: null,
+  cpotWajah: null, cpotGerakan: null, cpotOtot: null, cpotVentilasi: null, camBerubah: null, camPerhatian: null, camPikiran: null,
+};
+const terisi = (kolom: object) => Object.fromEntries(Object.entries(kolom).filter(([, nilai]) => nilai !== undefined));
+const LAHIR = new Date("1970-05-01T00:00:00.000Z");
+
+function gudang(pindah: object[] = []) {
   const baris: Baris[] = [];
   const berlaku = () => baris.filter((b) => !b.ditarikAt).sort((a, b) => b.waktuObservasi.getTime() - a.waktuObservasi.getTime());
-  const create = vi.fn(async ({ id, ...data }: Partial<Baris>) => {
-    const baru = { ditarikAt: null, mengoreksiId: null, pengganti: null, beratBadan: null, tinggiBadan: null, createdAt: KINI, ...data, id: id ?? `b${baris.length + 1}` } as Baris;
+  const create = vi.fn(async ({ id, pantau, ...data }: Omit<Partial<Baris>, "pantau"> & { pantau?: { create: object } }) => {
+    const baru = {
+      ditarikAt: null, mengoreksiId: null, pengganti: null, beratBadan: null, tinggiBadan: null, createdAt: KINI, ...data,
+      id: id ?? `b${baris.length + 1}`, pantau: pantau ? { ...KOLOM_KOSONG, ...terisi(pantau.create) } : null,
+    } as Baris;
     const lama = baris.find((b) => b.id === baru.mengoreksiId);
     if (lama) lama.pengganti = { id: baru.id };
     baris.push(baru);
@@ -51,12 +65,13 @@ function gudang() {
     terakhir: async () => berlaku()[0] ?? null,
     jumlah: async () => berlaku().length,
   };
-  return { baris, create, layanan: makeObservationService({ clock: { now: () => KINI }, dal: dal as never }) };
+  return { baris, create, layanan: makeObservationService({ clock: { now: () => KINI }, dal: dal as never, rawat: { listPindah: async () => pindah as never } }) };
 }
 
 const galat = (janji: Promise<unknown>) => janji.then(() => null, (e: { code: string; message: string; details?: unknown }) => e);
 
-beforeEach(() => palsu.kunjungan.mockResolvedValue({ id: K, pasien: { tanggalLahir: new Date("1970-05-01T00:00:00.000Z") } }));
+beforeEach(() => palsu.kunjungan.mockResolvedValue({ id: K, areaRawat: "RawatInap", pasien: { tanggalLahir: LAHIR } }));
+const diIntensif = (tanggalLahir = LAHIR) => palsu.kunjungan.mockResolvedValue({ id: K, areaRawat: "Intensif", pasien: { tanggalLahir } });
 
 describe("mencatat tanda vital", () => {
   it("petugas, shift, dan jam ditentukan server", async () => {
@@ -86,6 +101,41 @@ describe("mencatat tanda vital", () => {
     const { layanan } = gudang();
     expect(await galat(layanan.record(K, { ...ISI, waktuObservasi: "2027-01-01T05:06:00.000Z" }, PERAWAT))).not.toBeNull();
     expect(await galat(layanan.record(K, { ...ISI, waktuObservasi: "2027-01-01T05:04:00.000Z" }, PERAWAT))).toBeNull();
+  });
+});
+
+describe("isian lembar pantau", () => {
+  const berpantau = { ...ISI, pantau: PANTAU };
+
+  it("tersimpan bersama tanda vital, hanya untuk pasien di ruangan intensif", async () => {
+    const { layanan } = gudang();
+    expect(await galat(layanan.record(K, berpantau, PERAWAT))).toMatchObject({ code: "VALIDATION" });
+    diIntensif();
+    expect(await layanan.record(K, berpantau, PERAWAT)).toMatchObject({ vitalSigns: { nadi: 80 }, pantau: PANTAU });
+  });
+
+  it("yang terlambat dicatat tetap diterima selama jamnya saat pasien masih di ruang intensif", async () => {
+    const { layanan } = gudang([{ dariKelas: "ICU", keKelas: "Kelas_1", selesaiAt: new Date("2027-01-01T04:30:00.000Z") }]);
+    const pada = (waktuObservasi: string) => layanan.record(K, { ...berpantau, waktuObservasi }, PERAWAT);
+    expect(await pada("2027-01-01T04:00:00.000Z")).toMatchObject({ pantau: PANTAU });
+    expect(await galat(pada("2027-01-01T04:45:00.000Z"))).toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("skala dewasa ditolak untuk anak", async () => {
+    const { layanan } = gudang();
+    diIntensif(new Date("2020-05-01T00:00:00.000Z"));
+    expect(await galat(layanan.record(K, berpantau, PERAWAT))).toMatchObject({ code: "VALIDATION" });
+    expect(await galat(layanan.record(K, { ...ISI, pantau: { ...PANTAU, rass: null } }, PERAWAT))).toBeNull();
+  });
+
+  it("bisa dikoreksi dari bangsal, dan isiannya tidak boleh hilang", async () => {
+    const { layanan } = gudang();
+    diIntensif();
+    const lama = await layanan.record(K, berpantau, PERAWAT);
+    palsu.kunjungan.mockResolvedValue({ id: K, areaRawat: "RawatInap", pasien: { tanggalLahir: LAHIR } });
+    expect(await galat(layanan.koreksi(K, lama.id, { alasan: "Salah ketik", pengganti: ISI }, LAIN))).toMatchObject({ code: "VALIDATION" });
+    const baru = await layanan.koreksi(K, lama.id, { alasan: "Salah ketik", pengganti: { ...ISI, pantau: { ...PANTAU, fio2: 50 } } }, LAIN);
+    expect(baru).toMatchObject({ mengoreksiId: lama.id, pantau: { fio2: 50, rass: -1 } });
   });
 });
 

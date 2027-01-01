@@ -6,30 +6,35 @@ import { tambahHari } from "@/lib/sep/pulangSep";
 import { SENTUH } from "./antreanUi";
 
 export function PilihHari({
+  label = "Tanggal antrean",
   tanggal,
   hariIni,
+  min,
   maks = hariIni,
   onPilih,
 }: {
+  label?: string;
   tanggal: string;
   hariIni: string;
+  min?: string;
   maks?: string;
   onPilih: (tanggal: string) => void;
 }) {
   const id = useId();
   return (
-    <div role="group" aria-label="Tanggal antrean" className="flex flex-wrap items-center gap-1">
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         className={SENTUH}
         aria-label="Hari sebelumnya"
+        disabled={min !== undefined && tanggal <= min}
         onClick={() => onPilih(tambahHari(tanggal, -1))}
       >
         <ChevronLeft aria-hidden="true" />
       </Button>
-      <PilihTanggal id={id} value={tanggal} onChange={onPilih} max={maks} hariIni={hariIni} className="w-auto" />
+      <PilihTanggal id={id} value={tanggal} onChange={onPilih} min={min} max={maks} hariIni={hariIni} className="w-auto" />
       <Button
         type="button"
         variant="ghost"

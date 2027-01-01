@@ -42,7 +42,8 @@ import VentilatorTab         from "@/components/shared/medical-records/ventilato
 import TerapiTab             from "@/components/shared/medical-records/terapi/TerapiTab";
 import { KeluarIntensifTab } from "@/components/intensif/keluar/KeluarIntensifTab";
 import { KriteriaIntensifTab } from "@/components/intensif/kriteria/KriteriaIntensifTab";
-import { TAB_INTENSIF } from "@/components/intensif/tabIntensif";
+import { DIGANTI_LEMBAR_PANTAU, TAB_INTENSIF, TAB_UTAMA_INTENSIF, useTabIntensif } from "@/components/intensif/tabIntensif";
+import { LembarPantauTab } from "@/components/shared/medical-records/pantau/LembarPantauTab";
 import { BatasTerapiTab } from "@/components/shared/medical-records/batasTerapi/BatasTerapiTab";
 import { DRAF_BATAS_TERAPI } from "@/components/shared/medical-records/batasTerapi/isianBatas";
 import { DRAF_PERTEMUAN } from "@/components/shared/medical-records/batasTerapi/isianPertemuan";
@@ -100,6 +101,7 @@ const LAYANAN: TabDef[] = [
 
 const TAB_IGD = [...REKAM_MEDIS, ...LAYANAN];
 const ALL_TABS: readonly TabDef[] = [...TAB_INTENSIF, ...TAB_IGD];
+const REKAM_INTENSIF = REKAM_MEDIS.filter(({ id }) => id !== DIGANTI_LEMBAR_PANTAU);
 const DIISI_SESUDAH_SELESAI = ["rujukan", "pulang"];
 const TETAP_TERBUKA = new Set<string>([...DIISI_SESUDAH_SELESAI, "batas-terapi"]);
 const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !DIISI_SESUDAH_SELESAI.includes(t.id)).flatMap((t) => t.draf ?? []);
@@ -159,9 +161,12 @@ export default function IGDRecordTabs({
   selesai?: SelesaiInfo;
   tabDiminta?: PermintaanTab | null;
 }) {
-  const tampil = intensif ? ALL_TABS : TAB_IGD;
-  const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "triase", useMenuDiminta(tampil));
-  const active = tampil.some((t) => t.id === diingat) ? diingat : "triase";
+  const tabIntensif = useTabIntensif(intensif, patient.id);
+  const rekamMedis = intensif ? REKAM_INTENSIF : REKAM_MEDIS;
+  const tampil: readonly TabDef[] = [...tabIntensif, ...rekamMedis, ...LAYANAN];
+  const tabAwal: TabId = intensif ? TAB_UTAMA_INTENSIF : "triase";
+  const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, tabAwal, useMenuDiminta(tampil));
+  const active = tampil.some((t) => t.id === diingat) ? diingat : tabAwal;
   useBukaTabDiminta(tabDiminta, setActive);
   const { session } = useSession();
   const lockHere = locked && !TETAP_TERBUKA.has(active);
@@ -254,10 +259,10 @@ export default function IGDRecordTabs({
           </div>
         </div>
 
-        {intensif && (
+        {tabIntensif.length > 0 && (
           <div role="group" aria-label="Perawatan Intensif" className="mb-2">
             <p className="mb-1 px-4 text-[10px] font-semibold text-slate-500">Perawatan Intensif</p>
-            {TAB_INTENSIF.map((tab) => (
+            {tabIntensif.map((tab) => (
               <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
             ))}
           </div>
@@ -268,7 +273,7 @@ export default function IGDRecordTabs({
           <p className="mb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">
             Rekam Medis
           </p>
-          {REKAM_MEDIS.map((tab) => (
+          {rekamMedis.map((tab) => (
             <NavItem key={tab.id} tab={tab} subjek={patient.id} active={active === tab.id} onClick={() => setActive(tab.id)} />
           ))}
         </div>
@@ -349,6 +354,7 @@ export default function IGDRecordTabs({
             {active === "pemeriksaan"  && <PemeriksaanTab    patient={patient} />}
             {active === "penilaian"    && <PenilaianTab    kunjunganId={patient.id} modul="IGD" />}
             {active === "mutasi"       && <MutasiTab          kunjunganId={patient.id} unitLabel="IGD" onBukaKeluar={intensif ? () => setActive("keluar-intensif") : undefined} />}
+            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} />}
             {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "keluar-intensif" && <KeluarIntensifTab kunjunganId={patient.id} onBukaTab={setActive} />}
             {active === "rujukan"      && <RujukanKeluarTab    patient={{ ...patient, dokter: patient.doctor }} unit="IGD" />}

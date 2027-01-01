@@ -16,6 +16,10 @@ export const VENTILASI_BERJALAN = {
   orderBy: { mulaiAt: "desc" },
 } satisfies Prisma.Kunjungan$ventilasiArgs;
 
+export async function listPindah(kunjunganId: string, tx?: Tx) {
+  return db(tx).mutasi.findMany({ where: { ...RIWAYAT_RAWAT.mutasi.where, kunjunganId }, select: RIWAYAT_RAWAT.mutasi.select });
+}
+
 export async function listAsalIgd(ranapIds: readonly string[], tx?: Tx) {
   if (ranapIds.length === 0) return [];
   const spri = await db(tx).spri.findMany({

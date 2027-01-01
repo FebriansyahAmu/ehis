@@ -1,5 +1,7 @@
-import { ArrowRightFromLine, BadgeCheck, type LucideIcon } from "lucide-react";
-import type { AcuanDraf } from "@/lib/draf/simpananDraf";
+import { ArrowRightFromLine, BadgeCheck, MonitorDot, type LucideIcon } from "lucide-react";
+import { DRAF_PANTAU } from "@/components/shared/medical-records/pantau/isianPantau";
+import { DRAF_VITAL } from "@/components/shared/medical-records/ttv/isianVital";
+import { useAdaDraf, type AcuanDraf } from "@/lib/draf/simpananDraf";
 import { DRAF_KEPUTUSAN } from "./keluar/isianKeluar";
 import { DRAF_PENILAIAN } from "./kriteria/isianPenilaian";
 
@@ -10,7 +12,19 @@ interface TabIntensif {
   draf: readonly AcuanDraf[];
 }
 
+export const TAB_UTAMA_INTENSIF = "lembar-pantau";
+export const DIGANTI_LEMBAR_PANTAU = "ttv";
+
 export const TAB_INTENSIF: readonly TabIntensif[] = [
+  { id: TAB_UTAMA_INTENSIF, label: "Lembar Pantau", icon: MonitorDot, draf: [DRAF_PANTAU, DRAF_VITAL] },
   { id: "kriteria-intensif", label: "Kriteria Intensif", icon: BadgeCheck, draf: [DRAF_PENILAIAN.Masuk, DRAF_PENILAIAN.Keluar] },
   { id: "keluar-intensif", label: "Keluar Intensif", icon: ArrowRightFromLine, draf: [DRAF_KEPUTUSAN, DRAF_PENILAIAN.Keluar] },
 ];
+
+const HANYA_LEMBAR = TAB_INTENSIF.filter(({ id }) => id === TAB_UTAMA_INTENSIF);
+
+export function useTabIntensif(intensif: boolean, kunjunganId: string): readonly TabIntensif[] {
+  const adaDraf = useAdaDraf(DRAF_PANTAU, kunjunganId);
+  if (intensif) return TAB_INTENSIF;
+  return adaDraf ? HANYA_LEMBAR : [];
+}
