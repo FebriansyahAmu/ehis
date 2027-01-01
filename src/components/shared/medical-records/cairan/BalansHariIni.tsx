@@ -30,15 +30,15 @@ function BatasMasuk({ masuk, batas }: { masuk: number; batas: number }) {
 
 function sumberIwl({ dasar, manual }: BalansHari["iwlHari"]): string {
   if (manual) return `Diisi ${manual.pencatat}`;
-  if (dasar.beratBadan === null) return "Berat badan belum diukur. Catat di tab Tanda Vital, atau isi IWL sendiri";
+  if (dasar.beratBadan === null) return "Berat badan belum diukur. Catat bersama tanda vitalnya, atau isi IWL sendiri";
   return `Berat ${dasar.beratBadan.toLocaleString("id-ID")} kg, ${dasar.suhu === null ? "suhu belum diukur" : `suhu ${dasar.suhu.toLocaleString("id-ID")} °C`}`;
 }
 
 interface Props {
   hari: BalansHari;
   target: IOTargetDTO | null;
-  onIwl: (volume: number | null) => Promise<void>;
-  onTarget: (target: IOTargetInput) => Promise<void>;
+  onIwl: ((volume: number | null) => Promise<unknown>) | null;
+  onTarget: ((target: IOTargetInput) => Promise<unknown>) | null;
 }
 
 export function BalansHariIni({ hari, target, onIwl, onTarget }: Props) {
@@ -56,8 +56,8 @@ export function BalansHariIni({ hari, target, onIwl, onTarget }: Props) {
           <Segmen<Lingkup> label="Rentang balans" value={lingkup} onChange={setLingkup} opsi={(["Hari ini", ...SHIFT] as const).map((value) => ({ value, label: value }))} />
         </div>
         <p className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-2xl font-semibold text-slate-900 tabular-nums">{selisihMl(balans.selisih)}</span>
-          <TandaBalans selisih={balans.selisih} />
+          <span className="text-2xl font-semibold text-slate-900 tabular-nums">{hari.tercatat ? selisihMl(balans.selisih) : "Belum dicatat"}</span>
+          {hari.tercatat && <TandaBalans selisih={balans.selisih} />}
         </p>
         <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-xs">
           <dt className="text-slate-600">Masuk</dt>
@@ -67,13 +67,13 @@ export function BalansHariIni({ hari, target, onIwl, onTarget }: Props) {
           <dt className="text-slate-600">IWL sampai sekarang</dt>
           <dd className="text-right font-medium text-slate-900 tabular-nums">{tulisIwl(balans.iwl)}</dd>
         </dl>
-        {balans.iwl === null && <p className="mt-2 text-[11px] text-amber-800">Balans ini belum dikurangi IWL.</p>}
+        {hari.tercatat && balans.iwl === null && <p className="mt-2 text-[11px] text-amber-800">Balans ini belum dikurangi IWL.</p>}
       </section>
 
       <section className="rounded-xl bg-white p-4 shadow-xs ring-1 ring-slate-200">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">IWL per 24 jam</h3>
-          <Button type="button" variant="outline" size="xs" className={SENTUH} onClick={() => setDialog("iwl")}><Pencil aria-hidden="true" />Ubah IWL</Button>
+          {onIwl && <Button type="button" variant="outline" size="xs" className={SENTUH} onClick={() => setDialog("iwl")}><Pencil aria-hidden="true" />Ubah IWL</Button>}
         </div>
         <p className="mt-1 text-sm font-medium text-slate-900 tabular-nums">{tulisIwl(iwlHari.harian)}</p>
         <p className={cn("mt-0.5 text-[11px]", iwlHari.harian === null ? "text-amber-800" : "text-slate-600")}>{sumberIwl(iwlHari)}</p>
@@ -81,10 +81,10 @@ export function BalansHariIni({ hari, target, onIwl, onTarget }: Props) {
 
       <section className="rounded-xl bg-white p-4 shadow-xs ring-1 ring-slate-200">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">Target cairan</h3>
-          <Button type="button" variant="outline" size="xs" className={SENTUH} onClick={() => setDialog("target")}><Pencil aria-hidden="true" />{target ? "Ubah target" : "Isi target"}</Button>
+          <h3 className="text-sm font-semibold text-slate-900">Batas dan target</h3>
+          {onTarget && <Button type="button" variant="outline" size="xs" className={SENTUH} onClick={() => setDialog("target")}><Pencil aria-hidden="true" />{target ? "Ubah" : "Tetapkan"}</Button>}
         </div>
-        {!target && <p className="mt-1 text-xs text-slate-600">Belum ada target dari DPJP.</p>}
+        {!target && <p className="mt-1 text-xs text-slate-600">Belum ditetapkan dokter.</p>}
         {target && (
           <>
             <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-1.5 text-xs">
@@ -95,13 +95,13 @@ export function BalansHariIni({ hari, target, onIwl, onTarget }: Props) {
             </dl>
             {!!target.restriksiIntake && <BatasMasuk masuk={hari.masuk} batas={target.restriksiIntake} />}
             {target.catatan && <p className="mt-2 text-xs/relaxed text-slate-900">{target.catatan}</p>}
-            <p className="mt-2 text-[11px] text-slate-500">Dicatat {target.updatedBy}</p>
+            <p className="mt-2 text-[11px] text-slate-600">{target.updatedBy}</p>
           </>
         )}
       </section>
 
-      {dialog === "iwl" && <DialogIwl iwl={iwlHari} onSimpan={onIwl} onTutup={tutup} />}
-      {dialog === "target" && <DialogTarget target={target} onSimpan={onTarget} onTutup={tutup} />}
+      {dialog === "iwl" && onIwl && <DialogIwl iwl={iwlHari} onSimpan={onIwl} onTutup={tutup} />}
+      {dialog === "target" && onTarget && <DialogTarget target={target} onSimpan={onTarget} onTutup={tutup} />}
     </aside>
   );
 }

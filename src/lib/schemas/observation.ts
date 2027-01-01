@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ALASAN_PER_PENILAIAN, IRAMA, RASS_TERENDAH, RASS_TERTINGGI, REAKSI_PUPIL, type IsiPantau } from "@/lib/intensif/pantau/isi";
 import { BATAS_PANTAU, galatPantau, pantauTerisi, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
+import { MODE_VENTILATOR } from "@/lib/intensif/pantau/ventilator";
 import { SHIFT, type Shift } from "@/lib/shift/jamShift";
 import {
   ALASAN_TIDAK_DINILAI, LABEL_PARAMETER, PARAMETER_VITAL, STATUS_KESADARAN, alasanBerlaku, bernilai,
@@ -39,11 +40,20 @@ const PantauInput = z.object({
   rass: bulat(RASS_TERENDAH, RASS_TERTINGGI).nullable(),
   cpot: z.object({ wajah: skorCpot, gerakan: skorCpot, otot: skorCpot, ventilasi: skorCpot }).nullable(),
   cam: z.object({ berubah: z.boolean(), perhatian: z.boolean().nullable(), pikiran: z.boolean().nullable() }).nullable(),
+  ventilator: z.object({
+    mode: z.enum(MODE_VENTILATOR),
+    ventTidal: angkaPantau("ventTidal").nullable(),
+    ventLaju: angkaPantau("ventLaju").nullable(),
+    ventTekanan: angkaPantau("ventTekanan").nullable(),
+    ventPeep: angkaPantau("ventPeep").nullable(),
+    ventPuncak: angkaPantau("ventPuncak").nullable(),
+    ventPlato: angkaPantau("ventPlato").nullable(),
+  }).nullable().default(null),
   tidakDinilai: z.object({
     rass: z.enum(ALASAN_PER_PENILAIAN.rass).optional(),
     cam: z.enum(ALASAN_PER_PENILAIAN.cam).optional(),
   }),
-}) satisfies z.ZodType<IsiPantau>;
+}) satisfies z.ZodType<IsiPantau, unknown>;
 
 const Isi = z.object({
   tdSistolik: ukuran("tdSistolik"),

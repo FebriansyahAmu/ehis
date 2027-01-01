@@ -141,10 +141,11 @@
 - [ ] **Rencana pantau: belum ada pemberitahuan** saat angka keluar dari sasaran.
 - [ ] **Lembar Pantau: pasien tanpa tanggal lahir mendapat skala dewasa.** Perlu perkiraan umur untuk pasien tanpa identitas.
 - [ ] **Lembar Pantau: alasan RASS dan CAM-ICU tidak dinilai belum tampil** di riwayat tanda vital bangsal.
-- [ ] **Cairan: hapus catatan tidak meminta alasan dan tidak menyimpan nama penghapusnya** (SG-52, [intakeOutputService](src/lib/services/intakeOutput/intakeOutputService.ts)). Yang sudah dihapus juga tidak terlihat lagi.
-- [ ] **Cairan: batas cairan dan target balans bisa diubah perawat.** Server tidak memeriksa bahwa pengubahnya dokter.
-- [ ] **Cairan: pasien IGD di bed intensif tidak punya menu Intake / Output**, dan cairan selama di IGD tidak ikut dihitung sesudah rawat inapnya didaftarkan.
-- [ ] **Cairan infus dan transfusi dicatat dua kali**, di Terapi dan di Intake / Output. Yang lupa diketik di tempat kedua membuat balansnya salah.
+- [ ] **Cairan infus dan transfusi dicatat dua kali**, di Terapi dan di Intake / Output. Yang lupa diketik sekarang diingatkan di Lembar Pantau ([terapiMasuk](src/lib/cairan/terapiMasuk.ts)), tetapi belum terisi sendiri (bagian 2d).
+- [ ] **Cairan pelarut obat infus dari resep tidak ikut diingatkan**, hanya cairan dan darah dari tab Terapi.
+- [ ] **Ventilator: volume tidal per kg dan tekanan dorong belum diberi warna.** Batasnya menunggu persetujuan dokter ICU.
+- [ ] **Ventilator: HFOV belum punya isian sendiri** (Hz, amplitudo, tekanan rata-rata), sementara ditulis di CPPT.
+- [ ] **Pasien IGD yang sudah diselesaikan tetapi masih menempati bed ICU terkunci**, jadi tanda vital, cairan, dan setelan ventilatornya tidak bisa disimpan sampai rawat inapnya didaftarkan.
 - [ ] **Cache dev Next memenuhi disk** — `.next/dev` pernah mencapai 57 GB. Sejak Next 16.1 cache ini aktif secara bawaan. Pilihan: hapus berkala saat `next dev` mati, atau `experimental.turbopackFileSystemCacheForDev: false` di [next.config.ts](next.config.ts).
 - [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.

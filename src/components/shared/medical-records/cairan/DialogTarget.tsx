@@ -12,7 +12,7 @@ const teks = (nilai: number | null | undefined): string => (nilai == null ? "" :
 
 interface Props {
   target: IOTargetDTO | null;
-  onSimpan: (target: IOTargetInput) => Promise<void>;
+  onSimpan: (target: IOTargetInput) => Promise<unknown>;
   onTutup: () => void;
 }
 
@@ -35,8 +35,8 @@ export function DialogTarget({ target, onSimpan, onTutup }: Props) {
     <DialogIsian
       buka
       onBuka={(buka) => !buka && onTutup()}
-      judul="Target cairan"
-      deskripsi="Sesuai instruksi DPJP, untuk 24 jam. Kosongkan yang tidak dibatasi."
+      judul="Batas dan target cairan"
+      deskripsi="Berlaku untuk 24 jam dan tercatat atas nama Anda. Kosongkan yang tidak dibatasi."
       simpan="Simpan"
       onSimpan={simpan}
     >

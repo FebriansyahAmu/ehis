@@ -6,7 +6,7 @@ import {
   ClipboardList, HeartPulse, Stethoscope, Tag, FileText, Zap,
   Pill, FlaskConical, Radiation, Send, Home,
   Repeat, HeartHandshake, ScanLine, ClipboardCheck, ScanEye, ListChecks, ShieldCheck,
-  ArrowRightLeft, HandHeart, Lock, Package, BedDouble, Wind, Syringe,
+  ArrowRightLeft, HandHeart, Lock, Package, BedDouble, Droplets, Wind, Syringe,
   type LucideIcon,
 } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
@@ -53,6 +53,8 @@ import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
 import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { CairanTab } from "@/components/shared/medical-records/cairan/CairanTab";
+import { DRAF_CAIRAN } from "@/components/shared/medical-records/cairan/isianCairan";
 import { DRAF_VITAL } from "@/components/shared/medical-records/ttv/isianVital";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
@@ -84,6 +86,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "pemeriksaan",   label: "Pemeriksaan Fisik", icon: ScanLine,       draf: [DRAF_FISIK] },
   { id: "penilaian",     label: "Penilaian",       icon: ClipboardCheck  },
   { id: "penandaan",    label: "Penandaan Gambar", icon: ScanEye         },
+  { id: "intake-output", label: "Intake / Output", icon: Droplets,       draf: [DRAF_CAIRAN] },
   { id: "ventilator",   label: "Ventilator",       icon: Wind            },
   { id: "handover",     label: "Serah Terima",     icon: ArrowRightLeft  },
 ];
@@ -354,12 +357,13 @@ export default function IGDRecordTabs({
             {active === "pemeriksaan"  && <PemeriksaanTab    patient={patient} />}
             {active === "penilaian"    && <PenilaianTab    kunjunganId={patient.id} modul="IGD" />}
             {active === "mutasi"       && <MutasiTab          kunjunganId={patient.id} unitLabel="IGD" onBukaKeluar={intensif ? () => setActive("keluar-intensif") : undefined} />}
-            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} />}
+            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} onBukaVentilator={() => setActive("ventilator")} />}
             {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "keluar-intensif" && <KeluarIntensifTab kunjunganId={patient.id} onBukaTab={setActive} />}
             {active === "rujukan"      && <RujukanKeluarTab    patient={{ ...patient, dokter: patient.doctor }} unit="IGD" />}
             {active === "penandaan"   && <PenandaanGambarTab patient={patient} />}
             {active === "handover"    && <HandoverTab        patient={patient} />}
+            {active === "intake-output" && <CairanTab         kunjunganId={patient.id} />}
             {active === "ventilator"  && <VentilatorTab      kunjunganId={patient.id} unitLabel="IGD" />}
             {active === "terapi"      && <TerapiTab          kunjunganId={patient.id} unitLabel="IGD" />}
           </motion.div>

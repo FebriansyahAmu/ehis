@@ -15,11 +15,12 @@ export function kunjungan(id: string, tx?: Tx) {
       status: true,
       version: true,
       kelas: true,
+      selesaiAt: true,
       patientId: true,
       ruanganId: true,
       asalMasuk: true,
       sep: { select: { noSep: true } },
-      pasien: { select: { tanggalLahir: true } },
+      pasien: { select: { tanggalLahir: true, gender: true } },
     },
   });
 }

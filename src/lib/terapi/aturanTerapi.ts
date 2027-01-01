@@ -35,7 +35,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 /** Catatan urut waktu naik (stabil untuk waktu sama). */
 export const urut = <T extends Pick<CatatanLike, "waktu">>(c: readonly T[]): T[] => [...c].sort((a, b) => ms(a.waktu) - ms(b.waktu));
 
-const menutup = (jenis: JenisCatatan) => jenis === "Lepas" || jenis === "Reaksi";
+export const menutup = (jenis: JenisCatatan): boolean => jenis === "Lepas" || jenis === "Reaksi";
 
 export interface Pemberian<T extends CatatanLike = CatatanLike> {
   berjalan: boolean;

@@ -105,7 +105,7 @@ export default function SumberCairanPane({ entries, onChange }: Props) {
               </span>
             </div>
             <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
-              Item sumber pencatatan I/O harian — di-konsumsi oleh IntakeOutputTab Rawat Inap.
+              Sumber cairan masuk dan keluar.
             </p>
           </div>
         </div>

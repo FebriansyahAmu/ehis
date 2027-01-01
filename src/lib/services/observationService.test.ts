@@ -8,6 +8,7 @@ vi.mock("@/lib/db/prisma", () => ({ transaction: (jalankan: (tx: object) => unkn
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: palsu.kunjungan }));
 vi.mock("@/lib/dal/observationDal", () => ({}));
 vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
+vi.mock("@/lib/dal/ventilasi/ventilasiDal", () => ({}));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async ({ userId }: Actor) => `Nama ${userId}` }));
 vi.mock("@/lib/services/shift/shiftService", () => ({ muatAturanShift: async () => ({}), dinasSaat: () => ({ shift: "Pagi" }) }));
 
@@ -34,11 +35,13 @@ interface Baris {
 const KOLOM_KOSONG = {
   pupilKanan: null, reaksiKanan: null, pupilKiri: null, reaksiKiri: null,
   cpotWajah: null, cpotGerakan: null, cpotOtot: null, cpotVentilasi: null, camBerubah: null, camPerhatian: null, camPikiran: null,
+  ventMode: null, ventTidal: null, ventLaju: null, ventTekanan: null, ventPeep: null, ventPuncak: null, ventPlato: null,
 };
 const terisi = (kolom: object) => Object.fromEntries(Object.entries(kolom).filter(([, nilai]) => nilai !== undefined));
 const LAHIR = new Date("1970-05-01T00:00:00.000Z");
 
-function gudang(pindah: object[] = []) {
+function gudang(pindah: object[] = [], ventilasi: object[] = []) {
+  const listVentilasi = vi.fn(async () => ventilasi as never);
   const baris: Baris[] = [];
   const berlaku = () => baris.filter((b) => !b.ditarikAt).sort((a, b) => b.waktuObservasi.getTime() - a.waktuObservasi.getTime());
   const create = vi.fn(async ({ id, pantau, ...data }: Omit<Partial<Baris>, "pantau"> & { pantau?: { create: object } }) => {
@@ -65,7 +68,8 @@ function gudang(pindah: object[] = []) {
     terakhir: async () => berlaku()[0] ?? null,
     jumlah: async () => berlaku().length,
   };
-  return { baris, create, layanan: makeObservationService({ clock: { now: () => KINI }, dal: dal as never, rawat: { listPindah: async () => pindah as never } }) };
+  const rawat = { listPindah: async () => pindah as never, listAsalIgd: async () => [{ ranapId: K, igd: { id: "igd" } }] as never };
+  return { baris, create, listVentilasi, layanan: makeObservationService({ clock: { now: () => KINI }, dal: dal as never, rawat, ventilasi: { list: listVentilasi } as never }) };
 }
 
 const galat = (janji: Promise<unknown>) => janji.then(() => null, (e: { code: string; message: string; details?: unknown }) => e);
@@ -126,6 +130,29 @@ describe("isian lembar pantau", () => {
     diIntensif(new Date("2020-05-01T00:00:00.000Z"));
     expect(await galat(layanan.record(K, berpantau, PERAWAT))).toMatchObject({ code: "VALIDATION" });
     expect(await galat(layanan.record(K, { ...ISI, pantau: { ...PANTAU, rass: null } }, PERAWAT))).toBeNull();
+  });
+
+  it("setelan ventilator hanya diterima pada jam ventilatornya berjalan, termasuk yang dimulai di IGD", async () => {
+    diIntensif();
+    const ventilator = { mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: null, ventPlato: null } as const;
+    const { layanan, listVentilasi } = gudang([], [{ mulaiAt: new Date("2027-01-01T02:00:00.000Z"), selesaiAt: new Date("2027-01-01T04:00:00.000Z") }]);
+    const pada = (waktuObservasi: string, isi: Partial<IsiPantau>) => layanan.record(K, { ...ISI, pantau: { ...PANTAU, ...isi }, waktuObservasi }, PERAWAT);
+    expect(await pada("2027-01-01T03:00:00.000Z", { ventilator })).toMatchObject({ pantau: { ventilator } });
+    expect(listVentilasi).toHaveBeenCalledWith(["igd", K]);
+    expect(await galat(pada("2027-01-01T04:30:00.000Z", { ventilator }))).toMatchObject({ code: "VALIDATION", details: { fields: { ventMode: expect.stringContaining("tidak berjalan") } } });
+    expect(await pada("2027-01-01T04:30:00.000Z", {})).toMatchObject({ pantau: { ventilator: null } });
+  });
+
+  it("koreksi nilai lain tidak tertahan oleh setelan yang episodenya diubah belakangan", async () => {
+    diIntensif();
+    const ventilator = { mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: null, ventPlato: null } as const;
+    const waktuObservasi = "2027-01-01T03:00:00.000Z";
+    const isi = (nadi: number, ventPeep = 8) => ({ ...ISI, nadi, waktuObservasi, pantau: { ...PANTAU, ventilator: { ...ventilator, ventPeep } } });
+    const { layanan, listVentilasi } = gudang([], [{ mulaiAt: new Date("2027-01-01T02:00:00.000Z"), selesaiAt: null }]);
+    const lama = await layanan.record(K, isi(180), PERAWAT);
+    listVentilasi.mockResolvedValueOnce([] as never).mockResolvedValueOnce([] as never);
+    expect(await galat(layanan.koreksi(K, lama.id, { alasan: "Salah ketik", pengganti: isi(80, 5) }, LAIN))).toMatchObject({ code: "VALIDATION" });
+    expect(await layanan.koreksi(K, lama.id, { alasan: "Salah ketik", pengganti: isi(80) }, LAIN)).toMatchObject({ vitalSigns: { nadi: 80 }, pantau: { ventilator } });
   });
 
   it("bisa dikoreksi dari bangsal, dan isiannya tidak boleh hilang", async () => {

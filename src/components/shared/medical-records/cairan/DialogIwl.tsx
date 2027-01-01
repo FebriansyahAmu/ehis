@@ -10,7 +10,7 @@ import { mL, tulisIwl } from "./katalogCairan";
 
 interface Props {
   iwl: IwlHari;
-  onSimpan: (volume: number | null) => Promise<void>;
+  onSimpan: (volume: number | null) => Promise<unknown>;
   onTutup: () => void;
 }
 

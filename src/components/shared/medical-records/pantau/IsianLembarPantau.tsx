@@ -1,12 +1,11 @@
-import { useId, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IRAMA, LABEL_IRAMA, type Irama } from "@/lib/intensif/pantau/isi";
-import { BATAS_PANTAU, skalaDewasa, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IRAMA, LABEL_IRAMA } from "@/lib/intensif/pantau/isi";
+import { skalaDewasa } from "@/lib/intensif/pantau/nilai";
 import { enterLanjut } from "@/lib/ui/enterLanjut";
 import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { ALIRAN_KANUL, fio2Kanul, UDARA_RUANG } from "@/lib/vital/oksigen";
@@ -15,74 +14,21 @@ import { BeratTinggi, PilihanGcs, PilihanKesadaran, PilihanNyeri, TekananDarah, 
 import type { JenisIsian } from "../ttv/DialogTandaVital";
 import { IsianAngka } from "../ttv/IsianAngka";
 import { pengukuranDari } from "../ttv/isianVital";
-import { MedanAngka } from "../ttv/MedanAngka";
 import type { PropsIsian } from "../ttv/propsIsian";
-import { galatAngka, medanPantauBerubah, periksaPantau, samaIsianPantau, type IsianPantau } from "./isianPantau";
+import { AngkaIntensif } from "./AngkaIntensif";
+import { BagianIsian as Bagian, KISI } from "./BagianIsian";
+import { medanPantauBerubah, periksaPantau, samaIsianPantau, type IsianPantau } from "./isianPantau";
 import { PilihanCam } from "./PilihanCam";
+import { PilihanPantau } from "./PilihanPantau";
 import { PilihanPupil } from "./PilihanPupil";
 import { NyeriDuaSkala, PilihanRass } from "./PilihanSedasi";
+import { BagianVentilator } from "./ventilator/BagianVentilator";
 
 type Props = PropsIsian<IsianPantau>;
 
-const KISI = "grid grid-cols-2 items-start gap-x-3 gap-y-2.5 @lg:grid-cols-4 @3xl:grid-cols-6";
-const TANPA_IRAMA = "kosong";
+const OPSI_IRAMA = IRAMA.map((nilai) => ({ nilai, label: LABEL_IRAMA[nilai].label }));
 
-function Bagian({ judul, ket, children }: { judul: string; ket?: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section role="group" aria-labelledby={id} className="grid gap-x-4 gap-y-2 border-t border-slate-100 pt-3 first:border-0 first:pt-0 @4xl:grid-cols-[7.5rem_minmax(0,1fr)]">
-      <div>
-        <h3 id={id} className="text-xs font-semibold text-slate-900">{judul}</h3>
-        {ket && <p className="text-[11px] text-slate-600 tabular-nums">{ket}</p>}
-      </div>
-      <div className="min-w-0 space-y-3">{children}</div>
-    </section>
-  );
-}
-
-function AngkaIntensif({ ukuran, satuan, papanKetik, ket, aksi, props: { id, isian, galat, onUbah } }: {
-  ukuran: AngkaPantau;
-  satuan: string;
-  papanKetik?: "text";
-  ket?: string;
-  aksi?: ReactNode;
-  props: Props;
-}) {
-  return (
-    <MedanAngka
-      kunci={kunciMedan(id, ukuran)}
-      label={BATAS_PANTAU[ukuran].nama}
-      satuan={satuan}
-      papanKetik={papanKetik}
-      nilai={isian[ukuran]}
-      galat={galat[ukuran]}
-      galatLangsung={galatAngka(isian, ukuran)}
-      ket={ket}
-      aksi={aksi}
-      onUbah={(nilai) => onUbah({ [ukuran]: nilai, ...(ukuran === "fio2" && { fio2Perkiraan: false }) })}
-    />
-  );
-}
-
-function PilihIrama({ id, isian, onUbah }: Props) {
-  const kunci = kunciMedan(id, "irama");
-  return (
-    <div data-medan={kunci} className="min-w-0">
-      <div className="mb-1 flex min-h-6 items-center"><Label htmlFor={kunci} className="text-xs text-slate-800">Irama jantung</Label></div>
-      <Select value={isian.irama ?? ""} onValueChange={(nilai) => onUbah({ irama: nilai === TANPA_IRAMA ? null : (nilai as Irama) })}>
-        <SelectTrigger id={kunci} size="sm" className="w-full min-w-0 bg-white px-2.5 text-xs">
-          <SelectValue placeholder="Pilih" />
-        </SelectTrigger>
-        <SelectContent>
-          {isian.irama && <SelectItem value={TANPA_IRAMA} className="text-xs text-slate-600">Kosongkan</SelectItem>}
-          {IRAMA.map((irama) => <SelectItem key={irama} value={irama} className="text-xs">{LABEL_IRAMA[irama].label}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function PilihOksigen({ dewasa, onPilih }: { dewasa: boolean; onPilih: (perubahan: Partial<IsianPantau>) => void }) {
+function PilihOksigen({ dewasa, isian: { fio2, fio2Perkiraan: perkiraan }, onPilih }: { dewasa: boolean; isian: IsianPantau; onPilih: (perubahan: Partial<IsianPantau>) => void }) {
   const pilih = (persen: number, fio2Perkiraan: boolean) => onPilih({ fio2: String(persen), fio2Perkiraan });
   return (
     <DropdownMenu>
@@ -101,6 +47,10 @@ function PilihOksigen({ dewasa, onPilih }: { dewasa: boolean; onPilih: (perubaha
             {liter} L/menit <span className="text-slate-600">± {fio2Kanul(liter)} %</span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={perkiraan} disabled={!fio2.trim()} onCheckedChange={(fio2Perkiraan) => onPilih({ fio2Perkiraan })} className="text-xs">
+          Tandai nilai ini perkiraan
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -125,7 +75,7 @@ function IsianLembarPantau(props: Props) {
           <TekananDarah {...props} />
           <IsianAngka {...props} ukuran="mapArteri" label="MAP arteri" satuan="mmHg" ket={keteranganMap(isian)} />
           <UkuranTunggal ukuran="nadi" props={props} />
-          <PilihIrama {...props} />
+          <PilihanPantau kunci={kunciMedan(props.id, "irama")} label="Irama jantung" opsi={OPSI_IRAMA} nilai={isian.irama} onUbah={(irama) => onUbah({ irama })} />
           <AngkaIntensif ukuran="cvp" satuan="mmHg" papanKetik="text" ket="cmH₂O dibagi 1,36" props={props} />
         </div>
       </Bagian>
@@ -133,10 +83,11 @@ function IsianLembarPantau(props: Props) {
         <div className={KISI}>
           <UkuranTunggal ukuran="respirasi" props={props} />
           <UkuranTunggal ukuran="spo2" props={props} />
-          <AngkaIntensif ukuran="fio2" satuan="%" ket={isian.fio2Perkiraan ? "Perkiraan dari kanul nasal" : undefined} aksi={<PilihOksigen dewasa={dewasa} onPilih={onUbah} />} props={props} />
+          <AngkaIntensif ukuran="fio2" satuan="%" ket={isian.fio2Perkiraan ? "Perkiraan dari alat oksigennya" : undefined} aksi={<PilihOksigen dewasa={dewasa} isian={isian} onPilih={onUbah} />} props={props} />
           <AngkaIntensif ukuran="etco2" satuan="mmHg" props={props} />
         </div>
       </Bagian>
+      <BagianVentilator {...props} />
       <Bagian judul="Kesadaran" ket={`GCS: ${totalGcsIsian(isian)}`}>
         <PilihanGcs {...props} />
         <PilihanKesadaran {...props} />

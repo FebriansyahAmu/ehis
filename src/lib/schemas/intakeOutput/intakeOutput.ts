@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { IwlManual, Masa, Pengukuran } from "@/lib/cairan/balans";
+import { galatVolume, VOLUME_TERBANYAK } from "@/lib/cairan/volume";
 import type { AturanShift, Shift } from "@/lib/shift/jamShift";
 
 export const IOTipe = z.enum(["intake", "output"]);
@@ -9,17 +10,31 @@ export const KATEGORI_MASUK = ["Oral", "IV", "NGT", "Transfusi", "Lainnya"] as c
 export const KATEGORI_KELUAR = ["Urine", "Drainase", "Feses", "Muntah", "Perdarahan", "Lainnya"] as const;
 export type IOKategori = (typeof KATEGORI_MASUK)[number] | (typeof KATEGORI_KELUAR)[number];
 
-export const BATAS_CAIRAN = { volume: 20_000, iwl: 10_000, teks: 500 } as const;
+export const BATAS_CAIRAN = { volume: VOLUME_TERBANYAK, iwl: 10_000, teks: 500, alasan: 300, baris: 30 } as const;
 
 const teks = z.string().trim().max(BATAS_CAIRAN.teks).optional();
-const volume = z.number().int("Volume harus bilangan bulat").min(1, "Volume minimal 1 mL").max(BATAS_CAIRAN.volume, "Volume tidak wajar");
-const isian = { waktu: z.string().min(1, "Isi jam pencatatan"), subKategori: teks, volume, catatan: teks };
+const isian = { subKategori: teks, volume: z.number() };
 
-export const IOEntryInput = z.discriminatedUnion("tipe", [
-  z.object({ tipe: z.literal("intake"), kategori: z.enum(KATEGORI_MASUK), ...isian }),
-  z.object({ tipe: z.literal("output"), kategori: z.enum(KATEGORI_KELUAR), ...isian }),
-]);
-export type IOEntryInput = z.infer<typeof IOEntryInput>;
+const BarisCairanInput = z
+  .discriminatedUnion("tipe", [
+    z.object({ tipe: z.literal("intake"), kategori: z.enum(KATEGORI_MASUK), ...isian }),
+    z.object({ tipe: z.literal("output"), kategori: z.enum(KATEGORI_KELUAR), ...isian }),
+  ])
+  .superRefine(({ kategori, volume }, ctx) => {
+    const message = galatVolume(kategori, volume);
+    if (message) ctx.addIssue({ code: "custom", path: ["volume"], message });
+  });
+export type BarisCairanInput = z.infer<typeof BarisCairanInput>;
+
+export const CatatCairanInput = z.object({
+  waktu: z.string().trim().min(1).max(40).optional(),
+  catatan: teks,
+  isi: z.array(BarisCairanInput).min(1, "Isi paling sedikit satu").max(BATAS_CAIRAN.baris),
+});
+export type CatatCairanInput = z.infer<typeof CatatCairanInput>;
+
+export const BatalCairanInput = z.object({ alasan: z.string().trim().min(1, "Isi alasannya").max(BATAS_CAIRAN.alasan) });
+export type BatalCairanInput = z.infer<typeof BatalCairanInput>;
 
 export const IOTargetInput = z.object({
   restriksiIntake: z.number().int().min(1).max(BATAS_CAIRAN.volume).nullable(),
@@ -50,6 +65,8 @@ export interface IOEntryDTO {
   volume: number;
   catatan: string;
   pencatat: string;
+  lain: boolean;
+  batal: { pada: string; oleh: string | null; alasan: string | null } | null;
 }
 
 export interface IOTargetDTO {
@@ -63,6 +80,7 @@ export interface IOTargetDTO {
 export interface IntakeOutputDTO {
   entries: IOEntryDTO[];
   target: IOTargetDTO | null;
+  bolehTarget: boolean;
   pengukuran: Pengukuran[];
   iwlManual: IwlManual[];
   aturanShift: AturanShift;

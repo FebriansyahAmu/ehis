@@ -1,11 +1,11 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { BagianKartu } from "@/components/shared/BagianKartu";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { KakiForm } from "@/components/shared/KakiForm";
-import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { useIsianBerwaktu } from "@/hooks/useIsianBerwaktu";
 import { useKirimIsian } from "@/hooks/useKirimIsian";
 import type { AcuanVital, ObservationDTO, ObservationInput } from "@/lib/schemas/observation";
-import { toLocalInputValue, waktuSingkat } from "@/lib/time/localTime";
+import { waktuSingkat } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { hitungNews2 } from "@/lib/vital/news2";
 import type { VitalTerkini } from "@/lib/vital/terkini";
@@ -18,16 +18,12 @@ interface Props {
   kunjunganId: string;
   acuan: AcuanVital;
   terkini: VitalTerkini | null;
-  onCatat: (isi: ObservationInput) => Promise<ObservationDTO>;
+  onCatat: (isi: ObservationInput, jamIsian: string | null) => Promise<ObservationDTO>;
 }
 
 export function FormTandaVital({ kunjunganId, acuan, terkini, onCatat }: Props) {
   const id = useId();
-  const [ditinggalPada] = useState(() => DRAF_VITAL.baca(kunjunganId)?.pada);
-  const { isian, berubah, lanjutan, ubah, mulaiDari } = useIsianDraf(DRAF_VITAL, kunjunganId, isianKosong(), {
-    sama: samaIsianVital,
-    pasang: ({ isian: lama }) => ({ ...lama, waktu: lama.waktu ?? (ditinggalPada ? toLocalInputValue(new Date(ditinggalPada).toISOString()) : null) }),
-  });
+  const { isian, berubah, lanjutan, ubah, mulaiDari, jamIsian } = useIsianBerwaktu(DRAF_VITAL, kunjunganId, isianKosong(), samaIsianVital);
   const { galat, pesan, memproses, lupakanGalat, kirim } = useKirimIsian(id);
 
   function ubahIsian(perubahan: Partial<IsianVital>) {
@@ -44,7 +40,7 @@ export function FormTandaVital({ kunjunganId, acuan, terkini, onCatat }: Props) 
     const { galat: salah, isi } = periksaIsian(isian, acuan.kelompok);
     void kirim(salah ?? {}, async () => {
       if (!isi) return;
-      const { waktuObservasi } = await onCatat(isi);
+      const { waktuObservasi } = await onCatat(isi, jamIsian());
       mulaiUlang();
       toast.success("Tanda vital tersimpan", `Diukur ${waktuSingkat(waktuObservasi)}`);
     });

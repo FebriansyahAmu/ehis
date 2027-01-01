@@ -1,22 +1,22 @@
 import { idPermintaan } from "@/lib/http/idPermintaan";
 import { reply, route } from "@/lib/http/route";
-import { IOEntryInput, IdParam } from "@/lib/schemas/intakeOutput/intakeOutput";
+import { CatatCairanInput, IdParam } from "@/lib/schemas/intakeOutput/intakeOutput";
 import { intakeOutputService } from "@/lib/services/intakeOutput/intakeOutputService";
 
 export const GET = route({
   resource: "clinical.rekammedis",
   action: "read",
   params: IdParam,
-  handler: async ({ params }) => reply(await intakeOutputService.get(params.id)),
+  handler: async ({ params, actor }) => reply(await intakeOutputService.get(params.id, actor)),
 });
 
 export const POST = route({
   resource: "clinical.rekammedis",
   action: "create",
   params: IdParam,
-  body: IOEntryInput,
+  body: CatatCairanInput,
   handler: async ({ params, body, actor, idempotencyKey }) =>
-    reply(await intakeOutputService.addEntry(params.id, body, actor, idPermintaan(idempotencyKey)), {
+    reply(await intakeOutputService.catat(params.id, body, actor, idPermintaan(idempotencyKey)), {
       status: 201,
       message: "Catatan cairan disimpan",
     }),

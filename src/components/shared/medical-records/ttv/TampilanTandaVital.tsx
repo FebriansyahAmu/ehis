@@ -14,7 +14,7 @@ interface Props {
   ringkas: RingkasVitalDTO;
   riwayat: readonly ObservationDTO[];
   kakiRiwayat?: ReactNode;
-  onCatat?: (isi: ObservationInput) => Promise<ObservationDTO>;
+  onCatat?: (isi: ObservationInput, jamIsian: string | null) => Promise<ObservationDTO>;
   onKoreksi?: KirimKoreksi;
 }
 

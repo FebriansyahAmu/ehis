@@ -4,18 +4,20 @@ import {
   BAGIAN_CPOT, type Irama, type IsiPantau, type JawabanCam, type NilaiCpot, type PenilaianPantau, type AlasanPantau, type Pupil, type ReaksiPupil,
 } from "@/lib/intensif/pantau/isi";
 import { ANGKA_PANTAU, BATAS_PANTAU, camBisaDinilai, galatAngkaPantau, galatUmur, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
+import { ANGKA_VENTILATOR } from "@/lib/intensif/pantau/ventilator";
 import type { ObservationDTO } from "@/lib/schemas/observation";
 import type { KelompokUmur } from "@/lib/vital/batas";
 import type { ParameterVital, TidakDinilai } from "@/lib/vital/parameter";
 import {
   DRAF_VITAL, belumDiisi, isianDari, isianKosong, keAngka, keTeks, medanBerubah, periksaIsian, pilihAlasan, samaIsianVital, sisanyaTidakDiukur, type HasilPeriksa, type IsianVital,
 } from "../ttv/isianVital";
+import { isianVentilatorDari, setelanDari, tanpaMode, VENTILATOR_KOSONG, type IsianVentilator } from "./ventilator/isianVentilator";
 
 export const SISI = ["Kanan", "Kiri"] as const;
 export type Sisi = (typeof SISI)[number];
 export type LangkahCam = "camBerubah" | "camPerhatian" | "camPikiran";
 
-export interface IsianPantau extends IsianVital, Record<AngkaPantau, string>, Record<LangkahCam, boolean | null> {
+export interface IsianPantau extends IsianVital, IsianVentilator, Record<AngkaPantau, string>, Record<LangkahCam, boolean | null> {
   irama: Irama | null;
   fio2Perkiraan: boolean;
   reaksiKanan: ReaksiPupil | null;
@@ -30,6 +32,7 @@ export const DRAF_PANTAU = jenisDraf<IsianBerdasar<IsianPantau>>("lembar-pantau"
 const PANTAU_KOSONG: Omit<IsianPantau, keyof IsianVital> = {
   cvp: "", etco2: "", fio2: "", ukuranKanan: "", ukuranKiri: "", irama: null, fio2Perkiraan: false, reaksiKanan: null, reaksiKiri: null,
   rass: "", cpot: {}, camBerubah: null, camPerhatian: null, camPikiran: null, alasanPantau: {},
+  ...VENTILATOR_KOSONG,
 };
 
 export const isianPantauKosong = (): IsianPantau => ({ ...isianKosong(), ...PANTAU_KOSONG });
@@ -54,9 +57,10 @@ export function isianPantauDari(baris: ObservationDTO): IsianPantau {
   const { pantau } = baris;
   const vital = { ...isianDari(baris), tidakDinilai: tanpaTandaKosong(baris.tidakDinilai) };
   if (!pantau) return { ...vital, ...PANTAU_KOSONG };
-  const { irama, cvp, etco2, fio2, fio2Perkiraan, pupilKanan, pupilKiri, rass, cpot, cam, tidakDinilai } = pantau;
+  const { irama, cvp, etco2, fio2, fio2Perkiraan, pupilKanan, pupilKiri, rass, cpot, cam, ventilator, tidakDinilai } = pantau;
   return {
     ...vital,
+    ...isianVentilatorDari(ventilator),
     irama,
     cvp: keTeks(cvp),
     etco2: keTeks(etco2),
@@ -130,6 +134,7 @@ export const pantauDari = (isian: IsianPantau): IsiPantau => ({
   rass: rassDari(isian),
   cpot: memakaiCpot(isian) && cpotLengkap(isian.cpot) ? isian.cpot : null,
   cam: camDari(isian),
+  ventilator: setelanDari(isian, (ukuran) => angkaSah(isian, ukuran)),
   tidakDinilai: isian.alasanPantau,
 });
 
@@ -149,13 +154,16 @@ export function periksaPantau(isian: IsianPantau, kelompok: KelompokUmur | null)
     const pesan = galatAngka(isian, ukuran);
     return pesan ? [[ukuran, pesan]] : [];
   });
-  const galat = { ...hasil.galat, ...galatUmur(pantau, kelompok), ...tanpaReaksi(isian), ...Object.fromEntries(angka) };
+  const galat = { ...hasil.galat, ...galatUmur(pantau, kelompok), ...tanpaReaksi(isian), ...tanpaMode(isian), ...Object.fromEntries(angka) };
   return Object.keys(galat).length === 0 ? hasil : { galat, isi: null };
 }
 
+const MEDAN_VENTILATOR = ["ventMode", ...ANGKA_VENTILATOR] as const;
+
 const TERKAIT: Partial<Record<keyof IsianPantau, readonly string[]>> = {
   ukuranKanan: ["pupilKanan"], reaksiKanan: ["pupilKanan"], ukuranKiri: ["pupilKiri"], reaksiKiri: ["pupilKiri"],
-  rass: ["cam"], alasanPantau: ["rass", "cam"], camBerubah: ["cam"], camPerhatian: ["cam"], camPikiran: ["cam"], tidakDinilai: ["cpot"],
+  rass: ["cam"], alasanPantau: ["rass", "cam"], camBerubah: ["cam"], camPerhatian: ["cam"], camPikiran: ["cam"], tidakDinilai: ["cpot"], waktu: ["ventMode"],
+  ...Object.fromEntries(MEDAN_VENTILATOR.map((medan) => [medan, MEDAN_VENTILATOR])),
 };
 
 export const medanPantauBerubah = (perubahan: Partial<IsianPantau>): object => ({

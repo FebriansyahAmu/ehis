@@ -31,6 +31,12 @@ export const labelKategori = (tipe: IOTipe, nilai: IOKategori): string =>
 
 export const mL = (n: number): string => `${n.toLocaleString("id-ID")} mL`;
 
-export const selisihMl = (n: number): string => (n > 0 ? `+${mL(n)}` : mL(n));
+export function bertanda(n: number): string {
+  const angka = Math.abs(n).toLocaleString("id-ID");
+  if (n === 0) return angka;
+  return n > 0 ? `+${angka}` : `−${angka}`;
+}
+
+export const selisihMl = (n: number): string => `${bertanda(n)} mL`;
 
 export const tulisIwl = (iwl: number | null): string => (iwl === null ? "Belum diketahui" : mL(iwl));
