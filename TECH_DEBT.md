@@ -104,22 +104,29 @@
 - [x] **Akun ICU bisa membuka pasien IGD di bed ICU** *(2026-12-31, `feat/tab-perawatan-intensif`)* — akses juga mengikuti area tempat pasien berada.
 - [x] **Kepindahan ke ICU dikonfirmasi petugas asalnya** *(2026-12-31, `feat/masuk-intensif`)* — petugas ruang intensif yang menerima, dari Menunggu masuk.
 - [x] **Obat dari resep IGD tidak bisa dihentikan** *(2026-12-31, `feat/masuk-intensif`)* — berlaku selama pasien IGD berada di bed rawat.
-- [ ] **Pasien IGD di bed bangsal tidak tampil di daftar Rawat Inap** — petugas bangsal boleh membuka rekam medisnya, tetapi tidak menemukannya di daftarnya.
-- [ ] **Akses di luar area kerja masih dicatat saja**, belum ditolak. Ditegakkan sesudah daftar di Jejak Akses → Di luar area kosong (bagian 1d-2). Yang tetap boleh menulis: DPJP, dokter rawat bersama, dan dokter umum.
+- [ ] **Pasien IGD di bed bangsal tidak tampil di daftar Rawat Inap** — petugas bangsal boleh membuka rekam medisnya, tetapi tidak menemukannya di daftarnya. Yang sudah tampil hanya yang baru dipindahkan dari ICU.
+- [x] **Akses di luar area kerja masih dicatat saja** *(2027-01-01, `feat/akses-intensif`)* — ditegakkan lewat sakelar di Jejak Akses → Di luar area. Bawaannya masih mati.
+- [ ] **Catatan susulan mencakup semua jenis tulisan** — selama 8 jam sesudah pasien pindah, petugas ruangan lama masih bisa membuat resep dan order (SG-50). Usulan: batasi ke catatan dan pemberian obat sebelum jam pindah.
+- [ ] **Akses darurat belum punya tanda sudah ditinjau** dan tidak memberi tahu administrator (SG-51).
+- [ ] **Dokter rawat inap belum bisa membaca kunjungan Rawat Jalan dan IGD lama** pasien yang sedang dirawatnya. Perlu keputusan.
+- [ ] **Tanda catatan susulan belum tampil di CPPT dan cetakannya**, hanya di bilah rekam medis dan Jejak Akses.
+- [ ] **Form konsultasi belum punya draf dan pengaman kirim ulang**, dan jawabannya masih bisa menulis CPPT di kunjungan yang sudah terkunci.
+- [ ] **Konsultasi ke Farmasi Klinik tidak punya jalur lagi** — pilihannya dihapus karena apoteker tidak bisa menjawabnya. Yang lama hanya terlihat administrator.
+- [ ] **Berkas konsultasi ganda yang tidak dipakai** di [rawat-inap/konsultasi](src/components/rawat-inap/konsultasi). Hapus sesudah dipastikan tidak diperlukan.
 - [x] **Penilaian keluar belum menahan apa pun** *(2027-01-01, `feat/keluar-intensif`)* — pindah ke bangsal atau HCU ditahan sampai obat, infus, dan lembar transfernya selesai. Bangsal melihat ringkasannya saat menerima pasien.
 - [ ] **Rekam medis pasien terkunci di antara IGD dan rawat inap** — begitu IGD diselesaikan sampai rawat inapnya didaftarkan, tidak ada tempat mencatat walaupun pasiennya sudah di ICU. Usulan: rekam medis IGD tetap terbuka selama bednya masih dipegang.
 - [ ] **SPRI ditandai terpakai oleh layar, bukan server** — bila koneksi putus sesudah pendaftaran, rawat inap tidak tersambung ke kunjungan IGD-nya. Pindahkan ke transaksi pendaftaran.
 - [x] **Obat IGD tidak ditawarkan saat resep pertama rawat inap ditulis** *(2027-01-01, `feat/keluar-intensif`)* — tampil di atas form resep sampai semuanya diresepkan ulang.
 - [ ] **Form resep IGD belum menanyakan obat ganda** — obat yang sama bisa berjalan dua kali untuk pasien IGD di bed ICU. Pakai dialog yang sama dengan rawat inap.
-- [ ] **Pasien IGD yang pindah dari ICU ke bangsal tidak tampil di Pindahan dari ruang intensif** — bangsal tidak bisa menerimanya sendiri. Dikerjakan bersama penegakan akses (bagian 1d-2).
+- [x] **Pasien IGD yang pindah dari ICU ke bangsal tidak tampil di Pindahan dari ruang intensif** *(2027-01-01, `feat/akses-intensif`)*.
 - [ ] **Keputusan obat saat keluar ICU hanya dari akun dokter** — instruksi lewat telepon belum bisa dicatat. Usulan: instruksi lisan yang dikonfirmasi dokternya, seperti Hentikan obat.
 - [ ] **Obat IGD yang belum diresepkan ulang tidak masuk daftar keputusan keluar ICU** begitu rawat inapnya punya resep sendiri. Usulan: tampil sebagai peringatan di langkah Obat.
 - [ ] **Pindahan dari ruang intensif belum diberitahukan** ke petugas bangsal yang sedang membuka halaman lain.
 - [ ] **Isian tujuan dan lembar transfer belum disimpan sebagai draf** ([LembarTransferForm](src/components/shared/medical-records/mutasi/LembarTransferForm.tsx)).
 - [ ] **Tab Rekonsiliasi Obat masih diisi dengan tangan**, dan nama petugasnya diterima dari browser. Usulan: obatnya terisi dari resep dan petugasnya dari akun yang masuk.
-- [ ] **Akun yang hanya bertugas di ICU belum bisa membaca rekam medis pengirim** sebelum menerima pasiennya (bagian 1d-2).
+- [x] **Akun yang hanya bertugas di ICU belum bisa membaca rekam medis pengirim** *(2027-01-01, `feat/akses-intensif`)* — bisa dibaca selama permintaannya menunggu.
 - [ ] **Batas Terapi: terapi yang sudah dibatasi tidak memberi peringatan saat dimulai** di Ventilator, Terapi, dan Resep.
-- [ ] **Batas Terapi: pasien IGD yang menunggu bangsal belum bisa ditetapkan statusnya**, hanya bisa dikembalikan ke resusitasi penuh ([izin](src/lib/batas-terapi/izin.ts)). Bersama aturan akses 1d-2.
+- [x] **Batas Terapi: pasien IGD yang menunggu bangsal belum bisa ditetapkan statusnya** *(2027-01-01, `feat/akses-intensif`)*.
 - [ ] **Batas Terapi: formulir yang sudah ditandatangani belum bisa diunggah**, dan belum ada tanda tangan di layar.
 - [ ] **Status resusitasi belum tampil di kartu pasien Rawat Inap dan IGD**, dan belum tercetak di surat rujukan.
 - [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.

@@ -89,7 +89,7 @@ export default function RIRecordShell({
   ) : null;
 
   return (
-    <BingkaiRekamMedis patient={patient}>
+    <BingkaiRekamMedis patient={patient} kunjunganId={patient.id}>
       <RIPatientHeader
         patient={patient}
         halaman={HALAMAN_AREA[area]}

@@ -15,7 +15,6 @@ import { useBerkala } from "@/hooks/useBerkala";
 import { useMuat } from "@/hooks/useMuat";
 import { getBatasTerapi, putuskanBatasTerapi } from "@/lib/api/batasTerapi/batasTerapi";
 import { penetapanAsal } from "@/lib/batas-terapi/berlaku";
-import type { IzinUbah } from "@/lib/batas-terapi/izin";
 import { ARTI_STATUS, tanpaResusitasi } from "@/lib/batas-terapi/status";
 import { kirimPasti, perluMuatUlang } from "@/lib/draf/kirimPasti";
 import { MAKS_URAIAN, type BatasTerapiDTO, type PutuskanBatasInput } from "@/lib/schemas/batasTerapi/batasTerapi";
@@ -29,11 +28,6 @@ import { PertemuanKeluarga } from "./PertemuanKeluarga";
 import { RiwayatKeputusan } from "./RiwayatKeputusan";
 
 const JEDA_MS = 60_000;
-
-const KET_IZIN: Record<Exclude<IzinUbah, "Semua">, string> = {
-  Cabut: "Kunjungan IGD ini sudah selesai. Sampai pasien diterima di bangsal, statusnya hanya bisa dikembalikan ke resusitasi penuh.",
-  Tidak: "Kunjungan ini sudah selesai, jadi statusnya hanya bisa dilihat di sini.",
-};
 
 interface Props {
   kunjunganId: string;
@@ -61,8 +55,8 @@ function IsiTab({ kunjunganId, pasien }: Props) {
       : <Skeleton aria-label="Memuat status resusitasi" className="h-72 rounded-xl" />;
   }
 
-  const { berlaku, izin, bisaMencabut, riwayat } = data;
-  const pemutus = izin === "Semua" ? data.dokterSendiri : null;
+  const { berlaku, bisaDiubah, bisaMencabut, riwayat } = data;
+  const pemutus = bisaDiubah ? data.dokterSendiri : null;
   const dibatasi = berlaku && tanpaResusitasi(berlaku.status) ? berlaku : null;
   const mengisi = form !== null && pemutus !== null;
   const tutup = () => setDialog(null);
@@ -98,7 +92,7 @@ function IsiTab({ kunjunganId, pasien }: Props) {
       {dibatasi && (
         <Button type="button" size="xs" variant="outline" onClick={() => setDialog("cetak")} className={cn(SENTUH, "bg-white")}><Printer aria-hidden="true" /> Cetak formulir</Button>
       )}
-      {dibatasi && bisaMencabut && izin !== "Tidak" && !mengisi && (
+      {dibatasi && bisaMencabut && bisaDiubah && !mengisi && (
         <Button type="button" size="xs" variant="outline" onClick={() => setDialog("cabut")} className={cn(SENTUH, "bg-white text-emerald-800")}><HeartPulse aria-hidden="true" /> Kembali ke resusitasi penuh</Button>
       )}
     </div>
@@ -108,8 +102,8 @@ function IsiTab({ kunjunganId, pasien }: Props) {
     <div data-accent="emerald" className="@container flex flex-col gap-4 text-foreground">
       {galat && <GalatSederhana judul="Status terbaru tidak bisa dimuat. Yang tampil mungkin sudah berubah" pesan={galat} onUlang={() => void muat()} />}
       <KartuStatus state={data} aksi={tombol} />
-      {izin !== "Semua" && <Catatan>{KET_IZIN[izin]}</Catatan>}
-      {izin === "Semua" && !pemutus && !berlaku && <Catatan>Status resusitasi ditetapkan dokter dari akunnya sendiri.</Catatan>}
+      {!bisaDiubah && <Catatan>Kunjungan ini sudah selesai, jadi statusnya hanya bisa dilihat di sini.</Catatan>}
+      {bisaDiubah && !pemutus && !berlaku && <Catatan>Status resusitasi ditetapkan dokter dari akunnya sendiri.</Catatan>}
       {mengisi && (
         <FormKeputusan
           key={berlaku?.id ?? "baru"}
@@ -123,7 +117,7 @@ function IsiTab({ kunjunganId, pasien }: Props) {
           onTutup={() => setForm(null)}
         />
       )}
-      <PertemuanKeluarga kunjunganId={kunjunganId} terkunci={izin !== "Semua"} />
+      <PertemuanKeluarga kunjunganId={kunjunganId} terkunci={!bisaDiubah} />
       <RiwayatKeputusan riwayat={riwayat} />
 
       {dialog === "tinjau" && berlaku && (

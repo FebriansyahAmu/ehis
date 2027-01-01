@@ -8,7 +8,7 @@ import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import type { PelakuAkun } from "@/lib/pengguna/akun";
 import { peranAdministrator } from "@/lib/pengguna/peran";
-import type { PerubahanAkun } from "@/lib/pengguna/riwayat";
+import type { JenisRiwayat, PerubahanAkun } from "@/lib/pengguna/riwayat";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 
 export interface DepsPengubah {
@@ -31,7 +31,8 @@ export function tolakBila(halangan: string | null): void {
 const mengakhiriSesi = ({ jenis, sesudah }: PerubahanAkun): boolean =>
   jenis === "kata_sandi" || (jenis === "status" && !sesudah.includes("Active"));
 
-const mengubahHak = ({ jenis }: PerubahanAkun): boolean => jenis === "peran" || jenis === "unit_kerja";
+const MENGUBAH_HAK: readonly JenisRiwayat[] = ["peran", "unit_kerja", "penugasan"];
+const mengubahHak = ({ jenis }: PerubahanAkun): boolean => MENGUBAH_HAK.includes(jenis);
 
 export function makePengubahAkun({
   dal = defaultUserDal, authDal = defaultAuthDal, riwayatDal = defaultRiwayatDal, clock = systemClock,

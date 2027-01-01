@@ -13,4 +13,5 @@ export const GET = route({
   scopeKunjungan: false,
   params: IdParam,
   handler: async ({ params, actor }) => reply(await konsultasiService.getById(params.id, actor)),
+  aksesLog: ({ kunjunganId }) => ({ kunjunganId }),
 });

@@ -24,7 +24,6 @@ vi.mock("@/lib/dal/spri/spriDal", () => ({
 vi.mock("@/lib/services/bedAllocationService", () => ({ bedAllocationService: { release: palsu.lepasBed, findOccupied: palsu.ditempati, occupy: palsu.tempati } }));
 vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
 vi.mock("@/lib/services/fhir/outboxEnqueue", () => ({ enqueueEncounterSync: palsu.antreFhir }));
-vi.mock("@/lib/services/clinicalScope", () => ({ assertUnitInScope: () => {} }));
 vi.mock("@/lib/services/kunjunganMapper", () => ({ toKunjunganDTO: (k: object) => k }));
 vi.mock("@/lib/services/antrean/antreanKunjunganService", () => ({
   antreanKunjunganService: { ikutiKunjungan: palsu.ikutiKunjungan },
@@ -126,6 +125,6 @@ describe("kelayakan", () => {
     palsu.findById.mockResolvedValue({ ...KUNJUNGAN, status });
     palsu.hitung.mockResolvedValue(asesmen(catatan));
     palsu.uang.mockResolvedValue(uangDiterima);
-    await expect(pembatalanService.kelayakan("k-1", LOKET)).resolves.toMatchObject({ cancelable, uangDiterima });
+    await expect(pembatalanService.kelayakan("k-1")).resolves.toMatchObject({ cancelable, uangDiterima });
   });
 });

@@ -1,7 +1,7 @@
 import { LayarPenuh } from "@/components/layout/LayarPenuh";
-import { requireCareService } from "@/lib/auth/requireCareService";
+import { requireIzin } from "@/lib/auth/requireIzin";
 
 export default async function IGDPatientFullpageLayout({ children }: { children: React.ReactNode }) {
-  await requireCareService("/ehis-care/igd");
+  await requireIzin("clinical.rekammedis:read", "/ehis-care");
   return <LayarPenuh>{children}</LayarPenuh>;
 }

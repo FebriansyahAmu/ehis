@@ -1,5 +1,5 @@
 import type { StatusAkun } from "@/lib/schemas/user";
-import { careUnitsFromUnitKerja } from "@/lib/auth/careUnit";
+import { tempatTugas } from "@/lib/auth/careUnit";
 import { PERAN_BERUNIT, cfgPeran, peranAdministrator, type KelompokPeran } from "@/lib/pengguna/peran";
 
 const TERIKAT_UNIT: readonly KelompokPeran[] = ["klinis", "perangkat"];
@@ -27,14 +27,21 @@ export function halanganBeriPeran(pelaku: PelakuAkun, roles: readonly string[]):
   return peranAdministrator(roles) && !pelaku.isSuperuser ? "Peran Administrator hanya bisa diberikan oleh administrator" : null;
 }
 
-export const tanpaUnitRawat = (roles: readonly string[], unitKerja: string | null): boolean =>
+export const tanpaUnitRawat = (roles: readonly string[], unitKerja: string | null, jenisRuangan: readonly string[] = []): boolean =>
   roles.some((r) => PERAN_BERUNIT.includes(r)) &&
   roles.every((r) => TERIKAT_UNIT.includes(cfgPeran(r).kelompok)) &&
-  careUnitsFromUnitKerja(unitKerja).length === 0;
+  tempatTugas(unitKerja, jenisRuangan).careUnits.length === 0;
 
-export function perhatianAkun({ status, roles, unitKerja }: { status: StatusAkun; roles: readonly string[]; unitKerja: string | null }): string | null {
+interface AkunDiperiksa {
+  status: StatusAkun;
+  roles: readonly string[];
+  unitKerja: string | null;
+  jenisRuangan: readonly string[];
+}
+
+export function perhatianAkun({ status, roles, unitKerja, jenisRuangan }: AkunDiperiksa): string | null {
   if (status !== "Active") return null;
   if (roles.length === 0) return "Belum punya peran, jadi belum bisa membuka modul apa pun";
-  if (tanpaUnitRawat(roles, unitKerja)) return "Unit kerjanya belum memuat IGD, Rawat Jalan, atau Rawat Inap, jadi rekam medis belum bisa dibuka";
+  if (tanpaUnitRawat(roles, unitKerja, jenisRuangan)) return "Unit kerjanya belum memuat IGD, Rawat Jalan, atau Rawat Inap, dan belum ditugaskan ke ruangan rawat, jadi rekam medis belum bisa dibuka";
   return null;
 }

@@ -7,6 +7,7 @@ export const DELETE = route({
   action: "create",
   params: PertemuanParam,
   body: HapusPertemuanInput,
+  allowWhenLocked: true,
   handler: async ({ params, body, actor }) => {
     await pertemuanService.hapus(params.id, params.itemId, body, actor);
     return reply(null, { message: "Catatan pertemuan dihapus" });

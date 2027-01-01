@@ -13,4 +13,5 @@ export const GET = route({
   scopeKunjungan: false,
   query: KonsultasiWorklistQuery,
   handler: async ({ query, actor }) => reply(await konsultasiService.listWorklist(query, actor)),
+  aksesDaftar: (daftar) => ({ kunjunganIds: daftar.map(({ kunjunganId }) => kunjunganId), domain: "konsultasi" }),
 });

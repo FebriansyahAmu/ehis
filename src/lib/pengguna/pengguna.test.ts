@@ -74,9 +74,11 @@ describe("akun", () => {
   });
 
   it("hanya memberi perhatian pada akun aktif", () => {
-    expect(perhatianAkun({ status: "Active", roles: [], unitKerja: null })).toContain("peran");
-    expect(perhatianAkun({ status: "Active", roles: ["Perawat"], unitKerja: null })).toContain("rekam medis");
-    expect(perhatianAkun({ status: "Suspended", roles: [], unitKerja: null })).toBeNull();
+    const akun = { unitKerja: null, jenisRuangan: [] };
+    expect(perhatianAkun({ ...akun, status: "Active", roles: [] })).toContain("peran");
+    expect(perhatianAkun({ ...akun, status: "Active", roles: ["Perawat"] })).toContain("rekam medis");
+    expect(perhatianAkun({ ...akun, status: "Active", roles: ["Perawat"], jenisRuangan: ["ICU"] })).toBeNull();
+    expect(perhatianAkun({ ...akun, status: "Suspended", roles: [] })).toBeNull();
   });
 
   it("menyimpan unit kerja dengan bentuk yang sama seperti data lama", () => {

@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import { HALAMAN_AREA } from "@/lib/kunjungan/alamatRekam";
 import { LayarPenuh } from "@/components/layout/LayarPenuh";
-import { requireCareService } from "@/lib/auth/requireCareService";
+import { requireIzin } from "@/lib/auth/requireIzin";
 
 export default async function LayoutRekamIntensif({ children }: { children: ReactNode }) {
-  await requireCareService(HALAMAN_AREA.Intensif.href);
+  await requireIzin("clinical.rekammedis:read", "/ehis-care");
   return <LayarPenuh>{children}</LayarPenuh>;
 }

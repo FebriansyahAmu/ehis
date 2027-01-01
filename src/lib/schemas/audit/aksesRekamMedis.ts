@@ -1,6 +1,7 @@
 // Kontrak log akses BACA rekam medis (PRD Kepatuhan E5 · FR-5.1). Tabel: auth.akses_rekam_medis.
 
 import { z } from "zod";
+import type { HasilAkses } from "@/lib/akses/hakAkses";
 import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
 
 const Tanggal = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal YYYY-MM-DD");
@@ -42,7 +43,7 @@ export interface LuarAreaDTO {
 
 export const AWALAN_TULIS = "tulis:";
 
-export type AksesOutcome = "allowed" | "denied" | "luar_area";
+export type AksesOutcome = HasilAkses | "denied";
 /** unit = unit kerja sendiri · penunjang = Lab/Rad/Farmasi · global = superuser/role global · audit = membuka log ini. */
 export type AksesJalur = "unit" | "penunjang" | "global" | "audit";
 

@@ -7,7 +7,7 @@ import RJRecordTabs from "./RJRecordTabs";
 
 export default function RJRecordShell({ patient, onBerubah }: { patient: RJPatientDetail; onBerubah?: () => void }) {
   return (
-    <BingkaiRekamMedis patient={patient}>
+    <BingkaiRekamMedis patient={patient} kunjunganId={patient.id}>
       <RJPatientHeader patient={patient} onCompleted={onBerubah} />
       <RJRecordTabs patient={patient} />
     </BingkaiRekamMedis>

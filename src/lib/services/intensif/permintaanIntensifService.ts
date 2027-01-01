@@ -45,7 +45,7 @@ const TIDAK_ADA = "Permintaan ini sudah tidak ada. Pasien sudah masuk, dipindahk
 
 function pastikanPetugasIntensif(actor: Actor): void {
   if (petugasIntensif(actor)) return;
-  throw Errors.forbidden("Hanya dokter dan perawat ruang intensif yang menjawab permintaan ini. Minta admin menambahkan ruang intensif di unit kerja Anda.");
+  throw Errors.forbidden("Hanya dokter dan perawat ruang intensif yang menjawab permintaan ini. Minta admin menugaskan Anda ke ruangannya di Mapping Hub, SDM Assignment.");
 }
 
 const menungguAdmisi = ({ unit, areaRawat, status }: Kunjungan): boolean =>
@@ -103,14 +103,21 @@ function kePermintaanDTO({ kunjungan, pindah, ruangan, jenis }: Permintaan, diag
   };
 }
 
+async function rekamPengirim({ kunjungan: { id, areaRawat }, pindah }: Permintaan): Promise<PermintaanStateDTO["rekamPengirim"]> {
+  if (pindah) return { kunjunganId: id, area: areaRawat };
+  const [asal] = await rawatDal.listAsalIgd([id]);
+  return asal ? { kunjunganId: asal.igd.id, area: "IGD" } : null;
+}
+
 async function state(kunjunganId: string, actor: Actor, kini = new Date()): Promise<PermintaanStateDTO> {
   pastikanPetugasIntensif(actor);
   const permintaan = await cariPermintaan(kunjunganId);
-  const [{ bahan, diagnosa }, bed, jawaban, dokterSendiri, resusitasi] = await Promise.all([
-    bahanUntuk(permintaan, kini), pilihanBed(permintaan), jawabanTerakhir(permintaan), pemutus.sendiri(actor), ringkasResusitasi(kunjunganId),
+  const [{ bahan, diagnosa }, bed, jawaban, dokterSendiri, resusitasi, pengirim] = await Promise.all([
+    bahanUntuk(permintaan, kini), pilihanBed(permintaan), jawabanTerakhir(permintaan), pemutus.sendiri(actor), ringkasResusitasi(kunjunganId), rekamPengirim(permintaan),
   ]);
   return {
     permintaan: kePermintaanDTO(permintaan, diagnosa, bed),
+    rekamPengirim: pengirim,
     resusitasi,
     bahan,
     dokterSendiri,

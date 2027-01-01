@@ -10,6 +10,7 @@ export const POST = route({
   resource: "clinical.konsultasi",
   action: "update",
   params: ItemParam,
+  jalurTambahan: ["pernah_merawat"],
   handler: async ({ params, actor }) =>
     reply(await konsultasiService.selesai(params.id, params.itemId, actor), {
       message: "Konsultasi dikonfirmasi selesai",

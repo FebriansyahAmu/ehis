@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Clock, DoorOpen, FileWarning, Inbox, MessageSquareReply, TriangleAlert } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
 import { SENTUH } from "@/components/shared/landing/Segmen";
@@ -29,11 +29,15 @@ interface AksiMenunggu {
   onTiba: () => void;
 }
 
+const KetPenjawab = ({ children }: { children: ReactNode }) => (
+  <p className="border-t border-slate-100 px-3.5 py-2.5 text-[11px] leading-relaxed text-pretty text-slate-600">{children}</p>
+);
+
 function KakiKartu({ pasien, aksi: { memproses, terkunci, onJawab, onTiba } }: { pasien: MenungguIntensifDTO; aksi: AksiMenunggu }) {
   const { nama, ruanganNama, perluJawaban, bisaMenjawab, bisaTiba } = pasien;
   const siap = siapTiba(pasien);
   const bisaJawab = perluJawaban && bisaMenjawab;
-  if (!siap && !bisaJawab) return <p className="border-t border-slate-100 px-3.5 py-2.5 text-[11px] text-slate-600">Dijawab dokter atau perawat {ruanganNama}</p>;
+  if (!siap && !bisaJawab) return <KetPenjawab>Dijawab dokter atau perawat {ruanganNama}. Kalau Anda bertugas di sana, minta admin menugaskan Anda di Mapping Hub.</KetPenjawab>;
   return (
     <footer className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 px-3 py-2">
       {bisaJawab && (
@@ -86,7 +90,7 @@ function KartuMenunggu({ pasien, saat, aksi }: { pasien: MenungguIntensifDTO; sa
       </dl>
       {pasien.kembaliJam !== null && <div className="px-3.5 pb-2.5"><DeretTanda tanda={tandaKembali(pasien)} /></div>}
       {jawaban && <KetJawaban jawaban={jawaban} menungguTiba className="mx-3 mb-2.5" />}
-      {aksi && <KakiKartu pasien={pasien} aksi={aksi} />}
+      {aksi ? <KakiKartu pasien={pasien} aksi={aksi} /> : <KetPenjawab>Peran akun Anda tidak memberi izin menjawab permintaan ini.</KetPenjawab>}
     </article>
   );
 }

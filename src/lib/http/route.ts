@@ -16,9 +16,9 @@ import { getActor, assertCan, type Actor } from "@/lib/auth/actor";
 import { handleError } from "@/lib/errors/handleError";
 import { success, type Meta } from "@/lib/http/envelope";
 import { Errors } from "@/lib/errors/appError";
-import { loadKunjunganInScope } from "@/lib/services/clinicalScope";
+import { hasilAkses, type Akses, type AksiAkses, type Jalur } from "@/lib/akses/hakAkses";
+import { muatKunjungan, type KunjunganBerhak, type KunjunganDimuat } from "@/lib/services/clinicalScope";
 import { assertAllowedOrigin } from "@/lib/http/originGuard";
-import type { KunjunganDiakses } from "@/lib/services/audit/luarArea";
 import { alasanTolakTulis } from "@/lib/kunjungan/tulisRekamMedis";
 import {
   aksesRekamMedisService,
@@ -98,6 +98,8 @@ interface HandlerArgs<B, Q, P> {
   query: Q;
   params: P;
   actor: Actor;
+  kunjungan: KunjunganDimuat | null;
+  akses: Akses | null;
   idempotencyKey?: string;
 }
 
@@ -110,10 +112,9 @@ interface RouteConfig<B, Q, P, R> {
   params?: ZodType<P>;
   /** HTTP status sukses (default 200; POST create → 201). */
   status?: number;
-  /** ABAC unit-scope (FLOWS §6): bila true, `params.id` diperlakukan sebagai kunjunganId
-   *  → ditolak (404) bila di luar unit kerja actor. Default ON untuk resource `clinical.*`
-   *  (semua endpoint rekam medis = /kunjungan/[id]/…). Set `false` utk mematikan. */
   scopeKunjungan?: boolean;
+  jalurTambahan?: readonly Jalur[];
+  tanpaJejak?: boolean;
   allowWhenLocked?: boolean;
   sebelumDiterima?: boolean;
   /** Log akses BACA rekam medis (PRD E5 · FR-5.1). GET ber-scopeKunjungan dicatat OTOMATIS.
@@ -153,27 +154,24 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
       const rawParams = ctx?.params ? await ctx.params : {};
       const params = (config.params ? config.params.parse(rawParams) : rawParams) as P;
 
-      // ABAC unit-scope (anti-IDOR): clinical.* → params.id = kunjunganId harus di unit kerja actor.
       const scopeKunjungan = config.scopeKunjungan ?? !!config.resource?.startsWith("clinical.");
       const ip = clientIp(req);
       const domain = domainFromPath(new URL(req.url).pathname);
       const menulis = !!config.resource?.startsWith("clinical.") && AKSI_TULIS.has(config.action ?? "");
-      let scoped: KunjunganDiakses | null = null;
+      const aksi: AksiAkses = req.method === "GET" ? "baca" : "tulis";
+      const { jalurTambahan } = config;
+      let scoped: KunjunganBerhak | null = null;
       if (scopeKunjungan) {
         const id = (params as { id?: unknown } | undefined)?.id;
         if (typeof id === "string") {
-          const k = await loadKunjunganInScope(id, actor, undefined, {
-            // Percobaan membuka kunjungan di luar unit kerja → dicatat "denied" (method apa pun).
-            onDenied: (d) =>
-              after(() =>
-                aksesRekamMedisService.recordRead({
-                  actor, kunjunganId: d.id, patientId: d.patientId, unit: d.unit, domain, outcome: "denied", ip,
-                }),
-              ),
+          scoped = await muatKunjungan(id, actor, {
+            aksi,
+            jalurTambahan,
+            onDenied: (kunjungan) =>
+              after(() => aksesRekamMedisService.recordKunjungan({ actor, kunjungan, aksi, hasil: "denied", domain, ip })),
           });
-          scoped = k;
           if (menulis) {
-            const ditolak = alasanTolakTulis(k, {
+            const ditolak = alasanTolakTulis(scoped.kunjungan, {
               saatTerkunci: config.allowWhenLocked,
               sebelumDiterima: config.sebelumDiterima,
             });
@@ -189,15 +187,15 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
 
       const idempotencyKey = req.headers.get("Idempotency-Key") ?? undefined;
 
-      const result = await config.handler({ req, body, query, params, actor, idempotencyKey });
+      const { kunjungan, akses } = scoped ?? { kunjungan: null, akses: null };
+      const result = await config.handler({ req, body, query, params, actor, kunjungan, akses, idempotencyKey });
 
-      // Log akses BACA rekam medis — sesudah respons terkirim (tak memperlambat/menggagalkan GET).
-      const kunjungan = scoped;
-      const membaca = req.method === "GET";
-      if (kunjungan && (membaca || menulis)) {
-        after(() => aksesRekamMedisService.recordKunjungan({ actor, kunjungan, tulis: !membaca, domain, ip }));
+      if (scoped && !config.tanpaJejak) {
+        const { kunjungan: dibuka, akses: hak } = scoped;
+        const hasil = hasilAkses(hak, aksi, jalurTambahan);
+        after(() => aksesRekamMedisService.recordKunjungan({ actor, kunjungan: dibuka, aksi, hasil, domain, ip }));
       }
-      if (membaca) {
+      if (aksi === "baca") {
         const data = (isReply(result) || isBerkas(result) ? result.data : result) as Unreply<R>;
         const subj = kunjungan ? null : config.aksesLog?.(data, params);
         if (subj) {

@@ -63,6 +63,7 @@ export interface UserListItemDTO {
   profesi: string | null;
   spesialistik: string | null;
   unitKerja: string | null;
+  jenisRuangan: string[];
   roles: string[];
   status: StatusAkun;
   terkunciSampai: string | null;

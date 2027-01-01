@@ -3,6 +3,7 @@
 // membatasi modul care + worklist + akses rekam medis ke unit kerja user (kecuali superuser/global).
 
 import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
+import { ruangInap, ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 
 export type CareUnit = Exclude<AreaRawat, "Intensif">;
 
@@ -22,6 +23,27 @@ function cocokkan<T>(unitKerja: string | null | undefined, ambil: (aturan: (type
 export const careUnitsFromUnitKerja = (unitKerja: string | null | undefined): CareUnit[] => cocokkan(unitKerja, ({ unit }) => unit);
 
 export const areaKerjaDariUnitKerja = (unitKerja: string | null | undefined): AreaRawat[] => cocokkan(unitKerja, ({ area }) => area);
+
+export interface TempatTugas {
+  careUnits: CareUnit[];
+  areaKerja: AreaRawat[];
+}
+
+function areaRuangan(jenis: string): AreaRawat | null {
+  if (ruangIntensif(jenis)) return "Intensif";
+  if (ruangInap(jenis)) return "RawatInap";
+  if (jenis === "IGD") return "IGD";
+  return jenis === "Rawat_Jalan" ? "RawatJalan" : null;
+}
+
+export function tempatTugas(unitKerja: string | null | undefined, jenisRuangan: readonly string[] = []): TempatTugas {
+  const ditugaskan = jenisRuangan.flatMap((jenis) => areaRuangan(jenis) ?? []);
+  const unitRuangan = ditugaskan.map((area): CareUnit => (area === "Intensif" ? "RawatInap" : area));
+  return {
+    careUnits: [...new Set([...careUnitsFromUnitKerja(unitKerja), ...unitRuangan])],
+    areaKerja: [...new Set([...areaKerjaDariUnitKerja(unitKerja), ...ditugaskan])],
+  };
+}
 
 /** Bypass care-unit scope: superuser (Admin) atau role global (tak diikat unit, mis. Registrasi). */
 export function unitScopeBypassed(actor: { isSuperuser: boolean; isGlobal: boolean }): boolean {

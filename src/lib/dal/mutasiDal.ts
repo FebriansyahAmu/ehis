@@ -50,13 +50,6 @@ export function listSelesaiByKunjunganIds(kunjunganIds: string[], tx?: Tx) {
   });
 }
 
-export function listKelasDilalui(kunjunganId: string, tx?: Tx) {
-  return db(tx).mutasi.findMany({
-    where: { kunjunganId, status: { in: ["Diajukan", "Selesai"] } },
-    select: { dariKelas: true, keKelas: true },
-  });
-}
-
 /** Diajukan → Selesai (guard status + versi). Mengembalikan count (0 = sudah berubah). */
 export async function markSelesai(
   { id, version }: Pick<MutasiEntity, "id" | "version">, { oleh, pada, alasanMalam, lembar }: { oleh: string; pada: Date; alasanMalam: string | null; lembar?: Prisma.InputJsonValue }, tx?: Tx,

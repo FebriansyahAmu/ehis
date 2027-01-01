@@ -1,18 +1,20 @@
 "use client";
 
-import { History, Lock, MapPinOff } from "lucide-react";
+import { History, Lock, MapPinOff, ShieldAlert } from "lucide-react";
 import { DeretTab, type OpsiTab } from "@/components/antrean/shared/antreanUi";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useTabUrl } from "@/hooks/useParamUrl";
+import { AksesDarurat } from "./AksesDarurat";
 import { LuarArea } from "./LuarArea";
 import { RiwayatAkses } from "./RiwayatAkses";
 
-const TAB = ["riwayat", "luar-area"] as const;
+const TAB = ["riwayat", "luar-area", "darurat"] as const;
 
 const OPSI_TAB: readonly OpsiTab<(typeof TAB)[number]>[] = [
   { value: "riwayat", label: "Riwayat akses", ikon: History },
   { value: "luar-area", label: "Di luar area", ikon: MapPinOff },
+  { value: "darurat", label: "Akses darurat", ikon: ShieldAlert },
 ];
 
 export default function JejakAksesPage() {
@@ -44,6 +46,9 @@ export default function JejakAksesPage() {
         </TabsContent>
         <TabsContent value="luar-area">
           <LuarArea />
+        </TabsContent>
+        <TabsContent value="darurat">
+          <AksesDarurat />
         </TabsContent>
       </Tabs>
     </div>

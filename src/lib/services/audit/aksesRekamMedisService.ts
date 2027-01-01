@@ -3,8 +3,9 @@
 // recordRead — dipanggil route() lewat `after()` (sesudah respons terkirim) untuk:
 //   • setiap GET ber-scopeKunjungan (semua rekam medis clinical.*) — otomatis;
 //   • rute GET lain yang menampilkan data pasien dan memasang opsi `aksesLog`;
-//   • percobaan akses kunjungan di luar unit kerja (outcome "denied"), method apa pun;
-//   • baca dan tulis pasien di luar area kerja petugas (outcome "luar_area"), masih diizinkan.
+//   • percobaan yang ditolak (outcome "denied"), method apa pun;
+//   • baca dan tulis di luar hak petugas ("luar_area"), lewat akses darurat ("darurat"), dan tulisan
+//     petugas area sebelumnya sesudah pasien pindah ("susulan").
 // Gagal mencatat TIDAK menggagalkan pelayanan: error ditulis ke log server untuk dipantau.
 //
 // list — halaman Jejak Akses (gate audit.akses:read). Membuka log ikut dicatat (jalur "audit").
@@ -28,8 +29,8 @@ import type {
   LuarAreaDTO,
   LuarAreaQuery,
 } from "@/lib/schemas/audit/aksesRekamMedis";
+import type { AksiAkses } from "@/lib/akses/hakAkses";
 import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
-import { diLuarArea, type KunjunganDiakses } from "@/lib/services/audit/luarArea";
 
 /** Jendela dedup: akses berulang ke subjek yang sama dalam 15 menit = 1 baris. */
 export const BUCKET_MS = 15 * 60 * 1000;
@@ -134,13 +135,14 @@ function toDto(r: defaultDal.AksesRow): AksesRekamMedisDTO {
 
 export interface AksesKunjungan {
   actor: Actor;
-  kunjungan: KunjunganDiakses;
-  tulis: boolean;
+  kunjungan: { id: string; patientId: string; unit: string; areaRawat: AreaRawat };
+  aksi: AksiAkses;
+  hasil: AksesOutcome;
   domain: string;
   ip: string | null;
 }
 
-export function makeAksesRekamMedisService(dal: Dal = defaultDal, periksaArea = diLuarArea) {
+export function makeAksesRekamMedisService(dal: Dal = defaultDal) {
   async function recordRead(input: RecordReadInput): Promise<void> {
     try {
       let { patientId = null, unit = null } = input;
@@ -174,19 +176,17 @@ export function makeAksesRekamMedisService(dal: Dal = defaultDal, periksaArea = 
     }
   }
 
-  async function recordKunjungan({ actor, kunjungan, tulis, domain, ip }: AksesKunjungan): Promise<void> {
-    const luar = await periksaArea(actor, kunjungan, tulis ? "tulis" : "baca").catch((e: unknown) => {
-      console.error("[akses-rm] gagal memeriksa area rawat:", (e as Error).message);
-      return false;
-    });
-    if (tulis && !luar) return;
+  async function recordKunjungan({ actor, kunjungan, aksi, hasil, domain, ip }: AksesKunjungan): Promise<void> {
+    const tulis = aksi === "tulis";
+    const biasa = hasil === "allowed";
+    if (tulis && biasa) return;
     await recordRead({
       actor,
       kunjunganId: kunjungan.id,
       patientId: kunjungan.patientId,
-      unit: luar ? kunjungan.areaRawat : kunjungan.unit,
+      unit: biasa ? kunjungan.unit : kunjungan.areaRawat,
       domain: tulis ? `${AWALAN_TULIS}${domain}` : domain,
-      outcome: luar ? "luar_area" : "allowed",
+      outcome: hasil,
       ip,
     });
   }
@@ -300,7 +300,7 @@ export function makeAksesRekamMedisService(dal: Dal = defaultDal, periksaArea = 
     return rows.map((r) => ({ id: r.id, nama: r.nama_lengkap, nip: r.nip }));
   }
 
-  return { recordRead, recordKunjungan, recordDaftar, list, luarArea, searchPegawai };
+  return { recordRead, recordKunjungan, recordDaftar, recordAuditView, list, luarArea, searchPegawai };
 }
 
 export const aksesRekamMedisService = makeAksesRekamMedisService();

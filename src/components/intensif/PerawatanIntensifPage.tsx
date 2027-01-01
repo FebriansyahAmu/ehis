@@ -4,6 +4,8 @@ import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { BedDouble, HeartPulse, RotateCw } from "lucide-react";
 import { useCan } from "@/components/auth/Can";
+import { KonsultasiUntukAnda } from "@/components/konsultasi/KonsultasiUntukAnda";
+import { TombolDarurat } from "@/components/shared/akses/TombolDarurat";
 import { usePetaBed } from "@/components/shared/bed/usePetaBed";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
 import { Button } from "@/components/ui/button";
@@ -83,6 +85,7 @@ function IsiPapan({ papan: { ruangan, menunggu, perluKonfirmasi }, onBerubah }: 
       <PanelKonfirmasi daftar={perluKonfirmasi.map((k) => ({ ...k, subjek: `${k.nama}, ${k.ruanganNama}` }))} onKonfirmasi={konfirmasi} />
       <PanelBedIntensif ruangan={ruangan} hitungan={hitungan} onBuka={(kelompok) => bukaPeta({ kelompok })} />
       <MenungguMasuk menunggu={menunggu} onBerubah={onBerubah} />
+      <KonsultasiUntukAnda />
       <DaftarPasien penghuni={penghuni} ruangan={ruangan} />
       <PetaBedIntensif ruangan={ruangan} hitungan={hitungan} peta={peta} onOpenChange={onOpenChange} />
     </>
@@ -104,6 +107,7 @@ export function PerawatanIntensifPage() {
           <p className="text-xs text-muted-foreground">Bed, pasien, dan pasien yang menunggu masuk di semua ruangan intensif</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <TombolDarurat />
           {data && (
             <span className="text-[11px] text-muted-foreground tabular-nums">
               Diperbarui <time dateTime={new Date(data.pada).toISOString()}>{jamLokal(new Date(data.pada))}</time>

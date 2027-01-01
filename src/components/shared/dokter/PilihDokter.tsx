@@ -10,7 +10,12 @@ import type { DokterKunjunganDTO } from "@/lib/api/dokterKunjungan/dokterKunjung
 import { cn } from "@/lib/ui/utils";
 import type { DaftarDokter } from "./useDokterKunjungan";
 
-const KELOMPOK: { judul: string; anggota: (d: DokterKunjunganDTO) => boolean }[] = [
+export interface KelompokDokter {
+  judul: string;
+  anggota: (dokter: DokterKunjunganDTO) => boolean;
+}
+
+const KELOMPOK: readonly KelompokDokter[] = [
   { judul: "DPJP pasien ini", anggota: (d) => d.dpjp },
   { judul: "Bertugas di ruangan ini", anggota: (d) => !d.dpjp && d.diRuangan },
   { judul: "Dokter lain", anggota: (d) => !d.dpjp && !d.diRuangan },
@@ -24,6 +29,7 @@ const cocok = (_nilai: string, cari: string, kunci: string[] = []) => {
 interface Props {
   id: string;
   daftar: DaftarDokter;
+  kelompok?: readonly KelompokDokter[];
   pegawaiId: string;
   nama: string;
   onPilih: (dokter: DokterKunjunganDTO) => void;
@@ -31,7 +37,7 @@ interface Props {
   describedBy?: string;
 }
 
-function IsiDaftar({ daftar: { data, galat, muat }, pegawaiId, onPilih }: Pick<Props, "daftar" | "pegawaiId" | "onPilih">) {
+function IsiDaftar({ daftar: { data, galat, muat }, kelompok = KELOMPOK, pegawaiId, onPilih }: Pick<Props, "daftar" | "kelompok" | "pegawaiId" | "onPilih">) {
   if (!data && galat) {
     return (
       <div role="alert" className="flex flex-col items-start gap-1.5 px-3 py-4 text-xs/relaxed text-rose-800">
@@ -52,7 +58,7 @@ function IsiDaftar({ daftar: { data, galat, muat }, pegawaiId, onPilih }: Pick<P
   return (
     <>
       <CommandEmpty className="px-3 py-5 text-center text-xs text-slate-600">Dokter tidak ditemukan.</CommandEmpty>
-      {KELOMPOK.map(({ judul, anggota }) => {
+      {kelompok.map(({ judul, anggota }) => {
         const isi = data.filter(anggota);
         return isi.length > 0 && (
           <CommandGroup key={judul} heading={judul}>
@@ -78,7 +84,7 @@ function IsiDaftar({ daftar: { data, galat, muat }, pegawaiId, onPilih }: Pick<P
   );
 }
 
-export function PilihDokter({ id, daftar, pegawaiId, nama, onPilih, salah = false, describedBy }: Props) {
+export function PilihDokter({ id, daftar, kelompok, pegawaiId, nama, onPilih, salah = false, describedBy }: Props) {
   const idDaftar = useId();
   const [buka, setBuka] = useState(false);
 
@@ -111,6 +117,7 @@ export function PilihDokter({ id, daftar, pegawaiId, nama, onPilih, salah = fals
           <CommandList className="relative max-h-64">
             <IsiDaftar
               daftar={daftar}
+              kelompok={kelompok}
               pegawaiId={pegawaiId}
               onPilih={(d) => {
                 onPilih(d);

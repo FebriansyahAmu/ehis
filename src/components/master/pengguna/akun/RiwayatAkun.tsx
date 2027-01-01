@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { ArrowRight, AtSign, Building2, KeyRound, ShieldCheck, ToggleRight, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowRight, AtSign, BedDouble, Building2, KeyRound, ShieldCheck, ToggleRight, UserPlus, type LucideIcon } from "lucide-react";
 import { BADGE, type BadgeTone } from "@/components/bpjs/shared/badge";
 import { KerangkaDaftar } from "@/components/bpjs/shared/daftarUi";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
@@ -25,6 +25,7 @@ const TAMPILAN: Record<JenisRiwayat, { judul: string; ikon: LucideIcon; nada: Ba
   peran: { judul: "Peran diubah", ikon: ShieldCheck, nada: "sky" },
   status: { judul: "Status diubah", ikon: ToggleRight, nada: "amber" },
   unit_kerja: { judul: "Unit kerja diubah", ikon: Building2, nada: "slate" },
+  penugasan: { judul: "Penugasan ruangan diubah", ikon: BedDouble, nada: "slate" },
 };
 
 function Beralih({ dari, ke }: { dari: ReactNode; ke: ReactNode }) {
@@ -61,12 +62,15 @@ function Selisih({ sebelum, sesudah, tampil }: { sebelum: string[]; sesudah: str
 const keStatus = (isi: string[]) => <LencanaStatus status={StatusAkun.parse(isi[0])} />;
 const kePeran = (isi: string[]) => <LencanaPeran roles={isi} />;
 
+const keTeks = (isi: string[]) => isi.join(", ");
+
 const ISI: Partial<Record<JenisRiwayat, (riwayat: RiwayatAkunDTO) => ReactNode>> = {
   dibuat: ({ sesudah }) => kePeran(sesudah),
   username: ({ sebelum, sesudah }) => <Beralih dari={`@${sebelum[0]}`} ke={`@${sesudah[0]}`} />,
   peran: ({ sebelum, sesudah }) => <Selisih sebelum={sebelum} sesudah={sesudah} tampil={kePeran} />,
   status: ({ sebelum, sesudah }) => <Beralih dari={keStatus(sebelum)} ke={keStatus(sesudah)} />,
-  unit_kerja: ({ sebelum, sesudah }) => <Selisih sebelum={sebelum} sesudah={sesudah} tampil={(isi) => isi.join(", ")} />,
+  unit_kerja: ({ sebelum, sesudah }) => <Selisih sebelum={sebelum} sesudah={sesudah} tampil={keTeks} />,
+  penugasan: ({ sebelum, sesudah }) => <Selisih sebelum={sebelum} sesudah={sesudah} tampil={keTeks} />,
 };
 
 function BarisRiwayat({ riwayat }: { riwayat: RiwayatAkunDTO }) {

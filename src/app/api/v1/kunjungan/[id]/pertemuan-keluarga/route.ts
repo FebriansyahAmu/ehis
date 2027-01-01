@@ -16,6 +16,7 @@ export const POST = route({
   action: "create",
   params: BatasTerapiParam,
   body: PertemuanInput,
+  allowWhenLocked: true,
   handler: async ({ params, body, actor, idempotencyKey }) =>
     reply(await pertemuanService.catat(params.id, body, actor, idPermintaan(idempotencyKey)), { status: 201, message: "Pertemuan dicatat" }),
 });

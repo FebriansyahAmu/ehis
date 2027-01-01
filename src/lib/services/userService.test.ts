@@ -19,7 +19,7 @@ const KINI = new Date("2026-12-27T01:00:00.000Z");
 const SANDI = "ruang-kerja-7";
 const PEGAWAI = {
   namaLengkap: "Budi Santoso", gelarDepan: "dr.", gelarBelakang: "Sp.JP", email: null, nip: "P-1", unitKerja: "IGD", profesi: "Dokter Spesialis",
-  spesialistik: "Jantung (Sp.JP)", isActive: true,
+  spesialistik: "Jantung (Sp.JP)", isActive: true, penugasanRuangan: [],
 };
 
 const akun = (id: string, roles: string[], lain: Partial<UserDal.AkunEntity> = {}): UserDal.AkunEntity => ({

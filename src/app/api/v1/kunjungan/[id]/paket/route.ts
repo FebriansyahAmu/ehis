@@ -9,10 +9,11 @@ import { kunjunganService } from "@/lib/services/kunjunganService";
 export const POST = route({
   resource: "registration.kunjungan",
   action: "update",
+  scopeKunjungan: true,
   params: IdParam,
   body: SetPaketInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await kunjunganService.setPaket(params.id, body.paketId, actor), {
+  handler: async ({ params, body }) =>
+    reply(await kunjunganService.setPaket(params.id, body.paketId), {
       message: body.paketId ? "Paket layanan diperbarui" : "Paket layanan dilepas",
     }),
 });

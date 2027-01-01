@@ -13,9 +13,26 @@ export interface PerubahanPegawai {
   alasanBerhenti: string | null;
 }
 
+export interface PerubahanPenugasan {
+  pegawaiId: string;
+  sebelum: string[];
+  sesudah: string[];
+}
+
 export function makeAkunPegawaiService(deps: DepsPengubah = {}) {
   const { dal = defaultUserDal } = deps;
   const { pelakuTerkini, catat } = makePengubahAkun(deps);
+
+  async function akunMilik(pegawaiId: string, tx: Tx) {
+    const milik = await dal.findByPegawaiId(pegawaiId, tx);
+    return milik && dal.findById(milik.id, tx);
+  }
+
+  async function catatPenugasan({ pegawaiId, ...ruangan }: PerubahanPenugasan, actor: Actor, tx: Tx): Promise<void> {
+    const pelaku = await pelakuTerkini(actor, tx);
+    const akun = await akunMilik(pegawaiId, tx);
+    if (akun) await catat(akun.id, [{ jenis: "penugasan", ...ruangan }], pelaku, tx);
+  }
 
   async function selaraskan({ pegawaiId, unitLama, unitBaru, alasanBerhenti }: PerubahanPegawai, actor: Actor, tx: Tx): Promise<void> {
     const sebelum = pisahUnitKerja(unitLama);
@@ -24,8 +41,7 @@ export function makeAkunPegawaiService(deps: DepsPengubah = {}) {
     if (!gantiUnit && !alasanBerhenti) return;
 
     const pelaku = await pelakuTerkini(actor, tx);
-    const milik = await dal.findByPegawaiId(pegawaiId, tx);
-    const akun = milik && (await dal.findById(milik.id, tx));
+    const akun = await akunMilik(pegawaiId, tx);
     if (!akun) return;
 
     const perubahan: PerubahanAkun[] = [];
@@ -38,7 +54,7 @@ export function makeAkunPegawaiService(deps: DepsPengubah = {}) {
     await catat(akun.id, perubahan, pelaku, tx);
   }
 
-  return { selaraskan };
+  return { selaraskan, catatPenugasan };
 }
 
 export const akunPegawaiService = makeAkunPegawaiService();

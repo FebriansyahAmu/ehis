@@ -35,7 +35,6 @@ import { Errors } from "@/lib/errors/appError";
 import { pastikanBolehReopen } from "@/lib/services/eklaim/klaimTerkaitService";
 import type { Actor } from "@/lib/auth/actor";
 import { unitScopeBypassed, type CareUnit } from "@/lib/auth/careUnit";
-import { assertUnitInScope } from "@/lib/services/clinicalScope";
 import type { RegisterKunjunganInput, ChangePenjaminInput, LinkRujukanInput, WorklistQuery, KunjunganDTO, KunjunganListItemDTO, AksiStatus } from "@/lib/schemas/kunjungan";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { bisaDiterima, hariTerlewat, type KeadaanTerima } from "@/lib/kunjungan/penerimaan";
@@ -335,7 +334,6 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
   async function changePenjamin(kunjunganId: string, input: ChangePenjaminInput, actor: Actor): Promise<KunjunganDTO> {
     const k = await dal.findById(kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, k);
     if (k.status === "Cancelled") throw Errors.validation("Kunjungan dibatalkan — penjamin tidak dapat diubah");
 
     const patient = await patientDal.findById(k.pasien.id);
@@ -475,10 +473,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
    * & tab ini menulis DUA baris yang SAMA (bpjs.Rujukan + bpjs.SEP). Tanpa panggilan konektor
    * (Ubah Rujukan / Update SEP V-Claim = follow-up saat WS nyata; issueSep pun masih mock).
    */
-  async function linkRujukan(kunjunganId: string, input: LinkRujukanInput, actor: Actor): Promise<KunjunganDTO> {
+  async function linkRujukan(kunjunganId: string, input: LinkRujukanInput): Promise<KunjunganDTO> {
     const k = await dal.findById(kunjunganId);
     if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, k);
     if (k.status === "Cancelled") throw Errors.validation("Kunjungan dibatalkan — rujukan tidak dapat diubah");
     if (!isBpjs(k.penjaminTipe)) throw Errors.validation("Rujukan BPJS hanya untuk peserta BPJS Kesehatan");
 
@@ -502,12 +499,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     return toDTO(updated);
   }
 
-  /** Detail kunjungan (incl. rujukan + SEP utk cetak). Unit-scope: anti-IDOR lintas unit. */
-  async function getKunjungan(id: string, actor: Actor): Promise<KunjunganDTO> {
-    const found = await dal.findById(id);
-    if (!found) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, found);
-    return toDTO(found);
+  function rincian(kunjungan: KunjunganEntity): KunjunganDTO {
+    if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
+    return toDTO(kunjungan);
   }
 
   /**
@@ -515,10 +509,8 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
    * → billing MEMPROYEKSIKAN charge bundel (parallel modal pendaftaran). `paketId=null` = lepas paket.
    * Validasi paket ada (bila non-null) agar tak menaruh pointer menggantung.
    */
-  async function setPaket(kunjunganId: string, paketId: string | null, actor: Actor): Promise<KunjunganDTO> {
-    const k = await dal.findById(kunjunganId);
-    if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, k);
+  async function setPaket(kunjunganId: string, paketId: string | null): Promise<KunjunganDTO> {
+    if (!(await dal.findById(kunjunganId))) throw Errors.notFound("Kunjungan tidak ditemukan");
     if (paketId) {
       const [paket] = await paketLayananDal.findByIds([paketId]);
       if (!paket) throw Errors.validation("Paket layanan tidak ditemukan");
@@ -533,10 +525,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
    * (SEP ranap terakhir → diagnosa primer episode ranap). Gate registration.kunjungan:read;
    * Registrasi/Kasir = role global (bypass unit-scope). Null bila belum ada diagnosa utama.
    */
-  async function getDiagnosaUtama(id: string, actor: Actor): Promise<{ kode: string | null; nama: string | null }> {
-    const found = await dal.findById(id);
-    if (!found) throw Errors.notFound("Kunjungan tidak ditemukan");
-    assertUnitInScope(actor, found);
+  async function getDiagnosaUtama(id: string): Promise<{ kode: string | null; nama: string | null }> {
     const rows = await diagnosaDal.listUtamaByKunjunganIds([id]);
     const d = rows[0]; // urut createdAt desc → Utama terbaru
     return { kode: d?.kodeIcd10 ?? null, nama: d?.namaDiagnosis ?? null };
@@ -753,7 +742,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     };
   }
 
-  return { registerKunjungan, changePenjamin, linkRujukan, setPaket, getKunjungan, getDiagnosaUtama, getWorklist, transition };
+  return { registerKunjungan, changePenjamin, linkRujukan, setPaket, rincian, getDiagnosaUtama, getWorklist, transition };
 }
 
 export const kunjunganService = makeKunjunganService();

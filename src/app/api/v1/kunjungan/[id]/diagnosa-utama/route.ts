@@ -10,6 +10,7 @@ import { kunjunganService } from "@/lib/services/kunjunganService";
 export const GET = route({
   resource: "registration.kunjungan",
   action: "read",
+  scopeKunjungan: true,
   params: IdParam,
-  handler: async ({ params, actor }) => reply(await kunjunganService.getDiagnosaUtama(params.id, actor)),
+  handler: async ({ params }) => reply(await kunjunganService.getDiagnosaUtama(params.id)),
 });

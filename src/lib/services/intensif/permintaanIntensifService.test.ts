@@ -9,6 +9,7 @@ const palsu = vi.hoisted(() => ({
   ruangan: { findLocation: vi.fn() },
   alokasi: { reserve: vi.fn(), releaseReserved: vi.fn() },
   bahan: vi.fn(),
+  asalIgd: vi.fn(),
   dokterSendiri: vi.fn(),
   gugurkan: vi.fn(),
   selesai: vi.fn(),
@@ -16,7 +17,7 @@ const palsu = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/lib/dal/intensif/penilaianIntensifDal", () => palsu.penilaian);
-vi.mock("@/lib/dal/intensif/rawatDal", () => ({ listAsalIgd: async () => [] }));
+vi.mock("@/lib/dal/intensif/rawatDal", () => ({ listAsalIgd: palsu.asalIgd }));
 vi.mock("@/lib/dal/intensif/kriteriaIntensifDal", () => ({}));
 vi.mock("@/lib/dal/mutasiDal", () => palsu.mutasi);
 vi.mock("@/lib/dal/kunjunganDal", () => palsu.kunjungan);
@@ -73,6 +74,7 @@ beforeEach(() => {
   palsu.kunjungan.findById.mockResolvedValue({ id: "k", version: 3 });
   palsu.ruangan.findLocation.mockResolvedValue({ id: "icu", nama: "ICU", locationType: "ICU", beds: [bed("b1"), bed("b2")] });
   palsu.bed.listActive.mockResolvedValue([]);
+  palsu.asalIgd.mockResolvedValue([]);
   palsu.bahan.mockResolvedValue(bahan("Berlaku"));
   palsu.dokterSendiri.mockResolvedValue(null);
 });
@@ -84,6 +86,15 @@ describe("membaca permintaan", () => {
     expect(permintaan).toMatchObject({ cara: "pindah", mutasiId: "m1", jenis: "ICU", asal: "Melati", diagnosa: "A41.9 Sepsis", bedId: "b2" });
     expect(permintaan.bed.map((b) => b.state)).toEqual(["occupied", "target"]);
     expect(dokter).toHaveLength(1);
+  });
+
+  it("menunjuk rekam medis pengirimnya, yaitu IGD untuk pasien yang diadmisi dari IGD", async () => {
+    await expect(layanan.state("k", PERAWAT, KINI)).resolves.toMatchObject({ rekamPengirim: { kunjunganId: "k", area: "RawatInap" } });
+    palsu.penilaian.kunjungan.mockResolvedValue(ORDER);
+    palsu.mutasi.findPendingByKunjungan.mockResolvedValue(null);
+    await expect(layanan.state("k", PERAWAT, KINI)).resolves.toMatchObject({ rekamPengirim: null });
+    palsu.asalIgd.mockResolvedValue([{ ranapId: "k", igd: { id: "igd-1", dilayaniAt: KINI, waktuKunjungan: KINI, mutasi: [], ventilasi: [], akhirRawat: KINI } }]);
+    await expect(layanan.state("k", PERAWAT, KINI)).resolves.toMatchObject({ rekamPengirim: { kunjunganId: "igd-1", area: "IGD" } });
   });
 
   it("hanya untuk petugas ruang intensif, dan hanya selama permintaannya masih ada", async () => {

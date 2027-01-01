@@ -9,7 +9,6 @@ import { Errors } from "@/lib/errors/appError";
 import { halanganBatal, statusBisaBatal, type KeadaanBatal } from "@/lib/kunjungan/halanganBatal";
 import type { CancelEligibilityDTO, CancelKunjunganInput, KunjunganDTO } from "@/lib/schemas/kunjungan";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
-import { assertUnitInScope } from "@/lib/services/clinicalScope";
 import * as fhirOutbox from "@/lib/services/fhir/outboxEnqueue";
 import { toKunjunganDTO } from "@/lib/services/kunjunganMapper";
 import { kembalikanBedAsal } from "./bedAdmisi";
@@ -44,15 +43,14 @@ async function gugurkan(kunjungan: Kunjungan, alasan: string, tx: Tx): Promise<v
   await fhirOutbox.enqueueEncounterSync(id, "cancel", tx);
 }
 
-async function wajibAda(id: string, actor: Actor, tx?: Tx): Promise<Kunjungan> {
+async function wajibAda(id: string, tx?: Tx): Promise<Kunjungan> {
   const kunjungan = await kunjunganDal.findById(id, tx);
   if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
-  assertUnitInScope(actor, kunjungan);
   return kunjungan;
 }
 
-async function kelayakan(id: string, actor: Actor): Promise<CancelEligibilityDTO> {
-  const kunjungan = await wajibAda(id, actor);
+async function kelayakan(id: string): Promise<CancelEligibilityDTO> {
+  const kunjungan = await wajibAda(id);
   const keadaan = await bacaKeadaan(kunjungan);
   const halangan = halanganBatal(keadaan);
   return {
@@ -73,12 +71,12 @@ async function batalkan(
   actor: Actor,
 ): Promise<KunjunganDTO> {
   return transaction(async (tx) => {
-    const kunjungan = await wajibAda(id, actor, tx);
+    const kunjungan = await wajibAda(id, tx);
     pastikanBolehTransisi(actor, "cancel", kunjungan.status);
     if (expectedVersion !== undefined && kunjungan.version !== expectedVersion) throw Errors.conflictVersion();
     await gugurkan(kunjungan, alasan, tx);
     if (kunjungan.antreanKodebooking) await antreanKunjunganService.ikutiKunjungan(id, "cancel", actor, tx, { alasan });
-    return toKunjunganDTO(await wajibAda(id, actor, tx));
+    return toKunjunganDTO(await wajibAda(id, tx));
   });
 }
 

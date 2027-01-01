@@ -43,6 +43,13 @@ export function findByPair(pegawaiId: string, locationId: string, tx?: Tx) {
   });
 }
 
+export async function listRuanganPegawai(pegawaiId: string, tx: Tx): Promise<string[]> {
+  const penugasan = await tx.penugasanRuangan.findMany({
+    where: { pegawaiId, location: { deletedAt: null } }, select: { location: { select: { kode: true, nama: true } } }, orderBy: { location: { nama: "asc" } },
+  });
+  return penugasan.map(({ location: { kode, nama } }) => `${nama} (${kode})`);
+}
+
 /** List + filter (locationId / pegawaiId). Cursor by id (createdAt desc). */
 export async function list(
   params: { locationId?: string; pegawaiId?: string; cursor?: string; limit: number },
@@ -86,19 +93,6 @@ export function listPetugas(
   });
 }
 
-/** Dokter ter-assign ke ruangan POLI (LocationType Rawat_Jalan) — picker "Dokter Konsultan"
- *  tab Konsultasi. Pegawai AKTIF berprofesi dokter; include ruangan (label poli tujuan). */
-export function listDokterPoli(tx?: Tx) {
-  return db(tx).penugasanRuangan.findMany({
-    where: {
-      location: { locationType: "Rawat_Jalan", deletedAt: null },
-      pegawai: { deletedAt: null, isActive: true, profesi: { contains: "Dokter" } },
-    },
-    include: includeRel,
-    orderBy: [{ pegawai: { namaLengkap: "asc" } }],
-  });
-}
-
 /** Roster lintas beberapa ruangan (mis. semua Location Laboratorium) — pegawai AKTIF.
  *  Dipakai endpoint penunjang (roster Lab → cek penerima/analis & dropdown validator). */
 export function listPetugasByLocations(
@@ -121,8 +115,8 @@ export function listPetugasByLocations(
 }
 
 // ── Delete (hard) ────────────────────────────────────────────────────────────
-export function deleteById(id: string, tx?: Tx) {
-  return db(tx).penugasanRuangan.delete({ where: { id } });
+export async function deleteById(id: string, tx?: Tx): Promise<boolean> {
+  return (await db(tx).penugasanRuangan.deleteMany({ where: { id } })).count > 0;
 }
 
 // ── Guards (eksistensi parent; soft-delete difilter) ──────────────────────────

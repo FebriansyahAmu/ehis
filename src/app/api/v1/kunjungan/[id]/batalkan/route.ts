@@ -9,7 +9,7 @@ export const GET = route({
   action: "read",
   scopeKunjungan: true,
   params: IdParam,
-  handler: ({ params, actor }) => pembatalanService.kelayakan(params.id, actor),
+  handler: ({ params }) => pembatalanService.kelayakan(params.id),
 });
 
 export const POST = route({

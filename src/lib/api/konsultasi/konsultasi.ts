@@ -6,14 +6,13 @@
 
 import { api } from "@/lib/api/client";
 import type {
-  KonsultasiCreateInput, KonsultasiJawabInput,
+  KonsultanDTO, KonsultasiCreateInput, KonsultasiJawabInput,
   KonsultasiDTO, KonsultasiWorklistDTO,
 } from "@/lib/schemas/konsultasi/konsultasi";
-import type { KonsultanDTO } from "@/lib/schemas/penugasanRuangan";
 
 export type { KonsultasiCreateInput, KonsultasiJawabInput, KonsultasiDTO, KonsultasiWorklistDTO, KonsultanDTO };
 
-/** GET /master/konsultan-tersedia — dokter aktif ter-assign ke ruangan poli (picker konsultan). */
+/** GET /master/konsultan-tersedia — dokter aktif yang akunnya bisa menjawab konsultasi. */
 export async function listKonsultanTersedia(signal?: AbortSignal): Promise<KonsultanDTO[]> {
   const { data } = await api.get<KonsultanDTO[]>("/master/konsultan-tersedia", { signal });
   return data;
@@ -51,8 +50,9 @@ export async function batalKonsultasi(kunjunganId: string, itemId: string): Prom
 export async function listKonsultasiWorklist(
   status: "aktif" | "semua" | "Terkirim" | "Diterima" | "Dijawab" | "Selesai" = "aktif",
   signal?: AbortSignal,
+  latar = false,
 ): Promise<KonsultasiWorklistDTO[]> {
-  const { data } = await api.get<KonsultasiWorklistDTO[]>(`/konsultasi?status=${status}`, { signal });
+  const { data } = await api.get<KonsultasiWorklistDTO[]>(`/konsultasi?status=${status}`, { signal, tanpaPulihSesi: latar });
   return data;
 }
 

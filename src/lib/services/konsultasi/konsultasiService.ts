@@ -1,22 +1,27 @@
 // konsultasiService — Konsultasi antar-SMF (closed-loop SBAR, SNARS SKP 2).
 // Peminta (tab klinis): create (dokterPeminta = actor) · konfirmasi Selesai (read-back DPJP) ·
-// batal saat Terkirim. Konsultan (worklist RJ, lintas careUnit): terima (stamp sekali) · jawab —
-// jawaban + AUTO-CPPT ke kunjungan asal dalam 1 transaksi (bangsal lihat advis di timeline CPPT).
-// Semua nama aktor server-otoritatif (resolveActorNama). RBAC clinical.konsultasi di Route;
-// endpoint nested kena ABAC careUnit, worklist scopeKunjungan:false (pola ancillary).
+// batal saat Terkirim. Konsultan (lintas careUnit): terima (stamp sekali) · jawab — jawaban +
+// AUTO-CPPT ke kunjungan asal dalam 1 transaksi (bangsal lihat advis di timeline CPPT).
+// Yang membuka dan menjawab hanya dokter yang dituju dan dokter SMF tujuan (bolehMenjawab).
 
 import * as defaultDal from "@/lib/dal/konsultasi/konsultasiDal";
+import * as defaultKonsultanDal from "@/lib/dal/konsultasi/konsultanDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as cpptDal from "@/lib/dal/cppt/cpptDal";
 import { transaction } from "@/lib/db/prisma";
-import { resolveActorNama } from "@/lib/services/actorName";
+import { bolehMenjawab, dokterSmf, smfDokter, type DokterPenjawab } from "@/lib/konsultasi/penjawab";
+import { cariSmf } from "@/lib/konsultasi/smf";
+import { namaTampilPegawai, resolveActorNama } from "@/lib/services/actorName";
+import { cariDpjp } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
+import { spesialistikDokter } from "@/lib/spri/smfPoli";
 import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import { rsDayKey, rsJam } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
 import type { KonsultasiEntity } from "@/lib/dal/konsultasi/konsultasiDal";
 import {
   type KonsultasiCreateInput, type KonsultasiJawabInput, type KonsultasiWorklistQuery,
-  type KonsultasiDTO, type KonsultasiWorklistDTO,
+  type KonsultanDTO, type KonsultasiDTO, type KonsultasiWorklistDTO,
   type KonsultasiUrgency, type KonsultasiStatus,
 } from "@/lib/schemas/konsultasi/konsultasi";
 
@@ -65,17 +70,61 @@ function toDTO(e: KonsultasiEntity): KonsultasiDTO {
   };
 }
 
-function toWorklistDTO(e: KonsultasiEntity): KonsultasiWorklistDTO {
-  return {
-    ...toDTO(e),
-    pasienNama: e.kunjungan.pasien.nama,
-    unitAsal: e.kunjungan.unit,
-    noKunjungan: e.kunjungan.noKunjungan,
-  };
+type Penjawab = DokterPenjawab | "semua";
+
+const berhak = (penjawab: Penjawab, e: KonsultasiEntity): boolean => penjawab === "semua" || bolehMenjawab(penjawab, e);
+
+const ditangani = (penjawab: Penjawab, { diterimaPegawaiId, konsultanPegawaiId }: KonsultasiEntity): boolean =>
+  penjawab === "semua" || [diterimaPegawaiId, konsultanPegawaiId].includes(penjawab.pegawaiId);
+
+const toWorklistDTO = (penjawab: Penjawab) => (e: KonsultasiEntity): KonsultasiWorklistDTO => ({
+  ...toDTO(e),
+  pasienNama: e.kunjungan.pasien.nama,
+  area: e.kunjungan.areaRawat,
+  noKunjungan: e.kunjungan.noKunjungan,
+  bisaMenjawab: berhak(penjawab, e),
+  bisaDibuka: ditangani(penjawab, e),
+});
+
+const tidakDitemukan = () => Errors.notFound("Konsultasi ini tidak ditemukan atau tidak ditujukan kepada Anda");
+
+interface Ketergantungan {
+  dal?: Dal;
+  konsultanDal?: typeof defaultKonsultanDal;
+  cariDokter?: typeof cariDpjp;
 }
 
-export function makeKonsultasiService(deps: { dal?: Dal } = {}) {
-  const dal = deps.dal ?? defaultDal;
+export function makeKonsultasiService({ dal = defaultDal, konsultanDal = defaultKonsultanDal, cariDokter = cariDpjp }: Ketergantungan = {}) {
+  async function penjawabDari({ isSuperuser, pegawaiId }: Actor): Promise<Penjawab | null> {
+    if (isSuperuser) return "semua";
+    return pegawaiId ? cariDokter(pegawaiId) : null;
+  }
+
+  async function muatMilik(id: string, actor: Actor): Promise<{ item: KonsultasiEntity; penjawab: Penjawab }> {
+    const [item, penjawab] = await Promise.all([dal.findById(id), penjawabDari(actor)]);
+    if (!item || !penjawab || !(berhak(penjawab, item) || ditangani(penjawab, item))) throw tidakDitemukan();
+    return { item, penjawab };
+  }
+
+  async function listKonsultan(): Promise<KonsultanDTO[]> {
+    return (await konsultanDal.listPenjawab()).map((d) => ({
+      pegawaiId: d.id,
+      nama: namaTampilPegawai(d),
+      spesialistik: spesialistikDokter({ spesialistik: d.spesialistik, spesialisKode: d.dokter?.spesialisKode }),
+    }));
+  }
+
+  async function tujuan({ smfId, konsultanPegawaiId }: KonsultasiCreateInput) {
+    const smf = cariSmf(smfId);
+    if (!smf) throw galatIsian({ smfId: "Pilih SMF tujuan" });
+    const penjawab = await listKonsultan();
+    const dokter = konsultanPegawaiId ? penjawab.find(({ pegawaiId }) => pegawaiId === konsultanPegawaiId) : null;
+    if (dokter === undefined) throw galatIsian({ konsultanPegawaiId: "Akun dokter ini tidak bisa menjawab konsultasi. Pilih lagi dari daftar." });
+    if (!dokter && !penjawab.some((d) => dokterSmf(d, smfId))) {
+      throw galatIsian({ konsultanPegawaiId: `Belum ada dokter ${smf.nama} yang akunnya bisa menjawab konsultasi. Pilih dokter yang akan menjawab.` });
+    }
+    return { smfId, smfNama: smf.nama, smfSingkatan: smf.singkatan, dokterKonsultan: dokter?.nama ?? null, ditujuPegawaiId: dokter?.pegawaiId ?? null };
+  }
 
   async function assertKunjungan(kunjunganId: string) {
     const k = await kunjunganDal.findById(kunjunganId);
@@ -101,14 +150,11 @@ export function makeKonsultasiService(deps: { dal?: Dal } = {}) {
 
   async function create(kunjunganId: string, input: KonsultasiCreateInput, actor: Actor): Promise<KonsultasiDTO> {
     await assertKunjungan(kunjunganId);
-    const dokterPeminta = input.dokterPeminta?.trim() || (await resolveActorNama(actor));
+    const [dituju, dokterPeminta] = await Promise.all([tujuan(input), resolveActorNama(actor)]);
     const row = await dal.create({
       kunjunganId,
       urgency: input.urgency,
-      smfId: input.smfId,
-      smfNama: input.smfNama,
-      smfSingkatan: input.smfSingkatan,
-      dokterKonsultan: input.dokterKonsultan ?? null,
+      ...dituju,
       situation: input.situation,
       background: input.background ?? "",
       assessment: input.assessment ?? "",
@@ -140,35 +186,34 @@ export function makeKonsultasiService(deps: { dal?: Dal } = {}) {
 
   // ── Sisi konsultan (worklist, lintas careUnit) ───────────────────────────
 
-  async function listWorklist(query: KonsultasiWorklistQuery, _actor: Actor): Promise<KonsultasiWorklistDTO[]> {
+  async function listWorklist(query: KonsultasiWorklistQuery, actor: Actor): Promise<KonsultasiWorklistDTO[]> {
+    const penjawab = await penjawabDari(actor);
+    if (!penjawab) return [];
     const status = query.status ?? "aktif";
     const statuses =
       status === "semua" ? undefined
       : status === "aktif" ? ["Terkirim", "Diterima"]
       : [status];
-    return (await dal.listWorklist(statuses)).map(toWorklistDTO);
+    const petugas = penjawab === "semua" ? null : { pegawaiId: penjawab.pegawaiId, smfIds: smfDokter(penjawab) };
+    return (await dal.listWorklist(statuses, petugas)).map(toWorklistDTO(penjawab));
   }
 
-  async function getById(id: string, _actor: Actor): Promise<KonsultasiWorklistDTO> {
-    const item = await dal.findById(id);
-    if (!item) throw Errors.notFound("Konsultasi tidak ditemukan");
-    return toWorklistDTO(item);
+  async function getById(id: string, actor: Actor): Promise<KonsultasiWorklistDTO> {
+    const { item, penjawab } = await muatMilik(id, actor);
+    return toWorklistDTO(penjawab)(item);
   }
 
   /** Terima (stamp sekali) oleh konsultan. */
   async function terima(id: string, actor: Actor): Promise<KonsultasiWorklistDTO> {
-    const item = await dal.findById(id);
-    if (!item) throw Errors.notFound("Konsultasi tidak ditemukan");
-    const oleh = await resolveActorNama(actor);
-    const n = await dal.terima(id, oleh);
+    const { penjawab } = await muatMilik(id, actor);
+    const n = await dal.terima(id, { nama: await resolveActorNama(actor), pegawaiId: actor.pegawaiId });
     if (n === 0) throw Errors.conflict("Konsultasi sudah diterima atau tidak lagi menunggu");
-    return toWorklistDTO((await dal.findById(id))!);
+    return toWorklistDTO(penjawab)((await dal.findById(id))!);
   }
 
   /** Jawab + AUTO-CPPT ke kunjungan asal (1 transaksi). */
   async function jawab(id: string, input: KonsultasiJawabInput, actor: Actor): Promise<KonsultasiWorklistDTO> {
-    const item = await dal.findById(id);
-    if (!item) throw Errors.notFound("Konsultasi tidak ditemukan");
+    const { item, penjawab } = await muatMilik(id, actor);
     const konsultan = await resolveActorNama(actor);
 
     await transaction(async (tx) => {
@@ -204,10 +249,10 @@ export function makeKonsultasiService(deps: { dal?: Dal } = {}) {
       }, tx);
     });
 
-    return toWorklistDTO((await dal.findById(id))!);
+    return toWorklistDTO(penjawab)((await dal.findById(id))!);
   }
 
-  return { listForKunjungan, create, selesai, batal, listWorklist, getById, terima, jawab };
+  return { listKonsultan, listForKunjungan, create, selesai, batal, listWorklist, getById, terima, jawab };
 }
 
 export const konsultasiService = makeKonsultasiService();

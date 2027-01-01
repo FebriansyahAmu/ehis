@@ -77,7 +77,7 @@ export default function IGDRecordShell({
   ) : null;
 
   return (
-    <BingkaiRekamMedis patient={patient}>
+    <BingkaiRekamMedis patient={patient} kunjunganId={patient.id}>
       <PatientHeader
         patient={patient}
         halaman={halaman}

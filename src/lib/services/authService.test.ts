@@ -41,7 +41,7 @@ function makeUser(over: Record<string, unknown> = {}) {
     failedLoginCount: 0, lockedUntil: null, pegawaiId: "p1",
     roles: [{ role: { key: "Dokter", unitScoped: true, isActive: true } }],
     unitScopes: [{ unitId: "unit-icu" }],
-    pegawai: { namaLengkap: "Budi Santoso", gelarDepan: "dr.", gelarBelakang: "Sp.JP" },
+    pegawai: { namaLengkap: "Budi Santoso", gelarDepan: "dr.", gelarBelakang: "Sp.JP", penugasanRuangan: [] },
     ...over,
   };
 }
