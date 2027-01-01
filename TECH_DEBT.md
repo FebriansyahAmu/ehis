@@ -118,6 +118,11 @@
 - [ ] **Isian tujuan dan lembar transfer belum disimpan sebagai draf** ([LembarTransferForm](src/components/shared/medical-records/mutasi/LembarTransferForm.tsx)).
 - [ ] **Tab Rekonsiliasi Obat masih diisi dengan tangan**, dan nama petugasnya diterima dari browser. Usulan: obatnya terisi dari resep dan petugasnya dari akun yang masuk.
 - [ ] **Akun yang hanya bertugas di ICU belum bisa membaca rekam medis pengirim** sebelum menerima pasiennya (bagian 1d-2).
+- [ ] **Batas Terapi: terapi yang sudah dibatasi tidak memberi peringatan saat dimulai** di Ventilator, Terapi, dan Resep.
+- [ ] **Batas Terapi: pasien IGD yang menunggu bangsal belum bisa ditetapkan statusnya**, hanya bisa dikembalikan ke resusitasi penuh ([izin](src/lib/batas-terapi/izin.ts)). Bersama aturan akses 1d-2.
+- [ ] **Batas Terapi: formulir yang sudah ditandatangani belum bisa diunggah**, dan belum ada tanda tangan di layar.
+- [ ] **Status resusitasi belum tampil di kartu pasien Rawat Inap dan IGD**, dan belum tercetak di surat rujukan.
+- [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.
 - [ ] **Kriteria ginjal dinilai petugas** — urine per kilogram dan kenaikan kreatinin belum dihitung dari data cairan dan lab (bersama SOFA-2, Tahap 3).
 - [ ] **Skrip seed katalog mengosongkan data yang sudah dipakai** — [seed-lab](prisma/scripts/seed-lab.mts), [seed-obat](prisma/scripts/seed-obat.mts), [seed-bmhp](prisma/scripts/seed-bmhp.mts), dan [seed-rad-catalog](prisma/scripts/seed-rad-catalog.mts) memakai `TRUNCATE … CASCADE`, jadi tarif dan pengaturan ruangannya ikut hilang. Usulan: berhenti bila katalognya sudah berisi, kecuali diminta dengan pilihan khusus.

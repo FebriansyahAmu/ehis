@@ -4,6 +4,7 @@ import * as defaultDal from "@/lib/dal/intensif/papanDal";
 import { Errors } from "@/lib/errors/appError";
 import type { PapanIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { muatNamaDpjp } from "@/lib/services/dokterKunjungan/namaDpjp";
+import { pindahRuanganAt, ringkasBanyak, type DaftarRingkas } from "@/lib/services/batasTerapi/statusBerlaku";
 import { rangkaiRawat } from "./rawatIntensif";
 import { susunPapan } from "./susunPapan";
 import { vasoaktifBerjalan, type SumberVasoaktif } from "./vasoaktifBerjalan";
@@ -12,9 +13,10 @@ interface Ketergantungan {
   dal?: typeof defaultDal;
   namaDpjp?: typeof muatNamaDpjp;
   muatBatas?: SumberVasoaktif["muatBatas"];
+  daftarRingkas?: DaftarRingkas;
 }
 
-export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, muatBatas }: Ketergantungan = {}) {
+export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, muatBatas, daftarRingkas }: Ketergantungan = {}) {
   async function papan(actor: Actor, kini = new Date()): Promise<PapanIntensifDTO> {
     if (!canAccessUnit(actor, "RawatInap")) throw Errors.forbidden("Papan perawatan intensif hanya untuk petugas rawat inap dan intensif");
     const [dirawatKini, ruangan, admisi, pindah, berkriteria, perluKonfirmasi] = await Promise.all([
@@ -25,15 +27,18 @@ export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, mu
     const asalIgd = await dal.listAsalIgd([...new Set([...dirawatKini, ...menunggu].filter((k) => k.unit === "RawatInap").map((k) => k.id))]);
     const pasien = dirawatKini.map((p) => ({ ...p, rangkaian: rangkaiRawat(p, asalIgd) }));
     const dirawat = pasien.flatMap((p) => p.rangkaian.kunjunganIds);
-    const [alokasi, tandaVital, penilaian, obat, nama] = await Promise.all([
+    const [alokasi, tandaVital, penilaian, obat, resusitasi, nama] = await Promise.all([
       dal.listAlokasi(ruangan.flatMap((r) => r.beds.map((b) => b.id))),
       dal.listTandaVital(dirawat),
       dal.listPenilaian([...new Set([...dirawat, ...menunggu.map((k) => k.id)])]),
       vasoaktifBerjalan(pasien.map((p) => p.rangkaian.kunjunganIds), kini, { listObat: dal.listObat, muatBatas }),
+      ringkasBanyak(pasien.map(({ id, patientId, rangkaian, mutasi }) => ({
+        kunjunganId: id, patientId, kunjunganIds: rangkaian.kunjunganIds, pindahAt: pindahRuanganAt(mutasi),
+      })), daftarRingkas),
       namaDpjp([...pasien, ...menunggu].map((k) => k.dpjpId)),
     ]);
     return susunPapan(
-      { pasien, ruangan, admisi, pindah, asalIgd, berkriteria, perluKonfirmasi, alokasi, tandaVital, penilaian, obat, namaDpjp: nama },
+      { pasien: pasien.map((p, i) => ({ ...p, resusitasi: resusitasi[i] })), ruangan, admisi, pindah, asalIgd, berkriteria, perluKonfirmasi, alokasi, tandaVital, penilaian, obat, namaDpjp: nama },
       { petugas: actor, kini },
     );
   }

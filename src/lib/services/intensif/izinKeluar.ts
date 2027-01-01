@@ -2,11 +2,11 @@ import * as penilaianDal from "@/lib/dal/intensif/penilaianIntensifDal";
 import type { MutasiEntity } from "@/lib/dal/mutasiDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import { kekurangan, keluarIntensif, perluAlasanMalam, susunSyarat, tulisKekurangan } from "@/lib/intensif/keluar";
 import { LABEL_KELAS } from "@/lib/ruangan/jenisRuangan";
 import { rsParts } from "@/lib/time/rsTime";
 import { keKeadaan, muatBahanKeluar } from "./bahanKeluar";
-import { galatIsian } from "./dokterPemutus";
 
 type Kepergian = Pick<MutasiEntity, "kunjunganId" | "dariKelas" | "keKelas" | "lembarDiisiAt">;
 

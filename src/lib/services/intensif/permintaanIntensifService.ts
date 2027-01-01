@@ -9,12 +9,14 @@ import * as mutasiDal from "@/lib/dal/mutasiDal";
 import * as ruanganDal from "@/lib/dal/ruanganDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import { periksaJawaban, perluJawaban } from "@/lib/intensif/jawaban";
 import { LABEL_KELAS, ruangIntensif, type JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
 import type { BahanPenilaianDTO } from "@/lib/schemas/intensif/penilaian";
 import type { BedPilihanDTO, JawabInput, PermintaanIntensifDTO, PermintaanStateDTO, TibaInput } from "@/lib/schemas/intensif/permintaan";
 import type { LembarTransferData } from "@/lib/schemas/mutasi";
+import { ringkasResusitasi } from "@/lib/services/batasTerapi/statusBerlaku";
 import { bedAllocationService } from "@/lib/services/bedAllocationService";
 import { listDokterKunjungan } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
@@ -22,7 +24,7 @@ import { pembatalanService } from "@/lib/services/kunjungan/pembatalanService";
 import { kunjunganService } from "@/lib/services/kunjunganService";
 import { mutasiService } from "@/lib/services/mutasiService";
 import { hitungDinilai, makeMuatBahan, tandaiKriteria } from "./bahanKriteria";
-import { galatIsian, makeDokterPemutus } from "./dokterPemutus";
+import { makeDokterPemutus } from "./dokterPemutus";
 import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
 import { rangkaiRawat } from "./rawatIntensif";
 
@@ -104,11 +106,12 @@ function kePermintaanDTO({ kunjungan, pindah, ruangan, jenis }: Permintaan, diag
 async function state(kunjunganId: string, actor: Actor, kini = new Date()): Promise<PermintaanStateDTO> {
   pastikanPetugasIntensif(actor);
   const permintaan = await cariPermintaan(kunjunganId);
-  const [{ bahan, diagnosa }, bed, jawaban, dokterSendiri] = await Promise.all([
-    bahanUntuk(permintaan, kini), pilihanBed(permintaan), jawabanTerakhir(permintaan), pemutus.sendiri(actor),
+  const [{ bahan, diagnosa }, bed, jawaban, dokterSendiri, resusitasi] = await Promise.all([
+    bahanUntuk(permintaan, kini), pilihanBed(permintaan), jawabanTerakhir(permintaan), pemutus.sendiri(actor), ringkasResusitasi(kunjunganId),
   ]);
   return {
     permintaan: kePermintaanDTO(permintaan, diagnosa, bed),
+    resusitasi,
     bahan,
     dokterSendiri,
     jawaban: keJawabanDTO(jawaban),

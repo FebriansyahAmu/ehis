@@ -24,6 +24,7 @@ export type RecordDomain =
   | "cppt"
   | "diagnosa"
   | "asesmen"
+  | "resusitasi"
   | "order" // order klinis (Tindakan/Resep/Lab/Rad/BMHP) → widget Total Tagihan header
   | "lokasi"; // mutasi ruangan/bed selesai → header (ruangan/bed/kelas) dimuat ulang
 

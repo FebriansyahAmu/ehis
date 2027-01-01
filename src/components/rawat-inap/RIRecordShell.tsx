@@ -14,7 +14,9 @@ import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import { HALAMAN_AREA, type HalamanInap } from "@/lib/kunjungan/alamatRekam";
 import RIPatientHeader from "./RIPatientHeader";
 import RIRecordTabs from "./RIRecordTabs";
+import { ChipResusitasi } from "@/components/shared/medical-records/batasTerapi/ChipResusitasi";
 import { BingkaiRekamMedis } from "@/components/shared/rekam-medis/BingkaiRekamMedis";
+import { usePermintaanTab } from "@/components/shared/rekam-medis/permintaanTab";
 import type { KunjunganTerhubung } from "@/components/shared/rekam-medis/useRekamMedis";
 import SelesaikanDialog from "@/components/igd/selesai/SelesaikanDialog";
 import BatalSelesaiDialog from "@/components/igd/selesai/BatalSelesaiDialog";
@@ -46,6 +48,7 @@ export default function RIRecordShell({
   });
   const { life } = sk;
   const [dialog, setDialog] = useState<"selesai" | "kunci-ulang" | "batal" | null>(null);
+  const { diminta, minta } = usePermintaanTab();
   const tutup = () => setDialog(null);
 
   // Aksi header: Batal Selesai (terkunci) · Selesaikan Kembali (dibuka untuk koreksi) ·
@@ -87,8 +90,14 @@ export default function RIRecordShell({
 
   return (
     <BingkaiRekamMedis patient={patient}>
-      <RIPatientHeader patient={patient} halaman={HALAMAN_AREA[area]} headerAction={headerAction} selesaiAt={life.selesaiAt} />
-      <RIRecordTabs patient={patient} intensif={area === "Intensif"} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} />
+      <RIPatientHeader
+        patient={patient}
+        halaman={HALAMAN_AREA[area]}
+        headerAction={headerAction}
+        tanda={<ChipResusitasi kunjunganId={patient.id} onBuka={() => minta("batas-terapi")} />}
+        selesaiAt={life.selesaiAt}
+      />
+      <RIRecordTabs patient={patient} intensif={area === "Intensif"} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} tabDiminta={diminta} />
 
       {dialog === "selesai" && (
         <SelesaikanDialog

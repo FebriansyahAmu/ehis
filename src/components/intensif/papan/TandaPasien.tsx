@@ -1,5 +1,7 @@
 import { ArrowRightFromLine, CircleDashed, ClipboardCheck, ClipboardList, Clock, RotateCcw, Stethoscope, Syringe, TriangleAlert, Wind, type LucideIcon } from "lucide-react";
+import { catatanLama, tampilanStatus } from "@/components/shared/medical-records/batasTerapi/tampilanStatus";
 import { Badge } from "@/components/ui/badge";
+import { artiStatus } from "@/lib/batas-terapi/status";
 import { PRIORITAS } from "@/lib/intensif/kriteria/penilaian";
 import type { MenungguIntensifDTO, PasienIntensifDTO } from "@/lib/schemas/intensif/papan";
 import { fmtDurasi } from "@/lib/time/durasi";
@@ -31,9 +33,21 @@ function tandaKeluar({ pindahKe, siapKeluarMenit }: PasienIntensifDTO): Tanda[] 
   return [{ ikon: ArrowRightFromLine, nada: "emerald", teks: `Siap keluar, menunggu bed ${fmtDurasi(siapKeluarMenit)}`, singkat: `Siap keluar ${fmtDurasi(siapKeluarMenit)}` }];
 }
 
+function tandaResusitasi({ resusitasi }: PasienIntensifDTO): Tanda[] {
+  const { status, tinjau, terapi } = resusitasi;
+  const lama = catatanLama(resusitasi);
+  const { label } = artiStatus(status);
+  const { ikon, nada } = tampilanStatus(status);
+  return [
+    { ikon, nada: nada === "emerald" ? "slate" : nada, teks: terapi.length > 0 ? `${label}, ${terapi.length} terapi dibatasi` : label, singkat: label },
+    ...(lama ? [{ ikon: TriangleAlert, nada: "amber" as const, teks: lama, singkat: "Tetapkan resusitasi" }] : []),
+    ...(tinjau ? [{ ikon: TriangleAlert, nada: "amber" as const, teks: "Status resusitasi perlu ditinjau ulang", singkat: "Tinjau resusitasi" }] : []),
+  ];
+}
+
 export function tandaPasien(pasien: PasienIntensifDTO): Tanda[] {
   const { pantauan, ventilator, vasoaktif, prioritas, kriteriaBelum, menungguDokter, belumDiadmisi } = pasien;
-  const tanda: Tanda[] = [];
+  const tanda = tandaResusitasi(pasien);
   if (pantauan.lewatMenit > 0) {
     const lewat = fmtDurasi(pantauan.lewatMenit);
     tanda.push({ ikon: Clock, nada: "rose", teks: `Pantauan terlambat ${lewat}`, singkat: `Terlambat ${lewat}` });

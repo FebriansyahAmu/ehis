@@ -3,7 +3,7 @@ import { bacaBukti, terbitkanBukti } from "@/lib/auth/buktiPetugas";
 import { systemClock, type Clock } from "@/lib/core/clock";
 import * as petugasDal from "@/lib/dal/petugasKedua/petugasKeduaDal";
 import { Errors } from "@/lib/errors/appError";
-import { PROFESI_CEK_NARKOTIKA, PROFESI_VERIFIKATOR_OBAT, petugasFarmasi } from "@/lib/petugas/petugasKedua";
+import { PROFESI_CEK_NARKOTIKA, PROFESI_SAKSI, PROFESI_VERIFIKATOR_OBAT, petugasFarmasi } from "@/lib/petugas/petugasKedua";
 import type { BuktiPetugasDTO, KonfirmasiPetugasInput, PetugasPilihanDTO } from "@/lib/schemas/petugas/petugasPilihan";
 import { namaTampilPegawai } from "@/lib/services/actorName";
 import { pinService } from "@/lib/services/pin/pinService";
@@ -30,6 +30,8 @@ export const PENDAMPING_NARKOTIKA: SyaratPetugas = {
 };
 
 export const PENERIMA_OBAT: SyaratPetugas = { profesi: PROFESI_VERIFIKATOR_OBAT, sebutan: "Petugas penerima" };
+
+export const SAKSI_KEPUTUSAN: SyaratPetugas = { profesi: PROFESI_SAKSI, sebutan: "Saksi" };
 
 const tolak = (medan: string, pesan: string) => Errors.validation(pesan, { fields: { [medan]: pesan } });
 

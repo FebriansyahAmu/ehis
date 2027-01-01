@@ -4,6 +4,7 @@ import * as defaultDal from "@/lib/dal/serahTerima/serahTerimaDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { ringkasResusitasi } from "@/lib/services/batasTerapi/statusBerlaku";
 import { Errors } from "@/lib/errors/appError";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { rsJam } from "@/lib/time/rsTime";
@@ -29,6 +30,7 @@ function toDTO(e: SerahTerimaEntity): SerahTerimaDTO {
     background: e.background,
     assessment: e.assessment,
     recommendation: e.recommendation,
+    statusResusitasi: (e.statusResusitasi ?? undefined) as SerahTerimaDTO["statusResusitasi"],
   };
 }
 
@@ -65,6 +67,7 @@ export function makeSerahTerimaService(deps: { dal?: Dal } = {}) {
       await kunjunganDal.kunci(kunjunganId, tx);
       const lain = await dal.findShift(kunjunganId, input.tanggal, input.shift, tx);
       if (lain) throw Errors.conflict(`Serah terima shift ${input.shift} sudah diisi oleh ${lain.perawatKeluar}`);
+      const { status } = await ringkasResusitasi(kunjunganId, tx);
       return dal.create({
         id: permintaanId,
         kunjunganId,
@@ -75,6 +78,7 @@ export function makeSerahTerimaService(deps: { dal?: Dal } = {}) {
         background: input.background.trim(),
         assessment: input.assessment.trim(),
         recommendation: input.recommendation.trim(),
+        statusResusitasi: status ?? "BelumDitetapkan",
         perawatKeluar,
         authorUserId: actor.userId,
         authorPegawaiId: actor.pegawaiId,

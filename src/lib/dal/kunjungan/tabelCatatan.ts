@@ -31,13 +31,13 @@ export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
       "asesmen_obstetri",
       "asesmen_alergi_nka",
       "asesmen_gizi",
-      "asesmen_edukasi_eol",
+      "batas_terapi",
     ),
     ...bisaDihapus(
       "asesmen_alergi",
       "asesmen_edukasi_pasien",
       "asesmen_edukasi_emergency",
-      "asesmen_edukasi_eol_meeting",
+      "pertemuan_keluarga",
     ),
   ],
   pemeriksaan: [

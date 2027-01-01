@@ -6,7 +6,7 @@ import {
   ClipboardList, HeartPulse, Stethoscope, Tag, FileText, Zap,
   Pill, FlaskConical, Radiation, Send, Home,
   Repeat, HeartHandshake, ScanLine, ClipboardCheck, ScanEye, ListChecks, ShieldCheck,
-  ArrowRightLeft, Lock, Package, BedDouble, Wind, Syringe,
+  ArrowRightLeft, HandHeart, Lock, Package, BedDouble, Wind, Syringe,
   type LucideIcon,
 } from "lucide-react";
 import type { IGDPatientDetail } from "@/lib/data";
@@ -43,6 +43,10 @@ import TerapiTab             from "@/components/shared/medical-records/terapi/Te
 import { KeluarIntensifTab } from "@/components/intensif/keluar/KeluarIntensifTab";
 import { KriteriaIntensifTab } from "@/components/intensif/kriteria/KriteriaIntensifTab";
 import { TAB_INTENSIF } from "@/components/intensif/tabIntensif";
+import { BatasTerapiTab } from "@/components/shared/medical-records/batasTerapi/BatasTerapiTab";
+import { DRAF_BATAS_TERAPI } from "@/components/shared/medical-records/batasTerapi/isianBatas";
+import { DRAF_PERTEMUAN } from "@/components/shared/medical-records/batasTerapi/isianPertemuan";
+import { useBukaTabDiminta, type PermintaanTab } from "@/components/shared/rekam-medis/permintaanTab";
 import { useMenuDiminta } from "@/components/shared/rekam-medis/useMenuDiminta";
 import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
@@ -72,6 +76,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "tindakan",        label: "Tindakan IGD",      icon: Zap        },
   { id: "terapi",          label: "Terapi",            icon: Syringe    },
   { id: "informed-consent", label: "Informed Consent", icon: ShieldCheck, draf: [DRAF_IC] },
+  { id: "batas-terapi",  label: "Batas Terapi",    icon: HandHeart,      draf: [DRAF_BATAS_TERAPI, DRAF_PERTEMUAN] },
   { id: "rekonsiliasi",  label: "Rekonsiliasi",    icon: Repeat         },
   { id: "keperawatan",   label: "Keperawatan",     icon: HeartHandshake, draf: [DRAF_IMPLEMENTASI] },
   { id: "pemeriksaan",   label: "Pemeriksaan Fisik", icon: ScanLine,       draf: [DRAF_FISIK] },
@@ -94,8 +99,9 @@ const LAYANAN: TabDef[] = [
 
 const TAB_IGD = [...REKAM_MEDIS, ...LAYANAN];
 const ALL_TABS: readonly TabDef[] = [...TAB_INTENSIF, ...TAB_IGD];
-const TETAP_TERBUKA = new Set<string>(["rujukan", "pulang"]);
-const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !TETAP_TERBUKA.has(t.id)).flatMap((t) => t.draf ?? []);
+const DIISI_SESUDAH_SELESAI = ["rujukan", "pulang"];
+const TETAP_TERBUKA = new Set<string>([...DIISI_SESUDAH_SELESAI, "batas-terapi"]);
+const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !DIISI_SESUDAH_SELESAI.includes(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
 
 const INGATAN_TAB = makeIngatan<TabId>({ maks: 8 });
@@ -139,7 +145,7 @@ export default function IGDRecordTabs({
   locked = false,
   onComplete,
   selesai,
-  bukaPulang = 0,
+  tabDiminta = null,
 }: {
   patient: IGDPatientDetail;
   diRuangRawat?: boolean;
@@ -150,17 +156,12 @@ export default function IGDRecordTabs({
   onComplete?: DisposisiCompleteFn;
   /** Data kepulangan tercatat + status kunci (shell) → tab Pasien Pulang. */
   selesai?: SelesaiInfo;
-  /** Naik → pindah ke tab Pasien Pulang (mis. dari dialog Selesaikan Kembali). */
-  bukaPulang?: number;
+  tabDiminta?: PermintaanTab | null;
 }) {
   const tampil = intensif ? ALL_TABS : TAB_IGD;
   const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, "triase", useMenuDiminta(tampil));
   const active = tampil.some((t) => t.id === diingat) ? diingat : "triase";
-  const [bukaPulangTerakhir, setBukaPulangTerakhir] = useState(bukaPulang);
-  if (bukaPulang !== bukaPulangTerakhir) {
-    setBukaPulangTerakhir(bukaPulang);
-    setActive("pulang");
-  }
+  useBukaTabDiminta(tabDiminta, setActive);
   const { session } = useSession();
   const lockHere = locked && !TETAP_TERBUKA.has(active);
   const [dibuang, setDibuang] = useState(0);
@@ -325,6 +326,7 @@ export default function IGDRecordTabs({
             {active === "cppt"         && <CPPTTab         patient={patient} />}
             {active === "tindakan"         && withIdentitas(<TindakanTab   patient={patient} />)}
             {active === "informed-consent" && <InformedConsentTab   patient={patient} />}
+            {active === "batas-terapi" && <BatasTerapiTab kunjunganId={patient.id} pasien={{ nama: patient.name, noRM: patient.noRM, tanggalLahir: patient.tanggalLahir, gender: patient.gender }} />}
             {active === "daftar-order"     && <DaftarOrderTab       patient={patient} />}
             {active === "resep"        && withIdentitas(<ResepPasienTab patient={patient} diRuangRawat={diRuangRawat} />)}
             {active === "order-bmhp"   && withIdentitas(<BmhpOrderTab patient={{

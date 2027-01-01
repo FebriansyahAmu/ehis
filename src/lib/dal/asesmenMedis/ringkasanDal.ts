@@ -14,8 +14,6 @@ export interface RingkasanRaw {
   gizi: boolean;
   edukasiPasien: boolean;
   edukasiEmergency: boolean;
-  edukasiEol: boolean; // care plan EOL
-  edukasiMeeting: boolean; // catatan pertemuan keluarga
 }
 
 export async function getRingkasan(kunjunganId: string, tx?: Tx): Promise<RingkasanRaw> {
@@ -28,7 +26,7 @@ export async function getRingkasan(kunjunganId: string, tx?: Tx): Promise<Ringka
     anamnesis,
     rwDahulu, rwObat, rwGaya, rwFaktor, rwKeluarga, rwTb, rwGinek, rwRawat, rwObstetri,
     alergiItem, alergiNkaRow, gizi,
-    eduPasien, eduEmergency, eduEol, eduMeeting,
+    eduPasien, eduEmergency,
   ] = await Promise.all([
     d.anamnesis.findFirst(any),
     d.asesmenPenyakitDahulu.findFirst(any),
@@ -45,8 +43,6 @@ export async function getRingkasan(kunjunganId: string, tx?: Tx): Promise<Ringka
     d.asesmenGizi.findFirst(any),
     d.asesmenEdukasiPasien.findFirst(live),
     d.asesmenEdukasiEmergency.findFirst(live),
-    d.asesmenEdukasiEol.findFirst(any),
-    d.asesmenEdukasiEolMeeting.findFirst(live),
   ]);
 
   return {
@@ -59,7 +55,5 @@ export async function getRingkasan(kunjunganId: string, tx?: Tx): Promise<Ringka
     gizi: gizi !== null,
     edukasiPasien: eduPasien !== null,
     edukasiEmergency: eduEmergency !== null,
-    edukasiEol: eduEol !== null,
-    edukasiMeeting: eduMeeting !== null,
   };
 }

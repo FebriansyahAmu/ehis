@@ -4,6 +4,7 @@
 // tanggal/jam = string FE (DateTimePicker → split). TTV tidak disimpan (single-source Observation).
 
 import { z } from "zod";
+import type { StatusResusitasi } from "@/lib/batas-terapi/status";
 
 const Shift = z.enum(["Pagi", "Siang", "Malam"]);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus YYYY-MM-DD");
@@ -38,4 +39,5 @@ export interface SerahTerimaDTO {
   background: string;
   assessment: string;
   recommendation: string;
+  statusResusitasi?: StatusResusitasi | "BelumDitetapkan";
 }

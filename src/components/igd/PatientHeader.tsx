@@ -277,12 +277,14 @@ export default function PatientHeader({
   halaman,
   belumDiadmisi,
   headerAction,
+  tanda,
   selesaiAt,
 }: {
   patient: IGDPatientDetail;
   halaman: HalamanArea;
   belumDiadmisi: boolean;
   headerAction?: ReactNode;
+  tanda?: ReactNode;
   /** Waktu selesai efektif (ISO) — kunjungan Completed. Null = masih dirawat. */
   selesaiAt?: string | null;
 }) {
@@ -414,6 +416,7 @@ export default function PatientHeader({
 
                 {/* Info chips — scrollable row */}
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {tanda}
                   <InfoChip
                     icon={LogIn}
                     value={<>Masuk <strong>{patient.arrivalTime}</strong>

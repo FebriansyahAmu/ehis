@@ -23,6 +23,7 @@ vi.mock("@/lib/dal/kunjunganDal", () => palsu.kunjungan);
 vi.mock("@/lib/dal/bedAllocationDal", () => palsu.bed);
 vi.mock("@/lib/dal/ruanganDal", () => palsu.ruangan);
 vi.mock("@/lib/dal/diagnosa/diagnosaDal", () => ({ listUtamaByKunjunganIds: async () => [{ kodeIcd10: "A41.9", namaDiagnosis: "Sepsis" }] }));
+vi.mock("@/lib/services/batasTerapi/statusBerlaku", () => ({ ringkasResusitasi: async () => null }));
 vi.mock("@/lib/services/bedAllocationService", () => ({ bedAllocationService: palsu.alokasi }));
 vi.mock("@/lib/services/dokterKunjungan/dokterKunjunganService", () => ({
   cariDpjp: palsu.dokterSendiri, pastikanDokter: async (pegawaiId: string) => ({ pegawaiId, nama: "dr. Hendra" }), listDokterKunjungan: async () => [{ pegawaiId: "p-hendra" }],

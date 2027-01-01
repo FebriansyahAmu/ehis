@@ -3,6 +3,7 @@ import { JENIS_ALAT, type JenisAlat, type Syarat } from "@/lib/intensif/keluar";
 import { KEPUTUSAN_OBAT, type KeputusanObat } from "@/lib/intensif/keputusan";
 import type { JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import { ALASAN_HENTI } from "@/lib/resep/henti";
+import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { MutasiStateDTO } from "@/lib/schemas/mutasi";
 import type { IdentitasIntensifDTO } from "./papan";
 import type { PenilaianIntensifDTO } from "./penilaian";
@@ -56,6 +57,7 @@ export interface ObatDihentikanDTO {
 export interface KeluarIntensifDTO {
   tempat: { nama: string; jenis: JenisIntensif; masukAt: string } | null;
   mutasi: MutasiStateDTO;
+  resusitasi: RingkasResusitasiDTO | null;
   penilaian: PenilaianIntensifDTO | null;
   obat: ObatKeluarDTO[];
   alat: AlatKeluarDTO[];

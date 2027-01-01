@@ -6,18 +6,19 @@ import * as rekonsiliasiDal from "@/lib/dal/rekonsiliasi/rekonsiliasiDal";
 import * as resepDal from "@/lib/dal/resep/resepDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
 import { perluAlasanMalam, sebutBelumDiputuskan, susunSyarat } from "@/lib/intensif/keluar";
 import { galatKeputusan } from "@/lib/intensif/keputusan";
 import { labelHenti } from "@/lib/resep/henti";
 import { ruangIntensif, type JenisIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { KeluarIntensifDTO, ObatDihentikanDTO, PutuskanKeluarInput } from "@/lib/schemas/intensif/keluar";
 import { resolveActorNama } from "@/lib/services/actorName";
+import { ringkasResusitasi } from "@/lib/services/batasTerapi/statusBerlaku";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { mutasiService } from "@/lib/services/mutasiService";
 import { hentikanDalam } from "@/lib/services/resep/hentiObat";
 import { rsParts } from "@/lib/time/rsTime";
 import { keKeadaan, muatBahanKeluar, type BahanKeluar, type Kunjungan, type ObatBerjalan } from "./bahanKeluar";
-import { galatIsian } from "./dokterPemutus";
 import { kePenilaianDTO } from "./penilaianIntensifService";
 
 type Keputusan = PutuskanKeluarInput["obat"][number];
@@ -46,14 +47,15 @@ async function state(kunjunganId: string, actor: Actor, kini = new Date()): Prom
   const [{ kunjungan, tempat }, mutasi] = await Promise.all([cariPasien(kunjunganId), mutasiService.getState(kunjunganId, actor)]);
   const bisaMemutuskan = bisaMenandatangani(actor);
   if (!tempat) {
-    return { tempat: null, mutasi, penilaian: null, obat: [], alat: [], dihentikan: [], diputuskan: null, syarat: [], perluAlasanMalam: false, bisaMemutuskan };
+    return { tempat: null, mutasi, resusitasi: null, penilaian: null, obat: [], alat: [], dihentikan: [], diputuskan: null, syarat: [], perluAlasanMalam: false, bisaMemutuskan };
   }
-  const bahan = await muatBahanKeluar(kunjungan, tempat.jenis, kini);
+  const [bahan, resusitasi] = await Promise.all([muatBahanKeluar(kunjungan, tempat.jenis, kini), ringkasResusitasi(kunjunganId)]);
   const { obat, alat, dilanjutkan, keputusan: [terakhir], penilaian, masukAt } = bahan;
   const { pending } = mutasi;
   return {
     tempat: { ...tempat, masukAt: masukAt.toISOString() },
     mutasi,
+    resusitasi,
     penilaian: penilaian && kePenilaianDTO(penilaian),
     obat: obat.map(({ obat: o, diresepkanAt }) => ({
       id: o.id, nama: o.namaObat, aturan: aturanPakai(o), isHAM: o.isHAM, diresepkanAt: diresepkanAt.toISOString(), dilanjutkan: dilanjutkan.has(o.id),
