@@ -4,6 +4,7 @@ import { JENIS_INTENSIF } from "@/lib/ruangan/jenisRuangan";
 import { BELUM_DIPAKAI } from "@/lib/spri/spriPasien";
 import { RIWAYAT_RAWAT, VENTILASI_BERJALAN } from "./rawatDal";
 
+export { pengukuranTerbaru, terakhirDiukur } from "@/lib/dal/observationDal";
 export { listAsalIgd } from "./rawatDal";
 
 const IDENTITAS = {
@@ -160,26 +161,4 @@ export function listPerluKonfirmasi(dokterPegawaiId: string) {
 export async function listJenisBerkriteria(): Promise<string[]> {
   const berlaku = await db().kriteriaIntensif.findMany({ where: { status: "Berlaku" }, select: { jenisRuangan: true } });
   return berlaku.map((k) => k.jenisRuangan);
-}
-
-export interface TandaVitalTerakhir {
-  kunjunganId: string;
-  sistolik: number;
-  diastolik: number;
-  spo2: number;
-  waktu: Date;
-}
-
-export async function listTandaVital(kunjunganIds: string[]): Promise<TandaVitalTerakhir[]> {
-  if (kunjunganIds.length === 0) return [];
-  return db().$queryRaw<TandaVitalTerakhir[]>`
-    SELECT k.id::text AS "kunjunganId", o.td_sistolik AS sistolik, o.td_diastolik AS diastolik, o.spo2, o.waktu_observasi AS waktu
-      FROM unnest(${kunjunganIds}::uuid[]) AS k(id)
-      CROSS JOIN LATERAL (
-        SELECT td_sistolik, td_diastolik, spo2, waktu_observasi
-          FROM medicalrecord.observation
-         WHERE kunjungan_id = k.id
-         ORDER BY waktu_observasi DESC
-         LIMIT 1
-      ) o`;
 }

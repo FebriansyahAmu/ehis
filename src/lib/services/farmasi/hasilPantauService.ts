@@ -1,6 +1,8 @@
 import * as defaultDal from "@/lib/dal/farmasi/hasilPantauDal";
 import { hasilTerakhir, spesimenBukanDarah, type HasilPasien } from "@/lib/farmasi/klinis/hasilTerakhir";
 import type { HasilTerakhirDTO, ParameterDicari } from "@/lib/schemas/farmasi/klinis";
+import { berwaktu } from "@/lib/services/vital/barisVital";
+import { susunTerkini } from "@/lib/vital/terkini";
 
 type OrderLab = Awaited<ReturnType<typeof defaultDal.listHasilLab>>[number];
 
@@ -26,11 +28,11 @@ export function makeHasilPantauService({ dal = defaultDal }: { dal?: typeof defa
   async function muat(
     { kunjunganIds, patientId }: PasienDipantau, parameter: readonly ParameterDicari[], sejak?: Date,
   ): Promise<HasilTerakhirDTO[]> {
-    const [order, vital] = await Promise.all([dal.listHasilLab(patientId, sejak), dal.vitalTerakhir(kunjunganIds)]);
+    const [order, pengukuran] = await Promise.all([dal.listHasilLab(patientId, sejak), dal.pengukuranTerbaru(kunjunganIds)]);
     const spesimen = await dal.spesimenTes([...new Set(order.flatMap(nilaiOrder).flatMap((n) => n.labTestId ?? []))]);
     return hasilTerakhir(parameter, {
       lab: order.flatMap((o) => dariLab(o, spesimen)),
-      vital: vital && { ...vital, waktu: vital.waktuObservasi.toISOString() },
+      vital: susunTerkini(pengukuran.map(berwaktu)),
     });
   }
 

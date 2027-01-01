@@ -1,12 +1,9 @@
-import { useMemo } from "react";
 import { Droplets } from "lucide-react";
 import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
-import { useVitalTerakhir } from "@/components/shared/medical-records/ttv/useVitalTerakhir";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSaat } from "@/hooks/useSaat";
-import { balansHari, type Pengukuran, type SumberBalans } from "@/lib/cairan/balans";
-import { adalahUuid } from "@/lib/core/uuid";
+import { balansHari, type SumberBalans } from "@/lib/cairan/balans";
 import type { RawatInapPatientDetail } from "@/lib/data";
 import { dinasPada } from "@/lib/shift/jamShift";
 import { toLocalInputValue } from "@/lib/time/localTime";
@@ -17,21 +14,10 @@ import { RiwayatCairan } from "./intakeOutput/RiwayatCairan";
 import { useCairan } from "./intakeOutput/useCairan";
 
 export default function IntakeOutputTab({ patient }: { patient: RawatInapPatientDetail }) {
-  const { data, galat, muat, catat, hapus, simpanTarget, simpanIwl } = useCairan(patient.id, patient.intakeOutput, patient.admitDate);
-  const vital = useVitalTerakhir(patient.id);
+  const { data, galat, muat, catat, hapus, simpanTarget, simpanIwl } = useCairan(patient);
   const kini = toLocalInputValue(new Date(useSaat()).toISOString());
-  const { vitalSigns } = patient;
-  const aturan = data?.aturanShift;
-
-  const pengukuran = useMemo((): Pengukuran[] => {
-    if (!adalahUuid(patient.id)) return vitalSigns ? [{ tanggal: "", vitalSigns }] : [];
-    if (!aturan) return [];
-    return vital.riwayat.map((v) => ({ tanggal: dinasPada(aturan, `${v.tanggal}T${v.jam}`).tanggal, vitalSigns: v.vitalSigns }));
-  }, [patient.id, vitalSigns, aturan, vital.riwayat]);
-
-  const siap = data && (vital.dimuat || vital.galat);
   const sumber: SumberBalans | null = data && {
-    entri: data.entries, pengukuran, iwlManual: data.iwlManual, aturan: data.aturanShift, masa: data.masa, kini,
+    entri: data.entries, pengukuran: data.pengukuran, iwlManual: data.iwlManual, aturan: data.aturanShift, masa: data.masa, kini,
   };
   const hariIni = data ? dinasPada(data.aturanShift, kini).tanggal : "";
 
@@ -48,10 +34,9 @@ export default function IntakeOutputTab({ patient }: { patient: RawatInapPatient
       </div>
 
       <GalatMuatan sebutan="Catatan cairan" adaData={!!data} galat={galat} onUlang={() => void muat()} />
-      <GalatMuatan sebutan="Berat badan dan suhu untuk IWL" adaData={vital.dimuat} galat={vital.galat} onUlang={() => void vital.muat()} />
-      {!siap && !galat && <Skeleton className="h-80 rounded-xl" />}
+      {!data && !galat && <Skeleton className="h-80 rounded-xl" />}
 
-      {siap && sumber && (
+      {data && sumber && (
         <>
           <TabsContent value="hari-ini" className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
             <div className="space-y-3">

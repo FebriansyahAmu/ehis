@@ -19,7 +19,7 @@ function TandaVital({ ukuran }: { ukuran: PasienIntensifDTO["tandaVital"] }) {
         {UKURAN.map(({ label, satuan, nilai }) => (
           <div key={label} className="not-first:pl-2.5">
             <dt className="text-[11px] text-slate-500">{label}</dt>
-            <dd className="text-base leading-tight font-semibold text-slate-900 tabular-nums"><NilaiUkuran nilai={nilai(ukuran)} satuan={satuan} /></dd>
+            <dd className="text-base leading-tight font-semibold text-slate-900 tabular-nums"><NilaiUkuran ukuran={nilai(ukuran)} satuan={satuan} terakhir={ukuran.waktu} /></dd>
           </div>
         ))}
       </dl>

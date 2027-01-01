@@ -1,126 +1,142 @@
-// observationService — domain Observation (TTV/tanda-tanda vital, rekam medis shared
-// IGD/RI/RJ). Append-only time-series: `record` menulis satu baris baru; `list` membaca
-// seluruh time-series kunjungan (terbaru dulu). Tak ada cache spine → tanpa transaksi
-// (single insert). Tak import prisma langsung (FLOWS §2 — pakai DAL).
-//
-// Author dari actor (server-side); nama perawat tetap disimpan utk tampilan.
-// RBAC `clinical.igd` di Route; ABAC unit-scope menyusul (TODO-CLINICAL §keputusan 4).
-
-import * as defaultDal from "@/lib/dal/observationDal";
-import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { systemClock, type Clock } from "@/lib/core/clock";
-import { parseClientDateTime, rsDayKey, rsParts } from "@/lib/time/rsTime";
-import { Errors } from "@/lib/errors/appError";
 import type { Actor } from "@/lib/auth/actor";
+import { systemClock, type Clock } from "@/lib/core/clock";
+import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import * as defaultDal from "@/lib/dal/observationDal";
+import type { ObservationEntity } from "@/lib/dal/observationDal";
+import { transaction, type Tx } from "@/lib/db/prisma";
+import { Errors } from "@/lib/errors/appError";
+import { galatIsian } from "@/lib/errors/galatIsian";
+import { usiaTahun } from "@/lib/pasien/usia";
+import {
+  keVital, type AcuanVital, type DaftarObservasiQuery, type KoreksiObservasiInput, type ObservationDTO, type ObservationInput, type RingkasVitalDTO,
+} from "@/lib/schemas/observation";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { kirimanMilik, simpanKiriman } from "@/lib/services/kiriman/simpanKiriman";
 import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
-import type { ObservationInput, ObservationDTO, RIShift, StatusKesadaran } from "@/lib/schemas/observation";
-import type { ObservationEntity } from "@/lib/dal/observationDal";
-
-type Dal = typeof defaultDal;
+import { parseClientDateTime, rsDayKey } from "@/lib/time/rsTime";
+import { galatTandaVital, kelompokUmur } from "@/lib/vital/batas";
+import { susunTerkini } from "@/lib/vital/terkini";
+import { berwaktu, keObservasiDTO } from "./vital/barisVital";
 
 const TOLERANSI_MS = 5 * 60_000;
+const SUDAH_DITARIK = "Catatan ini sudah dikoreksi atau dibatalkan. Muat ulang untuk melihat yang terbaru.";
 
-/** datetime-local ("YYYY-MM-DDTHH:mm" = jam dinding RS) atau ISO ber-offset → instan nyata. */
-function parseWaktu(raw: string | undefined, now: Date): Date {
-  if (!raw) return now;
-  const d = parseClientDateTime(raw);
-  if (!d) throw Errors.validation("Waktu observasi tidak valid");
-  if (d.getTime() > now.getTime() + TOLERANSI_MS) throw Errors.validation("Jam pengukuran belum lewat");
-  return d;
+function waktuUkur(raw: string | undefined, kini: Date): Date {
+  if (!raw) return kini;
+  const waktu = parseClientDateTime(raw);
+  if (!waktu) throw galatIsian({ waktuObservasi: "Jam pengukuran tidak valid" });
+  if (waktu.getTime() > kini.getTime() + TOLERANSI_MS) throw galatIsian({ waktuObservasi: "Jam pengukuran belum lewat" });
+  return waktu;
 }
 
-function toDTO(o: ObservationEntity): ObservationDTO {
-  const iso = o.waktuObservasi.toISOString();
-  const p = rsParts(o.waktuObservasi);
-  return {
-    id: o.id,
-    kunjunganId: o.kunjunganId,
-    tanggal: rsDayKey(o.waktuObservasi), // YYYY-MM-DD menurut kalender RS
-    jam: `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`, // HH:mm jam RS
-    shift: (o.shift as RIShift | null) ?? null,
-    perawat: o.perawat,
-    vitalSigns: {
-      tdSistolik: o.tdSistolik,
-      tdDiastolik: o.tdDiastolik,
-      nadi: o.nadi,
-      respirasi: o.respirasi,
-      suhu: o.suhu,
-      spo2: o.spo2,
-      gcsEye: o.gcsEye,
-      gcsVerbal: o.gcsVerbal,
-      gcsMotor: o.gcsMotor,
-      skalaNyeri: o.skalaNyeri,
-      beratBadan: o.beratBadan ?? undefined,
-      tinggiBadan: o.tinggiBadan ?? undefined,
-    },
-    statusKesadaran: o.statusKesadaran as StatusKesadaran,
-    waktuObservasi: iso,
-    authorUserId: o.authorUserId,
-    createdAt: o.createdAt.toISOString(),
-  };
+const lahir = (tanggal: Date | null): string | null => tanggal && tanggal.toISOString().slice(0, 10);
+
+function acuanPada(tanggalLahir: Date | null, waktu: Date): AcuanVital {
+  const hari = rsDayKey(waktu);
+  return { kelompok: kelompokUmur(lahir(tanggalLahir), hari), umurTahun: usiaTahun(lahir(tanggalLahir), hari) };
 }
 
-export function makeObservationService(deps: { clock?: Clock; dal?: Dal } = {}) {
-  const clock = deps.clock ?? systemClock;
-  const dal = deps.dal ?? defaultDal;
-
-  /** Validasi kunjungan ada & belum dihapus (TTV shared → tanpa batasan unit). */
-  async function assertKunjungan(kunjunganId: string) {
-    const k = await kunjunganDal.findById(kunjunganId);
-    if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return k;
+export function makeObservationService({ clock = systemClock, dal = defaultDal }: { clock?: Clock; dal?: typeof defaultDal } = {}) {
+  async function kunjunganAda(kunjunganId: string) {
+    const kunjungan = await kunjunganDal.findById(kunjunganId);
+    if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
+    return kunjungan;
   }
 
-  async function catat(
-    kunjunganId: string, input: ObservationInput, actor: Actor, permintaanId: string | undefined,
-  ): Promise<ObservationEntity> {
-    await assertKunjungan(kunjunganId);
-    const waktuObservasi = parseWaktu(input.waktuObservasi, clock.now());
+  async function siapkan(kunjunganId: string, input: ObservationInput, actor: Actor) {
+    const { pasien } = await kunjunganAda(kunjunganId);
+    const waktuObservasi = waktuUkur(input.waktuObservasi, clock.now());
+    const vital = keVital(input);
+    const galat = galatTandaVital(vital, acuanPada(pasien.tanggalLahir, waktuObservasi).kelompok);
+    if (Object.keys(galat).length > 0) throw galatIsian(galat);
     const [perawat, aturan] = await Promise.all([resolveActorNama(actor), muatAturanShift()]);
-
-    return dal.create({
-      id: permintaanId,
+    return {
+      ...vital,
       kunjunganId,
-      tdSistolik: input.tdSistolik,
-      tdDiastolik: input.tdDiastolik,
-      nadi: input.nadi,
-      respirasi: input.respirasi,
-      suhu: input.suhu,
-      spo2: input.spo2,
-      gcsEye: input.gcsEye,
-      gcsVerbal: input.gcsVerbal,
-      gcsMotor: input.gcsMotor,
-      skalaNyeri: input.skalaNyeri,
-      beratBadan: input.beratBadan ?? null,
-      tinggiBadan: input.tinggiBadan ?? null,
       statusKesadaran: input.statusKesadaran,
+      tidakDinilai: input.tidakDinilai,
       shift: dinasSaat(aturan, waktuObservasi).shift,
       perawat,
       waktuObservasi,
       authorUserId: actor.userId,
       authorPegawaiId: actor.pegawaiId,
-    });
+    };
   }
 
-  async function record(
-    kunjunganId: string, input: ObservationInput, actor: Actor, permintaanId?: string,
-  ): Promise<ObservationDTO> {
-    return toDTO(await simpanKiriman(
-      () => catat(kunjunganId, input, actor, permintaanId),
-      () => kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, kunjunganId)),
+  const kiriman = (permintaanId: string | undefined, kunjunganId: string, actor: Actor) => () =>
+    kirimanMilik(permintaanId, actor, (id) => dal.findKiriman(id, kunjunganId));
+
+  async function record(kunjunganId: string, input: ObservationInput, actor: Actor, permintaanId?: string): Promise<ObservationDTO> {
+    return keObservasiDTO(await simpanKiriman(
+      async () => dal.create({ id: permintaanId, ...(await siapkan(kunjunganId, input, actor)) }),
+      kiriman(permintaanId, kunjunganId, actor),
     ));
   }
 
-  /** Seluruh time-series TTV kunjungan (terbaru dulu; [] bila belum ada). */
-  async function list(kunjunganId: string, _actor: Actor): Promise<ObservationDTO[]> {
-    await assertKunjungan(kunjunganId);
-    const rows = await dal.listByKunjungan(kunjunganId);
-    return rows.map(toDTO);
+  async function catatanAda(kunjunganId: string, observasiId: string, tx?: Tx): Promise<ObservationEntity> {
+    const baris = await dal.findKiriman(observasiId, kunjunganId, tx);
+    if (!baris) throw Errors.notFound("Catatan tanda vital tidak ditemukan");
+    return baris;
   }
 
-  return { record, list };
+  async function tarik(kunjunganId: string, observasiId: string, cap: Omit<defaultDal.TarikData, "ditarikAt">, tx?: Tx): Promise<void> {
+    if (await dal.tarik(observasiId, kunjunganId, { ...cap, ditarikAt: clock.now() }, tx)) return;
+    await catatanAda(kunjunganId, observasiId, tx);
+    throw Errors.conflict(SUDAH_DITARIK);
+  }
+
+  async function ganti(
+    kunjunganId: string, observasiId: string, alasan: string, input: ObservationInput, actor: Actor, permintaanId: string | undefined,
+  ): Promise<ObservationEntity> {
+    const pengganti = await siapkan(kunjunganId, input, actor);
+    return transaction(async (tx) => {
+      await tarik(kunjunganId, observasiId, { alasanTarik: alasan, ditarikOleh: pengganti.perawat, ditarikUserId: actor.userId }, tx);
+      return dal.create({ id: permintaanId, ...pengganti, mengoreksiId: observasiId }, tx);
+    });
+  }
+
+  async function batalkan(kunjunganId: string, observasiId: string, alasan: string, actor: Actor): Promise<ObservationEntity> {
+    const { ditarikAt, ditarikUserId, alasanTarik, pengganti } = await catatanAda(kunjunganId, observasiId);
+    const kirimanUlang = ditarikAt && !pengganti && ditarikUserId === actor.userId && alasanTarik === alasan;
+    if (!kirimanUlang) {
+      const ditarikOleh = await resolveActorNama(actor);
+      await tarik(kunjunganId, observasiId, { alasanTarik: alasan, ditarikOleh, ditarikUserId: actor.userId });
+    }
+    return catatanAda(kunjunganId, observasiId);
+  }
+
+  async function koreksi(
+    kunjunganId: string, observasiId: string, { alasan, pengganti }: KoreksiObservasiInput, actor: Actor, permintaanId?: string,
+  ): Promise<ObservationDTO> {
+    if (!pengganti) return keObservasiDTO(await batalkan(kunjunganId, observasiId, alasan, actor));
+    return keObservasiDTO(await simpanKiriman(
+      () => ganti(kunjunganId, observasiId, alasan, pengganti, actor, permintaanId),
+      kiriman(permintaanId, kunjunganId, actor),
+    ));
+  }
+
+  async function daftar(kunjunganId: string, { limit, cursor }: DaftarObservasiQuery): Promise<{ items: ObservationDTO[]; cursor: string | null }> {
+    await kunjunganAda(kunjunganId);
+    const baris = await dal.halaman(kunjunganId, { limit: limit + 1, cursor });
+    const items = baris.slice(0, limit);
+    return { items: items.map(keObservasiDTO), cursor: baris.length > limit ? items[items.length - 1].id : null };
+  }
+
+  async function ringkas(kunjunganId: string): Promise<RingkasVitalDTO> {
+    const { pasien } = await kunjunganAda(kunjunganId);
+    const [terbaru, pertama, terakhir, jumlah] = await Promise.all([
+      dal.pengukuranTerbaru([kunjunganId]), dal.pertama(kunjunganId), dal.terakhir(kunjunganId), dal.jumlah(kunjunganId),
+    ]);
+    return {
+      acuan: acuanPada(pasien.tanggalLahir, clock.now()),
+      terkini: susunTerkini(terbaru.map(berwaktu)),
+      pertama: pertama && keObservasiDTO(pertama),
+      terakhir: terakhir && keObservasiDTO(terakhir),
+      jumlah,
+    };
+  }
+
+  return { record, koreksi, daftar, ringkas };
 }
 
 export const observationService = makeObservationService();

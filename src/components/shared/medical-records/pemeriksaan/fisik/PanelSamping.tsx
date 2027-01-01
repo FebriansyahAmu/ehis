@@ -6,10 +6,14 @@ import { Activity, CircleAlert, Loader2, Save, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/ui/utils";
 import { SISTEM_BY_KEY, SISTEM_FISIK } from "@/lib/pemeriksaan/fisik/katalogFisik";
-import type { ObservationDTO } from "@/lib/api/observation";
+import type { RingkasVitalDTO } from "@/lib/schemas/observation";
+import { bacaUkuran, waktuLain } from "@/lib/vital/bacaan";
+import { BATAS_FISIK, peringatanVital } from "@/lib/vital/peringatan";
 import { TombolBuangIsian } from "@/components/shared/draf/TombolBuangIsian";
 import { DRAF_FISIK, type FormFisik } from "./fisikForm";
 import { fmtWaktu } from "./fisikUi";
+
+const DITAMPILKAN = ["td", "nadi", "respirasi", "suhu", "spo2", "gcs"] as const;
 
 function Nilai({ label, nilai, satuan, peringatan }: { label: string; nilai: string; satuan?: string; peringatan?: boolean }) {
   return (
@@ -24,10 +28,11 @@ function Nilai({ label, nilai, satuan, peringatan }: { label: string; nilai: str
 }
 
 export function PanelSamping({
-  ttv, ttvMemuat, form, galatList, simpan, sibuk, bisaSimpan, berubah, onReset, onLompat,
+  ttv, ttvMemuat, ttvGalat, form, galatList, simpan, sibuk, bisaSimpan, berubah, onReset, onLompat,
 }: {
-  ttv: ObservationDTO | null;
+  ttv: RingkasVitalDTO | null;
   ttvMemuat: boolean;
+  ttvGalat: string | null;
   form: FormFisik;
   galatList: { kunci: string; pesan: string }[];
   simpan: () => void;
@@ -37,7 +42,7 @@ export function PanelSamping({
   onReset: () => void;
   onLompat: (kunci: string) => void;
 }) {
-  const v = ttv?.vitalSigns;
+  const { terkini, terakhir, acuan } = ttv ?? {};
   const entri = Object.entries(form.sistem);
   const abnormal = entri.filter(([, h]) => h.status === "abnormal");
   const normal = entri.filter(([, h]) => h.status === "normal").length;
@@ -51,18 +56,27 @@ export function PanelSamping({
         </h3>
         {ttvMemuat ? (
           <p className="mt-2 text-xs text-slate-400">Memuat…</p>
-        ) : !ttv || !v ? (
+        ) : ttvGalat && !ttv ? (
+          <p className="mt-2 text-xs text-rose-700">TTV belum bisa dimuat. {ttvGalat}</p>
+        ) : !terkini || !terakhir ? (
           <p className="mt-2 text-xs text-slate-500">Belum ada TTV. Tanda vital dicatat di tab TTV, tidak di sini.</p>
         ) : (
           <>
-            <p className="mt-0.5 text-[11px] text-slate-500">{fmtWaktu(ttv.waktuObservasi)} · {ttv.perawat || "—"}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">{fmtWaktu(terakhir.waktuObservasi)} · {terakhir.perawat || "—"}</p>
             <dl className="mt-2 grid grid-cols-3 gap-1.5">
-              <Nilai label="TD" nilai={`${v.tdSistolik}/${v.tdDiastolik}`} satuan="mmHg" peringatan={v.tdSistolik < 90 || v.tdSistolik >= 180} />
-              <Nilai label="Nadi" nilai={String(v.nadi)} satuan="×/mnt" peringatan={v.nadi < 50 || v.nadi > 120} />
-              <Nilai label="RR" nilai={String(v.respirasi)} satuan="×/mnt" peringatan={v.respirasi < 10 || v.respirasi > 24} />
-              <Nilai label="Suhu" nilai={v.suhu.toLocaleString("id-ID", { maximumFractionDigits: 1 })} satuan="°C" peringatan={v.suhu < 36 || v.suhu >= 38} />
-              <Nilai label="SpO₂" nilai={String(v.spo2)} satuan="%" peringatan={v.spo2 < 94} />
-              <Nilai label="GCS" nilai={String(v.gcsEye + v.gcsVerbal + v.gcsMotor)} peringatan={v.gcsEye + v.gcsVerbal + v.gcsMotor < 15} />
+              {DITAMPILKAN.map((ukuran) => {
+                const { singkat, nilai, satuan, alasan, waktu } = bacaUkuran(ukuran, terkini);
+                const { tingkat } = peringatanVital(ukuran, terkini, BATAS_FISIK, acuan?.kelompok ?? null);
+                return (
+                  <Nilai
+                    key={ukuran}
+                    label={[singkat, waktuLain(waktu, terakhir.waktuObservasi)].filter(Boolean).join(" ")}
+                    nilai={nilai ?? (alasan ? "TN" : "—")}
+                    satuan={nilai === null || ukuran === "gcs" ? undefined : satuan}
+                    peringatan={tingkat === "waspada" || tingkat === "kritis"}
+                  />
+                );
+              })}
             </dl>
           </>
         )}

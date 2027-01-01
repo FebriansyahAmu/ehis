@@ -16,7 +16,7 @@ const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
 
 const dal = {
   listPasien: vi.fn(), listRuangan: vi.fn(), listAdmisi: vi.fn(), listPindah: vi.fn(),
-  listAlokasi: vi.fn(), listTandaVital: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
+  listAlokasi: vi.fn(), pengukuranTerbaru: vi.fn(), terakhirDiukur: vi.fn(), listPenilaian: vi.fn(), listObat: vi.fn(),
   listAsalIgd: vi.fn(), listJenisBerkriteria: vi.fn(), listPerluKonfirmasi: vi.fn(),
 };
 const daftarRingkas = vi.fn();
@@ -43,6 +43,10 @@ const ruangan = (id: string, isi: object = {}) => ({ id, nama: id.toUpperCase(),
 const resep = (namaObat: string, kunjunganId: string, isi: object = {}, obat: object = {}) => ({
   kodeObat: namaObat, namaObat, kategori: "Keras", isHAM: false, rute: "Intravena", durasiHari: 1, instruksi: [], dihentikanAt: null, ...obat,
   order: { kunjunganId, status: "Selesai", createdAt: jam("01:00"), kunjungan: { unit: "RawatInap", areaRawat: "Intensif", status: "InService" }, ...isi },
+});
+const ukur = (kunjunganId: string, pada: string, isi: object) => ({
+  kunjunganId, waktuObservasi: jam(pada), tdSistolik: null, tdDiastolik: null, nadi: null, respirasi: null, suhu: null, spo2: null, gcsEye: null, gcsVerbal: null,
+  gcsMotor: null, skalaNyeri: null, statusKesadaran: null, beratBadan: null, tinggiBadan: null, tidakDinilai: {}, ...isi,
 });
 const alokasi = (bedId: string, kunjunganId: string, status = "Occupied") => ({ bedId, kunjunganId, status, kunjungan: { pasien: { nama: kunjunganId } } });
 
@@ -89,7 +93,8 @@ describe("papan perawatan intensif", () => {
         { status: "Diajukan", selesaiAt: null, dariKelas: "ICU", keKelas: "Kelas_1", keRuanganId: "melati", keRuanganNama: "Melati" },
       ],
     })]);
-    dal.listTandaVital.mockResolvedValue([{ kunjunganId: "Joko", sistolik: 90, diastolik: 60, spo2: 95, waktu: jam("02:30") }]);
+    dal.pengukuranTerbaru.mockResolvedValue([ukur("Joko", "02:30", { spo2: 95 }), ukur("Joko", "02:00", { tdSistolik: 90, tdDiastolik: 60 })]);
+    dal.terakhirDiukur.mockResolvedValue([{ kunjunganId: "Joko", waktu: jam("02:30") }]);
     dal.listObat.mockResolvedValue([
       resep("Norepinefrin 4 mg", "Joko", { createdAt: new Date("2026-12-29T01:00:00.000Z") }),
       resep("Dobutamin 250 mg", "Joko", { status: "Dibatalkan" }),
@@ -101,7 +106,9 @@ describe("papan perawatan intensif", () => {
       belumDiadmisi: false,
       ventilator: { invasif: true, mulaiAt: "2026-12-31T02:00:00.000Z" },
       vasoaktif: ["Norepinefrin"],
-      tandaVital: { map: 70, spo2: 95, waktu: "2026-12-31T02:30:00.000Z" },
+      tandaVital: {
+        map: { nilai: "70", waktu: "2026-12-31T02:00:00.000Z" }, spo2: { nilai: "95", waktu: "2026-12-31T02:30:00.000Z" }, waktu: "2026-12-31T02:30:00.000Z",
+      },
       pantauan: { jatuhTempoAt: "2026-12-31T03:30:00.000Z", lewatMenit: 30 },
       pindahKe: "Melati",
     });
@@ -215,6 +222,19 @@ describe("papan perawatan intensif", () => {
     expect(await milik()).toEqual([["Joko", false, 1], ["Siti", true, null], ["Rahmat", true, null]]);
   });
 
+  it("tekanan palpasi dan nilai yang tidak terbaca tidak disebut belum diukur", async () => {
+    dal.listRuangan.mockResolvedValue([ruangan("icu")]);
+    dal.listPasien.mockResolvedValue([pasien("Joko"), pasien("Siti")]);
+    dal.pengukuranTerbaru.mockResolvedValue([
+      ukur("Joko", "02:30", { tdSistolik: 60, tidakDinilai: { td: "Palpasi", spo2: "Tidak_Terukur" } }),
+      ukur("Siti", "02:30", { beratBadan: 60 }),
+    ]);
+    dal.terakhirDiukur.mockResolvedValue([{ kunjunganId: "Joko", waktu: jam("02:30") }]);
+    const { ruangan: [{ tanpaBed }] } = await layanan.papan(ICU, KINI);
+    const vital = new Map(tanpaBed.map((p) => [p.kunjunganId, p.tandaVital]));
+    expect(vital.get("Joko")).toMatchObject({ map: { nilai: "TD 60/palpasi", alasan: null }, spo2: { nilai: null, alasan: "Tidak terbaca alat" } });
+    expect(vital.get("Siti")).toBeNull();
+  });
   it("data pasien yang diadmisi dari IGD dibaca sejak dari IGD", async () => {
     dal.listRuangan.mockResolvedValue([ruangan("icu")]);
     dal.listPasien.mockResolvedValue([pasien("Joko")]);
@@ -223,10 +243,11 @@ describe("papan perawatan intensif", () => {
       ventilasi: [{ jenis: "Invasif", mulaiAt: jam("00:10") }],
       mutasi: [{ id: "m1", selesaiAt: new Date("2026-12-29T04:00:00.000Z"), dariKelas: null, keKelas: "ICU" }],
     } }]);
-    dal.listTandaVital.mockResolvedValue([{ kunjunganId: "igd-joko", sistolik: 90, diastolik: 60, spo2: 95, waktu: jam("00:15") }]);
+    dal.pengukuranTerbaru.mockResolvedValue([ukur("igd-joko", "00:15", { tdSistolik: 90, tdDiastolik: 60, spo2: 95 })]);
+    dal.terakhirDiukur.mockResolvedValue([{ kunjunganId: "igd-joko", waktu: jam("00:15") }]);
     dal.listPenilaian.mockResolvedValue([nilai("igd-joko", "Masuk", true, 1, "00:10")]);
     const { ruangan: [{ tanpaBed: [joko] }] } = await layanan.papan(ICU, KINI);
-    expect(joko).toMatchObject({ hariKe: 3, prioritas: 1, ventilator: { invasif: true }, tandaVital: { spo2: 95 } });
+    expect(joko).toMatchObject({ hariKe: 3, prioritas: 1, ventilator: { invasif: true }, tandaVital: { spo2: { nilai: "95" } } });
     expect(dal.listAsalIgd).toHaveBeenCalledWith(["Joko"]);
   });
 

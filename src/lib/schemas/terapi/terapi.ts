@@ -8,6 +8,7 @@
 // Skema data per jenis DIPAKAI JUGA form (pesan galat sama dengan server). Aturan katalog: lib/terapi.
 
 import { z } from "zod";
+import { BATAS_TERLEBAR } from "@/lib/vital/batas";
 import {
   AKSES_VASKULAR, ALASAN_LEPAS_INFUS, ALAT_O2, BATAS, CAIRAN, CARA_ALIR, FASE_OBSERVASI, GEJALA_REAKSI, GOL_ABO,
   JENIS_CATATAN, KOMPONEN_DARAH, MENIT_MAKS_KANTONG, RHESUS, SUMBER_INSTRUKSI, TARGET_SPO2, TINDAKAN_REAKSI, TUJUAN_CAIRAN,
@@ -98,12 +99,12 @@ export type BuatTerapiInput = z.infer<typeof BuatTerapiInput>;
 
 // ── Data catatan per jenis ─────────────────────────────────────────────────
 export const Ttv = z.object({
-  suhu: Angka("Suhu", 30, 43),
-  nadi: Angka("Nadi", 20, 250, { int: true }),
-  sistolik: Angka("Sistolik", 40, 300, { int: true }),
-  diastolik: Angka("Diastolik", 20, 200, { int: true }),
-  rr: Angka("Napas", 4, 80, { int: true }),
-  spo2: Angka("SpO2", 50, 100, { int: true }).optional(),
+  suhu: Angka("Suhu", ...BATAS_TERLEBAR.suhu),
+  nadi: Angka("Nadi", ...BATAS_TERLEBAR.nadi, { int: true }),
+  sistolik: Angka("Sistolik", ...BATAS_TERLEBAR.tdSistolik, { int: true }),
+  diastolik: Angka("Diastolik", ...BATAS_TERLEBAR.tdDiastolik, { int: true }),
+  rr: Angka("Napas", ...BATAS_TERLEBAR.respirasi, { int: true }),
+  spo2: Angka("SpO2", ...BATAS_TERLEBAR.spo2, { int: true }).optional(),
 });
 export type Ttv = z.infer<typeof Ttv>;
 

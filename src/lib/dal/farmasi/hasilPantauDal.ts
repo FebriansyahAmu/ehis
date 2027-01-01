@@ -36,10 +36,4 @@ export async function spesimenTes(ids: string[]): Promise<Map<string, string>> {
   return new Map(tes.map(({ id, spesimen }) => [id, spesimen ?? ""]));
 }
 
-export function vitalTerakhir(kunjunganIds: readonly string[]) {
-  return db().observation.findFirst({
-    where: { kunjunganId: { in: [...kunjunganIds] } },
-    orderBy: [{ waktuObservasi: "desc" }, { createdAt: "desc" }],
-    select: { tdSistolik: true, tdDiastolik: true, nadi: true, respirasi: true, suhu: true, spo2: true, waktuObservasi: true },
-  });
-}
+export { pengukuranTerbaru } from "@/lib/dal/observationDal";

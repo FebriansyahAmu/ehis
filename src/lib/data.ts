@@ -1,6 +1,7 @@
 import type { Kelengkapan } from "@/lib/pasien/kelengkapan";
 import type { KelasRawat } from "@/lib/ruangan/jenisRuangan";
 import type { StatusAntrean } from "@/lib/schemas/antrean/nilai";
+import type { StatusKesadaran, TandaVital } from "@/lib/vital/parameter";
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -111,7 +112,7 @@ export const igdPatients: IGDPatient[] = [
 
 // ── IGD Patient Detail types ──────────────────────────────
 
-export type StatusKesadaran = "Compos_Mentis" | "Apatis" | "Somnolen" | "Sopor" | "Koma";
+export type { StatusKesadaran };
 export type Disposisi       = "Pulang" | "Rawat_Inap" | "Rujuk" | "Meninggal" | "APS" | null;
 export type CPPTProfesi     = "Dokter" | "Perawat" | "Bidan" | "Apoteker" | "Gizi" | "Fisioterapi" | "Lainnya";
 export type CPPTJenis       = "SOAP" | "SBAR" | "TBAK"; // SKP 2 — metode komunikasi efektif
@@ -265,20 +266,7 @@ export interface ResepRIData {
   rekonsiliasi: RekonsiliasItem[];
 }
 
-export interface IGDVitalSigns {
-  tdSistolik: number;
-  tdDiastolik: number;
-  nadi: number;
-  respirasi: number;
-  suhu: number;
-  spo2: number;
-  gcsEye: number;
-  gcsVerbal: number;
-  gcsMotor: number;
-  skalaNyeri: number;
-  beratBadan?: number;
-  tinggiBadan?: number;
-}
+export type IGDVitalSigns = TandaVital;
 
 export interface IGDDiagnosa {
   id: string;

@@ -20,7 +20,7 @@ import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { kirimSekali } from "@/lib/draf/kirimSekali";
 import { PilihDokter } from "@/components/shared/dokter/PilihDokter";
 import { useDokterKunjungan } from "@/components/shared/dokter/useDokterKunjungan";
-import { listObservasi, type ObservationDTO } from "@/lib/api/observation";
+import { useRingkasVital } from "@/components/shared/medical-records/ttv/useRingkasVital";
 import {
   getPemeriksaanFisik, createPemeriksaanFisik, type PemeriksaanFisikDTO,
 } from "@/lib/api/pemeriksaan/pemeriksaanFisik";
@@ -82,23 +82,11 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
   const [terakhir, setTerakhir] = useState<PemeriksaanFisikDTO | null>(null);
   const [jumlah, setJumlah] = useState(0);
   const [demo, setDemo] = useState<PemeriksaanFisikDTO[]>([]);
-  const [ttv, setTtv] = useState<{ row: ObservationDTO | null; siap: boolean }>({ row: null, siap: !isPersisted });
+  const { ringkas: ttv, dimuat: ttvDimuat, galat: ttvGalat } = useRingkasVital(kunjunganId);
 
   const galatList = useMemo(() => (tampilGalat ? galatForm(form) : []), [tampilGalat, form]);
   const galatMap = useMemo(() => Object.fromEntries(galatList.map((g) => [g.kunci, g.pesan])), [galatList]);
   const konteks = useMemo<KonteksPasien>(() => ({ umur, jk: jenisKelamin }), [umur, jenisKelamin]);
-
-  useEffect(() => {
-    if (!isPersisted) return;
-    const ac = new AbortController();
-    listObservasi(kunjunganId, ac.signal)
-      .then((rows) => {
-        const row = [...rows].sort((a, b) => b.waktuObservasi.localeCompare(a.waktuObservasi))[0] ?? null;
-        setTtv({ row, siap: true });
-      })
-      .catch(() => { if (!ac.signal.aborted) setTtv({ row: null, siap: true }); });
-    return () => ac.abort();
-  }, [isPersisted, kunjunganId]);
 
   // Pemeriksaan terakhir (untuk "salin temuan abnormal") + jumlah riwayat; dimuat ulang tiap simpan.
   useEffect(() => {
@@ -230,7 +218,7 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
                 form={form}
                 setForm={setForm}
                 galat={galatMap}
-                ttv={ttv.row}
+                ttv={ttv?.terkini ?? null}
                 bisaSalin={!!terakhir && Object.values(terakhir.sistem).some((h) => h.status === "abnormal")}
                 onSalinAbnormal={() => {
                   if (!terakhir) return;
@@ -241,8 +229,9 @@ export default function PemeriksaanFisikTab({ kunjunganId, dokterFallback, unit,
             </div>
 
             <PanelSamping
-              ttv={ttv.row}
-              ttvMemuat={!ttv.siap}
+              ttv={ttv}
+              ttvMemuat={!ttvDimuat && !ttvGalat}
+              ttvGalat={ttvGalat}
               form={form}
               galatList={galatList}
               simpan={() => void simpan()}

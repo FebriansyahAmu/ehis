@@ -1,71 +1,103 @@
 "use client";
 
-import { useCallback } from "react";
-import { Loader2 } from "lucide-react";
-import TTVTab, { type TTVSavePayload } from "@/components/shared/medical-records/TTVTab";
-import { GalatSederhana } from "@/components/shared/GalatMuat";
+import { useState } from "react";
+import { GalatMuatan } from "@/components/shared/daftar/GalatMuatan";
+import { TombolLanjut } from "@/components/shared/daftar/TombolLanjut";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/contexts/SessionContext";
-import { useMuat } from "@/hooks/useMuat";
-import { listObservasi, recordObservasi } from "@/lib/api/observation";
-import { adalahUuid } from "@/lib/core/uuid";
-import type { IGDVitalSigns, RITTVRecord, StatusKesadaran, TriageLevel } from "@/lib/data";
-import { kirimSekali } from "@/lib/draf/kirimSekali";
-import { emitRecordChange } from "@/lib/realtime/recordBus";
-import type { ObservationDTO } from "@/lib/schemas/observation";
-import { ATURAN_BAWAAN, shiftPada } from "@/lib/shift/jamShift";
-import { tanggalUntukJam } from "@/lib/time/localTime";
+import { adalahUuid, uuidBaru } from "@/lib/core/uuid";
+import type { RITTVRecord, TriageLevel } from "@/lib/data";
+import { keVital, type ObservationDTO, type ObservationInput, type RingkasVitalDTO } from "@/lib/schemas/observation";
+import { jamLokal, localInputToIso, localYmd } from "@/lib/time/localTime";
+import { susunTerkini } from "@/lib/vital/terkini";
+import { TampilanTandaVital } from "./TampilanTandaVital";
+import { catatTandaVital, koreksiTandaVital, useTandaVital } from "./useTandaVital";
 
 interface Props {
   kunjunganId: string;
-  contoh: { vitalSigns: IGDVitalSigns | null; statusKesadaran: StatusKesadaran; history?: RITTVRecord[] };
+  contoh?: RITTVRecord[];
   triage?: TriageLevel;
-  hideShift?: boolean;
 }
 
-const catatan = ({ id, tanggal, jam, shift, perawat, vitalSigns, statusKesadaran }: ObservationDTO): RITTVRecord => ({
-  id, tanggal, jam, shift: shift ?? shiftPada(ATURAN_BAWAAN, jam), perawat, vitalSigns, statusKesadaran,
-});
+const TANPA_ACUAN: RingkasVitalDTO["acuan"] = { kelompok: null, umurTahun: null };
 
-export function TTVKunjungan({ kunjunganId, contoh, triage, hideShift }: Props) {
-  const { session } = useSession();
-  const nyata = adalahUuid(kunjunganId);
-  const ambil = useCallback(
-    async (signal: AbortSignal) => (nyata ? (await listObservasi(kunjunganId, signal)).map(catatan) : null),
-    [kunjunganId, nyata],
-  );
-  const { data, galat, memuat, muat } = useMuat<RITTVRecord[] | null>(ambil);
-  const history = nyata ? data : (contoh.history ?? []);
+function TandaVitalTersimpan({ kunjunganId, triage }: Omit<Props, "contoh">) {
+  const { can } = useSession();
+  const { ringkasan, riwayat } = useTandaVital(kunjunganId);
+  const { ringkas } = ringkasan;
+  const { daftar } = riwayat;
+  const galat = ringkasan.galat ?? riwayat.galat;
 
-  if (!history && galat && !memuat) {
-    return <GalatSederhana judul="Tanda vital belum bisa dimuat" pesan={galat} onUlang={() => void muat()} />;
+  function muatUlang() {
+    void ringkasan.muat();
+    void riwayat.muat();
   }
-  if (!history) {
-    return (
-      <p role="status" className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-        <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" /> Memuat tanda vital…
-      </p>
-    );
-  }
-
-  const simpan = async ({ vitalSigns, statusKesadaran, isIGDMode, jam }: TTVSavePayload): Promise<RITTVRecord> => {
-    const dto = await kirimSekali(`ttv:${kunjunganId}`, {
-      ...vitalSigns,
-      statusKesadaran,
-      waktuObservasi: isIGDMode && jam ? `${tanggalUntukJam(jam)}T${jam}` : undefined,
-    }, (isi, id) => recordObservasi(kunjunganId, isi, id));
-    emitRecordChange(kunjunganId, "observation");
-    return catatan(dto);
-  };
 
   return (
-    <TTVTab
-      vitalSigns={history[0]?.vitalSigns ?? contoh.vitalSigns}
-      statusKesadaran={history[0]?.statusKesadaran ?? contoh.statusKesadaran}
-      history={history}
-      triage={triage}
-      onSave={nyata ? simpan : undefined}
-      recordedBy={session?.namaTampil}
-      hideShift={hideShift}
+    <div className="space-y-3">
+      <GalatMuatan sebutan="Tanda vital" adaData={!!ringkas && !!daftar} galat={galat} onUlang={muatUlang} />
+      {(!ringkas || !daftar) && !galat && <Skeleton className="h-96 rounded-xl" />}
+      {ringkas && daftar && (
+        <TampilanTandaVital
+          kunjunganId={kunjunganId}
+          triase={triage}
+          ringkas={ringkas}
+          riwayat={daftar.items}
+          kakiRiwayat={daftar.cursor && <div className="mt-3"><TombolLanjut kosong={false} menambah={riwayat.menambah} onMuat={() => void riwayat.muatLagi()} /></div>}
+          onCatat={can("clinical.rekammedis", "create") ? (isi) => catatTandaVital(kunjunganId, isi) : undefined}
+          onKoreksi={can("clinical.rekammedis", "update") ? (id, isi) => koreksiTandaVital(kunjunganId, id, isi) : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+const TETAP_CONTOH = { authorUserId: null, mengoreksiId: null, ditarik: null };
+
+const dariContoh = (kunjunganId: string, c: RITTVRecord): ObservationDTO => {
+  const waktuObservasi = localInputToIso(`${c.tanggal}T${c.jam}`) ?? c.tanggal;
+  return { ...TETAP_CONTOH, ...c, kunjunganId, tidakDinilai: {}, waktuObservasi, createdAt: waktuObservasi };
+};
+
+function dariIsian(kunjunganId: string, isi: ObservationInput, perawat: string): ObservationDTO {
+  const waktuObservasi = localInputToIso(isi.waktuObservasi) ?? new Date().toISOString();
+  return {
+    ...TETAP_CONTOH,
+    id: uuidBaru(),
+    kunjunganId,
+    tanggal: localYmd(waktuObservasi),
+    jam: jamLokal(waktuObservasi),
+    shift: null,
+    perawat,
+    vitalSigns: keVital(isi),
+    statusKesadaran: isi.statusKesadaran,
+    tidakDinilai: isi.tidakDinilai,
+    waktuObservasi,
+    createdAt: waktuObservasi,
+  };
+}
+
+function TandaVitalContoh({ kunjunganId, contoh = [], triage }: Props) {
+  const { session } = useSession();
+  const [riwayat, setRiwayat] = useState(() => contoh.map((c) => dariContoh(kunjunganId, c)));
+
+  async function catat(isi: ObservationInput): Promise<ObservationDTO> {
+    const baru = dariIsian(kunjunganId, isi, session?.namaTampil ?? "");
+    setRiwayat((lama) => [baru, ...lama].toSorted((a, b) => b.waktuObservasi.localeCompare(a.waktuObservasi)));
+    return baru;
+  }
+
+  return (
+    <TampilanTandaVital
+      kunjunganId={kunjunganId}
+      triase={triage}
+      ringkas={{ acuan: TANPA_ACUAN, terkini: susunTerkini(riwayat), pertama: riwayat.at(-1) ?? null, terakhir: riwayat[0] ?? null, jumlah: riwayat.length }}
+      riwayat={riwayat}
+      onCatat={catat}
     />
   );
+}
+
+export function TTVKunjungan(props: Props) {
+  return adalahUuid(props.kunjunganId) ? <TandaVitalTersimpan kunjunganId={props.kunjunganId} triage={props.triage} /> : <TandaVitalContoh {...props} />;
 }

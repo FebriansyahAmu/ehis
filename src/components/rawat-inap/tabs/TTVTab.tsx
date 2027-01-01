@@ -1,7 +1,6 @@
 import { TTVKunjungan } from "@/components/shared/medical-records/ttv/TTVKunjungan";
 import type { RawatInapPatientDetail } from "@/lib/data";
 
-export default function TTVTab({ patient }: { patient: RawatInapPatientDetail }) {
-  const { id, vitalSigns, statusKesadaran, ttvHistory: history } = patient;
-  return <TTVKunjungan kunjunganId={id} contoh={{ vitalSigns, statusKesadaran, history }} />;
+export default function TTVTab({ patient: { id, ttvHistory } }: { patient: RawatInapPatientDetail }) {
+  return <TTVKunjungan kunjunganId={id} contoh={ttvHistory} />;
 }

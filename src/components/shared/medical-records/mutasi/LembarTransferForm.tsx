@@ -14,14 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/ui/utils";
 import { DateTimePicker } from "@/components/shared/inputs";
-import { toLocalInputValue } from "@/lib/time/localTime";
-import { listObservasi } from "@/lib/api/observation";
+import { toLocalInputValue, waktuSingkat } from "@/lib/time/localTime";
+import { getRingkasVital } from "@/lib/api/observation";
 import {
   ALAT_TERPASANG, DOKUMEN_DIBAWA, KESADARAN, KONDISI_UMUM, PENDAMPING, RISIKO,
   type LembarTransferData, type LembarTransferInput, type MutasiDTO,
 } from "@/lib/api/mutasi";
 import { AutoTextarea } from "../cppt/AutoTextarea";
-import { latestObservation } from "../cppt/ttvSnippet";
+import { ukuranLama } from "@/lib/vital/bacaan";
+import { LABEL_KESADARAN } from "@/lib/vital/parameter";
 import { lokasiLabel } from "./mutasiUi";
 import {
   ChoicePills, Field, FormSection, INPUT, TEXTAREA, ToggleChips, VitalInput, gcsInfo,
@@ -117,17 +118,23 @@ export function LembarTransferForm({
     setTtvBusy(true);
     setTtvNote("");
     try {
-      const o = latestObservation(await listObservasi(kunjunganId));
-      if (!o) { setTtvNote("Belum ada TTV tercatat untuk kunjungan ini."); return; }
-      const v = o.vitalSigns;
+      const { terkini, terakhir } = await getRingkasVital(kunjunganId);
+      if (!terkini || !terakhir) { setTtvNote("Belum ada TTV tercatat untuk kunjungan ini."); return; }
+      const { vitalSigns: v, statusKesadaran } = terkini;
+      const teks = (nilai: number | null) => (nilai === null ? "" : String(nilai));
+      const sadar = statusKesadaran && LABEL_KESADARAN[statusKesadaran].toLowerCase();
       setD((p) => ({
         ...p,
-        tdSistolik: String(v.tdSistolik), tdDiastolik: String(v.tdDiastolik), nadi: String(v.nadi),
-        respirasi: String(v.respirasi), suhu: String(v.suhu), spo2: String(v.spo2), skalaNyeri: String(v.skalaNyeri),
-        gcsE: String(v.gcsEye), gcsV: String(v.gcsVerbal), gcsM: String(v.gcsMotor),
-        kesadaran: KESADARAN.find((k) => k === o.statusKesadaran.replace("_", " ")) ?? p.kesadaran,
+        tdSistolik: teks(v.tdSistolik), tdDiastolik: teks(v.tdDiastolik), nadi: teks(v.nadi),
+        respirasi: teks(v.respirasi), suhu: teks(v.suhu), spo2: teks(v.spo2), skalaNyeri: teks(v.skalaNyeri),
+        gcsE: teks(v.gcsEye), gcsV: teks(v.gcsVerbal), gcsM: teks(v.gcsMotor),
+        kesadaran: KESADARAN.find((k) => k.toLowerCase() === sadar) ?? p.kesadaran,
       }));
-      setTtvNote(`TTV ${o.jam} oleh ${o.perawat} dimasukkan — periksa ulang sebelum menyimpan.`);
+      const lama = ukuranLama(terkini, terakhir.waktuObservasi).map(({ singkat, waktu }) => `${singkat} ${waktu ? waktuSingkat(waktu) : ""}`);
+      setTtvNote([
+        `TTV ${terakhir.jam} oleh ${terakhir.perawat} dimasukkan. Periksa ulang sebelum menyimpan.`,
+        lama.length > 0 && `Yang diukur lebih dulu: ${lama.join(", ")}.`,
+      ].filter(Boolean).join(" "));
     } catch {
       setTtvNote("TTV tidak dapat dimuat — periksa akses atau koneksi.");
     } finally {

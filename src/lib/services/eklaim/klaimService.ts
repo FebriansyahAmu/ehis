@@ -104,7 +104,7 @@ export function anggotaTarif(ep: Episode, ctx: KonteksEpisode): AnggotaTarif[] {
 
 export async function tdEpisode(ep: Episode) {
   const td = await sumberDal.tdTerakhir(idsAnggota(ep));
-  return td ? { sistole: td.tdSistolik, diastole: td.tdDiastolik } : null;
+  return td?.tdSistolik && td.tdDiastolik ? { sistole: td.tdSistolik, diastole: td.tdDiastolik } : null;
 }
 
 // ── C-A01 kandidat ──────────────────────────────────────────

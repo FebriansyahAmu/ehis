@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ATURAN_BAWAAN } from "@/lib/shift/jamShift";
-import { artiBalans, balansHari, dasarIwl, hariDinasKe, hitungIwl, iwlPada, riwayatBalans, type SumberBalans } from "./balans";
+import { artiBalans, balansHari, dasarIwl, hariDinasKe, hitungIwl, iwlPada, ringkasPerHari, riwayatBalans, type SumberBalans } from "./balans";
 
-const ukur = (tanggal: string, suhu: number | null, beratBadan?: number) => ({ tanggal, vitalSigns: { suhu, beratBadan } });
+const ukur = (tanggal: string, suhu: number | null, beratBadan: number | null = null) => ({ tanggal, suhu, beratBadan });
 const entri = (tanggal: string, shift: "Pagi" | "Siang" | "Malam", tipe: "intake" | "output", volume: number) => ({ tanggal, shift, tipe, volume });
 
 const sumber = (ganti: Partial<SumberBalans> = {}): SumberBalans => ({
@@ -22,6 +22,12 @@ describe("dasar IWL", () => {
     expect(dasarIwl(riwayat, "2026-12-26")).toEqual({ beratBadan: 62, suhu: 38.5 });
     expect(dasarIwl(riwayat, "2026-12-24")).toEqual({ beratBadan: 60, suhu: 39 });
     expect(dasarIwl(riwayat, "2026-12-22")).toEqual({ beratBadan: 60, suhu: null });
+  });
+
+  it("diringkas menjadi satu baris per hari tanpa mengubah hasilnya", () => {
+    const perJam = [ukur("2026-12-26", null), ukur("2026-12-26", 38.5), ukur("2026-12-26", 37, 61), ukur("2026-12-25", 36.8, 62)];
+    expect(ringkasPerHari(perJam)).toEqual([ukur("2026-12-26", 38.5, 61), ukur("2026-12-25", 36.8, 62)]);
+    for (const tanggal of ["2026-12-25", "2026-12-26"]) expect(dasarIwl(ringkasPerHari(perJam), tanggal)).toEqual(dasarIwl(perJam, tanggal));
   });
 
   it("melewati pengukuran tanpa suhu", () => {

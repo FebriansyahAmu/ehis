@@ -26,7 +26,7 @@ import {
 } from "@/lib/api/resumeMedik/resumeMedik";
 import { getDisposisi, type DisposisiDTO } from "@/lib/api/disposisi/disposisi";
 import {
-  type AsalMasuk, type PasienPulangData, type ResumeMedikData, type TVVSummaryItem,
+  type AsalMasuk, type PasienPulangData, type ResumeMedikData,
   type StatusKepulangan,
   checkResumeMedikCompletion,
 } from "./pasienPulangShared";
@@ -50,11 +50,12 @@ function splitWaktuKeluar(iso: string): { tanggal: string; jam: string } {
     jam: `${p(d.getHours())}:${p(d.getMinutes())}`,
   };
 }
-import { fetchResumeAggregates, fmtSignedAt, obsToTtv } from "@/components/shared/medical-records/resumeMedik/resumeMedikAggregates";
+import { fetchResumeAggregates, fmtSignedAt } from "@/components/shared/medical-records/resumeMedik/resumeMedikAggregates";
+import { barisTtv, ttvSnap } from "@/components/shared/medical-records/resumeMedik/ttvResume";
 import ResumeMedikCetakModal, {
   type ResumeMedikTte, type ResumeMedikPrintModel,
 } from "@/components/shared/medical-records/resumeMedik/ResumeMedikCetak";
-import TtvPulangQuickRecord from "./TtvPulangQuickRecord";
+import { TtvPulang } from "./TtvPulang";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -128,15 +129,6 @@ function FormArea({
   );
 }
 
-/** TVVSummaryItem → snapshot Zod (tanpa `label`). */
-function ttvSnap(t: TVVSummaryItem | null) {
-  if (!t) return null;
-  return {
-    tanggal: t.tanggal, tekananDarah: t.tekananDarah, nadi: t.nadi, rr: t.rr,
-    suhu: t.suhu, spo2: t.spo2, gcs: t.gcs, kesadaran: t.kesadaran,
-  };
-}
-
 // ── Main ──────────────────────────────────────────────────
 
 export default function ResumeMedikPane({ data, onChange, patient }: Props) {
@@ -149,8 +141,6 @@ export default function ResumeMedikPane({ data, onChange, patient }: Props) {
   const [saving,     setSaving]     = useState(false);
   const [signing,    setSigning]    = useState(false);
   const [diagnosaDb, setDiagnosaDb] = useState<IGDDiagnosa[]>([]);
-  // Meta observasi — banner "TTV pulang belum/kedaluwarsa" (single source = tab TTV).
-  const [obsMeta, setObsMeta] = useState<{ count: number; lastAt: string | null }>({ count: 0, lastAt: null });
   // Deteksi asal masuk server (SPRI → kunjungan asal) — terdeteksi = field jadi Auto (read-only).
   const [asalDetect, setAsalDetect] = useState<AsalMasukDTO | null>(null);
 
@@ -179,7 +169,6 @@ export default function ResumeMedikPane({ data, onChange, patient }: Props) {
         // Aborted → allSettled pulang kosong; JANGAN timpa state dengan hasil kosong.
         if (ac.signal.aborted) return;
         setDiagnosaDb(agg.diagnosa);
-        setObsMeta({ count: agg.obsCount, lastAt: agg.lastObsAt });
         setAsalDetect(det);
         const patch: Partial<ResumeMedikData> = {
           ttvMasuk: agg.ttvMasuk,
@@ -533,17 +522,7 @@ export default function ResumeMedikPane({ data, onChange, patient }: Props) {
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <SectionHeader icon={Activity} title="TTV Masuk vs Pulang" badge="Auto dari TTV" />
             {isPersisted && (
-              <TtvPulangQuickRecord
-                kunjunganId={patient.id}
-                obsCount={obsMeta.count}
-                lastObsAt={obsMeta.lastAt}
-                onSaved={(dto) => {
-                  // Observasi baru = pengukuran terakhir → jadi TTV pulang (atau masuk bila pertama).
-                  if (obsMeta.count === 0) patchMedik({ ttvMasuk: obsToTtv(dto, "Masuk") });
-                  else patchMedik({ ttvPulang: obsToTtv(dto, "Pulang") });
-                  setObsMeta(m => ({ count: m.count + 1, lastAt: dto.waktuObservasi }));
-                }}
-              />
+              <TtvPulang kunjunganId={patient.id} onBerubah={patchMedik} />
             )}
             {rm.ttvMasuk ? (
               <div className="overflow-x-auto">
@@ -556,15 +535,7 @@ export default function ResumeMedikPane({ data, onChange, patient }: Props) {
                     </tr>
                   </thead>
                   <tbody>
-                    {[
-                      ["TD (mmHg)",  rm.ttvMasuk.tekananDarah,          rm.ttvPulang?.tekananDarah ?? "—"],
-                      ["Nadi (×/m)", String(rm.ttvMasuk.nadi),          String(rm.ttvPulang?.nadi ?? "—")],
-                      ["RR (×/m)",   String(rm.ttvMasuk.rr),            String(rm.ttvPulang?.rr ?? "—")],
-                      ["Suhu (°C)",  String(rm.ttvMasuk.suhu),          String(rm.ttvPulang?.suhu ?? "—")],
-                      ["SpO₂ (%)",   String(rm.ttvMasuk.spo2),          String(rm.ttvPulang?.spo2 ?? "—")],
-                      ["GCS",        String(rm.ttvMasuk.gcs),           String(rm.ttvPulang?.gcs ?? "—")],
-                      ["Kesadaran",  rm.ttvMasuk.kesadaran,             rm.ttvPulang?.kesadaran ?? "—"],
-                    ].map(([param, masuk, pulang]) => (
+                    {barisTtv(rm.ttvMasuk, rm.ttvPulang).map(([param, masuk, pulang]) => (
                       <tr key={param} className="border-b border-slate-50">
                         <td className="py-1 text-slate-500">{param}</td>
                         <td className="py-1 text-center font-semibold text-slate-700">{masuk}</td>

@@ -3,7 +3,7 @@ import { useMuat } from "@/hooks/useMuat";
 import { addIOEntry, deleteIOEntry, getIntakeOutput, setIOTarget, setIwlManual } from "@/lib/api/intakeOutput/intakeOutput";
 import type { IwlManual } from "@/lib/cairan/balans";
 import { adalahUuid, uuidBaru } from "@/lib/core/uuid";
-import type { IntakeOutputData } from "@/lib/data";
+import type { RawatInapPatientDetail } from "@/lib/data";
 import { kirimSekali } from "@/lib/draf/kirimSekali";
 import type {
   IOEntryDTO, IOEntryInput, IOTargetDTO, IOTargetInput, IntakeOutputDTO, IwlManualInput,
@@ -22,14 +22,17 @@ function entriContoh(id: string, waktu: string, isi: Pick<IOEntryDTO, "tipe" | "
 
 const targetContoh = (target: IOTargetInput, updatedAt: string, updatedBy = CONTOH): IOTargetDTO => ({ ...target, catatan: target.catatan ?? "", updatedBy, updatedAt });
 
-function dariContoh(contoh: IntakeOutputData | undefined, mulai: string): IntakeOutputDTO {
+type PasienCairan = Pick<RawatInapPatientDetail, "id" | "intakeOutput" | "vitalSigns" | "admitDate">;
+
+function dariContoh({ intakeOutput: contoh, vitalSigns: v, admitDate }: PasienCairan): IntakeOutputDTO {
   const t = contoh?.targetDPJP;
   return {
     entries: (contoh?.entries ?? []).map((e) => entriContoh(e.id, `${e.tanggal}T${e.waktu}`, { ...e, subKategori: e.subKategori ?? "", catatan: e.catatan ?? "" })),
     target: t ? targetContoh({ restriksiIntake: t.restriksiIntake ?? null, targetBalance: t.targetBalance ?? null, catatan: t.catatan }, t.updatedAt ?? "", t.updatedBy) : null,
+    pengukuran: [{ tanggal: "", beratBadan: v?.beratBadan ?? null, suhu: v?.suhu ?? null }],
     iwlManual: [],
     aturanShift: ATURAN_BAWAAN,
-    masa: { mulai, akhir: null },
+    masa: { mulai: toLocalInputValue(admitDate), akhir: null },
   };
 }
 
@@ -38,12 +41,13 @@ const gabungEntri = (lama: readonly IOEntryDTO[], baru: IOEntryDTO): IOEntryDTO[
 
 const gabungIwl = (lama: readonly IwlManual[], baru: IwlManual): IwlManual[] => [baru, ...lama.filter((m) => m.tanggal !== baru.tanggal)];
 
-export function useCairan(kunjunganId: string, contoh: IntakeOutputData | undefined, masukPada: string) {
+export function useCairan(pasien: PasienCairan) {
+  const { id: kunjunganId } = pasien;
   const nyata = adalahUuid(kunjunganId);
   const ambil = useCallback(
     async (signal: AbortSignal, lama: IntakeOutputDTO | null) =>
-      nyata ? getIntakeOutput(kunjunganId, signal) : lama ?? dariContoh(contoh, toLocalInputValue(masukPada)),
-    [nyata, kunjunganId, contoh, masukPada],
+      nyata ? getIntakeOutput(kunjunganId, signal) : lama ?? dariContoh(pasien),
+    [nyata, kunjunganId, pasien],
   );
   const { data, terkini, galat, muat, ganti } = useMuat(ambil);
 

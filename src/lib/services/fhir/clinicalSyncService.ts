@@ -141,22 +141,23 @@ export async function syncClinical(
 
   // ── Observation tanda vital (L08) ──
   for (const o of ttv) {
-    for (const v of toFhirVitalObservations(o, ctx.refs, pracOf(o.authorPegawaiId))) {
+    const ditarik = !!o.ditarikAt;
+    for (const v of toFhirVitalObservations(o, ctx.refs, pracOf(o.authorPegawaiId), ditarik)) {
       const localId = `${o.id}:${v.key}`;
-      const ihs = record("Observation", localId, await send("Observation", localId, v.resource));
-      if (ihs) addSectionRef(out.sections, "tandaVital", "Observation", ihs);
+      const ihs = record("Observation", localId, await send("Observation", localId, v.resource, ditarik));
+      if (ihs && !ditarik) addSectionRef(out.sections, "tandaVital", "Observation", ihs);
     }
   }
 
-  // ── Pemeriksaan (fase B2): L09 · L11 · L12 — Observation append-only (sumber tanpa soft-delete) ──
-  const sendObs = async (localId: string, resource: SubmitArgs["resource"]) =>
-    record("Observation", localId, await send("Observation", localId, resource));
-  const obsCtx = (waktu: Date, authorPegawaiId: string | null): ObsCtx =>
-    ({ refs: ctx.refs, waktu, performer: pracOf(authorPegawaiId) });
+  // ── Pemeriksaan (fase B2): L09 · L11 · L12 ──
+  const sendObs = async (localId: string, resource: SubmitArgs["resource"], ditarik = false) =>
+    record("Observation", localId, await send("Observation", localId, resource, ditarik));
+  const obsCtx = (waktu: Date, authorPegawaiId: string | null, ditarik = false): ObsCtx =>
+    ({ refs: ctx.refs, waktu, performer: pracOf(authorPegawaiId), ditarik });
   /** L11 — anggota skala dulu (butuh id-nya), lalu induk "Pain" yang `hasMember` ke anggota. */
   const sendNyeri = async (indukId: string, memberId: string, nilai: number, member: SubmitArgs["resource"], c: ObsCtx) => {
-    const memberIhs = await sendObs(memberId, member);
-    if (memberIhs) await sendObs(indukId, toFhirNyeriInduk(nilai > 0, memberIhs, c));
+    const memberIhs = await sendObs(memberId, member, c.ditarik);
+    if (memberIhs) await sendObs(indukId, toFhirNyeriInduk(nilai > 0, memberIhs, c), c.ditarik);
   };
 
   // L09 kesadaran — Triase IGD (AVPU) + tiap baris TTV; ikut section Tanda Vital (contoh resmi RI).
@@ -167,13 +168,13 @@ export async function syncClinical(
     if (ihs) addSectionRef(out.sections, "tandaVital", "Observation", ihs);
   }
   for (const o of ttv) {
-    const c = obsCtx(o.waktuObservasi, o.authorPegawaiId);
-    const k = kesadaranTtvOf(o);
-    if (!k.ok) out.issues.push(k.issue);
-    else {
-      const ihs = await sendObs(pid.kesadaran(o.id), toFhirKesadaran(k.coding, c));
-      if (ihs) addSectionRef(out.sections, "tandaVital", "Observation", ihs);
-    }
+    const ditarik = !!o.ditarikAt;
+    const c = obsCtx(o.waktuObservasi, o.authorPegawaiId, ditarik);
+    const k = o.statusKesadaran === null ? null : kesadaranTtvOf({ id: o.id, statusKesadaran: o.statusKesadaran });
+    if (k?.ok) {
+      const ihs = await sendObs(pid.kesadaran(o.id), toFhirKesadaran(k.coding, c), ditarik);
+      if (ihs && !ditarik) addSectionRef(out.sections, "tandaVital", "Observation", ihs);
+    } else if (k && !ditarik) out.issues.push(k.issue);
     // L11 nyeri — skor NRS TTV (sumber tunggal skor).
     const nrs = nrsOf(o.skalaNyeri);
     if (nrs != null) await sendNyeri(pid.nyeri(o.id), pid.nyeriNrs(o.id), nrs, toFhirNyeriNrs(nrs, c), c);

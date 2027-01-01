@@ -52,6 +52,7 @@ import { DrafTerkunci } from "@/components/shared/draf/DrafTerkunci";
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
 import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { DRAF_VITAL } from "@/components/shared/medical-records/ttv/isianVital";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
 import { DRAF_ORDER_BMHP } from "@/components/shared/medical-records/orderBmhp/isianOrderBmhp";
@@ -69,7 +70,7 @@ interface TabDef { id: string; label: string; icon: LucideIcon; draf?: readonly 
 
 const REKAM_MEDIS: TabDef[] = [
   { id: "triase",        label: "Triase",          icon: ClipboardList  },
-  { id: "ttv",           label: "TTV",             icon: HeartPulse     },
+  { id: "ttv",           label: "TTV",             icon: HeartPulse,     draf: [DRAF_VITAL] },
   { id: "asesmen",       label: "Asesmen Awal",    icon: Stethoscope    },
   { id: "diagnosa",      label: "Diagnosa",        icon: Tag            },
   { id: "cppt",          label: "CPPT / SOAP",     icon: FileText,       draf: [DRAF_CPPT] },

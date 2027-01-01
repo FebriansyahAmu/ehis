@@ -13,7 +13,8 @@ import {
   GIZI_OPSI, KESADARAN_LABEL, KESADARAN_OPSI, KU_LABEL, KU_OPSI, SISTEM_FISIK, kategoriImt,
   type HasilSistem,
 } from "@/lib/pemeriksaan/fisik/katalogFisik";
-import type { ObservationDTO } from "@/lib/api/observation";
+import { bacaUkuran } from "@/lib/vital/bacaan";
+import type { VitalTerkini } from "@/lib/vital/terkini";
 import type { FormFisik } from "./fisikForm";
 import { SistemBaris } from "./SistemBaris";
 import { Bagian, SENTUH, Segmen } from "./fisikUi";
@@ -38,7 +39,7 @@ export function FormPemeriksaan({
   form: FormFisik;
   setForm: (fn: (f: FormFisik) => FormFisik) => void;
   galat: Record<string, string>;
-  ttv: ObservationDTO | null;
+  ttv: VitalTerkini | null;
   bisaSalin: boolean;
   onSalinAbnormal: () => void;
 }) {
@@ -47,8 +48,9 @@ export function FormPemeriksaan({
   const daftar = SISTEM_FISIK.filter((d) => !d.opsional || tampilOpsional || form.sistem[d.key]);
 
   const v = ttv?.vitalSigns;
-  const ketGcs = v
-    ? `GCS terakhir ${v.gcsEye + v.gcsVerbal + v.gcsMotor} (E${v.gcsEye}V${v.gcsVerbal}M${v.gcsMotor})`
+  const gcs = ttv && bacaUkuran("gcs", ttv);
+  const ketGcs = gcs?.nilai
+    ? `GCS terakhir ${gcs.nilai}${gcs.rinci ? ` (${gcs.rinci})` : ""}`
     : "derajat pasti = GCS di tab TTV";
   const imt = v?.beratBadan && v?.tinggiBadan ? v.beratBadan / (v.tinggiBadan / 100) ** 2 : null;
   const ketGizi = imt

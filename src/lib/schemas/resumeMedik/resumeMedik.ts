@@ -10,14 +10,16 @@ export const IdParam = z.object({ id: z.string().uuid() });
 
 // ── Snapshot agregat (bentuk = view-model FE ResumeMedikData) ───────────────────
 
+const Terukur = z.number().finite().nullable().default(null);
+
 const TtvSnap = z.object({
   tanggal: z.string().trim().max(40).default(""),
   tekananDarah: z.string().trim().max(20).default(""),
-  nadi: z.number().finite().default(0),
-  rr: z.number().finite().default(0),
-  suhu: z.number().finite().default(0),
-  spo2: z.number().finite().default(0),
-  gcs: z.number().finite().default(0),
+  nadi: Terukur,
+  rr: Terukur,
+  suhu: Terukur,
+  spo2: Terukur,
+  gcs: z.union([z.number().finite(), z.string().trim().max(20)]).nullable().default(null),
   kesadaran: z.string().trim().max(40).default(""),
 });
 

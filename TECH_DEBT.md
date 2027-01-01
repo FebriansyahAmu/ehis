@@ -216,6 +216,14 @@
 
 ## 🩻 Rekam Medis Klinis (shared IGD/RI/RJ)
 
+### Tanda vital *(2027-01-01, branch `feat/dasar-tanda-vital`)*
+- [ ] **NEWS2 belum menghitung oksigen tambahan** dan belum punya skala SpO₂ 2 untuk pasien hiperkapnia. Skor pasien yang memakai oksigen terlalu rendah 2 angka. Datanya sudah ada di tab Terapi.
+- [ ] **Batas waspada belum disetujui dokter** dan masih berbeda antara kepala rekam medis, tab Tanda Vital, dan Pemeriksaan Fisik (TK-G92). Untuk bayi dan anak hanya nilai yang sangat jarang yang ditandai. Semuanya di satu berkas: [peringatan](src/lib/vital/peringatan.ts).
+- [ ] **Catatan yang menyalin tanda vital tidak ikut berubah sesudah koreksi** — CPPT, lembar transfer, dan resume medis yang sudah disimpan.
+- [ ] **Koreksi tidak punya batas waktu dan belum punya laporan** untuk kepala ruang.
+- [ ] **[fix-zona-waktu-input](prisma/scripts/fix-zona-waktu-input.mts) tidak bisa lagi memperbaiki jam tanda vital** sesudah migrasi `20270109100000`, karena barisnya tidak bisa diubah. Jalankan sebelum migrasinya bila masih diperlukan.
+- [ ] **[SBARTransferPanel](src/components/igd/tabs/pasienPulang/SBARTransferPanel.tsx) tidak dipakai halaman mana pun.** Hapus sesudah dipastikan tidak diperlukan.
+
 ### Tab Terapi — cairan · oksigen · transfusi *(2026-12-20, branch `feat/rekam-terapi`)*
 - **Belum diuji**: migrasi `20261220140000_terapi` belum diterapkan, `prisma generate`/tsc/lint/vitest (`src/lib/terapi/aturanTerapi.test.ts`) belum dijalankan (RAM dev terbatas) — jalankan saat RAM cukup / di CI.
 - **TTV ganda**: TTV transfusi & SpO2 oksigen disimpan di `terapi_catatan` (wajib menempel pada kantong/alat menurut standar), tidak dikirim ke Observation/TTV. Pertimbangkan prefill TTV pra-transfusi dari TTV ≤ 60 menit (`ttvPraMasihBerlaku`) atau tulis ganda ke Observation.
@@ -240,7 +248,7 @@
 
 ### Tab kerja rekam medis *(2026-12-25, branch `feat/tab-kerja-rekam-medis`)*
 > Celah lintas form di [PRD-TAB-KERJA §9](.docs/PRD-TAB-KERJA.md) (TK-G72..87).
-- [ ] **Berkas terlalu besar** — [AsesmenMedisTab](src/components/igd/tabs/AsesmenMedisTab.tsx) (2.652 baris), [DiagnosaTab](src/components/shared/medical-records/DiagnosaTab.tsx) (1.297), [TTVTab](src/components/shared/medical-records/TTVTab.tsx), dan [TindakanTab](src/components/shared/medical-records/TindakanTab.tsx) melewati batas 800 baris. Dipecah bersama tahap 6c, seperti ResepPasienTab.
+- [ ] **Berkas terlalu besar** — [AsesmenMedisTab](src/components/igd/tabs/AsesmenMedisTab.tsx) (2.652 baris), [DiagnosaTab](src/components/shared/medical-records/DiagnosaTab.tsx) (1.297), dan [TindakanTab](src/components/shared/medical-records/TindakanTab.tsx) melewati batas 800 baris. Dipecah bersama tahap 6c, seperti ResepPasienTab.
 - [ ] **`UUID_RE` disalin di puluhan berkas** — penggantinya `adalahUuid` di [uuid.ts](src/lib/core/uuid.ts).
 - [ ] **Indigo dan tombol lama** di form order Lab, Radiologi, dan Resep IGD. Tampilannya sengaja tidak diubah di tahap 6b.
 - [ ] **Order resep RI/RJ lama tanpa tanda HAM** — order sebelum tahap 6b tidak diperbaiki (TK-G76).

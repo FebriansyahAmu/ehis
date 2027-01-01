@@ -16,7 +16,7 @@ import {
 import type { CPPTEntry, CPPTProfesi } from "@/lib/data";
 import { cn } from "@/lib/ui/utils";
 import { Select } from "@/components/shared/inputs";
-import { listObservasi } from "@/lib/api/observation";
+import { getRingkasVital } from "@/lib/api/observation";
 import {
   CPPT_JENIS_LIST, CPPT_JENIS_META, PROFESI_CLS, PROFESI_LIST, TBAK_METODE_LIST, TBAK_STEPS,
   areasFor, dayLabel, fmtDate, todayISO, type CPPTAreaDef, type CPPTFieldKey,
@@ -25,7 +25,7 @@ import { AutoTextarea } from "./AutoTextarea";
 import {
   CPPT_TEMPLATES, applyTemplate, narasiKeys, validateForm, type CPPTForm, type CpptErrorKey, type CpptErrors,
 } from "./cpptForm";
-import { latestObservation, ttvSnippet } from "./ttvSnippet";
+import { ttvSnippet } from "./ttvSnippet";
 
 const MIN_H: Record<number, string> = {
   2: "min-h-[calc(2lh+1.25rem)]",
@@ -193,14 +193,14 @@ export function CpptComposer({
     setTtvBusy(true);
     setNote("");
     try {
-      const last = latestObservation(await listObservasi(ttvKunjunganId));
-      if (!last) {
+      const ringkas = await getRingkasVital(ttvKunjunganId);
+      const snippet = ttvSnippet(ringkas);
+      if (!snippet) {
         setNote("Belum ada TTV tercatat untuk kunjungan ini.");
         return;
       }
-      const snippet = ttvSnippet(last);
       onChange({ objektif: form.objektif.trim() ? `${form.objektif.trimEnd()}\n${snippet}` : snippet });
-      setNote(`TTV ${last.jam} disisipkan ke bagian ${form.jenis === "SBAR" ? "Background" : "Objektif"}.`);
+      setNote(`TTV ${ringkas.terakhir?.jam} disisipkan ke bagian ${form.jenis === "SBAR" ? "Background" : "Objektif"}.`);
       fields.current.objektif?.focus();
     } catch {
       setNote("TTV tidak dapat dimuat — periksa akses atau koneksi.");
