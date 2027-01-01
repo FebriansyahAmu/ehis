@@ -2,22 +2,23 @@ import { useEffect, useRef } from "react";
 import { useSaat } from "@/hooks/useSaat";
 import { kelompokPantau, type ParameterPantau } from "@/lib/intensif/pantau/baca";
 import { kolomLembar, type JamLembar, type KolomLembar } from "@/lib/intensif/pantau/lembar";
-import type { BarisPantauDTO } from "@/lib/schemas/intensif/pantau";
-import type { AcuanVital } from "@/lib/schemas/observation";
+import type { BarisPantauDTO, LembarPantauDTO } from "@/lib/schemas/intensif/pantau";
 import { jamLokal } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
 import type { Tingkat } from "@/lib/vital/peringatan";
+import type { BatalkanEntri } from "../cairan/BarisCairan";
 import { NADA_TEKS } from "../ttv/nadaVital";
 import type { AksiBaris } from "../ttv/useTargetKoreksi";
+import { KepalaKelompok, LEKAT_KIRI, NamaBaris } from "./bagianTabel";
+import { BarisTabelCairan } from "./cairan/BarisTabelCairan";
 import { IsiSel } from "./IsiSel";
 import { RincianKolom } from "./RincianKolom";
 
-export interface IsiLembar {
+export interface IsiLembar extends Pick<LembarPantauDTO, "acuan" | "masukAt" | "cairan"> {
   kunjunganId: string;
   jam: readonly JamLembar<BarisPantauDTO>[];
-  acuan: AcuanVital;
-  masukAt: string | null;
   aksi: AksiBaris | null;
+  onBatalkanCairan: BatalkanEntri | null;
 }
 
 type Kolom = KolomLembar<BarisPantauDTO>;
@@ -25,7 +26,6 @@ type Kolom = KolomLembar<BarisPantauDTO>;
 const JAM_MS = 3_600_000;
 const RUANG_KANAN_PX = 120;
 const LATAR_SEL: Partial<Record<Tingkat, string>> = { waspada: "bg-amber-50", kritis: "bg-rose-50" };
-const LEKAT_KIRI = "sticky left-0 z-1 border-r border-slate-200 bg-white text-left";
 const garisJam = ({ awalJam }: Kolom): string => (awalJam ? "border-l border-slate-200" : "border-l border-dashed border-slate-100");
 
 function useGulirTerbaru(kunci: string) {
@@ -62,12 +62,10 @@ function BarisJam({ jam }: { jam: IsiLembar["jam"] }) {
   );
 }
 
-function BarisParameter({ parameter: { label, satuan, baca }, kolom, acuan }: { parameter: ParameterPantau; kolom: readonly Kolom[]; acuan: AcuanVital }) {
+function BarisParameter({ parameter: { label, satuan, baca }, kolom, acuan }: { parameter: ParameterPantau; kolom: readonly Kolom[]; acuan: IsiLembar["acuan"] }) {
   return (
     <tr className="group">
-      <th scope="row" className={cn(LEKAT_KIRI, "h-7 border-b border-b-slate-100 px-2.5 font-medium whitespace-nowrap text-slate-800 group-hover:bg-slate-50")}>
-        {label}{satuan && <span className="ml-1 text-[11px] font-normal text-slate-600">{satuan}</span>}
-      </th>
+      <NamaBaris label={label} satuan={satuan} />
       {kolom.map((satu) => {
         const { kunci, baris, sebelumMasuk } = satu;
         const sel = baris && baca(baris, acuan);
@@ -87,7 +85,7 @@ function BarisParameter({ parameter: { label, satuan, baca }, kolom, acuan }: { 
   );
 }
 
-export function TabelPantau({ kunjunganId, jam, acuan, masukAt, aksi, kunciGulir }: IsiLembar & { kunciGulir: string }) {
+export function TabelPantau({ kunjunganId, jam, acuan, masukAt, cairan, aksi, onBatalkanCairan, berventilator, kunciGulir }: IsiLembar & { berventilator: boolean; kunciGulir: string }) {
   const wadah = useGulirTerbaru(kunciGulir);
   const kolom = kolomLembar(jam, masukAt);
   const terbaru = kolom.findLast(({ baris }) => baris)?.kunci;
@@ -110,16 +108,13 @@ export function TabelPantau({ kunjunganId, jam, acuan, masukAt, aksi, kunciGulir
             ))}
           </tr>
         </thead>
-        {kelompokPantau(acuan).map(({ judul, parameter }) => (
+        {kelompokPantau(acuan).filter(({ hanyaVentilator }) => !hanyaVentilator || berventilator).map(({ judul, parameter }) => (
           <tbody key={judul}>
-            <tr>
-              <th scope="rowgroup" colSpan={kolom.length + 1} className="h-6 border-b border-slate-100 bg-slate-50 text-left text-[11px] font-semibold text-slate-700">
-                <span className="sticky left-0 inline-block px-2.5">{judul}</span>
-              </th>
-            </tr>
+            <KepalaKelompok judul={judul} kolom={kolom.length} />
             {parameter.map((p) => <BarisParameter key={p.kunci} parameter={p} kolom={kolom} acuan={acuan} />)}
           </tbody>
         ))}
+        <BarisTabelCairan jam={jam} cairan={cairan} onBatalkan={onBatalkanCairan} />
       </table>
     </div>
   );

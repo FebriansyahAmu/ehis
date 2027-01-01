@@ -24,7 +24,9 @@ import KeperawatanTab   from "./tabs/KeperawatanTab";
 import PemeriksaanTab   from "./tabs/PemeriksaanTab";
 import TindakanTab      from "./tabs/TindakanTab";
 import PenilaianTab     from "@/components/shared/penilaian/PenilaianTab";
-import IntakeOutputTab  from "./tabs/IntakeOutputTab";
+import { CairanTab } from "@/components/shared/medical-records/cairan/CairanTab";
+import { DRAF_CAIRAN } from "@/components/shared/medical-records/cairan/isianCairan";
+import { contohCairan } from "./tabs/contohCairan";
 import ResepTab         from "@/components/shared/medical-records/ResepTab";
 import BmhpOrderTab     from "@/components/shared/medical-records/orderBmhp/BmhpOrderTab";
 import OrderLabTab      from "./tabs/OrderLabTab";
@@ -88,7 +90,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "tindakan",     label: "Tindakan",             icon: Zap,            done: true  },
   { id: "terapi",       label: "Terapi",               icon: Syringe,        done: true  },
   { id: "penilaian",    label: "Penilaian",            icon: Gauge,          done: true  },
-  { id: "intake-output",label: "Intake / Output",      icon: Droplets,       done: true  },
+  { id: "intake-output",label: "Intake / Output",      icon: Droplets,       done: true, draf: [DRAF_CAIRAN] },
   { id: "gizi-nutrisi", label: "Gizi & Nutrisi",       icon: Salad,          done: true  },
   { id: "ventilator",   label: "Ventilator",           icon: Wind,           done: true },
   { id: "handover",          label: "Serah Terima Shift",  icon: ArrowRightLeft, done: true },
@@ -353,10 +355,10 @@ export default function RIRecordTabs({
             {active === "pemeriksaan"   && <PemeriksaanTab   patient={patient} />}
             {active === "tindakan"      && withIdentitas(<TindakanTab patient={patient} />)}
             {active === "penilaian"     && <PenilaianTab     kunjunganId={patient.id} modul="RI" />}
-            {active === "intake-output" && <IntakeOutputTab   patient={patient} />}
+            {active === "intake-output" && <CairanTab kunjunganId={patient.id} contoh={contohCairan(patient)} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
-            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} />}
+            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} onBukaVentilator={() => setActive("ventilator")} />}
             {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "keluar-intensif" && <KeluarIntensifTab kunjunganId={patient.id} onBukaTab={(tab) => setActive(TAB_KELUAR[tab] ?? tab)} />}
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}

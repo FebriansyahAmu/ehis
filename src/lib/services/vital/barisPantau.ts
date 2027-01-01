@@ -1,13 +1,20 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { penilaianSejak } from "@/lib/dal/observationDal";
 import type { Irama, IsiPantau, Pupil, ReaksiPupil } from "@/lib/intensif/pantau/isi";
+import type { EpisodeVentilator, ModeVentilator, SetelanVentilator } from "@/lib/intensif/pantau/ventilator";
 import type { PenilaianTercatat } from "@/lib/intensif/rencana/penilaianHarian";
 import type { TidakDinilai } from "@/lib/vital/parameter";
 
 type KolomPantau = Omit<Prisma.PantauIntensifUncheckedCreateInput, "observasiId">;
 type BarisPantau = Prisma.PantauIntensifGetPayload<object>;
 
-export const keKolomPantau = ({ irama, cvp, etco2, fio2, fio2Perkiraan, pupilKanan, pupilKiri, rass, cpot, cam, tidakDinilai }: IsiPantau): KolomPantau => ({
+function keKolomVentilator(setelan: SetelanVentilator | null): Partial<KolomPantau> {
+  if (!setelan) return {};
+  const { mode: ventMode, ...angka } = setelan;
+  return { ventMode, ...angka };
+}
+
+export const keKolomPantau = ({ irama, cvp, etco2, fio2, fio2Perkiraan, pupilKanan, pupilKiri, rass, cpot, cam, ventilator, tidakDinilai }: IsiPantau): KolomPantau => ({
   irama, cvp, etco2, fio2, fio2Perkiraan, rass,
   pupilKanan: pupilKanan?.ukuran,
   reaksiKanan: pupilKanan?.reaksi,
@@ -20,6 +27,7 @@ export const keKolomPantau = ({ irama, cvp, etco2, fio2, fio2Perkiraan, pupilKan
   camBerubah: cam?.berubah,
   camPerhatian: cam?.perhatian,
   camPikiran: cam?.pikiran,
+  ...keKolomVentilator(ventilator),
   tidakDinilai,
 });
 
@@ -27,6 +35,15 @@ const pupil = (ukuran: number | null, reaksi: string | null): Pupil | null => (r
 
 function cpotDari({ cpotWajah: wajah, cpotGerakan: gerakan, cpotOtot: otot, cpotVentilasi: ventilasi }: BarisPantau): IsiPantau["cpot"] {
   return wajah === null || gerakan === null || otot === null || ventilasi === null ? null : { wajah, gerakan, otot, ventilasi };
+}
+
+export const keEpisode = ({ mulaiAt, selesaiAt }: { mulaiAt: Date; selesaiAt: Date | null }): EpisodeVentilator => ({
+  mulaiAt: mulaiAt.toISOString(),
+  selesaiAt: selesaiAt && selesaiAt.toISOString(),
+});
+
+export function ventilatorDari({ ventMode, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato }: BarisPantau): SetelanVentilator | null {
+  return ventMode === null ? null : { mode: ventMode as ModeVentilator, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato };
 }
 
 export const keIsiPantau = (b: BarisPantau): IsiPantau => ({
@@ -40,6 +57,7 @@ export const keIsiPantau = (b: BarisPantau): IsiPantau => ({
   rass: b.rass,
   cpot: cpotDari(b),
   cam: b.camBerubah === null ? null : { berubah: b.camBerubah, perhatian: b.camPerhatian, pikiran: b.camPikiran },
+  ventilator: ventilatorDari(b),
   tidakDinilai: b.tidakDinilai as IsiPantau["tidakDinilai"],
 });
 

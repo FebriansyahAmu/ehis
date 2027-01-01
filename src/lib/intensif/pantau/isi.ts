@@ -1,3 +1,5 @@
+import type { SetelanVentilator } from "./ventilator";
+
 export const IRAMA = [
   "Sinus", "Sinus_Takikardia", "Sinus_Bradikardia", "Fibrilasi_Atrium", "Flutter_Atrium", "SVT", "Junctional", "Blok_AV",
   "Ekstrasistol_Ventrikel", "Pacu_Jantung", "VT", "VF", "PEA", "Asistol", "Lainnya",
@@ -101,9 +103,11 @@ export interface IsiPantau {
   rass: number | null;
   cpot: NilaiCpot | null;
   cam: JawabanCam | null;
+  ventilator: SetelanVentilator | null;
   tidakDinilai: Partial<Record<PenilaianPantau, AlasanPantau>>;
 }
 
 export const pantauKosong = (): IsiPantau => ({
-  irama: null, cvp: null, etco2: null, fio2: null, fio2Perkiraan: false, pupilKanan: null, pupilKiri: null, rass: null, cpot: null, cam: null, tidakDinilai: {},
+  irama: null, cvp: null, etco2: null, fio2: null, fio2Perkiraan: false, pupilKanan: null, pupilKiri: null, rass: null, cpot: null, cam: null,
+  ventilator: null, tidakDinilai: {},
 });

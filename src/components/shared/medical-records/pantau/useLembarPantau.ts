@@ -17,6 +17,7 @@ export function useLembarPantau(kunjunganId: string, tanggal: string | null) {
   const { data, galat, muat, segarkan } = useMuatIngat(INGATAN_LEMBAR, `${kunjunganId}:${tanggal ?? ""}`, ambil);
   useBerkala(segarkan, JEDA_MS);
   useSaatBerubah(useRecordVersion(kunjunganId, "observation"), muat);
+  useSaatBerubah(useRecordVersion(kunjunganId, "cairan"), muat);
   const sesuai = data !== null && data.tanggal === (tanggal ?? data.hariIni);
   return { data, galat, muat, sesuai };
 }

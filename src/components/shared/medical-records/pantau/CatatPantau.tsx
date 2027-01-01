@@ -1,12 +1,12 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { MonitorDot } from "lucide-react";
 import { LanjutanDraf } from "@/components/shared/draf/LanjutanDraf";
 import { KerangkaDialog } from "@/components/shared/KerangkaDialog";
-import { useIsianDraf } from "@/hooks/useIsianDraf";
+import { useIsianBerwaktu } from "@/hooks/useIsianBerwaktu";
 import { useKirimIsian } from "@/hooks/useKirimIsian";
 import { sebutPantau } from "@/lib/intensif/pantau/baca";
 import type { LembarPantauDTO } from "@/lib/schemas/intensif/pantau";
-import { toLocalInputValue, waktuSingkat } from "@/lib/time/localTime";
+import { waktuSingkat } from "@/lib/time/localTime";
 import { toast } from "@/lib/ui/toastStore";
 import { hitungNews2 } from "@/lib/vital/news2";
 import { IsianWaktu } from "../ttv/IsianWaktu";
@@ -25,11 +25,7 @@ export function CatatPantau({ kunjunganId, lembar: { acuan, terkini, pantauTerak
   onTutup: () => void;
 }) {
   const id = useId();
-  const [ditinggalPada] = useState(() => DRAF_PANTAU.baca(kunjunganId)?.pada);
-  const { isian, berubah, lanjutan, ubah, mulaiDari } = useIsianDraf(DRAF_PANTAU, kunjunganId, isianPantauKosong(), {
-    sama: samaIsianPantau,
-    pasang: ({ isian: lama }) => ({ ...lama, waktu: lama.waktu ?? (ditinggalPada ? toLocalInputValue(new Date(ditinggalPada).toISOString()) : null) }),
-  });
+  const { isian, berubah, lanjutan, ubah, mulaiDari, jamIsian } = useIsianBerwaktu(DRAF_PANTAU, kunjunganId, isianPantauKosong(), samaIsianPantau);
   const { galat, pesan, memproses, lupakanGalat, kirim } = useKirimIsian(id);
   const terakhir = pantauTerakhir && sebutPantau(pantauTerakhir);
 
@@ -47,7 +43,7 @@ export function CatatPantau({ kunjunganId, lembar: { acuan, terkini, pantauTerak
     const { galat: salah, isi } = periksaPantau(isian, acuan.kelompok);
     void kirim(salah ?? {}, async () => {
       if (!isi) return;
-      const tersimpan = await catatTandaVital(kunjunganId, isi);
+      const tersimpan = await catatTandaVital(kunjunganId, isi, jamIsian());
       mulaiUlang();
       onTersimpan(tersimpan.id);
       toast.success("Pengukuran tersimpan", `Diukur ${waktuSingkat(tersimpan.waktuObservasi)}`);

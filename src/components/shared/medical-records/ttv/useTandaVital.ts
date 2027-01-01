@@ -22,8 +22,9 @@ const sumberRiwayat = (kunjunganId: string): SumberHalaman<ObservationDTO> => ({
 
 const berubah = (kunjunganId: string) => emitRecordChange(kunjunganId, "observation");
 
-export async function catatTandaVital(kunjunganId: string, isi: ObservationInput): Promise<ObservationDTO> {
-  const tersimpan = await kirimSekali(`ttv:${kunjunganId}`, isi, (input, id) => recordObservasi(kunjunganId, input, id));
+export async function catatTandaVital(kunjunganId: string, isi: ObservationInput, jamIsian: string | null = null): Promise<ObservationDTO> {
+  const pembeda = { ...isi, waktuObservasi: isi.waktuObservasi ?? jamIsian };
+  const tersimpan = await kirimSekali(`ttv:${kunjunganId}`, isi, (input, id) => recordObservasi(kunjunganId, input, id), pembeda);
   berubah(kunjunganId);
   return tersimpan;
 }

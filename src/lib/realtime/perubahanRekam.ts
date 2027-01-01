@@ -6,6 +6,7 @@ export type RecordDomain =
   | "asesmen"
   | "resusitasi"
   | "order"
+  | "cairan"
   | "akses"
   | "lokasi";
 

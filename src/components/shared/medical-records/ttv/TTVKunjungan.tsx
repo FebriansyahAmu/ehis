@@ -44,7 +44,7 @@ function TandaVitalTersimpan({ kunjunganId, triage }: Omit<Props, "contoh">) {
           ringkas={ringkas}
           riwayat={daftar.items}
           kakiRiwayat={daftar.cursor && <div className="mt-3"><TombolLanjut kosong={false} menambah={riwayat.menambah} onMuat={() => void riwayat.muatLagi()} /></div>}
-          onCatat={can("clinical.rekammedis", "create") ? (isi) => catatTandaVital(kunjunganId, isi) : undefined}
+          onCatat={can("clinical.rekammedis", "create") ? (isi, jamIsian) => catatTandaVital(kunjunganId, isi, jamIsian) : undefined}
           onKoreksi={can("clinical.rekammedis", "update") ? (id, isi) => koreksiTandaVital(kunjunganId, id, isi) : undefined}
         />
       )}

@@ -1,8 +1,9 @@
 import type { KelompokUmur, Rentang } from "@/lib/vital/batas";
 import { UDARA_RUANG } from "@/lib/vital/oksigen";
 import { BAGIAN_CPOT, type IsiPantau, type JawabanCam, type NilaiCpot, type Pupil } from "./isi";
+import { ANGKA_VENTILATOR, BATAS_VENTILATOR, galatVentilator, type AngkaVentilator } from "./ventilator";
 
-export const ANGKA_PANTAU = ["cvp", "etco2", "fio2", "ukuranKanan", "ukuranKiri"] as const;
+export const ANGKA_PANTAU = ["cvp", "etco2", "fio2", "ukuranKanan", "ukuranKiri", ...ANGKA_VENTILATOR] as const;
 export type AngkaPantau = (typeof ANGKA_PANTAU)[number];
 
 const UKURAN_PUPIL: Rentang = [1, 9];
@@ -13,6 +14,7 @@ export const BATAS_PANTAU: Record<AngkaPantau, { nama: string; rentang: Rentang 
   fio2: { nama: "FiO₂", rentang: [UDARA_RUANG, 100] },
   ukuranKanan: { nama: "Pupil kanan", rentang: UKURAN_PUPIL },
   ukuranKiri: { nama: "Pupil kiri", rentang: UKURAN_PUPIL },
+  ...BATAS_VENTILATOR,
 };
 
 export function galatAngkaPantau(ukuran: AngkaPantau, nilai: number): string | null {
@@ -50,7 +52,7 @@ export function pupilJanggal(kanan: Pupil | null, kiri: Pupil | null): string | 
   return berbeda ? "Tidak sama besar" : null;
 }
 
-export type GalatPantau = Partial<Record<keyof IsiPantau, string>>;
+export type GalatPantau = Partial<Record<keyof IsiPantau | AngkaVentilator, string>>;
 
 function galatPupil(pupil: Pupil | null): string | null {
   if (!pupil) return null;
@@ -74,7 +76,10 @@ export function galatPantau(isi: IsiPantau): GalatPantau {
     pupilKiri: galatPupil(isi.pupilKiri),
     cam: galatCam(isi),
   } satisfies Partial<Record<keyof IsiPantau, string | null>>;
-  return Object.fromEntries(Object.entries(galat).filter(([, pesan]) => pesan !== null)) as GalatPantau;
+  return {
+    ...(Object.fromEntries(Object.entries(galat).filter(([, pesan]) => pesan !== null)) as GalatPantau),
+    ...(isi.ventilator && galatVentilator(isi.ventilator)),
+  };
 }
 
 const SKALA_DEWASA = ["rass", "cpot", "cam"] as const;
@@ -85,5 +90,5 @@ export function galatUmur(isi: IsiPantau, kelompok: KelompokUmur | null): GalatP
   return Object.fromEntries(terisi.map((skala) => [skala, "Skala ini untuk umur 18 tahun ke atas"]));
 }
 
-export const pantauTerisi = ({ irama, cvp, etco2, fio2, pupilKanan, pupilKiri, rass, cpot, cam, tidakDinilai }: IsiPantau): boolean =>
-  [irama, cvp, etco2, fio2, pupilKanan, pupilKiri, rass, cpot, cam].some((nilai) => nilai !== null) || Object.keys(tidakDinilai).length > 0;
+export const pantauTerisi = ({ irama, cvp, etco2, fio2, pupilKanan, pupilKiri, rass, cpot, cam, ventilator, tidakDinilai }: IsiPantau): boolean =>
+  [irama, cvp, etco2, fio2, pupilKanan, pupilKiri, rass, cpot, cam, ventilator].some((nilai) => nilai !== null) || Object.keys(tidakDinilai).length > 0;

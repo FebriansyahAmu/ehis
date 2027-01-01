@@ -15,7 +15,10 @@ export interface EntriCairan {
   shift: Shift;
   tipe: ArahCairan;
   volume: number;
+  batal?: object | null;
 }
+
+const dihitung = (entri: readonly EntriCairan[]): EntriCairan[] => entri.filter(({ batal }) => !batal);
 
 export interface IwlManual {
   tanggal: string;
@@ -115,7 +118,7 @@ const jumlah = (entri: readonly EntriCairan[], tipe: ArahCairan): number =>
   entri.reduce((total, e) => (e.tipe === tipe ? total + e.volume : total), 0);
 
 export function balansHari(sumber: SumberBalans, tanggal: string): BalansHari {
-  const hariItu = sumber.entri.filter((e) => e.tanggal === tanggal);
+  const hariItu = dihitung(sumber.entri).filter((e) => e.tanggal === tanggal);
   const iwlHari = iwlPada(tanggal, sumber.pengukuran, sumber.iwlManual);
   const perShift = Object.fromEntries(SHIFT.map((shift) => {
     const entri = hariItu.filter((e) => e.shift === shift);
@@ -138,7 +141,8 @@ export function balansHari(sumber: SumberBalans, tanggal: string): BalansHari {
 }
 
 export function riwayatBalans(sumber: SumberBalans): BalansHari[] {
-  const { entri, aturan, masa, kini } = sumber;
+  const { aturan, masa, kini } = sumber;
+  const entri = dihitung(sumber.entri);
   if (entri.length === 0) return [];
   const dicatat = entri.map((e) => e.tanggal);
   const awal = dicatat.reduce(terdahulu, dinasPada(aturan, masa.mulai).tanggal);

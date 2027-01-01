@@ -151,10 +151,31 @@ export function tinggiTerakhir(kunjunganId: string, tx?: Tx) {
   });
 }
 
-export function suhuDanBerat(kunjunganId: string, tx?: Tx) {
+const SUHU_DAN_BERAT = { suhu: true, beratBadan: true, waktuObservasi: true } satisfies Prisma.ObservationSelect;
+
+export function suhuDanBerat(kunjunganIds: readonly string[], tx?: Tx) {
   return db(tx).observation.findMany({
-    where: { ...berlaku([kunjunganId]), OR: [{ suhu: { not: null } }, { beratBadan: { not: null } }] },
+    where: { ...berlaku(kunjunganIds), OR: [{ suhu: { not: null } }, { beratBadan: { not: null } }] },
     orderBy: TERBARU_DULU,
-    select: { suhu: true, beratBadan: true, waktuObservasi: true },
+    select: SUHU_DAN_BERAT,
+  });
+}
+
+export async function suhuDanBeratPada(kunjunganIds: readonly string[], sebelum: Date, tx?: Tx) {
+  const cari = (where: Prisma.ObservationWhereInput, orderBy: Prisma.ObservationOrderByWithRelationInput[]) =>
+    db(tx).observation.findFirst({ where: { ...berlaku(kunjunganIds), ...where }, orderBy, select: SUHU_DAN_BERAT });
+  const baris = await Promise.all([
+    cari({ beratBadan: { gt: 0 }, waktuObservasi: { gte: sebelum } }, TERLAMA_DULU),
+    cari({ beratBadan: { gt: 0 }, waktuObservasi: { lt: sebelum } }, TERBARU_DULU),
+    cari({ suhu: { not: null }, waktuObservasi: { lt: sebelum } }, TERBARU_DULU),
+  ]);
+  return baris.flatMap((b) => b ?? []).sort((a, b) => b.waktuObservasi.getTime() - a.waktuObservasi.getTime());
+}
+
+export function ventilatorTerakhir(kunjunganIds: readonly string[], sejak: Date, tx?: Tx) {
+  return db(tx).observation.findFirst({
+    where: { ...berlaku(kunjunganIds), waktuObservasi: { gte: sejak }, pantau: { is: { ventMode: { not: null } } } },
+    orderBy: TERBARU_DULU,
+    select: { waktuObservasi: true, pantau: true },
   });
 }

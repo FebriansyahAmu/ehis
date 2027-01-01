@@ -1,19 +1,25 @@
 import { useState } from "react";
 import { jamLokal } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
+import { CairanJam } from "./cairan/CairanJam";
 import { RincianUkur } from "./RincianUkur";
 import type { IsiLembar } from "./TabelPantau";
 
-export function JamPantau({ kunjunganId, jam, acuan, aksi }: IsiLembar) {
+const sebutIsi = (pengukuran: number, cairan: number): string =>
+  [pengukuran > 0 && `${pengukuran} pengukuran`, cairan > 0 && `${cairan} catatan cairan`].filter(Boolean).join(", ") || "belum ada catatan";
+
+export function JamPantau({ kunjunganId, jam: perJam, acuan, cairan, aksi, onBatalkanCairan }: IsiLembar) {
   const [pilihan, setPilihan] = useState<string | null>(null);
-  const terbaru = jam.findLast(({ baris }) => baris.length > 0) ?? jam[0];
-  const terpilih = jam.find(({ mulaiAt }) => mulaiAt === pilihan) ?? terbaru;
+  const jam = perJam.map((satu, i) => ({ ...satu, cairan: cairan.jam[i] }));
+  const terisi = ({ baris, cairan: { entri } }: (typeof jam)[number]) => baris.length > 0 || entri.length > 0;
+  const terpilih = jam.find(({ mulaiAt }) => mulaiAt === pilihan) ?? jam.findLast(terisi) ?? jam[0];
   if (!terpilih) return null;
 
   return (
     <div className="space-y-3">
       <div role="group" aria-label="Pilih jam" className="grid grid-cols-6 gap-1 @md:grid-cols-8 @xl:grid-cols-12">
-        {jam.map(({ mulaiAt, baris }) => {
+        {jam.map((satu) => {
+          const { mulaiAt, baris } = satu;
           const aktif = mulaiAt === terpilih.mulaiAt;
           const label = jamLokal(mulaiAt);
           return (
@@ -21,11 +27,11 @@ export function JamPantau({ kunjunganId, jam, acuan, aksi }: IsiLembar) {
               key={mulaiAt}
               type="button"
               aria-pressed={aktif}
-              aria-label={`Jam ${label}, ${baris.length > 0 ? `${baris.length} pengukuran` : "belum ada pengukuran"}`}
+              aria-label={`Jam ${label}, ${sebutIsi(baris.length, satu.cairan.entri.length)}`}
               onClick={() => setPilihan(mulaiAt)}
               className={cn(
                 "flex h-9 flex-col items-center justify-center rounded-md text-[11px] tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                aktif ? "bg-emerald-600 font-semibold text-white" : baris.length > 0 ? "bg-emerald-50 font-medium text-emerald-900 hover:bg-emerald-100" : "bg-slate-50 text-slate-600 hover:bg-slate-100",
+                aktif ? "bg-emerald-600 font-semibold text-white" : terisi(satu) ? "bg-emerald-50 font-medium text-emerald-900 hover:bg-emerald-100" : "bg-slate-50 text-slate-600 hover:bg-slate-100",
               )}
             >
               {label}
@@ -41,6 +47,7 @@ export function JamPantau({ kunjunganId, jam, acuan, aksi }: IsiLembar) {
           </li>
         ))}
       </ul>
+      <CairanJam jam={terpilih.cairan} onBatalkan={onBatalkanCairan} />
     </div>
   );
 }

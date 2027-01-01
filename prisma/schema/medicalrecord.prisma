@@ -238,6 +238,14 @@ model PantauIntensif {
   camPikiran    Boolean? @map("cam_pikiran")
   tidakDinilai  Json     @default("{}") @map("tidak_dinilai")
 
+  ventMode    String? @map("vent_mode")
+  ventTidal   Int?    @map("vent_tidal")
+  ventLaju    Int?    @map("vent_laju")
+  ventTekanan Int?    @map("vent_tekanan")
+  ventPeep    Int?    @map("vent_peep")
+  ventPuncak  Int?    @map("vent_puncak")
+  ventPlato   Int?    @map("vent_plato")
+
   @@map("pantau_intensif")
   @@schema("medicalrecord")
 }
@@ -2703,7 +2711,7 @@ model IntakeOutput {
   tipe        String // intake/output (Zod)
   kategori    String // IntakeKategori (Oral/IV/NGT/Transfusi/Lainnya) | OutputKategori (Urine/Drainase/Feses/Muntah/Perdarahan/Lainnya)
   subKategori String @default("") @map("sub_kategori")
-  volume      Int    // mL (> 0)
+  volume      Int
   shift       String // Pagi/Siang/Malam (label periode; bisa diturunkan dari waktu)
   catatan     String @default("")
 
@@ -2714,10 +2722,15 @@ model IntakeOutput {
   authorPegawaiId String?  @map("author_pegawai_id") @db.Uuid
 
   // ── Audit (append-only + soft-delete entered-in-error) ──
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  kirimanId     String?   @map("kiriman_id") @db.Uuid
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedOleh   String?   @map("deleted_oleh")
+  deletedUserId String?   @map("deleted_user_id") @db.Uuid
+  alasanHapus   String?   @map("alasan_hapus")
 
   @@index([kunjunganId, waktu]) // time-series per kunjungan
+  @@index([kirimanId])
   @@map("intake_output")
   @@schema("medicalrecord")
 }
