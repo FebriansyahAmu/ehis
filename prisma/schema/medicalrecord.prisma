@@ -169,6 +169,7 @@ model Observation {
   // ── Tanda-tanda vital (mirror IGDVitalSigns) ──
   tdSistolik  Int?   @map("td_sistolik")
   tdDiastolik Int?   @map("td_diastolik")
+  mapArteri   Int?   @map("map_arteri")
   nadi        Int?
   respirasi   Int?
   suhu        Float?
@@ -201,12 +202,43 @@ model Observation {
   ditarikUserId String?      @map("ditarik_user_id") @db.Uuid
   alasanTarik   String?      @map("alasan_tarik")
 
+  pantau PantauIntensif?
+
   // ── Audit (append-only: tanpa updatedAt/soft-delete; version utk konsistensi) ──
   version   Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([kunjunganId, waktuObservasi]) // time-series per kunjungan (terbaru dulu)
   @@map("observation")
+  @@schema("medicalrecord")
+}
+
+model PantauIntensif {
+  observasiId String      @id @map("observasi_id") @db.Uuid
+  observasi   Observation @relation(fields: [observasiId], references: [id], onDelete: Restrict)
+
+  irama         String?
+  cvp           Int?
+  etco2         Int?
+  fio2          Int?
+  fio2Perkiraan Boolean @default(false) @map("fio2_perkiraan")
+
+  pupilKanan  Int?    @map("pupil_kanan")
+  reaksiKanan String? @map("reaksi_kanan")
+  pupilKiri   Int?    @map("pupil_kiri")
+  reaksiKiri  String? @map("reaksi_kiri")
+
+  rass          Int?
+  cpotWajah     Int?     @map("cpot_wajah")
+  cpotGerakan   Int?     @map("cpot_gerakan")
+  cpotOtot      Int?     @map("cpot_otot")
+  cpotVentilasi Int?     @map("cpot_ventilasi")
+  camBerubah    Boolean? @map("cam_berubah")
+  camPerhatian  Boolean? @map("cam_perhatian")
+  camPikiran    Boolean? @map("cam_pikiran")
+  tidakDinilai  Json     @default("{}") @map("tidak_dinilai")
+
+  @@map("pantau_intensif")
   @@schema("medicalrecord")
 }
 

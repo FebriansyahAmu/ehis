@@ -28,7 +28,7 @@ export function IsianWaktu({ id, waktu, galat, wajib = false, onUbah }: Props) {
       ) : (
         <>
           <Label htmlFor={kunci} className="text-xs text-slate-800">Jam pengukuran</Label>
-          <DateTimePicker id={kunci} value={waktu} onChange={onUbah} className="w-60 max-w-full" />
+          <div className="w-60 max-w-full"><DateTimePicker id={kunci} value={waktu} onChange={onUbah} /></div>
           {!wajib && (
             <Button type="button" variant="ghost" size="xs" onClick={() => onUbah(null)} className={SENTUH}>Pakai jam sekarang</Button>
           )}

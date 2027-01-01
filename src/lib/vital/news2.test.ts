@@ -28,6 +28,13 @@ describe("NEWS2", () => {
     expect(hitung({ spo2: null, suhu: null }, null)).toEqual({ keadaan: "kurang", kurang: ["SpO₂", "suhu", "kesadaran"] });
   });
 
+  it("oksigen tambahan menambah dua, dan hanya diminta dari lembar pantau", () => {
+    const dengan = (fio2: number | null) => hitungNews2({ vitalSigns: { ...tanpaUkuran().vitalSigns, ...NORMAL }, statusKesadaran: "Compos_Mentis", pantau: { fio2 } }, 50);
+    expect(dengan(40)).toEqual({ keadaan: "ada", skor: 2, tingkat: "rendah" });
+    expect(dengan(21)).toEqual({ keadaan: "ada", skor: 0, tingkat: "rendah" });
+    expect(dengan(null)).toEqual({ keadaan: "kurang", kurang: ["FiO₂"] });
+  });
+
   it("tidak dipakai untuk pasien di bawah 16 tahun", () => {
     expect(hitung({}, "Compos_Mentis", 15)).toEqual({ keadaan: "anak" });
     expect(hitung({}, "Compos_Mentis", 16).keadaan).toBe("ada");

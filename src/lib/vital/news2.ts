@@ -1,3 +1,4 @@
+import { UDARA_RUANG } from "./oksigen";
 import type { Pengukuran } from "./parameter";
 
 export type TingkatNews2 = "rendah" | "sedang" | "tinggi";
@@ -24,6 +25,7 @@ const NAMA: Record<keyof typeof PITA, string> = {
 };
 
 const POIN_KESADARAN_MENURUN = 3;
+const POIN_OKSIGEN = 2;
 const SKOR_TINGGI = 7;
 const SKOR_SEDANG = 5;
 
@@ -34,15 +36,21 @@ const tingkatDari = (skor: number, poin: readonly number[]): TingkatNews2 => {
   return skor >= SKOR_SEDANG || poin.includes(3) ? "sedang" : "rendah";
 };
 
-export function hitungNews2({ vitalSigns, statusKesadaran }: Pick<Pengukuran, "vitalSigns" | "statusKesadaran">, umurTahun: number | null): HasilNews2 {
+interface BahanNews2 extends Pick<Pengukuran, "vitalSigns" | "statusKesadaran"> {
+  pantau?: { fio2: number | null } | null;
+}
+
+export function hitungNews2({ vitalSigns, statusKesadaran, pantau }: BahanNews2, umurTahun: number | null): HasilNews2 {
   if (umurTahun !== null && umurTahun < UMUR_TERENDAH) return { keadaan: "anak" };
   const ukuran = Object.keys(PITA) as (keyof typeof PITA)[];
   const kurang = ukuran.filter((u) => !Number.isFinite(vitalSigns[u])).map((u) => NAMA[u]);
   if (statusKesadaran === null) kurang.push("kesadaran");
+  if (pantau?.fio2 === null) kurang.push("FiO₂");
   if (kurang.length > 0) return { keadaan: "kurang", kurang };
   const poin = [
     ...ukuran.map((u) => poinPita(vitalSigns[u] ?? 0, PITA[u])),
     statusKesadaran === "Compos_Mentis" ? 0 : POIN_KESADARAN_MENURUN,
+    (pantau?.fio2 ?? UDARA_RUANG) > UDARA_RUANG ? POIN_OKSIGEN : 0,
   ];
   const skor = poin.reduce((a, b) => a + b, 0);
   return { keadaan: "ada", skor, tingkat: tingkatDari(skor, poin) };

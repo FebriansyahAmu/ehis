@@ -1,0 +1,180 @@
+import { angkaVital, bacaUkuran, type UkuranTampil } from "@/lib/vital/bacaan";
+import type { KelompokUmur } from "@/lib/vital/batas";
+import { hitungNews2, type TingkatNews2 } from "@/lib/vital/news2";
+import type { Pengukuran, StatusKesadaran } from "@/lib/vital/parameter";
+import { BATAS_TAB, peringatanVital, type Tingkat } from "@/lib/vital/peringatan";
+import { mapDari } from "@/lib/vital/tekanan";
+import {
+  ARTI_RASS, BAGIAN_CPOT, LABEL_ALASAN_PANTAU, LABEL_IRAMA, LABEL_REAKSI, SKALA_CPOT, iramaGawat, type IsiPantau, type NilaiCpot, type Pupil,
+} from "./isi";
+import { cpotNyeri, hasilCam, pupilJanggal, skalaDewasa, totalCpot } from "./nilai";
+
+export interface Acuan {
+  kelompok: KelompokUmur | null;
+  umurTahun: number | null;
+}
+
+export type PengukuranPantau = Pengukuran & { pantau: IsiPantau | null };
+
+export interface Sel {
+  nilai: string | null;
+  tanda: string | null;
+  arti: string | null;
+  tidakDinilai: string | null;
+  tingkat: Tingkat;
+}
+
+const KOSONG: Sel = { nilai: null, tanda: null, arti: null, tidakDinilai: null, tingkat: "kosong" };
+
+const berisi = (nilai: string, isi: Partial<Sel> = {}): Sel => ({ ...KOSONG, tingkat: "netral", ...isi, nilai });
+const angka = (nilai: number | null | undefined): Sel => (nilai == null ? KOSONG : berisi(String(nilai)));
+
+export const tulisRass = (rass: number): string => (rass < 0 ? `−${-rass}` : rass > 0 ? `+${rass}` : "0");
+
+function dariVital(ukuran: UkuranTampil, berwarna = true) {
+  return (p: PengukuranPantau, { kelompok }: Acuan): Sel => {
+    const { nilai, rinci, alasan } = bacaUkuran(ukuran, p);
+    if (nilai === null) return { ...KOSONG, tidakDinilai: alasan };
+    const { tingkat, arah } = peringatanVital(ukuran, p, BATAS_TAB, kelompok);
+    return berisi(nilai, berwarna ? { tingkat, arti: arah ?? (ukuran === "td" ? null : rinci) } : {});
+  };
+}
+
+const KESADARAN_SINGKAT: Record<StatusKesadaran, string> = {
+  Compos_Mentis: "CM", Apatis: "Apatis", Somnolen: "Somnolen", Sopor: "Sopor", Koma: "Koma",
+};
+
+function bacaKesadaran(p: PengukuranPantau, acuan: Acuan): Sel {
+  const sel = dariVital("kesadaran")(p, acuan);
+  return p.statusKesadaran ? { ...sel, nilai: KESADARAN_SINGKAT[p.statusKesadaran], arti: sel.nilai } : sel;
+}
+
+function bacaMap({ vitalSigns }: PengukuranPantau): Sel {
+  const map = mapDari(vitalSigns);
+  if (!map) return KOSONG;
+  return map.asal === "Arteri" ? berisi(String(map.nilai), { tanda: "A", arti: "Dari jalur arteri" }) : berisi(String(map.nilai), { arti: "Terhitung dari tekanan darah" });
+}
+
+function bacaIrama({ pantau }: PengukuranPantau): Sel {
+  if (!pantau?.irama) return KOSONG;
+  const { singkat, label } = LABEL_IRAMA[pantau.irama];
+  return berisi(singkat, { arti: label, tingkat: iramaGawat(pantau.irama) ? "kritis" : "netral" });
+}
+
+function bacaFio2({ pantau }: PengukuranPantau): Sel {
+  const sel = angka(pantau?.fio2);
+  return pantau?.fio2Perkiraan ? { ...sel, tanda: "±", arti: "Perkiraan dari aliran kanul nasal" } : sel;
+}
+
+const tulisPupil = ({ ukuran, reaksi }: Pupil): string => `${ukuran ?? ""}${LABEL_REAKSI[reaksi].tanda}`;
+const artiPupil = (sisi: string, pupil: Pupil | null): string | null =>
+  pupil && `${sisi} ${[pupil.ukuran && `${pupil.ukuran} mm`, LABEL_REAKSI[pupil.reaksi].label.toLowerCase()].filter(Boolean).join(", ")}`;
+
+function bacaPupil({ pantau }: PengukuranPantau): Sel {
+  const { pupilKanan: kanan = null, pupilKiri: kiri = null } = pantau ?? {};
+  if (!kanan && !kiri) return KOSONG;
+  const janggal = pupilJanggal(kanan, kiri);
+  return berisi([kanan, kiri].map((p) => (p ? tulisPupil(p) : "·")).join(" "), {
+    arti: [artiPupil("Kanan", kanan), artiPupil("kiri", kiri), janggal?.toLowerCase()].filter(Boolean).join("; "),
+    tingkat: janggal ? "waspada" : "netral",
+  });
+}
+
+function bacaRass({ pantau }: PengukuranPantau): Sel {
+  if (!pantau) return KOSONG;
+  const { rass, tidakDinilai: { rass: alasan } } = pantau;
+  if (rass === null) return { ...KOSONG, tidakDinilai: alasan ? LABEL_ALASAN_PANTAU[alasan] : null };
+  return berisi(tulisRass(rass), { arti: ARTI_RASS[rass] });
+}
+
+const rincianCpot = (cpot: NilaiCpot): string => BAGIAN_CPOT.map((b) => `${SKALA_CPOT[b].judul.toLowerCase()} ${cpot[b]}`).join(", ");
+
+function bacaNyeri(p: PengukuranPantau, acuan: Acuan): Sel {
+  const cpot = p.pantau?.cpot;
+  if (!cpot) return dariVital("skalaNyeri")(p, acuan);
+  const total = totalCpot(cpot);
+  return berisi(`CPOT ${total}`, { arti: `CPOT ${total} dari 8: ${rincianCpot(cpot)}`, tingkat: cpotNyeri(total) ? "waspada" : "normal" });
+}
+
+function bacaCam({ pantau }: PengukuranPantau): Sel {
+  const hasil = pantau && hasilCam(pantau.rass, pantau.cam);
+  if (hasil) return berisi(hasil, { arti: hasil === "Positif" ? "Delirium" : "Tidak delirium", tingkat: hasil === "Positif" ? "waspada" : "normal" });
+  const alasan = pantau?.tidakDinilai.cam;
+  return { ...KOSONG, tidakDinilai: alasan ? LABEL_ALASAN_PANTAU[alasan] : null };
+}
+
+const TINGKAT_NEWS2: Record<TingkatNews2, Tingkat> = { rendah: "normal", sedang: "waspada", tinggi: "kritis" };
+
+function bacaNews2(p: PengukuranPantau, { umurTahun }: Acuan): Sel {
+  const hasil = hitungNews2(p, umurTahun);
+  if (hasil.keadaan === "anak") return KOSONG;
+  if (hasil.keadaan === "kurang") return { ...KOSONG, arti: `Belum bisa dihitung, kurang ${hasil.kurang.join(", ")}` };
+  return berisi(String(hasil.skor), { arti: `Risiko ${hasil.tingkat}`, tingkat: TINGKAT_NEWS2[hasil.tingkat] });
+}
+
+export interface ParameterPantau {
+  kunci: string;
+  label: string;
+  satuan: string;
+  baca: (pengukuran: PengukuranPantau, acuan: Acuan) => Sel;
+  hanyaDewasa?: true;
+}
+
+export interface KelompokPantau {
+  judul: string;
+  parameter: readonly ParameterPantau[];
+}
+
+const MAP: ParameterPantau = { kunci: "map", label: "MAP", satuan: "mmHg", baca: bacaMap };
+const IRAMA: ParameterPantau = { kunci: "irama", label: "Irama", satuan: "", baca: bacaIrama };
+const CVP: ParameterPantau = { kunci: "cvp", label: "CVP", satuan: "mmHg", baca: ({ pantau }) => angka(pantau?.cvp) };
+const FIO2: ParameterPantau = { kunci: "fio2", label: "FiO₂", satuan: "%", baca: bacaFio2 };
+const ETCO2: ParameterPantau = { kunci: "etco2", label: "EtCO₂", satuan: "mmHg", baca: ({ pantau }) => angka(pantau?.etco2) };
+const RASS: ParameterPantau = { kunci: "rass", label: "RASS", satuan: "", baca: bacaRass, hanyaDewasa: true };
+const PUPIL: ParameterPantau = { kunci: "pupil", label: "Pupil kanan kiri", satuan: "", baca: bacaPupil };
+const NYERI: ParameterPantau = { kunci: "nyeri", label: "Nyeri", satuan: "", baca: bacaNyeri };
+const CAM: ParameterPantau = { kunci: "cam", label: "CAM-ICU", satuan: "", baca: bacaCam, hanyaDewasa: true };
+const NEWS2: ParameterPantau = { kunci: "news2", label: "NEWS2", satuan: "", baca: bacaNews2, hanyaDewasa: true };
+
+const KELOMPOK: readonly KelompokPantau[] = [
+  {
+    judul: "Sirkulasi",
+    parameter: [
+      { kunci: "td", label: "Tekanan darah", satuan: "mmHg", baca: dariVital("td") }, MAP,
+      { kunci: "nadi", label: "Nadi", satuan: "x/mnt", baca: dariVital("nadi") }, IRAMA, CVP,
+    ],
+  },
+  {
+    judul: "Pernapasan",
+    parameter: [
+      { kunci: "respirasi", label: "Laju napas", satuan: "x/mnt", baca: dariVital("respirasi") },
+      { kunci: "spo2", label: "SpO₂", satuan: "%", baca: dariVital("spo2", false) }, FIO2, ETCO2,
+    ],
+  },
+  {
+    judul: "Kesadaran dan nyeri",
+    parameter: [
+      { kunci: "gcs", label: "GCS", satuan: "", baca: dariVital("gcs") },
+      { kunci: "kesadaran", label: "Kesadaran", satuan: "", baca: bacaKesadaran }, RASS, PUPIL, NYERI, CAM,
+    ],
+  },
+  { judul: "Suhu dan skor", parameter: [{ kunci: "suhu", label: "Suhu", satuan: "°C", baca: dariVital("suhu") }, NEWS2] },
+];
+
+export const kelompokPantau = ({ kelompok }: Acuan): KelompokPantau[] =>
+  KELOMPOK.map(({ judul, parameter }) => ({ judul, parameter: parameter.filter((p) => !p.hanyaDewasa || skalaDewasa(kelompok)) }));
+
+const TANPA_ACUAN: Acuan = { kelompok: null, umurTahun: null };
+
+export function sebutPantau(pengukuran: PengukuranPantau): string | null {
+  const arteri = pengukuran.vitalSigns.mapArteri !== undefined ? [MAP] : [];
+  const cpot = pengukuran.pantau?.cpot ? [{ ...NYERI, label: "" }] : [];
+  const isi = [...arteri, IRAMA, CVP, FIO2, ETCO2, RASS, PUPIL, ...cpot, CAM].flatMap(({ label, satuan, baca }) => {
+    const { nilai } = baca(pengukuran, TANPA_ACUAN);
+    return nilai === null ? [] : [[label, nilai, satuan].filter(Boolean).join(" ")];
+  });
+  return isi.join(", ") || null;
+}
+
+export const beratTinggi = ({ vitalSigns: { beratBadan, tinggiBadan } }: Pengukuran): string | null =>
+  [beratBadan && `Berat ${angkaVital(beratBadan)} kg`, tinggiBadan && `Tinggi ${angkaVital(tinggiBadan)} cm`].filter(Boolean).join(", ") || null;

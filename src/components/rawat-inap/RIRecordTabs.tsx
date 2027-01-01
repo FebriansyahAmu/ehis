@@ -47,7 +47,8 @@ import RujukanKeluarTab    from "@/components/shared/medical-records/rujukanKelu
 import { KeluarIntensifTab } from "@/components/intensif/keluar/KeluarIntensifTab";
 import type { TabTujuan } from "@/components/intensif/keluar/tabTujuan";
 import { KriteriaIntensifTab } from "@/components/intensif/kriteria/KriteriaIntensifTab";
-import { TAB_INTENSIF } from "@/components/intensif/tabIntensif";
+import { DIGANTI_LEMBAR_PANTAU, TAB_INTENSIF, TAB_UTAMA_INTENSIF, useTabIntensif } from "@/components/intensif/tabIntensif";
+import { LembarPantauTab } from "@/components/shared/medical-records/pantau/LembarPantauTab";
 import { BatasTerapiTab } from "@/components/shared/medical-records/batasTerapi/BatasTerapiTab";
 import { DRAF_BATAS_TERAPI } from "@/components/shared/medical-records/batasTerapi/isianBatas";
 import { DRAF_PERTEMUAN } from "@/components/shared/medical-records/batasTerapi/isianPertemuan";
@@ -129,11 +130,16 @@ const KELOMPOK_BANGSAL: readonly KelompokTab[] = [
   { judul: "Layanan", tab: LAYANAN },
 ];
 
-const UTAMA_INTENSIF: readonly TabId[] = ["ttv", "batas-terapi", "kriteria-intensif", "keluar-intensif", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
+const UTAMA_INTENSIF: readonly TabId[] = [TAB_UTAMA_INTENSIF, "batas-terapi", "kriteria-intensif", "keluar-intensif", "cppt", "mar", "resep", "terapi", "ventilator", "intake-output"];
 
 const KELOMPOK_INTENSIF: readonly KelompokTab[] = [
   { judul: "Perawatan Intensif", tab: UTAMA_INTENSIF.flatMap((id) => ALL_TABS.find((t) => t.id === id) ?? []) },
-  ...KELOMPOK_BANGSAL.map(({ judul, tab }) => ({ judul, tab: tab.filter((t) => !UTAMA_INTENSIF.includes(t.id)) })),
+  ...KELOMPOK_BANGSAL.map(({ judul, tab }) => ({ judul, tab: tab.filter(({ id }) => id !== DIGANTI_LEMBAR_PANTAU && !UTAMA_INTENSIF.includes(id)) })),
+];
+
+const KELOMPOK_SUSULAN: readonly KelompokTab[] = [
+  { judul: "Perawatan Intensif", tab: KHUSUS_INTENSIF.filter(({ id }) => id === TAB_UTAMA_INTENSIF) },
+  ...KELOMPOK_BANGSAL,
 ];
 
 const TAB_KELUAR: Partial<Record<TabTujuan, TabId>> = { rujukan: "rujukan-keluar", pulang: "pasien-pulang" };
@@ -190,10 +196,11 @@ export default function RIRecordTabs({
   tabDiminta?: PermintaanTab | null;
 }) {
   // Default = Asesmen Awal: pintu masuk dokumentasi RI (SNARS AP 1, wajib 24 jam pertama).
-  const tabAwal: TabId = intensif ? UTAMA_INTENSIF[0] : "asesmen-awal";
+  const tabAwal: TabId = intensif ? TAB_UTAMA_INTENSIF : "asesmen-awal";
   const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, tabAwal, useMenuDiminta(ALL_TABS));
   useBukaTabDiminta(tabDiminta, setActive);
-  const kelompok = intensif ? KELOMPOK_INTENSIF : KELOMPOK_BANGSAL;
+  const tabIntensif = useTabIntensif(intensif, patient.id);
+  const kelompok = intensif ? KELOMPOK_INTENSIF : tabIntensif.length > 0 ? KELOMPOK_SUSULAN : KELOMPOK_BANGSAL;
   const active = kelompok.some(({ tab }) => tab.some((t) => t.id === diingat)) ? diingat : tabAwal;
   const { session, can } = useSession();
   const dokterIntensif = !!session?.pegawaiId && can("clinical.intensif", "update");
@@ -349,6 +356,7 @@ export default function RIRecordTabs({
             {active === "intake-output" && <IntakeOutputTab   patient={patient} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
+            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} />}
             {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "keluar-intensif" && <KeluarIntensifTab kunjunganId={patient.id} onBukaTab={(tab) => setActive(TAB_KELUAR[tab] ?? tab)} />}
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}

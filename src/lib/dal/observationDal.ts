@@ -13,20 +13,20 @@ export interface TarikData {
 
 const TERBARU_DULU = [{ waktuObservasi: "desc" }, { createdAt: "desc" }, { id: "desc" }] satisfies Prisma.ObservationOrderByWithRelationInput[];
 const TERLAMA_DULU = [{ waktuObservasi: "asc" }, { createdAt: "asc" }, { id: "asc" }] satisfies Prisma.ObservationOrderByWithRelationInput[];
-const DENGAN_PENGGANTI = { pengganti: { select: { id: true } } } satisfies Prisma.ObservationInclude;
+const DENGAN_RINCIAN = { pengganti: { select: { id: true } }, pantau: true } satisfies Prisma.ObservationInclude;
 
 const PENGUKURAN = {
   kunjunganId: true, beratBadan: true, tinggiBadan: true,
-  tdSistolik: true, tdDiastolik: true, nadi: true, respirasi: true, suhu: true, spo2: true, gcsEye: true, gcsVerbal: true, gcsMotor: true,
+  tdSistolik: true, tdDiastolik: true, mapArteri: true, nadi: true, respirasi: true, suhu: true, spo2: true, gcsEye: true, gcsVerbal: true, gcsMotor: true,
   skalaNyeri: true, statusKesadaran: true, tidakDinilai: true, waktuObservasi: true,
 } satisfies Prisma.ObservationSelect;
 
 const KOLOM_NILAI = [
-  "tdSistolik", "nadi", "respirasi", "suhu", "spo2", "gcsEye", "gcsVerbal", "gcsMotor", "skalaNyeri", "statusKesadaran",
+  "tdSistolik", "mapArteri", "nadi", "respirasi", "suhu", "spo2", "gcsEye", "gcsVerbal", "gcsMotor", "skalaNyeri", "statusKesadaran",
 ] as const satisfies readonly (keyof Prisma.ObservationWhereInput)[];
 
-type UkuranDicari = ParameterVital | "beratBadan" | "tinggiBadan";
-const SEMUA_UKURAN: readonly UkuranDicari[] = [...PARAMETER_VITAL, "beratBadan", "tinggiBadan"];
+type UkuranDicari = ParameterVital | "mapArteri" | "beratBadan" | "tinggiBadan";
+const SEMUA_UKURAN: readonly UkuranDicari[] = [...PARAMETER_VITAL, "mapArteri", "beratBadan", "tinggiBadan"];
 
 const berlaku = (kunjunganIds: readonly string[]): Prisma.ObservationWhereInput => ({ kunjunganId: { in: [...kunjunganIds] }, ditarikAt: null });
 const terukur = (kunjunganIds: readonly string[]): Prisma.ObservationWhereInput => ({
@@ -37,11 +37,11 @@ const terukur = (kunjunganIds: readonly string[]): Prisma.ObservationWhereInput 
 export type ObservationEntity = Awaited<ReturnType<typeof create>>;
 
 export function create(data: CreateObservationData, tx?: Tx) {
-  return db(tx).observation.create({ data, include: DENGAN_PENGGANTI });
+  return db(tx).observation.create({ data, include: DENGAN_RINCIAN });
 }
 
 export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
-  return db(tx).observation.findFirst({ where: { id, kunjunganId }, include: DENGAN_PENGGANTI });
+  return db(tx).observation.findFirst({ where: { id, kunjunganId }, include: DENGAN_RINCIAN });
 }
 
 export async function tarik(id: string, kunjunganId: string, data: TarikData, tx?: Tx): Promise<boolean> {
@@ -52,11 +52,36 @@ export async function tarik(id: string, kunjunganId: string, data: TarikData, tx
 export function halaman(kunjunganId: string, { limit, cursor }: { limit: number; cursor?: string }, tx?: Tx) {
   return db(tx).observation.findMany({
     where: { kunjunganId },
-    include: DENGAN_PENGGANTI,
+    include: DENGAN_RINCIAN,
     orderBy: TERBARU_DULU,
     take: limit,
     ...(cursor && { cursor: { id: cursor, kunjunganId }, skip: 1 }),
   });
+}
+
+export function rentang(kunjunganIds: readonly string[], mulai: Date, akhir: Date, tx?: Tx) {
+  return db(tx).observation.findMany({
+    where: { kunjunganId: { in: [...kunjunganIds] }, waktuObservasi: { gte: mulai, lt: akhir } },
+    include: DENGAN_RINCIAN,
+    orderBy: TERLAMA_DULU,
+  });
+}
+
+export function pantauTerakhir(kunjunganIds: readonly string[], tx?: Tx) {
+  return db(tx).observation.findFirst({
+    where: { ...berlaku(kunjunganIds), pantau: { isNot: null } },
+    include: DENGAN_RINCIAN,
+    orderBy: TERBARU_DULU,
+  });
+}
+
+export async function fio2Sejak(kunjunganIds: readonly string[], sejak: Date, tx?: Tx) {
+  const baris = await db(tx).observation.findMany({
+    where: { ...berlaku(kunjunganIds), waktuObservasi: { gte: sejak }, pantau: { is: { fio2: { not: null } } } },
+    orderBy: TERBARU_DULU,
+    select: { waktuObservasi: true, pantau: { select: { fio2: true, fio2Perkiraan: true } } },
+  });
+  return baris.flatMap(({ waktuObservasi: waktu, pantau }) => (pantau?.fio2 ? [{ waktu, fio2: pantau.fio2, perkiraan: pantau.fio2Perkiraan }] : []));
 }
 
 export async function pengukuranTerbaru(kunjunganIds: readonly string[], ukuran: readonly UkuranDicari[] = SEMUA_UKURAN, tx?: Tx) {
@@ -71,6 +96,7 @@ export async function pengukuranTerbaru(kunjunganIds: readonly string[], ukuran:
           AND o.ditarik_at IS NULL
           AND (o.tidak_dinilai ->> u.nama <> 'Tidak_Diukur' OR CASE u.nama
             WHEN 'td' THEN o.td_sistolik IS NOT NULL
+            WHEN 'mapArteri' THEN o.map_arteri IS NOT NULL
             WHEN 'nadi' THEN o.nadi IS NOT NULL
             WHEN 'respirasi' THEN o.respirasi IS NOT NULL
             WHEN 'suhu' THEN o.suhu IS NOT NULL
@@ -95,7 +121,7 @@ export async function terakhirDiukur(kunjunganIds: readonly string[], tx?: Tx): 
 }
 
 const ujung = (kunjunganId: string, orderBy: Prisma.ObservationOrderByWithRelationInput[], tx?: Tx) =>
-  db(tx).observation.findFirst({ where: terukur([kunjunganId]), include: DENGAN_PENGGANTI, orderBy });
+  db(tx).observation.findFirst({ where: terukur([kunjunganId]), include: DENGAN_RINCIAN, orderBy });
 
 export const pertama = (kunjunganId: string, tx?: Tx) => ujung(kunjunganId, TERLAMA_DULU, tx);
 export const terakhir = (kunjunganId: string, tx?: Tx) => ujung(kunjunganId, TERBARU_DULU, tx);

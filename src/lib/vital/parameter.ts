@@ -17,6 +17,7 @@ export type KunciUkur = (typeof KUNCI_UKUR)[number];
 export type UkuranVital = Record<KunciUkur, number | null>;
 
 export interface TandaVital extends UkuranVital {
+  mapArteri?: number;
   beratBadan?: number;
   tinggiBadan?: number;
 }
@@ -38,7 +39,7 @@ export const LABEL_PARAMETER: Record<ParameterVital, string> = {
 };
 
 export const ALASAN_TIDAK_DINILAI = [
-  "Terintubasi", "Tersedasi", "Menolak", "Tidak_Kooperatif", "Tidak_Terukur", "Kondisi_Setempat", "Palpasi", "Tidak_Diukur",
+  "Terintubasi", "Tersedasi", "Menolak", "Tidak_Kooperatif", "Tidak_Terukur", "Kondisi_Setempat", "Palpasi", "Dinilai_CPOT", "Tidak_Diukur",
 ] as const;
 export type AlasanTidakDinilai = (typeof ALASAN_TIDAK_DINILAI)[number];
 
@@ -50,6 +51,7 @@ export const LABEL_ALASAN: Record<AlasanTidakDinilai, string> = {
   Tidak_Terukur: "Tidak terbaca alat",
   Kondisi_Setempat: "Luka, bengkak, atau gips",
   Palpasi: "Palpasi, diastolik tidak terdengar",
+  Dinilai_CPOT: "Dinilai dengan CPOT",
   Tidak_Diukur: "Tidak diukur kali ini",
 };
 
@@ -67,6 +69,9 @@ export const ALASAN_PER_PARAMETER: Record<ParameterVital, readonly AlasanTidakDi
   skalaNyeri: ["Tersedasi", "Terintubasi", "Tidak_Kooperatif", "Menolak", "Tidak_Diukur"],
   kesadaran: ["Tersedasi", "Tidak_Diukur"],
 };
+
+export const alasanBerlaku = (parameter: ParameterVital, alasan: AlasanTidakDinilai): boolean =>
+  ALASAN_PER_PARAMETER[parameter].includes(alasan) || (parameter === "skalaNyeri" && alasan === "Dinilai_CPOT");
 
 export type TidakDinilai = Partial<Record<ParameterVital, AlasanTidakDinilai>>;
 

@@ -129,6 +129,10 @@
 - [x] **Batas Terapi: pasien IGD yang menunggu bangsal belum bisa ditetapkan statusnya** *(2027-01-01, `feat/akses-intensif`)*.
 - [ ] **Batas Terapi: formulir yang sudah ditandatangani belum bisa diunggah**, dan belum ada tanda tangan di layar.
 - [ ] **Status resusitasi belum tampil di kartu pasien Rawat Inap dan IGD**, dan belum tercetak di surat rujukan.
+- [ ] **Lembar Pantau: FiO₂ dari kanul nasal adalah perkiraan** ([oksigen](src/lib/vital/oksigen.ts), sekitar 4% per liter) dan ikut dipakai menghitung PaO₂/FiO₂. Perlu persetujuan dokter ICU. Belum ada perkiraan untuk anak, dan sungkup yang diketik sendiri tidak bertanda perkiraan.
+- [ ] **Lembar Pantau: FiO₂ dipasangkan dengan jam sampel gas darah diterima**, bukan jam darah diambil. Perlu jam pengambilan di order Lab.
+- [ ] **Lembar Pantau belum bisa dibuka dari bangsal.** Isinya terbaca di riwayat tanda vital, bukan di tabel per jam.
+- [ ] **Lembar Pantau: masa rawat ICU sebelumnya ikut berlatar abu-abu** seperti catatan bangsal bila pasien kembali ke ICU.
 - [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.
 - [ ] **Kriteria ginjal dinilai petugas** — urine per kilogram dan kenaikan kreatinin belum dihitung dari data cairan dan lab (bersama SOFA-2, Tahap 3).

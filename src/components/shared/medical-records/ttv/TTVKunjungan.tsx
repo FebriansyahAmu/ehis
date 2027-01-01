@@ -52,7 +52,7 @@ function TandaVitalTersimpan({ kunjunganId, triage }: Omit<Props, "contoh">) {
   );
 }
 
-const TETAP_CONTOH = { authorUserId: null, mengoreksiId: null, ditarik: null };
+const TETAP_CONTOH = { authorUserId: null, mengoreksiId: null, ditarik: null, pantau: null };
 
 const dariContoh = (kunjunganId: string, c: RITTVRecord): ObservationDTO => {
   const waktuObservasi = localInputToIso(`${c.tanggal}T${c.jam}`) ?? c.tanggal;

@@ -1,7 +1,7 @@
 import { jamLokal, localYmd, waktuSingkat } from "@/lib/time/localTime";
 import { rincianGcs, totalGcs } from "./gcs";
 import { LABEL_ALASAN, LABEL_KESADARAN, LABEL_PARAMETER, PARAMETER_VITAL, type AlasanTidakDinilai, type ParameterVital, type Pengukuran } from "./parameter";
-import { tekananRataRata, tulisTekanan } from "./tekanan";
+import { mapDari, tulisTekanan } from "./tekanan";
 import type { VitalTerkini } from "./terkini";
 
 export const UKURAN_TAMPIL = ["td", "nadi", "respirasi", "suhu", "spo2", "gcs", "skalaNyeri", "kesadaran"] as const;
@@ -29,17 +29,24 @@ const SEBUTAN: Record<UkuranTampil, Pick<Bacaan, "label" | "singkat" | "satuan">
   kesadaran: { label: "Kesadaran", singkat: "Kesadaran", satuan: "" },
 };
 
+type PengukuranTerbaca = Pengukuran & Partial<Pick<VitalTerkini, "waktu">>;
+
 const BAGIAN_GCS = ["gcsEye", "gcsVerbal", "gcsMotor"] as const;
 const ANGKA = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 
 export const angkaVital = (nilai: number | null | undefined): string | null => (nilai == null ? null : ANGKA.format(nilai));
 
-function isi(ukuran: UkuranTampil, pengukuran: Pengukuran): Pick<Bacaan, "nilai" | "rinci"> & { satuan?: string } {
+function sebutMap({ vitalSigns, waktu }: PengukuranTerbaca): string | null {
+  const map = mapDari(vitalSigns);
+  if (!map) return null;
+  if (map.asal === "Terhitung") return `MAP ${map.nilai}`;
+  const jamLain = waktu?.mapArteri && waktu.mapArteri !== waktu.td ? ` ${waktuSingkat(waktu.mapArteri)}` : "";
+  return `MAP arteri ${map.nilai}${jamLain}`;
+}
+
+function isi(ukuran: UkuranTampil, pengukuran: PengukuranTerbaca): Pick<Bacaan, "nilai" | "rinci"> & { satuan?: string } {
   const { vitalSigns: v, statusKesadaran } = pengukuran;
-  if (ukuran === "td") {
-    const map = tekananRataRata(v.tdSistolik, v.tdDiastolik);
-    return { nilai: tulisTekanan(v), rinci: map === null ? null : `MAP ${map}` };
-  }
+  if (ukuran === "td") return { nilai: tulisTekanan(v), rinci: sebutMap(pengukuran) };
   if (ukuran === "gcs") {
     const total = totalGcs(v);
     const rinci = rincianGcs(pengukuran);
@@ -51,7 +58,7 @@ function isi(ukuran: UkuranTampil, pengukuran: Pengukuran): Pick<Bacaan, "nilai"
 
 const parameterDari = (ukuran: UkuranTampil): readonly ParameterVital[] => (ukuran === "gcs" ? BAGIAN_GCS : [ukuran]);
 
-export function bacaUkuran(ukuran: UkuranTampil, pengukuran: Pengukuran & Partial<Pick<VitalTerkini, "waktu">>): Bacaan {
+export function bacaUkuran(ukuran: UkuranTampil, pengukuran: PengukuranTerbaca): Bacaan {
   const { tidakDinilai, waktu } = pengukuran;
   const parameter = parameterDari(ukuran);
   const terbaca = { ...SEBUTAN[ukuran], ...isi(ukuran, pengukuran) };
@@ -64,7 +71,7 @@ export function bacaUkuran(ukuran: UkuranTampil, pengukuran: Pengukuran & Partia
   };
 }
 
-export const bacaVital = (pengukuran: Pengukuran & Partial<Pick<VitalTerkini, "waktu">>): Bacaan[] =>
+export const bacaVital = (pengukuran: PengukuranTerbaca): Bacaan[] =>
   UKURAN_TAMPIL.map((ukuran) => bacaUkuran(ukuran, pengukuran));
 
 const TANPA_KETERANGAN: readonly AlasanTidakDinilai[] = ["Tidak_Diukur", "Palpasi"];

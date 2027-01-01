@@ -5,27 +5,20 @@ import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { beratTinggi, sebutPantau } from "@/lib/intensif/pantau/baca";
 import type { AcuanVital, ObservationDTO } from "@/lib/schemas/observation";
 import { tanggalKalender, waktuSingkat } from "@/lib/time/localTime";
 import { cn } from "@/lib/ui/utils";
-import { angkaVital, bacaVital, sebutAlasan, UKURAN_TAMPIL, type Bacaan, type UkuranTampil } from "@/lib/vital/bacaan";
+import { bacaVital, sebutAlasan, UKURAN_TAMPIL, type Bacaan, type UkuranTampil } from "@/lib/vital/bacaan";
 import { hitungNews2 } from "@/lib/vital/news2";
-import { BATAS_TAB, peringatanVital, type Tingkat } from "@/lib/vital/peringatan";
-import { NADA_NEWS2 } from "./nadaVital";
+import { BATAS_TAB, peringatanVital } from "@/lib/vital/peringatan";
+import { NADA_NEWS2, NADA_TEKS } from "./nadaVital";
+import type { AksiBaris } from "./useTargetKoreksi";
 
 const JUDUL: Record<UkuranTampil, string> = {
   td: "TD", nadi: "Nadi", respirasi: "RR", suhu: "Suhu", spo2: "SpO₂", gcs: "GCS", skalaNyeri: "Nyeri", kesadaran: "Kesadaran",
 };
 const JUMLAH_KOLOM = UKURAN_TAMPIL.length + 4;
-
-const NADA_TEKS: Record<Tingkat, string> = {
-  normal: "text-slate-900", netral: "text-slate-900", kosong: "text-slate-500", waspada: "font-semibold text-amber-800", kritis: "font-semibold text-rose-700",
-};
-
-export interface AksiBaris {
-  onKoreksi: (baris: ObservationDTO) => void;
-  onBatalkan: (baris: ObservationDTO) => void;
-}
 
 interface PropsBaris {
   baris: ObservationDTO;
@@ -67,10 +60,9 @@ function MenuBaris({ baris, aksi }: Pick<PropsBaris, "baris" | "aksi">) {
 }
 
 function catatanBaris(baris: ObservationDTO): string[] {
-  const { ditarik, vitalSigns: { beratBadan, tinggiBadan } } = baris;
+  const { ditarik } = baris;
   if (ditarik) return [`${ditarik.diganti ? "Dikoreksi" : "Dibatalkan"} oleh ${ditarik.oleh}, ${waktuSingkat(ditarik.pada)}. Alasan: ${ditarik.alasan}`];
-  const badan = [beratBadan && `Berat ${angkaVital(beratBadan)} kg`, tinggiBadan && `Tinggi ${angkaVital(tinggiBadan)} cm`].filter(Boolean).join(", ");
-  return [badan, sebutAlasan(baris)].filter((teks): teks is string => !!teks);
+  return [sebutPantau(baris), beratTinggi(baris), sebutAlasan(baris)].filter((teks): teks is string => !!teks);
 }
 
 function CatatanBaris({ isi }: { isi: readonly string[] }) {

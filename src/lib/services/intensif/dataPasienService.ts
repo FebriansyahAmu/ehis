@@ -13,12 +13,15 @@ import { vasoaktifBerjalan } from "./vasoaktifBerjalan";
 export type PasienDinilai = PasienDipantau;
 
 interface Ketergantungan {
-  dal?: Pick<typeof defaultDal, "pengukuranTerbaru" | "ventilasiBerjalan">;
+  dal?: Pick<typeof defaultDal, "pengukuranTerbaru" | "fio2Sejak" | "ventilasiBerjalan">;
   hasil?: Pick<typeof hasilPantauService, "muat">;
   vasoaktif?: typeof vasoaktifBerjalan;
 }
 
+type Fio2Lembar = Awaited<ReturnType<typeof defaultDal.fio2Sejak>>[number];
+
 const HASIL_DIBACA_MS = 72 * 3_600_000;
+const FIO2_SEKITAR_MS = 3_600_000;
 
 const NAMA_HASIL: Partial<Record<KodeAngka, string>> = {
   lajuNapas: "Laju napas",
@@ -54,10 +57,32 @@ function persenOksigen(fio2: Ukuran | undefined): Ukuran | undefined {
   return persen >= 21 && persen <= 100 ? { ...fio2, nilai: persen, teks: `${Math.round(persen)} %` } : { ...fio2, nilai: null };
 }
 
-function rasioOksigen(pao2: Ukuran | undefined, fio2: Ukuran | undefined): Ukuran | undefined {
-  if (typeof pao2?.nilai !== "number" || typeof fio2?.nilai !== "number" || pao2.waktu !== fio2.waktu) return undefined;
+const dariLembar = ({ fio2, perkiraan, waktu }: Fio2Lembar): Ukuran => ({
+  nilai: fio2,
+  teks: perkiraan ? `${fio2} %, perkiraan kanul nasal` : `${fio2} %`,
+  waktu: waktu.toISOString(),
+  asal: "Lembar pantau",
+});
+
+function terdekat(lembar: readonly Fio2Lembar[], waktu: string): Ukuran | undefined {
+  const pada = Date.parse(waktu);
+  const jarak = (f: Fio2Lembar) => Math.abs(f.waktu.getTime() - pada);
+  const [dekat] = lembar.filter((f) => jarak(f) <= FIO2_SEKITAR_MS).sort((a, b) => jarak(a) - jarak(b));
+  return dekat && dariLembar(dekat);
+}
+
+function rasioOksigen(pao2: Ukuran | undefined, fio2Lab: Ukuran | undefined, lembar: readonly Fio2Lembar[]): Ukuran | undefined {
+  if (typeof pao2?.nilai !== "number" || !pao2.waktu) return undefined;
+  const segas = fio2Lab?.waktu === pao2.waktu && typeof fio2Lab.nilai === "number";
+  const fio2 = segas ? fio2Lab : terdekat(lembar, pao2.waktu);
+  if (typeof fio2?.nilai !== "number") return undefined;
   const nilai = Math.round((pao2.nilai * 100) / fio2.nilai);
   return { nilai, teks: String(nilai), waktu: pao2.waktu, asal: `PaO₂ ${pao2.teks}, FiO₂ ${fio2.teks}` };
+}
+
+function terbaru(lab: Ukuran | undefined, [lembar]: readonly Fio2Lembar[]): Ukuran | undefined {
+  if (!lembar) return lab;
+  return lab?.waktu && lab.waktu > lembar.waktu.toISOString() ? lab : dariLembar(lembar);
 }
 
 const keadaan = (kode: KodeKeadaan, nilai: boolean, asal: string, rincian?: string): Ukuran => ({
@@ -78,21 +103,24 @@ export function makeDataPasienService({
 }: Ketergantungan = {}) {
   async function muat(pasien: PasienDinilai, kini: Date): Promise<DataPasien> {
     const kunjunganIds = [...pasien.kunjunganIds];
-    const [terukur, pengukuran, ventilasi, obat] = await Promise.all([
-      hasil.muat(pasien, DICARI, new Date(kini.getTime() - HASIL_DIBACA_MS)),
+    const sejak = new Date(kini.getTime() - HASIL_DIBACA_MS);
+    const [terukur, pengukuran, fio2Lembar, ventilasi, obat] = await Promise.all([
+      hasil.muat(pasien, DICARI, sejak),
       dal.pengukuranTerbaru(kunjunganIds, ["gcsEye", "gcsVerbal", "gcsMotor"]),
+      dal.fio2Sejak(kunjunganIds, sejak),
       dal.ventilasiBerjalan(kunjunganIds),
       vasoaktif([kunjunganIds], kini),
     ]);
     const data: DataPasien = Object.fromEntries(terukur.map((h) => [h.parameter, dariHasil(h)]));
-    const fio2 = persenOksigen(data.fio2);
+    const fio2Lab = persenOksigen(data.fio2);
+    const fio2 = terbaru(fio2Lab, fio2Lembar);
     const nama = daftarVasoaktif([...obat.values()].flat());
     const gcs = ukuranGcs(susunTerkini(pengukuran.map(berwaktu)));
     return {
       ...data,
       ...(gcs && { gcs }),
       ...(fio2 && { fio2 }),
-      rasioPf: rasioOksigen(data.pao2, fio2),
+      rasioPf: rasioOksigen(data.pao2, fio2Lab, fio2Lembar),
       ventilator: keadaan("ventilator", ventilasi.length > 0, "Ventilator"),
       ventilatorInvasif: keadaan("ventilatorInvasif", ventilasi.some(({ jenis }) => jenis === "Invasif"), "Ventilator"),
       vasoaktif: keadaan("vasoaktif", nama.length > 0, "Resep", nama.join(", ")),
