@@ -59,6 +59,7 @@ import { InstruksiSesudahPulang } from "@/components/shared/resep/berjalan/Instr
 import { TandaDrafTab } from "@/components/shared/draf/TandaDrafTab";
 import { DRAF_IC } from "@/components/shared/informed-consent/icForm";
 import { DRAF_CPPT } from "@/components/shared/medical-records/cppt/drafCppt";
+import { DRAF_VITAL } from "@/components/shared/medical-records/ttv/isianVital";
 import { DRAF_KEMBALI } from "@/components/farmasi/pengembalian/isianKembali";
 import { DRAF_IMPLEMENTASI } from "@/components/shared/medical-records/keperawatan/implementasi/CatatImplementasi";
 import { DRAF_FISIK } from "@/components/shared/medical-records/pemeriksaan/fisik/fisikForm";
@@ -79,7 +80,7 @@ const REKAM_MEDIS: TabDef[] = [
   { id: "asesmen-awal", label: "Asesmen Awal",         icon: Stethoscope,    done: true  },
   { id: "care-plan",   label: "Rencana Asuhan",       icon: Target,         done: true  },
   { id: "cppt",        label: "CPPT / SOAP",          icon: FileText,       done: true, draf: [DRAF_CPPT] },
-  { id: "ttv",          label: "TTV",                  icon: HeartPulse,     done: true  },
+  { id: "ttv",          label: "TTV",                  icon: HeartPulse,     done: true, draf: [DRAF_VITAL] },
   { id: "diagnosa",     label: "Diagnosa",             icon: Tag,            done: true  },
   { id: "keperawatan",  label: "Asuhan Keperawatan",   icon: HeartHandshake, done: true, draf: [DRAF_IMPLEMENTASI] },
   { id: "pemeriksaan",  label: "Pemeriksaan Fisik",    icon: ScanLine,       done: true, draf: [DRAF_FISIK] },

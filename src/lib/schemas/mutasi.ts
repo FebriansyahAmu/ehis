@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { JenisRuangan } from "@/lib/ruangan/jenisRuangan";
 import type { JawabanIntensifDTO } from "@/lib/schemas/intensif/jawaban";
+import { BATAS_TERLEBAR } from "@/lib/vital/batas";
 
 export const MutasiParam = z.object({
   id: z.string().uuid("id kunjungan tidak valid"),
@@ -67,12 +68,12 @@ export const LembarTransferInput = z.object({
   gcsE: intIn(1, 4),
   gcsV: intIn(1, 5),
   gcsM: intIn(1, 6),
-  tdSistolik: intIn(30, 300),
-  tdDiastolik: intIn(10, 200),
-  nadi: intIn(10, 300),
-  respirasi: intIn(2, 80),
-  suhu: z.number().min(30).max(45).optional(),
-  spo2: intIn(30, 100),
+  tdSistolik: intIn(...BATAS_TERLEBAR.tdSistolik),
+  tdDiastolik: intIn(...BATAS_TERLEBAR.tdDiastolik),
+  nadi: intIn(...BATAS_TERLEBAR.nadi),
+  respirasi: intIn(...BATAS_TERLEBAR.respirasi),
+  suhu: z.number().min(BATAS_TERLEBAR.suhu[0]).max(BATAS_TERLEBAR.suhu[1]).optional(),
+  spo2: intIn(...BATAS_TERLEBAR.spo2),
   skalaNyeri: intIn(0, 10),
   alatTerpasang: z.array(z.enum(ALAT_TERPASANG)).max(ALAT_TERPASANG.length).default([]),
   alatLain: optText(300),

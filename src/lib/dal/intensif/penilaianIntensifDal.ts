@@ -27,13 +27,7 @@ export function ruangan(id: string, tx?: Tx) {
   return db(tx).location.findUnique({ where: { id }, select: { id: true, nama: true, locationType: true } });
 }
 
-export function gcsTerakhir(kunjunganIds: readonly string[]) {
-  return db().observation.findFirst({
-    where: { kunjunganId: { in: [...kunjunganIds] }, gcsEye: { gt: 0 }, gcsVerbal: { gt: 0 }, gcsMotor: { gt: 0 } },
-    orderBy: [{ waktuObservasi: "desc" }, { createdAt: "desc" }],
-    select: { gcsEye: true, gcsVerbal: true, gcsMotor: true, waktuObservasi: true },
-  });
-}
+export { pengukuranTerbaru } from "@/lib/dal/observationDal";
 
 export function ventilasiBerjalan(kunjunganIds: readonly string[]) {
   return db().ventilasi.findMany({

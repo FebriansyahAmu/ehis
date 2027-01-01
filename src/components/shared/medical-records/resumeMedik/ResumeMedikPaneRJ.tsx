@@ -24,7 +24,8 @@ import { fetchResumeAggregates, fmtSignedAt } from "./resumeMedikAggregates";
 import ResumeMedikCetakModal, {
   type ResumeMedikPrintModel, type ResumeMedikTte,
 } from "./ResumeMedikCetak";
-import type { ResumeMedikData, TVVSummaryItem } from "./resumeMedikTypes";
+import type { ResumeMedikData } from "./resumeMedikTypes";
+import { barisTtv, ttvSnap } from "./ttvResume";
 import type { SuratPatient } from "../suratDokumen/suratDokumenShared";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,14 +37,6 @@ function emptyResume(): ResumeMedikData {
     obatSelamaRawat: [], tindakan: [],
     kondisiMasuk: "", kondisiPulang: "", ringkasanKlinis: "",
     dpjpApproved: false, dpjpApprovedAt: "", tteToken: null, tteSignedBy: null,
-  };
-}
-
-function ttvSnap(t: TVVSummaryItem | null) {
-  if (!t) return null;
-  return {
-    tanggal: t.tanggal, tekananDarah: t.tekananDarah, nadi: t.nadi, rr: t.rr,
-    suhu: t.suhu, spo2: t.spo2, gcs: t.gcs, kesadaran: t.kesadaran,
   };
 }
 
@@ -313,13 +306,7 @@ export default function ResumeMedikPaneRJ({ patient }: { patient: SuratPatient }
             <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
               <p className="mb-1 text-[9px] font-bold uppercase tracking-wide text-slate-400">TTV Kunjungan · {ttv.tanggal}</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700">
-                <span>TD <b>{ttv.tekananDarah}</b></span>
-                <span>Nadi <b>{ttv.nadi}</b></span>
-                <span>RR <b>{ttv.rr}</b></span>
-                <span>Suhu <b>{ttv.suhu}°C</b></span>
-                <span>SpO₂ <b>{ttv.spo2}%</b></span>
-                <span>GCS <b>{ttv.gcs}</b></span>
-                <span>{ttv.kesadaran}</span>
+                {barisTtv(ttv, null).map(([judul, nilai]) => <span key={judul}>{judul} <b>{nilai}</b></span>)}
               </div>
             </div>
           )}

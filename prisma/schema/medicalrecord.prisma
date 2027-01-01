@@ -167,21 +167,22 @@ model Observation {
   kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Cascade)
 
   // ── Tanda-tanda vital (mirror IGDVitalSigns) ──
-  tdSistolik  Int    @map("td_sistolik")
-  tdDiastolik Int    @map("td_diastolik")
-  nadi        Int
-  respirasi   Int
-  suhu        Float
-  spo2        Int
-  gcsEye      Int    @map("gcs_eye")
-  gcsVerbal   Int    @map("gcs_verbal")
-  gcsMotor    Int    @map("gcs_motor")
-  skalaNyeri  Int    @map("skala_nyeri") // NRS 0..10
+  tdSistolik  Int?   @map("td_sistolik")
+  tdDiastolik Int?   @map("td_diastolik")
+  nadi        Int?
+  respirasi   Int?
+  suhu        Float?
+  spo2        Int?
+  gcsEye      Int?   @map("gcs_eye")
+  gcsVerbal   Int?   @map("gcs_verbal")
+  gcsMotor    Int?   @map("gcs_motor")
+  skalaNyeri  Int?   @map("skala_nyeri") // NRS 0..10
   beratBadan  Float? @map("berat_badan")
   tinggiBadan Float? @map("tinggi_badan")
 
   // ── Penilaian kesadaran (Compos_Mentis/Apatis/Somnolen/Sopor/Koma) ──
-  statusKesadaran String @map("status_kesadaran")
+  statusKesadaran String? @map("status_kesadaran")
+  tidakDinilai    Json    @default("{}") @map("tidak_dinilai")
 
   // ── Konteks pencatatan ──
   shift   String? // Pagi/Siang/Malam (label periode kerja; opsional, bisa diturunkan dari waktu)
@@ -191,6 +192,14 @@ model Observation {
   waktuObservasi  DateTime @map("waktu_observasi") @db.Timestamptz(3)
   authorUserId    String?  @map("author_user_id") @db.Uuid
   authorPegawaiId String?  @map("author_pegawai_id") @db.Uuid
+
+  mengoreksiId  String?      @unique(map: "observation_mengoreksi_id_key") @map("mengoreksi_id") @db.Uuid
+  mengoreksi    Observation? @relation("KoreksiObservasi", fields: [mengoreksiId], references: [id], onDelete: NoAction)
+  pengganti     Observation? @relation("KoreksiObservasi")
+  ditarikAt     DateTime?    @map("ditarik_at") @db.Timestamptz(3)
+  ditarikOleh   String?      @map("ditarik_oleh")
+  ditarikUserId String?      @map("ditarik_user_id") @db.Uuid
+  alasanTarik   String?      @map("alasan_tarik")
 
   // ── Audit (append-only: tanpa updatedAt/soft-delete; version utk konsistensi) ──
   version   Int      @default(0)

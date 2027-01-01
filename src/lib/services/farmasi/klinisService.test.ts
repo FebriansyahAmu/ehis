@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/db/prisma", () => ({ transaction: async (jalan: (tx: object) => unknown) => jalan({}) }));
 vi.mock("@/lib/dal/farmasi/klinisDal", () => m.dal);
 vi.mock("@/lib/dal/alergi/kamusObatDal", () => ({ listObatBernama: async () => [] }));
-vi.mock("@/lib/dal/farmasi/hasilPantauDal", () => ({ listHasilLab: m.lab, vitalTerakhir: m.vital, spesimenTes: async () => new Map() }));
+vi.mock("@/lib/dal/farmasi/hasilPantauDal", () => ({ listHasilLab: m.lab, pengukuranTerbaru: m.vital, spesimenTes: async () => new Map() }));
 vi.mock("@/lib/dal/cppt/cpptDal", () => m.cppt);
 vi.mock("@/lib/dal/asesmenMedis/asesmenAlergiDal", () => m.alergi);
 vi.mock("@/lib/dal/kunjunganDal", () => ({ findById: m.kunjungan }));
@@ -71,7 +71,7 @@ beforeEach(() => {
   m.dal.cari.mockResolvedValue(baris("EfekSamping", { waktu: "2026-12-26T01:00:00.000Z" }));
   m.dal.hapusLanjutan.mockResolvedValue(1);
   m.lab.mockResolvedValue([]);
-  m.vital.mockResolvedValue(null);
+  m.vital.mockResolvedValue([]);
 });
 
 describe("hasil terakhir pasien", () => {

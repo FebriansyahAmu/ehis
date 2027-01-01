@@ -217,8 +217,8 @@ export function listProsedur(ids: string[]) {
 export function tdTerakhir(ids: string[]) {
   if (ids.length === 0) return Promise.resolve(null);
   return db().observation.findFirst({
-    where: { kunjunganId: { in: ids } },
-    orderBy: { waktuObservasi: "desc" },
+    where: { kunjunganId: { in: ids }, ditarikAt: null, tdSistolik: { not: null }, tdDiastolik: { not: null } },
+    orderBy: [{ waktuObservasi: "desc" }, { createdAt: "desc" }],
     select: { kunjunganId: true, tdSistolik: true, tdDiastolik: true, waktuObservasi: true },
   });
 }

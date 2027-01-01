@@ -4,7 +4,7 @@
 // independen & toleran gagal (gagal 1 domain ≠ gagal semua). Unit-agnostic: dipanggil pane RI/RJ
 // saat kunjunganId = UUID (pasien nyata); demo tetap mock.
 
-import { listObservasi, type ObservationDTO } from "@/lib/api/observation";
+import { getRingkasVital } from "@/lib/api/observation";
 import { getDiagnosa } from "@/lib/api/diagnosa/diagnosa";
 import { getTindakanMedis } from "@/lib/api/tindakanMedis/tindakanMedis";
 import { listResep } from "@/lib/api/resep/resep";
@@ -15,13 +15,12 @@ import { getRadResultForKunjungan } from "@/lib/api/rad/radResult";
 import type { IGDDiagnosa } from "@/lib/data";
 import { dipakaiPasien, resepBerlaku } from "@/lib/resep/henti";
 import type {
-  TVVSummaryItem, HasilLabSummary, HasilRadSummary, ObatSelamaRawat, TindakanResume,
+  HasilLabSummary, HasilRadSummary, ObatSelamaRawat, TindakanResume,
   ObatPulangItem,
 } from "./resumeMedikTypes";
+import { ttvDariRingkas, type TtvResume } from "./ttvResume";
 
-export interface ResumeAggregates {
-  ttvMasuk: TVVSummaryItem | null;
-  ttvPulang: TVVSummaryItem | null;
+export interface ResumeAggregates extends TtvResume {
   hasilLabAbnormal: HasilLabSummary[];
   hasilRad: HasilRadSummary[];
   obatSelamaRawat: ObatSelamaRawat[];
@@ -30,9 +29,6 @@ export interface ResumeAggregates {
   obatPulang: ObatPulangItem[];
   tindakan: TindakanResume[];
   diagnosa: IGDDiagnosa[];
-  /** Meta observasi — deteksi "TTV pulang belum/kedaluwarsa" (banner catat cepat). */
-  obsCount: number;
-  lastObsAt: string | null; // ISO waktuObservasi terakhir
 }
 
 // ── Helpers format ────────────────────────────────────────────────────────────
@@ -45,21 +41,6 @@ function fmtTgl(iso: string): string {
 
 // ── Mapper per sumber ─────────────────────────────────────────────────────────
 
-export function obsToTtv(o: ObservationDTO, label: "Masuk" | "Pulang"): TVVSummaryItem {
-  const vs = o.vitalSigns;
-  return {
-    label,
-    tanggal: `${fmtTgl(o.waktuObservasi)} ${o.jam}`,
-    tekananDarah: `${vs.tdSistolik}/${vs.tdDiastolik}`,
-    nadi: vs.nadi,
-    rr: vs.respirasi,
-    suhu: vs.suhu,
-    spo2: vs.spo2,
-    gcs: vs.gcsEye + vs.gcsVerbal + vs.gcsMotor,
-    kesadaran: o.statusKesadaran,
-  };
-}
-
 const LAB_FLAG: Record<string, HasilLabSummary["flag"]> = { H: "tinggi", L: "rendah", C: "kritis" };
 const ORDER_SKIP = new Set(["Dibatalkan", "Ditolak"]);
 /** Order lab/rad yang hasilnya mungkin sudah ada (hemat request hasil). */
@@ -71,7 +52,7 @@ export async function fetchResumeAggregates(
   kunjunganId: string, signal?: AbortSignal,
 ): Promise<ResumeAggregates> {
   const [obsR, diagR, tindakanR, resepR, labR, radR] = await Promise.allSettled([
-    listObservasi(kunjunganId, signal),
+    getRingkasVital(kunjunganId, signal),
     getDiagnosa(kunjunganId, signal),
     getTindakanMedis(kunjunganId, signal),
     listResep(kunjunganId, signal),
@@ -79,20 +60,7 @@ export async function fetchResumeAggregates(
     listRadOrders(kunjunganId, signal),
   ]);
 
-  // TTV: observasi pertama = masuk, terakhir = pulang (bila ≥2 entri).
-  let ttvMasuk: TVVSummaryItem | null = null;
-  let ttvPulang: TVVSummaryItem | null = null;
-  let obsCount = 0;
-  let lastObsAt: string | null = null;
-  if (obsR.status === "fulfilled" && obsR.value.length > 0) {
-    const sorted = [...obsR.value].sort(
-      (a, b) => new Date(a.waktuObservasi).getTime() - new Date(b.waktuObservasi).getTime(),
-    );
-    obsCount = sorted.length;
-    lastObsAt = sorted[sorted.length - 1].waktuObservasi;
-    ttvMasuk = obsToTtv(sorted[0], "Masuk");
-    if (sorted.length > 1) ttvPulang = obsToTtv(sorted[sorted.length - 1], "Pulang");
-  }
+  const ttv: TtvResume = obsR.status === "fulfilled" ? ttvDariRingkas(obsR.value) : { ttvMasuk: null, ttvPulang: null };
 
   // Diagnosa (ICD-10) + prosedur terkode (ICD-9) dari tab Diagnosa.
   const diagnosa: IGDDiagnosa[] = [];
@@ -193,8 +161,8 @@ export async function fetchResumeAggregates(
   }
 
   return {
-    ttvMasuk, ttvPulang, hasilLabAbnormal, hasilRad, obatSelamaRawat, obatPulang,
-    tindakan, diagnosa, obsCount, lastObsAt,
+    ...ttv, hasilLabAbnormal, hasilRad, obatSelamaRawat, obatPulang,
+    tindakan, diagnosa,
   };
 }
 

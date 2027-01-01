@@ -1,6 +1,9 @@
 import { ejaanBaku, kataDari } from "@/lib/alergi/ejaan";
 import { angkaHasil } from "@/lib/lab/angkaHasil";
 import type { AsalHasil, HasilTerakhirDTO, NilaiPantau, ParameterDicari } from "@/lib/schemas/farmasi/klinis";
+import type { ParameterVital, TandaVital } from "@/lib/vital/parameter";
+import { tekananRataRata } from "@/lib/vital/tekanan";
+import type { VitalTerkini } from "@/lib/vital/terkini";
 
 export interface HasilPasien {
   asal: AsalHasil;
@@ -9,16 +12,6 @@ export interface HasilPasien {
   nilai: string;
   waktu: string;
   spesimen: string | null;
-}
-
-export interface VitalPasien {
-  tdSistolik: number;
-  tdDiastolik: number;
-  nadi: number;
-  respirasi: number;
-  suhu: number;
-  spo2: number;
-  waktu: string;
 }
 
 const SEBUTAN_SAMA = new Map(Object.entries({
@@ -38,14 +31,23 @@ const KETERANGAN = kata("darah serum plasma kadar");
 const SAAT_AMBIL = kata("puasa sewaktu jam pp");
 const BERMUATAN_SATU = kata("kalium natrium klorida");
 
-const VITAL: readonly { nama: string; sebutan: Set<string>; pelengkap: Set<string>; satuan: string; nilai: (v: VitalPasien) => number }[] = [
-  { nama: "Tekanan darah sistolik", sebutan: kata("sistolik systolic"), pelengkap: kata("tekanan td tensi"), satuan: "mmHg", nilai: (v) => v.tdSistolik },
-  { nama: "Tekanan darah diastolik", sebutan: kata("diastolik diastolic"), pelengkap: kata("tekanan td tensi"), satuan: "mmHg", nilai: (v) => v.tdDiastolik },
-  { nama: "MAP", sebutan: kata("map"), pelengkap: kata("mean arterial pressure tekanan arteri rata"), satuan: "mmHg", nilai: (v) => Math.round((v.tdSistolik + 2 * v.tdDiastolik) / 3) },
-  { nama: "Nadi", sebutan: kata("nadi jantung hr"), pelengkap: kata("denyut detak laju frekuensi"), satuan: "x/menit", nilai: (v) => v.nadi },
-  { nama: "Laju napas", sebutan: kata("napas nafas respirasi rr"), pelengkap: kata("laju frekuensi"), satuan: "x/menit", nilai: (v) => v.respirasi },
-  { nama: "Suhu", sebutan: kata("suhu temperatur"), pelengkap: kata("tubuh badan"), satuan: "°C", nilai: (v) => v.suhu },
-  { nama: "SpO2", sebutan: kata("spo2 saturasi"), pelengkap: kata("oksigen o2"), satuan: "%", nilai: (v) => v.spo2 },
+interface SebutanVital {
+  parameter: ParameterVital;
+  nama: string;
+  sebutan: Set<string>;
+  pelengkap: Set<string>;
+  satuan: string;
+  nilai: (v: TandaVital) => number | null;
+}
+
+const VITAL: readonly SebutanVital[] = [
+  { parameter: "td", nama: "Tekanan darah sistolik", sebutan: kata("sistolik systolic"), pelengkap: kata("tekanan td tensi"), satuan: "mmHg", nilai: (v) => v.tdSistolik },
+  { parameter: "td", nama: "Tekanan darah diastolik", sebutan: kata("diastolik diastolic"), pelengkap: kata("tekanan td tensi"), satuan: "mmHg", nilai: (v) => v.tdDiastolik },
+  { parameter: "td", nama: "MAP", sebutan: kata("map"), pelengkap: kata("mean arterial pressure tekanan arteri rata"), satuan: "mmHg", nilai: (v) => tekananRataRata(v.tdSistolik, v.tdDiastolik) },
+  { parameter: "nadi", nama: "Nadi", sebutan: kata("nadi jantung hr"), pelengkap: kata("denyut detak laju frekuensi"), satuan: "x/menit", nilai: (v) => v.nadi },
+  { parameter: "respirasi", nama: "Laju napas", sebutan: kata("napas nafas respirasi rr"), pelengkap: kata("laju frekuensi"), satuan: "x/menit", nilai: (v) => v.respirasi },
+  { parameter: "suhu", nama: "Suhu", sebutan: kata("suhu temperatur"), pelengkap: kata("tubuh badan"), satuan: "°C", nilai: (v) => v.suhu },
+  { parameter: "spo2", nama: "SpO2", sebutan: kata("spo2 saturasi"), pelengkap: kata("oksigen o2"), satuan: "%", nilai: (v) => v.spo2 },
 ];
 
 function satuanBaku(satuan: string, nama: ReadonlySet<string>): string {
@@ -62,15 +64,16 @@ function namaCocok(dicari: ReadonlySet<string>, hasil: ReadonlySet<string>): boo
   return perlu.length > 0 && perlu.every((k) => hasil.has(k)) && inti(hasil).every((k) => dicari.has(k) || SAAT_AMBIL.has(k));
 }
 
-const dariVital = (vital: VitalPasien | null, dicari: ReadonlySet<string>): HasilPasien[] =>
-  vital
-    ? VITAL.filter(({ sebutan, pelengkap }) => [...sebutan].some((k) => dicari.has(k)) && inti(dicari).every((k) => sebutan.has(k) || pelengkap.has(k)))
-      .map(({ nama, satuan, nilai }) => ({ asal: "Tanda vital" as const, nama, satuan, nilai: String(nilai(vital)), waktu: vital.waktu, spesimen: null }))
-      .filter(({ nilai }) => Number(nilai) > 0)
-    : [];
+const dariVital = (vital: VitalTerkini | null, dicari: ReadonlySet<string>): HasilPasien[] =>
+  VITAL.filter(({ sebutan, pelengkap }) => [...sebutan].some((k) => dicari.has(k)) && inti(dicari).every((k) => sebutan.has(k) || pelengkap.has(k)))
+    .flatMap(({ parameter, nama, satuan, nilai }) => {
+      const terukur = vital && nilai(vital.vitalSigns);
+      const waktu = vital?.waktu[parameter];
+      return terukur === null || !waktu ? [] : [{ asal: "Tanda vital" as const, nama, satuan, nilai: String(terukur), waktu, spesimen: null }];
+    });
 
 export function hasilTerakhir(
-  parameter: readonly ParameterDicari[], { lab, vital }: { lab: readonly HasilPasien[]; vital: VitalPasien | null },
+  parameter: readonly ParameterDicari[], { lab, vital }: { lab: readonly HasilPasien[]; vital: VitalTerkini | null },
 ): HasilTerakhirDTO[] {
   return parameter.flatMap(({ id, nama, satuan }) => {
     const dicari = kata(nama);

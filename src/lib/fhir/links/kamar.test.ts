@@ -12,12 +12,21 @@ const refs = { orgId: "org", patient: { ihsId: "P1", nama: "Pasien" }, encounter
 const t0 = new Date("2026-01-01T00:00:00Z");
 
 describe("L08 tanda vital", () => {
-  it("tanpa nyeri & GCS; nilai 0 = tidak diisi", () => {
-    const obs = toFhirVitalObservations(
-      { tdSistolik: 120, tdDiastolik: 80, nadi: 0, respirasi: 20, suhu: 36.8, spo2: 98, beratBadan: null, tinggiBadan: 0, waktuObservasi: t0 },
-      refs,
-    );
-    expect(obs.map((o) => o.key)).toEqual(["sbp", "dbp", "rr", "temp", "spo2"]);
+  const ttv = { tdSistolik: 120, tdDiastolik: 80, nadi: null, respirasi: 20, suhu: 36.8, spo2: 98, beratBadan: null, tinggiBadan: null, waktuObservasi: t0 };
+
+  it("tanpa nyeri & GCS; yang tidak dinilai tidak dikirim", () => {
+    expect(toFhirVitalObservations(ttv, refs).map((o) => o.key)).toEqual(["sbp", "dbp", "rr", "temp", "spo2"]);
+  });
+
+  it("nadi dan napas 0 saat henti jantung ikut dikirim", () => {
+    const obs = toFhirVitalObservations({ ...ttv, tdSistolik: null, tdDiastolik: null, suhu: null, spo2: null, nadi: 0, respirasi: 0 }, refs);
+    expect(obs.map((o) => [o.key, o.resource.valueQuantity])).toEqual([
+      ["hr", expect.objectContaining({ value: 0 })], ["rr", expect.objectContaining({ value: 0 })],
+    ]);
+  });
+
+  it("yang ditarik dikirim sebagai salah catat", () => {
+    expect(new Set(toFhirVitalObservations(ttv, refs, undefined, true).map((o) => o.resource.status))).toEqual(new Set(["entered-in-error"]));
   });
 });
 

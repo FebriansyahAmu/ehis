@@ -71,7 +71,11 @@ export function getRuangan(locationId: string, tx?: Tx) {
 }
 
 export function listRuangan(ids: string[], tx?: Tx) {
-  return db(tx).location.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true } });
+  return db(tx).location.findMany({ where: { id: { in: ids } }, select: { id: true, nama: true, locationType: true } });
+}
+
+export function getRuanganKini(kunjunganId: string, tx?: Tx) {
+  return db(tx).kunjungan.findUnique({ where: { id: kunjunganId }, select: { ruanganId: true, kelas: true } });
 }
 
 export function listPindahRuangan(kunjunganId: string, tx?: Tx) {

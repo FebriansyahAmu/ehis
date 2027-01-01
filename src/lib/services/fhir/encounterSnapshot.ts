@@ -12,6 +12,7 @@ import * as diagnosticSrc from "@/lib/dal/fhir/diagnosticSourceDal";
 import * as encounterSrc from "@/lib/dal/fhir/encounterSourceDal";
 import * as rencanaSrc from "@/lib/dal/fhir/rencanaSourceDal";
 import * as anamnesisSrc from "@/lib/dal/fhir/anamnesisSourceDal";
+import { ttvDikirim } from "./ttvDikirim";
 
 export async function loadEncounterSnapshot(kunjunganId: string) {
   const [
@@ -22,7 +23,7 @@ export async function loadEncounterSnapshot(kunjunganId: string) {
     clinicalSrc.listDiagnosa(kunjunganId),
     clinicalSrc.listProsedur(kunjunganId),
     clinicalSrc.listTindakan(kunjunganId),
-    clinicalSrc.listTtv(kunjunganId),
+    ttvDikirim(kunjunganId),
     clinicalSrc.listAlergi(kunjunganId),
     clinicalSrc.listTriaseAvpu(kunjunganId), // L09 kesadaran (IGD)
     clinicalSrc.listPenilaianSkala(kunjunganId), // L11/L12 skala

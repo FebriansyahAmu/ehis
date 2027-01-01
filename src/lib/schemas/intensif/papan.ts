@@ -13,6 +13,12 @@ export interface IdentitasIntensifDTO {
   dpjpNama: string | null;
 }
 
+export interface UkuranPapan {
+  nilai: string | null;
+  alasan: string | null;
+  waktu: string;
+}
+
 export interface PasienIntensifDTO extends IdentitasIntensifDTO {
   belumDiadmisi: boolean;
   bisaDibuka: boolean;
@@ -25,7 +31,7 @@ export interface PasienIntensifDTO extends IdentitasIntensifDTO {
   siapKeluarMenit: number | null;
   kembaliJam: number | null;
   menungguDokter: boolean;
-  tandaVital: { map: number | null; spo2: number; waktu: string } | null;
+  tandaVital: { map: UkuranPapan | null; spo2: UkuranPapan | null; waktu: string } | null;
   pantauan: { jatuhTempoAt: string; lewatMenit: number };
   pindahKe: string | null;
 }

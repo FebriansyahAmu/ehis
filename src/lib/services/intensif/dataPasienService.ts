@@ -5,12 +5,15 @@ import { daftarVasoaktif } from "@/lib/intensif/vasoaktif";
 import { angkaHasil, rentangHasil } from "@/lib/lab/angkaHasil";
 import type { HasilTerakhirDTO } from "@/lib/schemas/farmasi/klinis";
 import { hasilPantauService, type PasienDipantau } from "@/lib/services/farmasi/hasilPantauService";
+import { berwaktu } from "@/lib/services/vital/barisVital";
+import { totalGcs, tulisGcs } from "@/lib/vital/gcs";
+import { susunTerkini, type VitalTerkini } from "@/lib/vital/terkini";
 import { vasoaktifBerjalan } from "./vasoaktifBerjalan";
 
 export type PasienDinilai = PasienDipantau;
 
 interface Ketergantungan {
-  dal?: Pick<typeof defaultDal, "gcsTerakhir" | "ventilasiBerjalan">;
+  dal?: Pick<typeof defaultDal, "pengukuranTerbaru" | "ventilasiBerjalan">;
   hasil?: Pick<typeof hasilPantauService, "muat">;
   vasoaktif?: typeof vasoaktifBerjalan;
 }
@@ -64,26 +67,30 @@ const keadaan = (kode: KodeKeadaan, nilai: boolean, asal: string, rincian?: stri
   asal,
 });
 
+function ukuranGcs(vital: VitalTerkini | null): Ukuran | undefined {
+  const waktu = vital?.waktu.gcsEye;
+  if (!vital || !waktu) return undefined;
+  return { nilai: totalGcs(vital.vitalSigns), teks: tulisGcs(vital) ?? "Tidak dinilai", waktu, asal: "Tanda vital" };
+}
+
 export function makeDataPasienService({
   dal = defaultDal, hasil = hasilPantauService, vasoaktif = vasoaktifBerjalan,
 }: Ketergantungan = {}) {
   async function muat(pasien: PasienDinilai, kini: Date): Promise<DataPasien> {
     const kunjunganIds = [...pasien.kunjunganIds];
-    const [terukur, gcs, ventilasi, obat] = await Promise.all([
+    const [terukur, pengukuran, ventilasi, obat] = await Promise.all([
       hasil.muat(pasien, DICARI, new Date(kini.getTime() - HASIL_DIBACA_MS)),
-      dal.gcsTerakhir(kunjunganIds),
+      dal.pengukuranTerbaru(kunjunganIds, ["gcsEye", "gcsVerbal", "gcsMotor"]),
       dal.ventilasiBerjalan(kunjunganIds),
       vasoaktif([kunjunganIds], kini),
     ]);
     const data: DataPasien = Object.fromEntries(terukur.map((h) => [h.parameter, dariHasil(h)]));
     const fio2 = persenOksigen(data.fio2);
     const nama = daftarVasoaktif([...obat.values()].flat());
-    if (gcs) {
-      const nilai = gcs.gcsEye + gcs.gcsVerbal + gcs.gcsMotor;
-      data.gcs = { nilai, teks: String(nilai), waktu: gcs.waktuObservasi.toISOString(), asal: "Tanda vital" };
-    }
+    const gcs = ukuranGcs(susunTerkini(pengukuran.map(berwaktu)));
     return {
       ...data,
+      ...(gcs && { gcs }),
       ...(fio2 && { fio2 }),
       rasioPf: rasioOksigen(data.pao2, fio2),
       ventilator: keadaan("ventilator", ventilasi.length > 0, "Ventilator"),

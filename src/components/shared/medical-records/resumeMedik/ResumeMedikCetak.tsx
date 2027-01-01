@@ -14,6 +14,7 @@ import KopSuratEklaim from "@/components/eklaim/berkas/KopSuratEklaim";
 import { useRsProfil } from "@/lib/master/rsProfilClient";
 import TteQr from "@/components/shared/TteQr";
 import type { ResumeMedikData } from "./resumeMedikTypes";
+import { barisTtv } from "./ttvResume";
 
 export interface ResumeMedikTte {
   serial: string;
@@ -105,15 +106,7 @@ function ResumeMedikTemplate({ model }: { model: ResumeMedikPrintModel }) {
   const periodeLeft = periodeRows.slice(0, half);
   const periodeRight = periodeRows.slice(half);
 
-  const ttvRows: Array<[string, string, string]> = [
-    ["Tekanan Darah (mmHg)", rm.ttvMasuk?.tekananDarah ?? "—", rm.ttvPulang?.tekananDarah ?? "—"],
-    ["Nadi (×/mnt)",         String(rm.ttvMasuk?.nadi ?? "—"), String(rm.ttvPulang?.nadi ?? "—")],
-    ["Respirasi (×/mnt)",    String(rm.ttvMasuk?.rr ?? "—"),   String(rm.ttvPulang?.rr ?? "—")],
-    ["Suhu (°C)",            String(rm.ttvMasuk?.suhu ?? "—"), String(rm.ttvPulang?.suhu ?? "—")],
-    ["SpO₂ (%)",             String(rm.ttvMasuk?.spo2 ?? "—"), String(rm.ttvPulang?.spo2 ?? "—")],
-    ["GCS",                  String(rm.ttvMasuk?.gcs ?? "—"),  String(rm.ttvPulang?.gcs ?? "—")],
-    ["Kesadaran",            rm.ttvMasuk?.kesadaran ?? "—",    rm.ttvPulang?.kesadaran ?? "—"],
-  ];
+  const ttvRows = barisTtv(rm.ttvMasuk, rm.ttvPulang);
 
   return (
     <div className="flex min-h-full w-full flex-col bg-white px-11 py-8 font-sans text-slate-900">

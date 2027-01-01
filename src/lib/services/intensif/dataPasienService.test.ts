@@ -14,14 +14,23 @@ const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
 const nilai = (nama: string, isi: string, satuan = "", kategori = "Analisa Gas Darah") => ({ nama, satuan, nilai: isi, kategori, labTestId: null });
 const order = (pada: string, ...values: ReturnType<typeof nilai>[]) => ({ jenis: "Lab", createdAt: jam(pada), diterimaAt: null, results: [{ values }] });
 
-function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as string[], obat = [] as string[] } = {}) {
+const TANPA_UKURAN = {
+  tdSistolik: null, tdDiastolik: null, nadi: null, respirasi: null, suhu: null, spo2: null, gcsEye: null, gcsVerbal: null, gcsMotor: null, skalaNyeri: null,
+  beratBadan: null, tinggiBadan: null, statusKesadaran: null, tidakDinilai: {},
+};
+const ukur = (pada: string, isi: object) => ({ ...TANPA_UKURAN, ...isi, waktuObservasi: jam(pada) });
+const PENGUKURAN = [
+  ukur("03:00", { tdSistolik: 80, tdDiastolik: 50, nadi: 120, respirasi: 34, suhu: 38, spo2: 91 }),
+  ukur("02:00", { gcsEye: 3, gcsVerbal: 4, gcsMotor: 5 }),
+];
+
+function layanan({ lab = [] as ReturnType<typeof order>[], ventilasi = [] as string[], obat = [] as string[], pengukuran = PENGUKURAN } = {}) {
   const listHasilLab = vi.fn(async () => lab);
   const dal = {
-    gcsTerakhir: async () => ({ gcsEye: 3, gcsVerbal: 4, gcsMotor: 5, waktuObservasi: jam("02:00") }),
+    pengukuranTerbaru: async () => pengukuran,
     ventilasiBerjalan: async () => ventilasi.map((jenis) => ({ jenis })),
   };
-  const vital = { tdSistolik: 80, tdDiastolik: 50, nadi: 120, respirasi: 34, suhu: 38, spo2: 91, waktuObservasi: jam("03:00") };
-  const hasil = makeHasilPantauService({ dal: { listHasilLab, spesimenTes: async () => new Map(), vitalTerakhir: async () => vital } as never });
+  const hasil = makeHasilPantauService({ dal: { listHasilLab, spesimenTes: async () => new Map(), pengukuranTerbaru: async () => pengukuran } as never });
   const vasoaktif = async () => new Map([["k", obat.map((namaObat) => ({ namaObat, rute: "IV" }))]]);
   return { listHasilLab, muat: () => makeDataPasienService({ dal: dal as never, hasil, vasoaktif }).muat({ kunjunganIds: ["k"], patientId: "p" }, KINI) };
 }
@@ -35,6 +44,12 @@ describe("data pasien untuk kriteria intensif", () => {
       ventilator: { nilai: true }, ventilatorInvasif: { nilai: false }, vasoaktif: { nilai: true, teks: "Norepinefrin" },
     });
     expect((await layanan().muat()).vasoaktif).toMatchObject({ nilai: false, teks: "Tidak ada resep obat vasoaktif yang berjalan" });
+  });
+
+  it("GCS yang verbalnya tidak bisa dinilai disebut apa adanya dan tidak dijumlahkan", async () => {
+    const { gcs, spo2 } = await layanan({ pengukuran: [ukur("03:00", { gcsEye: 2, gcsMotor: 5, tidakDinilai: { gcsVerbal: "Terintubasi", spo2: "Tidak_Terbaca" } }), ...PENGUKURAN] }).muat();
+    expect(gcs).toMatchObject({ nilai: null, teks: "E2 VT M5", waktu: "2026-12-31T03:00:00.000Z" });
+    expect(spo2?.nilai ?? null).toBeNull();
   });
 
   it("mengenali gas darah dan elektrolit, tetapi tidak tertukar antara satu dan lainnya", async () => {

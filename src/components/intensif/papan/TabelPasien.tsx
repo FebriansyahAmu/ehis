@@ -18,7 +18,7 @@ function BarisPasien({ penghuni }: { penghuni: PenghuniIntensif }) {
       <td className="max-w-72 min-w-56 px-3 py-2"><LetakBed penghuni={penghuni} /></td>
       {UKURAN.map(({ label, satuan, nilai }) => (
         <td key={label} className="px-3 py-2 font-semibold whitespace-nowrap text-slate-900 tabular-nums">
-          <NilaiUkuran nilai={tandaVital && nilai(tandaVital)} satuan={satuan} />
+          <NilaiUkuran ukuran={tandaVital && nilai(tandaVital)} satuan={satuan} terakhir={tandaVital?.waktu} />
         </td>
       ))}
       <td className="px-3 py-2 whitespace-nowrap text-slate-600 tabular-nums">

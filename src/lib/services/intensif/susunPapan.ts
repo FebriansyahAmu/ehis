@@ -6,15 +6,19 @@ import type { Arah } from "@/lib/intensif/kriteria/kriteria";
 import { kembaliCepat, masukIntensif, masukJenis } from "@/lib/intensif/masuk";
 import { penilaianBerlaku } from "@/lib/intensif/penilaianBerlaku";
 import type { Prioritas } from "@/lib/intensif/kriteria/penilaian";
-import { jadwalPantau, tekananRataRata } from "@/lib/intensif/pantauan";
+import { jadwalPantau } from "@/lib/intensif/pantauan";
 import { daftarVasoaktif, type ObatDiresepkan } from "@/lib/intensif/vasoaktif";
 import { belumDiadmisi, LABEL_AREA } from "@/lib/kunjungan/areaRawat";
 import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import type { RingkasResusitasiDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type {
-  BedIntensifDTO, KonfirmasiIntensifDTO, MenungguIntensifDTO, PapanIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO,
+  BedIntensifDTO, KonfirmasiIntensifDTO, MenungguIntensifDTO, PapanIntensifDTO, PasienIntensifDTO, RuanganIntensifDTO, UkuranPapan,
 } from "@/lib/schemas/intensif/papan";
+import { berwaktu } from "@/lib/services/vital/barisVital";
 import { rsDayDiff } from "@/lib/time/rsTime";
+import { bacaUkuran, type Bacaan } from "@/lib/vital/bacaan";
+import { tekananRataRata } from "@/lib/vital/tekanan";
+import { susunTerkini, tanpaUkuran } from "@/lib/vital/terkini";
 import { susunIdentitas } from "./identitas";
 import { jawabanUntuk, keJawabanDTO } from "./jawabanDto";
 import { rangkaiRawat, type AsalIgd, type RangkaianRawat } from "./rawatIntensif";
@@ -37,7 +41,8 @@ export interface BahanPapan {
   berkriteria: readonly string[];
   perluKonfirmasi: readonly BarisKonfirmasi[];
   alokasi: readonly BarisAlokasi[];
-  tandaVital: readonly papanDal.TandaVitalTerakhir[];
+  pengukuran: readonly Baris<"pengukuranTerbaru">[];
+  terakhirDiukur: readonly Baris<"terakhirDiukur">[];
   penilaian: readonly BarisPenilaian[];
   obat: ReadonlyMap<string, readonly ObatDiresepkan[]>;
   namaDpjp: (id: string | null) => string | null;
@@ -65,12 +70,27 @@ function ringkasPenilaian(
   };
 }
 
+const ukuranPapan = ({ nilai, alasan, waktu }: Bacaan): UkuranPapan | null => (waktu ? { nilai, alasan, waktu } : null);
+
+function susunTandaVital(kunjunganIds: readonly string[], terakhirAt: Date | null, pengukuran: BahanPapan["pengukuran"]): PasienIntensifDTO["tandaVital"] {
+  if (!terakhirAt) return null;
+  const terkini = susunTerkini(pengukuran.filter((o) => kunjunganIds.includes(o.kunjunganId)).map(berwaktu)) ?? tanpaUkuran();
+  const td = bacaUkuran("td", terkini);
+  const map = tekananRataRata(terkini.vitalSigns.tdSistolik, terkini.vitalSigns.tdDiastolik);
+  return {
+    map: ukuranPapan({ ...td, nilai: map === null ? td.nilai && `TD ${td.nilai}` : String(map) }),
+    spo2: ukuranPapan(bacaUkuran("spo2", terkini)),
+    waktu: terakhirAt.toISOString(),
+  };
+}
+
 function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: BahanPapan, konteks: Konteks): PasienIntensifDTO {
   const { kini, petugas } = konteks;
   const { kunjunganIds, rawat, igd } = p.rangkaian;
   const { pada: masukAt } = masukIntensif(rawat);
-  const [ukuran] = bahan.tandaVital.filter((t) => kunjunganIds.includes(t.kunjunganId)).toSorted((a, b) => b.waktu.getTime() - a.waktu.getTime());
-  const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jenis, masukAt, terakhirAt: ukuran?.waktu ?? null, kini });
+  const waktuUkur = bahan.terakhirDiukur.filter((t) => kunjunganIds.includes(t.kunjunganId)).map((t) => t.waktu.getTime());
+  const terakhirAt = waktuUkur.length > 0 ? new Date(Math.max(...waktuUkur)) : null;
+  const { jatuhTempoAt, lewatMenit } = jadwalPantau({ jenis, masukAt, terakhirAt, kini });
   const [ventilasi] = [...p.ventilasi, ...(igd?.ventilasi ?? [])];
   return {
     ...susunIdentitas(p, bahan.namaDpjp, kini),
@@ -82,9 +102,7 @@ function susunPasien(p: BarisPasien, jenis: RuanganIntensifDTO["jenis"], bahan: 
     vasoaktif: daftarVasoaktif(bahan.obat.get(p.id) ?? []),
     ...ringkasPenilaian(p.rangkaian, jenis, bahan, konteks),
     kembaliJam: kembaliCepat(rawat, masukAt),
-    tandaVital: ukuran
-      ? { map: tekananRataRata(ukuran.sistolik, ukuran.diastolik), spo2: ukuran.spo2, waktu: ukuran.waktu.toISOString() }
-      : null,
+    tandaVital: susunTandaVital(kunjunganIds, terakhirAt, bahan.pengukuran),
     pantauan: { jatuhTempoAt: jatuhTempoAt.toISOString(), lewatMenit },
     pindahKe: p.mutasi.find((m) => m.status === "Diajukan" && m.keRuanganId !== p.ruanganId)?.keRuanganNama ?? null,
   };

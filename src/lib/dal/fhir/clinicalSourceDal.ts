@@ -52,15 +52,14 @@ export function listTindakan(kunjunganId: string, tx?: Tx) {
   });
 }
 
-/** TTV (append-only, tanpa soft-delete). */
 export function listTtv(kunjunganId: string, tx?: Tx) {
   return db(tx).observation.findMany({
     where: { kunjunganId },
-    orderBy: { waktuObservasi: "asc" },
+    orderBy: [{ waktuObservasi: "asc" }, { createdAt: "asc" }],
     select: {
       id: true, tdSistolik: true, tdDiastolik: true, nadi: true, respirasi: true, suhu: true, spo2: true,
       gcsEye: true, gcsVerbal: true, gcsMotor: true, skalaNyeri: true, beratBadan: true, tinggiBadan: true,
-      statusKesadaran: true, waktuObservasi: true, authorPegawaiId: true,
+      statusKesadaran: true, tidakDinilai: true, waktuObservasi: true, authorPegawaiId: true, ditarikAt: true,
     },
   });
 }

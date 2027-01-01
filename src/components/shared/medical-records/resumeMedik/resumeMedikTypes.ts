@@ -19,11 +19,11 @@ export interface TVVSummaryItem {
   label:        "Masuk" | "Pulang";
   tanggal:      string;
   tekananDarah: string;
-  nadi:         number;
-  rr:           number;
-  suhu:         number;
-  spo2:         number;
-  gcs:          number;
+  nadi:         number | null;
+  rr:           number | null;
+  suhu:         number | null;
+  spo2:         number | null;
+  gcs:          number | string | null;
   kesadaran:    string;
 }
 

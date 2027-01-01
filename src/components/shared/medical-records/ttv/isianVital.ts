@@ -1,69 +1,119 @@
-import type { IGDVitalSigns, StatusKesadaran } from "@/lib/data";
+import { samaIsi, type IsianBerdasar } from "@/lib/draf/gabungIsian";
+import { jenisDraf } from "@/lib/draf/simpananDraf";
+import { galatIsian, type GalatIsian } from "@/lib/schemas/galatIsian";
+import { ObservationInput } from "@/lib/schemas/observation";
+import { toLocalInputValue } from "@/lib/time/localTime";
+import { NAMA_UKURAN, galatTandaVital, galatUkuran, perluDicek, type KelompokUmur, type UkuranBerbatas } from "@/lib/vital/batas";
+import {
+  KUNCI_UKUR, PARAMETER_VITAL, bernilai, type AlasanTidakDinilai, type ParameterVital, type Pengukuran, type StatusKesadaran, type TidakDinilai,
+} from "@/lib/vital/parameter";
 
-export interface IsianVital {
-  tdS: string;
-  tdD: string;
-  nadi: string;
-  rr: string;
-  suhu: string;
-  spo2: string;
-  gcsE: string;
-  gcsV: string;
-  gcsM: string;
-  nyeri: string;
-  kesadaran: StatusKesadaran | "";
-  bb: string;
-  tb: string;
+export interface IsianVital extends Record<UkuranBerbatas, string> {
+  kesadaran: StatusKesadaran | null;
+  tidakDinilai: TidakDinilai;
+  waktu: string | null;
 }
 
-export interface Pengukuran {
-  vitalSigns: IGDVitalSigns;
-  statusKesadaran: StatusKesadaran;
-}
+export const DRAF_VITAL = jenisDraf<IsianBerdasar<IsianVital>>("tanda-vital", "Tanda vital");
 
-const WAJIB: Record<Exclude<keyof IsianVital, "bb" | "tb">, string> = {
-  tdS: "Tekanan darah sistolik",
-  tdD: "Tekanan darah diastolik",
-  nadi: "Nadi",
-  rr: "Respirasi",
-  suhu: "Suhu",
-  spo2: "SpO₂",
-  gcsE: "GCS Eye",
-  gcsV: "GCS Verbal",
-  gcsM: "GCS Motor",
-  nyeri: "Skala nyeri",
-  kesadaran: "Tingkat kesadaran",
+const UKURAN = [...KUNCI_UKUR, "beratBadan", "tinggiBadan"] as const satisfies readonly UkuranBerbatas[];
+
+const KOSONG: Record<UkuranBerbatas, string> = {
+  tdSistolik: "", tdDiastolik: "", nadi: "", respirasi: "", suhu: "", spo2: "", gcsEye: "", gcsVerbal: "", gcsMotor: "", skalaNyeri: "",
+  beratBadan: "", tinggiBadan: "",
 };
 
-const ukuranTerakhir = (riwayat: readonly IGDVitalSigns[], ukuran: "beratBadan" | "tinggiBadan"): string =>
-  String(riwayat.find((v) => v[ukuran])?.[ukuran] ?? "");
+export const isianKosong = (): IsianVital => ({ ...KOSONG, kesadaran: null, tidakDinilai: {}, waktu: null });
 
-export const isianBaru = (riwayat: readonly IGDVitalSigns[]): IsianVital => ({
-  tdS: "", tdD: "", nadi: "", rr: "", suhu: "", spo2: "", gcsE: "", gcsV: "", gcsM: "", nyeri: "", kesadaran: "",
-  bb: ukuranTerakhir(riwayat, "beratBadan"),
-  tb: ukuranTerakhir(riwayat, "tinggiBadan"),
-});
+export const samaIsianVital = (a: IsianVital, b: IsianVital): boolean => samaIsi({ ...a, waktu: null }, { ...b, waktu: null });
 
-export const belumDiisi = (isian: IsianVital): string[] =>
-  (Object.keys(WAJIB) as (keyof typeof WAJIB)[]).filter((k) => isian[k].trim() === "").map((k) => WAJIB[k]);
+const keTeks = (nilai: number | null | undefined): string => (nilai == null ? "" : String(nilai).replace(".", ","));
 
-export function pengukuranDariIsian(isian: IsianVital): Pengukuran | null {
-  if (isian.kesadaran === "" || belumDiisi(isian).length > 0) return null;
+export function isianDari({ vitalSigns, statusKesadaran, tidakDinilai, waktuObservasi }: Pengukuran & { waktuObservasi: string }): IsianVital {
   return {
-    statusKesadaran: isian.kesadaran,
-    vitalSigns: {
-      tdSistolik: Number(isian.tdS),
-      tdDiastolik: Number(isian.tdD),
-      nadi: Number(isian.nadi),
-      respirasi: Number(isian.rr),
-      suhu: Number(isian.suhu),
-      spo2: Number(isian.spo2),
-      gcsEye: Number(isian.gcsE),
-      gcsVerbal: Number(isian.gcsV),
-      gcsMotor: Number(isian.gcsM),
-      skalaNyeri: Number(isian.nyeri),
-      beratBadan: isian.bb ? Number(isian.bb) : undefined,
-      tinggiBadan: isian.tb ? Number(isian.tb) : undefined,
-    },
+    ...(Object.fromEntries(UKURAN.map((u) => [u, keTeks(vitalSigns[u])])) as Record<UkuranBerbatas, string>),
+    kesadaran: statusKesadaran,
+    tidakDinilai,
+    waktu: toLocalInputValue(waktuObservasi),
   };
 }
+
+function keAngka(teks: string): number | null {
+  const rapi = teks.trim().replace(",", ".");
+  return rapi === "" ? null : Number(rapi);
+}
+
+export function pengukuranDari(isian: IsianVital): Pengukuran {
+  const nilai = Object.fromEntries(UKURAN.map((u) => [u, keAngka(isian[u])])) as Record<UkuranBerbatas, number | null>;
+  const { beratBadan, tinggiBadan, ...ukur } = nilai;
+  return {
+    vitalSigns: { ...ukur, beratBadan: beratBadan ?? undefined, tinggiBadan: tinggiBadan ?? undefined },
+    statusKesadaran: isian.kesadaran,
+    tidakDinilai: isian.tidakDinilai,
+  };
+}
+
+export function galatSatuUkuran(isian: IsianVital, ukuran: UkuranBerbatas, kelompok: KelompokUmur | null): string | null {
+  const nilai = keAngka(isian[ukuran]);
+  if (nilai === null) return null;
+  return Number.isNaN(nilai) ? `${NAMA_UKURAN[ukuran]} diisi dengan angka` : galatUkuran(ukuran, nilai, kelompok);
+}
+
+export function jarangTerjadi(isian: IsianVital, ukuran: UkuranBerbatas, kelompok: KelompokUmur | null): boolean {
+  const nilai = keAngka(isian[ukuran]);
+  return nilai !== null && galatSatuUkuran(isian, ukuran, kelompok) === null && perluDicek(ukuran, nilai, kelompok);
+}
+
+export type HasilPeriksa = { galat: GalatIsian; isi: null } | { galat: null; isi: ObservationInput };
+
+export function periksaIsian(isian: IsianVital, kelompok: KelompokUmur | null): HasilPeriksa {
+  const { vitalSigns, statusKesadaran, tidakDinilai } = pengukuranDari(isian);
+  const bukanAngka = UKURAN.filter((u) => Number.isNaN(vitalSigns[u])).map((u) => [u, galatSatuUkuran(isian, u, kelompok)] as const);
+  const terbaca = Object.fromEntries(Object.entries(vitalSigns).map(([u, n]) => [u, Number.isNaN(n) ? null : n])) as unknown as typeof vitalSigns;
+  const hasil = ObservationInput.safeParse({ ...vitalSigns, statusKesadaran, tidakDinilai, waktuObservasi: isian.waktu ?? undefined });
+  const galat = { ...galatIsian(hasil), ...galatTandaVital(terbaca, kelompok), ...Object.fromEntries(bukanAngka) };
+  return hasil.success && Object.keys(galat).length === 0 ? { galat: null, isi: hasil.data } : { galat, isi: null };
+}
+
+const TERKAIT: Record<ParameterVital, readonly UkuranBerbatas[]> = {
+  td: ["tdSistolik", "tdDiastolik"],
+  nadi: ["nadi"],
+  respirasi: ["respirasi"],
+  suhu: ["suhu"],
+  spo2: ["spo2"],
+  gcsEye: ["gcsEye"],
+  gcsVerbal: ["gcsVerbal"],
+  gcsMotor: ["gcsMotor"],
+  skalaNyeri: ["skalaNyeri"],
+  kesadaran: [],
+};
+
+const dikosongkan = (parameter: ParameterVital, alasan: AlasanTidakDinilai): readonly UkuranBerbatas[] =>
+  alasan === "Palpasi" ? ["tdDiastolik"] : TERKAIT[parameter];
+
+export function pilihAlasan(isian: IsianVital, parameter: ParameterVital, alasan: AlasanTidakDinilai | null): Partial<IsianVital> {
+  const lainnya: TidakDinilai = Object.fromEntries(Object.entries(isian.tidakDinilai).filter(([p]) => p !== parameter));
+  if (alasan === null) return { tidakDinilai: lainnya };
+  return {
+    ...Object.fromEntries(dikosongkan(parameter, alasan).map((u) => [u, ""])),
+    ...(parameter === "kesadaran" && { kesadaran: null }),
+    tidakDinilai: { ...lainnya, [parameter]: alasan },
+  };
+}
+
+const terisi = (isian: IsianVital, parameter: ParameterVital): boolean =>
+  bernilai(parameter, pengukuranDari(isian)) || TERKAIT[parameter].some((u) => isian[u].trim() !== "");
+
+export const belumDiisi = (isian: IsianVital): ParameterVital[] =>
+  PARAMETER_VITAL.filter((p) => !terisi(isian, p) && !isian.tidakDinilai[p]);
+
+export const sisanyaTidakDiukur = (isian: IsianVital): Partial<IsianVital> => ({
+  tidakDinilai: { ...isian.tidakDinilai, ...Object.fromEntries(belumDiisi(isian).map((p) => [p, "Tidak_Diukur"])) },
+});
+
+export const medanBerubah = (perubahan: Partial<IsianVital>): object => ({
+  ...perubahan,
+  ...("tidakDinilai" in perubahan && Object.fromEntries(PARAMETER_VITAL.map((p) => [p, true]))),
+  ...(("tdSistolik" in perubahan || "tdDiastolik" in perubahan || "tidakDinilai" in perubahan) && { td: true, tdSistolik: true, tdDiastolik: true }),
+  ...("waktu" in perubahan && { waktuObservasi: true }),
+});

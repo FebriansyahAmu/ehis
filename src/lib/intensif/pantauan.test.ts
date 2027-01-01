@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jadwalPantau, tekananRataRata } from "./pantauan";
+import { jadwalPantau } from "./pantauan";
 
 const jam = (teks: string) => new Date(`2026-12-31T${teks}:00.000Z`);
 
@@ -22,16 +22,5 @@ describe("jadwalPantau", () => {
 
   it("menghitung dari waktu masuk bila belum pernah diukur", () => {
     expect(jadwalPantau({ jenis: "ICU", masukAt: jam("06:00"), terakhirAt: null, kini: jam("08:00") }).lewatMenit).toBe(60);
-  });
-});
-
-describe("tekananRataRata", () => {
-  it.each([[120, 80, 93], [90, 60, 70], [80, 40, 53]])("%i/%i menjadi %i", (sistolik, diastolik, rata) => {
-    expect(tekananRataRata(sistolik, diastolik)).toBe(rata);
-  });
-
-  it("kosong bila tekanan darah belum diukur", () => {
-    expect(tekananRataRata(0, 0)).toBeNull();
-    expect(tekananRataRata(120, 0)).toBeNull();
   });
 });

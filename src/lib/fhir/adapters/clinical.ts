@@ -128,12 +128,12 @@ export function toFhirProcedure(
 // playbook D5; nyeri = asesmen nyeri category survey L11). SpO₂ tetap (kode HL7 vital-signs valid; D5 belum
 // diputuskan). docs/fhir-mapping/L08-ttv-to-observation.md.
 export interface LocalTtv {
-  tdSistolik: number;
-  tdDiastolik: number;
-  nadi: number;
-  respirasi: number;
-  suhu: number;
-  spo2: number;
+  tdSistolik: number | null;
+  tdDiastolik: number | null;
+  nadi: number | null;
+  respirasi: number | null;
+  suhu: number | null;
+  spo2: number | null;
   beratBadan: number | null;
   tinggiBadan: number | null;
   waktuObservasi: Date;
@@ -160,10 +160,9 @@ const VITALS: VitalDef[] = [
   { key: "bh", loinc: "8302-2", display: "Body height", unit: "cm", ucum: "cm", value: (t) => t.tinggiBadan },
 ];
 
-/** Nilai ≤ 0 / non-angka = TIDAK DIISI (form TTV menyimpan 0 sebagai default) — tak satu parameter di atas bisa 0. */
-const terisi = (v: number | null): v is number => v != null && Number.isFinite(v) && v > 0;
+const terisi = (v: number | null): v is number => v != null && Number.isFinite(v);
 
-export function toFhirVitalObservations(t: LocalTtv, r: ClinicalRefs, performer?: Ref): { key: string; resource: FhirRes }[] {
+export function toFhirVitalObservations(t: LocalTtv, r: ClinicalRefs, performer?: Ref, ditarik = false): { key: string; resource: FhirRes }[] {
   const when = toFhirDateTime(t.waktuObservasi);
   return VITALS.flatMap((v) => {
     const value = v.value(t);
@@ -172,7 +171,7 @@ export function toFhirVitalObservations(t: LocalTtv, r: ClinicalRefs, performer?
       key: v.key,
       resource: {
         resourceType: "Observation",
-        status: "final",
+        status: ditarik ? "entered-in-error" : "final",
         category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs", display: "Vital Signs" }] }],
         code: { coding: [{ system: FHIR_SYSTEM.loinc, code: v.loinc, display: v.display }] },
         subject: { reference: `Patient/${r.patient.ihsId}` },

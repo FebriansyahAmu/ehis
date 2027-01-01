@@ -18,13 +18,14 @@ export interface ObsCtx {
   /** Waktu klinis pemeriksaan (bukan waktu kirim) → effectiveDateTime & issued. */
   waktu: Date;
   performer?: Ref;
+  ditarik?: boolean;
 }
 
 function obs(category: Coding, code: Coding, c: ObsCtx, value: Record<string, unknown>): FhirRes {
   const when = toFhirDateTime(c.waktu);
   return {
     resourceType: "Observation",
-    status: "final",
+    status: c.ditarik ? "entered-in-error" : "final",
     category: [{ coding: [category] }],
     code: { coding: [code] },
     subject: { reference: `Patient/${c.refs.patient.ihsId}`, display: c.refs.patient.nama },

@@ -15,7 +15,7 @@ import type { RawatInapPatientDetail } from "@/lib/data";
 import { useSession } from "@/contexts/SessionContext";
 import { toast } from "@/lib/ui/toastStore";
 import { ApiError } from "@/lib/api/client";
-import { listObservasi } from "@/lib/api/observation";
+import { getRingkasVital } from "@/lib/api/observation";
 import { getGiziList, type AsesmenGiziDTO } from "@/lib/api/asesmenMedis/asesmenGizi";
 import {
   buatInstruksiDiet, catatAsupan, getGiziNutrisi, hapusAsupan, hentikanInstruksiDiet, tambahAsuhanGizi,
@@ -74,12 +74,8 @@ export default function GiziNutrisiTab({ patient }: { patient: RawatInapPatientD
     if (!isPersisted) return;
     const ac = new AbortController();
     getGiziList(kunjunganId, ac.signal).then((rows) => setSkrining(rows[0] ?? null)).catch(() => { /* tanpa izin / kosong */ });
-    listObservasi(kunjunganId, ac.signal).then((rows) => {
-      const urut = [...rows].sort((a, b) => b.waktuObservasi.localeCompare(a.waktuObservasi));
-      setAntropo({
-        bb: urut.find((r) => r.vitalSigns.beratBadan)?.vitalSigns.beratBadan ?? null,
-        tb: urut.find((r) => r.vitalSigns.tinggiBadan)?.vitalSigns.tinggiBadan ?? null,
-      });
+    getRingkasVital(kunjunganId, ac.signal).then(({ terkini }) => {
+      setAntropo({ bb: terkini?.vitalSigns.beratBadan ?? null, tb: terkini?.vitalSigns.tinggiBadan ?? null });
     }).catch(() => { /* TTV opsional */ });
     return () => ac.abort();
   }, [isPersisted, kunjunganId]);

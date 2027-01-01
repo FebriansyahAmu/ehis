@@ -27,9 +27,10 @@ export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, mu
     const asalIgd = await dal.listAsalIgd([...new Set([...dirawatKini, ...menunggu].filter((k) => k.unit === "RawatInap").map((k) => k.id))]);
     const pasien = dirawatKini.map((p) => ({ ...p, rangkaian: rangkaiRawat(p, asalIgd) }));
     const dirawat = pasien.flatMap((p) => p.rangkaian.kunjunganIds);
-    const [alokasi, tandaVital, penilaian, obat, resusitasi, nama] = await Promise.all([
+    const [alokasi, pengukuran, terakhirDiukur, penilaian, obat, resusitasi, nama] = await Promise.all([
       dal.listAlokasi(ruangan.flatMap((r) => r.beds.map((b) => b.id))),
-      dal.listTandaVital(dirawat),
+      dal.pengukuranTerbaru(dirawat, ["td", "spo2"]),
+      dal.terakhirDiukur(dirawat),
       dal.listPenilaian([...new Set([...dirawat, ...menunggu.map((k) => k.id)])]),
       vasoaktifBerjalan(pasien.map((p) => p.rangkaian.kunjunganIds), kini, { listObat: dal.listObat, muatBatas }),
       ringkasBanyak(pasien.map(({ id, patientId, rangkaian, mutasi }) => ({
@@ -38,7 +39,10 @@ export function makePapanService({ dal = defaultDal, namaDpjp = muatNamaDpjp, mu
       namaDpjp([...pasien, ...menunggu].map((k) => k.dpjpId)),
     ]);
     return susunPapan(
-      { pasien: pasien.map((p, i) => ({ ...p, resusitasi: resusitasi[i] })), ruangan, admisi, pindah, asalIgd, berkriteria, perluKonfirmasi, alokasi, tandaVital, penilaian, obat, namaDpjp: nama },
+      {
+        pasien: pasien.map((p, i) => ({ ...p, resusitasi: resusitasi[i] })),
+        ruangan, admisi, pindah, asalIgd, berkriteria, perluKonfirmasi, alokasi, pengukuran, terakhirDiukur, penilaian, obat, namaDpjp: nama,
+      },
       { petugas: actor, kini },
     );
   }

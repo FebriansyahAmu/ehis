@@ -2,7 +2,7 @@
  * Master Skala Umum — mock data.
  *
  * Konsumen: TTVTab (semua modul) · tab Pemeriksaan Fisik · IGD Triase preview
- * Replace: `shared/medical-records/TTVTab.tsx` (KESADARAN_LABEL)
+ * Replace: `lib/vital/parameter.ts` (LABEL_KESADARAN)
  *           `lib/pemeriksaan/fisik/katalogFisik.ts` (KU/KESADARAN/GIZI)
  *
  * Standar: Glasgow Coma Scale (Teasdale 1974) · NEWS2 (RCP 2017) · MEWS (Subbe 2001)

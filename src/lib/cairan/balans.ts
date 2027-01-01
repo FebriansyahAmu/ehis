@@ -17,11 +17,6 @@ export interface EntriCairan {
   volume: number;
 }
 
-export interface Pengukuran {
-  tanggal: string;
-  vitalSigns: { beratBadan?: number; suhu: number | null };
-}
-
 export interface IwlManual {
   tanggal: string;
   volume: number | null;
@@ -31,6 +26,10 @@ export interface IwlManual {
 export interface DasarIwl {
   beratBadan: number | null;
   suhu: number | null;
+}
+
+export interface Pengukuran extends DasarIwl {
+  tanggal: string;
 }
 
 export interface IwlHari {
@@ -74,12 +73,21 @@ const terdahulu = (a: string, b: string): string => (a < b ? a : b);
 
 export function dasarIwl(terbaruDulu: readonly Pengukuran[], tanggal: string): DasarIwl {
   const sampaiHariItu = terbaruDulu.filter((p) => p.tanggal <= tanggal);
-  const berberat = (p: Pengukuran) => !!p.vitalSigns.beratBadan;
+  const berberat = (p: Pengukuran) => !!p.beratBadan;
   const penimbangan = sampaiHariItu.find(berberat) ?? terbaruDulu.findLast(berberat);
   return {
-    beratBadan: penimbangan?.vitalSigns.beratBadan ?? null,
-    suhu: sampaiHariItu.find((p) => p.vitalSigns.suhu)?.vitalSigns.suhu ?? null,
+    beratBadan: penimbangan?.beratBadan ?? null,
+    suhu: sampaiHariItu.find((p) => p.suhu)?.suhu ?? null,
   };
+}
+
+export function ringkasPerHari(terbaruDulu: readonly Pengukuran[]): Pengukuran[] {
+  const hari = new Map<string, Pengukuran>();
+  for (const { tanggal, beratBadan, suhu } of terbaruDulu) {
+    const terbaru = hari.get(tanggal);
+    hari.set(tanggal, { tanggal, beratBadan: terbaru?.beratBadan ?? beratBadan, suhu: terbaru?.suhu ?? suhu });
+  }
+  return [...hari.values()];
 }
 
 export function hitungIwl({ beratBadan, suhu }: DasarIwl): number | null {

@@ -1,7 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
-import type { IwlManual } from "@/lib/cairan/balans";
+import { ringkasPerHari, type IwlManual } from "@/lib/cairan/balans";
 import * as defaultDal from "@/lib/dal/intakeOutput/intakeOutputDal";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
+import * as observationDal from "@/lib/dal/observationDal";
 import { Errors } from "@/lib/errors/appError";
 import { galatWaktu } from "@/lib/keperawatan/implementasi/aturanImplementasi";
 import type {
@@ -52,12 +53,14 @@ export function makeIntakeOutputService(deps: { dal?: Dal; kini?: () => Date } =
 
   async function get(kunjunganId: string): Promise<IntakeOutputDTO> {
     const kunjungan = await wajibKunjungan(kunjunganId);
-    const [aturan, entries, target, iwl] = await Promise.all([
+    const [aturan, entries, target, iwl, ukuran] = await Promise.all([
       muatAturanShift(), dal.listEntries(kunjunganId), dal.latestTarget(kunjunganId), dal.listIwl(kunjunganId),
+      observationDal.suhuDanBerat(kunjunganId),
     ]);
     return {
       entries: entries.map((e) => entriDTO(e, aturan)),
       target: target && targetDTO(target),
+      pengukuran: ringkasPerHari(ukuran.map((u) => ({ tanggal: dinasSaat(aturan, u.waktuObservasi).tanggal, beratBadan: u.beratBadan, suhu: u.suhu }))),
       iwlManual: iwl.map(iwlDTO),
       aturanShift: aturan,
       masa: { mulai: rsJamDinding(kunjungan.mulai), akhir: kunjungan.selesaiAt && rsJamDinding(kunjungan.selesaiAt) },

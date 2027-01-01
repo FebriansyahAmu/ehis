@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IwlManual, Masa } from "@/lib/cairan/balans";
+import type { IwlManual, Masa, Pengukuran } from "@/lib/cairan/balans";
 import type { AturanShift, Shift } from "@/lib/shift/jamShift";
 
 export const IOTipe = z.enum(["intake", "output"]);
@@ -63,6 +63,7 @@ export interface IOTargetDTO {
 export interface IntakeOutputDTO {
   entries: IOEntryDTO[];
   target: IOTargetDTO | null;
+  pengukuran: Pengukuran[];
   iwlManual: IwlManual[];
   aturanShift: AturanShift;
   masa: Masa;

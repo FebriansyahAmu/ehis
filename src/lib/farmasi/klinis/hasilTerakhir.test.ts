@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { ParameterPantau } from "@/lib/schemas/farmasi/klinis";
-import { hasilTerakhir, nilaiSama, sebutAsal, spesimenBukanDarah, type HasilPasien, type VitalPasien } from "./hasilTerakhir";
+import { susunTerkini, type VitalTerkini } from "@/lib/vital/terkini";
+import { hasilTerakhir, nilaiSama, sebutAsal, spesimenBukanDarah, type HasilPasien } from "./hasilTerakhir";
 
 const pantau = (nama: string, satuan: string): ParameterPantau => ({ id: "p1", nama, satuan, bawah: null, atas: null, frekuensi: "Harian" });
 const lab = (nama: string, satuan: string, nilai: string, waktu = "2026-12-26T01:00:00.000Z", spesimen: string | null = null): HasilPasien =>
   ({ asal: "Lab", nama, satuan, nilai, waktu, spesimen });
-const VITAL: VitalPasien = { tdSistolik: 120, tdDiastolik: 80, nadi: 88, respirasi: 20, suhu: 36.5, spo2: 98, waktu: "2026-12-26T02:00:00.000Z" };
-const cari = (parameter: ParameterPantau, daftar: HasilPasien[], vital: VitalPasien | null = null) => hasilTerakhir([parameter], { lab: daftar, vital })[0];
+const TANPA_UKURAN = {
+  tdSistolik: null, tdDiastolik: null, nadi: null, respirasi: null, suhu: null, spo2: null, gcsEye: null, gcsVerbal: null, gcsMotor: null, skalaNyeri: null,
+};
+const ukur = (waktuObservasi: string, isi: Partial<Record<keyof typeof TANPA_UKURAN, number>>, tidakDinilai = {}) =>
+  ({ waktuObservasi, vitalSigns: { ...TANPA_UKURAN, ...isi }, statusKesadaran: null, tidakDinilai });
+const VITAL = susunTerkini([ukur("2026-12-26T02:00:00.000Z", { tdSistolik: 120, tdDiastolik: 80, nadi: 88, respirasi: 20, suhu: 36.5, spo2: 98 })]);
+const cari = (parameter: ParameterPantau, daftar: HasilPasien[], vital: VitalTerkini | null = null) => hasilTerakhir([parameter], { lab: daftar, vital })[0];
 
 describe("hasilTerakhir dari Lab", () => {
   it("kalium mEq/L sama dengan mmol/L", () => {
@@ -66,6 +72,18 @@ describe("hasilTerakhir dari tanda vital", () => {
     ["Suhu tubuh", "°C", "36.5"],
   ])("%s", (nama, satuan, nilai) => {
     expect(cari(pantau(nama, satuan), [], VITAL)).toMatchObject({ asal: "Tanda vital", nilai, satuanSama: true });
+  });
+
+  it("ukuran yang tidak diisi pada pengukuran terakhir memakai nilai dan jam sebelumnya", () => {
+    const vital = susunTerkini([
+      ukur("2026-12-26T04:00:00.000Z", { nadi: 90, tdSistolik: 80 }, { tdDiastolik: "Palpasi", spo2: "Tidak_Terbaca" }),
+      ukur("2026-12-26T02:00:00.000Z", { suhu: 38, spo2: 97, tdSistolik: 90, tdDiastolik: 60 }),
+    ]);
+    expect(cari(pantau("Suhu", "°C"), [], vital)).toMatchObject({ nilai: "38", waktu: "2026-12-26T02:00:00.000Z" });
+    expect(cari(pantau("Nadi", "x/menit"), [], vital)).toMatchObject({ nilai: "90", waktu: "2026-12-26T04:00:00.000Z" });
+    expect(cari(pantau("Tekanan darah sistolik", "mmHg"), [], vital)).toMatchObject({ nilai: "80" });
+    expect(cari(pantau("MAP", "mmHg"), [], vital)).toBeUndefined();
+    expect(cari(pantau("SpO2", "%"), [], vital)).toBeUndefined();
   });
 
   it("nama yang hanya sebagian sama tidak diisi tanda vital", () => {

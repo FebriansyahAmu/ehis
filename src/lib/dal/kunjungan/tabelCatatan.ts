@@ -16,7 +16,7 @@ const order = (nama: string): TabelCatatan[] => [{ nama, bisaDihapus: true, bisa
 export const TABEL_CATATAN: Record<KategoriCatatan, readonly TabelCatatan[]> = {
   diagnosa: bisaDihapus("diagnosa", "diagnosa_prosedur"),
   cppt: bisaDihapus("cppt"),
-  observasi: tetap("observation"),
+  observasi: [{ nama: "observation", bisaDihapus: false, bisaDibatalkan: false, hanyaBila: "ditarik_at IS NULL" }],
   asesmen: [
     ...tetap(
       "anamnesis",

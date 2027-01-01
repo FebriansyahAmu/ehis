@@ -14,7 +14,9 @@ import { getPenilaianFisik, createPenilaianFisik, type PenilaianFisikDTO } from 
 import { getPenilaianNyeri, createPenilaianNyeri, type PenilaianNyeriDTO } from "@/lib/api/penilaian/penilaianNyeri";
 import { getPenilaianStatus, createPenilaianStatus, type PenilaianStatusDTO } from "@/lib/api/penilaian/penilaianStatus";
 import { getPenilaianPediatrik, createPenilaianPediatrik, type PenilaianPediatrikDTO } from "@/lib/api/penilaian/penilaianPediatrik";
-import { listObservasi } from "@/lib/api/observation";
+import { getRingkasVital } from "@/lib/api/observation";
+import { waktuSingkat } from "@/lib/time/localTime";
+import { bacaUkuran, type Bacaan } from "@/lib/vital/bacaan";
 
 import SkalaRisikoPanel from "./SkalaRisikoPanel";
 import JantungPanel from "./JantungPanel";
@@ -184,7 +186,7 @@ const TIPE_NYERI_OPTS = ["Nosiseptif", "Neuropatik", "Campuran"];
 // Asesmen nyeri KOMPREHENSIF (karakterisasi). Skor NRS = single source di TTV (read-only di sini).
 function NyeriPanel({ kunjunganId, isPersisted, perawat }: PanelCtx) {
   const [form, setForm] = useState(EMPTY_NYERI);
-  const [ttv, setTtv] = useState<{ skor: number; tanggal: string; jam: string } | null>(null);
+  const [nyeri, setNyeri] = useState<Bacaan | null>(null);
   const [history, setHistory] = useState<NoteEntry[]>(isPersisted ? [] : NYERI_NOTES);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
@@ -193,11 +195,8 @@ function NyeriPanel({ kunjunganId, isPersisted, perawat }: PanelCtx) {
   useEffect(() => {
     if (!isPersisted) return;
     const ac = new AbortController();
-    listObservasi(kunjunganId, ac.signal)
-      .then((rows) => {
-        const latest = rows[0]; // terbaru dulu
-        setTtv(latest ? { skor: latest.vitalSigns.skalaNyeri, tanggal: latest.tanggal, jam: latest.jam } : null);
-      })
+    getRingkasVital(kunjunganId, ac.signal)
+      .then(({ terkini }) => setNyeri(terkini && bacaUkuran("skalaNyeri", terkini)))
       .catch(() => { /* 403/kosong → banner empty-state */ });
     getPenilaianNyeri(kunjunganId, ac.signal)
       .then((rows) => setHistory(rows.map(nyeriToNote)))
@@ -245,28 +244,28 @@ function NyeriPanel({ kunjunganId, isPersisted, perawat }: PanelCtx) {
     }
   }
 
-  const lvl = ttv ? nrsLevel(ttv.skor) : null;
+  const lvl = nyeri?.nilai ? nrsLevel(Number(nyeri.nilai)) : null;
 
   return (
     <TwoPanel
       form={
         <div className="flex flex-col gap-3.5">
           {/* Skor NRS terkini — SINGLE SOURCE dari TTV (read-only) */}
-          {ttv && lvl ? (
+          {nyeri?.waktu && lvl ? (
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
               <Zap size={16} className="shrink-0 text-sky-400" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Skor Nyeri Terkini · dari TTV</p>
-                <p className="text-xs text-slate-500">Diukur {ttv.tanggal} · {ttv.jam} — skor NRS diisi di tab TTV (tanda vital)</p>
+                <p className="text-xs text-slate-500">Diukur {waktuSingkat(nyeri.waktu)} — skor NRS diisi di tab TTV (tanda vital)</p>
               </div>
               <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold", lvl.cls)}>
-                {ttv.skor} — {lvl.label}
+                {nyeri.nilai} — {lvl.label}
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
               <Zap size={14} className="shrink-0 text-slate-300" aria-hidden />
-              Skor NRS belum ada — isi <span className="font-semibold text-slate-600">skala nyeri di tab TTV</span> (tanda vital). Asesmen ini melengkapi karakterisasinya.
+              {nyeri?.alasan ? `Skala nyeri terakhir tidak dinilai: ${nyeri.alasan.toLowerCase()}.` : "Skor NRS belum ada."} Isi <span className="font-semibold text-slate-600">skala nyeri di tab TTV</span> (tanda vital). Asesmen ini melengkapi karakterisasinya.
             </div>
           )}
 

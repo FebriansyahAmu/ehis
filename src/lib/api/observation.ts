@@ -1,30 +1,31 @@
-// API observasi TTV (browser). Tipe DI-REUSE dari schema server (`import type`) →
-// kontrak FE↔BE selaras. Endpoint: /api/v1/kunjungan/:id/observasi (GET list · POST catat).
-
 import { api } from "@/lib/api/client";
-import type { ObservationInput, ObservationDTO, ObservationVitalSigns } from "@/lib/schemas/observation";
+import type { Halaman } from "@/lib/daftar/halaman";
+import type { KoreksiObservasiInput, ObservationDTO, ObservationInput, RingkasVitalDTO } from "@/lib/schemas/observation";
 
-export type { ObservationInput, ObservationDTO, ObservationVitalSigns };
+export type { AcuanVital, KoreksiObservasiInput, ObservationDTO, ObservationInput, RingkasVitalDTO } from "@/lib/schemas/observation";
 
-/** GET /kunjungan/:id/observasi — seluruh time-series TTV (terbaru dulu; [] bila kosong). */
-export async function listObservasi(kunjunganId: string, signal?: AbortSignal): Promise<ObservationDTO[]> {
-  const { data } = await api.get<ObservationDTO[]>(
-    `/kunjungan/${encodeURIComponent(kunjunganId)}/observasi`,
-    { signal },
-  );
-  return data ?? [];
+const alamat = (kunjunganId: string, sisa = "") => `/kunjungan/${encodeURIComponent(kunjunganId)}/observasi${sisa}`;
+
+export async function halamanObservasi(
+  kunjunganId: string, query: { limit: number; cursor?: string }, signal?: AbortSignal,
+): Promise<Halaman<ObservationDTO>> {
+  const { data, meta } = await api.get<ObservationDTO[]>(alamat(kunjunganId), { query, signal });
+  return { items: data, cursor: (meta as { cursor?: string | null } | undefined)?.cursor ?? null };
 }
 
-/** POST /kunjungan/:id/observasi — catat satu pengukuran TTV (append). */
-export async function recordObservasi(
-  kunjunganId: string,
-  input: ObservationInput,
-  idempotencyKey?: string,
+export async function getRingkasVital(kunjunganId: string, signal?: AbortSignal): Promise<RingkasVitalDTO> {
+  const { data } = await api.get<RingkasVitalDTO>(alamat(kunjunganId, "/ringkas"), { signal });
+  return data;
+}
+
+export async function recordObservasi(kunjunganId: string, input: ObservationInput, idempotencyKey?: string): Promise<ObservationDTO> {
+  const { data } = await api.post<ObservationDTO>(alamat(kunjunganId), input, { idempotencyKey });
+  return data;
+}
+
+export async function koreksiObservasi(
+  kunjunganId: string, observasiId: string, input: KoreksiObservasiInput, idempotencyKey?: string,
 ): Promise<ObservationDTO> {
-  const { data } = await api.post<ObservationDTO>(
-    `/kunjungan/${encodeURIComponent(kunjunganId)}/observasi`,
-    input,
-    { idempotencyKey },
-  );
+  const { data } = await api.post<ObservationDTO>(alamat(kunjunganId, `/${encodeURIComponent(observasiId)}/koreksi`), input, { idempotencyKey });
   return data;
 }
