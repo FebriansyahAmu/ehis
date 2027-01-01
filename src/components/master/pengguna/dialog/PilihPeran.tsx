@@ -15,12 +15,13 @@ const TERPILIH: Record<KelompokPeran, string> = {
   perangkat: "has-data-[state=checked]:bg-slate-100 has-data-[state=checked]:ring-slate-500",
 };
 
-export function PilihPeran({ id, nilai, onUbah, bolehAdmin, unitKerja, saran, galat }: {
+export function PilihPeran({ id, nilai, onUbah, bolehAdmin, unitKerja, jenisRuangan, saran, galat }: {
   id: string;
   nilai: readonly string[];
   onUbah: (nilai: string[]) => void;
   bolehAdmin: boolean;
   unitKerja: string | null;
+  jenisRuangan?: readonly string[];
   saran: string | null;
   galat?: string;
 }) {
@@ -77,9 +78,9 @@ export function PilihPeran({ id, nilai, onUbah, bolehAdmin, unitKerja, saran, ga
           ))}
         </div>
       </fieldset>
-      {tanpaUnitRawat(nilai, unitKerja) && (
+      {tanpaUnitRawat(nilai, unitKerja, jenisRuangan) && (
         <Catatan nada="amber">
-          Unit kerjanya belum memuat IGD, Rawat Jalan, atau Rawat Inap, jadi rekam medis belum bisa dibuka. Tambahkan lewat Ubah data pegawai.
+          Unit kerjanya belum memuat IGD, Rawat Jalan, atau Rawat Inap, jadi rekam medis belum bisa dibuka. Tambahkan lewat Ubah data pegawai, atau tugaskan ke ruangannya di Mapping Hub.
         </Catatan>
       )}
     </section>

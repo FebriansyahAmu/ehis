@@ -10,6 +10,7 @@ export const POST = route({
   action: "update",
   params: CpptItemParam,
   body: CpptVerifikasiInput,
+  jalurTambahan: ["pernah_merawat", "penerima"],
   handler: async ({ params, body, actor }) =>
     reply(await cpptService.verify(params.id, params.itemId, body, actor), {
       message: "Catatan diverifikasi",

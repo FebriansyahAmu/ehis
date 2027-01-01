@@ -259,3 +259,35 @@ model AksesRekamMedis {
   @@map("akses_rekam_medis")
   @@schema("auth")
 }
+
+model AksesDarurat {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  pegawaiId   String   @map("pegawai_id") @db.Uuid
+  pegawaiNama String   @map("pegawai_nama")
+  patientId   String   @map("patient_id") @db.Uuid
+  kunjunganId String   @map("kunjungan_id") @db.Uuid
+  area        String
+  sebab       String
+  keterangan  String?
+  mulaiAt     DateTime @map("mulai_at") @db.Timestamptz(3)
+  berakhirAt  DateTime @map("berakhir_at") @db.Timestamptz(3)
+
+  @@index([userId, patientId, berakhirAt(sort: Desc)])
+  @@index([mulaiAt(sort: Desc), id(sort: Desc)])
+  @@map("akses_darurat")
+  @@schema("auth")
+}
+
+model PenegakanAkses {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  mode      String
+  alasan    String
+  olehId    String   @map("oleh_id") @db.Uuid
+  olehNama  String   @map("oleh_nama")
+  dicatatAt DateTime @default(now()) @map("dicatat_at") @db.Timestamptz(3)
+
+  @@index([dicatatAt(sort: Desc), id(sort: Desc)])
+  @@map("penegakan_akses")
+  @@schema("auth")
+}

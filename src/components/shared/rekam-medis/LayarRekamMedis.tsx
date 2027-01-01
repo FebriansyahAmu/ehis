@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { LayarDitolak } from "@/components/shared/akses/LayarDitolak";
 import RecordGateScreen, { type RecordGateVariant } from "@/components/shared/RecordGateScreen";
 import type { KunjunganDTO } from "@/lib/api/kunjungan";
 import { BingkaiRekamMedis, type PasienRekamMedis } from "./BingkaiRekamMedis";
@@ -30,6 +31,7 @@ export function LayarRekamMedis<P extends PasienRekamMedis>({ rekam, asal, arahk
   const tujuan = isi ? (arahkan?.(isi.kunjungan) ?? null) : null;
   const bisaDibuka = Boolean(isi) && !ditahan && !tujuan;
   if (segar && tujuan) redirect(tujuan);
+  if (segar && data?.ditolak) return <LayarDitolak ditolak={data.ditolak} asal={asal} onDibuka={() => void muat()} />;
 
   return (
     <LayarMuatan nama="Rekam medis" asal={asal} isi={segar || bisaDibuka ? isi : undefined} galat={galat} onUlang={() => void muat()}>

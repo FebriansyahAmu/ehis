@@ -156,11 +156,12 @@ describe("meninjau dan mengembalikan", () => {
     const menunggu = (spriRiwayat: object[] = []) => dirawat({ unit: "IGD", status: "Completed", disposisi: "Rawat_Inap", spriRiwayat });
     const cabut = () => putuskan({ aksi: "Cabut", menggantikan: "lama", alasan: "Keluarga berubah pikiran" });
 
-    it("bisa dikembalikan ke resusitasi penuh, tetapi tidak ditetapkan atau ditinjau", async () => {
+    it("tetap bisa ditinjau dan dikembalikan ke resusitasi penuh", async () => {
       palsu.kunjungan.mockResolvedValue(menunggu());
       await cabut();
       expect(tersimpan()).toMatchObject({ aksi: "Cabut", status: "Penuh" });
-      await expect(putuskan({ aksi: "Tinjau", menggantikan: "lama", catatan: "" })).rejects.toThrow("hanya bisa dikembalikan");
+      await putuskan({ aksi: "Tinjau", menggantikan: "lama", catatan: "" });
+      expect(palsu.buat).toHaveBeenLastCalledWith(expect.objectContaining({ aksi: "Tinjau", status: "TanpaRjp" }), expect.anything());
     });
 
     it("tidak lagi lewat IGD sesudah bangsal menerima", async () => {

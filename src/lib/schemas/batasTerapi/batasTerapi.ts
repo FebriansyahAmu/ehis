@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Aksi, AlasanTinjau } from "@/lib/batas-terapi/berlaku";
 import { DASAR, KODE_INFORMASI, type Dasar, type KodeInformasi } from "@/lib/batas-terapi/dasar";
-import type { IzinUbah } from "@/lib/batas-terapi/izin";
 import { STATUS_RESUSITASI, type StatusResusitasi } from "@/lib/batas-terapi/status";
 import { KEPUTUSAN_TERAPI, KODE_TERAPI, type TerapiDibatasi } from "@/lib/batas-terapi/terapi";
 import type { KebijakanBatasTerapiDTO } from "@/lib/schemas/master/kebijakanBatasTerapi";
@@ -93,7 +92,7 @@ export interface BatasTerapiDTO {
   sebelumnya: KeputusanBatasDTO | null;
   riwayat: KeputusanBatasDTO[];
   kebijakan: KebijakanBatasTerapiDTO | null;
-  izin: IzinUbah;
+  bisaDiubah: boolean;
   dokterSendiri: DokterTercatat | null;
   bisaMencabut: boolean;
 }

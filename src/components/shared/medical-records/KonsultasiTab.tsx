@@ -16,6 +16,9 @@ import { ApiError } from "@/lib/api/client";
 import {
   listKonsultasi, createKonsultasi, selesaiKonsultasi, batalKonsultasi,
 } from "@/lib/api/konsultasi/konsultasi";
+import { cariSmf } from "@/lib/konsultasi/smf";
+import type { KonsultasiCreateInput } from "@/lib/schemas/konsultasi/konsultasi";
+import { jamLokal, localYmd } from "@/lib/time/localTime";
 import {
   KONSULTASI_MOCK, URGENCY_CONFIG, STATUS_CONFIG, elapsedSince,
   type KonsultasiItem, type StatusKonsultasi,
@@ -143,30 +146,20 @@ export default function KonsultasiTab({ noRM, dokterPeminta, kunjunganId }: Kons
     selesai: items.filter(i => i.status === "Selesai").length,
   }), [items]);
 
-  async function handleNewRequest(item: KonsultasiItem) {
-    if (!isPersisted || !kunjunganId) {
-      setItems(prev => [item, ...prev]);
-      selectItem(item.id);
-      return;
-    }
-    try {
-      const dto = await createKonsultasi(kunjunganId, {
-        urgency: item.urgency,
-        smfId: item.smfId,
-        smfNama: item.smfNama,
-        smfSingkatan: item.smfSingkatan,
-        dokterKonsultan: item.dokterKonsultan,
-        situation: item.situation,
-        background: item.background || undefined,
-        assessment: item.assessment || undefined,
-        recommendation: item.recommendation,
-        dokterPeminta: undefined, // server otoritatif dari actor (user login)
-      });
-      setItems(prev => [dto, ...prev]);
-      selectItem(dto.id);
-    } catch (e) {
-      toast.error("Gagal mengirim konsultasi", e instanceof ApiError ? e.message : undefined);
-    }
+  function itemDemo({ smfId, background = "", assessment = "", ...isi }: KonsultasiCreateInput, dokter: string | null): KonsultasiItem {
+    const kini = new Date();
+    const smf = cariSmf(smfId);
+    return {
+      ...isi, id: `kons-${kini.getTime()}`, noRM, smfId, background, assessment, dokterPeminta, status: "Terkirim",
+      tanggalRequest: localYmd(kini), waktuRequest: jamLokal(kini),
+      smfNama: smf?.nama ?? smfId, smfSingkatan: smf?.singkatan ?? "", dokterKonsultan: dokter ?? undefined,
+    };
+  }
+
+  async function handleNewRequest(isi: KonsultasiCreateInput, dokter: string | null) {
+    const baru = isPersisted && kunjunganId ? await createKonsultasi(kunjunganId, isi) : itemDemo(isi, dokter);
+    setItems(prev => [baru, ...prev]);
+    selectItem(baru.id);
   }
 
   function handleUpdate(updated: KonsultasiItem) {
@@ -347,9 +340,8 @@ export default function KonsultasiTab({ noRM, dokterPeminta, kunjunganId }: Kons
             {mode === "new" && (
               <RequestPane
                 key="new"
-                noRM={noRM}
                 dokterPeminta={dokterPeminta}
-                onSubmit={handleNewRequest}
+                onKirim={handleNewRequest}
                 onCancel={() => { setMode("idle"); setShowMobileDetail(false); }}
               />
             )}

@@ -9,10 +9,11 @@ import { kunjunganService } from "@/lib/services/kunjunganService";
 export const POST = route({
   resource: "registration.kunjungan",
   action: "update",
+  scopeKunjungan: true,
   params: IdParam,
   body: LinkRujukanInput,
-  handler: async ({ params, body, actor }) =>
-    reply(await kunjunganService.linkRujukan(params.id, body, actor), {
+  handler: async ({ params, body }) =>
+    reply(await kunjunganService.linkRujukan(params.id, body), {
       message: "Rujukan ditautkan ke kunjungan",
     }),
 });

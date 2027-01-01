@@ -27,7 +27,8 @@ import { diOrderMasuk, fmtYmd, hitungRingkasan, tambalKunjungan, toItem, type RJ
 import { RingkasanRJ, type TujuanRingkasan } from "./landing/RingkasanRJ";
 import { WorklistRJ, type StatusSaring } from "./landing/WorklistRJ";
 import { BelumSelesaiRJ } from "./landing/BelumSelesaiRJ";
-import { KonsultasiMasuk } from "./landing/KonsultasiMasuk";
+import { TombolDarurat } from "@/components/shared/akses/TombolDarurat";
+import { DaftarKonsultasi } from "@/components/konsultasi/DaftarKonsultasi";
 import { PeriodeRJ, type Periode } from "./landing/PeriodeRJ";
 import type { AksiBusy, AksiRJ } from "./landing/KartuPasienRJ";
 import type { PoliPilihan } from "./landing/PoliStrip";
@@ -59,7 +60,7 @@ const NADA_TAB = {
 } as const;
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
-async function muatData(p: Periode, signal: AbortSignal): Promise<Data> {
+async function muatData(p: Periode, penjawab: boolean, signal: AbortSignal): Promise<Data> {
   const berperiode = p.dari !== "" || p.sampai !== "";
   const saring = {
     unit: "RawatJalan",
@@ -68,7 +69,7 @@ async function muatData(p: Periode, signal: AbortSignal): Promise<Data> {
   const [aktif, selesai, konsul] = await Promise.allSettled([
     kumpulkanKunjungan(saring, signal),
     kumpulkanKunjungan({ ...saring, status: "Completed" }, signal),
-    listKonsultasiWorklist("aktif", signal),
+    penjawab ? listKonsultasiWorklist("aktif", signal) : [],
   ]);
   if (aktif.status === "rejected") throw aktif.reason; // sumber utama — tanpa ini halaman tak bermakna
   const sudah = new Set(aktif.value.items.map((k) => k.id));
@@ -84,6 +85,7 @@ async function muatData(p: Periode, signal: AbortSignal): Promise<Data> {
 export default function RJPageView() {
   const { session } = useSession();
   const can = useCan();
+  const penjawab = can("clinical.konsultasi", "update");
   const [data, setData] = useState<Data | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
@@ -113,7 +115,7 @@ export default function RJPageView() {
     ctrlRef.current = ac;
     setMemuat(true);
     try {
-      const d = await muatData(p, ac.signal);
+      const d = await muatData(p, penjawab, ac.signal);
       if (ac.signal.aborted) return;
       // Umumkan order/konsultasi BARU (bandingkan dengan muatan sebelumnya, tampilan langsung saja).
       const order = d.kunjungan.filter((k) => k.status === "Registered" || k.status === "Queued").length;
@@ -139,7 +141,7 @@ export default function RJPageView() {
     } finally {
       if (!ac.signal.aborted) setMemuat(false);
     }
-  }, []);
+  }, [penjawab]);
 
   // Muat saat periode berubah (dijadwalkan sesudah commit, bukan setState sinkron di badan efek).
   useEffect(() => {
@@ -236,7 +238,7 @@ export default function RJPageView() {
     { key: "order", label: "Order masuk", ikon: Inbox, n: menunggu, nada: menunggu > 0 ? "amber" : null, baru: menunggu > 0 },
     { key: "worklist", label: "Worklist pasien", ikon: Users, n: pascaLayanan.length, nada: null },
     { key: "belum-selesai", label: "Belum selesai", ikon: CalendarClock, n: jumlahTertinggal, nada: jumlahTertinggal ? "amber" : null, ket: "dari hari sebelumnya" },
-    { key: "konsultasi", label: "Konsultasi", ikon: MessageSquare, n: konsulBaru, nada: konsulBaru ? "sky" : null, baru: !!konsulBaru, ket: "menunggu diterima" },
+    ...(penjawab ? [{ key: "konsultasi" as const, label: "Konsultasi", ikon: MessageSquare, n: konsulBaru, nada: konsulBaru ? "sky" as const : null, baru: !!konsulBaru, ket: "menunggu diterima" }] : []),
   ];
   const berperiode = view === "order" || view === "worklist";
   const siap = data !== null;
@@ -255,6 +257,7 @@ export default function RJPageView() {
             <p className="text-xs text-muted-foreground">Antrean poli, pasien yang sedang dilayani, dan konsultasi antar-SMF</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <TombolDarurat />
             <span className="text-[11px] text-muted-foreground tabular-nums">
               {waktu > 0 && (
                 <>Diperbarui <time dateTime={new Date(waktu).toISOString()}>{new Date(waktu).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time></>
@@ -285,7 +288,7 @@ export default function RJPageView() {
 
         {!gagalTotal && (
           <>
-            <RingkasanRJ siap={siap} r={ringkasan} periodeAktif={periodeAktif} konsultasi={siap ? konsulBaru : 0} onPilih={pilihRingkasan} />
+            <RingkasanRJ siap={siap} r={ringkasan} periodeAktif={periodeAktif} konsultasi={!penjawab ? undefined : siap ? konsulBaru : 0} onPilih={pilihRingkasan} />
 
             <Tabs ref={tabsRef} value={view} onValueChange={setView} className="scroll-mt-4 gap-3">
               {/* Garis batas di TabsList sendiri (bukan pembungkus) agar garis bawah tab aktif tetap
@@ -350,7 +353,8 @@ export default function RJPageView() {
                 />
               </TabsContent>
               <TabsContent value="konsultasi">
-                <KonsultasiMasuk items={siap ? data.konsultasi ?? (data.galatKonsul ? null : []) : null} galat={data?.galatKonsul ?? null} onUlang={() => void muat(periode)} />
+                {data?.galatKonsul && <GalatSederhana judul="Konsultasi belum bisa dimuat" pesan={data.galatKonsul} onUlang={() => void muat(periode)} />}
+                {data?.konsultasi && <DaftarKonsultasi items={data.konsultasi} />}
               </TabsContent>
             </Tabs>
           </>

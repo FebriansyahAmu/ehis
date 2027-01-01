@@ -46,7 +46,7 @@ export class AppError extends Error {
 export const Errors = {
   validation: (msg = "Input tidak valid", details?: unknown) => new AppError("VALIDATION", msg, details),
   unauthenticated: (msg = "Sesi tidak valid", details?: unknown) => new AppError("UNAUTHENTICATED", msg, details),
-  forbidden: (msg = "Akses ditolak") => new AppError("FORBIDDEN", msg),
+  forbidden: (msg = "Akses ditolak", details?: unknown) => new AppError("FORBIDDEN", msg, details),
   /** Resource tak ada ATAU di luar scope (hide existence → anti-IDOR, FLOWS §6). */
   notFound: (msg = "Data tidak ditemukan") => new AppError("NOT_FOUND", msg),
   conflict: (msg = "Data sudah ada", details?: unknown) => new AppError("CONFLICT", msg, details),

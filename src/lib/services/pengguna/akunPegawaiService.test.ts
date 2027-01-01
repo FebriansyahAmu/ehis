@@ -43,7 +43,9 @@ function bangun() {
       { userId: oleh, permissions: new Set<string>() } as unknown as Actor,
       TX,
     );
-  return { ubah, dal, authDal, riwayatDal, urutan };
+  const tugaskan = (pegawaiId: string) =>
+    svc.catatPenugasan({ pegawaiId, sebelum: [], sesudah: ["ICU (R-1)"] }, { userId: "admin", permissions: new Set<string>() } as unknown as Actor, TX);
+  return { ubah, tugaskan, dal, authDal, riwayatDal, urutan };
 }
 
 describe("selaraskan akun dengan data pegawai", () => {
@@ -74,6 +76,16 @@ describe("selaraskan akun dengan data pegawai", () => {
     expect(authDal.revokeAllUserRefresh).not.toHaveBeenCalled();
     await ubah("dewi", { unitLama: "IGD, IGD", unitBaru: "IGD, ICU", alasanBerhenti: null });
     expect(authDal.bumpTokenVersion).toHaveBeenCalledTimes(2);
+  });
+
+  it("penugasan ruangan tercatat dan hanya menyegarkan sesi pemilik akunnya", async () => {
+    const { tugaskan, authDal, riwayatDal } = bangun();
+    await tugaskan("dewi");
+    expect(riwayatDal.catat.mock.calls[0].slice(0, 2)).toEqual(["dewi", [{ jenis: "penugasan", sebelum: [], sesudah: ["ICU (R-1)"] }]]);
+    expect(authDal.bumpTokenVersion).toHaveBeenCalledWith("dewi", TX);
+    expect(authDal.revokeAllUserRefresh).not.toHaveBeenCalled();
+    await tugaskan("tanpa-akun");
+    expect(riwayatDal.catat).toHaveBeenCalledOnce();
   });
 
   it("tidak melakukan apa pun bila tidak menyangkut akun", async () => {

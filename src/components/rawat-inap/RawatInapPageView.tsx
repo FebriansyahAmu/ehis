@@ -15,6 +15,7 @@ import { GalatSederhana, pesanGalat } from "@/components/shared/GalatMuat";
 import { ruangIntensif } from "@/lib/ruangan/jenisRuangan";
 import { cn } from "@/lib/ui/utils";
 import { useCan } from "@/components/auth/Can";
+import { TombolDarurat } from "@/components/shared/akses/TombolDarurat";
 import { usePembatalan } from "@/components/shared/kunjungan/usePembatalan";
 import { MAKS_KUNJUNGAN, muatWorklistUnit, transitionKunjungan, type KunjunganListItemDTO } from "@/lib/api/kunjungan";
 import { getTree } from "@/lib/api/ruangan";
@@ -31,6 +32,7 @@ import { OrderIntensif } from "./OrderIntensif";
 import { PindahanIntensif } from "./pindahan/PindahanIntensif";
 import { RIOrderInbox } from "./RIOrderInbox";
 import { RingkasanRI } from "./RingkasanRI";
+import { KonsultasiUntukAnda } from "@/components/konsultasi/KonsultasiUntukAnda";
 import { buildLookups, toOrder, toPatient, type RIOrder } from "./riLandingAdapter";
 import { type BedItem, buildBedItems, riRoomsFromTree, isToday } from "./riLandingShared";
 
@@ -168,6 +170,7 @@ export function RawatInapPageView() {
           <p className="text-xs text-muted-foreground">Okupansi tempat tidur, order masuk dari admisi, dan pasien yang sedang dirawat</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <TombolDarurat />
           <span role="status" className="text-[11px] text-muted-foreground tabular-nums">
             {waktu > 0 && (
               <>Diperbarui <time dateTime={new Date(waktu).toISOString()}>{new Date(waktu).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time></>
@@ -214,6 +217,7 @@ export function RawatInapPageView() {
 
           <OrderIntensif jumlah={orderIntensif.length} />
           <PindahanIntensif onBerubah={muat} />
+          <KonsultasiUntukAnda />
           {orderBangsal.length > 0 && (
             <RIOrderInbox id={ID_ORDER} orders={orderBangsal} onTerima={handleTerima} onBatalkan={pembatalan.batalkan} menerima={menerima} />
           )}

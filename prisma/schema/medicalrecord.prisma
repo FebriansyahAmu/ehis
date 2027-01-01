@@ -2813,6 +2813,7 @@ model Konsultasi {
   smfNama         String  @map("smf_nama")
   smfSingkatan    String  @map("smf_singkatan")
   dokterKonsultan String? @map("dokter_konsultan")
+  ditujuPegawaiId String? @map("dituju_pegawai_id") @db.Uuid
 
   // ── SBAR permintaan ──
   situation      String
@@ -2826,8 +2827,9 @@ model Konsultasi {
   authorPegawaiId String?  @map("author_pegawai_id") @db.Uuid
 
   // ── Terima (stamp sekali oleh konsultan) ──
-  diterimaAt   DateTime? @map("diterima_at") @db.Timestamptz(3)
-  diterimaOleh String?   @map("diterima_oleh")
+  diterimaAt        DateTime? @map("diterima_at") @db.Timestamptz(3)
+  diterimaOleh      String?   @map("diterima_oleh")
+  diterimaPegawaiId String?   @map("diterima_pegawai_id") @db.Uuid
 
   // ── Jawaban (konsultan = actor penjawab) ──
   dijawabAt          DateTime? @map("dijawab_at") @db.Timestamptz(3)

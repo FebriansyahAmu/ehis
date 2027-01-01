@@ -10,6 +10,7 @@ export const POST = route({
   action: "update",
   params: MutasiParam,
   body: SelesaiMutasiInput,
+  jalurTambahan: ["penerima"],
   handler: async ({ params, body, actor }) =>
     reply(await mutasiService.selesai(params.id, params.mutasiId, actor, body), {
       message: "Mutasi selesai — pasien dipindahkan",

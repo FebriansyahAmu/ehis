@@ -5,7 +5,6 @@ import { membatasiTerapi, periksaKeputusan } from "@/lib/batas-terapi/aturan";
 import { keadaanResusitasi, type Aksi } from "@/lib/batas-terapi/berlaku";
 import { diputuskanPasien } from "@/lib/batas-terapi/dasar";
 import { isiDisaksikan } from "@/lib/batas-terapi/isiDisaksikan";
-import type { IzinUbah } from "@/lib/batas-terapi/izin";
 import { tanpaResusitasi, type StatusResusitasi } from "@/lib/batas-terapi/status";
 import * as dal from "@/lib/dal/batasTerapi/batasTerapiDal";
 import * as penilaianDal from "@/lib/dal/intensif/penilaianIntensifDal";
@@ -30,7 +29,7 @@ import {
 } from "@/lib/services/petugasKedua/petugasKeduaService";
 import { rsDayKey } from "@/lib/time/rsTime";
 import { keKeputusanDTO } from "./keputusanDto";
-import { keRingkas, muatPerawatan, ringkasResusitasi } from "./statusBerlaku";
+import { keRingkas, muatPerawatan, pastikanDirawat, ringkasResusitasi } from "./statusBerlaku";
 
 type Isi = Omit<Prisma.BatasTerapiUncheckedCreateInput, "id" | "kunjunganId" | "aksi" | "menggantikanId" | "petugas" | "ruanganNama" | "createdAt">;
 type SusunIsi = (berlaku: dal.BarisBatasTerapi | null) => Isi;
@@ -145,19 +144,13 @@ function siapkan(kunjunganId: string, input: PutuskanBatasInput, actor: Actor, k
   return input.aksi === "Tinjau" ? siapkanTinjau(input, actor) : siapkanCabut(input, actor);
 }
 
-function pastikanBoleh(izin: IzinUbah, aksi: Aksi): void {
-  if (izin === "Semua" || (izin === "Cabut" && aksi === "Cabut")) return;
-  throw Errors.forbiddenState(izin === "Cabut"
-    ? "Kunjungan IGD-nya sudah selesai. Sampai pasien diterima di bangsal, statusnya hanya bisa dikembalikan ke resusitasi penuh."
-    : "Status resusitasi hanya bisa diubah selama pasien dirawat");
-}
-
 async function catat(kunjunganId: string, input: PutuskanBatasInput, actor: Actor, permintaanId: string | undefined, kini: Date) {
   const [susun, petugas] = await Promise.all([siapkan(kunjunganId, input, actor, kini), resolveActorNama(actor)]);
   return transaction(async (tx) => {
     await kunjunganDal.kunci(kunjunganId, tx);
-    const { dibuka, izin, perawatan } = await muatPerawatan(kunjunganId, tx);
-    pastikanBoleh(izin, input.aksi);
+    const rawat = await muatPerawatan(kunjunganId, tx);
+    pastikanDirawat(rawat);
+    const { dibuka, perawatan } = rawat;
     const { berlaku } = keadaanResusitasi(await dal.daftar(perawatan.patientId, tx), perawatan);
     if ((berlaku?.id ?? null) !== input.menggantikan) throw Errors.conflict(BERUBAH);
     const ruangan = dibuka.ruanganId ? await penilaianDal.ruangan(dibuka.ruanganId, tx) : null;
@@ -177,7 +170,7 @@ async function catat(kunjunganId: string, input: PutuskanBatasInput, actor: Acto
 }
 
 async function state(kunjunganId: string, actor: Actor): Promise<BatasTerapiDTO> {
-  const { izin, perawatan } = await muatPerawatan(kunjunganId);
+  const { bisaDiubah, perawatan } = await muatPerawatan(kunjunganId);
   const [baris, kebijakan, dokterSendiri, bisaMencabut] = await Promise.all([
     dal.daftar(perawatan.patientId), kebijakanBatasTerapiService.muat(), pemutus.sendiri(actor), petugasKlinis(actor),
   ]);
@@ -190,7 +183,7 @@ async function state(kunjunganId: string, actor: Actor): Promise<BatasTerapiDTO>
     sebelumnya: cari(keadaan.sebelumnya),
     riwayat,
     kebijakan,
-    izin,
+    bisaDiubah,
     dokterSendiri,
     bisaMencabut,
   };

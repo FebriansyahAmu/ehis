@@ -11,6 +11,7 @@ export const PATCH = route({
   resource: "clinical.keperawatan",
   action: "update",
   params: ItemParam,
+  jalurTambahan: ["penerima"],
   handler: async ({ params, actor }) =>
     reply(await serahTerimaService.receive(params.id, params.itemId, actor), {
       message: "Serah terima diterima",

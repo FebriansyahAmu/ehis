@@ -80,6 +80,7 @@ export function DialogAkun({ akun, buka, onBuka, pelaku, onTersimpan }: {
             }}
             bolehAdmin={pelaku.isSuperuser}
             unitKerja={akun.unitKerja}
+            jenisRuangan={akun.jenisRuangan}
             saran={peranMenurutProfesi(akun.profesi, akun.spesialistik)}
             galat={galat.roles}
           />

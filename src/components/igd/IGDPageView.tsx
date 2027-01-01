@@ -28,6 +28,8 @@ import { hitungOkupansi, hitungRingkasan, peringkat, petaBed, toItem, type IgdIt
 import { TriaseBelumDaftar } from "./landing/TriaseBelumDaftar";
 import type { SubjekTriase } from "./landing/triase/subjekTriase";
 import { RingkasanIGD, type TujuanRingkasan } from "./landing/RingkasanIGD";
+import { TombolDarurat } from "@/components/shared/akses/TombolDarurat";
+import { KonsultasiUntukAnda } from "@/components/konsultasi/KonsultasiUntukAnda";
 import { WorklistIGD, type SaringTriase, type TahapPasien } from "./landing/WorklistIGD";
 import { RuanganIGD } from "./landing/RuanganIGD";
 import { TerimaPasienDialog } from "./landing/TerimaPasienDialog";
@@ -242,6 +244,7 @@ export default function IGDPageView() {
             <p className="text-xs text-muted-foreground">Order dari pendaftaran, pasien yang sedang ditangani, dan ketersediaan bed</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <TombolDarurat />
             <span className="text-[11px] text-muted-foreground tabular-nums">
               {waktu > 0 && (
                 <>Diperbarui <time dateTime={new Date(waktu).toISOString()}>{new Date(waktu).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time></>
@@ -278,6 +281,7 @@ export default function IGDPageView() {
         {!gagalTotal && (
           <>
             <RingkasanIGD siap={siap} r={ringkasan} bed={okupansi} onPilih={pilihRingkasan} />
+            <KonsultasiUntukAnda />
 
             <Tabs ref={tabsRef} value={aktifView} onValueChange={(v) => setView(v as View)} className="scroll-mt-4 gap-3">
               {/* Garis batas di TabsList; garis bawah tab aktif di bottom-0 agar tak terpotong

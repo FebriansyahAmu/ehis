@@ -6,7 +6,7 @@ import type { HapusPertemuanInput, PertemuanDTO, PertemuanInput } from "@/lib/sc
 import { resolveActorNama } from "@/lib/services/actorName";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
 import { parseClientDateTime } from "@/lib/time/rsTime";
-import { muatPerawatan } from "./statusBerlaku";
+import { muatPerawatan, pastikanDirawat } from "./statusBerlaku";
 
 const keDTO = (b: dal.BarisPertemuan, { userId }: Actor): PertemuanDTO => ({
   id: b.id,
@@ -37,7 +37,7 @@ async function daftar(kunjunganId: string, actor: Actor): Promise<PertemuanDTO[]
 
 async function catat(kunjunganId: string, input: PertemuanInput, actor: Actor, permintaanId?: string, kini = new Date()): Promise<PertemuanDTO> {
   const baris = await simpanKiriman(async () => {
-    await muatPerawatan(kunjunganId);
+    pastikanDirawat(await muatPerawatan(kunjunganId));
     return dal.buat({
       id: permintaanId,
       kunjunganId,
@@ -55,8 +55,9 @@ async function catat(kunjunganId: string, input: PertemuanInput, actor: Actor, p
 }
 
 async function hapus(kunjunganId: string, id: string, { alasan }: HapusPertemuanInput, actor: Actor, kini = new Date()): Promise<void> {
-  const { perawatan } = await muatPerawatan(kunjunganId);
-  const baris = await dal.cari(id, perawatan.kunjunganIds);
+  const rawat = await muatPerawatan(kunjunganId);
+  pastikanDirawat(rawat);
+  const baris = await dal.cari(id, rawat.perawatan.kunjunganIds);
   if (!baris || baris.deletedAt) throw Errors.notFound("Catatan pertemuan tidak ditemukan");
   if (baris.authorUserId !== actor.userId) throw Errors.forbidden(`Catatan ini hanya bisa dihapus oleh ${baris.oleh}`);
   if (!await dal.hapus(id, alasan, kini)) throw Errors.conflict("Catatan ini baru saja dihapus");

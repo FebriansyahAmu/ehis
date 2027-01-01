@@ -8,6 +8,7 @@
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { bacaPenolakan } from "@/lib/akses/penolakan";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/ui/utils";
 
@@ -23,7 +24,7 @@ export class GalatIzin extends Error {
 export function pesanGalat(e: unknown): string {
   if (e instanceof GalatIzin) return e.message;
   if (e instanceof ApiError) {
-    if (e.status === 403) return "Tanpa izin akses";
+    if (e.status === 403) return bacaPenolakan(e.details) ? e.message : "Tanpa izin akses";
     if (e.status === 401) return "Sesi berakhir, silakan masuk lagi";
     return e.message || `Server menjawab ${e.status}`;
   }

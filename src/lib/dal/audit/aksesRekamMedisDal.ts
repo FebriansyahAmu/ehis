@@ -62,6 +62,23 @@ export function upsertKunjungan(kunjunganIds: readonly string[], e: AksesDaftarU
   `;
 }
 
+export interface SusulanRow {
+  nama_lengkap: string | null;
+  domains: string[];
+  last_at: Date;
+}
+
+export function daftarSusulan(kunjunganId: string, limit = 5) {
+  return db().$queryRaw<SusulanRow[]>`
+    SELECT pg."nama_lengkap", a."domains", a."last_at"
+      FROM "auth"."akses_rekam_medis" a
+      LEFT JOIN "master"."pegawai" pg ON pg."id" = a."pegawai_id"
+     WHERE a."kunjungan_id" = ${kunjunganId}::uuid AND a."outcome" = 'susulan'
+     ORDER BY a."last_at" DESC
+     LIMIT ${limit}
+  `;
+}
+
 export interface LuarAreaRow {
   pegawai_id: string;
   nama_lengkap: string;

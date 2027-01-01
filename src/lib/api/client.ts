@@ -8,7 +8,9 @@
 //  • Tak ada secret di klien. Pesan error = pesan aman dari server (sudah disanitasi backend).
 //  • Mendukung AbortSignal → batalkan in-flight saat unmount (anti memory leak / set-state-after-unmount).
 
+import { bacaPenolakan } from "@/lib/akses/penolakan";
 import { uuidBaru } from "@/lib/core/uuid";
+import { emitRecordChange } from "@/lib/realtime/perubahanRekam";
 import { pulihkanSesi, segarkanDiam } from "@/lib/sesi/segarSesi";
 
 const BASE = "/api/v1";
@@ -131,6 +133,8 @@ async function request<T>(
       | { ok: true; data: T; message?: string; meta?: unknown }
       | { ok: false; error: { code: string; message: string; details?: unknown } };
     if (env.ok) return { data: env.data, message: env.message, meta: env.meta, status: res.status };
+    const ditolak = MUTATIONS.has(method) ? bacaPenolakan(env.error.details) : null;
+    if (ditolak) emitRecordChange(ditolak.kunjunganId, "akses");
     throw new ApiError(env.error.code, env.error.message, res.status, env.error.details);
   }
   throw new ApiError("INTERNAL", "Format respons tidak dikenal", res.status);

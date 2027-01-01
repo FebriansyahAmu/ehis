@@ -10,6 +10,7 @@ export interface CreateKonsultasiData {
   smfNama: string;
   smfSingkatan: string;
   dokterKonsultan?: string | null;
+  ditujuPegawaiId?: string | null;
   situation: string;
   background: string;
   assessment: string;
@@ -17,6 +18,11 @@ export interface CreateKonsultasiData {
   dokterPeminta: string;
   authorUserId?: string | null;
   authorPegawaiId?: string | null;
+}
+
+export interface PetugasKonsultasi {
+  pegawaiId: string;
+  smfIds: readonly string[];
 }
 
 export interface JawabanData {
@@ -33,6 +39,7 @@ const withKunjungan = {
   kunjungan: {
     select: {
       unit: true,
+      areaRawat: true,
       noKunjungan: true,
       pasien: { select: { noRm: true, nama: true } },
     },
@@ -56,10 +63,14 @@ export function findById(id: string, tx?: Tx) {
   });
 }
 
-/** Worklist konsultan lintas kunjungan. statuses absen → semua (non-deleted). */
-export function listWorklist(statuses: string[] | undefined, tx?: Tx) {
+/** Worklist konsultan lintas kunjungan. statuses absen → semua, petugas null → milik semua dokter. */
+export function listWorklist(statuses: string[] | undefined, petugas: PetugasKonsultasi | null, tx?: Tx) {
   return db(tx).konsultasi.findMany({
-    where: { deletedAt: null, ...(statuses ? { status: { in: statuses } } : {}) },
+    where: {
+      deletedAt: null,
+      ...(statuses ? { status: { in: statuses } } : {}),
+      ...(petugas ? { OR: [{ ditujuPegawaiId: petugas.pegawaiId }, { diterimaPegawaiId: petugas.pegawaiId }, { smfId: { in: [...petugas.smfIds] } }] } : {}),
+    },
     include: withKunjungan,
     orderBy: [{ status: "asc" }, { createdAt: "asc" }], // FIFO per status
   });
@@ -70,10 +81,10 @@ export function create(data: CreateKonsultasiData, tx?: Tx) {
 }
 
 /** Terima (stamp sekali): Terkirim → Diterima. count 0 = sudah diterima/berubah. */
-export async function terima(id: string, oleh: string, tx?: Tx) {
+export async function terima(id: string, { nama, pegawaiId }: { nama: string; pegawaiId: string | null }, tx?: Tx) {
   const r = await db(tx).konsultasi.updateMany({
     where: { id, deletedAt: null, status: "Terkirim" },
-    data: { status: "Diterima", diterimaAt: new Date(), diterimaOleh: oleh },
+    data: { status: "Diterima", diterimaAt: new Date(), diterimaOleh: nama, diterimaPegawaiId: pegawaiId },
   });
   return r.count;
 }

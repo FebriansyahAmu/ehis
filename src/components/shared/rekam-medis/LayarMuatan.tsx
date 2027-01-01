@@ -13,7 +13,7 @@ export interface AsalLayar {
   label: string;
 }
 
-function TombolKembali({ href, label }: AsalLayar) {
+export function TombolKembali({ href, label }: AsalLayar) {
   return (
     <Button asChild variant="outline" size="xs">
       <Link href={href}>

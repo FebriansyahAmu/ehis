@@ -4,15 +4,18 @@
 // yang bisa digulir keyboard (tabIndex 0). Header kolom sticky; di wadah sempit (< 42rem, container
 // query) baris berubah jadi kartu bertumpuk dengan label kolom disisipkan lewat ::before.
 
-import { CheckCircle2, MapPinOff, ShieldAlert, type LucideIcon } from "lucide-react";
+import { CheckCircle2, History, MapPinOff, ShieldAlert, Siren, type LucideIcon } from "lucide-react";
+import { labelBagian } from "@/lib/akses/labelBagian";
 import { cn } from "@/lib/ui/utils";
 import type { AksesRekamMedisDTO } from "@/lib/api/audit/aksesRekamMedis";
 import type { AksesOutcome } from "@/lib/schemas/audit/aksesRekamMedis";
-import { JALUR_CFG, UNIT_LABEL, domainLabel, formatJam, formatWaktu } from "./jejakAksesShared";
+import { JALUR_CFG, UNIT_LABEL, formatJam, formatWaktu } from "./jejakAksesShared";
 
 const STATUS_CFG: Record<AksesOutcome, { label: string; Ikon: LucideIcon; className: string }> = {
   allowed: { label: "Diizinkan", Ikon: CheckCircle2, className: "text-emerald-700" },
   luar_area: { label: "Diizinkan, di luar area", Ikon: MapPinOff, className: "font-medium text-amber-800" },
+  susulan: { label: "Catatan susulan", Ikon: History, className: "text-sky-800" },
+  darurat: { label: "Akses darurat", Ikon: Siren, className: "font-medium text-rose-700" },
   denied: { label: "Ditolak", Ikon: ShieldAlert, className: "font-medium text-rose-700" },
 };
 
@@ -117,7 +120,7 @@ export function JejakAksesTable({
                   <ul role="list" className="flex flex-wrap gap-1">
                     {a.domains.map((d) => (
                       <li key={d} className="m-xs rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                        {domainLabel(d)}
+                        {labelBagian(d)}
                       </li>
                     ))}
                   </ul>

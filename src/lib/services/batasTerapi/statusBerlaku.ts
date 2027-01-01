@@ -1,5 +1,5 @@
 import { keadaanResusitasi, type KeadaanResusitasi, type Perawatan } from "@/lib/batas-terapi/berlaku";
-import { izinUbah, type IzinUbah } from "@/lib/batas-terapi/izin";
+import { masihDirawat } from "@/lib/batas-terapi/izin";
 import type { StatusResusitasi } from "@/lib/batas-terapi/status";
 import { daftarDibatasi, type TerapiDibatasi } from "@/lib/batas-terapi/terapi";
 import * as dal from "@/lib/dal/batasTerapi/batasTerapiDal";
@@ -15,7 +15,7 @@ export interface PerawatanPasien extends Perawatan {
 
 export interface KunjunganDibuka {
   dibuka: dal.KunjunganDirawat;
-  izin: IzinUbah;
+  bisaDiubah: boolean;
   perawatan: PerawatanPasien;
 }
 
@@ -31,14 +31,18 @@ async function susunPerawatan(kunjungan: dal.KunjunganDirawat, tx?: Tx): Promise
   return { kunjunganId: kunjungan.id, patientId: kunjungan.patientId, kunjunganIds, pindahAt: pindahRuanganAt(kunjungan.mutasi) };
 }
 
+export function pastikanDirawat({ bisaDiubah }: KunjunganDibuka): void {
+  if (!bisaDiubah) throw Errors.forbiddenState("Status resusitasi dan pertemuan keluarga hanya bisa dicatat selama pasien dirawat");
+}
+
 export async function muatPerawatan(kunjunganId: string, tx?: Tx): Promise<KunjunganDibuka> {
   const dibuka = await dal.kunjungan(kunjunganId, tx);
   if (!dibuka) throw Errors.notFound("Kunjungan tidak ditemukan");
   const ranapId = dibuka.spriRiwayat[0]?.riKunjunganId;
   const ranap = ranapId ? await dal.kunjungan(ranapId, tx) : null;
   const lanjutan = ranap && await susunPerawatan(ranap, tx);
-  const izin = izinUbah(dibuka, ranap?.status ?? null);
-  return { dibuka, izin, perawatan: lanjutan?.kunjunganIds.includes(kunjunganId) ? lanjutan : await susunPerawatan(dibuka, tx) };
+  const bisaDiubah = masihDirawat(dibuka, ranap?.status ?? null);
+  return { dibuka, bisaDiubah, perawatan: lanjutan?.kunjunganIds.includes(kunjunganId) ? lanjutan : await susunPerawatan(dibuka, tx) };
 }
 
 const pada = ({ createdAt }: { createdAt: Date }): string => createdAt.toISOString();

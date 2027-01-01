@@ -6,6 +6,7 @@ export const POST = route({
   resource: "clinical.resep",
   action: "update",
   params: InstruksiObatParams,
+  jalurTambahan: ["pernah_merawat"],
   allowWhenLocked: true,
   handler: async ({ params, actor }) => reply(await instruksiObatService.konfirmasi(params, actor), { message: "Instruksi dikonfirmasi" }),
 });

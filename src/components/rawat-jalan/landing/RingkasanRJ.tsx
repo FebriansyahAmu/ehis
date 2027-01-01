@@ -47,8 +47,8 @@ export function RingkasanRJ({
   siap: boolean;
   r: Ringkasan;
   periodeAktif: boolean;
-  /** null = konsultasi tak dapat dimuat (mis. tanpa izin). */
-  konsultasi: number | null;
+  /** null = gagal dimuat, undefined = bukan dokter penjawab (ubinnya tidak tampil). */
+  konsultasi: number | null | undefined;
   onPilih: (t: TujuanRingkasan) => void;
 }) {
   const menunggu = r.belumDipanggil + r.dipanggil;
@@ -110,7 +110,7 @@ export function RingkasanRJ({
       nada: "slate",
       sorot: konsultasi ? "sky" : undefined,
       nilai: konsultasi ?? "—",
-      ket: konsultasi === null ? "Tidak dapat dimuat" : konsultasi > 0 ? "Menunggu diterima" : "Tidak ada permintaan baru",
+      ket: konsultasi === null ? "Tidak dapat dimuat" : konsultasi ? "Menunggu diterima" : "Tidak ada permintaan baru",
       petunjuk: "Buka konsultasi masuk",
     },
   ];
@@ -119,7 +119,7 @@ export function RingkasanRJ({
     <section aria-labelledby="ringkasan-rj" className="@container">
       <h2 id="ringkasan-rj" className="sr-only">Ringkasan rawat jalan</h2>
       <ul className="grid grid-cols-2 gap-2 @2xl:grid-cols-3 @5xl:grid-cols-5">
-        {ubin.map((u) => (
+        {ubin.filter(({ kunci }) => kunci !== "konsultasi" || konsultasi !== undefined).map((u) => (
           <li key={u.kunci} className={cn(u.utama && "col-span-2 @2xl:col-span-1")}>
             {siap ? <IsiUbin u={u} onPilih={onPilih} /> : <Skeleton className="h-24 rounded-xl bg-white" />}
           </li>

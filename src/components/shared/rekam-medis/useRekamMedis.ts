@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMuatIngat } from "@/hooks/useMuatIngat";
 import { useSaatBerubah } from "@/hooks/useSaatBerubah";
+import { bacaPenolakan, type AksesDitolak } from "@/lib/akses/penolakan";
 import { ApiError } from "@/lib/api/client";
 import { getKunjungan, type KunjunganDTO } from "@/lib/api/kunjungan";
 import { adalahUuid } from "@/lib/core/uuid";
@@ -15,6 +16,7 @@ export interface IsiRekamMedis<P> {
 
 interface DataRekamMedis<P> {
   isi: IsiRekamMedis<P> | null;
+  ditolak?: AksesDitolak;
 }
 
 type SusunPasien<P> = (kunjungan: KunjunganDTO, signal: AbortSignal) => Promise<P>;
@@ -41,13 +43,15 @@ async function ambilIsi<P>(
   { unit, susun }: SumberRekamMedis<P>,
   id: string,
   signal: AbortSignal,
-): Promise<IsiRekamMedis<P> | null> {
-  if (!adalahUuid(id)) return null;
+): Promise<DataRekamMedis<P>> {
+  if (!adalahUuid(id)) return { isi: null };
   try {
     const kunjungan = await getKunjungan(id, signal);
-    return unit.includes(kunjungan.unit) ? { kunjungan, patient: await susun(kunjungan, signal) } : null;
+    return { isi: unit.includes(kunjungan.unit) ? { kunjungan, patient: await susun(kunjungan, signal) } : null };
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
+    if (e instanceof ApiError && e.status === 404) return { isi: null };
+    const ditolak = e instanceof ApiError ? bacaPenolakan(e.details) : null;
+    if (ditolak) return { isi: null, ditolak };
     throw e;
   }
 }
@@ -55,7 +59,7 @@ async function ambilIsi<P>(
 export function useRekamMedis<P>(sumber: SumberRekamMedis<P>, id: string) {
   const ambil = useCallback(
     async (signal: AbortSignal, lama: DataRekamMedis<P> | null): Promise<DataRekamMedis<P>> => {
-      const baru = { isi: await ambilIsi(sumber, id, signal) };
+      const baru = await ambilIsi(sumber, id, signal);
       return lama && samaIsi(lama, baru) ? lama : baru;
     },
     [sumber, id],

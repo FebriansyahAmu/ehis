@@ -9,6 +9,7 @@ import { kunjunganService } from "@/lib/services/kunjunganService";
 export const POST = route({
   resource: "registration.kunjungan",
   action: "update",
+  scopeKunjungan: true,
   params: IdParam,
   body: ChangePenjaminInput,
   handler: async ({ params, body, actor }) =>

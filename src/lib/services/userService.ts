@@ -38,7 +38,7 @@ export function makeUserService(deps: Deps = {}) {
   const { pelakuTerkini, catat } = makePengubahAkun(deps);
 
   function keDTO(akun: defaultUserDal.AkunEntity): UserListItemDTO {
-    const { email, nip, profesi, spesialistik, unitKerja } = akun.pegawai;
+    const { email, nip, profesi, spesialistik, unitKerja, penugasanRuangan } = akun.pegawai;
     const terkunci = akun.lockedUntil && akun.lockedUntil > clock.now() ? akun.lockedUntil : null;
     return {
       id: akun.id,
@@ -50,6 +50,7 @@ export function makeUserService(deps: Deps = {}) {
       profesi,
       spesialistik,
       unitKerja,
+      jenisRuangan: [...new Set(penugasanRuangan.map(({ location }) => location.locationType))],
       roles: peranDari(akun),
       status: akun.status,
       terkunciSampai: terkunci?.toISOString() ?? null,

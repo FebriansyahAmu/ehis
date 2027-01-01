@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 
-const palsu = vi.hoisted(() => ({ daftar: vi.fn(), buat: vi.fn(), cari: vi.fn(), hapus: vi.fn() }));
+const palsu = vi.hoisted(() => ({ daftar: vi.fn(), buat: vi.fn(), cari: vi.fn(), hapus: vi.fn(), dirawat: vi.fn() }));
 vi.mock("@/lib/dal/batasTerapi/pertemuanDal", () => palsu);
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "dr. Rina" }));
-vi.mock("./statusBerlaku", () => ({ muatPerawatan: async () => ({ perawatan: { kunjunganIds: ["igd", "ranap"] } }) }));
+vi.mock("./statusBerlaku", () => ({ muatPerawatan: async () => ({ perawatan: { kunjunganIds: ["igd", "ranap"] } }), pastikanDirawat: palsu.dirawat }));
 
 import { bacaWaktu, pertemuanService } from "./pertemuanService";
 
@@ -32,6 +32,13 @@ describe("pertemuan keluarga", () => {
     await pertemuanService.hapus("ranap", "a", { alasan: "Salah pasien" }, PENULIS, KINI);
     expect(palsu.cari).toHaveBeenCalledWith("a", ["igd", "ranap"]);
     expect(palsu.hapus).toHaveBeenCalledWith("a", "Salah pasien", KINI);
+  });
+
+  it("tidak bisa dicatat sesudah pasien pulang", async () => {
+    palsu.dirawat.mockImplementation(() => { throw new Error("selama pasien dirawat"); });
+    const isi = { waktu: "2027-01-02T02:00:00.000Z", berikutnya: "", peserta: "Anak", informasi: "Kondisi", pertanyaan: "", keputusan: "" };
+    await expect(pertemuanService.catat("ranap", isi, PENULIS, undefined, KINI)).rejects.toThrow("selama pasien dirawat");
+    expect(palsu.buat).not.toHaveBeenCalled();
   });
 
   it("petugas lain tidak bisa menghapus", async () => {

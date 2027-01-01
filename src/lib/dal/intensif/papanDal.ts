@@ -96,6 +96,7 @@ export function listPindahan() {
       id: true,
       dariRuanganNama: true,
       dariKelas: true,
+      keKelas: true,
       keRuanganNama: true,
       keBedKode: true,
       diajukanAt: true,

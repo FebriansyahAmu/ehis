@@ -1,11 +1,8 @@
 // Unit test log akses BACA rekam medis (PRD E5 · FR-5.1). NO DB: DAL di-inject palsu.
 
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
-const palsu = vi.hoisted(() => ({ findDpjp: vi.fn<(id: string) => Promise<object | null>>(), listKelasDilalui: vi.fn<(id: string) => Promise<object[]>>() }));
 vi.mock("@/lib/dal/audit/aksesRekamMedisDal", () => ({}));
-vi.mock("@/lib/dal/dokterKunjungan/dokterKunjunganDal", () => palsu);
-vi.mock("@/lib/dal/mutasiDal", () => palsu);
 
 import {
   BUCKET_MS,
@@ -120,44 +117,20 @@ describe("recordRead", () => {
 });
 
 describe("recordKunjungan", () => {
-  const pasienIcu = { id: "kunj-1", patientId: "pasien-1", unit: "RawatInap", areaRawat: "Intensif", dpjpId: "dokter-1" } as const;
-  const catat = async (petugas: Partial<Actor>, tulis: boolean) => {
+  const pasienIcu = { id: "kunj-1", patientId: "pasien-1", unit: "RawatInap", areaRawat: "Intensif" } as const;
+  const catat = async (aksi: "baca" | "tulis", hasil: "allowed" | "denied" | "luar_area" | "susulan" | "darurat") => {
     const dal = fakeDal();
-    await makeAksesRekamMedisService(dal).recordKunjungan({ actor: actor(petugas), kunjungan: pasienIcu, tulis, domain: "mar", ip: null });
+    await makeAksesRekamMedisService(dal).recordKunjungan({ actor: actor(), kunjungan: pasienIcu, aksi, hasil, domain: "mar", ip: null });
     return (dal.upsert as ReturnType<typeof vi.fn>).mock.calls.map(([isi]) => isi);
   };
 
-  beforeEach(() => {
-    palsu.findDpjp.mockResolvedValue({ id: "pegawai-dpjp" });
-    palsu.listKelasDilalui.mockResolvedValue([{ dariKelas: "Kelas_2", keKelas: "ICU" }]);
+  it("bacaan biasa memakai unit kunjungan, tulisan biasa tidak dicatat di sini", async () => {
+    await expect(catat("baca", "allowed")).resolves.toMatchObject([{ outcome: "allowed", unit: "RawatInap", domains: ["mar"], subjectKey: "kunj-1" }]);
+    await expect(catat("tulis", "allowed")).resolves.toEqual([]);
   });
 
-  it("perawat bangsal menulis di pasien ICU: tercatat di luar area", async () => {
-    await expect(catat({ areaKerja: ["RawatInap"] }, true)).resolves.toMatchObject([
-      { outcome: "luar_area", unit: "Intensif", domains: ["tulis:mar"], subjectKey: "kunj-1" },
-    ]);
-  });
-
-  it("bangsal yang pernah merawat boleh membaca, area lain tercatat di luar area", async () => {
-    await expect(catat({ areaKerja: ["RawatInap"] }, false)).resolves.toMatchObject([{ outcome: "allowed", unit: "RawatInap", domains: ["mar"] }]);
-    await expect(catat({ areaKerja: ["RawatJalan"] }, false)).resolves.toMatchObject([{ outcome: "luar_area", unit: "Intensif", domains: ["mar"] }]);
-  });
-
-  it.each([
-    ["petugas ICU", { areaKerja: ["Intensif"] }],
-    ["DPJP pasien", { areaKerja: ["RawatInap"], pegawaiId: "pegawai-dpjp" }],
-    ["akun global", { areaKerja: ["IGD"], isGlobal: true }],
-    ["petugas penunjang", { areaKerja: ["IGD"], permissions: new Set(["ancillary.lab.worklist:read"]) }],
-    ["sesi lama tanpa area", { areaKerja: [] }],
-  ])("%s yang menulis tidak dicatat", async (_nama, petugas) => {
-    await expect(catat(petugas, true)).resolves.toEqual([]);
-  });
-
-  it("gagal memeriksa area tidak menghilangkan catatan bacanya", async () => {
-    palsu.findDpjp.mockRejectedValue(new Error("putus"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(catat({ areaKerja: ["RawatInap"] }, false)).resolves.toMatchObject([{ outcome: "allowed" }]);
-    spy.mockRestore();
+  it.each(["luar_area", "susulan", "darurat", "denied"] as const)("tulisan %s dicatat bersama area pasiennya", async (hasil) => {
+    await expect(catat("tulis", hasil)).resolves.toMatchObject([{ outcome: hasil, unit: "Intensif", domains: ["tulis:mar"] }]);
   });
 });
 

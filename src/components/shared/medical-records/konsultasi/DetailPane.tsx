@@ -32,7 +32,7 @@ const nowHHmm = () => jamLokal(new Date());
 
 const SBAR_SECTIONS = [
   { key: "situation"      as const, label: "S — Situation",      color: "bg-sky-50 text-sky-700 border-sky-200"      },
-  { key: "background"     as const, label: "B — Background",     color: "bg-violet-50 text-violet-700 border-violet-200" },
+  { key: "background"     as const, label: "B — Background",     color: "bg-slate-50 text-slate-700 border-slate-200" },
   { key: "assessment"     as const, label: "A — Assessment",     color: "bg-amber-50 text-amber-700 border-amber-200"  },
   { key: "recommendation" as const, label: "R — Recommendation", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
 ];

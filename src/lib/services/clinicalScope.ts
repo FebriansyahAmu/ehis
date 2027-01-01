@@ -1,44 +1,49 @@
-// ABAC unit-scope untuk domain klinis (FLOWS §6: scopeBy(actor) di Service, anti-IDOR).
-// Membatasi akses rekam medis ke kunjungan yang unit-nya atau area rawatnya termasuk unit kerja user.
-// Superuser/role global = bebas. Di luar scope → notFound (sembunyikan keberadaan, bukan 403).
-//
-// Dipakai domain klinis pengganti `kunjunganDal.findById` saat memuat kunjungan untuk
-// keperluan rekam medis (triase/observasi/cppt/diagnosa/asesmen/…).
-
+import { bolehAkses, type Akses, type AksiAkses, type Jalur } from "@/lib/akses/hakAkses";
+import type { RincianPenolakan } from "@/lib/akses/penolakan";
+import { punyaIzin, type Actor } from "@/lib/auth/actor";
 import * as kunjunganDal from "@/lib/dal/kunjunganDal";
-import { dalamCakupan } from "@/lib/auth/aksesArea";
-import { Errors } from "@/lib/errors/appError";
-import type { Actor } from "@/lib/auth/actor";
 import type { Tx } from "@/lib/db/prisma";
-import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
+import { Errors, type AppError } from "@/lib/errors/appError";
+import { HALAMAN_AREA } from "@/lib/kunjungan/alamatRekam";
+import { periksaAkses } from "@/lib/services/akses/aksesPasien";
 
-type KunjunganLite = { id: string; unit: string; areaRawat: AreaRawat };
+export type KunjunganDimuat = NonNullable<kunjunganDal.KunjunganEntity>;
 
-/** Lempar notFound bila kunjungan di luar unit kerja actor (anti-IDOR). */
-export function assertUnitInScope(actor: Actor, kunjungan: KunjunganLite): void {
-  if (!dalamCakupan(actor, kunjungan)) {
-    throw Errors.notFound("Kunjungan tidak ditemukan");
-  }
+interface OpsiMuat {
+  aksi?: AksiAkses;
+  jalurTambahan?: readonly Jalur[];
+  onDenied?: (kunjungan: KunjunganDimuat) => void;
 }
 
-/**
- * Muat kunjungan + tegakkan unit-scope. Pengganti `kunjunganDal.findById` di domain klinis.
- * Tak ada → notFound. Di luar unit kerja → notFound (tak bocorkan keberadaan).
- */
-export async function loadKunjunganInScope(
-  kunjunganId: string,
-  actor: Actor,
-  tx?: Tx,
-  opts?: {
-    /** Dipanggil sebelum menolak akses di luar unit kerja (dipakai log akses RM — route()). */
-    onDenied?: (k: { id: string; patientId: string; unit: string }) => void;
-  },
-) {
-  const k = await kunjunganDal.findById(kunjunganId, tx);
-  if (!k) throw Errors.notFound("Kunjungan tidak ditemukan");
-  if (opts?.onDenied && !dalamCakupan(actor, k)) {
-    opts.onDenied({ id: k.id, patientId: k.patientId, unit: k.unit });
-  }
-  assertUnitInScope(actor, k);
-  return k;
+export interface KunjunganBerhak {
+  kunjungan: KunjunganDimuat;
+  akses: Akses;
 }
+
+const tidakDitemukan = (): AppError => Errors.notFound("Kunjungan tidak ditemukan");
+
+function penolakan(actor: Actor, { id, areaRawat }: KunjunganDimuat, aksi: AksiAkses, { dirawat, dalamUnit }: Akses): AppError {
+  if (!punyaIzin(actor, "clinical.rekammedis", "read") || !(dirawat || dalamUnit)) return tidakDitemukan();
+  const tempat = `Pasien ini ${dirawat ? "dirawat" : "terakhir dirawat"} di ${HALAMAN_AREA[areaRawat].label}`;
+  const rincian: RincianPenolakan = { aksesDitolak: { kunjunganId: id, area: areaRawat, bisaDarurat: dirawat } };
+  return Errors.forbidden(
+    aksi === "tulis" ? `${tempat}, jadi rekam medisnya tidak bisa Anda ubah. Isian ini belum tersimpan.` : `${tempat}, di luar bagian Anda.`,
+    rincian,
+  );
+}
+
+export async function muatKunjungan(
+  kunjunganId: string, actor: Actor, { aksi = "baca", jalurTambahan, onDenied }: OpsiMuat = {}, tx?: Tx,
+): Promise<KunjunganBerhak> {
+  const kunjungan = await kunjunganDal.findById(kunjunganId, tx);
+  if (!kunjungan) throw tidakDitemukan();
+  const akses = await periksaAkses(actor, kunjungan, tx);
+  if (!bolehAkses(akses, aksi, jalurTambahan)) {
+    onDenied?.(kunjungan);
+    throw penolakan(actor, kunjungan, aksi, akses);
+  }
+  return { kunjungan, akses };
+}
+
+export const loadKunjunganInScope = async (kunjunganId: string, actor: Actor, tx?: Tx): Promise<KunjunganDimuat> =>
+  (await muatKunjungan(kunjunganId, actor, {}, tx)).kunjungan;

@@ -16,46 +16,9 @@
  */
 
 import { useSyncExternalStore } from "react";
+import { getVersion, subscribe, type RecordDomain } from "./perubahanRekam";
 
-/** Domain rekam medis yang pembaruannya bisa memicu refresh turunan di header/tab lain. */
-export type RecordDomain =
-  | "observation" // TTV → vitals bar header
-  | "triase" // triase → panel level + status header
-  | "cppt"
-  | "diagnosa"
-  | "asesmen"
-  | "resusitasi"
-  | "order" // order klinis (Tindakan/Resep/Lab/Rad/BMHP) → widget Total Tagihan header
-  | "lokasi"; // mutasi ruangan/bed selesai → header (ruangan/bed/kelas) dimuat ulang
-
-type Listener = () => void;
-
-const listeners = new Map<string, Set<Listener>>();
-const versions = new Map<string, number>();
-
-const keyOf = (kunjunganId: string, domain: RecordDomain): string => `${kunjunganId}:${domain}`;
-
-/** Tandai data `domain` berubah untuk kunjungan tsb → semua subscriber-nya re-render/re-fetch. */
-export function emitRecordChange(kunjunganId: string, domain: RecordDomain): void {
-  const key = keyOf(kunjunganId, domain);
-  versions.set(key, (versions.get(key) ?? 0) + 1);
-  listeners.get(key)?.forEach((l) => l());
-}
-
-function subscribe(kunjunganId: string, domain: RecordDomain, listener: Listener): () => void {
-  const key = keyOf(kunjunganId, domain);
-  let set = listeners.get(key);
-  if (!set) listeners.set(key, (set = new Set()));
-  set.add(listener);
-  return () => {
-    set!.delete(listener);
-    if (set!.size === 0) listeners.delete(key);
-  };
-}
-
-function getVersion(kunjunganId: string, domain: RecordDomain): number {
-  return versions.get(keyOf(kunjunganId, domain)) ?? 0;
-}
+export { emitRecordChange, type RecordDomain } from "./perubahanRekam";
 
 /**
  * Versi reaktif domain rekam medis untuk satu kunjungan. Naik tiap `emitRecordChange` →

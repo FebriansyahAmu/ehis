@@ -2,7 +2,7 @@ import { kelasRawat, ruangInap, ruangIntensif } from "@/lib/ruangan/jenisRuangan
 
 export const AREA_RAWAT = ["IGD", "RawatJalan", "RawatInap", "Intensif"] as const;
 export type AreaRawat = (typeof AREA_RAWAT)[number];
-type UnitKunjungan = Exclude<AreaRawat, "Intensif">;
+export type UnitKunjungan = Exclude<AreaRawat, "Intensif">;
 
 export const LABEL_AREA: Record<AreaRawat, string> = {
   IGD: "IGD",

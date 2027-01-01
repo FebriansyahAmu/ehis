@@ -12,7 +12,7 @@ import { issueAccessToken, type AccessPayload } from "@/lib/auth/jwt";
 import { generateRefreshToken, hashRefreshToken, refreshExpiry } from "@/lib/auth/tokens";
 import { permissionsForRoles } from "@/lib/auth/rbacCache";
 import { hasSuperuserRole } from "@/lib/auth/superuser";
-import { areaKerjaDariUnitKerja, careUnitsFromUnitKerja } from "@/lib/auth/careUnit";
+import { tempatTugas } from "@/lib/auth/careUnit";
 import { Errors } from "@/lib/errors/appError";
 import type { LoginInput, ChangePasswordInput, SessionDTO } from "@/lib/schemas/auth";
 import type { AuthUserEntity } from "@/lib/dal/authDal";
@@ -54,8 +54,8 @@ export function makeAuthService(deps: { dal?: AuthDal; clock?: () => Date } = {}
     const roleKeys = activeRoles.map((r) => r.key);
     const isGlobal = activeRoles.some((r) => r.unitScoped === false);
     const unitIds = u.unitScopes.map((s) => s.unitId);
-    const careUnits = careUnitsFromUnitKerja(u.pegawai.unitKerja); // ABAC: dari Pegawai.unitKerja
-    return { roleKeys, isGlobal, unitIds, careUnits, areaKerja: areaKerjaDariUnitKerja(u.pegawai.unitKerja) };
+    const { unitKerja, penugasanRuangan } = u.pegawai;
+    return { roleKeys, isGlobal, unitIds, ...tempatTugas(unitKerja, penugasanRuangan.map(({ location }) => location.locationType)) };
   }
 
   function claimsOf(u: AuthUserEntity): AccessPayload {

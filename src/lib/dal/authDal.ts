@@ -18,7 +18,12 @@ const authSelect = {
   pegawaiId: true,
   roles: { select: { role: { select: { key: true, unitScoped: true, isActive: true } } } },
   unitScopes: { select: { unitId: true } },
-  pegawai: { select: { namaLengkap: true, gelarDepan: true, gelarBelakang: true, unitKerja: true, profesi: true } },
+  pegawai: {
+    select: {
+      namaLengkap: true, gelarDepan: true, gelarBelakang: true, unitKerja: true, profesi: true,
+      penugasanRuangan: { where: { location: { deletedAt: null } }, select: { location: { select: { locationType: true } } } },
+    },
+  },
 } as const;
 
 export type AuthUserEntity = NonNullable<Awaited<ReturnType<typeof findByUsername>>>;

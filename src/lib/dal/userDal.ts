@@ -42,6 +42,7 @@ const akunSelect = {
       profesi: true,
       spesialistik: true,
       isActive: true,
+      penugasanRuangan: { where: { location: { deletedAt: null } }, select: { location: { select: { locationType: true } } } },
     },
   },
 } as const satisfies Prisma.UserSelect;

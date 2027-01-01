@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { StatusAkun } from "@/lib/schemas/user";
 
-export const JenisRiwayat = z.enum(["dibuat", "username", "kata_sandi", "peran", "status", "unit_kerja"]);
+export const JenisRiwayat = z.enum(["dibuat", "username", "kata_sandi", "peran", "status", "unit_kerja", "penugasan"]);
 export type JenisRiwayat = z.infer<typeof JenisRiwayat>;
 
 export interface PerubahanAkun {

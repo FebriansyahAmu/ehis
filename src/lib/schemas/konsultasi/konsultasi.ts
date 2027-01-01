@@ -1,8 +1,10 @@
-// Zod schema + DTO — Konsultasi antar-SMF (tab Konsultasi IGD/RI/RJ + worklist konsultan RJ).
-// Vocab mirror KonsultasiItem FE (konsultasiShared.ts) → zero-refactor wiring. Closed-loop SBAR:
-// Terkirim → Diterima → Dijawab (auto-CPPT) → Selesai. Nama aktor server-otoritatif di Service.
+// Zod schema + DTO — Konsultasi antar-SMF (tab Konsultasi IGD/RI/RJ + daftar konsultan).
+// Closed-loop SBAR: Terkirim → Diterima → Dijawab (auto-CPPT) → Selesai. Nama SMF, dokter, dan
+// peminta ditentukan Service, layar hanya mengirim id-nya.
 
 import { z } from "zod";
+import type { AreaRawat } from "@/lib/kunjungan/areaRawat";
+import { SMF_LIST } from "@/lib/konsultasi/smf";
 
 // ── Vocab terkontrol ──────────────────────────────────────────────────────────
 export const KonsultasiUrgency = z.enum(["CITO", "Urgen", "Rutin"]);
@@ -17,15 +19,12 @@ const optStr = z.string().trim().optional().transform((v) => (v ? v : undefined)
 // ── Create (POST /kunjungan/:id/konsultasi) ───────────────────────────────────
 export const KonsultasiCreateInput = z.object({
   urgency: KonsultasiUrgency,
-  smfId: z.string().trim().min(1, "SMF tujuan wajib dipilih"),
-  smfNama: z.string().trim().min(1),
-  smfSingkatan: z.string().trim().min(1),
-  dokterKonsultan: optStr, // dokter tujuan spesifik (opsional)
-  situation: z.string().trim().min(1, "Situation wajib diisi"),
+  smfId: z.enum(SMF_LIST.map(({ id }) => id), "Pilih SMF tujuan"),
+  konsultanPegawaiId: z.uuid().nullable().default(null),
+  situation: z.string().trim().min(1, "Tuliskan kondisi pasien saat ini"),
   background: optStr,
   assessment: optStr,
-  recommendation: z.string().trim().min(1, "Recommendation wajib diisi"),
-  dokterPeminta: optStr, // default nama actor di Service
+  recommendation: z.string().trim().min(1, "Tuliskan yang diminta dari konsultan"),
 });
 export type KonsultasiCreateInput = z.infer<typeof KonsultasiCreateInput>;
 
@@ -83,6 +82,14 @@ export interface KonsultasiDTO {
 /** Worklist konsultan: DTO + identitas pasien/kunjungan asal (join). */
 export interface KonsultasiWorklistDTO extends KonsultasiDTO {
   pasienNama: string;
-  unitAsal: string;      // IGD/RawatInap/RawatJalan
+  area: AreaRawat;
   noKunjungan: string;
+  bisaMenjawab: boolean;
+  bisaDibuka: boolean;
+}
+
+export interface KonsultanDTO {
+  pegawaiId: string;
+  nama: string;
+  spesialistik: string | null;
 }
