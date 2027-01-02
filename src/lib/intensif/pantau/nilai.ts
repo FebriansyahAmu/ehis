@@ -8,7 +8,7 @@ export type AngkaPantau = (typeof ANGKA_PANTAU)[number];
 
 const UKURAN_PUPIL: Rentang = [1, 9];
 
-export const BATAS_PANTAU: Record<AngkaPantau, { nama: string; rentang: Rentang }> = {
+export const BATAS_PANTAU: Record<AngkaPantau, { nama: string; rentang: Rentang; satuKoma?: true }> = {
   cvp: { nama: "CVP", rentang: [-10, 50] },
   etco2: { nama: "EtCO₂", rentang: [0, 150] },
   fio2: { nama: "FiO₂", rentang: [UDARA_RUANG, 100] },
@@ -17,9 +17,12 @@ export const BATAS_PANTAU: Record<AngkaPantau, { nama: string; rentang: Rentang 
   ...BATAS_VENTILATOR,
 };
 
+const satuAngkaKoma = (nilai: number): boolean => Number(nilai.toFixed(1)) === nilai;
+
 export function galatAngkaPantau(ukuran: AngkaPantau, nilai: number): string | null {
-  const { nama, rentang: [bawah, atas] } = BATAS_PANTAU[ukuran];
-  if (!Number.isInteger(nilai)) return `${nama} harus bilangan bulat`;
+  const { nama, rentang: [bawah, atas], satuKoma } = BATAS_PANTAU[ukuran];
+  if (satuKoma && !satuAngkaKoma(nilai)) return `${nama} paling banyak satu angka di belakang koma`;
+  if (!satuKoma && !Number.isInteger(nilai)) return `${nama} harus bilangan bulat`;
   return nilai >= bawah && nilai <= atas ? null : `${nama} ${bawah} sampai ${atas}`;
 }
 

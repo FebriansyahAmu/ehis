@@ -10,9 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useBuktiPetugas } from "@/hooks/useBuktiPetugas";
 import type { MarEntryDTO, MarEntryInput, MarObatDTO } from "@/lib/api/mar/mar";
+import { galatVolume } from "@/lib/cairan/volume";
 import { kunciDosis, type JadwalMar } from "@/lib/mar/jadwalMar";
 import { batchLewat, dariRuangan, galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah } from "@/lib/mar/sisaObat";
 import { LABEL_SUMBER, SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
+import { lewatVena } from "@/lib/obat/lewatVena";
 import { MarStatus } from "@/lib/schemas/mar/mar";
 import type { Dinas } from "@/lib/shift/jamShift";
 import { fokusIsian } from "@/lib/ui/fokusIsian";
@@ -21,11 +23,12 @@ import { galatBuang, sisaAwal, toSisa } from "./isianSisa";
 import { IsianSisaObat } from "./IsianSisaObat";
 import { galatTempat, pilihanTempat, tempatAwal, toTempat } from "./isianTempat";
 import { IsianTempatObat } from "./IsianTempatObat";
+import { IsianVolumeObat } from "./IsianVolumeObat";
 import { konfirmasiVerifikator, muatVerifikator, STATUS_MAR, tulisAkhir, tulisWaktu } from "./marShared";
 import { ingatTempat, useTempatObat } from "./useTempatObat";
 
 const OPSI_STATUS = MarStatus.options.map((nilai) => ({ nilai, label: STATUS_MAR[nilai].label }));
-const GALAT_URUT = ["status", "jam", "sisa", "buang", "cara", "sumber", "tempat", "batch", "batchLain", "jumlah", "petugas", "catatan"] as const;
+const GALAT_URUT = ["status", "jam", "sisa", "buang", "cara", "sumber", "tempat", "batch", "batchLain", "jumlah", "volume", "petugas", "catatan"] as const;
 const OPSI_SUMBER = SUMBER_OBAT.map((nilai) => ({ nilai, label: LABEL_SUMBER[nilai] }));
 
 export interface SasaranCatat {
@@ -56,6 +59,7 @@ export function DialogCatatMar({
   const [jumlah, setJumlah] = useState(String(entri?.jumlah ?? 1));
   const [isianTempat, setIsianTempat] = useState(() => tempatAwal(entri));
   const [sisa, setSisa] = useState(() => sisaAwal(entri?.sisa));
+  const [volume, setVolume] = useState(entri?.volume === undefined ? "" : String(entri.volume));
   const [catatan, setCatatan] = useState(entri?.catatan ?? "");
   const [diperiksa, setDiperiksa] = useState(false);
   const ambilVerifikator = useCallback((signal: AbortSignal) => muatVerifikator(kunjunganId, signal), [kunjunganId]);
@@ -73,6 +77,7 @@ export function DialogCatatMar({
     catatan: catatan.trim() || undefined,
     menggantikan: entri?.id,
   };
+  const pakaiVolume = diberikan && lewatVena(obat.rute);
   const pakaiJumlah = perluJumlah(pemberian);
   const dijaga = obat.isHAM || obat.narkotika;
   const { tempat: daftarTempat, terakhir, ...muatanTempat } = useTempatObat(kunjunganId, obat.id, tanpaSerah && dariRuangan(sumber ?? undefined));
@@ -81,6 +86,8 @@ export function DialogCatatMar({
     ...pemberian,
     ...(pakaiJumlah ? toTempat(tempat, isianTempat, entri?.batch) : {}),
     jumlah: pakaiJumlah && Number(jumlah) > 0 ? Number(jumlah) : undefined,
+    volume: pakaiVolume && volume ? Number(volume) : undefined,
+    volumeTerbaca: entri?.volume,
   };
   const keperluan = keperluanPetugasKedua(isian, obat);
   const peringatan = waktu && peringatanWaktu(dinas, waktu, obat);
@@ -98,6 +105,7 @@ export function DialogCatatMar({
     batch: galatPilihan?.batchLain ? null : pemakaian.batch,
     batchLain: galatPilihan?.batchLain ?? null,
     jumlah: pemakaian.jumlah,
+    volume: isian.volume === undefined ? null : galatVolume("IV", isian.volume),
     sisa: pemakaian.sisa,
     buang: obat.narkotika ? buang.jumlah : null,
     cara: obat.narkotika ? buang.cara : null,
@@ -204,6 +212,7 @@ export function DialogCatatMar({
           {(atribut) => <div className="w-36"><InputAngka {...atribut} label="jumlah yang diambil" min={1} value={jumlah} onChange={setJumlah} /></div>}
         </Medan>
       )}
+      {pakaiVolume && <IsianVolumeObat id={`${uid}-volume`} volume={volume} galat={tampil("volume")} onUbah={setVolume} />}
       {obat.isHAM && diberikan && (
         <p className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs/relaxed text-rose-900">
           <ShieldAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />

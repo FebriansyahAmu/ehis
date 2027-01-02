@@ -39,6 +39,9 @@ describe("isi lembar pantau", () => {
     expect(galatAngkaPantau("cvp", -3)).toBeNull();
     expect(galatAngkaPantau("fio2", 18)).toBe("FiO₂ 21 sampai 100");
     expect(galatAngkaPantau("etco2", 35.5)).toBe("EtCO₂ harus bilangan bulat");
+    expect(galatAngkaPantau("ventFrekuensi", 10.3)).toBeNull();
+    expect(galatAngkaPantau("ventFrekuensi", 10.35)).toBe("Frekuensi paling banyak satu angka di belakang koma");
+    expect(galatAngkaPantau("ventAmplitudo", 28.5)).toBe("Amplitudo harus bilangan bulat");
   });
 
   it("lembar yang kosong dikenali", () => {

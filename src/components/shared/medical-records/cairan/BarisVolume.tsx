@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BATAS_CAIRAN } from "@/lib/schemas/intakeOutput/intakeOutput";
 import { cn } from "@/lib/ui/utils";
-import { rapikanVolume, type BarisIsian } from "./isianCairan";
+import { InputVolume } from "./InputVolume";
+import type { BarisIsian } from "./isianCairan";
 
 const TANPA_JENIS = "-";
 
@@ -57,20 +58,7 @@ export function BarisVolume({ kunci, baris, label, jenis, tambahan, galat, onUba
         {label}<span className="sr-only">, volume dalam mL</span>
       </Label>
       <Jenis kunci={kunci} baris={baris} label={label} jenis={jenis} onUbah={onUbah} />
-      <div className="relative">
-        <Input
-          id={kunci}
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          value={baris.volume}
-          onChange={(e) => onUbah({ volume: rapikanVolume(e.target.value) })}
-          aria-invalid={galat ? true : undefined}
-          aria-describedby={galat ? `${kunci}-galat` : undefined}
-          className="h-8 bg-white pr-9 text-right font-semibold tabular-nums"
-        />
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[11px] text-slate-500">mL</span>
-      </div>
+      <InputVolume kunci={kunci} volume={baris.volume} galat={galat} onUbah={(volume) => onUbah({ volume })} />
       {tambahan ? (
         <Button type="button" variant="ghost" size="icon-xs" aria-label={`Buang baris ${label} ini`} className={cn(SENTUH, "text-slate-500 hover:text-rose-700")} onClick={onBuang}><X aria-hidden="true" /></Button>
       ) : (

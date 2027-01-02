@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { tanpaUkuran } from "@/lib/vital/terkini";
-import { kelompokPantau, sebutPantau, type Acuan, type PengukuranPantau } from "./baca";
+import { kelompokLembar, kelompokPantau, sebutPantau, type Acuan, type PengukuranPantau } from "./baca";
+import { TANPA_SASARAN } from "@/lib/intensif/rencana/sasaran";
 import { pantauKosong, type IsiPantau } from "./isi";
+import type { SetelanVentilator } from "./ventilator";
 
 const DEWASA: Acuan = { kelompok: "dewasa", umurTahun: 50 };
 const ukur = (vitalSigns: object, pantau: Partial<IsiPantau> | null = {}, lain: Partial<PengukuranPantau> = {}): PengukuranPantau => ({
   ...tanpaUkuran(), ...lain, vitalSigns: { ...tanpaUkuran().vitalSigns, ...vitalSigns }, pantau: pantau && { ...pantauKosong(), ...pantau },
+});
+const setelan = (isi: Partial<SetelanVentilator>): SetelanVentilator => ({
+  mode: "AC_Volume", ventTidal: null, ventLaju: null, ventTekanan: null, ventPeep: null, ventPuncak: null, ventPlato: null,
+  ventFrekuensi: null, ventAmplitudo: null, ventRerata: null, ...isi,
 });
 const baca = (p: PengukuranPantau, acuan = DEWASA) =>
   Object.fromEntries(kelompokPantau(acuan).flatMap(({ parameter }) => parameter).map((u) => [u.kunci, u.baca(p, acuan)]));
@@ -24,12 +30,39 @@ describe("membaca lembar pantau", () => {
   });
 
   it("yang di luar sasarannya berwarna dan menyebut sasarannya", () => {
-    const sasaran = { map: { min: 65, maks: null }, rass: { min: -2, maks: 0 }, spo2: { min: 92, maks: 96 } };
+    const sasaran = { ...TANPA_SASARAN, map: { min: 65, maks: null }, rass: { min: -2, maks: 0 }, spo2: { min: 92, maks: 96 } };
     const sel = baca(ukur({ tdSistolik: 70, tdDiastolik: 40, spo2: 91 }, { rass: -4 }, { sasaran }));
     expect(sel.map).toMatchObject({ nilai: "50", tingkat: "kritis", arti: "Di bawah sasaran 65. Terhitung dari tekanan darah" });
     expect(sel.rass).toMatchObject({ tingkat: "waspada", arti: expect.stringMatching(/^Lebih dalam dari sasaran −2 sampai 0\. Sedasi dalam/) });
     expect(sel.spo2).toMatchObject({ tingkat: "waspada", arti: "Di bawah sasaran 92" });
     expect(baca(ukur({ mapArteri: 70, spo2: 95 }, { rass: -1 }, { sasaran })).map.tingkat).toBe("netral");
+  });
+
+  it("volume tidal per kg dan tekanan dorong berwarna hanya bila di luar batas dokter", () => {
+    const acuan = { ...DEWASA, beratPrediksi: 60 };
+    const ventilator = setelan({ ventTidal: 660, ventPeep: 8, ventPlato: 30 });
+    const tanpaBatas = baca(ukur({}, { ventilator }), acuan);
+    expect(tanpaBatas.ventTidal).toMatchObject({ nilai: "660", tingkat: "netral", arti: "11 mL per kg berat prediksi" });
+    expect(tanpaBatas.ventPlato).toMatchObject({ tingkat: "netral", arti: "Tekanan dorong 22" });
+    const sasaran = { ...TANPA_SASARAN, tidal: { min: null, maks: 8 }, dorong: { min: null, maks: 15 } };
+    const berbatas = baca(ukur({}, { ventilator }, { sasaran }), acuan);
+    expect(berbatas.ventTidal).toMatchObject({ tingkat: "waspada", arti: "11 mL per kg berat prediksi, di atas sasaran 8" });
+    expect(berbatas.ventPlato).toMatchObject({ tingkat: "waspada", arti: "Tekanan dorong 22, di atas sasaran 15" });
+    expect(baca(ukur({}, { ventilator: setelan({ ventTidal: 480 }) }, { sasaran }), acuan).ventTidal.tingkat).toBe("netral");
+    expect(baca(ukur({}, { ventilator }, { sasaran })).ventTidal).toMatchObject({ tingkat: "netral", arti: expect.stringContaining("tinggi badannya belum diukur") });
+  });
+
+  it("baris ventilator mengikuti mode yang dipakai hari itu", () => {
+    const hari = { acuan: DEWASA, mulaiAt: "2027-01-02T00:00:00.000Z", akhirAt: "2027-01-03T00:00:00.000Z" };
+    const kunci = (baris: PengukuranPantau[], episode: { mulaiAt: string; selesaiAt: string | null }[] = []) =>
+      kelompokLembar({ ...hari, baris, ventilator: { episode } }).find(({ judul }) => judul === "Ventilator")?.parameter.map((p) => p.kunci);
+    const osilasi = ukur({}, { ventilator: setelan({ mode: "HFOV", ventFrekuensi: 9.5 }) });
+    const biasa = ukur({}, { ventilator: setelan({ ventLaju: 16 }) });
+    expect(kunci([])).toBeUndefined();
+    expect(kunci([], [{ mulaiAt: "2027-01-01T00:00:00.000Z", selesaiAt: null }])).toEqual(["ventMode", "ventTidal", "ventLaju", "ventTekanan", "ventPeep", "ventPuncak", "ventPlato"]);
+    expect(kunci([osilasi])).toEqual(["ventMode", "ventFrekuensi", "ventAmplitudo", "ventRerata"]);
+    expect(kunci([osilasi, biasa])).toHaveLength(10);
+    expect(baca(osilasi).ventFrekuensi.nilai).toBe("9,5");
   });
 
   it("nyeri dibaca dari skala yang dipakai", () => {

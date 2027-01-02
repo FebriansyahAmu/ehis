@@ -52,7 +52,7 @@ const sudahBerakhir = ({ akhir }: ObatMar, waktu: string): boolean => !!akhir &&
 
 const sesudahAkhir = ({ akhir }: ObatMar, waktu: string): boolean => !!akhir && waktu > akhir.pada;
 
-const waktuNyata = ({ tanggal, shift }: Dinas, jam: string): string =>
+export const waktuNyata = ({ tanggal, shift }: Dinas, jam: string): string =>
   `${jam >= PINDAH_HARI[shift] ? tanggal : tambahHari(tanggal, 1)}T${jam}`;
 
 export const kunciDosis = ({ resepItemId, jadwal, ...dinas }: Dosis): string => [resepItemId, waktuNyata(dinas, jadwal)].join("|");

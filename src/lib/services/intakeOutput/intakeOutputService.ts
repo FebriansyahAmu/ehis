@@ -4,27 +4,32 @@ import { systemClock, type Clock } from "@/lib/core/clock";
 import * as defaultDal from "@/lib/dal/intakeOutput/intakeOutputDal";
 import * as penilaianDal from "@/lib/dal/intensif/penilaianIntensifDal";
 import * as rawatDal from "@/lib/dal/intensif/rawatDal";
+import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import * as observationDal from "@/lib/dal/observationDal";
+import { transaction } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { galatIsian } from "@/lib/errors/galatIsian";
 import { galatWaktu } from "@/lib/keperawatan/implementasi/aturanImplementasi";
 import type {
-  BatalCairanInput, CatatCairanInput, IOEntryDTO, IOTargetDTO, IOTargetInput, IntakeOutputDTO, IwlManualInput,
+  BatalCairanInput, CairanBerjalanDTO, CatatCairanInput, IOEntryDTO, IOTargetDTO, IOTargetInput, IntakeOutputDTO, IwlManualInput,
 } from "@/lib/schemas/intakeOutput/intakeOutput";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { makeDokterPemutus } from "@/lib/services/intensif/dokterPemutus";
 import { rangkaiRawat } from "@/lib/services/intensif/rawatIntensif";
 import { kirimanMilik, simpanKiriman, tolakTerhapus } from "@/lib/services/kiriman/simpanKiriman";
+import { akhirRawatKunjungan } from "@/lib/services/kunjungan/menungguAdmisi";
 import { dinasSaat, muatAturanShift } from "@/lib/services/shift/shiftService";
 import { parseClientDateTime, rsJamDinding } from "@/lib/time/rsTime";
 import { keEntriCairan, keIwlManual, kePengukuran, keTargetCairan } from "./barisCairan";
+import { muatCairanBerjalan, rujukAsal } from "./cairanBerjalan";
 
 interface Ketergantungan {
   dal?: typeof defaultDal;
-  kunjunganDal?: Pick<typeof penilaianDal, "kunjungan">;
+  kunjungan?: Pick<typeof penilaianDal, "kunjungan">;
   rawat?: Pick<typeof rawatDal, "listAsalIgd">;
   observasi?: Pick<typeof observationDal, "suhuDanBerat">;
   dokterSendiri?: ReturnType<typeof makeDokterPemutus>["sendiri"];
+  muatBerjalan?: typeof muatCairanBerjalan;
   clock?: Clock;
 }
 
@@ -33,13 +38,14 @@ const SUDAH_BATAL = "Catatan cairan ini sudah dibatalkan. Muat ulang untuk melih
 const penulis = (actor: Actor) => ({ authorUserId: actor.userId, authorPegawaiId: actor.pegawaiId });
 
 export function makeIntakeOutputService({
-  dal = defaultDal, kunjunganDal = penilaianDal, rawat = rawatDal, observasi = observationDal, dokterSendiri = makeDokterPemutus().sendiri, clock = systemClock,
+  dal = defaultDal, kunjungan: kunjunganIntensif = penilaianDal, rawat = rawatDal, observasi = observationDal,
+  dokterSendiri = makeDokterPemutus().sendiri, muatBerjalan = muatCairanBerjalan, clock = systemClock,
 }: Ketergantungan = {}) {
   async function rawatPasien(kunjunganId: string) {
-    const [kunjungan, asalIgd] = await Promise.all([kunjunganDal.kunjungan(kunjunganId), rawat.listAsalIgd([kunjunganId])]);
+    const [kunjungan, asalIgd] = await Promise.all([kunjunganIntensif.kunjungan(kunjunganId), rawat.listAsalIgd([kunjunganId])]);
     if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
     const { kunjunganIds, rawat: { mulaiAt } } = rangkaiRawat(kunjungan, asalIgd);
-    return { kunjunganIds, mulaiAt, selesaiAt: kunjungan.selesaiAt };
+    return { kunjunganIds, mulaiAt, selesaiAt: await akhirRawatKunjungan(kunjungan, clock.now()) };
   }
 
   async function get(kunjunganId: string, actor: Actor): Promise<IntakeOutputDTO> {
@@ -76,8 +82,28 @@ export function makeIntakeOutputService({
     return milik;
   }
 
+  async function berjalan(kunjunganId: string): Promise<CairanBerjalanDTO> {
+    const { kunjunganIds } = await rawatPasien(kunjunganId);
+    return muatBerjalan(kunjunganIds, clock.now());
+  }
+
+  function simpanEntri(
+    bersama: Omit<defaultDal.CreateEntryData, "tipe" | "kategori" | "subKategori" | "volume">, isi: CatatCairanInput["isi"], kunjunganIds: readonly string[],
+  ) {
+    const keBaris = (rujukan: ReturnType<typeof rujukAsal>["rujukan"]) => isi.map(({ tipe, kategori, subKategori, volume }, urutan) => ({
+      ...bersama, ...(urutan === 0 && { id: bersama.kirimanId }), tipe, kategori, subKategori: subKategori ?? "", volume, ...rujukan[urutan],
+    }));
+    if (!isi.some((baris) => baris.tipe === "intake" && baris.asal)) return dal.createEntries(keBaris([]));
+    return transaction(async (tx) => {
+      await kunjunganDal.kunci(bersama.kunjunganId, tx);
+      const { galat, rujukan } = rujukAsal(isi, bersama.waktu, await muatBerjalan(kunjunganIds, clock.now(), tx));
+      if (Object.keys(galat).length > 0) throw galatIsian(galat);
+      return dal.createEntries(keBaris(rujukan), tx);
+    });
+  }
+
   async function catat(kunjunganId: string, { waktu: tertulis, catatan, isi }: CatatCairanInput, actor: Actor, permintaanId?: string): Promise<IOEntryDTO[]> {
-    const [{ mulaiAt }, aturan] = await Promise.all([rawatPasien(kunjunganId), muatAturanShift()]);
+    const [{ kunjunganIds, mulaiAt }, aturan] = await Promise.all([rawatPasien(kunjunganId), muatAturanShift()]);
     const baris = await simpanKiriman(
       async () => {
         const waktu = waktuCatat(tertulis, mulaiAt);
@@ -85,9 +111,7 @@ export function makeIntakeOutputService({
           kunjunganId, kirimanId: permintaanId, waktu, shift: dinasSaat(aturan, waktu).shift, catatan: catatan ?? "",
           pencatat: await resolveActorNama(actor), ...penulis(actor),
         };
-        return dal.createEntries(isi.map(({ tipe, kategori, subKategori, volume }, urutan) => ({
-          ...bersama, ...(urutan === 0 && { id: permintaanId }), tipe, kategori, subKategori: subKategori ?? "", volume,
-        })));
+        return simpanEntri(bersama, isi, kunjunganIds);
       },
       () => kirimanCairan(kunjunganId, actor, permintaanId),
     );
@@ -137,7 +161,7 @@ export function makeIntakeOutputService({
     ));
   }
 
-  return { get, catat, batalkan, setTarget, setIwl };
+  return { get, berjalan, catat, batalkan, setTarget, setIwl };
 }
 
 export const intakeOutputService = makeIntakeOutputService();

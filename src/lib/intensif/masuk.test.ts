@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diIntensifPada, kembaliCepat, masukIntensif, masukJenis, sambungAdmisi, sejakMasuk } from "./masuk";
+import { diIntensifPada, kembaliCepat, masukIntensif, masukJenis, namaRuanganPada, sambungAdmisi, sejakMasuk } from "./masuk";
 
 const hari = (tanggal: number) => new Date(Date.UTC(2026, 11, tanggal, 3));
 const pindah = (dariKelas: string | null, keKelas: string, selesaiAt: Date | null, id?: string) => ({ id, dariKelas, keKelas, selesaiAt });
@@ -26,6 +26,21 @@ describe("masukIntensif", () => {
 
   it("mengabaikan perpindahan yang masih diajukan", () => {
     expect(masukIntensif(rawat(pindah("Kelas_1", "ICU", null))).pada).toEqual(hari(10));
+  });
+});
+
+describe("nama ruangan pada suatu waktu", () => {
+  const bernama = [
+    { dariKelas: "Kelas_1", keKelas: "ICU", selesaiAt: hari(12), dariRuanganNama: "Melati", keRuanganNama: "ICU 1" },
+    { dariKelas: "ICU", keKelas: "HCU", selesaiAt: hari(14), dariRuanganNama: "ICU 1", keRuanganNama: "HCU 1" },
+  ];
+
+  it("mengikuti perpindahannya, bukan ruangannya sekarang", () => {
+    expect([11, 13, 15].map((tanggal) => namaRuanganPada(bernama, hari(tanggal), "HCU 1"))).toEqual(["Melati", "ICU 1", "HCU 1"]);
+  });
+
+  it("memakai ruangan sekarang bila belum pernah pindah", () => {
+    expect(namaRuanganPada([], hari(11), "ICU 1")).toBe("ICU 1");
   });
 });
 

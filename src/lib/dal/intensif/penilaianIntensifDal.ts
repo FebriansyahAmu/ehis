@@ -17,6 +17,7 @@ export function kunjungan(id: string, tx?: Tx) {
       kelas: true,
       selesaiAt: true,
       patientId: true,
+      dpjpId: true,
       ruanganId: true,
       asalMasuk: true,
       sep: { select: { noSep: true } },

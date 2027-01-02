@@ -36,7 +36,11 @@ const KOLOM_KOSONG = {
   pupilKanan: null, reaksiKanan: null, pupilKiri: null, reaksiKiri: null,
   cpotWajah: null, cpotGerakan: null, cpotOtot: null, cpotVentilasi: null, camBerubah: null, camPerhatian: null, camPikiran: null,
   ventMode: null, ventTidal: null, ventLaju: null, ventTekanan: null, ventPeep: null, ventPuncak: null, ventPlato: null,
+  ventFrekuensi: null, ventAmplitudo: null, ventRerata: null,
 };
+const VENTILATOR = {
+  mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: null, ventPlato: null, ventFrekuensi: null, ventAmplitudo: null, ventRerata: null,
+} as const;
 const terisi = (kolom: object) => Object.fromEntries(Object.entries(kolom).filter(([, nilai]) => nilai !== undefined));
 const LAHIR = new Date("1970-05-01T00:00:00.000Z");
 
@@ -134,7 +138,7 @@ describe("isian lembar pantau", () => {
 
   it("setelan ventilator hanya diterima pada jam ventilatornya berjalan, termasuk yang dimulai di IGD", async () => {
     diIntensif();
-    const ventilator = { mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: null, ventPlato: null } as const;
+    const ventilator = VENTILATOR;
     const { layanan, listVentilasi } = gudang([], [{ mulaiAt: new Date("2027-01-01T02:00:00.000Z"), selesaiAt: new Date("2027-01-01T04:00:00.000Z") }]);
     const pada = (waktuObservasi: string, isi: Partial<IsiPantau>) => layanan.record(K, { ...ISI, pantau: { ...PANTAU, ...isi }, waktuObservasi }, PERAWAT);
     expect(await pada("2027-01-01T03:00:00.000Z", { ventilator })).toMatchObject({ pantau: { ventilator } });
@@ -145,7 +149,7 @@ describe("isian lembar pantau", () => {
 
   it("koreksi nilai lain tidak tertahan oleh setelan yang episodenya diubah belakangan", async () => {
     diIntensif();
-    const ventilator = { mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: null, ventPlato: null } as const;
+    const ventilator = VENTILATOR;
     const waktuObservasi = "2027-01-01T03:00:00.000Z";
     const isi = (nadi: number, ventPeep = 8) => ({ ...ISI, nadi, waktuObservasi, pantau: { ...PANTAU, ventilator: { ...ventilator, ventPeep } } });
     const { layanan, listVentilasi } = gudang([], [{ mulaiAt: new Date("2027-01-01T02:00:00.000Z"), selesaiAt: null }]);

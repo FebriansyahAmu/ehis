@@ -10,6 +10,11 @@ describe("daftarVasoaktif", () => {
       .toEqual(["Dobutamin", "Fenilefrin", "Vasopresin"]);
   });
 
+  it("memakai rute dari form resep: infus dihitung, suntikan sekali tidak", () => {
+    expect(daftarVasoaktif(lewat("IV Drip", "Norepinephrine 4 mg/4 mL"))).toEqual(["Norepinefrin"]);
+    expect(daftarVasoaktif(lewat("IV Bolus", "Epinefrin 1 mg/ml"))).toEqual([]);
+  });
+
   it("tetap mengenali obat yang rutenya belum diisi", () => {
     expect(daftarVasoaktif(lewat(null, "Dopamin 200 mg"))).toEqual(["Dopamin"]);
   });

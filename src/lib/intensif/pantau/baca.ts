@@ -9,7 +9,7 @@ import {
   ARTI_RASS, BAGIAN_CPOT, LABEL_ALASAN_PANTAU, LABEL_IRAMA, LABEL_REAKSI, SKALA_CPOT, iramaGawat, tulisRass, type IsiPantau, type NilaiCpot, type Pupil,
 } from "./isi";
 import { cpotNyeri, hasilCam, pupilJanggal, skalaDewasa, totalCpot } from "./nilai";
-import { LABEL_MODE, tekananDorong, type AngkaVentilator } from "./ventilator";
+import { berosilasi, LABEL_MODE, tekananDorong, type AngkaVentilator, type EpisodeVentilator } from "./ventilator";
 
 export interface Acuan {
   kelompok: KelompokUmur | null;
@@ -35,6 +35,11 @@ const angka = (nilai: number | null | undefined): Sel => (nilai == null ? KOSONG
 function denganSasaran(sel: Sel, ukuran: UkuranSasaran, nilai: number | null, sasaran: Sasaran | undefined): Sel {
   const luar = luarSasaran(ukuran, nilai, sasaran);
   return luar ? { ...sel, tingkat: luar.tingkat, arti: [luar.ket, sel.arti].filter(Boolean).join(". ") } : sel;
+}
+
+function hitunganBersasaran(sel: Sel, hitungan: string, ukuran: UkuranSasaran, nilai: number, sasaran: Sasaran | undefined): Sel {
+  const luar = luarSasaran(ukuran, nilai, sasaran);
+  return luar ? { ...sel, tingkat: luar.tingkat, arti: `${hitungan}, ${luar.ket.charAt(0).toLowerCase()}${luar.ket.slice(1)}` } : { ...sel, arti: hitungan };
 }
 
 function dariVital(ukuran: UkuranTampil) {
@@ -116,7 +121,10 @@ function bacaCam({ pantau }: PengukuranPantau): Sel {
   return { ...KOSONG, tidakDinilai: alasan ? LABEL_ALASAN_PANTAU[alasan] : null };
 }
 
-const bacaVentilator = (ukuran: AngkaVentilator) => ({ pantau }: PengukuranPantau): Sel => angka(pantau?.ventilator?.[ukuran]);
+const bacaVentilator = (ukuran: AngkaVentilator) => ({ pantau }: PengukuranPantau): Sel => {
+  const nilai = angkaVital(pantau?.ventilator?.[ukuran]);
+  return nilai === null ? KOSONG : berisi(nilai);
+};
 
 function bacaMode({ pantau }: PengukuranPantau): Sel {
   if (!pantau?.ventilator) return KOSONG;
@@ -127,12 +135,16 @@ function bacaMode({ pantau }: PengukuranPantau): Sel {
 function bacaTidal(p: PengukuranPantau, { beratPrediksi }: Acuan): Sel {
   const sel = bacaVentilator("ventTidal")(p);
   const tidal = p.pantau?.ventilator?.ventTidal;
-  return tidal && beratPrediksi ? { ...sel, arti: `${angkaVital(tidal / beratPrediksi)} mL per kg berat prediksi` } : sel;
+  if (!tidal) return sel;
+  if (!beratPrediksi) return p.sasaran?.tidal ? { ...sel, arti: "Belum bisa dibandingkan dengan sasaran, tinggi badannya belum diukur" } : sel;
+  const perKg = Math.round((tidal / beratPrediksi) * 10) / 10;
+  return hitunganBersasaran(sel, `${angkaVital(perKg)} mL per kg berat prediksi`, "tidal", perKg, p.sasaran);
 }
 
 function bacaPlato(p: PengukuranPantau): Sel {
+  const sel = bacaVentilator("ventPlato")(p);
   const dorong = p.pantau?.ventilator ? tekananDorong(p.pantau.ventilator) : null;
-  return { ...bacaVentilator("ventPlato")(p), arti: dorong === null ? null : `Tekanan dorong ${dorong}` };
+  return dorong === null ? sel : hitunganBersasaran(sel, `Tekanan dorong ${dorong}`, "dorong", dorong, p.sasaran);
 }
 
 const TINGKAT_NEWS2: Record<TingkatNews2, Tingkat> = { rendah: "normal", sedang: "waspada", tinggi: "kritis" };
@@ -150,6 +162,7 @@ export interface ParameterPantau {
   satuan: string;
   baca: (pengukuran: PengukuranPantau, acuan: Acuan) => Sel;
   hanyaDewasa?: true;
+  ventilasi?: "biasa" | "osilasi";
 }
 
 export interface KelompokPantau {
@@ -171,12 +184,15 @@ const NEWS2: ParameterPantau = { kunci: "news2", label: "NEWS2", satuan: "", bac
 
 const VENTILATOR: readonly ParameterPantau[] = [
   { kunci: "ventMode", label: "Mode", satuan: "", baca: bacaMode },
-  { kunci: "ventTidal", label: "Volume tidal", satuan: "mL", baca: bacaTidal },
-  { kunci: "ventLaju", label: "Laju ventilator", satuan: "x/mnt", baca: bacaVentilator("ventLaju") },
-  { kunci: "ventTekanan", label: "Di atas PEEP", satuan: "cmH₂O", baca: bacaVentilator("ventTekanan") },
-  { kunci: "ventPeep", label: "PEEP", satuan: "cmH₂O", baca: bacaVentilator("ventPeep") },
-  { kunci: "ventPuncak", label: "Tekanan puncak", satuan: "cmH₂O", baca: bacaVentilator("ventPuncak") },
-  { kunci: "ventPlato", label: "Tekanan plato", satuan: "cmH₂O", baca: bacaPlato },
+  { kunci: "ventTidal", label: "Volume tidal", satuan: "mL", baca: bacaTidal, ventilasi: "biasa" },
+  { kunci: "ventLaju", label: "Laju ventilator", satuan: "x/mnt", baca: bacaVentilator("ventLaju"), ventilasi: "biasa" },
+  { kunci: "ventTekanan", label: "Di atas PEEP", satuan: "cmH₂O", baca: bacaVentilator("ventTekanan"), ventilasi: "biasa" },
+  { kunci: "ventPeep", label: "PEEP", satuan: "cmH₂O", baca: bacaVentilator("ventPeep"), ventilasi: "biasa" },
+  { kunci: "ventPuncak", label: "Tekanan puncak", satuan: "cmH₂O", baca: bacaVentilator("ventPuncak"), ventilasi: "biasa" },
+  { kunci: "ventPlato", label: "Tekanan plato", satuan: "cmH₂O", baca: bacaPlato, ventilasi: "biasa" },
+  { kunci: "ventFrekuensi", label: "Frekuensi osilasi", satuan: "Hz", baca: bacaVentilator("ventFrekuensi"), ventilasi: "osilasi" },
+  { kunci: "ventAmplitudo", label: "Amplitudo", satuan: "cmH₂O", baca: bacaVentilator("ventAmplitudo"), ventilasi: "osilasi" },
+  { kunci: "ventRerata", label: "Tekanan rata-rata", satuan: "cmH₂O", baca: bacaVentilator("ventRerata"), ventilasi: "osilasi" },
 ];
 
 const KELOMPOK: readonly KelompokPantau[] = [
@@ -207,6 +223,23 @@ const KELOMPOK: readonly KelompokPantau[] = [
 
 export const kelompokPantau = ({ kelompok }: Acuan): KelompokPantau[] =>
   KELOMPOK.map(({ parameter, ...lain }) => ({ ...lain, parameter: parameter.filter((p) => !p.hanyaDewasa || skalaDewasa(kelompok)) }));
+
+interface BahanKelompok {
+  acuan: Acuan;
+  baris: readonly PengukuranPantau[];
+  ventilator: { episode: readonly EpisodeVentilator[] };
+  mulaiAt: string;
+  akhirAt: string;
+}
+
+export function kelompokLembar({ acuan, baris, ventilator: { episode }, mulaiAt, akhirAt }: BahanKelompok): KelompokPantau[] {
+  const mode = baris.flatMap(({ pantau }) => pantau?.ventilator?.mode ?? []);
+  const berventilator = mode.length > 0 || episode.some((satu) => satu.mulaiAt < akhirAt && (satu.selesaiAt === null || satu.selesaiAt >= mulaiAt));
+  const dipakai = { osilasi: mode.some(berosilasi), biasa: mode.length === 0 || !mode.every(berosilasi) };
+  return kelompokPantau(acuan)
+    .filter(({ hanyaVentilator }) => !hanyaVentilator || berventilator)
+    .map(({ parameter, ...lain }) => ({ ...lain, parameter: parameter.filter(({ ventilasi }) => !ventilasi || dipakai[ventilasi]) }));
+}
 
 const TANPA_ACUAN: Acuan = { kelompok: null, umurTahun: null };
 

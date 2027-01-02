@@ -40,5 +40,6 @@ export async function catatInstruksiObat(kunjunganId: string, input: InstruksiOb
 
 export async function addMarEntry(kunjunganId: string, input: MarEntryInput, idempotencyKey: string): Promise<MarEntryDTO> {
   const { data } = await api.post<MarEntryDTO>(base(kunjunganId), input, { idempotencyKey });
+  if (input.volume !== undefined || input.menggantikan) emitRecordChange(kunjunganId, "cairan");
   return data;
 }

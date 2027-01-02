@@ -2,7 +2,7 @@ import { api } from "@/lib/api/client";
 import type { IwlManual } from "@/lib/cairan/balans";
 import { emitRecordChange } from "@/lib/realtime/recordBus";
 import type {
-  BatalCairanInput, CatatCairanInput, IOEntryDTO, IOTargetDTO, IOTargetInput, IntakeOutputDTO, IwlManualInput,
+  BatalCairanInput, CairanBerjalanDTO, CatatCairanInput, IOEntryDTO, IOTargetDTO, IOTargetInput, IntakeOutputDTO, IwlManualInput,
 } from "@/lib/schemas/intakeOutput/intakeOutput";
 
 const base = (kunjunganId: string) => `/kunjungan/${encodeURIComponent(kunjunganId)}/intake-output`;
@@ -15,6 +15,10 @@ async function kirim<T>(kunjunganId: string, jalur: string, isi: unknown, idempo
 
 export async function getIntakeOutput(kunjunganId: string, signal?: AbortSignal): Promise<IntakeOutputDTO> {
   return (await api.get<IntakeOutputDTO>(base(kunjunganId), { signal })).data;
+}
+
+export async function getCairanBerjalan(kunjunganId: string, signal?: AbortSignal): Promise<CairanBerjalanDTO> {
+  return (await api.get<CairanBerjalanDTO>(`${base(kunjunganId)}/berjalan`, { signal })).data;
 }
 
 export const catatCairan = (kunjunganId: string, input: CatatCairanInput, idempotencyKey: string) =>

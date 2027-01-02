@@ -25,7 +25,7 @@ const LAMA = "11111111-1111-4111-8111-111111111111";
 
 const tersimpan = (isi: object = {}) => ({
   id: LAMA, kunjunganId: "ri", aksi: "Tetapkan", menggantikanId: null, jedaMenit: 120, jedaPerawatMenit: null, mapMin: 65, mapMaks: null, rassMin: -2, rassMaks: 0,
-  spo2Min: null, spo2Maks: null, catatan: "Pantau urine", alasan: null, ruanganNama: "ICU", dokter: "dr. Budi", dokterPegawaiId: "d1", petugas: "dr. Budi",
+  spo2Min: null, spo2Maks: null, tidalMin: null, tidalMaks: 8, dorongMaks: 15, catatan: "Pantau urine", alasan: null, ruanganNama: "ICU", dokter: "dr. Budi", dokterPegawaiId: "d1", petugas: "dr. Budi",
   authorUserId: "u9", authorPegawaiId: "d1", createdAt: new Date("2027-01-01T05:00:00.000Z"), ...isi,
 });
 
@@ -44,7 +44,7 @@ beforeEach(() => {
 const kirim = (input: SimpanRencanaInput) => rencanaPantauService.simpan("ri", input, AKTOR, "permintaan", { now: () => KINI });
 const yangDibuat = () => palsu.buat.mock.calls[0][0];
 const TETAPKAN: TetapkanRencanaInput = {
-  aksi: "Tetapkan", menggantikan: null, jedaMenit: 30, sasaran: { map: { min: 65, maks: null }, rass: null, spo2: { min: 92, maks: 96 } }, catatan: "",
+  aksi: "Tetapkan", menggantikan: null, jedaMenit: 30, sasaran: { map: { min: 65, maks: null }, rass: null, spo2: { min: 92, maks: 96 }, tidal: null, dorong: { min: null, maks: 14 } }, catatan: "",
 };
 const PERCEPAT: SimpanRencanaInput = { aksi: "Percepat", menggantikan: LAMA, jedaMenit: 15, alasan: "Tekanan turun" };
 
@@ -53,7 +53,7 @@ describe("dokter menetapkan rencana", () => {
     palsu.listRencana.mockResolvedValue([tersimpan({ aksi: "Percepat", jedaPerawatMenit: 15 })]);
     await kirim({ ...TETAPKAN, menggantikan: LAMA });
     expect(yangDibuat()).toMatchObject({
-      id: "permintaan", aksi: "Tetapkan", menggantikanId: LAMA, jedaMenit: 30, mapMin: 65, mapMaks: null, rassMin: null, spo2Min: 92, spo2Maks: 96,
+      id: "permintaan", aksi: "Tetapkan", menggantikanId: LAMA, jedaMenit: 30, mapMin: 65, mapMaks: null, rassMin: null, spo2Min: 92, spo2Maks: 96, tidalMin: null, tidalMaks: null, dorongMaks: 14,
       dokter: "dr. Rina", dokterPegawaiId: "p1", petugas: "Petugas Login", ruanganNama: "ICU Lantai 2", catatan: null,
     });
     expect(yangDibuat()).not.toHaveProperty("jedaPerawatMenit");
@@ -88,7 +88,7 @@ describe("perawat mengubah jeda", () => {
   it("menyalin bagian dokter dan hanya mengubah jedanya", async () => {
     await kirim(PERCEPAT);
     expect(yangDibuat()).toMatchObject({
-      aksi: "Percepat", jedaMenit: 120, jedaPerawatMenit: 15, mapMin: 65, rassMin: -2, rassMaks: 0, dokter: "dr. Budi", dokterPegawaiId: "d1", catatan: "Pantau urine", alasan: "Tekanan turun",
+      aksi: "Percepat", jedaMenit: 120, jedaPerawatMenit: 15, mapMin: 65, rassMin: -2, rassMaks: 0, tidalMaks: 8, dorongMaks: 15, dokter: "dr. Budi", dokterPegawaiId: "d1", catatan: "Pantau urine", alasan: "Tekanan turun",
     });
   });
 

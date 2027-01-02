@@ -217,6 +217,29 @@ body {
   /* Page break helpers */
   .page-break-before { page-break-before: always; }
   .page-break-avoid  { page-break-inside: avoid; }
+
+  body:has(> [data-cetak]) { background: none !important; }
+  body:has(> [data-cetak]) > :not([data-cetak]) { display: none !important; }
+  [data-cetak] {
+    position: static !important;
+    display: block !important;
+    transform: none !important;
+    animation: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  [data-cetak] :has(> .print-area) {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+  }
+  [data-cetak] .print-area {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+  }
 }
 
 /* Paper size — applied via data-attribute on .print-area */

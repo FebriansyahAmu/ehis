@@ -6,8 +6,9 @@ import * as resepDal from "@/lib/dal/resep/resepDal";
 import { transaction, type Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { tolakKembar } from "@/lib/errors/unik";
-import { buatJadwalMar, kunciDosis, type JadwalMar } from "@/lib/mar/jadwalMar";
+import { buatJadwalMar, kunciDosis, waktuNyata, type JadwalMar } from "@/lib/mar/jadwalMar";
 import { galatPemakaian, keperluanPetugasKedua, obatTerpakai, perluJumlah, type CaraBuang } from "@/lib/mar/sisaObat";
+import { lewatVena } from "@/lib/obat/lewatVena";
 import { tujuanDosis } from "@/lib/petugas/tujuanBukti";
 import {
   MarShift, MarStatus, type KonfirmasiDosisInput, type MarDTO, type MarEntryDTO, type MarEntryInput, type MarObatDTO, type SisaObatInput,
@@ -23,7 +24,8 @@ import {
 } from "@/lib/services/petugasKedua/petugasKeduaService";
 import { tambahHari } from "@/lib/sep/pulangSep";
 import { muatAturanShift } from "@/lib/services/shift/shiftService";
-import { rsJamDinding } from "@/lib/time/rsTime";
+import { parseClientDateTime, rsJamDinding } from "@/lib/time/rsTime";
+import { sesuaikanCairanObat } from "./cairanObat";
 import { susunObatMar, tampilDiMar } from "./obatMar";
 import { stokRuanganService } from "./stokRuanganService";
 
@@ -51,6 +53,7 @@ const toEntryDTO = (e: defaultDal.MarEntryEntity): MarEntryDTO => ({
   tempat: e.tempatId ? { id: e.tempatId, nama: e.tempatNama ?? "" } : undefined,
   batch: toBatch(e),
   sisa: toSisa(e),
+  volume: e.cairan[0]?.volume,
   catatan: e.catatan || undefined,
 });
 
@@ -61,6 +64,9 @@ function periksaPemberian(
   if (galat) throw Errors.validation(galat);
   if (obatTerpakai(input) && !input.sumberObat && jadwal.perluSumber(obat, input, input.waktuPemberian ?? input.jadwal)) {
     throw Errors.validation("Obat ini belum diserahkan Farmasi pada jam itu. Pilih dari mana obatnya diambil");
+  }
+  if (input.volume !== undefined && (input.status !== "Diberikan" || !lewatVena(obat.rute))) {
+    throw Errors.validation("Volume cairan hanya untuk obat lewat vena yang diberikan");
   }
   const { jumlah, batch, sisa, catatan } = galatPemakaian(input, obat);
   const kurang = sisa ?? jumlah ?? batch ?? catatan;
@@ -105,7 +111,7 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
   }
 
   async function dosisTerakhir(
-    kunjunganId: string, input: MarEntryInput, { waktuNyata }: JadwalMar, tx: Tx,
+    kunjunganId: string, input: MarEntryInput, tx: Tx,
   ): Promise<defaultDal.MarEntryEntity | undefined> {
     const tanggal = waktuNyata(input, input.jadwal).slice(0, 10);
     const calon = await dal.listDosis({ ...input, kunjunganId }, [tanggal, tambahHari(tanggal, -1)], tx);
@@ -146,7 +152,7 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
       const obat = (await muatObat(kunjunganId, tx)).find((o) => o.id === input.resepItemId);
       if (!obat) throw Errors.notFound(OBAT_TIDAK_ADA);
       const jadwal = buatJadwalMar(aturanShift);
-      const terakhir = await dosisTerakhir(kunjunganId, input, jadwal, tx);
+      const terakhir = await dosisTerakhir(kunjunganId, input, tx);
       periksaPemberian({ ...input, menggantikan: terakhir?.id }, obat, { jadwal, kini: rsJamDinding(clock.now()), petugasKedua });
       if (terakhir && terakhir.id !== input.menggantikan) {
         throw Errors.conflict(`Pukul ${input.jadwal} sudah dicatat oleh ${terakhir.perawat}. Buka catatan itu bila ingin mengubahnya.`);
@@ -180,7 +186,11 @@ export function makeMarService({ dal = defaultDal, clock = systemClock }: { dal?
       }, tx), "Konfirmasi petugas kedua sudah dipakai. Minta konfirmasi sekali lagi.");
       const batch = tempat ? input.batch : undefined;
       await stokRuanganService.sesuaikan({ entri, sebelumnya: terakhir ?? null, obat, batch, petugas: perawat, actor }, tx);
-      return { ...toEntryDTO(entri), batch };
+      const volume = await sesuaikanCairanObat({
+        entri, sebelumnya: terakhir ?? null, isian: input, petugas: perawat, actor, aturan: aturanShift, kini: clock.now(),
+        diberikanAt: entri.waktuPemberian ? parseClientDateTime(waktuNyata(toEntryDTO(entri), entri.waktuPemberian)) : null,
+      }, tx);
+      return { ...toEntryDTO(entri), batch, volume };
     });
   }
 

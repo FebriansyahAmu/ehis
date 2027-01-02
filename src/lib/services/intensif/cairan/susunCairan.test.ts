@@ -8,7 +8,7 @@ import { keTerapiMasuk, susunCairan, type BahanCairan } from "./susunCairan";
 const jam = (teks: string) => parseClientDateTime(teks)!;
 const entri = (pukul: string, kategori: IOEntryDTO["kategori"], volume: number, lain: Partial<IOEntryDTO> = {}): IOEntryDTO => ({
   id: pukul, pada: jam(pukul).toISOString(), waktu: pukul.slice(11), ...dinasPada(ATURAN_BAWAAN, pukul),
-  tipe: kategori === "Urine" ? "output" : "intake", kategori, subKategori: "", volume, catatan: "", pencatat: "Ns. Ani", lain: false, batal: null, ...lain,
+  tipe: kategori === "Urine" ? "output" : "intake", kategori, subKategori: "", volume, catatan: "", pencatat: "Ns. Ani", lain: false, asal: null, batal: null, ...lain,
 });
 const urineTiapJam = (dari: number, sampai: number, volume: number) =>
   Array.from({ length: sampai - dari + 1 }, (_, i) => entri(`2027-01-02T${String(dari + i).padStart(2, "0")}:00`, "Urine", volume));
@@ -22,6 +22,7 @@ const bahan = (isi: IOEntryDTO[], ganti: Partial<BahanCairan> = {}): BahanCairan
   rentang: { mulaiAt: jam("2027-01-02T07:00"), akhirAt: jam("2027-01-03T07:00") },
   kini: jam("2027-01-02T13:00"),
   terapi: [],
+  obat: [],
   tandaiKurang: true,
   ...ganti,
 });

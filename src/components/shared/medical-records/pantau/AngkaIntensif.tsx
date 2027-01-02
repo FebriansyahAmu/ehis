@@ -18,7 +18,7 @@ export function AngkaIntensif({ ukuran, satuan, papanKetik, ket, aksi, props: { 
       kunci={kunciMedan(id, ukuran)}
       label={BATAS_PANTAU[ukuran].nama}
       satuan={satuan}
-      papanKetik={papanKetik}
+      papanKetik={papanKetik ?? (BATAS_PANTAU[ukuran].satuKoma ? "decimal" : undefined)}
       nilai={isian[ukuran]}
       galat={galat[ukuran]}
       galatLangsung={galatAngka(isian, ukuran)}

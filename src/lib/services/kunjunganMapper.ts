@@ -12,7 +12,7 @@ function antreanFarmasi({ antrean }: NonNullable<KunjunganEntity>): KunjunganDTO
 const statusAntrean = ({ antrean }: { antrean: { status: string } | null }): StatusAntrean | null =>
   (antrean?.status ?? null) as StatusAntrean | null;
 
-export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
+export function toKunjunganDTO(k: NonNullable<KunjunganEntity>, menungguAdmisi = false): KunjunganDTO {
   return {
     id: k.id,
     noKunjungan: k.noKunjungan,
@@ -55,6 +55,7 @@ export function toKunjunganDTO(k: NonNullable<KunjunganEntity>): KunjunganDTO {
     sep: k.sep ? toSepDTO(k.sep) : null,
     sepError: null,
     lockedAt: k.lockedAt ? k.lockedAt.toISOString() : null,
+    menungguAdmisi,
     selesaiAt: k.selesaiAt ? k.selesaiAt.toISOString() : null,
     selesaiPertamaAt: k.selesaiPertamaAt ? k.selesaiPertamaAt.toISOString() : null,
     disposisi: k.disposisi,

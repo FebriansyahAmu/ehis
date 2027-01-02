@@ -10,6 +10,7 @@
 import * as defaultDal from "@/lib/dal/ventilasi/ventilasiDal";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { idSerangkai, type SumberRawat } from "@/lib/services/kunjungan/idSerangkai";
+import { akhirRawatKunjungan, sedangDirawat } from "@/lib/services/kunjungan/menungguAdmisi";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import type { Actor } from "@/lib/auth/actor";
@@ -102,15 +103,15 @@ export function makeVentilasiService(deps: { dal?: Dal; rawat?: SumberRawat } = 
     const rows = await dal.list(await rangkaian(kunjunganId));
     return {
       items: rows.map((r) => toDTO(r, kunjunganId)),
-      kunjunganStatus: k.status,
+      dilayani: await sedangDirawat(k),
       kunjunganMulaiAt: k.waktuKunjungan.toISOString(),
-      kunjunganSelesaiAt: k.selesaiAt?.toISOString() ?? null,
+      kunjunganSelesaiAt: (await akhirRawatKunjungan(k, new Date()))?.toISOString() ?? null,
     };
   }
 
   async function mulai(kunjunganId: string, input: MulaiVentilasiInput, actor: Actor): Promise<VentilasiDTO> {
     const k = await kunjungan(kunjunganId);
-    if (k.status !== "InService") throw Errors.forbiddenState("Ventilator hanya bisa dimulai untuk pasien yang sedang dilayani");
+    if (!(await sedangDirawat(k))) throw Errors.forbiddenState("Ventilator hanya bisa dimulai untuk pasien yang sedang dilayani");
     const m = jam(input.mulai, "Jam mulai");
     cekRentang(k, m, null);
     await cekTumpang(await rangkaian(kunjunganId), { mulai: m, selesai: null });

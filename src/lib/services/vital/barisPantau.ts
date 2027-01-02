@@ -42,8 +42,15 @@ export const keEpisode = ({ mulaiAt, selesaiAt }: { mulaiAt: Date; selesaiAt: Da
   selesaiAt: selesaiAt && selesaiAt.toISOString(),
 });
 
-export function ventilatorDari({ ventMode, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato }: BarisPantau): SetelanVentilator | null {
-  return ventMode === null ? null : { mode: ventMode as ModeVentilator, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato };
+const desimal = (nilai: Prisma.Decimal | null): number | null => nilai && nilai.toNumber();
+
+export function ventilatorDari({
+  ventMode, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato, ventFrekuensi, ventAmplitudo, ventRerata,
+}: BarisPantau): SetelanVentilator | null {
+  return ventMode === null ? null : {
+    mode: ventMode as ModeVentilator, ventTidal, ventLaju, ventTekanan, ventPeep, ventPuncak, ventPlato,
+    ventFrekuensi: desimal(ventFrekuensi), ventAmplitudo, ventRerata: desimal(ventRerata),
+  };
 }
 
 export const keIsiPantau = (b: BarisPantau): IsiPantau => ({

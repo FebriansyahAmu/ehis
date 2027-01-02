@@ -24,19 +24,15 @@ export const DRAF_RENCANA = jenisDraf<IsianBerdasar<IsianRencana>>("rencana-pant
 const isianRentang = (rentang: RentangSasaran | null | undefined): IsianRentang => ({ min: keTeks(rentang?.min), maks: keTeks(rentang?.maks) });
 
 export const isianRencanaDari = (berlaku: RencanaPantauDTO | null): IsianRencana => ({
+  ...(Object.fromEntries(UKURAN_SASARAN.map((ukuran) => [ukuran, isianRentang(berlaku?.sasaran[ukuran])])) as Record<UkuranSasaran, IsianRentang>),
   jeda: berlaku?.jedaMenit ? String(berlaku.jedaMenit) : JEDA_RUANGAN,
-  map: isianRentang(berlaku?.sasaran.map),
-  rass: isianRentang(berlaku?.sasaran.rass),
-  spo2: isianRentang(berlaku?.sasaran.spo2),
   catatan: berlaku?.catatan ?? "",
 });
 
-const rentangDari = ({ min, maks }: IsianRentang): RentangSasaran | null => {
-  const bawah = keAngka(min);
-  return bawah === null ? null : { min: bawah, maks: keAngka(maks) };
+const rentangDari = (isian: IsianRentang): RentangSasaran | null => {
+  const rentang = { min: keAngka(isian.min), maks: keAngka(isian.maks) };
+  return rentang.min === null && rentang.maks === null ? null : rentang;
 };
-
-const tanpaBawah = ({ min, maks }: IsianRentang): boolean => keAngka(min) === null && keAngka(maks) !== null;
 
 export function periksaIsianRencana(
   isian: IsianRencana, konteks: { beroksigen: boolean; adaRencana: boolean },
@@ -44,7 +40,5 @@ export function periksaIsianRencana(
   const diisi = UKURAN_SASARAN.filter((ukuran) => ukuran !== "spo2" || !konteks.beroksigen);
   const sasaran: Sasaran = { ...TANPA_SASARAN, ...Object.fromEntries(diisi.map((ukuran) => [ukuran, rentangDari(isian[ukuran])])) };
   const jedaMenit: JedaRencana | null = JEDA_RENCANA.find((menit) => String(menit) === isian.jeda) ?? null;
-  const setengah = diisi.filter((ukuran) => tanpaBawah(isian[ukuran])).map((ukuran) => [ukuran, "Isi batas bawahnya juga"]);
-  const galat = setengah.length > 0 ? Object.fromEntries(setengah) : periksaRencana({ jedaMenit, sasaran }, konteks);
-  return { galat, isi: { jedaMenit, sasaran, catatan: isian.catatan.trim() } };
+  return { galat: periksaRencana({ jedaMenit, sasaran }, konteks), isi: { jedaMenit, sasaran, catatan: isian.catatan.trim() } };
 }

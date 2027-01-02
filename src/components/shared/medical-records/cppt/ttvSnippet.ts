@@ -1,9 +1,15 @@
-import type { RingkasVitalDTO } from "@/lib/schemas/observation";
+import type { ObservationDTO } from "@/lib/schemas/observation";
 import { localYmd } from "@/lib/time/localTime";
 import { angkaVital, bacaVital, waktuLain } from "@/lib/vital/bacaan";
+import type { VitalTerkini } from "@/lib/vital/terkini";
 import { fmtDate } from "../cpptShared";
 
-export function ttvSnippet({ terkini, terakhir }: Pick<RingkasVitalDTO, "terkini" | "terakhir">): string | null {
+interface BahanTtv {
+  terkini: VitalTerkini | null;
+  terakhir: Pick<ObservationDTO, "tanggal" | "jam" | "waktuObservasi"> | null;
+}
+
+export function ttvSnippet({ terkini, terakhir }: BahanTtv): string | null {
   if (!terkini || !terakhir) return null;
   const badanHariIni = (ukuran: "beratBadan" | "tinggiBadan") => {
     const waktu = terkini.waktu[ukuran];

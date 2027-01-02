@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/actor", () => ({
+  punyaIzin: ({ permissions }: { permissions: string[] }, resource: string, action: string) => permissions.includes(`${resource}:${action}`),
+}));
+vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
+vi.mock("@/lib/dal/cppt/cpptDal", () => ({}));
 vi.mock("@/lib/dal/intensif/penilaianIntensifDal", () => ({}));
 vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
 vi.mock("@/lib/dal/observationDal", () => ({}));
@@ -7,11 +12,13 @@ vi.mock("@/lib/dal/master/rsProfilDal", () => ({}));
 vi.mock("@/lib/dal/intensif/rencanaPantauDal", () => ({}));
 vi.mock("@/lib/dal/ventilasi/ventilasiDal", () => ({}));
 vi.mock("./cairan/muatCairan", () => ({ muatCairan: {} }));
+vi.mock("./pengesahan/pengesahanPantauService", () => ({ pengesahanPantauService: {} }));
 vi.mock("./rencanaPantau/rencanaPantauService", () => ({ rencanaPantauService: {} }));
 
 import { ATURAN_BAWAAN } from "@/lib/shift/jamShift";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { makeLembarPantauService } from "./lembarPantauService";
+import { muatRawatLembar } from "./rawatLembar";
 
 const jam = (teks: string) => parseClientDateTime(teks)!;
 const KINI = jam("2027-01-03T05:30");
@@ -19,19 +26,19 @@ const MASUK_ICU = jam("2027-01-01T20:00");
 
 const KUNJUNGAN = {
   id: "ri", dilayaniAt: jam("2027-01-01T10:00"), waktuKunjungan: jam("2027-01-01T09:00"), selesaiAt: null, kelas: "HCU", ruanganId: "hcu",
-  mutasi: [{ id: "m", selesaiAt: MASUK_ICU, dariKelas: "Kelas_2", keKelas: "HCU" }], pasien: { tanggalLahir: new Date("1970-05-01T00:00:00.000Z"), gender: "L" },
+  mutasi: [{ id: "m", selesaiAt: MASUK_ICU, dariKelas: "Kelas_2", keKelas: "HCU", dariRuanganNama: "Melati", keRuanganNama: "HCU 1" }], pasien: { tanggalLahir: new Date("1970-05-01T00:00:00.000Z"), gender: "L" },
 };
 const SETELAN = { ventMode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: 24, ventPlato: 18 };
 
 const rencana = (isi: object) => ({
   id: "r1", kunjunganId: "ri", aksi: "Tetapkan", menggantikanId: null, jedaMenit: null, jedaPerawatMenit: null, mapMin: null, mapMaks: null, rassMin: null, rassMaks: null,
-  spo2Min: null, spo2Maks: null, catatan: null, alasan: null, ruanganNama: "HCU", dokter: "dr. Budi", dokterPegawaiId: "d", petugas: "dr. Budi", createdAt: jam("2027-01-02T09:00"), ...isi,
+  spo2Min: null, spo2Maks: null, tidalMin: null, tidalMaks: null, dorongMaks: null, catatan: null, alasan: null, ruanganNama: "HCU", dokter: "dr. Budi", dokterPegawaiId: "d", petugas: "dr. Budi", createdAt: jam("2027-01-02T09:00"), ...isi,
 });
 const observasi = (pukul: string, isi: object) => ({
   id: pukul, kunjunganId: "ri", waktuObservasi: jam(`2027-01-02T${pukul}`), createdAt: jam(`2027-01-02T${pukul}`), perawat: "Ns. Ani", tidakDinilai: {}, pantau: null, ditarikAt: null, ...isi,
 });
 
-function layanan({ jenis = "HCU", terakhir = [] as Date[], baris = [] as object[], rencanaTercatat = [] as object[], oksigen = [] as object[], ventilasi = [] as object[], dokter = null as object | null } = {}) {
+function layanan({ jenis = "HCU", mutasi = KUNJUNGAN.mutasi, catatan = [] as object[], izin = [] as string[], terakhir = [] as Date[], baris = [] as object[], rencanaTercatat = [] as object[], oksigen = [] as object[], ventilasi = [] as object[], dokter = null as object | null } = {}) {
   const rentang = vi.fn(async () => baris);
   const observasiDal = {
     rentang, pengukuranTerbaru: async () => [], pantauTerakhir: async () => null,
@@ -40,13 +47,18 @@ function layanan({ jenis = "HCU", terakhir = [] as Date[], baris = [] as object[
     ventilatorTerakhir: vi.fn(async () => ({ waktuObservasi: jam("2027-01-03T04:00"), pantau: SETELAN })),
   };
   const cairan = vi.fn(async () => ({ hari: {} }));
-  const dal = { kunjungan: async () => KUNJUNGAN, ruangan: async () => ({ id: "hcu", nama: "HCU", locationType: jenis }) };
+  const listDokter = vi.fn(async () => catatan);
+  const ringkas = vi.fn(async () => ({ keadaan: "Berjalan" }));
+  const dal = { kunjungan: async () => ({ ...KUNJUNGAN, mutasi }), ruangan: async () => ({ id: "hcu", nama: "HCU", locationType: jenis }) };
   const { lembar } = makeLembarPantauService({
-    dal: dal as never, rawat: { listAsalIgd: async () => [] }, observasi: observasiDal as never, ventilasi: { list: async () => ventilasi } as never, cairan: cairan as never, aturanShift: async () => ATURAN_BAWAAN,
+    muatRawat: (id, kini) => muatRawatLembar(id, kini, { dal: dal as never, rawat: { listAsalIgd: async () => [] }, aturanShift: async () => ATURAN_BAWAAN }),
+    observasi: observasiDal as never, ventilasi: { list: async () => ventilasi } as never, cairan: cairan as never,
+    pengesahan: { ringkas } as never, catatan: { listDokter } as never,
     rencanaDal: { listRencana: async () => rencanaTercatat, listOksigen: async () => oksigen } as never,
     hakRencana: async () => ({ dokterSendiri: dokter as never, bisaMempercepat: true }),
   });
-  return { rentang, cairan, observasiDal, muat: (tanggal?: string) => lembar("ri", { tanggal }, {} as never, KINI) };
+  const aktor = { permissions: izin } as never;
+  return { rentang, cairan, observasiDal, listDokter, ringkas, muat: (tanggal?: string) => lembar("ri", { tanggal }, aktor, KINI) };
 }
 
 describe("lembar pantau", () => {
@@ -67,8 +79,27 @@ describe("lembar pantau", () => {
     expect(jadwal).toEqual({ jedaMenit: 120, asal: "Ruangan", jatuhTempoAt: jam("2027-01-03T06:15").toISOString() });
   });
 
-  it("pasien yang sudah di bangsal tidak berjadwal", async () => {
-    expect(await layanan({ jenis: "Kelas_2" }).muat()).toMatchObject({ masukAt: null, jadwal: null, rencana: null, penilaian: [] });
+  it("dari bangsal hanya lembar selama di ruang intensif, dibuka di hari terakhirnya", async () => {
+    const mutasi = [...KUNJUNGAN.mutasi, { id: "k", selesaiAt: jam("2027-01-02T06:00"), dariKelas: "HCU", keKelas: "Kelas_2", dariRuanganNama: "HCU 1", keRuanganNama: "Anggrek" }];
+    const { muat } = layanan({ jenis: "Kelas_2", mutasi });
+    expect(await muat()).toMatchObject({ tanggal: "2027-01-01", tanggalAwal: "2027-01-01", tanggalAkhir: "2027-01-01", hariIni: "2027-01-02", ruangan: "HCU 1", masukAt: null, jadwal: null, rencana: null, penilaian: [] });
+    expect((await muat("2027-01-02")).tanggal).toBe("2027-01-01");
+  });
+
+  it("catatan dokter hanya dimuat bagi yang boleh membaca CPPT", async () => {
+    const tanpaIzin = layanan();
+    expect((await tanpaIzin.muat()).perkembangan).toBeNull();
+    expect(tanpaIzin.listDokter).not.toHaveBeenCalled();
+    const { muat, listDokter } = layanan({ izin: ["clinical.cppt:read"] });
+    expect((await muat()).perkembangan).toEqual({ penulis: null, catatan: [] });
+    expect(listDokter).toHaveBeenCalledWith(["ri"], { mulaiAt: jam("2027-01-02T07:00"), akhirAt: jam("2027-01-03T07:00") });
+  });
+
+  it("pengesahannya diperiksa untuk tanggal yang dibuka", async () => {
+    const dokter = { pegawaiId: "d", nama: "dr. Budi" };
+    const { muat, ringkas } = layanan({ dokter });
+    expect((await muat("2027-01-01")).pengesahan).toEqual({ keadaan: "Berjalan" });
+    expect(ringkas).toHaveBeenCalledWith(expect.objectContaining({ kunjunganIds: ["ri"] }), "2027-01-01", expect.anything(), dokter, KINI);
   });
 
   it("cairannya memakai masa rawat dan rentang lembar yang sama", async () => {

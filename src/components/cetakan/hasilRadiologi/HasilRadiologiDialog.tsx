@@ -19,6 +19,7 @@ export default function HasilRadiologiDialog({ data, onTutup }: { data: DataCeta
       {data && (
         <DialogContent
           data-accent="teal"
+          data-cetak
           className="top-3 right-3 bottom-3 left-3 flex w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none md:top-6 md:right-6 md:bottom-6 md:left-6"
         >
           <style>{"@page { size: A4 portrait; margin: 10mm; }"}</style>

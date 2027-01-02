@@ -14,17 +14,19 @@ interface Life {
   status: string;
   version: number;
   locked: boolean;
+  menungguAdmisi: boolean;
   selesaiAt: string | null;
   diterimaAt: string | null;
   disposisi: string | null;
 }
 
-const LIFE_DEMO: Life = { status: "InService", version: 0, locked: false, selesaiAt: null, diterimaAt: null, disposisi: null };
+const LIFE_DEMO: Life = { status: "InService", version: 0, locked: false, menungguAdmisi: false, selesaiAt: null, diterimaAt: null, disposisi: null };
 
 const lifeFrom = (k: KunjunganDTO): Life => ({
   status: k.status,
   version: k.version,
   locked: !!k.lockedAt,
+  menungguAdmisi: k.menungguAdmisi,
   selesaiAt: k.selesaiAt,
   diterimaAt: k.dilayaniAt,
   disposisi: k.disposisi,
@@ -36,12 +38,12 @@ function demoDto(d: DisposisiInput, waktu: string): DisposisiDTO {
     id: "demo",
     jenis: d.jenis,
     waktuKeluar: iso,
-    dokter: d.dokter ?? "",
+    dokter: "",
     kondisiUmum: d.kondisiUmum,
     diagnosaKeluar: d.diagnosaKeluar ?? [],
     instruksi: d.instruksi ?? "",
     catatan: d.catatan,
-    pemeriksa: d.dokter ?? "",
+    pemeriksa: "",
     createdAt: iso,
   };
 }

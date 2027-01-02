@@ -41,7 +41,7 @@ export type VentilasiEntity = NonNullable<Awaited<ReturnType<typeof findById>>>;
 export function kunjunganRingkas(id: string, tx?: Tx) {
   return db(tx).kunjungan.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, status: true, waktuKunjungan: true, selesaiAt: true },
+    select: { id: true, unit: true, areaRawat: true, status: true, disposisi: true, waktuKunjungan: true, selesaiAt: true },
   });
 }
 

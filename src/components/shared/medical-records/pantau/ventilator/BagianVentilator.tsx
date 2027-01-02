@@ -1,7 +1,7 @@
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { useSaat } from "@/hooks/useSaat";
-import { LABEL_MODE, MODE_VENTILATOR, tanpaAngka, tekananDorong, ventilatorPada } from "@/lib/intensif/pantau/ventilator";
+import { berosilasi, LABEL_MODE, MODE_VENTILATOR, tekananDorong, ventilatorPada } from "@/lib/intensif/pantau/ventilator";
 import { localInputToIso, waktuSingkat } from "@/lib/time/localTime";
 import { kunciMedan } from "@/lib/ui/fokusMedan";
 import { angkaVital } from "@/lib/vital/bacaan";
@@ -29,6 +29,16 @@ function AngkaSetelan({ beratPrediksi, props }: { beratPrediksi: number | null; 
       <AngkaIntensif ukuran="ventTidal" satuan="mL" ket={perKg ? `${perKg} mL per kg berat prediksi` : "Yang keluar dari pasien"} props={props} />
       <AngkaIntensif ukuran="ventPuncak" satuan="cmH₂O" props={props} />
       <AngkaIntensif ukuran="ventPlato" satuan="cmH₂O" ket={dorong === null ? "Bila diukur" : `Tekanan dorong ${dorong}`} props={props} />
+    </>
+  );
+}
+
+function AngkaOsilasi(props: Props) {
+  return (
+    <>
+      <AngkaIntensif ukuran="ventFrekuensi" satuan="Hz" props={props} />
+      <AngkaIntensif ukuran="ventAmplitudo" satuan="cmH₂O" ket="ΔP di layar alat" props={props} />
+      <AngkaIntensif ukuran="ventRerata" satuan="cmH₂O" ket="Mean airway pressure" props={props} />
     </>
   );
 }
@@ -65,15 +75,16 @@ export function BagianVentilator(props: Props) {
           <Button type="button" variant="outline" size="xs" className={`${SENTUH} bg-white tabular-nums`} onClick={() => onUbah(samakanSetelan(terakhir.setelan))}>
             Samakan dengan {waktuSingkat(terakhir.waktu)}
           </Button>
-          <span className="text-[11px] text-slate-600">Mode, laju, tekanan, dan PEEP. Yang terukur tetap diisi sendiri.</span>
+          <span className="text-[11px] text-slate-600">
+            {berosilasi(terakhir.setelan.mode) ? "Frekuensi, amplitudo, dan tekanan rata-rata." : "Mode, laju, tekanan, dan PEEP. Yang terukur tetap diisi sendiri."}
+          </span>
         </div>
       )}
       <div className={KISI}>
         <div className="col-span-2">
           <PilihanPantau kunci={kunciMedan(id, "ventMode")} label="Mode" opsi={OPSI_MODE} nilai={isian.ventMode} galat={galat.ventMode} onUbah={(ventMode) => onUbah(gantiMode(ventMode))} />
-          {tanpaAngka(isian.ventMode) && <p className="mt-1 text-[11px]/relaxed text-slate-600">Frekuensi, amplitudo, dan tekanan rata-ratanya ditulis di CPPT.</p>}
         </div>
-        {!tanpaAngka(isian.ventMode) && <AngkaSetelan beratPrediksi={keadaan?.beratPrediksi ?? null} props={props} />}
+        {berosilasi(isian.ventMode) ? <AngkaOsilasi {...props} /> : <AngkaSetelan beratPrediksi={keadaan?.beratPrediksi ?? null} props={props} />}
       </div>
     </BagianIsian>
   );

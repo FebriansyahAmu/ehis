@@ -97,7 +97,7 @@ export default function RIRecordShell({
         tanda={<ChipResusitasi kunjunganId={patient.id} onBuka={() => minta("batas-terapi")} />}
         selesaiAt={life.selesaiAt}
       />
-      <RIRecordTabs patient={patient} intensif={area === "Intensif"} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} tabDiminta={diminta} />
+      <RIRecordTabs patient={patient} intensif={area === "Intensif"} pernahIntensif={terhubung?.kunjungan.pernahIntensif} locked={life.locked} onComplete={sk.complete} selesai={sk.selesai} tabDiminta={diminta} />
 
       {dialog === "selesai" && (
         <SelesaikanDialog

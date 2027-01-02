@@ -9,13 +9,13 @@ export const MAKS_CATATAN_RENCANA = 500;
 const teks = z.string().trim().max(MAKS_CATATAN_RENCANA, `Paling banyak ${MAKS_CATATAN_RENCANA} huruf`);
 const alasan = teks.min(1, "Tulis alasannya");
 const Jeda = z.literal(JEDA_RENCANA, { error: "Pilih jedanya" });
-const Rentang = z.strictObject({ min: z.int(), maks: z.int().nullable() }).nullable();
+const Rentang = z.strictObject({ min: z.int().nullable(), maks: z.int().nullable() }).nullable();
 
 const Tetapkan = z.strictObject({
   aksi: z.literal("Tetapkan"),
   menggantikan: z.uuid().nullable(),
   jedaMenit: Jeda.nullable(),
-  sasaran: z.strictObject({ map: Rentang, rass: Rentang, spo2: Rentang }),
+  sasaran: z.strictObject({ map: Rentang, spo2: Rentang, rass: Rentang, tidal: Rentang.default(null), dorong: Rentang.default(null) }),
   catatan: teks,
 });
 export type TetapkanRencanaInput = z.infer<typeof Tetapkan>;

@@ -12,7 +12,7 @@ const sebabBatal = ({ oleh, pada, alasan }: NonNullable<IOEntryDTO["batal"]>): s
   `Dibatalkan${oleh ? ` ${oleh}` : ""}, ${waktuSingkat(pada)}. ${alasan ? `Alasan: ${alasan}` : "Alasannya tidak tercatat"}`;
 
 export function BarisCairan({ entri, onBatalkan }: { entri: IOEntryDTO; onBatalkan: BatalkanEntri | null }) {
-  const { tipe, kategori, subKategori, volume, waktu, catatan, pencatat, lain, batal } = entri;
+  const { tipe, kategori, subKategori, volume, waktu, catatan, pencatat, lain, asal, batal } = entri;
   const nama = labelKategori(tipe, kategori);
   const dicoret = batal && "text-slate-500 line-through";
   return (
@@ -20,7 +20,7 @@ export function BarisCairan({ entri, onBatalkan }: { entri: IOEntryDTO; onBatalk
       <span className="w-9 shrink-0 pt-0.5 text-[11px] text-slate-600">{waktu}</span>
       <div className="min-w-0 flex-1">
         <p className={cn("text-xs font-medium text-slate-900", dicoret)}>{nama}{subKategori && <span className="font-normal">, {subKategori}</span>}</p>
-        <p className="text-[11px]/relaxed break-words text-slate-600">{[catatan, pencatat, lain && "dicatat di IGD"].filter(Boolean).join(" · ")}</p>
+        <p className="text-[11px]/relaxed break-words text-slate-600">{[catatan, pencatat, asal === "MAR" && "obat dari MAR", lain && "dicatat di IGD"].filter(Boolean).join(" · ")}</p>
         {batal && <p className="text-[11px]/relaxed break-words text-slate-600">{sebabBatal(batal)}</p>}
       </div>
       <p className="shrink-0 text-right">

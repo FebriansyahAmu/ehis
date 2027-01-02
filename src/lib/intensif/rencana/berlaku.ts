@@ -1,6 +1,7 @@
 import type { MasaIntensif } from "@/lib/intensif/masuk";
 import type { MasaPemberian } from "@/lib/terapi/aturanTerapi";
-import { TANPA_SASARAN, type RentangSasaran, type Sasaran } from "./sasaran";
+import type { RentangTarget } from "@/lib/vital/oksigen";
+import { TANPA_SASARAN, type Sasaran } from "./sasaran";
 
 export const AKSI_RENCANA = ["Tetapkan", "Percepat", "Kembalikan"] as const;
 export type AksiRencana = (typeof AKSI_RENCANA)[number];
@@ -14,7 +15,7 @@ export interface RencanaTercatat {
 export interface TargetOksigen {
   sejakAt: Date;
   sampaiAt: Date | null;
-  rentang: RentangSasaran;
+  rentang: RentangTarget;
   diberikan: readonly MasaPemberian[];
 }
 
@@ -28,7 +29,7 @@ const selamaMasa = <T extends { pada: Date }>(rencana: readonly T[], masa: reado
 export const rencanaPada = <T extends { pada: Date }>(rencana: readonly T[], masa: readonly MasaIntensif[], waktu: Date): T | null =>
   selamaMasa(rencana, masa, waktu).findLast(({ pada }) => pada <= waktu) ?? null;
 
-export function oksigenPada(oksigen: readonly TargetOksigen[], waktu: Date): RentangSasaran | null {
+export function oksigenPada(oksigen: readonly TargetOksigen[], waktu: Date): RentangTarget | null {
   const instruksi = oksigen.findLast(({ sejakAt, sampaiAt }) => mencakup(sejakAt, sampaiAt, waktu));
   if (!instruksi) return null;
   const { rentang, diberikan } = instruksi;

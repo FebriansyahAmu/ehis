@@ -1,13 +1,11 @@
-import { skalaDewasa } from "@/lib/intensif/pantau/nilai";
-import { SIFAT_SASARAN, tulisSasaran, UKURAN_SASARAN } from "@/lib/intensif/rencana/sasaran";
+import { SIFAT_SASARAN, tulisSasaran, ukuranDitampilkan } from "@/lib/intensif/rencana/sasaran";
 import type { KeadaanRencanaDTO } from "@/lib/schemas/intensif/rencanaPantau";
-import type { KelompokUmur } from "@/lib/vital/batas";
 import { asalOksigen } from "./teksRencana";
 
-export function BagianSasaran({ rencana: { sasaran, oksigen }, kelompok }: { rencana: KeadaanRencanaDTO; kelompok: KelompokUmur | null }) {
-  const ukuran = UKURAN_SASARAN.filter((u) => u !== "rass" || sasaran.rass !== null || skalaDewasa(kelompok));
+export function BagianSasaran({ rencana: { sasaran, oksigen }, ...konteks }: { rencana: KeadaanRencanaDTO; dewasa: boolean; berventilator: boolean }) {
+  const ukuran = ukuranDitampilkan(sasaran, konteks);
   return (
-    <dl className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-y-0.5">
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5">
       {ukuran.map((u) => {
         const rentang = sasaran[u];
         return (

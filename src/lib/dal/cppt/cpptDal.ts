@@ -60,6 +60,14 @@ export function list(kunjunganId: string, tx?: Tx) {
   });
 }
 
+export function listDokter(kunjunganIds: readonly string[], { mulaiAt, akhirAt }: { mulaiAt: Date; akhirAt: Date }) {
+  return db().cppt.findMany({
+    where: { kunjunganId: { in: [...kunjunganIds] }, profesi: "Dokter", deletedAt: null, waktuCatatan: { gte: mulaiAt, lt: akhirAt } },
+    orderBy: { waktuCatatan: "desc" },
+    include: denganJumlahRiwayat,
+  });
+}
+
 export function findById(id: string, tx?: Tx) {
   return db(tx).cppt.findUnique({ where: { id }, include: denganJumlahRiwayat });
 }

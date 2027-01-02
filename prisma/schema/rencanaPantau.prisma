@@ -15,6 +15,9 @@ model RencanaPantau {
   rassMaks         Int? @map("rass_maks")
   spo2Min          Int? @map("spo2_min")
   spo2Maks         Int? @map("spo2_maks")
+  tidalMin         Int? @map("tidal_min")
+  tidalMaks        Int? @map("tidal_maks")
+  dorongMaks       Int? @map("dorong_maks")
 
   catatan         String?
   alasan          String?

@@ -1,3 +1,5 @@
+import { menungguRanap } from "@/lib/kunjungan/menungguRanap";
+
 export interface KunjunganDinilai {
   unit: string;
   status: string;
@@ -6,8 +8,8 @@ export interface KunjunganDinilai {
 
 const DITERIMA: readonly string[] = ["InService", "Completed"];
 
-const menungguBangsal = ({ unit, status, disposisi }: KunjunganDinilai, statusRanap: string | null): boolean =>
-  unit === "IGD" && status === "Completed" && disposisi === "Rawat_Inap" && !(statusRanap && DITERIMA.includes(statusRanap));
+const menungguBangsal = (kunjungan: KunjunganDinilai, statusRanap: string | null): boolean =>
+  menungguRanap(kunjungan) && !(statusRanap && DITERIMA.includes(statusRanap));
 
 export const masihDirawat = (kunjungan: KunjunganDinilai, statusRanap: string | null): boolean =>
   kunjungan.status === "InService" || menungguBangsal(kunjungan, statusRanap);

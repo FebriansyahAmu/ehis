@@ -259,6 +259,6 @@ export type TerapiDTO =
 
 export interface TerapiStateDTO {
   items: TerapiDTO[];
-  kunjunganStatus: string;
+  dilayani: boolean;
   kunjunganMulaiAt: string;
 }

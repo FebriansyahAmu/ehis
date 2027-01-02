@@ -84,7 +84,7 @@ describe("papan perawatan intensif", () => {
     dal.pengukuranTerbaru.mockResolvedValue([ukur("Joko", "03:30", { tdSistolik: 70, tdDiastolik: 40, spo2: 95 }), ukur("Siti", "03:30", { tdSistolik: 70, tdDiastolik: 40, spo2: 95 })]);
     dal.terakhirDiukur.mockResolvedValue([{ kunjunganId: "Joko", waktu: jam("03:30") }, { kunjunganId: "Siti", waktu: jam("03:30") }]);
     dal.listRencana.mockResolvedValue([{
-      kunjunganId: "Joko", aksi: "Tetapkan", jedaMenit: 15, jedaPerawatMenit: null, mapMin: 65, mapMaks: null, rassMin: null, rassMaks: null, spo2Min: null, spo2Maks: null, createdAt: jam("02:00"),
+      kunjunganId: "Joko", aksi: "Tetapkan", jedaMenit: 15, jedaPerawatMenit: null, mapMin: 65, mapMaks: null, rassMin: null, rassMaks: null, spo2Min: null, spo2Maks: null, tidalMin: null, tidalMaks: null, dorongMaks: null, createdAt: jam("02:00"),
     }]);
     dal.listOksigen.mockResolvedValue([{ kunjunganId: "Joko", instruksi: { target: "88-92" }, instruksiAt: jam("01:30"), berakhirAt: null, catatan: [{ jenis: "Mulai", waktu: jam("01:30") }] }]);
     const { ruangan: [{ tanpaBed }] } = await layanan.papan(ICU, KINI);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { IwlManual, Masa, Pengukuran } from "@/lib/cairan/balans";
+import type { AsalCairan, TerapiMasuk } from "@/lib/cairan/terapiMasuk";
 import { galatVolume, VOLUME_TERBANYAK } from "@/lib/cairan/volume";
 import type { AturanShift, Shift } from "@/lib/shift/jamShift";
 
@@ -15,9 +16,15 @@ export const BATAS_CAIRAN = { volume: VOLUME_TERBANYAK, iwl: 10_000, teks: 500, 
 const teks = z.string().trim().max(BATAS_CAIRAN.teks).optional();
 const isian = { subKategori: teks, volume: z.number() };
 
+const AsalInput = z.discriminatedUnion("jenis", [
+  z.object({ jenis: z.literal("Terapi"), id: z.uuid(), hingga: z.iso.datetime().nullable() }),
+  z.object({ jenis: z.literal("MAR"), id: z.uuid() }),
+]);
+export type AsalInput = z.infer<typeof AsalInput>;
+
 const BarisCairanInput = z
   .discriminatedUnion("tipe", [
-    z.object({ tipe: z.literal("intake"), kategori: z.enum(KATEGORI_MASUK), ...isian }),
+    z.object({ tipe: z.literal("intake"), kategori: z.enum(KATEGORI_MASUK), asal: AsalInput.optional(), ...isian }),
     z.object({ tipe: z.literal("output"), kategori: z.enum(KATEGORI_KELUAR), ...isian }),
   ])
   .superRefine(({ kategori, volume }, ctx) => {
@@ -66,7 +73,26 @@ export interface IOEntryDTO {
   catatan: string;
   pencatat: string;
   lain: boolean;
+  asal: AsalCairan | null;
   batal: { pada: string; oleh: string | null; alasan: string | null } | null;
+}
+
+export interface TerapiBerjalanDTO extends TerapiMasuk {
+  id: string;
+  nama: string;
+  hingga: string | null;
+  manualPada: string | null;
+}
+
+export interface ObatInfusDTO {
+  id: string;
+  nama: string;
+  pada: string;
+}
+
+export interface CairanBerjalanDTO {
+  terapi: TerapiBerjalanDTO[];
+  obat: ObatInfusDTO[];
 }
 
 export interface IOTargetDTO {

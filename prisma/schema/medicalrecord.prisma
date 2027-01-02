@@ -246,6 +246,10 @@ model PantauIntensif {
   ventPuncak  Int?    @map("vent_puncak")
   ventPlato   Int?    @map("vent_plato")
 
+  ventFrekuensi Decimal? @map("vent_frekuensi") @db.Decimal(3, 1)
+  ventAmplitudo Int?     @map("vent_amplitudo")
+  ventRerata    Decimal? @map("vent_rerata") @db.Decimal(3, 1)
+
   @@map("pantau_intensif")
   @@schema("medicalrecord")
 }
@@ -2729,8 +2733,14 @@ model IntakeOutput {
   deletedUserId String?   @map("deleted_user_id") @db.Uuid
   alasanHapus   String?   @map("alasan_hapus")
 
+  terapiId   String?   @map("terapi_id") @db.Uuid
+  terapi     Terapi?   @relation(fields: [terapiId], references: [id], onDelete: Restrict)
+  marEntryId String?   @map("mar_entry_id") @db.Uuid
+  marEntry   MarEntry? @relation(fields: [marEntryId], references: [id], onDelete: Restrict)
+
   @@index([kunjunganId, waktu]) // time-series per kunjungan
   @@index([kirimanId])
+  @@index([terapiId])
   @@map("intake_output")
   @@schema("medicalrecord")
 }
@@ -2812,7 +2822,8 @@ model MarEntry {
   tempatId   String? @map("tempat_id") @db.Uuid
   tempatNama String? @map("tempat_nama")
 
-  batch MarEntryBatch[]
+  batch  MarEntryBatch[]
+  cairan IntakeOutput[]
 
   // ── Author (dari actor) ──
   authorUserId    String? @map("author_user_id") @db.Uuid
@@ -3481,6 +3492,7 @@ model Terapi {
   alasanHapus String?   @map("alasan_hapus")
 
   catatan TerapiCatatan[]
+  cairan  IntakeOutput[]
 
   @@index([kunjunganId, deletedAt, instruksiAt])
   @@map("terapi")

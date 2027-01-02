@@ -212,6 +212,7 @@ model Kunjungan {
   ventilasi                Ventilasi[]
   penilaianIntensif        PenilaianIntensif[]
   rencanaPantau            RencanaPantau[]
+  pengesahanPantau         PengesahanPantau[]
   terapi                   Terapi[]
   farmasiKlinis            FarmasiKlinis[]
   terapiCatatan            TerapiCatatan[]

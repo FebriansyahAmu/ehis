@@ -1,38 +1,56 @@
 import { tulisRass, RASS_TERENDAH, RASS_TERTINGGI } from "@/lib/intensif/pantau/isi";
-import { nilaiTargetSpo2, type RentangTarget } from "@/lib/vital/oksigen";
+import { nilaiTargetSpo2 } from "@/lib/vital/oksigen";
 
-export const UKURAN_SASARAN = ["map", "rass", "spo2"] as const;
+export const UKURAN_SASARAN = ["map", "spo2", "rass", "tidal", "dorong"] as const;
 export type UkuranSasaran = (typeof UKURAN_SASARAN)[number];
 
-export type RentangSasaran = RentangTarget;
+export interface RentangSasaran {
+  min: number | null;
+  maks: number | null;
+}
 export type Sasaran = Record<UkuranSasaran, RentangSasaran | null>;
 
-export const TANPA_SASARAN: Sasaran = { map: null, rass: null, spo2: null };
+export const TANPA_SASARAN: Sasaran = { map: null, spo2: null, rass: null, tidal: null, dorong: null };
 
 interface SifatSasaran {
   nama: string;
   satuan: string;
   batas: readonly [number, number];
+  wajib: "min" | "maks";
+  hanyaMaks?: true;
   tulis: (nilai: number) => string;
 }
 
 export const SIFAT_SASARAN: Record<UkuranSasaran, SifatSasaran> = {
-  map: { nama: "MAP", satuan: "mmHg", batas: [20, 150], tulis: String },
-  rass: { nama: "RASS", satuan: "", batas: [RASS_TERENDAH, RASS_TERTINGGI], tulis: tulisRass },
-  spo2: { nama: "SpO₂", satuan: "%", batas: [70, 100], tulis: String },
+  map: { nama: "MAP", satuan: "mmHg", batas: [20, 150], wajib: "min", tulis: String },
+  spo2: { nama: "SpO₂", satuan: "%", batas: [70, 100], wajib: "min", tulis: String },
+  rass: { nama: "RASS", satuan: "", batas: [RASS_TERENDAH, RASS_TERTINGGI], wajib: "min", tulis: tulisRass },
+  tidal: { nama: "Volume tidal", satuan: "mL/kg", batas: [3, 12], wajib: "maks", tulis: String },
+  dorong: { nama: "Tekanan dorong", satuan: "cmH₂O", batas: [5, 30], wajib: "maks", hanyaMaks: true, tulis: String },
 };
 
-export function galatRentang(ukuran: UkuranSasaran, { min, maks }: RentangSasaran): string | null {
-  const { nama, batas: [terendah, tertinggi], tulis } = SIFAT_SASARAN[ukuran];
-  if ([min, maks ?? min].some((nilai) => !Number.isInteger(nilai) || nilai < terendah || nilai > tertinggi)) {
+export function ukuranDitampilkan(sasaran: Sasaran, { dewasa, berventilator }: { dewasa: boolean; berventilator: boolean }): UkuranSasaran[] {
+  const berlaku: Record<UkuranSasaran, boolean> = { map: true, spo2: true, rass: dewasa, tidal: dewasa && berventilator, dorong: berventilator };
+  return UKURAN_SASARAN.filter((ukuran) => berlaku[ukuran] || sasaran[ukuran] !== null);
+}
+
+const BATAS_KURANG = { min: "Isi batas bawahnya juga", maks: "Isi batas atasnya juga" } as const;
+
+export function galatRentang(ukuran: UkuranSasaran, rentang: RentangSasaran): string | null {
+  const { nama, batas: [terendah, tertinggi], wajib, hanyaMaks, tulis } = SIFAT_SASARAN[ukuran];
+  const { min, maks } = rentang;
+  if (rentang[wajib] === null) return BATAS_KURANG[wajib];
+  if (hanyaMaks && min !== null) return `${nama} hanya memakai batas atas`;
+  if ([min, maks].some((nilai) => nilai !== null && (!Number.isInteger(nilai) || nilai < terendah || nilai > tertinggi))) {
     return `${nama} ${tulis(terendah)} sampai ${tulis(tertinggi)}, tanpa koma`;
   }
-  if (ukuran === "rass") return maks === null || maks < min ? "Pilih dari yang lebih dalam ke yang lebih sadar" : null;
-  return maks !== null && maks <= min ? "Batas atasnya harus lebih tinggi" : null;
+  if (ukuran === "rass") return min === null || maks === null || maks < min ? "Pilih dari yang lebih dalam ke yang lebih sadar" : null;
+  return min !== null && maks !== null && maks <= min ? "Batas atasnya harus lebih tinggi" : null;
 }
 
 export function tulisRentang(ukuran: UkuranSasaran, { min, maks }: RentangSasaran): string {
   const { tulis } = SIFAT_SASARAN[ukuran];
+  if (min === null) return maks === null ? "" : `maksimal ${tulis(maks)}`;
   if (maks === null) return `minimal ${tulis(min)}`;
   return min === maks ? tulis(min) : `${tulis(min)} sampai ${tulis(maks)}`;
 }
@@ -47,20 +65,28 @@ export interface LuarSasaran {
   ket: string;
 }
 
-const PENILAI: Record<UkuranSasaran, (nilai: number, rentang: RentangSasaran) => LuarSasaran | null> = {
-  map: (nilai, { min, maks }) => {
-    if (nilai < min) return { tingkat: "kritis", ket: `Di bawah sasaran ${min}` };
-    return maks !== null && nilai > maks ? { tingkat: "waspada", ket: `Di atas sasaran ${maks}` } : null;
+type Penilai = (nilai: number, rentang: RentangSasaran) => LuarSasaran | null;
+
+const diBawah = (nilai: number, { min }: RentangSasaran): boolean => min !== null && nilai < min;
+const diAtas = (nilai: number, { maks }: RentangSasaran): boolean => maks !== null && nilai > maks;
+
+const menurutBatas = (tingkatBawah: LuarSasaran["tingkat"]): Penilai => (nilai, rentang) => {
+  if (diBawah(nilai, rentang)) return { tingkat: tingkatBawah, ket: `Di bawah sasaran ${rentang.min}` };
+  return diAtas(nilai, rentang) ? { tingkat: "waspada", ket: `Di atas sasaran ${rentang.maks}` } : null;
+};
+
+const PENILAI: Record<UkuranSasaran, Penilai> = {
+  map: menurutBatas("kritis"),
+  spo2: (nilai, { min, maks }) => {
+    const hasil = min === null ? null : nilaiTargetSpo2(nilai, { min, maks });
+    return hasil && { tingkat: hasil.tingkat, ket: hasil.arah === "bawah" ? `Di bawah sasaran ${min}` : `Di atas sasaran ${maks}` };
   },
   rass: (nilai, rentang) => {
-    const { min, maks } = rentang;
-    if (nilai < min) return { tingkat: "waspada", ket: `Lebih dalam dari sasaran ${tulisRentang("rass", rentang)}` };
-    return maks !== null && nilai > maks ? { tingkat: "waspada", ket: `Lebih gelisah dari sasaran ${tulisRentang("rass", rentang)}` } : null;
+    if (diBawah(nilai, rentang)) return { tingkat: "waspada", ket: `Lebih dalam dari sasaran ${tulisRentang("rass", rentang)}` };
+    return diAtas(nilai, rentang) ? { tingkat: "waspada", ket: `Lebih gelisah dari sasaran ${tulisRentang("rass", rentang)}` } : null;
   },
-  spo2: (nilai, rentang) => {
-    const hasil = nilaiTargetSpo2(nilai, rentang);
-    return hasil && { tingkat: hasil.tingkat, ket: hasil.arah === "bawah" ? `Di bawah sasaran ${rentang.min}` : `Di atas sasaran ${rentang.maks}` };
-  },
+  tidal: menurutBatas("waspada"),
+  dorong: menurutBatas("waspada"),
 };
 
 export const luarSasaran = (ukuran: UkuranSasaran, nilai: number | null, sasaran: Sasaran | undefined): LuarSasaran | null => {

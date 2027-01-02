@@ -5,15 +5,18 @@ import type { RencanaPantauDTO } from "@/lib/schemas/intensif/rencanaPantau";
 import { masaPemberian, targetSpo2 } from "@/lib/terapi/aturanTerapi";
 import type { JenisCatatan } from "@/lib/terapi/katalogTerapi";
 
-const rentang = (min: number | null, maks: number | null): RentangSasaran | null => (min === null ? null : { min, maks });
+const rentang = (min: number | null, maks: number | null): RentangSasaran | null => (min === null && maks === null ? null : { min, maks });
 
-export const keKolomSasaran = ({ map, rass, spo2 }: Sasaran) => ({
+export const keKolomSasaran = ({ map, rass, spo2, tidal, dorong }: Sasaran) => ({
   mapMin: map?.min ?? null,
   mapMaks: map?.maks ?? null,
   rassMin: rass?.min ?? null,
   rassMaks: rass?.maks ?? null,
   spo2Min: spo2?.min ?? null,
   spo2Maks: spo2?.maks ?? null,
+  tidalMin: tidal?.min ?? null,
+  tidalMaks: tidal?.maks ?? null,
+  dorongMaks: dorong?.maks ?? null,
 });
 
 export const keRencana = (baris: BarisRencana) => ({
@@ -24,6 +27,8 @@ export const keRencana = (baris: BarisRencana) => ({
     map: rentang(baris.mapMin, baris.mapMaks),
     rass: rentang(baris.rassMin, baris.rassMaks),
     spo2: rentang(baris.spo2Min, baris.spo2Maks),
+    tidal: rentang(baris.tidalMin, baris.tidalMaks),
+    dorong: rentang(null, baris.dorongMaks),
   },
 });
 

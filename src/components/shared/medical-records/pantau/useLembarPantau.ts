@@ -18,6 +18,6 @@ export function useLembarPantau(kunjunganId: string, tanggal: string | null) {
   useBerkala(segarkan, JEDA_MS);
   useSaatBerubah(useRecordVersion(kunjunganId, "observation"), muat);
   useSaatBerubah(useRecordVersion(kunjunganId, "cairan"), muat);
-  const sesuai = data !== null && data.tanggal === (tanggal ?? data.hariIni);
+  const sesuai = data !== null && data.tanggal === (tanggal ?? data.tanggalAkhir);
   return { data, galat, muat, sesuai };
 }

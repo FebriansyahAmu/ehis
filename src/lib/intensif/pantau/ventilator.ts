@@ -19,23 +19,35 @@ export const LABEL_MODE: Record<ModeVentilator, { label: string; singkat: string
   Lainnya: { label: "Mode lain, tulis di CPPT", singkat: "Lain" },
 };
 
-export const ANGKA_VENTILATOR = ["ventTidal", "ventLaju", "ventTekanan", "ventPeep", "ventPuncak", "ventPlato"] as const;
+const ANGKA_KONVENSIONAL = ["ventTidal", "ventLaju", "ventTekanan", "ventPeep", "ventPuncak", "ventPlato"] as const;
+const ANGKA_OSILASI = ["ventFrekuensi", "ventAmplitudo", "ventRerata"] as const;
+export const ANGKA_VENTILATOR = [...ANGKA_KONVENSIONAL, ...ANGKA_OSILASI] as const;
 export type AngkaVentilator = (typeof ANGKA_VENTILATOR)[number];
 
-export const BATAS_VENTILATOR: Record<AngkaVentilator, { nama: string; rentang: Rentang }> = {
+export const BATAS_VENTILATOR: Record<AngkaVentilator, { nama: string; rentang: Rentang; satuKoma?: true }> = {
   ventTidal: { nama: "Volume tidal", rentang: [1, 2000] },
   ventLaju: { nama: "Laju ventilator", rentang: [1, 150] },
   ventTekanan: { nama: "Tekanan di atas PEEP", rentang: [0, 80] },
   ventPeep: { nama: "PEEP", rentang: [0, 40] },
   ventPuncak: { nama: "Tekanan puncak", rentang: [1, 100] },
   ventPlato: { nama: "Tekanan plato", rentang: [1, 80] },
+  ventFrekuensi: { nama: "Frekuensi", rentang: [3, 20], satuKoma: true },
+  ventAmplitudo: { nama: "Amplitudo", rentang: [5, 120] },
+  ventRerata: { nama: "Tekanan rata-rata", rentang: [3, 55], satuKoma: true },
 };
 
 export type SetelanVentilator = { mode: ModeVentilator } & Record<AngkaVentilator, number | null>;
 
-export type SetelanAlat = Pick<SetelanVentilator, "mode" | "ventLaju" | "ventTekanan" | "ventPeep">;
+export const ANGKA_ALAT = ["ventLaju", "ventTekanan", "ventPeep", ...ANGKA_OSILASI] as const satisfies readonly AngkaVentilator[];
+export type SetelanAlat = Pick<SetelanVentilator, "mode" | (typeof ANGKA_ALAT)[number]>;
 
-export const tanpaAngka = (mode: ModeVentilator | null): boolean => mode === "HFOV";
+export const setelanAlat = ({ mode, ventLaju, ventTekanan, ventPeep, ventFrekuensi, ventAmplitudo, ventRerata }: SetelanVentilator): SetelanAlat => ({
+  mode, ventLaju, ventTekanan, ventPeep, ventFrekuensi, ventAmplitudo, ventRerata,
+});
+
+export const berosilasi = (mode: ModeVentilator | null): boolean => mode === "HFOV";
+
+export const angkaMode = (mode: ModeVentilator | null): readonly AngkaVentilator[] => (berosilasi(mode) ? ANGKA_OSILASI : ANGKA_KONVENSIONAL);
 
 export const samaSetelan = (a: SetelanVentilator | null, b: SetelanVentilator | null): boolean =>
   a?.mode === b?.mode && ANGKA_VENTILATOR.every((ukuran) => a?.[ukuran] === b?.[ukuran]);
@@ -44,10 +56,10 @@ const diAtas = (nilai: number | null, pembanding: number | null): boolean => nil
 
 export function galatVentilator(setelan: SetelanVentilator): Partial<Record<AngkaVentilator, string>> {
   const { mode, ventPeep, ventPuncak, ventPlato } = setelan;
-  if (tanpaAngka(mode)) {
-    return Object.fromEntries(ANGKA_VENTILATOR.filter((ukuran) => setelan[ukuran] !== null).map((ukuran) => [ukuran, "Tidak dipakai di mode ini"]));
-  }
+  const dipakai = angkaMode(mode);
+  const berlebih = ANGKA_VENTILATOR.filter((ukuran) => setelan[ukuran] !== null && !dipakai.includes(ukuran));
   return {
+    ...Object.fromEntries(berlebih.map((ukuran) => [ukuran, "Tidak dipakai di mode ini"])),
     ...(diAtas(ventPeep, ventPuncak) && { ventPuncak: "Tidak bisa di bawah PEEP" }),
     ...(ventPlato !== null && ventPeep !== null && !diAtas(ventPlato, ventPeep) && { ventPlato: "Harus lebih tinggi dari PEEP" }),
     ...(diAtas(ventPlato, ventPuncak) && { ventPlato: "Tidak bisa di atas tekanan puncak" }),

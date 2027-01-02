@@ -7,7 +7,7 @@ export const RIWAYAT_RAWAT = {
   id: true,
   dilayaniAt: true,
   waktuKunjungan: true,
-  mutasi: { where: { status: "Selesai" }, select: { id: true, selesaiAt: true, dariKelas: true, keKelas: true } },
+  mutasi: { where: { status: "Selesai" }, select: { id: true, selesaiAt: true, dariKelas: true, keKelas: true, dariRuanganNama: true, keRuanganNama: true } },
 } satisfies Prisma.KunjunganSelect;
 
 export const VENTILASI_BERJALAN = {

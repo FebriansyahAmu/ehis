@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 
 vi.mock("@/lib/dal/terapi/terapiDal", () => ({}));
+vi.mock("@/lib/dal/bedAllocationDal", () => ({}));
 vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
 vi.mock("@/lib/db/prisma", () => ({ transaction: (kerjakan: (tx: object) => unknown) => kerjakan({}) }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async () => "Ns. Rina" }));

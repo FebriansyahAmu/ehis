@@ -10,9 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useIsianDraf } from "@/hooks/useIsianDraf";
 import { useKirimIsian } from "@/hooks/useKirimIsian";
 import { pesanKirim } from "@/lib/draf/kirimPasti";
-import { skalaDewasa } from "@/lib/intensif/pantau/nilai";
 import { JEDA_RENCANA, tulisJeda } from "@/lib/intensif/rencana/jeda";
-import { tulisSasaran, type UkuranSasaran } from "@/lib/intensif/rencana/sasaran";
+import { TANPA_SASARAN, tulisSasaran, ukuranDitampilkan, type UkuranSasaran } from "@/lib/intensif/rencana/sasaran";
 import { MAKS_CATATAN_RENCANA, type KeadaanRencanaDTO } from "@/lib/schemas/intensif/rencanaPantau";
 import type { DokterTercatat } from "@/lib/schemas/batasTerapi/batasTerapi";
 import type { AcuanVital } from "@/lib/schemas/observation";
@@ -29,6 +28,8 @@ interface Props {
   rencana: KeadaanRencanaDTO;
   dokter: DokterTercatat;
   acuan: AcuanVital;
+  dewasa: boolean;
+  berventilator: boolean;
   onSimpan: SimpanRencana;
   onTersimpan: () => void;
   onTutup: () => void;
@@ -37,6 +38,9 @@ interface Props {
 const UMUR_LANJUT = 65;
 const USULAN_MAP = { min: "65", maks: "" };
 const USULAN_RASS = { min: "-2", maks: "0" };
+const USULAN_TIDAL = { min: "", maks: "8" };
+const USULAN_DORONG = { min: "", maks: "15" };
+const KET_TIDAL = "Per kg berat prediksi. Pedoman sepsis 2026: 6 untuk ARDS, 6 sampai 8 tanpa ARDS";
 const TANPA_RENTANG: IsianRentang = { min: "", maks: "" };
 const terisi = ({ min, maks }: IsianRentang): boolean => min !== "" || maks !== "";
 
@@ -54,10 +58,10 @@ function TombolIsi({ children, onClick }: { children: ReactNode; onClick: () => 
   return <Button type="button" variant="ghost" size="xs" className={`${SENTUH} text-emerald-800 hover:text-emerald-900`} onClick={onClick}>{children}</Button>;
 }
 
-export function DialogRencana({ kunjunganId, rencana, dokter, acuan, onSimpan, onTersimpan, onTutup }: Props) {
+export function DialogRencana({ kunjunganId, rencana, dokter, acuan, dewasa, berventilator, onSimpan, onTersimpan, onTutup }: Props) {
   const id = useId();
   const { berlaku, oksigen, jedaRuanganMenit } = rencana;
-  const dewasa = skalaDewasa(acuan.kelompok);
+  const tampil = ukuranDitampilkan(berlaku?.sasaran ?? TANPA_SASARAN, { dewasa, berventilator });
   const awal = isianRencanaDari(berlaku);
   const { isian, lanjutan, ubah, mulaiDari } = useIsianDraf(DRAF_RENCANA, kunjunganId, awal);
   const { galat, pesan, memproses, lupakanGalat, kirim } = useKirimIsian(id, pesanKirim);
@@ -142,7 +146,9 @@ export function DialogRencana({ kunjunganId, rencana, dokter, acuan, onSimpan, o
                   <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs/relaxed text-slate-700 tabular-nums"><span className="font-semibold text-slate-900">{tulisSasaran("spo2", oksigen)}</span> {asalOksigen(oksigen)}. Ubah di tab Terapi.{berlaku?.sasaran.spo2 && ` Sasaran rencana ${tulisSasaran("spo2", berlaku.sasaran.spo2)} berlaku lagi sesudah instruksinya berakhir.`}</p>
                 </div>
               ) : <MedanRentang {...medan("spo2", null)} ket="Untuk pasien tanpa instruksi oksigen, misalnya yang memakai ventilator" />}
-              {dewasa && <MedanRentang {...medan("rass", { teks: "Pakai −2 sampai 0", isi: USULAN_RASS })} ket="Sedasi ringan −2 sampai 0, sadar dan tenang 0" />}
+              {tampil.includes("rass") && <MedanRentang {...medan("rass", { teks: "Pakai −2 sampai 0", isi: USULAN_RASS })} ket="Sedasi ringan −2 sampai 0, sadar dan tenang 0" />}
+              {tampil.includes("tidal") && <MedanRentang {...medan("tidal", { teks: "Pakai maksimal 8", isi: USULAN_TIDAL })} ket={KET_TIDAL} />}
+              {tampil.includes("dorong") && <MedanRentang {...medan("dorong", { teks: "Pakai 15", isi: USULAN_DORONG })} ket="Plato dikurangi PEEP. Pedoman ARDS anak 2023 menyarankan maksimal 15" />}
             </div>
           </section>
           <Medan id={kunciMedan(id, "catatan")} label="Catatan untuk perawat" galat={galat.catatan}>

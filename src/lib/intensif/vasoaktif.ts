@@ -1,5 +1,5 @@
 import { kataDari } from "@/lib/alergi/ejaan";
-import { RUTE_CFG } from "@/lib/master/obatMock";
+import { bisaInfus } from "@/lib/obat/lewatVena";
 
 const ZAT = new Map([
   ["norepinefrin", "Norepinefrin"],
@@ -14,7 +14,6 @@ const ZAT = new Map([
 ]);
 
 const BIUS_LOKAL = /kain$/;
-const LEWAT_VENA: readonly string[] = ["IV", RUTE_CFG.IV.label];
 
 export interface ObatDiresepkan {
   namaObat: string;
@@ -22,7 +21,7 @@ export interface ObatDiresepkan {
 }
 
 function zatVasoaktif({ namaObat, rute }: ObatDiresepkan): string[] {
-  if (rute !== null && !LEWAT_VENA.includes(rute)) return [];
+  if (rute !== null && !bisaInfus(rute)) return [];
   const kata = kataDari(namaObat);
   return kata.some((k) => BIUS_LOKAL.test(k)) ? [] : kata.flatMap((k) => ZAT.get(k) ?? []);
 }

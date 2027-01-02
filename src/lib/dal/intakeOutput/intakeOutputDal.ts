@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "@/lib/db/prisma";
 
 interface Penulis {
@@ -17,6 +18,8 @@ export interface CreateEntryData extends Penulis {
   catatan: string;
   waktu: Date;
   pencatat: string;
+  terapiId?: string;
+  marEntryId?: string;
 }
 
 export interface BatalData {
@@ -64,6 +67,20 @@ export function createEntries(data: CreateEntryData[], tx?: Tx) {
 export async function batalkanEntry(id: string, kunjunganId: string, data: BatalData, tx?: Tx): Promise<boolean> {
   const { count } = await db(tx).intakeOutput.updateMany({ where: { id, kunjunganId, deletedAt: null }, data });
   return count === 1;
+}
+
+export async function terakhirPerTerapi(terapiIds: readonly string[], tx?: Tx): Promise<Map<string, Date>> {
+  if (terapiIds.length === 0) return new Map();
+  const baris = await db(tx).intakeOutput.groupBy({ by: ["terapiId"], where: { terapiId: { in: [...terapiIds] }, deletedAt: null }, _max: { waktu: true } });
+  return new Map(baris.flatMap(({ terapiId, _max: { waktu } }) => (terapiId && waktu ? [[terapiId, waktu] as const] : [])));
+}
+
+export async function terakhirTanpaAsal(kunjunganIds: readonly string[], tx?: Tx): Promise<Map<string, Date>> {
+  const where: Prisma.IntakeOutputWhereInput = {
+    ...serangkai(kunjunganIds), tipe: "intake", kategori: { in: ["IV", "Transfusi"] }, terapiId: null, marEntryId: null, deletedAt: null,
+  };
+  const baris = await db(tx).intakeOutput.groupBy({ by: ["kategori"], where, _max: { waktu: true } });
+  return new Map(baris.flatMap(({ kategori, _max: { waktu } }) => (waktu ? [[kategori, waktu] as const] : [])));
 }
 
 export function latestTarget(kunjunganIds: readonly string[], sebelum?: Date, tx?: Tx) {

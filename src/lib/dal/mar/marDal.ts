@@ -1,4 +1,5 @@
 import { db, type Tx } from "@/lib/db/prisma";
+import { RUTE_INFUS } from "@/lib/obat/lewatVena";
 import type { BagianBatch } from "@/lib/inventory/bagiBatch";
 
 export interface DosisMar {
@@ -35,7 +36,8 @@ export interface CreateMarEntryData extends DosisMar {
 
 export type MarEntryEntity = NonNullable<Awaited<ReturnType<typeof createEntry>>>;
 
-const denganBatch = { batch: { orderBy: { createdAt: "asc" as const }, select: { batchNo: true, kedaluwarsa: true } } };
+const cairanBerlaku = { where: { deletedAt: null }, select: { id: true, kunjunganId: true, volume: true, waktu: true }, take: 1 };
+const denganBatch = { batch: { orderBy: { createdAt: "asc" as const }, select: { batchNo: true, kedaluwarsa: true } }, cairan: cairanBerlaku };
 
 export function listEntries(kunjunganId: string, tx?: Tx) {
   return db(tx).marEntry.findMany({
@@ -52,6 +54,16 @@ export function listDosis({ kunjunganId, resepItemId, jadwal }: Pick<DosisMar, "
     orderBy: { createdAt: "desc" },
   });
 }
+
+export function listInfus(kunjunganIds: readonly string[], tanggal: readonly string[], tx?: Tx) {
+  return db(tx).marEntry.findMany({
+    where: { kunjunganId: { in: [...kunjunganIds] }, rute: { in: [...RUTE_INFUS] }, tanggal: { in: [...tanggal] } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, resepItemId: true, namaObat: true, tanggal: true, shift: true, jadwal: true, status: true, waktuPemberian: true, cairan: cairanBerlaku },
+  });
+}
+
+export type BarisInfus = Awaited<ReturnType<typeof listInfus>>[number];
 
 export function findKiriman(id: string, kunjunganId: string, tx?: Tx) {
   return db(tx).marEntry.findFirst({ where: { id, kunjunganId }, include: denganBatch });

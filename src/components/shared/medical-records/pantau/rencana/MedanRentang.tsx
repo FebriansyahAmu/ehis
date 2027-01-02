@@ -76,7 +76,7 @@ function BatasRass({ id, label, nilai, ketId, salah, onUbah }: PropsBatas) {
 
 export function MedanRentang({ awalan, ukuran, rentang, galat, ket, aksi, onUbah }: Props) {
   const id = kunciMedan(awalan, ukuran);
-  const { nama, satuan } = SIFAT_SASARAN[ukuran];
+  const { nama, satuan, wajib, hanyaMaks } = SIFAT_SASARAN[ukuran];
   const keterangan = galat || ket;
   const batas = { ketId: keterangan ? `${id}-ket` : undefined, salah: !!galat };
   const min = { ...batas, id: `${id}-min`, nilai: rentang.min, onUbah: (nilai: string) => onUbah({ ...rentang, min: nilai }) };
@@ -91,7 +91,10 @@ export function MedanRentang({ awalan, ukuran, rentang, galat, ket, aksi, onUbah
         {ukuran === "rass" ? (
           <><BatasRass {...min} label="Paling dalam" /><BatasRass {...maks} label="Paling sadar" /></>
         ) : (
-          <><BatasAngka {...min} label="Minimal" satuan={satuan} /><BatasAngka {...maks} label="Maksimal, boleh kosong" satuan={satuan} /></>
+          <>
+            {!hanyaMaks && <BatasAngka {...min} label={wajib === "min" ? "Minimal" : "Minimal, boleh kosong"} satuan={satuan} />}
+            <BatasAngka {...maks} label={wajib === "maks" ? "Maksimal" : "Maksimal, boleh kosong"} satuan={satuan} />
+          </>
         )}
       </div>
       {keterangan && <p id={`${id}-ket`} className={cn("mt-1 text-[11px]/relaxed", galat ? "text-rose-700" : "text-slate-600")}>{keterangan}</p>}

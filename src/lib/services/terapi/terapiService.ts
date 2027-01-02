@@ -20,6 +20,7 @@ import { transaction } from "@/lib/db/prisma";
 import { resolveActorNama } from "@/lib/services/actorName";
 import { pastikanDokter } from "@/lib/services/dokterKunjungan/dokterKunjunganService";
 import { idSerangkai, type SumberRawat } from "@/lib/services/kunjungan/idSerangkai";
+import { sedangDirawat } from "@/lib/services/kunjungan/menungguAdmisi";
 import { Errors } from "@/lib/errors/appError";
 import { parseClientDateTime } from "@/lib/time/rsTime";
 import { BATAS, galatGolongan, type GolAbo, type KomponenDarah, type Rhesus, type SumberInstruksi } from "@/lib/terapi/katalogTerapi";
@@ -128,12 +129,12 @@ export function makeTerapiService({ dal = defaultDal, rawat }: { dal?: Dal; rawa
   async function state(kunjunganId: string, actor: Actor): Promise<TerapiStateDTO> {
     const k = await kunjungan(kunjunganId);
     const rows = await dal.list(await idSerangkai(kunjunganId, rawat));
-    return { items: rows.map((r) => toDTO(r, kunjunganId, actor)), kunjunganStatus: k.status, kunjunganMulaiAt: k.waktuKunjungan.toISOString() };
+    return { items: rows.map((r) => toDTO(r, kunjunganId, actor)), dilayani: await sedangDirawat(k), kunjunganMulaiAt: k.waktuKunjungan.toISOString() };
   }
 
   async function buat(kunjunganId: string, input: BuatTerapiInput, actor: Actor): Promise<TerapiDTO> {
     const k = await kunjungan(kunjunganId);
-    if (k.status !== "InService") throw Errors.forbiddenState("Instruksi terapi hanya untuk pasien yang sedang dilayani");
+    if (!(await sedangDirawat(k))) throw Errors.forbiddenState("Instruksi terapi hanya untuk pasien yang sedang dilayani");
     const waktu = jam(input.waktu, "Jam instruksi", k.waktuKunjungan);
     const p = await pemberiInstruksi(actor, input);
     const row = await dal.create({

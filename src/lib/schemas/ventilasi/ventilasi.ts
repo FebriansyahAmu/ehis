@@ -90,7 +90,7 @@ export interface VentilasiDTO {
 
 export interface VentilasiStateDTO {
   items: VentilasiDTO[];
-  kunjunganStatus: string;
+  dilayani: boolean;
   /** Awal kunjungan (batas bawah jam mulai − 24 jam). */
   kunjunganMulaiAt: string;
   /** Selesai kunjungan (null = masih dilayani). */

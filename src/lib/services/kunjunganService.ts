@@ -41,6 +41,8 @@ import { bisaDiterima, hariTerlewat, type KeadaanTerima } from "@/lib/kunjungan/
 import { pastikanBolehTransisi } from "@/lib/services/kunjungan/izinTransisi";
 import { muatNamaRuangan } from "@/lib/services/kunjungan/namaRuangan";
 import { pastikanBisaDijadwalkan, rentangBentrok } from "@/lib/services/kunjungan/jadwalKunjungan";
+import { pernahPindahIntensif } from "@/lib/dal/intensif/pernahIntensifDal";
+import { menungguAdmisi } from "@/lib/services/kunjungan/menungguAdmisi";
 import { periodeWorklist } from "@/lib/services/kunjungan/periodeWorklist";
 import { pastikanBedTerima, tempatRawat } from "@/lib/services/kunjungan/tempatRawat";
 import { bedUntukAdmisi, lepasSesudahSelesai, pindahkanBedDitahan } from "@/lib/services/kunjungan/bedAdmisi";
@@ -49,7 +51,7 @@ import { bacaWaktuSelesai, palingAwalDiterima } from "@/lib/services/kunjungan/w
 import { tglPulangService } from "@/lib/services/sep/tglPulangService";
 import { triaseService } from "@/lib/services/triaseService";
 import { antreanKunjunganService } from "@/lib/services/antrean/antreanKunjunganService";
-import { toKunjunganDTO as toDTO, toKunjunganListDTO as toListDTO } from "@/lib/services/kunjunganMapper";
+import { toKunjunganDTO, toKunjunganListDTO as toListDTO } from "@/lib/services/kunjunganMapper";
 import type { DisposisiInput } from "@/lib/schemas/disposisi/disposisi";
 import type { KunjunganEntity, UpdateStatusPatch } from "@/lib/dal/kunjunganDal";
 
@@ -62,6 +64,9 @@ const KNOWN_STATUS = new Set([
   "Registered", "Queued", "InService", "Completed", "Closed", "Billed", "Claimed", "Cancelled",
 ]);
 const ACTIVE_STATUS = ["Registered", "Queued", "InService"] as const;
+
+const toDTO = async (k: NonNullable<KunjunganEntity>): Promise<KunjunganDTO> => toKunjunganDTO(k, await menungguAdmisi(k));
+
 
 // Label manusiawi untuk pesan guard kunjungan-ganda.
 const UNIT_LABEL: Record<string, string> = { IGD: "IGD", RawatJalan: "Rawat Jalan", RawatInap: "Rawat Inap" };
@@ -312,6 +317,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       if (bedDitahan) {
         await pindahkanBedDitahan(bedDitahan, k.id, tx, bedAlloc);
         await fhirOutbox.enqueueEncounterSync(k.id, "receive", tx);
+        await fhirOutbox.enqueueEncounterSync(bedDitahan.kunjunganId, "admisi", tx);
       } else if (input.unit === "RawatInap" && input.bedId) {
         await bedAlloc.reserve(input.bedId, k.id, tx);
       }
@@ -321,7 +327,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       return fresh;
     });
 
-    return { ...toDTO(created), sepError };
+    return { ...await toDTO(created), sepError };
   }
 
   /**
@@ -462,7 +468,7 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
       return fresh;
     });
 
-    return { ...toDTO(updated), sepError };
+    return { ...await toDTO(updated), sepError };
   }
 
   /**
@@ -499,9 +505,11 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     return toDTO(updated);
   }
 
-  function rincian(kunjungan: KunjunganEntity): KunjunganDTO {
+  async function rincian(kunjungan: KunjunganEntity): Promise<KunjunganDTO> {
     if (!kunjungan) throw Errors.notFound("Kunjungan tidak ditemukan");
-    return toDTO(kunjungan);
+    if (kunjungan.unit === "RawatJalan") return toDTO(kunjungan);
+    const [dto, pernahIntensif] = await Promise.all([toDTO(kunjungan), pernahPindahIntensif(kunjungan.id)]);
+    return { ...dto, pernahIntensif };
   }
 
   /**
@@ -702,9 +710,9 @@ export function makeKunjunganService(deps: { clock?: Clock; dal?: Dal; bpjs?: Bp
     // Tak menggagalkan penyelesaian: galat dicatat di SEP & dikembalikan ke FE (`sepPulang`).
     if (action === "complete" && updated.unit === "RawatInap") {
       const sepPulang = await tglPulangService.kirimOtomatis(id, actor);
-      return { ...toDTO(await dal.findById(id) ?? updated), sepPulang };
+      return { ...await rincian(await dal.findById(id) ?? updated), sepPulang };
     }
-    return toDTO(updated);
+    return rincian(updated);
   }
 
   /** Worklist lintas unit (cursor). Default: status aktif bila filter kosong. */

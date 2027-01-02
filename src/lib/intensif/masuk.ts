@@ -20,12 +20,10 @@ export interface SaatMasuk {
   mutasiId: string | null;
 }
 
-interface Selesai extends Perpindahan {
-  selesaiAt: Date;
-}
+type Selesai<T> = T & { selesaiAt: Date };
 
-const berurutan = (pindah: readonly Perpindahan[]): Selesai[] =>
-  pindah.filter((p): p is Selesai => p.selesaiAt !== null).sort((a, b) => a.selesaiAt.getTime() - b.selesaiAt.getTime());
+const berurutan = <T extends Perpindahan>(pindah: readonly T[]): Selesai<T>[] =>
+  pindah.filter((p): p is Selesai<T> => p.selesaiAt !== null).sort((a, b) => a.selesaiAt.getTime() - b.selesaiAt.getTime());
 
 function terakhirMasuk({ mulaiAt, pindah }: RiwayatRawat, termasuk: (kelas: string | null) => boolean): SaatMasuk {
   const masuk = berurutan(pindah).findLast(({ dariKelas, keKelas }) => termasuk(keKelas) && !termasuk(dariKelas));
@@ -35,6 +33,17 @@ function terakhirMasuk({ mulaiAt, pindah }: RiwayatRawat, termasuk: (kelas: stri
 export const masukIntensif = (rawat: RiwayatRawat): SaatMasuk => terakhirMasuk(rawat, ruangIntensif);
 
 export const masukJenis = (rawat: RiwayatRawat, jenis: JenisIntensif): SaatMasuk => terakhirMasuk(rawat, (kelas) => kelas === jenis);
+
+interface PindahRuangan extends Perpindahan {
+  dariRuanganNama: string | null;
+  keRuanganNama: string;
+}
+
+export function namaRuanganPada(pindah: readonly PindahRuangan[], waktu: Date, kini: string | null): string | null {
+  const selesai = berurutan(pindah);
+  const berikutnya = selesai.find(({ selesaiAt }) => selesaiAt > waktu);
+  return berikutnya ? berikutnya.dariRuanganNama : selesai.at(-1)?.keRuanganNama ?? kini;
+}
 
 export interface MasaIntensif {
   masukAt: Date;

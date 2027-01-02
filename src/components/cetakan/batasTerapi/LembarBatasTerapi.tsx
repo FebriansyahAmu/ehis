@@ -3,8 +3,7 @@ import { ARTI_DASAR, diputuskanPasien, INFORMASI } from "@/lib/batas-terapi/dasa
 import { ARTI_STATUS } from "@/lib/batas-terapi/status";
 import { tulisDibatasi } from "@/lib/batas-terapi/terapi";
 import type { DokterTercatat, KeputusanBatasDTO } from "@/lib/schemas/batasTerapi/batasTerapi";
-import { jamLokal, tanggalInstan, tanggalKalender } from "@/lib/time/localTime";
-import { labelPerangkat } from "@/lib/time/labelZona";
+import { tanggalKalender, tanggalWaktuBerzona } from "@/lib/time/localTime";
 
 export interface PasienFormulir {
   nama: string;
@@ -23,15 +22,13 @@ type Baris = readonly [judul: string, isi: string | null | undefined];
 
 const namaDokter = (dokter: readonly DokterTercatat[]): string => dokter.map(({ nama }) => nama).join(", ");
 
-const tulisWaktu = (iso: string): string => `${tanggalInstan(iso)}, ${jamLokal(iso)} ${labelPerangkat(new Date(iso))}`;
-
 const identitas = ({ nama, noRM, tanggalLahir, gender }: PasienFormulir, { tempat, pada }: KeputusanBatasDTO): Baris[] => [
   ["Nama pasien", nama],
   ["No. RM", noRM],
   ["Tanggal lahir", tanggalLahir],
   ["Jenis kelamin", gender === "L" ? "Laki-laki" : "Perempuan"],
   ["Ruangan", tempat],
-  ["Ditetapkan", tulisWaktu(pada)],
+  ["Ditetapkan", tanggalWaktuBerzona(pada)],
 ];
 
 const isiKeputusan = ({ keputusan: k, tinjauan: t }: FormulirBatasTerapi): Baris[] => [
@@ -45,7 +42,7 @@ const isiKeputusan = ({ keputusan: k, tinjauan: t }: FormulirBatasTerapi): Baris
   ["Tim konsultasi", [namaDokter(k.konsultan), k.konsultasiPada && tanggalKalender(k.konsultasiPada)].filter(Boolean).join(", ")],
   ["Keputusan Direktur", k.nomorSk],
   ["Catatan", k.catatan],
-  ["Ditinjau ulang", t && [`${t.dokter}, ${tulisWaktu(t.pada)}, ${t.tempat}`, t.catatan].filter(Boolean).join("\n")],
+  ["Ditinjau ulang", t && [`${t.dokter}, ${tanggalWaktuBerzona(t.pada)}, ${t.tempat}`, t.catatan].filter(Boolean).join("\n")],
 ];
 
 const penandaTangan = (pasien: PasienFormulir, k: KeputusanBatasDTO): Baris[] => [

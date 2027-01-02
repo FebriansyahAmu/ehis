@@ -20,6 +20,7 @@ import { hasilAkses, type Akses, type AksiAkses, type Jalur } from "@/lib/akses/
 import { muatKunjungan, type KunjunganBerhak, type KunjunganDimuat } from "@/lib/services/clinicalScope";
 import { assertAllowedOrigin } from "@/lib/http/originGuard";
 import { alasanTolakTulis } from "@/lib/kunjungan/tulisRekamMedis";
+import { menungguAdmisi } from "@/lib/services/kunjungan/menungguAdmisi";
 import {
   aksesRekamMedisService,
   clientIp,
@@ -172,7 +173,7 @@ export function route<B = undefined, Q = undefined, P = undefined, R = unknown>(
           });
           if (menulis) {
             const ditolak = alasanTolakTulis(scoped.kunjungan, {
-              saatTerkunci: config.allowWhenLocked,
+              saatTerkunci: config.allowWhenLocked || (await menungguAdmisi(scoped.kunjungan)),
               sebelumDiterima: config.sebelumDiterima,
             });
             if (ditolak) throw Errors.forbiddenState(ditolak);

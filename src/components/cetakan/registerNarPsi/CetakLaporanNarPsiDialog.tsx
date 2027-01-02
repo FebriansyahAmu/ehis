@@ -39,6 +39,7 @@ function Isi({ data, lokasiNama, awal }: { data: RegisterNarPsiDTO; lokasiNama: 
   return (
     <DialogContent
       data-accent="emerald"
+      data-cetak
       className="top-3 right-3 bottom-3 left-3 flex w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 p-0 sm:max-w-none md:top-6 md:right-6 md:bottom-6 md:left-6"
     >
       <style>{"@page { size: A4 landscape; margin: 10mm; }"}</style>
@@ -61,7 +62,7 @@ function Isi({ data, lokasiNama, awal }: { data: RegisterNarPsiDTO; lokasiNama: 
       </DialogHeader>
 
       <div className="min-h-0 flex-1 overflow-auto bg-slate-100 px-3 py-5">
-        <div className="print-area mx-auto w-[1123px] max-w-full bg-white shadow-sm ring-1 ring-slate-200" data-paper="A4">
+        <div className="print-area mx-auto w-[1123px] max-w-full bg-white shadow-sm ring-1 ring-slate-200">
           <LaporanNarPsiSheet data={data} kategori={kategori} lokasiNama={lokasiNama} dicetak={dicetak} />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { galatVolume } from "@/lib/cairan/volume";
 import { CARA_BUANG } from "@/lib/mar/sisaObat";
 import { SUMBER_OBAT, type SumberObat } from "@/lib/mar/sumberObat";
 import { BuktiPetugas, KonfirmasiPetugasInput } from "@/lib/schemas/petugas/petugasPilihan";
@@ -50,6 +51,8 @@ export const MarEntryInput = z.object({
   tempatId: z.string().uuid().optional(),
   batch: BatchDipakai.optional(),
   sisa: SisaObatInput.optional(),
+  volume: z.number().refine((volume) => galatVolume("IV", volume) === null, { error: ({ input }) => galatVolume("IV", Number(input)) ?? undefined }).optional(),
+  volumeTerbaca: z.number().int().nonnegative().optional(),
   menggantikan: z.string().uuid().optional(),
   buktiPetugas: BuktiPetugas.optional(),
   catatan: z.string().trim().max(1000).optional().transform((v) => v || undefined),
@@ -111,6 +114,7 @@ export interface MarEntryDTO {
   tempat?: { id: string; nama: string };
   batch?: { batchNo: string; kedaluwarsa: string | null };
   sisa?: SisaObatInput;
+  volume?: number;
   catatan?: string;
 }
 

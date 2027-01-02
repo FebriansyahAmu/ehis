@@ -6,7 +6,7 @@ export function listTerapiMasuk(kunjunganIds: readonly string[], { mulai, akhir 
       kunjunganId: { in: [...kunjunganIds] }, jenis: { in: ["Cairan", "Transfusi"] }, deletedAt: null,
       instruksiAt: { lt: akhir }, OR: [{ berakhirAt: null }, { berakhirAt: { gte: mulai } }],
     },
-    select: { jenis: true, instruksi: true, catatan: { where: { deletedAt: null }, select: { jenis: true, waktu: true, data: true } } },
+    select: { id: true, jenis: true, instruksi: true, catatan: { where: { deletedAt: null }, select: { jenis: true, waktu: true, data: true } } },
   });
 }
 

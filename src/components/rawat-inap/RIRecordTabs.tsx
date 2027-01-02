@@ -118,7 +118,7 @@ const KHUSUS_INTENSIF: TabDef[] = TAB_INTENSIF.map((tab) => ({ ...tab, done: tru
 
 const ALL_TABS = [...REKAM_MEDIS, ...LAYANAN, ...KHUSUS_INTENSIF];
 const DIISI_SESUDAH_SELESAI = ["rujukan-keluar", "pasien-pulang"];
-const TETAP_TERBUKA = new Set<string>([...DIISI_SESUDAH_SELESAI, "batas-terapi"]);
+const TETAP_TERBUKA = new Set<string>([...DIISI_SESUDAH_SELESAI, "batas-terapi", TAB_UTAMA_INTENSIF]);
 const DRAF_IKUT_TERKUNCI = ALL_TABS.filter((t) => !DIISI_SESUDAH_SELESAI.includes(t.id)).flatMap((t) => t.draf ?? []);
 type TabId = typeof ALL_TABS[number]["id"];
 
@@ -182,6 +182,7 @@ function NavItem({ tab, subjek, active, onClick }: { tab: TabDef; subjek: string
 export default function RIRecordTabs({
   patient,
   intensif,
+  pernahIntensif = false,
   locked = false,
   onComplete,
   selesai,
@@ -189,6 +190,7 @@ export default function RIRecordTabs({
 }: {
   patient: RawatInapPatientDetail;
   intensif: boolean;
+  pernahIntensif?: boolean;
   /** Rekam medis terkunci (kunjungan Selesai) → blur + non-interaktif, KECUALI tab Pasien Pulang. */
   locked?: boolean;
   /** Selesaikan kunjungan dari tab Pasien Pulang. Absen → mode demo (sukses lokal). */
@@ -201,7 +203,7 @@ export default function RIRecordTabs({
   const tabAwal: TabId = intensif ? TAB_UTAMA_INTENSIF : "asesmen-awal";
   const [diingat, setActive] = useNilaiIngat<TabId>(INGATAN_TAB, patient.id, tabAwal, useMenuDiminta(ALL_TABS));
   useBukaTabDiminta(tabDiminta, setActive);
-  const tabIntensif = useTabIntensif(intensif, patient.id);
+  const tabIntensif = useTabIntensif(intensif, patient.id, pernahIntensif);
   const kelompok = intensif ? KELOMPOK_INTENSIF : tabIntensif.length > 0 ? KELOMPOK_SUSULAN : KELOMPOK_BANGSAL;
   const active = kelompok.some(({ tab }) => tab.some((t) => t.id === diingat)) ? diingat : tabAwal;
   const { session, can } = useSession();
@@ -358,7 +360,15 @@ export default function RIRecordTabs({
             {active === "intake-output" && <CairanTab kunjunganId={patient.id} contoh={contohCairan(patient)} />}
             {active === "gizi-nutrisi"  && <GiziNutrisiTab   patient={patient} />}
             {active === "ventilator"    && <VentilatorTab    kunjunganId={patient.id} unitLabel="Rawat Inap" />}
-            {active === TAB_UTAMA_INTENSIF && <LembarPantauTab kunjunganId={patient.id} onBukaVentilator={() => setActive("ventilator")} />}
+            {active === TAB_UTAMA_INTENSIF && (
+              <LembarPantauTab
+                kunjunganId={patient.id}
+                pasien={{ nama: patient.name, noRM: patient.noRM, tanggalLahir: patient.tanggalLahir, gender: patient.gender, dpjp: patient.dpjp }}
+                terkunci={locked}
+                onBukaVentilator={() => setActive("ventilator")}
+                onBukaCppt={() => setActive("cppt")}
+              />
+            )}
             {active === "kriteria-intensif" && <KriteriaIntensifTab kunjunganId={patient.id} />}
             {active === "keluar-intensif" && <KeluarIntensifTab kunjunganId={patient.id} onBukaTab={(tab) => setActive(TAB_KELUAR[tab] ?? tab)} />}
             {active === "terapi"        && <TerapiTab        kunjunganId={patient.id} unitLabel="Rawat Inap" />}

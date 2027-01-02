@@ -1,0 +1,19 @@
+model PengesahanPantau {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  kunjunganId String    @map("kunjungan_id") @db.Uuid
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id], onDelete: Restrict)
+
+  tanggal         String
+  perubahanAt     DateTime @map("perubahan_at") @db.Timestamptz(3)
+  ruanganNama     String   @map("ruangan_nama")
+  dokter          String
+  dokterPegawaiId String   @map("dokter_pegawai_id") @db.Uuid
+  authorUserId    String?  @map("author_user_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([kunjunganId, tanggal, perubahanAt])
+  @@map("pengesahan_pantau")
+  @@schema("medicalrecord")
+}

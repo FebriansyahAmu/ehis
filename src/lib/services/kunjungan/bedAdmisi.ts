@@ -4,6 +4,7 @@ import * as kunjunganDal from "@/lib/dal/kunjunganDal";
 import type { Tx } from "@/lib/db/prisma";
 import { Errors } from "@/lib/errors/appError";
 import { belumDiadmisi, type AreaRawat } from "@/lib/kunjungan/areaRawat";
+import { menungguRanap } from "@/lib/kunjungan/menungguRanap";
 import { bedAllocationService } from "@/lib/services/bedAllocationService";
 
 const RAWAT_INAP = "Rawat_Inap";
@@ -36,7 +37,7 @@ export async function kembalikanBedAsal(ranapId: string, asalId: string | undefi
   const ditempati = await bedAllocationService.findOccupied(ranapId, tx);
   await bedAllocationService.release(ranapId, tx);
   const asal = ditempati && asalId ? await kunjunganDal.findById(asalId, tx) : null;
-  const masihDirawat = asal?.status === "InService" || (asal?.status === "Completed" && asal.disposisi === RAWAT_INAP);
+  const masihDirawat = asal && (asal.status === "InService" || menungguRanap(asal));
   const masihDitahan = asal && masihDirawat && belumDiadmisi(asal) && asal.bedId === ditempati?.bedId;
   if (asal && ditempati && masihDitahan) await bedAllocationService.occupy(ditempati.bedId, asal.id, tx);
 }

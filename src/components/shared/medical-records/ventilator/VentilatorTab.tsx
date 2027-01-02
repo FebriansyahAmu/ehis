@@ -113,7 +113,7 @@ export default function VentilatorTab({ kunjunganId, unitLabel }: { kunjunganId:
     );
   }
 
-  const dilayani = state.kunjunganStatus === "InService";
+  const { dilayani } = state;
   const bolehTambah = can("clinical.keperawatan", "create");
   const bolehUbah = can("clinical.keperawatan", "update");
   const bolehHapus = can("clinical.keperawatan", "delete");

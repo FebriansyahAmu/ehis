@@ -16,17 +16,22 @@ export interface TerapiMasuk {
   catatan: readonly CatatanPemberian[];
 }
 
+export type AsalCairan = "Terapi" | "MAR";
+
 export interface CairanTercatat {
   kategori: string;
   pada: number;
   volume: number;
+  asal: AsalCairan | null;
 }
 
-export interface BelumTercatat {
+interface TerapiTertinggal {
   jenis: "Infus" | "Transfusi";
   diberikan: number | null;
   tercatat: number;
 }
+
+export type BelumTercatat = TerapiTertinggal | { jenis: "Obat"; nama: string[] };
 
 interface Rentang {
   mulai: number;
@@ -37,7 +42,7 @@ const berurutan = (catatan: readonly CatatanPemberian[]): CatatanPemberian[] => 
 const jumlah = (angka: readonly number[]): number => angka.reduce((total, n) => total + n, 0);
 
 const tercatatSejak = (entri: readonly CairanTercatat[], kategori: string, { mulai, akhir }: Rentang): number =>
-  jumlah(entri.filter((e) => e.kategori === kategori && e.pada >= mulai && e.pada <= akhir).map(({ volume }) => volume));
+  jumlah(entri.filter((e) => e.kategori === kategori && e.asal !== "MAR" && e.pada >= mulai && e.pada <= akhir).map(({ volume }) => volume));
 
 function infusMasuk(catatan: readonly CatatanPemberian[], { mulai, akhir }: Rentang): { volume: number; laju: number } {
   let [volume, laju, sejak] = [0, 0, mulai];
@@ -54,7 +59,7 @@ function infusMasuk(catatan: readonly CatatanPemberian[], { mulai, akhir }: Rent
   return { volume, laju };
 }
 
-function infusTertinggal(terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang): BelumTercatat[] {
+function infusTertinggal(terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang): TerapiTertinggal[] {
   const infus = terapi.filter(({ jenis }) => jenis === "Cairan").map(({ catatan }) => infusMasuk(catatan, rentang));
   const diberikan = Math.round(jumlah(infus.map(({ volume }) => volume)));
   const tercatat = tercatatSejak(entri, "IV", rentang);
@@ -70,7 +75,7 @@ function kantongSelesai(catatan: readonly CatatanPemberian[], { mulai, akhir }: 
   });
 }
 
-function transfusiTertinggal(terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang): BelumTercatat[] {
+function transfusiTertinggal(terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang): TerapiTertinggal[] {
   const kantong = terapi.filter(({ jenis }) => jenis === "Transfusi").flatMap(({ catatan }) => kantongSelesai(catatan, rentang));
   if (kantong.length === 0) return [];
   const diketahui = kantong.flatMap(({ volume }) => volume ?? []);
@@ -80,7 +85,39 @@ function transfusiTertinggal(terapi: readonly TerapiMasuk[], entri: readonly Cai
   return [{ jenis: "Transfusi", diberikan: diketahui.length === kantong.length ? diberikan : null, tercatat }];
 }
 
-export const belumTercatat = (terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang): BelumTercatat[] => [
+export const belumTercatat = (
+  terapi: readonly TerapiMasuk[], entri: readonly CairanTercatat[], rentang: Rentang, obat: readonly string[],
+): BelumTercatat[] => [
   ...infusTertinggal(terapi, entri, rentang),
   ...transfusiTertinggal(terapi, entri, rentang),
+  ...(obat.length > 0 ? [{ jenis: "Obat" as const, nama: [...new Set(obat)] }] : []),
 ];
+
+export interface UsulanVolume {
+  sejak: number;
+  volume: number | null;
+  laju: number;
+}
+
+interface SaatCatat {
+  hingga: number | null;
+  awalHari: number;
+  sampai: number;
+}
+
+export function usulanVolume({ jenis, catatan }: TerapiMasuk, { hingga, awalHari, sampai }: SaatCatat): UsulanVolume | null {
+  const mulaiPertama = berurutan(catatan).find((c) => c.jenis === "Mulai")?.pada;
+  if (mulaiPertama === undefined || mulaiPertama > sampai) return null;
+  const lanjutan = hingga !== null && hingga >= awalHari - TOLERANSI_JAM * JAM_MS;
+  const sejak = Math.max(lanjutan ? hingga : awalHari, mulaiPertama);
+  if (sejak >= sampai) return { sejak, volume: null, laju: 0 };
+  if (jenis === "Cairan") {
+    const { volume, laju } = infusMasuk(catatan, { mulai: sejak, akhir: sampai });
+    const bulat = Math.round(volume);
+    return bulat > 0 || laju > 0 ? { sejak, volume: bulat || null, laju } : null;
+  }
+  const kantong = kantongSelesai(catatan, { mulai: lanjutan ? hingga + 1 : awalHari, akhir: sampai });
+  if (kantong.length === 0) return null;
+  const diketahui = kantong.flatMap(({ volume }) => volume ?? []);
+  return { sejak: Math.max(sejak, kantong[0].mulai), volume: diketahui.length === kantong.length ? jumlah(diketahui) : null, laju: 0 };
+}

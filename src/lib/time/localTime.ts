@@ -37,6 +37,10 @@ export function waktuBerzona(iso: string | null | undefined): string {
   return nilai && `${nilai} ${labelPerangkat(new Date(iso!))}`;
 }
 
+export const tanggalWaktu = (iso: string): string => `${tanggalInstan(iso)}, ${jamLokal(iso)}`;
+
+export const tanggalWaktuBerzona = (iso: string): string => `${tanggalWaktu(iso)} ${labelPerangkat(new Date(iso))}`;
+
 /**
  * Kebalikan `toLocalInputValue`: nilai DateTimePicker "YYYY-MM-DDTHH:mm" (jam lokal browser) → ISO instan.
  * Kirim ini ke server bila nilai awal form diisi dari jam lokal browser — kalau dikirim naif, server

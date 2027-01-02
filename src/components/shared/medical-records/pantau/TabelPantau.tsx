@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSaat } from "@/hooks/useSaat";
-import { kelompokPantau, type ParameterPantau } from "@/lib/intensif/pantau/baca";
+import type { KelompokPantau, ParameterPantau } from "@/lib/intensif/pantau/baca";
 import { kolomLembar, type JamLembar, type KolomLembar } from "@/lib/intensif/pantau/lembar";
 import type { BarisPantauDTO, LembarPantauDTO } from "@/lib/schemas/intensif/pantau";
 import { jamLokal } from "@/lib/time/localTime";
@@ -85,7 +85,7 @@ function BarisParameter({ parameter: { label, satuan, baca }, kolom, acuan }: { 
   );
 }
 
-export function TabelPantau({ kunjunganId, jam, acuan, masukAt, cairan, aksi, onBatalkanCairan, berventilator, kunciGulir }: IsiLembar & { berventilator: boolean; kunciGulir: string }) {
+export function TabelPantau({ kunjunganId, jam, acuan, masukAt, cairan, aksi, onBatalkanCairan, kelompok, kunciGulir }: IsiLembar & { kelompok: readonly KelompokPantau[]; kunciGulir: string }) {
   const wadah = useGulirTerbaru(kunciGulir);
   const kolom = kolomLembar(jam, masukAt);
   const terbaru = kolom.findLast(({ baris }) => baris)?.kunci;
@@ -108,7 +108,7 @@ export function TabelPantau({ kunjunganId, jam, acuan, masukAt, cairan, aksi, on
             ))}
           </tr>
         </thead>
-        {kelompokPantau(acuan).filter(({ hanyaVentilator }) => !hanyaVentilator || berventilator).map(({ judul, parameter }) => (
+        {kelompok.map(({ judul, parameter }) => (
           <tbody key={judul}>
             <KepalaKelompok judul={judul} kolom={kolom.length} />
             {parameter.map((p) => <BarisParameter key={p.kunci} parameter={p} kolom={kolom} acuan={acuan} />)}

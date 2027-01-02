@@ -14,6 +14,7 @@ export interface BahanCairan {
   rentang: { mulaiAt: Date; akhirAt: Date };
   kini: Date;
   terapi: readonly BarisTerapiMasuk[];
+  obat: readonly string[];
   tandaiKurang: boolean;
 }
 
@@ -32,10 +33,10 @@ export const keTerapiMasuk = ({ jenis, instruksi, catatan }: BarisTerapiMasuk): 
   })),
 });
 
-export function susunCairan({ sumber, tanggal, rentang, kini, terapi, tandaiKurang }: BahanCairan): Omit<CairanLembarDTO, "target" | "bolehTarget"> {
+export function susunCairan({ sumber, tanggal, rentang, kini, terapi, obat, tandaiKurang }: BahanCairan): Omit<CairanLembarDTO, "target" | "bolehTarget"> {
   const mulai = rentang.mulaiAt.getTime();
   const akhir = Math.min(rentang.akhirAt.getTime(), kini.getTime());
-  const berlaku = sumber.entri.filter(({ batal }) => !batal).map(({ kategori, pada, volume }) => ({ kategori, pada: Date.parse(pada), volume }));
+  const berlaku = sumber.entri.filter(({ batal }) => !batal).map(({ kategori, pada, volume, asal }) => ({ kategori, pada: Date.parse(pada), volume, asal }));
   const hari = balansHari(sumber, tanggal);
   const keLajuDTO = (laju: LajuUrine): LajuUrineDTO => ({ ...laju, pada: new Date(laju.pada).toISOString(), kurang: tandaiKurang && urineKurang(laju) });
   const laju = lajuUrine(berlaku.filter(({ kategori }) => kategori === "Urine"), hari.iwlHari.dasar.beratBadan).filter(({ pada }) => pada >= mulai);
@@ -48,6 +49,6 @@ export function susunCairan({ sumber, tanggal, rentang, kini, terapi, tandaiKura
     }),
     hari,
     laju: laju.length > 0 ? keLajuDTO(laju[laju.length - 1]) : null,
-    belumTercatat: belumTercatat(terapi.map(keTerapiMasuk), berlaku, { mulai, akhir }),
+    belumTercatat: belumTercatat(terapi.map(keTerapiMasuk), berlaku, { mulai, akhir }, obat),
   };
 }

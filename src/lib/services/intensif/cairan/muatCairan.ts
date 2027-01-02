@@ -3,6 +3,7 @@ import * as terapiMasukDal from "@/lib/dal/intensif/terapiMasukDal";
 import * as observationDal from "@/lib/dal/observationDal";
 import type { CairanLembarDTO } from "@/lib/schemas/intensif/cairan";
 import { keEntriCairan, keIwlManual, kePengukuran, keTargetCairan } from "@/lib/services/intakeOutput/barisCairan";
+import { obatTanpaVolume } from "@/lib/services/mar/obatInfus";
 import type { AturanShift } from "@/lib/shift/jamShift";
 import { rsJamDinding } from "@/lib/time/rsTime";
 import { susunCairan, type BahanCairan } from "./susunCairan";
@@ -24,12 +25,13 @@ export async function muatCairan(
 ): Promise<Omit<CairanLembarDTO, "bolehTarget">> {
   const sampai = selesaiAt && selesaiAt < kini ? selesaiAt : kini;
   const sehariSebelumnya = new Date(rentang.mulaiAt.getTime() - SEHARI_MS);
-  const [entri, target, iwl, ukuran, terapi] = await Promise.all([
+  const [entri, target, iwl, ukuran, terapi, obat] = await Promise.all([
     cairanDal.listEntries(kunjunganIds, { gte: sehariSebelumnya, lt: rentang.akhirAt }),
     cairanDal.latestTarget(kunjunganIds, rentang.akhirAt),
     cairanDal.listIwl(kunjunganIds),
     observationDal.suhuDanBeratPada(kunjunganIds, rentang.akhirAt),
     terapiMasukDal.listTerapiMasuk(kunjunganIds, { mulai: rentang.mulaiAt, akhir: rentang.akhirAt }),
+    obatTanpaVolume(kunjunganIds, rentang),
   ]);
   const sumber = {
     entri: entri.map(keEntriCairan(aturan, kunjunganId)),
@@ -39,5 +41,5 @@ export async function muatCairan(
     masa: { mulai: rsJamDinding(mulaiAt), akhir: selesaiAt && rsJamDinding(selesaiAt) },
     kini: rsJamDinding(kini),
   };
-  return { ...susunCairan({ sumber, tanggal, rentang, kini: sampai, terapi, tandaiKurang }), target: target && keTargetCairan(target) };
+  return { ...susunCairan({ sumber, tanggal, rentang, kini: sampai, terapi, obat: obat.map(({ nama }) => nama), tandaiKurang }), target: target && keTargetCairan(target) };
 }

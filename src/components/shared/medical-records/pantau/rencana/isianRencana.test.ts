@@ -3,7 +3,7 @@ import type { RencanaPantauDTO } from "@/lib/schemas/intensif/rencanaPantau";
 import { isianRencanaDari, periksaIsianRencana } from "./isianRencana";
 
 const BERLAKU: RencanaPantauDTO = {
-  id: "r1", aksi: "Percepat", jedaMenit: 120, jedaPerawatMenit: 15, sasaran: { map: { min: 65, maks: null }, rass: { min: -2, maks: 0 }, spo2: { min: 92, maks: 96 } },
+  id: "r1", aksi: "Percepat", jedaMenit: 120, jedaPerawatMenit: 15, sasaran: { map: { min: 65, maks: null }, rass: { min: -2, maks: 0 }, spo2: { min: 92, maks: 96 }, tidal: { min: null, maks: 8 }, dorong: null },
   catatan: "Pantau urine", alasan: "Tekanan turun", dokter: "dr. Budi", petugas: "Ns. Ani", ruanganNama: "ICU", pada: "2027-01-02T03:00:00.000Z",
 };
 const BARU = { beroksigen: false, adaRencana: false };
@@ -28,5 +28,6 @@ describe("isian rencana dokter", () => {
     expect(periksaIsianRencana({ ...kosong, map: { min: "", maks: "90" } }, BARU).galat).toEqual({ map: "Isi batas bawahnya juga" });
     expect(periksaIsianRencana({ ...kosong, map: { min: "65,5", maks: "" } }, BARU).galat).toHaveProperty("map");
     expect(periksaIsianRencana({ ...kosong, rass: { min: "-2", maks: "" } }, BARU).galat).toHaveProperty("rass");
+    expect(periksaIsianRencana({ ...kosong, tidal: { min: "4", maks: "" } }, BARU).galat).toEqual({ tidal: "Isi batas atasnya juga" });
   });
 });

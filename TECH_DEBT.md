@@ -114,7 +114,7 @@
 - [ ] **Konsultasi ke Farmasi Klinik tidak punya jalur lagi** — pilihannya dihapus karena apoteker tidak bisa menjawabnya. Yang lama hanya terlihat administrator.
 - [ ] **Berkas konsultasi ganda yang tidak dipakai** di [rawat-inap/konsultasi](src/components/rawat-inap/konsultasi). Hapus sesudah dipastikan tidak diperlukan.
 - [x] **Penilaian keluar belum menahan apa pun** *(2027-01-01, `feat/keluar-intensif`)* — pindah ke bangsal atau HCU ditahan sampai obat, infus, dan lembar transfernya selesai. Bangsal melihat ringkasannya saat menerima pasien.
-- [ ] **Rekam medis pasien terkunci di antara IGD dan rawat inap** — begitu IGD diselesaikan sampai rawat inapnya didaftarkan, tidak ada tempat mencatat walaupun pasiennya sudah di ICU. Usulan: rekam medis IGD tetap terbuka selama bednya masih dipegang.
+- [x] **Rekam medis pasien terkunci di antara IGD dan rawat inap** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)* — rekam medis IGD tetap bisa diisi selama bednya ditempati ([menungguAdmisi](src/lib/services/kunjungan/menungguAdmisi.ts)).
 - [ ] **SPRI ditandai terpakai oleh layar, bukan server** — bila koneksi putus sesudah pendaftaran, rawat inap tidak tersambung ke kunjungan IGD-nya. Pindahkan ke transaksi pendaftaran.
 - [x] **Obat IGD tidak ditawarkan saat resep pertama rawat inap ditulis** *(2027-01-01, `feat/keluar-intensif`)* — tampil di atas form resep sampai semuanya diresepkan ulang.
 - [ ] **Form resep IGD belum menanyakan obat ganda** — obat yang sama bisa berjalan dua kali untuk pasien IGD di bed ICU. Pakai dialog yang sama dengan rawat inap.
@@ -131,21 +131,27 @@
 - [ ] **Status resusitasi belum tampil di kartu pasien Rawat Inap dan IGD**, dan belum tercetak di surat rujukan.
 - [ ] **Lembar Pantau: FiO₂ dari kanul nasal adalah perkiraan** ([oksigen](src/lib/vital/oksigen.ts), sekitar 4% per liter) dan ikut dipakai menghitung PaO₂/FiO₂. Perlu persetujuan dokter ICU. Belum ada perkiraan untuk anak, dan sungkup yang diketik sendiri tidak bertanda perkiraan.
 - [ ] **Lembar Pantau: FiO₂ dipasangkan dengan jam sampel gas darah diterima**, bukan jam darah diambil. Perlu jam pengambilan di order Lab.
-- [ ] **Lembar Pantau belum bisa dibuka dari bangsal.** Isinya terbaca di riwayat tanda vital, bukan di tabel per jam.
+- [x] **Lembar Pantau belum bisa dibuka dari bangsal** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)* — tabnya tetap ada sesudah pasien keluar dari ruang intensif, hanya baca.
 - [ ] **Lembar Pantau: masa rawat ICU sebelumnya ikut berlatar abu-abu** seperti catatan bangsal bila pasien kembali ke ICU.
 - [ ] **Lembar Pantau: RASS atau pupil saja tidak menghapus tanda terlambat**, karena jadwalnya khusus tanda vital. Nyeri, sedasi, dan delirium dihitung sendiri di kartu Rencana pantau.
-- [ ] **Rekam medis intensif terkunci untuk pasien IGD yang sudah diselesaikan tetapi rawat inapnya belum didaftarkan.** Tanda vital dan rencana pantau tidak bisa disimpan selama pasiennya sudah di bed ICU.
 - [ ] **Rencana pantau: instruksi dokter lewat telepon belum bisa dicatat perawat.** Dokter harus membuka akunnya sendiri.
 - [ ] **Rencana pantau: jumlah penilaian nyeri, sedasi, dan delirium sama untuk ICU dan HCU.** Perlu keputusan kepala ruang.
 - [ ] **Rencana pantau: batas atas SpO₂ tetap dipakai saat pasien bernapas dengan udara ruang**, bila sasarannya diisi di rencana, bukan di instruksi oksigen.
 - [ ] **Rencana pantau: belum ada pemberitahuan** saat angka keluar dari sasaran.
 - [ ] **Lembar Pantau: pasien tanpa tanggal lahir mendapat skala dewasa.** Perlu perkiraan umur untuk pasien tanpa identitas.
 - [ ] **Lembar Pantau: alasan RASS dan CAM-ICU tidak dinilai belum tampil** di riwayat tanda vital bangsal.
-- [ ] **Cairan infus dan transfusi dicatat dua kali**, di Terapi dan di Intake / Output. Yang lupa diketik sekarang diingatkan di Lembar Pantau ([terapiMasuk](src/lib/cairan/terapiMasuk.ts)), tetapi belum terisi sendiri (bagian 2d).
-- [ ] **Cairan pelarut obat infus dari resep tidak ikut diingatkan**, hanya cairan dan darah dari tab Terapi.
-- [ ] **Ventilator: volume tidal per kg dan tekanan dorong belum diberi warna.** Batasnya menunggu persetujuan dokter ICU.
-- [ ] **Ventilator: HFOV belum punya isian sendiri** (Hz, amplitudo, tekanan rata-rata), sementara ditulis di CPPT.
-- [ ] **Pasien IGD yang sudah diselesaikan tetapi masih menempati bed ICU terkunci**, jadi tanda vital, cairan, dan setelan ventilatornya tidak bisa disimpan sampai rawat inapnya didaftarkan.
+- [x] **Cairan infus dan transfusi dicatat dua kali** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)* — perkiraan volumenya tampil di Catat cairan, perawat tinggal menekan Pakai. Terisi tanpa ditekan menunggu Infus Berjalan (2d).
+- [x] **Cairan pelarut obat infus dari resep tidak ikut diingatkan** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)* — volumenya diisi di MAR atau Catat cairan.
+- [x] **Ventilator: volume tidal per kg dan tekanan dorong belum diberi warna** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)* — menurut batas yang diisi dokter per pasien. Batas bawaan rumah sakit belum ada.
+- [x] **Ventilator: HFOV belum punya isian sendiri** *(2027-01-02, `feat/catatan-dpjp-lembar-pantau`)*.
+- [ ] **Pasien IGD yang menunggu rawat inap didaftarkan**: farmasi klinis, lab tambahan, pindah ruangan, dan keluar ICU masih tertahan.
+- [ ] **Catat cairan: volume yang diketik tanpa nama infus** tidak bisa dipastikan milik infus yang mana bila infusnya lebih dari satu ([cairanBerjalan](src/lib/services/intakeOutput/cairanBerjalan.ts)). Perawat diminta memeriksa.
+- [ ] **Obat infus berkelanjutan dicatat per pemberian**, bukan per jam (bagian 2d).
+- [ ] **Rekam medis IGD belum punya tab MAR**, jadi volume obat infus pasien IGD di bed ICU tidak diingatkan dan diketik di Cairan infus lain.
+- [ ] **Pengesahan lembar pantau diperiksa per area Intensif**, bukan per ruangan. Dokter NICU bisa mengesahkan lembar ICU dewasa.
+- [ ] **Belum ada daftar lembar pantau yang belum disahkan** untuk satu ruangan, baru per pasien.
+- [ ] **Lembar pantau kosong harus dicetak sebelum sistem mati.** Perlu jadwal cetak tiap awal shift.
+- [ ] **Jendela cetak lama belum memakai [DialogCetakA4](src/components/cetakan/DialogCetakA4.tsx)** atau penanda `data-cetak`, jadi cetakan lebih dari satu halaman bisa terpotong: resume medik RJ dan RI, invoice dan kwitansi, laporan kas shift, opname, triase, informed consent, resep, surat kontrol, sakit, dan sehat, rujukan, bukti pendaftaran, surat kecelakaan, dan hasil lab lama.
 - [ ] **Cache dev Next memenuhi disk** — `.next/dev` pernah mencapai 57 GB. Sejak Next 16.1 cache ini aktif secara bawaan. Pilihan: hapus berkala saat `next dev` mati, atau `experimental.turbopackFileSystemCacheForDev: false` di [next.config.ts](next.config.ts).
 - [ ] **Restrain dan pencegahan trombosis vena belum punya tempat mencatat** di rekam medis intensif. Diusulkan di menu Alat dan Bundle serta Sasaran Harian.
 - [ ] **Permintaan yang ditunda dan ditolak belum punya layar laporan** (FR-B8). Datanya sudah tersimpan.

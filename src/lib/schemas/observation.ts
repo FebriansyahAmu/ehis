@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ALASAN_PER_PENILAIAN, IRAMA, RASS_TERENDAH, RASS_TERTINGGI, REAKSI_PUPIL, type IsiPantau } from "@/lib/intensif/pantau/isi";
-import { BATAS_PANTAU, galatPantau, pantauTerisi, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
+import { galatAngkaPantau, galatPantau, pantauTerisi, type AngkaPantau } from "@/lib/intensif/pantau/nilai";
 import { MODE_VENTILATOR } from "@/lib/intensif/pantau/ventilator";
 import { SHIFT, type Shift } from "@/lib/shift/jamShift";
 import {
@@ -25,7 +25,8 @@ const angka = (ukuran: UkuranBerbatas) => z.number().min(BATAS_TERLEBAR[ukuran][
 const ukuran = (nama: UkuranBerbatas) => angka(nama).nullable();
 
 const bulat = (bawah: number, atas: number) => z.number().int().min(bawah).max(atas);
-const angkaPantau = (nama: AngkaPantau) => bulat(...BATAS_PANTAU[nama].rentang);
+const angkaPantau = (nama: AngkaPantau) =>
+  z.number().refine((nilai) => galatAngkaPantau(nama, nilai) === null, { error: ({ input }) => galatAngkaPantau(nama, Number(input)) ?? undefined });
 const skorCpot = bulat(0, 2);
 const pupil = (nama: AngkaPantau) => z.object({ ukuran: angkaPantau(nama).nullable(), reaksi: z.enum(REAKSI_PUPIL) }).nullable();
 
@@ -48,6 +49,9 @@ const PantauInput = z.object({
     ventPeep: angkaPantau("ventPeep").nullable(),
     ventPuncak: angkaPantau("ventPuncak").nullable(),
     ventPlato: angkaPantau("ventPlato").nullable(),
+    ventFrekuensi: angkaPantau("ventFrekuensi").nullable().default(null),
+    ventAmplitudo: angkaPantau("ventAmplitudo").nullable().default(null),
+    ventRerata: angkaPantau("ventRerata").nullable().default(null),
   }).nullable().default(null),
   tidakDinilai: z.object({
     rass: z.enum(ALASAN_PER_PENILAIAN.rass).optional(),

@@ -4,7 +4,10 @@ import { DialogAlasan } from "@/components/shared/DialogAlasan";
 import { SENTUH } from "@/components/shared/landing/Segmen";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/contexts/SessionContext";
+import { useSaat } from "@/hooks/useSaat";
 import { useAdaDraf } from "@/lib/draf/simpananDraf";
+import { skalaDewasa } from "@/lib/intensif/pantau/nilai";
+import { ventilatorPada } from "@/lib/intensif/pantau/ventilator";
 import { jedaLebihSering, tulisJeda } from "@/lib/intensif/rencana/jeda";
 import type { LembarPantauDTO } from "@/lib/schemas/intensif/pantau";
 import { MAKS_CATATAN_RENCANA, type KeadaanRencanaDTO } from "@/lib/schemas/intensif/rencanaPantau";
@@ -36,8 +39,9 @@ function Bagian({ judul, children }: { judul: string; children: ReactNode }) {
   );
 }
 
-export function KartuRencana({ kunjunganId, rencana, lembar: { jadwal, penilaian, acuan }, muat }: Props) {
+export function KartuRencana({ kunjunganId, rencana, lembar: { jadwal, penilaian, acuan, ventilator }, muat }: Props) {
   const { can } = useSession();
+  const kini = new Date(useSaat()).toISOString();
   const [dialog, setDialog] = useState<"rencana" | "percepat" | "kembalikan" | null>(null);
   const adaDraf = useAdaDraf(DRAF_RENCANA, kunjunganId);
   const simpan = useSimpanRencana(kunjunganId, muat);
@@ -46,6 +50,7 @@ export function KartuRencana({ kunjunganId, rencana, lembar: { jadwal, penilaian
   const jedaKiniMenit = berlaku?.jedaPerawatMenit ?? jedaDokterMenit;
   const dipercepat = berlaku?.jedaPerawatMenit != null ? berlaku : null;
   const bolehUbah = can("clinical.intensif", "create");
+  const konteks = { dewasa: skalaDewasa(acuan.kelompok), berventilator: ventilatorPada(ventilator.episode, kini) !== null };
   const tutup = () => setDialog(null);
 
   async function kembalikan(menggantikan: string, alasan: string) {
@@ -75,7 +80,7 @@ export function KartuRencana({ kunjunganId, rencana, lembar: { jadwal, penilaian
     >
       <div className="grid gap-x-6 gap-y-2.5 text-xs tabular-nums @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
         {jadwal && <Bagian judul="Jadwal pengukuran"><BagianJadwal jadwal={jadwal} rencana={rencana} /></Bagian>}
-        <Bagian judul="Sasaran"><BagianSasaran rencana={rencana} kelompok={acuan.kelompok} /></Bagian>
+        <Bagian judul="Sasaran"><BagianSasaran rencana={rencana} {...konteks} /></Bagian>
         {penilaian.length > 0 && <Bagian judul="Penilaian 24 jam terakhir"><BagianPenilaian penilaian={penilaian} /></Bagian>}
       </div>
       {berlaku?.catatan && <p className="mt-2.5 rounded-lg bg-slate-50 px-3 py-2 text-xs/relaxed break-words whitespace-pre-line text-slate-700">{berlaku.catatan}</p>}
@@ -87,6 +92,7 @@ export function KartuRencana({ kunjunganId, rencana, lembar: { jadwal, penilaian
           rencana={rencana}
           dokter={dokterSendiri}
           acuan={acuan}
+          {...konteks}
           onSimpan={simpan}
           onTersimpan={() => {
             tutup();

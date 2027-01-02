@@ -171,7 +171,7 @@ export default function TerapiTab({ kunjunganId, unitLabel }: { kunjunganId: str
     );
   }
 
-  const dilayani = state.kunjunganStatus === "InService";
+  const { dilayani } = state;
   const bolehBuat = dilayani && can("clinical.tindakan", "create");
   const bolehCatat = can("clinical.tindakan", "update");
   const bolehHapus = can("clinical.tindakan", "delete");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { beratPrediksi, galatVentilator, samaSetelan, tekananDorong, ventilatorPada, type SetelanVentilator } from "./ventilator";
 
 const setelan = (isi: Partial<SetelanVentilator> = {}): SetelanVentilator => ({
-  mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: 26, ventPlato: 20, ...isi,
+  mode: "AC_Volume", ventTidal: 420, ventLaju: 16, ventTekanan: null, ventPeep: 8, ventPuncak: 26, ventPlato: 20, ventFrekuensi: null, ventAmplitudo: null, ventRerata: null, ...isi,
 });
 
 describe("setelan ventilator", () => {
@@ -14,10 +14,12 @@ describe("setelan ventilator", () => {
     expect(galatVentilator(setelan({ ventPeep: null, ventPuncak: null }))).toEqual({});
   });
 
-  it("di CPAP tekanan puncak boleh sama dengan PEEP, dan HFOV tidak memakai angka ventilator biasa", () => {
+  it("di CPAP tekanan puncak boleh sama dengan PEEP, dan HFOV hanya memakai angkanya sendiri", () => {
     expect(galatVentilator(setelan({ mode: "CPAP", ventPuncak: 8, ventPlato: null }))).toEqual({});
     const kosong = { ventTidal: null, ventLaju: null, ventPeep: null, ventPuncak: null, ventPlato: null };
-    expect(galatVentilator(setelan({ mode: "HFOV", ...kosong }))).toEqual({});
+    const osilasi = { ventFrekuensi: 10, ventAmplitudo: 28, ventRerata: 12.5 };
+    expect(galatVentilator(setelan({ mode: "HFOV", ...kosong, ...osilasi }))).toEqual({});
+    expect(galatVentilator(setelan({ ventFrekuensi: 10 }))).toEqual({ ventFrekuensi: "Tidak dipakai di mode ini" });
     expect(galatVentilator(setelan({ mode: "HFOV", ...kosong, ventLaju: 10 }))).toEqual({ ventLaju: "Tidak dipakai di mode ini" });
   });
 

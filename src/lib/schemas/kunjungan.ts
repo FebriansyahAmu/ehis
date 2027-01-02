@@ -391,6 +391,8 @@ export interface KunjunganDTO {
   sepPulang?: { status: "terkirim" | "gagal" | "dilewati"; pesan: string | null; tglPulang?: string | null };
   // ── Finalize / lock (Selesaikan Kunjungan) ──
   lockedAt: string | null; // ISO — terisi = rekam medis terkunci (Completed)
+  menungguAdmisi: boolean;
+  pernahIntensif?: boolean;
   selesaiAt: string | null; // ISO — waktu selesai efektif
   selesaiPertamaAt: string | null; // ISO — waktu selesai pertama (audit)
   disposisi: string | null; // jenis disposisi terbaru

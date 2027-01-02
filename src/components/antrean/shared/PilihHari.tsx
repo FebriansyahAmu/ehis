@@ -46,7 +46,7 @@ export function PilihHari({
       >
         <ChevronRight aria-hidden="true" />
       </Button>
-      {tanggal !== hariIni && (
+      {tanggal !== hariIni && hariIni <= maks && (
         <Button type="button" variant="ghost" size="xs" className={SENTUH} onClick={() => onPilih(hariIni)}>
           Hari ini
         </Button>

@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import type { CatatCairanInput } from "@/lib/schemas/intakeOutput/intakeOutput";
+import type { AsalInput, CairanBerjalanDTO, CatatCairanInput } from "@/lib/schemas/intakeOutput/intakeOutput";
 
 vi.mock("@/lib/dal/intakeOutput/intakeOutputDal", () => ({}));
 vi.mock("@/lib/dal/intensif/penilaianIntensifDal", () => ({}));
 vi.mock("@/lib/dal/intensif/rawatDal", () => ({}));
+vi.mock("@/lib/dal/intensif/terapiMasukDal", () => ({}));
+vi.mock("@/lib/dal/kunjunganDal", () => ({ kunci: async () => {} }));
+vi.mock("@/lib/dal/mar/marDal", () => ({}));
 vi.mock("@/lib/dal/observationDal", () => ({}));
+vi.mock("@/lib/db/prisma", () => ({ transaction: (jalankan: (tx: object) => unknown) => jalankan({}) }));
 vi.mock("@/lib/services/intensif/dokterPemutus", () => ({ makeDokterPemutus: () => ({ sendiri: async () => null }) }));
 vi.mock("@/lib/services/actorName", () => ({ resolveActorNama: async ({ userId }: Actor) => `Nama ${userId}` }));
 vi.mock("@/lib/services/shift/shiftService", async () => {
@@ -32,7 +36,12 @@ const ISI: CatatCairanInput = { waktu: "2027-01-02T10:00", catatan: "", isi: [{ 
 
 interface Baris { id: string; kirimanId?: string; kunjunganId: string; authorUserId: string | null; waktu: Date; deletedAt: Date | null; deletedUserId: string | null; deletedOleh: string | null; alasanHapus: string | null }
 
-function gudang({ dokter = null as { pegawaiId: string; nama: string } | null, lama = [] as Partial<Baris>[] } = {}) {
+const BERJALAN: CairanBerjalanDTO = {
+  terapi: [{ id: "t-1", jenis: "Cairan", nama: "Ringer Laktat", catatan: [{ jenis: "Mulai", pada: jam("2027-01-02T06:00").getTime(), nilai: 83 }], hingga: jam("2027-01-02T08:00").toISOString(), manualPada: null }],
+  obat: [{ id: "m-1", nama: "Meropenem", pada: jam("2027-01-02T09:30").toISOString() }],
+};
+
+function gudang({ dokter = null as { pegawaiId: string; nama: string } | null, lama = [] as Partial<Baris>[], berjalan = BERJALAN } = {}) {
   const KOSONG = { deletedAt: null, deletedUserId: null, deletedOleh: null, alasanHapus: null };
   const baris = lama.map((b) => ({ ...KOSONG, waktu: KINI, ...b })) as Baris[];
   const createEntries = vi.fn(async (data: Partial<Baris>[]) => {
@@ -56,8 +65,8 @@ function gudang({ dokter = null as { pegawaiId: string; nama: string } | null, l
     createTarget: async (data: object) => ({ ...data, createdAt: KINI }),
   };
   const layanan = makeIntakeOutputService({
-    dal: dal as never, kunjunganDal: { kunjungan: async () => RANAP } as never, rawat: { listAsalIgd: async () => [{ ranapId: "ri", igd: IGD }] as never },
-    observasi: { suhuDanBerat: async () => [] } as never, dokterSendiri: async () => dokter, clock: { now: () => KINI },
+    dal: dal as never, kunjungan: { kunjungan: async () => RANAP } as never, rawat: { listAsalIgd: async () => [{ ranapId: "ri", igd: IGD }] as never },
+    observasi: { suhuDanBerat: async () => [] } as never, dokterSendiri: async () => dokter, muatBerjalan: async () => berjalan, clock: { now: () => KINI },
   });
   return { baris, createEntries, layanan };
 }
@@ -86,6 +95,36 @@ describe("mencatat cairan", () => {
     expect(await layanan.catat("ri", { ...ISI, waktu: "2027-01-01T21:00" }, PERAWAT)).toHaveLength(2);
     expect(await galat(layanan.catat("ri", { ...ISI, waktu: "2027-01-01T15:00" }, PERAWAT))).toMatchObject({ details: { fields: { waktu: expect.any(String) } } });
     expect(await galat(layanan.catat("ri", { ...ISI, waktu: "2027-01-02T15:00" }, PERAWAT))).toMatchObject({ details: { fields: { waktu: expect.any(String) } } });
+  });
+});
+
+describe("mencatat infus dan obat yang berjalan", () => {
+  const TERAPI: AsalInput = { jenis: "Terapi", id: "t-1", hingga: jam("2027-01-02T08:00").toISOString() };
+  const OBAT: AsalInput = { jenis: "MAR", id: "m-1" };
+  const dari = (asal: AsalInput, lain: Partial<CatatCairanInput> = {}): CatatCairanInput => ({
+    waktu: "2027-01-02T10:00", catatan: "", isi: [{ tipe: "intake", kategori: "IV", subKategori: "ketikan layar", volume: 166, asal }], ...lain,
+  });
+
+  it("namanya dari server dan tersambung ke sumbernya", async () => {
+    const { layanan, createEntries } = gudang();
+    await layanan.catat("ri", { ...dari(TERAPI), isi: [...dari(TERAPI).isi, ...dari(OBAT).isi] }, PERAWAT, "kirim-1");
+    expect(createEntries.mock.calls[0][0]).toMatchObject([
+      { id: "kirim-1", subKategori: "Ringer Laktat", terapiId: "t-1" }, { subKategori: "Meropenem", marEntryId: "m-1" },
+    ]);
+  });
+
+  it("ditolak bila perawat lain baru saja mencatatnya", async () => {
+    const { layanan, createEntries } = gudang();
+    expect(await galat(layanan.catat("ri", dari({ ...TERAPI, hingga: null }), PERAWAT))).toMatchObject({ details: { fields: { "asal-t-1": expect.stringContaining("Baru saja dicatat sampai pukul 08") } } });
+    expect(createEntries).not.toHaveBeenCalled();
+  });
+
+  it("ditolak bila tidak ada di daftar, belum dimulai, atau terisi dua kali", async () => {
+    const { layanan } = gudang();
+    expect(await galat(layanan.catat("ri", dari({ jenis: "MAR", id: "m-9" }), PERAWAT))).toMatchObject({ details: { fields: { "asal-m-9": expect.any(String) } } });
+    expect(await galat(layanan.catat("ri", dari(OBAT, { waktu: "2027-01-02T09:00" }), PERAWAT))).toMatchObject({ details: { fields: { "asal-m-1": expect.stringContaining("09") } } });
+    expect(await galat(layanan.catat("ri", dari(TERAPI, { waktu: "2027-01-02T05:00" }), PERAWAT))).toMatchObject({ details: { fields: { "asal-t-1": expect.stringContaining("baru dimulai") } } });
+    expect(await galat(layanan.catat("ri", { ...dari(OBAT), isi: [...dari(OBAT).isi, ...dari(OBAT).isi] }, PERAWAT))).toMatchObject({ details: { fields: { "asal-m-1": expect.stringContaining("dua kali") } } });
   });
 });
 
